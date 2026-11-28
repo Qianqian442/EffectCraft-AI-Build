@@ -735,7 +735,10 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
         "AM_TIMELINE_DEFAULT_SPAN_SECS",
         "visible_secs: f64",
         "layer.out_point.seconds()",
-        'Id::new("am-independent-timeline-pan")',
+        "EFFECTCRAFT_AM_TIMELINE_PAN_ANYWHERE_V1",
+        "TimelineGestureMode::MoveClip",
+        "AM_TIMELINE_CLIP_MOVE_HOLD_SECS",
+        "timeline_pan_active",
     ):
         if token not in am_editor_source:
             raise SystemExit(f"AM's independent timeline scroll/clip support is missing: {token}")

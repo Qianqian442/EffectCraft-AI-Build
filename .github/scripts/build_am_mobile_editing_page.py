@@ -30,6 +30,7 @@ const BOTTOM_H: f32 = 54.0;
 const ROW_H: f32 = 36.0;
 const NAME_W: f32 = 88.0;
 const AM_TIMELINE_DEFAULT_SPAN_SECS: f64 = 10.0;
+const AM_TIMELINE_CLIP_MOVE_HOLD_SECS: f64 = 0.42;
 
 #[derive(Clone, Copy)]
 struct TimelineView {
@@ -42,6 +43,24 @@ impl Default for TimelineView {
     fn default() -> Self {
         Self { start: 0.0, visible_secs: AM_TIMELINE_DEFAULT_SPAN_SECS, scroll_y: 0.0 }
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TimelineGestureMode {
+    Undecided,
+    PanX,
+    ScrollY,
+    MoveClip,
+}
+
+#[derive(Clone, Copy)]
+struct TimelineGesture {
+    origin: egui::Pos2,
+    start: f64,
+    scroll_y: f32,
+    started_at: f64,
+    clip_layer: Option<u64>,
+    mode: TimelineGestureMode,
 }
 
 fn invoke(app: &mut EffectcraftApp, ctx: &egui::Context, command: &str, params: serde_json::Value) {
@@ -839,46 +858,107 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     }
 
     // EFFECTCRAFT_AM_TIMELINE_AXIS_GESTURE_V1
-    // EFFECTCRAFT_AM_TIMELINE_AM_GESTURE_V5
-    // Gesture ownership is explicit:
-    // - horizontal swipes on empty track space pan the timeline viewport;
-    // - vertical swipes on empty track space scroll the layer stack;
-    // - dragging a clip body moves that clip in time;
-    // - dragging either clip edge trims its in/out point;
-    // - the ruler remains dedicated to playhead scrubbing.
-    // Parent pan is registered first; clip body and trim handles registered later take priority.
-    let pan_id = Id::new("am-independent-timeline-pan");
-    let pan = ui.interact(content, pan_id, Sense::drag());
-    let pan_state = Id::new("am-independent-timeline-pan-state");
-    if pan.drag_started() {
-        ui.ctx().data_mut(|d| {
-            d.insert_temp(pan_state, (view.start, view.scroll_y));
-        });
-    }
-    if pan.dragged() {
-        if let Some((start_time, start_scroll_y)) =
-            ui.ctx().data(|d| d.get_temp::<(f64, f32)>(pan_state))
-        {
-            // Use total drag displacement from the initial touch point so small per-frame
-            // pointer jitter cannot accumulate into accidental clip timing changes.
-            let delta = pan.drag_delta();
-            if delta.x.abs() >= delta.y.abs() {
-                view.start = (start_time - delta.x as f64 / pps).clamp(0.0, max_start);
-            } else {
-                let max_scroll = (comp.layers.len() as f32 * ROW_H - content.height()).max(0.0);
-                view.scroll_y = (start_scroll_y - delta.y).clamp(0.0, max_scroll);
+    // EFFECTCRAFT_AM_TIMELINE_PAN_ANYWHERE_V1
+    // A normal one-finger horizontal swipe pans from BOTH clip bodies and empty track
+    // space. A vertical swipe scrolls the layer stack. Clip edges retain immediate trim
+    // priority. To move a clip, hold its body briefly and then drag; a quick swipe never
+    // changes clip timing. The ruler remains dedicated to playhead scrubbing.
+    let gesture_id = Id::new("am-independent-timeline-pan-anywhere-state");
+    let primary_pressed = ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
+    let primary_down = ui.input(|i| i.pointer.button_down(egui::PointerButton::Primary));
+    let primary_released = ui.input(|i| i.pointer.button_released(egui::PointerButton::Primary));
+    let gesture_now = ui.input(|i| i.time);
+
+    if primary_pressed {
+        if let Some(origin) = ui.input(|i| i.pointer.press_origin()).filter(|pt| tracks.contains(*pt)) {
+            let row_index = ((origin.y - content.min.y + view.scroll_y) / ROW_H).floor() as usize;
+            let row_layer = comp.layers.get(row_index);
+            let edge_positions = row_layer.map(|layer| {
+                (
+                    tracks.min.x + ((layer.in_point.seconds() - view.start) * pps) as f32,
+                    tracks.min.x + ((layer.out_point.seconds() - view.start) * pps) as f32,
+                )
+            });
+            let starts_on_trim_grip = edge_positions.is_some_and(|(left, right)| {
+                [left, right].iter().any(|edge_x| {
+                    *edge_x >= tracks.min.x - 11.0
+                        && *edge_x <= tracks.max.x + 11.0
+                        && (origin.x - *edge_x).abs() <= 11.0
+                })
+            });
+            let clip_layer = row_layer.and_then(|layer| {
+                let x0 = tracks.min.x + ((layer.in_point.seconds() - view.start) * pps) as f32;
+                let x1 = tracks.min.x + ((layer.out_point.seconds() - view.start) * pps) as f32;
+                let body_min = x0.max(tracks.min.x + 1.0);
+                let body_max = x1.min(tracks.max.x - 1.0);
+                (origin.x > body_min + 11.0 && origin.x < body_max - 11.0).then_some(layer.id.0)
+            });
+            if !starts_on_trim_grip {
+                ui.ctx().data_mut(|d| {
+                    d.insert_temp(gesture_id, TimelineGesture {
+                        origin,
+                        start: view.start,
+                        scroll_y: view.scroll_y,
+                        started_at: gesture_now,
+                        clip_layer,
+                        mode: TimelineGestureMode::Undecided,
+                    });
+                });
             }
-            ui.ctx().request_repaint();
         }
     }
-    if pan.drag_stopped() {
-        ui.ctx().data_mut(|d| d.remove::<(f64, f32)>(pan_state));
+
+    let mut timeline_pan_active = false;
+    let mut timeline_touch_active = false;
+    if primary_down {
+        if let Some(mut gesture) = ui.ctx().data(|d| d.get_temp::<TimelineGesture>(gesture_id)) {
+            timeline_touch_active = true;
+            if gesture.mode == TimelineGestureMode::Undecided {
+                if gesture.clip_layer.is_some()
+                    && gesture_now - gesture.started_at >= AM_TIMELINE_CLIP_MOVE_HOLD_SECS
+                {
+                    gesture.mode = TimelineGestureMode::MoveClip;
+                } else if let Some(current) = ui.input(|i| i.pointer.interact_pos()) {
+                    let delta = current - gesture.origin;
+                    if delta.x.abs() >= 4.0 || delta.y.abs() >= 4.0 {
+                        gesture.mode = if delta.x.abs() >= delta.y.abs() {
+                            TimelineGestureMode::PanX
+                        } else {
+                            TimelineGestureMode::ScrollY
+                        };
+                    }
+                }
+            }
+
+            if let Some(current) = ui.input(|i| i.pointer.interact_pos()) {
+                let delta = current - gesture.origin;
+                match gesture.mode {
+                    TimelineGestureMode::PanX => {
+                        view.start = (gesture.start - delta.x as f64 / pps).clamp(0.0, max_start);
+                        timeline_pan_active = true;
+                    }
+                    TimelineGestureMode::ScrollY => {
+                        let max_scroll = (comp.layers.len() as f32 * ROW_H - content.height()).max(0.0);
+                        view.scroll_y = (gesture.scroll_y - delta.y).clamp(0.0, max_scroll);
+                        timeline_pan_active = true;
+                    }
+                    TimelineGestureMode::Undecided | TimelineGestureMode::MoveClip => {}
+                }
+            }
+            ui.ctx().data_mut(|d| d.insert_temp(gesture_id, gesture));
+        }
+    }
+    if primary_released {
+        ui.ctx().data_mut(|d| d.remove::<TimelineGesture>(gesture_id));
+    }
+    if timeline_pan_active {
+        ui.ctx().request_repaint();
     }
 
     // EFFECTCRAFT_AM_TIMELINE_PLAYBACK_FOLLOW_V1
     // During playback, pan the time window forward as the playhead approaches its edge.
     // Never change the placement or dimensions of AM's transport / bottom buttons.
-    if app.playback.playing && !pan.dragged() {
+    if app.playback.playing && !timeline_touch_active {
         let now = app.session.time().seconds();
         if now > view.start + visible_secs * 0.82 {
             view.start = (now - visible_secs * 0.72).clamp(0.0, max_start);
@@ -1088,13 +1168,13 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
             ));
         }
 
-        // Clip body: tap selects; horizontal drag moves the selected clip as in AM.
-        // Empty track space is reserved for viewport panning, while edge grips below
-        // retain exclusive trim behavior and are registered after this body response.
+        // Clip body: tap selects. A normal horizontal swipe is claimed by the timeline
+        // viewport (same behavior as swiping empty track space); hold for 0.42 s before
+        // dragging the body to move the clip. Edge grips below still trim immediately.
         let body_resp = ui.interact(bar, Id::new(("am-mobile-clip", layer.id.0)), Sense::click_and_drag());
-        app.auto.add_response(&format!("am.timeline.clip.{}", layer.id.0), &body_resp, "点按选择；拖动片段主体移动时间位置");
+        app.auto.add_response(&format!("am.timeline.clip.{}", layer.id.0), &body_resp, "点按选择；左右滑动浏览；长按后拖动移动素材");
         let body_drag_id = Id::new(("am-mobile-clip-move-state", layer.id.0));
-        if body_resp.drag_started() {
+        if body_resp.drag_started() && !timeline_pan_active {
             if !app.session.state.selected_layers.contains(&layer.id) {
                 select_layer(app, layer.id.0);
             }
@@ -1104,6 +1184,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
             }
         }
         if body_resp.dragged()
+            && !timeline_pan_active
             && let (Some(pt), Some((last_x, ids))) = (
                 body_resp.interact_pointer_pos(),
                 ui.ctx().data(|d| d.get_temp::<(f32, Vec<u64>)>(body_drag_id)),
