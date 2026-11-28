@@ -1,0 +1,39 @@
+name: Auto-merge validated AM hot-number fix PR #65
+
+on:
+  workflow_run:
+    workflows:
+      - Validate desktop plug-in compatibility adapter
+    types:
+      - completed
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge-validated-am-hot-number:
+    if: >-
+      ${{ github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.head_branch == 'fix/am-hot-number-scrub-upstream-drift'
+          && github.event.workflow_run.head_sha == '75f4c22bd514939907d15e58474efe711aea0f90'
+          && github.event.workflow_run.repository.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge only the exact validated AM hot-number PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXPECTED_BRANCH: fix/am-hot-number-scrub-upstream-drift
+          EXPECTED_HEAD_SHA: 75f4c22bd514939907d15e58474efe711aea0f90
+        shell: bash
+        run: |
+          set -euo pipefail
+          PR_JSON="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$EXPECTED_BRANCH" --state open --json number,headRefOid,baseRefName)"
+          PR_NUMBER="$(jq -r --arg sha "$EXPECTED_HEAD_SHA" '[.[] | select(.headRefOid == $sha and .baseRefName == "main")] | if length == 1 then .[0].number else empty end' <<< "$PR_JSON")"
+          if [[ -z "$PR_NUMBER" ]]; then
+            echo "No unique open PR #65 with the exact validated head SHA and main base was found."
+            exit 1
+          fi
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash \
+            --subject "Fix AM effect parameter patch against current hot-number source" \
+            --body "Merge only after the exact PR head passed Validate desktop plug-in compatibility adapter."
