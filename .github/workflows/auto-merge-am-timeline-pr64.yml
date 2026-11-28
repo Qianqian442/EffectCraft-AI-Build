@@ -1,0 +1,39 @@
+name: Auto-merge validated AM timeline PR #64
+
+on:
+  workflow_run:
+    workflows:
+      - Validate desktop plug-in compatibility adapter
+    types:
+      - completed
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  merge-validated-am-timeline:
+    if: >-
+      ${{ github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.head_branch == 'fix/am-timeline-pan-over-clips'
+          && github.event.workflow_run.head_sha == 'eccbe7fe90d8a593ff55d5b90075a13e4262e0e8'
+          && github.event.workflow_run.repository.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge only the exact validated AM timeline PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXPECTED_BRANCH: fix/am-timeline-pan-over-clips
+          EXPECTED_HEAD_SHA: eccbe7fe90d8a593ff55d5b90075a13e4262e0e8
+        shell: bash
+        run: |
+          set -euo pipefail
+          PR_JSON="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$EXPECTED_BRANCH" --state open --json number,headRefOid,baseRefName)"
+          PR_NUMBER="$(jq -r --arg sha "$EXPECTED_HEAD_SHA" '[.[] | select(.headRefOid == $sha and .baseRefName == "main")] | if length == 1 then .[0].number else empty end' <<< "$PR_JSON")"
+          if [[ -z "$PR_NUMBER" ]]; then
+            echo "No unique open PR #64 with the exact validated head SHA and main base was found."
+            exit 1
+          fi
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash \
+            --subject "AM timeline: pan from clips and empty tracks" \
+            --body "Merge only after the exact PR head passed Validate desktop plug-in compatibility adapter."
