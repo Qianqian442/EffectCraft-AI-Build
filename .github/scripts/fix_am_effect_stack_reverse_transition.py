@@ -180,33 +180,12 @@ def patch_vertical_scrub(source: str) -> str:
     }''',
         1,
     )
-    old = '''    if resp.dragged() {
-        let dx = resp.drag_delta().x as f64;
-        let mult = ui.input(|i| {
-            if i.modifiers.shift {
-                10.0
-            } else if i.modifiers.command && !proportional_scrub(i.modifiers) {
-                0.1
-            } else {
-                1.0
-            }
-        });
-        let nv = (value + dx * speed * mult).clamp(range.0, range.1);
-        if (nv - value).abs() > f64::EPSILON {
-            out = Some(nv);
-        }
-    }'''
-    new = '''    if resp.dragged() {
-        let mult = ui.input(|i| {
-            if i.modifiers.shift {
-                10.0
-            } else if i.modifiers.command && !proportional_scrub(i.modifiers) {
-                0.1
-            } else {
-                1.0
-            }
-        });
-        let delta = if am_vertical_scrub {
+    # Upstream widgets.rs can change the surrounding drag block (for example by
+    # adding pointer-wrap tracking or changing local variable formatting). Patch
+    # only the stable horizontal-delta expression, keeping the rest of the native
+    # hot-number implementation intact.
+    old_dx = "let dx = resp.drag_delta().x as f64;"
+    new_dx = """let dx = if am_vertical_scrub {
             let started = ui.data(|d| d.get_temp::<f64>(am_press_time_id)).unwrap_or_else(|| ui.input(|i| i.time));
             if ui.input(|i| i.time) - started >= 0.12 {
                 if let Some(current) = resp.interact_pointer_pos() {
@@ -224,15 +203,10 @@ def patch_vertical_scrub(source: str) -> str:
             }
         } else {
             resp.drag_delta().x as f64
-        };
-        let nv = (value + delta * speed * mult).clamp(range.0, range.1);
-        if (nv - value).abs() > f64::EPSILON {
-            out = Some(nv);
-        }
-    }'''
-    if source.count(old) != 1:
-        raise SystemExit("hot_number_at drag block was not found exactly once")
-    source = source.replace(old, new, 1)
+        };"""
+    if source.count(old_dx) != 1:
+        raise SystemExit(f"hot_number_at delta anchor: expected once, found {source.count(old_dx)}")
+    source = source.replace(old_dx, new_dx, 1)
     return source
 
 
