@@ -149,20 +149,7 @@ def patch_vertical_scrub(source: str) -> str:
     let am_vertical_scrub = ui.ctx().data(|d| {
         d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY")).unwrap_or(false)
     });
-    let am_last_pointer_id = id.with("am-vertical-last-pointer");
-    if am_vertical_scrub {
-        if resp.is_pointer_button_down_on() {
-            if ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary))
-                || ui.data(|d| d.get_temp::<egui::Pos2>(am_last_pointer_id)).is_none()
-            {
-                if let Some(pos) = resp.interact_pointer_pos() {
-                    ui.data_mut(|d| d.insert_temp(am_last_pointer_id, pos));
-                }
-            }
-        } else {
-            ui.data_mut(|d| d.remove::<egui::Pos2>(am_last_pointer_id));
-        }
-    }''', 1)
+''', 1)
     source = source.replace(
         '    if resp.hovered() || resp.dragged() {\n        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);\n    }',
         '''    if resp.hovered() || resp.dragged() {
@@ -178,21 +165,31 @@ def patch_vertical_scrub(source: str) -> str:
     # adding pointer-wrap tracking or changing local variable formatting). Patch
     # only the stable horizontal-delta expression, keeping the rest of the native
     # hot-number implementation intact.
-    old_dx = "let dx = resp.drag_delta().x as f64;"
-    new_dx = """let dx = if am_vertical_scrub {
-            if let Some(current) = resp.interact_pointer_pos() {
-                let previous = ui.data(|d| d.get_temp::<egui::Pos2>(am_last_pointer_id));
-                ui.data_mut(|d| d.insert_temp(am_last_pointer_id, current));
-                previous.map(|last| (last.y - current.y) as f64).unwrap_or(0.0)
-            } else {
-                0.0
-            }
+    # The preceding Android safety patch changes egui's cumulative drag_delta into
+    # a per-frame pointer.delta. Support that canonical implementation and the
+    # unmodified upstream form without weakening the unique-anchor check.
+    pointer_dx = "let dx = ui.input(|i| i.pointer.delta().x as f64);"
+    drag_dx = "let dx = resp.drag_delta().x as f64;"
+    if source.count(pointer_dx) == 1:
+        new_dx = """let dx = if am_vertical_scrub {
+            ui.input(|i| -(i.pointer.delta().y as f64))
+        } else {
+            ui.input(|i| i.pointer.delta().x as f64)
+        };"""
+        source = source.replace(pointer_dx, new_dx, 1)
+    elif source.count(drag_dx) == 1:
+        new_dx = """let dx = if am_vertical_scrub {
+            ui.input(|i| -(i.pointer.delta().y as f64))
         } else {
             resp.drag_delta().x as f64
         };"""
-    if source.count(old_dx) != 1:
-        raise SystemExit(f"hot_number_at delta anchor: expected once, found {source.count(old_dx)}")
-    source = source.replace(old_dx, new_dx, 1)
+        source = source.replace(drag_dx, new_dx, 1)
+    else:
+        raise SystemExit(
+            "hot_number_at delta anchor: expected one incremental pointer-delta "
+            f"or upstream drag-delta line, found pointer={source.count(pointer_dx)}, "
+            f"drag={source.count(drag_dx)}"
+        )
     return source
 
 
