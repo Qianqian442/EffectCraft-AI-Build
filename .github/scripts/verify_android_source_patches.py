@@ -975,16 +975,22 @@ def verify_android_export_frame_scheduling(root: Path) -> None:
 
 def verify_aep_post_import_media_prompt(root: Path) -> None:
     aep = (root / "crates/engine/src/cmd/aep.rs").read_text(encoding="utf-8")
-    for token in (
-        "EFFECTCRAFT_AEP_AUTO_PROMPT_MISSING_MEDIA_RELINK_V1",
+    # Accept the current V2 automatic package scan/relink implementation instead of
+    # requiring the obsolete V1 toast-only implementation.
+    required = (
+        "EFFECTCRAFT_AEP_AUTO_PROMPT_MISSING_MEDIA_RELINK_V2",
         "let prompt_media_relink = !res.report.missing_footage.is_empty();",
-        's.toast("工程已导入，但部分素材缺失。请使用“文件 → 重新链接缺失素材”选择素材文件夹。");',
-    ):
+        's.execute("file.relinkFootage", json!({"folder": folder, "wait": true}))',
+        "res.report.missing_footage = res.items.iter().filter_map",
+        "工程已自动扫描素材并完成安全匹配",
+        "工程已导入，但自动素材扫描未能完成",
+    )
+    for token in required:
         if token not in aep:
-            raise SystemExit(f"AEP import does not offer missing-media relinking: {token}")
+            raise SystemExit(f"AEP automatic missing-media recovery is incomplete: {token}")
     if 'command: "file.relinkFootage".into(),' in aep:
         raise SystemExit("AEP import must not enqueue an unsupported frontend-only relink event.")
-    print("Verified AEP import completes safely and directs missing-media users to the native relink command.")
+    print("Verified AEP import automatically scans its package, safely relinks unique matches, and reports remaining missing media.")
 
 
 def verify_android_aep_media_relink(root: Path) -> None:
