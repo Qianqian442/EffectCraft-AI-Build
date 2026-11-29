@@ -35,16 +35,22 @@ def main() -> None:
     marker = "EFFECTCRAFT_ANDROID_AEP_PLAYBACK_RESOURCE_GUARD_V1"
     if marker not in frames:
         budget_old = "const GPU_BUDGET: usize = 1 << 30;"
+        for declaration in (
+            "const MIN_GPU_BUDGET: usize = 64 << 20;",
+            "const GPU_PRESSURE_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(5);",
+            "const GPU_RECOVERY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);",
+        ):
+            if frames.count(declaration) != 1:
+                raise SystemExit(f"Expected exactly one upstream GPU recovery declaration: {declaration}")
         budget_new = """// EFFECTCRAFT_ANDROID_AEP_PLAYBACK_RESOURCE_GUARD_V1
 // Android GPUs share system RAM with the app. Keep a larger normal preview allowance,
 // but lower it automatically after allocation pressure.
 const DESKTOP_GPU_BUDGET: usize = 1 << 30;
 const ANDROID_GPU_BUDGET: usize = 512 << 20;
 const ANDROID_PREVIEW_CACHE_BUDGET: usize = 768 << 20;
-const MIN_GPU_BUDGET: usize = 64 << 20;
-const GPU_PRESSURE_COOLDOWN: std::time::Duration = std::time::Duration::from_secs(5);
-const GPU_RECOVERY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
 
+// Reuse the upstream MIN_GPU_BUDGET, GPU_PRESSURE_COOLDOWN and
+// GPU_RECOVERY_INTERVAL declarations already present in EffectCraft v0.21.1.
 fn effectcraft_preview_gpu_budget(android: bool) -> usize {
     if android { ANDROID_GPU_BUDGET } else { DESKTOP_GPU_BUDGET }
 }
