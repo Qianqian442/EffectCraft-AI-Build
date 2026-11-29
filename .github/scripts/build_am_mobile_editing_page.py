@@ -1010,6 +1010,13 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                     TimelineGestureMode::Undecided | TimelineGestureMode::MoveClip => {}
                 }
             }
+            // EFFECTCRAFT_AM_TIMELINE_LONG_PRESS_REORDER_REPAINT_V1
+            // Keep the hold timer advancing even when the finger is perfectly still.
+            if gesture.clip_layer.is_some()
+                && matches!(gesture.mode, TimelineGestureMode::Undecided | TimelineGestureMode::MoveClip)
+            {
+                ui.ctx().request_repaint();
+            }
             ui.ctx().data_mut(|d| d.insert_temp(gesture_id, gesture));
         }
     }
