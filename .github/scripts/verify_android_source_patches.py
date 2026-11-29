@@ -471,6 +471,7 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
         raise SystemExit("The AM-owned visual effect browser is missing.")
     am_layer_reorder_required = (
         "EFFECTCRAFT_AM_TIMELINE_LAYER_REORDER_V1",
+        "EFFECTCRAFT_AM_TIMELINE_LONG_PRESS_REORDER_REPAINT_V1",
         "TimelineGestureMode::ReorderLayers",
         "AM_TIMELINE_REORDER_VERTICAL_THRESHOLD",
         "fn am_layer_reorder_target(",
