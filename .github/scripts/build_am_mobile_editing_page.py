@@ -808,20 +808,22 @@ fn am_layer_reorder_target(
     pointer_y: f32,
     moving: u64,
 ) -> (Option<u64>, f32) {
-    let mut target = None;
+    // Find the insertion boundary in the visible order first, then skip the dragged layer
+    // exactly as the native desktop Timeline does when resolving its "above" target.
+    let mut insertion_index = None;
     let mut line_y = content.min.y;
-    for (index, layer_id) in layer_ids.iter().copied().enumerate() {
-        if layer_id == moving {
-            continue;
-        }
+    for (index, _) in layer_ids.iter().enumerate() {
         let row_top = content.min.y + index as f32 * ROW_H - scroll_y;
         if pointer_y < row_top + ROW_H * 0.5 {
-            target = Some(layer_id);
+            insertion_index = Some(index);
             line_y = row_top;
             break;
         }
     }
-    if target.is_none() {
+    let target = insertion_index.and_then(|index| {
+        layer_ids.iter().copied().skip(index).find(|layer_id| *layer_id != moving)
+    });
+    if insertion_index.is_none() {
         line_y = content.min.y + layer_ids.len() as f32 * ROW_H - scroll_y;
     }
     (target, line_y.clamp(content.min.y, content.max.y))
@@ -1191,7 +1193,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                 am_open_layer_actions(ui.ctx(), layer.id.0);
             }
         }
-        app.auto.add_response(&format!("am.timeline.layer.{}", layer.id.0), &name_response, "选择图层");
+        app.auto.add_response(&format!("am.timeline.layer.{}", layer.id.0), &name_response, "点按选择；长按后竖向拖动可调整图层顺序");
 
         let x0 = tracks.min.x + ((layer.in_point.seconds() - view.start) * pps) as f32;
         let x1 = tracks.min.x + ((layer.out_point.seconds() - view.start) * pps) as f32;
@@ -1258,7 +1260,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         // viewport (same behavior as swiping empty track space); hold for 0.42 s before
         // dragging the body to move the clip. Edge grips below still trim immediately.
         let body_resp = ui.interact(bar, Id::new(("am-mobile-clip", layer.id.0)), Sense::click_and_drag());
-        app.auto.add_response(&format!("am.timeline.clip.{}", layer.id.0), &body_resp, "点按选择；左右滑动浏览；长按后拖动移动素材");
+        app.auto.add_response(&format!("am.timeline.clip.{}", layer.id.0), &body_resp, "点按选择；左右滑动浏览；长按横向移动素材，竖向拖动调整图层顺序");
         let body_drag_id = Id::new(("am-mobile-clip-move-state", layer.id.0));
         if body_resp.drag_started() && !timeline_pan_active {
             if !app.session.state.selected_layers.contains(&layer.id) {
