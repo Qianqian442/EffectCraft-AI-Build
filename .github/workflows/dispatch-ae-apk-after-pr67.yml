@@ -1,4 +1,4 @@
-name: Build Ae APK after validated PR 67 auto-merge
+name: Build Ae APK after validated AM timeline PR 73
 
 on:
   push:
@@ -6,8 +6,10 @@ on:
     paths:
       - '.github/workflows/dispatch-ae-apk-after-pr67.yml'
   workflow_run:
-    workflows: ["Auto-merge validated Ae PR 67"]
+    workflows: ["Auto-merge validated AM timeline PR"]
     types: [completed]
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   actions: write
@@ -17,26 +19,26 @@ permissions:
 jobs:
   dispatch-apk-build:
     if: >-
-      ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-          (github.event_name == 'workflow_run' &&
-           github.event.workflow_run.conclusion == 'success' &&
-           github.event.workflow_run.head_branch == 'main' &&
-           github.event.workflow_run.head_sha == '4702d844acbbf860a6b4cccf6a04a6d1a748ef8b') }}
+      ${{ github.ref == 'refs/heads/main' &&
+          (github.event_name != 'workflow_run' ||
+           github.event.workflow_run.conclusion == 'success') }}
     runs-on: ubuntu-latest
     steps:
-      - name: Confirm PR 67 was merged and dispatch the APK build
+      - name: Confirm PR 73 merge and dispatch the Ae APK build
         uses: actions/github-script@v7
         with:
           script: |
             const { owner, repo } = context.repo;
+            const expectedMerge = 'd75246ed51e9054159c2e91a79ee01d403249e52';
             const { data: pr } = await github.rest.pulls.get({
-              owner, repo, pull_number: 67
+              owner, repo, pull_number: 73
             });
             if (pr.state !== 'closed' || !pr.merged ||
-                pr.merge_commit_sha !== 'ee73f1a6f0e079fd3e1a2695216b8caf7b6b7975') {
-              core.setFailed('PR 67 merge was not confirmed at the expected merge commit; APK build not dispatched.');
+                pr.merge_commit_sha !== expectedMerge) {
+              core.setFailed('PR 73 is not merged at the expected commit; APK build not dispatched.');
               return;
             }
+
             await github.rest.actions.createWorkflowDispatch({
               owner,
               repo,
@@ -46,4 +48,4 @@ jobs:
                 reuse_runtime_run_id: '45815970413'
               }
             });
-            core.info('Dispatched the Ae Android APK build using verified runtime artifacts from run 45815970413.');
+            core.info('Dispatched Ae Android APK build from main after confirming PR 73 merge; reusing verified runtime artifacts from run 45815970413.');
