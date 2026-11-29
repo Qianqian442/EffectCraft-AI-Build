@@ -921,8 +921,15 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
             });
             // A long press on the layer name or its track body can reorder that timeline
             // layer. Eye and multi-select controls remain independent tap targets.
+            let layer_body_hit = row_layer.is_some_and(|layer| {
+                let x0 = tracks.min.x + ((layer.in_point.seconds() - view.start) * pps) as f32;
+                let x1 = tracks.min.x + ((layer.out_point.seconds() - view.start) * pps) as f32;
+                let body_min = x0.max(tracks.min.x + 1.0);
+                let body_max = x1.min(tracks.max.x - 1.0);
+                origin.x > body_min + 11.0 && origin.x < body_max - 11.0
+            });
             let clip_layer = row_layer.and_then(|layer| {
-                (!layer.switches.locked && (on_layer_name || on_layer_track))
+                (!layer.switches.locked && (on_layer_name || layer_body_hit))
                     .then_some(layer.id.0)
             });
             if !starts_on_trim_grip && (on_layer_name || on_layer_track) {
@@ -1006,6 +1013,8 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     if primary_released {
         if let Some(gesture) = ui.ctx().data(|d| d.get_temp::<TimelineGesture>(gesture_id)) {
             if gesture.mode == TimelineGestureMode::ReorderLayers {
+                // Prevent the clip-body handler below from applying a final timing delta.
+                timeline_pan_active = true;
                 if let (Some(moving), Some(drop_pos)) = (
                     gesture.clip_layer,
                     ui.input(|i| i.pointer.interact_pos().or(i.pointer.latest_pos())),
