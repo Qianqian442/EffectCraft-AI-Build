@@ -978,6 +978,9 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                         && delta.y.abs() > delta.x.abs() * 1.2
                     {
                         gesture.mode = TimelineGestureMode::ReorderLayers;
+                        if let Some(moving) = gesture.clip_layer {
+                            select_layer(app, moving);
+                        }
                     }
                 }
             }
