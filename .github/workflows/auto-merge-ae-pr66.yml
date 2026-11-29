@@ -1,0 +1,51 @@
+name: Auto-merge validated Ae PR 66
+
+on:
+  workflow_run:
+    workflows: ["Validate desktop plug-in compatibility adapter"]
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: write
+  contents: write
+
+jobs:
+  guarded-squash-merge:
+    if: >-
+      ${{ github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.head_branch == 'fix/am-vertical-parameter-scrub-and-rebuild' &&
+          github.event.workflow_run.head_sha == '1c47d35eb826effacc911d73b694853069f89696' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge PR 66 only after successful validation
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const expectedSha = '1c47d35eb826effacc911d73b694853069f89696';
+            const { owner, repo } = context.repo;
+            const prNumber = 66;
+            const { data: pr } = await github.rest.pulls.get({
+              owner, repo, pull_number: prNumber
+            });
+            if (pr.state !== 'open' || pr.merged || pr.head.sha !== expectedSha) {
+              core.setFailed('PR 66 is not open at the expected validated commit; refusing to merge.');
+              return;
+            }
+            const run = context.payload.workflow_run;
+            if (run.conclusion !== 'success' ||
+                run.head_sha !== expectedSha ||
+                run.head_branch !== 'fix/am-vertical-parameter-scrub-and-rebuild') {
+              core.setFailed('Validation run does not match the approved PR head.');
+              return;
+            }
+            const result = await github.rest.pulls.merge({
+              owner, repo, pull_number: prNumber,
+              merge_method: 'squash',
+              sha: expectedSha
+            });
+            if (!result.data.merged) {
+              core.setFailed('GitHub did not confirm the merge.');
+              return;
+            }
+            core.info('PR 66 merged with squash after successful validation.');
