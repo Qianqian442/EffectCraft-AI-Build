@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import shutil
 import subprocess
 import tarfile
 import tempfile
 import urllib.request
+import zipfile
 from pathlib import Path
 
 SHERPA_VERSION = "2.0.3"
 AAR_URL = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/v{SHERPA_VERSION}/sherpa-onnx-{SHERPA_VERSION}.aar"
 AAR_SHA256 = "4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50"
+JVM_JAR_URL = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/v{SHERPA_VERSION}/sherpa-onnx-jvm-{SHERPA_VERSION}.jar"
+JVM_JAR_SHA256 = "ad69b6a54462ba3671782617b11d35975c8d6b7c84ae11765e3a06dd0c56c0e5"
 MODEL_URL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-vits-zh-ll.tar.bz2"
 SOUNDTOUCH_URL = "https://github.com/hipxel/soundtouch-android/archive/1e0fad0e849d24d313a3e2d891620eae582ae992.tar.gz"
 PITCH_CMAKE = r"""
@@ -102,6 +106,55 @@ def download(url: str, target: Path) -> None:
         raise RuntimeError(f"Download is unexpectedly small: {url}")
     temporary.replace(target)
 
+def make_native_only_aar(source: Path, destination: Path) -> None:
+    """Keep Android JNI payloads but use the matching Java API from the release JVM JAR."""
+    with zipfile.ZipFile(source, "r") as bundle:
+        names = set(bundle.namelist())
+        if "classes.jar" not in names:
+            raise RuntimeError("Sherpa Android AAR is missing classes.jar; cannot separate its Java API.")
+        if not any(name.startswith("jni/arm64-v8a/") and name.endswith(".so") for name in names):
+            raise RuntimeError("Sherpa Android AAR has no ARM64 native libraries.")
+
+        empty_jar_buffer = io.BytesIO()
+        with zipfile.ZipFile(empty_jar_buffer, "w", zipfile.ZIP_DEFLATED) as empty_jar:
+            empty_jar.writestr("META-INF/MANIFEST.MF", "Manifest-Version: 1.0\n\n")
+
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as native_bundle:
+            for entry in bundle.infolist():
+                if entry.filename == "classes.jar":
+                    continue
+                native_bundle.writestr(entry, bundle.read(entry.filename))
+            # AAR tooling expects this entry; all Java classes come from the verified JVM JAR.
+            native_bundle.writestr("classes.jar", empty_jar_buffer.getvalue(), zipfile.ZIP_DEFLATED)
+
+
+def verify_jvm_api(jar_path: Path) -> None:
+    required = (
+        "com/k2fsa/sherpa/onnx/OfflineTts.class",
+        "com/k2fsa/sherpa/onnx/GeneratedAudio.class",
+        "com/k2fsa/sherpa/onnx/LibraryUtils.class",
+        "com/k2fsa/sherpa/onnx/OfflineTtsVitsModelConfig.class",
+        "com/k2fsa/sherpa/onnx/OfflineTtsVitsModelConfig$Builder.class",
+        "com/k2fsa/sherpa/onnx/OfflineTtsModelConfig.class",
+        "com/k2fsa/sherpa/onnx/OfflineTtsModelConfig$Builder.class",
+        "com/k2fsa/sherpa/onnx/OfflineTtsConfig.class",
+        "com/k2fsa/sherpa/onnx/OfflineTtsConfig$Builder.class",
+    )
+    with zipfile.ZipFile(jar_path, "r") as api:
+        names = set(api.namelist())
+        missing = [name for name in required if name not in names]
+        if missing:
+            raise RuntimeError("Sherpa JVM API JAR is missing required classes: " + ", ".join(missing))
+        for name in (
+            "com/k2fsa/sherpa/onnx/OfflineTtsVitsModelConfig.class",
+            "com/k2fsa/sherpa/onnx/OfflineTtsModelConfig.class",
+            "com/k2fsa/sherpa/onnx/OfflineTtsConfig.class",
+        ):
+            if b"builder" not in api.read(name):
+                raise RuntimeError(f"Sherpa JVM API does not expose the expected builder(): {name}")
+
+
 def extract_safe(archive: Path, destination: Path) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     root = destination.resolve()
@@ -141,13 +194,29 @@ def find_ndk() -> Path:
 def install_gradle_dependency(builder: Path) -> None:
     source = builder / "lib" / "android_project.py"
     text = source.read_text(encoding="utf-8")
-    marker = "AE_SHERPA_OFFLINE_TTS_AAR_V1"
-    if marker not in text:
+    marker = "AE_SHERPA_OFFLINE_TTS_JVM_API_V2"
+    dependency_block = (
+        "    // " + marker + "\n"
+        "    implementation files('libs/sherpa-onnx-2.0.3-native.aar')\n"
+        "    implementation files('libs/sherpa-onnx-jvm-2.0.3.jar')"
+    )
+    if marker in text:
+        if "sherpa-onnx-2.0.3-native.aar" not in text or "sherpa-onnx-jvm-2.0.3.jar" not in text:
+            raise RuntimeError("Sherpa JVM API dependency marker exists but its dependencies are incomplete.")
+        return
+
+    legacy_block = (
+        "    // AE_SHERPA_OFFLINE_TTS_AAR_V1\n"
+        "    implementation files('libs/sherpa-onnx-2.0.3.aar')"
+    )
+    if legacy_block in text:
+        text = text.replace(legacy_block, dependency_block, 1)
+    else:
         anchor = "implementation 'androidx.games:games-activity:4.4.0'"
         if text.count(anchor) != 1:
             raise RuntimeError("Cannot locate Android Gradle dependency anchor in android_project.py")
-        text = text.replace(anchor, anchor + "\n    // " + marker + "\n    implementation files('libs/sherpa-onnx-2.0.3.aar')", 1)
-        source.write_text(text, encoding="utf-8")
+        text = text.replace(anchor, anchor + "\n" + dependency_block, 1)
+    source.write_text(text, encoding="utf-8")
 
 def install_extra_jni(builder: Path, library: Path) -> None:
     target = builder / "templates" / "android-extra-jniLibs" / "arm64-v8a" / "libAePitchShifter.so"
@@ -185,9 +254,19 @@ def main() -> None:
     digest = hashlib.sha256(aar.read_bytes()).hexdigest()
     if digest != AAR_SHA256:
         raise RuntimeError(f"Sherpa AAR SHA-256 mismatch: {digest}")
+
+    jvm_jar = cache / f"sherpa-onnx-jvm-{SHERPA_VERSION}.jar"
+    download(JVM_JAR_URL, jvm_jar)
+    jar_digest = hashlib.sha256(jvm_jar.read_bytes()).hexdigest()
+    if jar_digest != JVM_JAR_SHA256:
+        raise RuntimeError(f"Sherpa JVM API JAR SHA-256 mismatch: {jar_digest}")
+    verify_jvm_api(jvm_jar)
+
     gradle_libs = builder / "templates" / "gradle" / "libs"
     gradle_libs.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(aar, gradle_libs / aar.name)
+    native_aar = gradle_libs / f"sherpa-onnx-{SHERPA_VERSION}-native.aar"
+    make_native_only_aar(aar, native_aar)
+    shutil.copy2(jvm_jar, gradle_libs / jvm_jar.name)
     install_gradle_dependency(builder)
 
     model_archive = cache / "sherpa-onnx-vits-zh-ll.tar.bz2"
@@ -262,7 +341,7 @@ def main() -> None:
     if model_license_files:
         for model_license in model_license_files:
             shutil.copy2(model_license, notice_dir / f"Chinese-TTS-{model_license.name}")
-    print("Bundled offline Chinese VITS TTS (5 speakers), the pinned Sherpa-ONNX Android AAR, and the ARM64 independent pitch DSP.")
+    print("Bundled offline Chinese VITS TTS with the verified Sherpa-ONNX Java API JAR, Android ARM64 JNI libraries, and independent pitch DSP.")
 
 if __name__ == "__main__":
     main()
