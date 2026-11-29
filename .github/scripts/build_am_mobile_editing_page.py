@@ -1249,7 +1249,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         // viewport; after a 0.42 s hold, vertical movement reorders this layer row and
         // horizontal movement keeps the existing clip-move action. Edge grips still trim.
         let body_resp = ui.interact(bar, Id::new(("am-mobile-clip", layer.id.0)), Sense::click_and_drag());
-        app.auto.add_response(&format!("am.timeline.clip.{}", layer.id.0), &body_resp, "点按选择；左右滑动浏览；长按后拖动移动素材");
+        app.auto.add_response(&format!("am.timeline.clip.{}", layer.id.0), &body_resp, "点按选择；快速滑动浏览；长按后上下拖动调整图层顺序，左右拖动移动素材");
         let body_drag_id = Id::new(("am-mobile-clip-move-state", layer.id.0));
         if body_resp.drag_started() && !timeline_gesture_claimed {
             if !app.session.state.selected_layers.contains(&layer.id) {
