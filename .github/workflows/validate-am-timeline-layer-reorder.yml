@@ -1,0 +1,55 @@
+name: Validate AM timeline layer-stack drag
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/scripts/build_am_mobile_editing_page.py'
+      - '.github/workflows/validate-am-timeline-layer-reorder.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: am-timeline-layer-reorder-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: vendor/effectcraft
+
+      - name: Validate and generate the independent AM editor source
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/vendor/effectcraft
+        run: |
+          python3 -m py_compile .github/scripts/build_am_mobile_editing_page.py
+          python3 .github/scripts/build_am_mobile_editing_page.py
+
+      - name: Test the shared layer-stack arrange command
+        working-directory: vendor/effectcraft
+        env:
+          CARGO_BUILD_JOBS: '2'
+        run: cargo test -p effectcraft-engine arrange_above_moves_layers_to_a_place_in_the_stack --locked
+
+      - name: Compile-check the generated AM timeline UI
+        working-directory: vendor/effectcraft
+        env:
+          CARGO_BUILD_JOBS: '2'
+        run: cargo check -p effectcraft-ui-egui --locked
