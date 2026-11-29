@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AM effect stack: paired reverse slide layers and long-press vertical parameter scrubbing."""
+"""AM effect stack: paired reverse slide layers and direct vertical parameter scrubbing."""
 from __future__ import annotations
 
 import os
@@ -149,24 +149,18 @@ def patch_vertical_scrub(source: str) -> str:
     let am_vertical_scrub = ui.ctx().data(|d| {
         d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY")).unwrap_or(false)
     });
-    let am_press_time_id = id.with("am-vertical-press-time");
     let am_last_pointer_id = id.with("am-vertical-last-pointer");
     if am_vertical_scrub {
         if resp.is_pointer_button_down_on() {
-            let now = ui.input(|i| i.time);
             if ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary))
-                || ui.data(|d| d.get_temp::<f64>(am_press_time_id)).is_none()
+                || ui.data(|d| d.get_temp::<egui::Pos2>(am_last_pointer_id)).is_none()
             {
-                ui.data_mut(|d| d.insert_temp(am_press_time_id, now));
                 if let Some(pos) = resp.interact_pointer_pos() {
                     ui.data_mut(|d| d.insert_temp(am_last_pointer_id, pos));
                 }
             }
         } else {
-            ui.data_mut(|d| {
-                d.remove::<f64>(am_press_time_id);
-                d.remove::<egui::Pos2>(am_last_pointer_id);
-            });
+            ui.data_mut(|d| d.remove::<egui::Pos2>(am_last_pointer_id));
         }
     }''', 1)
     source = source.replace(
@@ -186,19 +180,11 @@ def patch_vertical_scrub(source: str) -> str:
     # hot-number implementation intact.
     old_dx = "let dx = resp.drag_delta().x as f64;"
     new_dx = """let dx = if am_vertical_scrub {
-            let started = ui.data(|d| d.get_temp::<f64>(am_press_time_id)).unwrap_or_else(|| ui.input(|i| i.time));
-            if ui.input(|i| i.time) - started >= 0.12 {
-                if let Some(current) = resp.interact_pointer_pos() {
-                    let previous = ui.data(|d| d.get_temp::<egui::Pos2>(am_last_pointer_id));
-                    ui.data_mut(|d| d.insert_temp(am_last_pointer_id, current));
-                    previous.map(|last| (last.y - current.y) as f64).unwrap_or(0.0)
-                } else {
-                    0.0
-                }
+            if let Some(current) = resp.interact_pointer_pos() {
+                let previous = ui.data(|d| d.get_temp::<egui::Pos2>(am_last_pointer_id));
+                ui.data_mut(|d| d.insert_temp(am_last_pointer_id, current));
+                previous.map(|last| (last.y - current.y) as f64).unwrap_or(0.0)
             } else {
-                if let Some(current) = resp.interact_pointer_pos() {
-                    ui.data_mut(|d| d.insert_temp(am_last_pointer_id, current));
-                }
                 0.0
             }
         } else {
@@ -221,9 +207,8 @@ def patch_parameter_list_touch_scroll(source: str) -> str:
     if source.count(anchor) != 1:
         raise SystemExit("PanelScroll touch-scroll anchor was not found exactly once")
     replacement = anchor + r'''        // EFFECTCRAFT_AM_PARAMS_LIST_TOUCH_SCROLL_V1
-        // In the AM effect-parameter sheet, a normal finger drag scrolls the whole
-        // parameter list immediately. The numeric hot-text widget retains its own
-        // deliberate long-press vertical scrub gesture.
+        // In the AM effect-parameter sheet, a normal finger drag scrolls the list.
+        // A direct vertical drag on a numeric value adjusts that value immediately.
         let am_effect_params = ui.ctx().data(|d| {
             d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY")).unwrap_or(false)
         });
@@ -248,7 +233,7 @@ def main() -> None:
     widgets_source = patch_parameter_list_touch_scroll(widgets_source)
     editor.write_text(editor_source, encoding="utf-8")
     widgets.write_text(widgets_source, encoding="utf-8")
-    print("Installed reverse AM effect/parameter slide and long-press vertical value scrubbing.")
+    print("Installed reverse AM effect/parameter slide and direct vertical value scrubbing.")
 
 if __name__ == "__main__":
     main()
