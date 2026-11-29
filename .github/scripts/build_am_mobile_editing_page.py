@@ -868,15 +868,18 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         if let Some(pt) = pointer {
             let frac = ((pt.x - tracks.min.x) / tracks.width().max(1.0)).clamp(0.0, 1.0) as f64;
             let anchored_time = view.start + old_visible * frac;
-            view.start = (anchored_time - new_visible * frac).clamp(0.0, (duration - new_visible).max(0.0));
+            view.start = (anchored_time - new_visible * frac).clamp(-new_visible * 0.5, duration.max(new_visible));
         }
     }
     // Recompute scale and scroll bounds after zoom. Keeping the pre-zoom values here
     // makes horizontal swipes clamp against a stale 10-second viewport.
     let visible_secs = view.visible_secs.clamp(0.1, duration.max(0.1));
     let pps = (tracks.width() as f64 / visible_secs).max(0.01);
-    let max_start = (duration - visible_secs).max(0.0);
-    view.start = view.start.clamp(0.0, max_start);
+    let min_start = -visible_secs * 0.5;
+    // Let the viewport travel beyond both composition edges. The clips keep their
+    // absolute in/out times; only their screen-space position changes while panning.
+    let max_start = duration.max(visible_secs);
+    view.start = view.start.clamp(min_start, max_start);
     if hovered {
         let wheel = ui.input(|i| i.smooth_scroll_delta);
         if wheel.y.abs() > 0.0 {
@@ -884,7 +887,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         }
         // Trackpads and mouse wheels can still pan horizontally while a clip is selected.
         if wheel.x.abs() > 0.0 {
-            view.start = (view.start - wheel.x as f64 / pps).clamp(0.0, max_start);
+            view.start = (view.start - wheel.x as f64 / pps).clamp(min_start, max_start);
         }
     }
 
@@ -989,7 +992,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                 let delta = current - gesture.origin;
                 match gesture.mode {
                     TimelineGestureMode::PanX => {
-                        view.start = (gesture.start - delta.x as f64 / pps).clamp(0.0, max_start);
+                        view.start = (gesture.start - delta.x as f64 / pps).clamp(min_start, max_start);
                         timeline_pan_active = true;
                     }
                     TimelineGestureMode::ScrollY => {
@@ -1068,9 +1071,9 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     if app.playback.playing && !timeline_touch_active {
         let now = app.session.time().seconds();
         if now > view.start + visible_secs * 0.82 {
-            view.start = (now - visible_secs * 0.72).clamp(0.0, max_start);
+            view.start = (now - visible_secs * 0.5).clamp(min_start, max_start);
         } else if now < view.start {
-            view.start = now.clamp(0.0, max_start);
+            view.start = now.clamp(min_start, max_start);
         }
     }
 
@@ -1099,8 +1102,9 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let full_rows_h = row_count as f32 * ROW_H;
     let max_scroll = (full_rows_h - content.height()).max(0.0);
     view.scroll_y = view.scroll_y.clamp(0.0, max_scroll);
-    p.rect_filled(labels, 0.0, t.panel_bg.gamma_multiply(0.7));
-    p.rect_filled(tracks, 0.0, t.app_bg.gamma_multiply(0.8));
+    let timeline_surface = t.app_bg.gamma_multiply(0.8);
+    p.rect_filled(labels, 0.0, timeline_surface);
+    p.rect_filled(tracks, 0.0, timeline_surface);
     let now = app.session.time().seconds();
     let playhead_x = tracks.min.x + ((now - view.start) * pps) as f32;
     let playhead = Rect::from_min_max(pos2(playhead_x - 1.0, ruler.min.y), pos2(playhead_x + 1.0, rect.max.y));
