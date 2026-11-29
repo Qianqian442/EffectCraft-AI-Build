@@ -1,0 +1,43 @@
+name: Build Ae APK after validated PR 67 auto-merge
+
+on:
+  workflow_run:
+    workflows: ["Auto-merge validated Ae PR 67"]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+
+jobs:
+  dispatch-apk-build:
+    if: >-
+      ${{ github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_sha == '4702d844acbbf860a6b4cccf6a04a6d1a748ef8b' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Confirm PR 67 was merged and dispatch the APK build
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const { data: pr } = await github.rest.pulls.get({
+              owner, repo, pull_number: 67
+            });
+            if (pr.state !== 'closed' || !pr.merged ||
+                pr.merge_commit_sha !== 'ee73f1a6f0e079fd3e1a2695216b8caf7b6b7975') {
+              core.setFailed('PR 67 merge was not confirmed at the expected merge commit; APK build not dispatched.');
+              return;
+            }
+            await github.rest.actions.createWorkflowDispatch({
+              owner,
+              repo,
+              workflow_id: 'build-effectcraft-ai.yml',
+              ref: 'main',
+              inputs: {
+                reuse_runtime_run_id: '45815970413'
+              }
+            });
+            core.info('Dispatched the Ae Android APK build using verified runtime artifacts from run 45815970413.');
