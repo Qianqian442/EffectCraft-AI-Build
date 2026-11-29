@@ -3113,6 +3113,18 @@ max_sdk_version = 29
 [[package.metadata.android.uses_permission]]
 name = "android.permission.MANAGE_EXTERNAL_STORAGE"
 
+# Android 13+ ordinary media permissions. These are declared for feature-scoped
+# runtime requests; they are not requested automatically at application startup.
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_MEDIA_IMAGES"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_MEDIA_VIDEO"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_MEDIA_AUDIO"
+
+
 # The update checker asks GitHub for a newer release of the builder (see
 # templates/android/UpdateCheck.java). Without this the request fails and no update is offered.
 [[package.metadata.android.uses_permission]]

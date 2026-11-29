@@ -131,11 +131,12 @@ def patch_activity(builder: Path) -> None:
     }'''
     new_open_method = '''    public void safRequestOpen(long id, boolean multiple) {
         if (multiple) {
-            // Media imports are pictures and videos only. The Android Photo Picker grants
-            // access only to selected items and never asks for all-files permission.
+            // Media imports use the Android Photo Picker and grant access only to selected items.
             runOnUiThread(() -> launchSafMediaPicker(id));
         } else {
-            requestAllFilesAccessThen(() -> launchSafOpenPicker(id, false));
+            // Project/plugin single-file imports use the system SAF picker directly.
+            // Broad all-files access is reserved for folder/path operations that need it.
+            runOnUiThread(() -> launchSafOpenPicker(id, false));
         }
     }
 
