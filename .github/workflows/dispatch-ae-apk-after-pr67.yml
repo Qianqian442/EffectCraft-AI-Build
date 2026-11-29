@@ -1,6 +1,10 @@
 name: Build Ae APK after validated PR 67 auto-merge
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/dispatch-ae-apk-after-pr67.yml'
   workflow_run:
     workflows: ["Auto-merge validated Ae PR 67"]
     types: [completed]
@@ -13,9 +17,11 @@ permissions:
 jobs:
   dispatch-apk-build:
     if: >-
-      ${{ github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.head_branch == 'main' &&
-          github.event.workflow_run.head_sha == '4702d844acbbf860a6b4cccf6a04a6d1a748ef8b' }}
+      ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'workflow_run' &&
+           github.event.workflow_run.conclusion == 'success' &&
+           github.event.workflow_run.head_branch == 'main' &&
+           github.event.workflow_run.head_sha == '4702d844acbbf860a6b4cccf6a04a6d1a748ef8b') }}
     runs-on: ubuntu-latest
     steps:
       - name: Confirm PR 67 was merged and dispatch the APK build
