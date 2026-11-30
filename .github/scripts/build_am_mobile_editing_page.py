@@ -51,6 +51,10 @@ enum TimelineGestureMode {
     PanX,
     ScrollY,
     MoveClip,
+    // A held clip waits for the drag direction: vertical reorders its layer row,
+    // horizontal keeps the existing long-press clip-move behavior.
+    LongPressArmed,
+    ReorderLayer,
 }
 
 #[derive(Clone, Copy)]
@@ -861,8 +865,9 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     // EFFECTCRAFT_AM_TIMELINE_PAN_ANYWHERE_V1
     // A normal one-finger horizontal swipe pans from BOTH clip bodies and empty track
     // space. A vertical swipe scrolls the layer stack. Clip edges retain immediate trim
-    // priority. To move a clip, hold its body briefly and then drag; a quick swipe never
-    // changes clip timing. The ruler remains dedicated to playhead scrubbing.
+    // priority. After a 0.42 s hold on a clip body, vertical drag reorders the actual timeline
+    // layer; horizontal drag moves the clip. Quick swipes never change clip timing or order.
+    // The ruler remains dedicated to playhead scrubbing.
     let gesture_id = Id::new("am-independent-timeline-pan-anywhere-state");
     let primary_pressed = ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary));
     let primary_down = ui.input(|i| i.pointer.button_down(egui::PointerButton::Primary));
@@ -887,6 +892,9 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                 })
             });
             let clip_layer = row_layer.and_then(|layer| {
+                if layer.switches.locked {
+                    return None;
+                }
                 let x0 = tracks.min.x + ((layer.in_point.seconds() - view.start) * pps) as f32;
                 let x1 = tracks.min.x + ((layer.out_point.seconds() - view.start) * pps) as f32;
                 let body_min = x0.max(tracks.min.x + 1.0);
@@ -908,7 +916,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         }
     }
 
-    let mut timeline_pan_active = false;
+    let mut timeline_gesture_claimed = false;
     let mut timeline_touch_active = false;
     if primary_down {
         if let Some(mut gesture) = ui.ctx().data(|d| d.get_temp::<TimelineGesture>(gesture_id)) {
@@ -917,7 +925,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                 if gesture.clip_layer.is_some()
                     && gesture_now - gesture.started_at >= AM_TIMELINE_CLIP_MOVE_HOLD_SECS
                 {
-                    gesture.mode = TimelineGestureMode::MoveClip;
+                    gesture.mode = TimelineGestureMode::LongPressArmed;
                 } else if let Some(current) = ui.input(|i| i.pointer.interact_pos()) {
                     let delta = current - gesture.origin;
                     if delta.x.abs() >= 4.0 || delta.y.abs() >= 4.0 {
@@ -930,28 +938,97 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                 }
             }
 
+            // Do not decide what a long press means until the finger actually moves.
+            // This leaves taps intact and makes vertical layer reorder unambiguous.
+            if gesture.mode == TimelineGestureMode::LongPressArmed
+                && let Some(current) = ui.input(|i| i.pointer.interact_pos())
+            {
+                let delta = current - gesture.origin;
+                if delta.x.abs() >= 4.0 || delta.y.abs() >= 4.0 {
+                    gesture.mode = if delta.y.abs() > delta.x.abs() {
+                        if let Some(layer_id) = gesture.clip_layer
+                            && !app.session.state.selected_layers.iter().any(|id| id.0 == layer_id)
+                        {
+                            select_layer(app, layer_id);
+                        }
+                        TimelineGestureMode::ReorderLayer
+                    } else {
+                        TimelineGestureMode::MoveClip
+                    };
+                }
+            }
+
             if let Some(current) = ui.input(|i| i.pointer.interact_pos()) {
                 let delta = current - gesture.origin;
                 match gesture.mode {
                     TimelineGestureMode::PanX => {
                         view.start = (gesture.start - delta.x as f64 / pps).clamp(0.0, max_start);
-                        timeline_pan_active = true;
+                        timeline_gesture_claimed = true;
                     }
                     TimelineGestureMode::ScrollY => {
                         let max_scroll = (comp.layers.len() as f32 * ROW_H - content.height()).max(0.0);
                         view.scroll_y = (gesture.scroll_y - delta.y).clamp(0.0, max_scroll);
-                        timeline_pan_active = true;
+                        timeline_gesture_claimed = true;
                     }
-                    TimelineGestureMode::Undecided | TimelineGestureMode::MoveClip => {}
+                    TimelineGestureMode::ReorderLayer => {
+                        timeline_gesture_claimed = true;
+                    }
+                    TimelineGestureMode::Undecided
+                    | TimelineGestureMode::MoveClip
+                    | TimelineGestureMode::LongPressArmed => {}
                 }
+            }
+            if gesture.mode == TimelineGestureMode::LongPressArmed
+                || (gesture.mode == TimelineGestureMode::Undecided && gesture.clip_layer.is_some())
+            {
+                // Keep the hold timer responsive even when the pointer does not move.
+                ui.ctx().request_repaint();
             }
             ui.ctx().data_mut(|d| d.insert_temp(gesture_id, gesture));
         }
     }
     if primary_released {
+        if let Some(gesture) = ui.ctx().data(|d| d.get_temp::<TimelineGesture>(gesture_id))
+            && gesture.mode == TimelineGestureMode::ReorderLayer
+            && let Some(moving_id) = gesture.clip_layer
+            && comp.layer(effectcraft_engine::project::LayerId(moving_id)).is_some()
+        {
+            let drop_y = ui.input(|i| i.pointer.interact_pos().or(i.pointer.latest_pos()))
+                .map(|point| point.y)
+                .unwrap_or(gesture.origin.y);
+            let boundary = ((drop_y - content.min.y + view.scroll_y + ROW_H * 0.5) / ROW_H)
+                .floor()
+                .clamp(0.0, comp.layers.len() as f32) as usize;
+            let original_order: Vec<u64> = comp.layers.iter().map(|layer| layer.id.0).collect();
+            // The arrange command inserts before its target in the same top-to-bottom order
+            // used by the AM track rows. Exclude the moving layer so dropping in place is a no-op.
+            let target = comp.layers.iter()
+                .enumerate()
+                .find(|(index, layer)| *index >= boundary && layer.id.0 != moving_id)
+                .map(|(_, layer)| layer.id.0);
+            let mut next_order: Vec<u64> = original_order.iter()
+                .copied()
+                .filter(|id| *id != moving_id)
+                .collect();
+            let insert_at = target
+                .and_then(|target_id| next_order.iter().position(|id| *id == target_id))
+                .unwrap_or(next_order.len());
+            next_order.insert(insert_at, moving_id);
+            if next_order != original_order {
+                let params = match target {
+                    Some(target_id) => json!({"layers": [moving_id], "above": target_id}),
+                    None => json!({"layers": [moving_id], "to": "back"}),
+                };
+                if let Err(error) = app.session.execute("layer.arrange", params) {
+                    app.ui.status = error.to_string();
+                } else {
+                    app.session.history.merge_key = None;
+                }
+            }
+        }
         ui.ctx().data_mut(|d| d.remove::<TimelineGesture>(gesture_id));
     }
-    if timeline_pan_active {
+    if timeline_gesture_claimed {
         ui.ctx().request_repaint();
     }
 
@@ -1168,13 +1245,13 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
             ));
         }
 
-        // Clip body: tap selects. A normal horizontal swipe is claimed by the timeline
-        // viewport (same behavior as swiping empty track space); hold for 0.42 s before
-        // dragging the body to move the clip. Edge grips below still trim immediately.
+        // Clip body: tap selects. Quick horizontal/vertical swipes belong to the timeline
+        // viewport; after a 0.42 s hold, vertical movement reorders this layer row and
+        // horizontal movement keeps the existing clip-move action. Edge grips still trim.
         let body_resp = ui.interact(bar, Id::new(("am-mobile-clip", layer.id.0)), Sense::click_and_drag());
-        app.auto.add_response(&format!("am.timeline.clip.{}", layer.id.0), &body_resp, "点按选择；左右滑动浏览；长按后拖动移动素材");
+        app.auto.add_response(&format!("am.timeline.clip.{}", layer.id.0), &body_resp, "点按选择；快速滑动浏览；长按后上下拖动调整图层顺序，左右拖动移动素材");
         let body_drag_id = Id::new(("am-mobile-clip-move-state", layer.id.0));
-        if body_resp.drag_started() && !timeline_pan_active {
+        if body_resp.drag_started() && !timeline_gesture_claimed {
             if !app.session.state.selected_layers.contains(&layer.id) {
                 select_layer(app, layer.id.0);
             }
@@ -1184,7 +1261,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
             }
         }
         if body_resp.dragged()
-            && !timeline_pan_active
+            && !timeline_gesture_claimed
             && let (Some(pt), Some((last_x, ids))) = (
                 body_resp.interact_pointer_pos(),
                 ui.ctx().data(|d| d.get_temp::<(f32, Vec<u64>)>(body_drag_id)),
@@ -1249,6 +1326,25 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                 app.session.history.merge_key = None;
             }
         }
+    }
+
+    // EFFECTCRAFT_AM_TIMELINE_LAYER_STACK_REORDER_V1
+    // Draw the insertion cue directly over the timeline rows; no extra handle or button.
+    if let Some(gesture) = ui.ctx().data(|d| d.get_temp::<TimelineGesture>(gesture_id))
+        && gesture.mode == TimelineGestureMode::ReorderLayer
+        && let Some(pointer) = ui.input(|i| i.pointer.interact_pos())
+    {
+        let boundary = ((pointer.y - content.min.y + view.scroll_y + ROW_H * 0.5) / ROW_H)
+            .floor()
+            .clamp(0.0, comp.layers.len() as f32) as usize;
+        let line_y = (content.min.y + boundary as f32 * ROW_H - view.scroll_y)
+            .clamp(content.min.y, content.max.y);
+        p.line_segment(
+            [pos2(rect.min.x + 2.0, line_y), pos2(rect.max.x - 2.0, line_y)],
+            Stroke::new(2.5, t.accent),
+        );
+        p.circle_filled(pos2(rect.min.x + 2.0, line_y), 3.5, t.accent);
+        p.circle_filled(pos2(rect.max.x - 2.0, line_y), 3.5, t.accent);
     }
 
     let visible_playhead_x = playhead_x.clamp(tracks.min.x, tracks.max.x);
@@ -1753,6 +1849,10 @@ def verify(root: Path) -> None:
         "crate::panels::viewers::show",
         "fn draw_timeline",
         "EFFECTCRAFT_AM_TIMELINE_AXIS_GESTURE_V1",
+        "EFFECTCRAFT_AM_TIMELINE_LAYER_STACK_REORDER_V1",
+        "TimelineGestureMode::LongPressArmed",
+        "TimelineGestureMode::ReorderLayer",
+        "layer.arrange",
         "Recompute scale and scroll bounds after zoom.",
         "layer.timing",
         "am-mobile-trim",
