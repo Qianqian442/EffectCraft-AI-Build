@@ -153,7 +153,11 @@ fn export_dialog(app: &mut EffectcraftApp, ui: &mut egui::Ui) {
         .show(ui.ctx(), |ui| {
             ui.label(comp_name.as_deref().unwrap_or("请先打开一个合成工程"));
             if let Some(rate) = comp_rate {
-                ui.label(format!("当前工程帧率：{rate:.3} FPS"));
+                // Display whole-number rates as 30 FPS rather than 30.000 FPS.
+                // Keep fractional rates such as 29.97 FPS readable.
+                let rate_text = format!("{rate:.3}");
+                let rate_text = rate_text.trim_end_matches('0').trim_end_matches('.');
+                ui.label(format!("当前工程帧率：{rate_text} FPS"));
             }
             ui.add_space(6.0);
 
