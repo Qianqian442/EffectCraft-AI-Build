@@ -948,27 +948,48 @@ def patch_am_effect_parameter_keyframes(root: Path) -> None:
     path = root / "crates/ui-egui/src/panels/effect_controls/rows.rs"
     source = path.read_text(encoding="utf-8")
     marker = "EFFECTCRAFT_AM_EFFECT_PARAMETER_KEY_NAVIGATOR_V1"
-    if marker not in source:
-        old = """    if prop.is_animated() {
-        let half = ectx.comp.frame_duration().0 / 2;
-        let on_key = prop.keys.iter().any(|k| (layer.comp_time(k.time).0 - ectx.time.0).abs() <= half);
-        key_navigator(app, ui, p, KeyNav { layer_id: layer.id.0, on_key }, prop, r, actions);
-    }"""
-        new = """    // EFFECTCRAFT_AM_EFFECT_PARAMETER_KEY_NAVIGATOR_V1
-    // AM exposes the first add/remove keyframe control on every keyframe-capable parameter.
+    expected = """    // EFFECTCRAFT_AM_EFFECT_PARAMETER_KEY_NAVIGATOR_V1
+    // AM uses one shared add/remove rail for the selected effect parameter.
+    // The per-row previous/key/next navigator remains available only in classic Ae.
     let am_effect_params = ui.ctx().data(|d| {
         d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY")).unwrap_or(false)
     });
-    // AM's effect-parameter sheet has one shared side rail for keyframe add/remove.
-    // Keep the original per-row ◀◆▶ navigator only in the standard Ae Effect Controls view.
-    if prop.is_animated() && !am_effect_params {
+    let has_key_navigator = prop.is_animated() && !am_effect_params;
+    if has_key_navigator {
         let half = ectx.comp.frame_duration().0 / 2;
         let on_key = prop.keys.iter().any(|k| (layer.comp_time(k.time).0 - ectx.time.0).abs() <= half);
         key_navigator(app, ui, p, KeyNav { layer_id: layer.id.0, on_key }, prop, r, actions);
     }"""
-        source = replace_once(source, old, new, "AM effect parameter add/remove keyframe controls")
-        path.write_text(source, encoding="utf-8")
-
+    if expected not in source:
+        old_baseline = """    if prop.is_animated() {
+        let half = ectx.comp.frame_duration().0 / 2;
+        let on_key = prop.keys.iter().any(|k| (layer.comp_time(k.time).0 - ectx.time.0).abs() <= half);
+        key_navigator(app, ui, p, KeyNav { layer_id: layer.id.0, on_key }, prop, r, actions);
+    }"""
+        old_vendor = """    // The AM effect-parameter sheet must allow the first keyframe to be created too.
+    // Ae keeps its original behavior; only the AM-only parameter sheet exposes the navigator
+    // for non-animated, keyframe-capable properties.
+    let am_effect_params = ui.ctx().data(|d| {
+        d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY")).unwrap_or(false)
+    });
+    let has_key_navigator = prop.is_animated() || (am_effect_params && !prop.static_only);
+    if has_key_navigator {
+        let half = ectx.comp.frame_duration().0 / 2;
+        let on_key = prop.keys.iter().any(|k| (layer.comp_time(k.time).0 - ectx.time.0).abs() <= half);
+        key_navigator(app, ui, p, KeyNav { layer_id: layer.id.0, on_key }, prop, r, actions);
+    }"""
+        matches = [candidate for candidate in (old_baseline, old_vendor) if candidate in source]
+        if len(matches) != 1:
+            raise SystemExit(
+                "AM effect parameter keyframe patch expected exactly one known source block; "
+                f"found {len(matches)}. Refusing to leave per-row keyframe controls unchanged."
+            )
+        source = source.replace(matches[0], expected, 1)
+    if marker not in source or "let has_key_navigator = prop.is_animated() && !am_effect_params;" not in source:
+        raise SystemExit("AM effect parameter rows do not enforce the shared keyframe rail policy.")
+    if "prop.is_animated() || (am_effect_params && !prop.static_only)" in source:
+        raise SystemExit("Legacy per-parameter AM keyframe controls remain enabled.")
+    path.write_text(source, encoding="utf-8")
 
 def patch_chinese_effect_parameter_labels(root: Path) -> None:
     path = root / "crates/ui-egui/src/panels/effect_controls/rows.rs"

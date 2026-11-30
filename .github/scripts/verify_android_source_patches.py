@@ -470,8 +470,20 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     if "EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY" not in am_editor:
         raise SystemExit("Leaving the AM effect parameter page cannot restore normal keyframe opacity.")
     effect_rows = (root / "crates/ui-egui/src/panels/effect_controls/rows.rs").read_text(encoding="utf-8")
-    if "EFFECTCRAFT_AM_EFFECT_PARAMETER_KEY_NAVIGATOR_V1" not in effect_rows or "if prop.is_animated() && !am_effect_params" not in effect_rows:
-        raise SystemExit("AM effect parameters must not render a three-button keyframe navigator on every row.")
+    effect_row_policy = (
+        "EFFECTCRAFT_AM_EFFECT_PARAMETER_KEY_NAVIGATOR_V1",
+        "let has_key_navigator = prop.is_animated() && !am_effect_params;",
+        "if has_key_navigator {",
+        "key_navigator(app, ui, p",
+    )
+    missing_effect_row_policy = [token for token in effect_row_policy if token not in effect_rows]
+    if missing_effect_row_policy:
+        raise SystemExit(
+            "AM effect parameters must use the shared side rail, not per-row keyframe controls: "
+            + "; ".join(missing_effect_row_policy)
+        )
+    if "prop.is_animated() || (am_effect_params && !prop.static_only)" in effect_rows:
+        raise SystemExit("Legacy AM per-parameter keyframe navigators were reintroduced.")
     if "EFFECTCRAFT_AM_EFFECT_PARAMETER_SIDE_RAIL_V1" not in am_editor:
         raise SystemExit("AM effect parameters are missing the shared add/remove keyframe side rail.")
     for token in ("am.effects.keyframe.add", "am.effects.keyframe.remove", "prop.toggleKey", "添加关键帧", "删除当前关键帧"):
