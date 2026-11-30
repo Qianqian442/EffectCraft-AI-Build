@@ -436,7 +436,7 @@ jobs:
                   if virtual:
                       providers[virtual] = package_name
 
-          roots = ["qemu-system-x86-64-headless"]
+          roots = ["qemu-system-x86-64-headless", "qemu-user-x86-64"]
           missing_roots = [name for name in roots if name not in packages]
           if missing_roots:
               raise SystemExit(f"QEMU package build did not produce required package(s): {missing_roots}")
