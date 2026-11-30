@@ -116,15 +116,27 @@ def main() -> None:
                         }'''
         theme_button = plugin_button + '''
                         // EFFECTCRAFT_HOME_PURPLE_THEME_BUTTON_V1
-                        let mut choose_purple_theme = false;
+                        let mut chosen_theme: Option<crate::theme::ThemeKind> = None;
                         ui.menu_button("主题颜色", |ui| {
+                            if ui.button("深色主题").clicked() {
+                                chosen_theme = Some(crate::theme::ThemeKind::Dark);
+                                ui.close();
+                            }
+                            if ui.button("更深主题").clicked() {
+                                chosen_theme = Some(crate::theme::ThemeKind::Darker);
+                                ui.close();
+                            }
                             if ui.button("紫色主题").clicked() {
-                                choose_purple_theme = true;
+                                chosen_theme = Some(crate::theme::ThemeKind::Purple);
+                                ui.close();
+                            }
+                            if ui.button("浅色主题").clicked() {
+                                chosen_theme = Some(crate::theme::ThemeKind::Light);
                                 ui.close();
                             }
                         });
-                        if choose_purple_theme {
-                            app.set_theme(ctx, crate::theme::ThemeKind::Purple);
+                        if let Some(theme) = chosen_theme {
+                            app.set_theme(ctx, theme);
                         }'''
         if account.count(plugin_button) != 1:
             raise SystemExit("Home account/plugin row anchor was not found exactly once.")
