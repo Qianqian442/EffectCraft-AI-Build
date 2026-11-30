@@ -63,9 +63,10 @@ struct EffectBrowserInertia {
 '''    let pan_state = Id::new("am-effect-browser-touch-pan-state");
     let inertia_id = Id::new("am-effect-browser-scroll-inertia");
     if pan.drag_started() {
+        let now = ui.input(|i| i.time);
         ui.ctx().data_mut(|d| {
             d.remove::<EffectBrowserInertia>(inertia_id);
-            d.insert_temp(pan_state, (scroll.offset, ui.input(|i| i.time)));
+            d.insert_temp(pan_state, (scroll.offset, now));
         });
     }
     if pan.dragged() {
@@ -205,7 +206,8 @@ const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
         let mut viewer_ui = ui.new_child(egui::UiBuilder::new().max_rect(preview_rect));
         let viewer_id = app.ui.active_viewer;
         crate::panels::viewers::show(app, &mut viewer_ui, viewer_id, preview_rect);''',
-'''    // EFFECTCRAFT_AM_PREVIEW_FRAME_RATIO_V1: this changes only the viewer window, never comp dimensions.
+'''    let comp_id = app.session.active_comp_id();
+    // EFFECTCRAFT_AM_PREVIEW_FRAME_RATIO_V1: this changes only the viewer window, never comp dimensions.
     let ratio_id = Id::new("am-preview-frame-ratio");
     let ratio = ui.ctx().data(|d| d.get_temp::<String>(ratio_id)).unwrap_or_else(|| "自适应".to_string());
     let ratio_button_rect = Rect::from_min_size(pos2(preview_rect.max.x - 94.0, preview_rect.min.y + 3.0), vec2(88.0, 22.0));
@@ -215,7 +217,9 @@ const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
     }
     let ratio_choices = vec!["自适应".to_string(), "16:9".to_string(), "4:3".to_string(), "1:1".to_string()];
     if let Some(choice) = crate::widgets::popup_menu(ui, Id::new("am-preview-frame-ratio-menu"), ratio_button_rect.left_bottom(), &ratio_choices, Some(match ratio.as_str() { "16:9" => 1, "4:3" => 2, "1:1" => 3, _ => 0 })) {
-        ui.ctx().data_mut(|d| d.insert_temp(ratio_id, choice.clone()));
+        if let Some(selected) = ratio_choices.get(choice).cloned() {
+            ui.ctx().data_mut(|d| d.insert_temp(ratio_id, selected));
+        }
     }
     let viewer_rect = match ratio.as_str() {
         "16:9" | "4:3" | "1:1" => {
