@@ -146,7 +146,7 @@ def main() -> None:
         raise SystemExit("Home purple-theme button was not installed.")
     theme_path.write_text(theme, encoding="utf-8")
     choices_path.write_text(choices, encoding="utf-8")
-    print("Added the optional purple theme and a Home ▸ 主题颜色 ▸ 紫色主题 selector.")
+    print("Added a Home ▸ 主题颜色 selector for Dark, Darker, Purple and Light themes.")
     print("Existing widget positions, sizes, hit targets and commands are unchanged.")
 
 
