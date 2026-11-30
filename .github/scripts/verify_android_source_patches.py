@@ -727,12 +727,26 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
     if "EFFECTCRAFT_AM_ENABLE_LAYER_EFFECTS_ON_APPLY_V1" not in effect_commands or "l.switches.effects = true;" not in effect_commands:
         raise SystemExit("Applying an effect does not ensure the target layer effect switch is enabled.")
     effect_rows = (root / "crates/ui-egui/src/panels/effect_controls/rows.rs").read_text(encoding="utf-8")
-    for token in ("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY", "am_effect_params && !prop.static_only", "key_navigator(app, ui, p"):
+    for token in ("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY", "if prop.is_animated() && !am_effect_params", "key_navigator(app, ui, p"):
         if token not in effect_rows:
-            raise SystemExit(f"AM effect parameters lack add/remove keyframe controls: {token}")
-    for token in ("EFFECTCRAFT_ANDROID_CHINESE_EFFECT_PARAMETER_LABELS_V1", "localized_effect_parameter_label", "let shown_name = localized_effect_parameter_label(&prop.name);"):
+            raise SystemExit(f"AM effect parameters lack the scoped keyframe-navigation policy: {token}")
+    if "am_effect_params && !prop.static_only" in effect_rows:
+        raise SystemExit("AM effect parameters still render per-row keyframe controls.")
+    for token in (
+        "EFFECTCRAFT_ANDROID_CHINESE_EFFECT_PARAMETER_LABELS_V1",
+        "localized_effect_parameter_label",
+        "let shown_name = localized_effect_parameter_label(&prop.name);",
+        "Tape Defocus Blur",
+        "磁带失焦模糊",
+        "Tracking Noise Bar",
+        "磁迹噪声条",
+        "Authentic 1980s NTSC",
+        "经典八十年代录像色彩",
+    ):
         if token not in effect_rows:
-            raise SystemExit(f"AM effect parameter labels are not fully localized: {token}")
+            raise SystemExit(f"Craft VHS parameter labels/options are not fully localized: {token}")
+    if '自定义选项·' in effect_rows or 'fingerprint' in effect_rows:
+        raise SystemExit("Effect parameter labels must not expose internal hashes or custom IDs.")
     for token in (
         "fn draw_timeline",
         "am-mobile-trim",
