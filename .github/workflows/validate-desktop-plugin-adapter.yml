@@ -21,6 +21,7 @@ on:
       - '.github/scripts/add_am_single_motion_surface.py'
       - '.github/scripts/add_am_effect_stack_navigation.py'
       - '.github/scripts/fix_am_effect_stack_reverse_transition.py'
+      - '.github/scripts/apply_ae_10gb_am_performance_profile.py'
       - '.github/scripts/add_am_single_motion_surface.py'
       - '.github/scripts/add_am_effect_stack_navigation.py'
       - '.github/scripts/fix_am_effect_stack_reverse_transition.py'
@@ -99,6 +100,7 @@ jobs:
             .github/scripts/add_am_single_motion_surface.py \
             .github/scripts/add_am_effect_stack_navigation.py \
             .github/scripts/fix_am_effect_stack_reverse_transition.py \
+            .github/scripts/apply_ae_10gb_am_performance_profile.py \
             .github/scripts/add_windows_runtime_ui.py \
             .github/scripts/integrate_windows_compat_runtime.py \
             .github/scripts/integrate_binary_reconstruction.py \
@@ -303,6 +305,7 @@ jobs:
         run: |
           python3 .github/scripts/add_am_mobile_layout.py
           python3 .github/scripts/build_am_mobile_editing_page.py
+          python3 .github/scripts/apply_ae_10gb_am_performance_profile.py
           python3 .github/scripts/add_am_motion_effect_editor.py
           python3 .github/scripts/add_am_single_motion_surface.py
           python3 .github/scripts/add_am_effect_stack_navigation.py
