@@ -211,13 +211,12 @@ fn prop_row(
             actions.push(("prop.toggleAnimation".into(), json!({"layer": layer.id.0, "prop": uid, "selected": true})));
         }
     }
-    // The AM effect-parameter sheet must allow the first keyframe to be created too.
-    // Ae keeps its original behavior; only the AM-only parameter sheet exposes the navigator
-    // for non-animated, keyframe-capable properties.
+    // EFFECTCRAFT_AM_EFFECT_PARAMETER_KEY_NAVIGATOR_V1
+    // AM uses the shared add/remove rail; classic Ae keeps its per-row navigator.
     let am_effect_params = ui.ctx().data(|d| {
         d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY")).unwrap_or(false)
     });
-    let has_key_navigator = prop.is_animated() || (am_effect_params && !prop.static_only);
+    let has_key_navigator = prop.is_animated() && !am_effect_params;
     if has_key_navigator {
         let half = ectx.comp.frame_duration().0 / 2;
         let on_key = prop.keys.iter().any(|k| (layer.comp_time(k.time).0 - ectx.time.0).abs() <= half);
