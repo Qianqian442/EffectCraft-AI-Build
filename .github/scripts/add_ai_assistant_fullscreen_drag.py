@@ -57,14 +57,14 @@ def main() -> None:
     else:
         source = replace_once(
             source,
-            "    bubble_drag_origin: Option<egui::Pos2>,\\n",
-            "    bubble_drag_origin: Option<egui::Pos2>,\\n    bubble_pointer_offset: Option<egui::Vec2>,\\n",
+            "    bubble_drag_origin: Option<egui::Pos2>,\n",
+            "    bubble_drag_origin: Option<egui::Pos2>,\n    bubble_pointer_offset: Option<egui::Vec2>,\n",
             "AI assistant bubble pointer offset state",
         )
         source = replace_once(
             source,
-            "            bubble_drag_origin: None,\\n",
-            "            bubble_drag_origin: None,\\n            bubble_pointer_offset: None,\\n",
+            "            bubble_drag_origin: None,\n",
+            "            bubble_drag_origin: None,\n            bubble_pointer_offset: None,\n",
             "AI assistant bubble pointer offset default",
         )
         old_bubble_drag = """            if response.clicked() {
