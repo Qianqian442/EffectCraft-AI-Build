@@ -7,6 +7,11 @@ use super::{
 // EFFECTCRAFT_ANDROID_CHINESE_EFFECT_PARAMETER_LABELS_V1
 /// Translate dynamic effect parameter names without showing the English source as a comparison.
 fn localized_effect_parameter_label(source: &str) -> String {
+    // Imported desktop plugins may expose opaque option identifiers instead of display names.
+    // Keep the identifier stable for matching, but never render the raw internal prefix.
+    if let Some(identifier) = source.strip_prefix("自定义选项:") {
+        return format!("自定义参数 {}", identifier.trim());
+    }
     let catalog = crate::i18n::tr(source);
     if catalog != source {
         return catalog.to_string();
