@@ -36,6 +36,7 @@ pub(crate) struct State {
     avatar: Option<egui::TextureHandle>,
     bubble_pos: Option<egui::Pos2>,
     bubble_drag_origin: Option<egui::Pos2>,
+    bubble_pointer_offset: Option<egui::Vec2>,
     plugin_installed: Option<bool>,
     probe_frames: u16,
 }
@@ -54,6 +55,7 @@ impl Default for State {
             avatar: None,
             bubble_pos: None,
             bubble_drag_origin: None,
+            bubble_pointer_offset: None,
             plugin_installed: None,
             probe_frames: 0,
         }
@@ -100,24 +102,29 @@ pub(crate) fn show(app: &mut EffectcraftApp, root: &mut egui::Ui) {
                 .corner_radius(24)
                 .sense(Sense::click_and_drag());
             let response = ui.add(button);
-            if response.clicked() {
-                state.open = !state.open;
-            }
             if response.drag_started() {
-                state.bubble_drag_origin = Some(bubble_pos);
+                if let Some(pointer) = response.interact_pointer_pos() {
+                    state.bubble_drag_origin = Some(bubble_pos);
+                    state.bubble_pointer_offset = Some(pointer - bubble_pos);
+                }
             }
             if response.dragged() {
-                let origin = state.bubble_drag_origin.unwrap_or(bubble_pos);
-                let delta = response.drag_delta();
-                let max_x = (screen.max.x - 48.0).max(screen.min.x);
-                let max_y = (screen.max.y - 48.0).max(screen.min.y);
-                dragged_bubble_to = Some(pos2(
-                    (origin.x + delta.x).clamp(screen.min.x, max_x),
-                    (origin.y + delta.y).clamp(screen.min.y, max_y),
-                ));
+                if let Some(pointer) = response.interact_pointer_pos() {
+                    let offset = state.bubble_pointer_offset.unwrap_or(egui::vec2(24.0, 24.0));
+                    let max_x = (screen.max.x - 48.0).max(screen.min.x);
+                    let max_y = (screen.max.y - 48.0).max(screen.min.y);
+                    dragged_bubble_to = Some(pos2(
+                        (pointer.x - offset.x).clamp(screen.min.x, max_x),
+                        (pointer.y - offset.y).clamp(screen.min.y, max_y),
+                    ));
+                }
             }
             if response.drag_stopped() {
                 state.bubble_drag_origin = None;
+                state.bubble_pointer_offset = None;
+            }
+            if response.clicked() && state.bubble_drag_origin.is_none() {
+                state.open = !state.open;
             }
         });
     if let Some(position) = dragged_bubble_to {
