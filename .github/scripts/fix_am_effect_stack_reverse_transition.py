@@ -143,7 +143,7 @@ def replace_effect_view(source: str) -> str:
         raise SystemExit("AM transform workspace end anchor was not found")
     return source[:start] + REVERSE_SLIDE + source[end:]
 
-// EFFECTCRAFT_AM_EFFECT_PARAMETER_SIDE_RAIL_V1
+KEYFRAME_RAIL_HELPER = r'''// EFFECTCRAFT_AM_EFFECT_PARAMETER_SIDE_RAIL_V1
 fn am_effect_keyframe_group_contains(group: &effectcraft_engine::project::PropGroup, uid: u64) -> bool {
     group.children.iter().any(|node| match node {
         effectcraft_engine::project::Node::Prop(prop) => prop.uid == uid,
@@ -220,8 +220,7 @@ fn am_effect_parameter_keyframe_rail(
                 else { "所选参数在当前时间没有可删除的关键帧。".into() };
         }
     }
-}
-
+}'''
 
 def patch_vertical_scrub(source: str) -> str:
     if WIDGET_MARKER in source:
@@ -316,13 +315,15 @@ def main() -> None:
         raise SystemExit("AM editor or shared widgets source not found")
     editor_source = replace_effect_view(editor.read_text(encoding="utf-8"))
     if "EFFECTCRAFT_AM_EFFECT_PARAMETER_SIDE_RAIL_V1" not in editor_source:
-        editor_source = once(editor_source, "fn tool_drawer(", 
-            "// EFFECTCRAFT_AM_EFFECT_PARAMETER_SIDE_RAIL_V1\nfn am_effect_keyframe_group_contains(group: &effectcraft_engine::project::PropGroup, uid: u64) -> bool {\n    group.children.iter().any(|node| match node {\n        effectcraft_engine::project::Node::Prop(prop) => prop.uid == uid,\n        effectcraft_engine::project::Node::Group(child) => am_effect_keyframe_group_contains(child, uid),\n    })\n}\n\nfn am_effect_parameter_keyframe_rail(\n    app: &mut EffectcraftApp,\n    ui: &mut egui::Ui,\n    rail: Rect,\n    layer_id: u64,\n    ctx: &egui::Context,\n) {\n    let selected_effect_uid = ctx.data(|d| d.get_temp::<u64>(Id::new(\"EFFECTCRAFT_AM_SELECTED_EFFECT_ID\")));\n    let current_time = app.session.time();\n    let selected: Vec<(u64, bool)> = app.session.active_comp()\n        .and_then(|comp| {\n            let layer = comp.layers.iter().find(|layer| layer.id.0 == layer_id)?;\n            let effect_uid = selected_effect_uid?;\n            let effect_group = layer.props.find_group(effect_uid)?;\n            let half_frame = comp.frame_duration().0 / 2;\n            Some(app.session.state.selected_props.iter().filter_map(|(selected_layer, uid)| {\n                if selected_layer.0 != layer_id || !am_effect_keyframe_group_contains(effect_group, *uid) {\n                    return None;\n                }\n                let prop = layer.props.find(*uid)?;\n                if prop.static_only { return None; }\n                let layer_time = layer.layer_time(current_time);\n                let on_key = prop.keys.iter().any(|key| (key.time.0 - layer_time.0).abs() <= half_frame);\n                Some((*uid, on_key))\n            }).collect())\n        })\n        .unwrap_or_default();\n\n    let t = app.tokens;\n    let painter = ui.painter().with_clip_rect(rail);\n    painter.rect_filled(rail, 0.0, t.header_bg);\n    painter.line_segment([rail.right_top(), rail.right_bottom()], Stroke::new(1.0, t.separator));\n    let button_w = (rail.width() - 8.0).max(24.0);\n    let add_rect = Rect::from_min_size(pos2(rail.min.x + 4.0, rail.min.y + 10.0), vec2(button_w, 32.0));\n    let remove_rect = Rect::from_min_size(pos2(rail.min.x + 4.0, add_rect.max.y + 8.0), vec2(button_w, 32.0));\n    let add = ui.put(add_rect, egui::Button::new(\"＋\").min_size(add_rect.size()))\n        .on_hover_text(\"添加关键帧\");\n    let remove = ui.put(remove_rect, egui::Button::new(\"－\").min_size(remove_rect.size()))\n        .on_hover_text(\"删除当前关键帧\");\n    app.auto.add_response(\"am.effects.keyframe.add\", &add, \"添加关键帧\");\n    app.auto.add_response(\"am.effects.keyframe.remove\", &remove, \"删除当前关键帧\");\n\n    let requested = if add.clicked() { Some(true) } else if remove.clicked() { Some(false) } else { None };\n    if let Some(want_key) = requested {\n        if selected.is_empty() {\n            app.ui.status = \"先点击一个效果参数，再使用侧边的关键帧按钮。\".into();\n            return;\n        }\n        let mut changed = 0usize;\n        for (uid, on_key) in &selected {\n            if *on_key == want_key { continue; }\n            match crate::menus::invoke(app, ctx, \"prop.toggleKey\", serde_json::json!({\n                \"layer\": layer_id,\n                \"prop\": uid,\n                \"selected\": true\n            })) {\n                Ok(_) => changed += 1,\n                Err(error) => app.ui.status = format!(\"关键帧操作失败：{error}\"),\n            }\n        }\n        if changed > 0 {\n            app.ui.status = if want_key { \"已为选中的效果参数添加关键帧。\".into() }\n                else { \"已删除当前时间的选中关键帧。\".into() };\n            ctx.request_repaint();\n        } else if app.ui.status.is_empty() {\n            app.ui.status = if want_key { \"所选参数在当前时间已有关键帧。\".into() }\n                else { \"所选参数在当前时间没有可删除的关键帧。\".into() };\n        }\n    }\n}\n\n" + "\nfn tool_drawer(", "install AM effect-parameter keyframe side rail")
+        helper_anchor = "fn tool_drawer("
+        if editor_source.count(helper_anchor) != 1:
+            raise SystemExit("Could not find the AM drawer insertion point for the effect keyframe rail.")
+        editor_source = editor_source.replace(helper_anchor, KEYFRAME_RAIL_HELPER + "\n" + helper_anchor, 1)
     widgets_source = patch_vertical_scrub(widgets.read_text(encoding="utf-8"))
     widgets_source = patch_parameter_list_touch_scroll(widgets_source)
     editor.write_text(editor_source, encoding="utf-8")
     widgets.write_text(widgets_source, encoding="utf-8")
-    print("Installed reverse AM effect/parameter slide and direct vertical value scrubbing.")
+    print("Installed reverse AM effect/parameter slide, vertical parameter scrubbing, and shared add/remove keyframe rail.")
 
 if __name__ == "__main__":
     main()
