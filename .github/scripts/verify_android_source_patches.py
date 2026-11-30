@@ -224,6 +224,8 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
         raise SystemExit("Quick video export must use the Render Queue's resolved output path without a staging override.")
     if "EFFECTCRAFT_ANDROID_EXPORT_START_PANIC_GUARD_V1" not in quick_export:
         raise SystemExit("Synchronous Render Queue startup must remain panic guarded.")
+    if "trim_end_matches('0')" not in quick_export:
+        raise SystemExit("Export dialog project FPS formatting is ambiguous; redundant trailing zeroes must be removed.")
     print("Verified video export writes directly through the Render Queue; Gallery publication is only post-render.")
 
     # These Android-only safeguards must be installed together: a single frame stays on
@@ -1040,16 +1042,19 @@ def verify_android_aep_playback_guard(root: Path) -> None:
 
 
 
-def verify_account_verification_cache(root: Path) -> None:
+def verify_account_startup_server_verification(root: Path) -> None:
     account = (root / "crates/ui-egui/src/account.rs").read_text(encoding="utf-8")
     required = (
         "static ACCOUNT_VERIFY_ATTEMPTED: AtomicBool = AtomicBool::new(false);",
+        "static ACCOUNT_WHITELIST_REFRESH_ATTEMPTED: AtomicBool = AtomicBool::new(false);",
         "user: Option<User>",
         "banned: bool",
         "verified: bool",
         "verified_at: u64",
-        "account_now_secs().saturating_sub(saved.verified_at) < 24 * 60 * 60",
+        "ACCOUNT_WHITELIST_REFRESH_ATTEMPTED.swap(true, Ordering::AcqRel)",
+        'self.send(Action::Whitelist, "GET", "/v1/whitelist", Value::Null, config)',
         "ACCOUNT_VERIFY_ATTEMPTED.swap(true, Ordering::AcqRel)",
+        'self.send(Action::Verify, "GET", "/v1/me", Value::Null, config)',
         "else if self.user.is_some()",
         "self.mode = Mode::Editor;",
         "banned: self.mode == Mode::Banned",
@@ -1058,11 +1063,15 @@ def verify_account_verification_cache(root: Path) -> None:
     )
     missing = [token for token in required if token not in account]
     if missing:
-        raise SystemExit("Account verification cache is incomplete: " + "; ".join(missing))
-    if "self.mode = Mode::Checking;\\n            self.send(Action::Verify" in account:
-        raise SystemExit("Account verification still unconditionally contacts the server on every AccountState creation.")
-    print("Verified persisted 24-hour account sessions, no repeat verification on quick app restart, token-expiry handling, and ban persistence.")
-
+        raise SystemExit("Startup server verification is incomplete: " + "; ".join(missing))
+    forbidden = (
+        "let verified_recently =",
+        "account_now_secs().saturating_sub(self.verified_at) < 24 * 60 * 60",
+    )
+    present = [token for token in forbidden if token in account]
+    if present:
+        raise SystemExit("A local 24-hour cache still bypasses fresh startup server verification: " + "; ".join(present))
+    print("Verified one whitelist refresh and one /v1/me server verification per fresh app process, no periodic polling, plus token-expiry and ban persistence.")
 
 
 def main() -> None:
@@ -1085,7 +1094,7 @@ def main() -> None:
     verify_chinese_default(root)
     verify_am_workspace_and_android_integrity(root)
     verify_account_security(root)
-    verify_account_verification_cache(root)
+    verify_account_startup_server_verification(root)
 
     parity = root / "docs/localization-parity.md"
     if parity.is_file():
