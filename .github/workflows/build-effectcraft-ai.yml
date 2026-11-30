@@ -402,8 +402,10 @@ jobs:
         run: |
           set -euo pipefail
           sudo ./scripts/run-docker.sh ./build-package.sh -a aarch64 proot
+          # qemu-user-x86-64 is a subpackage emitted by the parent QEMU recipe.
+          # Building the subpackage name separately asks Termux to download it from a
+          # repository, where it does not exist yet, and breaks this optional job.
           sudo ./scripts/run-docker.sh ./build-package.sh -a aarch64 qemu-system-x86-64-headless
-          sudo ./scripts/run-docker.sh ./build-package.sh -a aarch64 qemu-user-x86-64
 
       - name: Collect QEMU and its exact Termux runtime dependency closure
         working-directory: third_party/termux-packages
@@ -438,10 +440,26 @@ jobs:
                   if virtual:
                       providers[virtual] = package_name
 
-          roots = ["qemu-system-x86-64-headless", "qemu-user-x86-64"]
+          # The x86-64 Linux-user executable is emitted by the dedicated subpackage,
+          # while PRoot is built separately as the filesystem helper for the fallback.
+          roots = ["qemu-user-x86-64", "proot"]
           missing_roots = [name for name in roots if name not in packages]
           if missing_roots:
-              raise SystemExit(f"QEMU package build did not produce required package(s): {missing_roots}")
+              raise SystemExit(f"QEMU/PRoot build did not produce required package(s): {missing_roots}")
+
+          required_binaries = {
+              "qemu-user-x86-64": "qemu-x86_64",
+              "proot": "proot",
+          }
+          for package_name, binary_name in required_binaries.items():
+              listing = subprocess.run(
+                  ["dpkg-deb", "-c", str(packages[package_name])],
+                  check=True, capture_output=True, text=True,
+              ).stdout
+              if not any(line.rstrip().endswith("/usr/bin/" + binary_name) for line in listing.splitlines()):
+                  raise SystemExit(
+                      f"Required executable /usr/bin/{binary_name} is missing from {package_name}."
+                  )
 
           selected = {}
           queue = deque(roots)
