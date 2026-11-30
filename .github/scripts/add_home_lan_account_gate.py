@@ -180,14 +180,10 @@ impl AccountState {
                     self.verified_at = saved.verified_at;
                     if saved.banned {
                         self.mode = Mode::Banned;
-                    } else if saved.verified && self.user.is_some()
-                        && account_now_secs().saturating_sub(saved.verified_at) < 24 * 60 * 60
-                    {
-                        // A verified session survives Android process recreation. Recheck at
-                        // most once per 24 hours, not every resume or one-second relaunch.
-                        self.mode = Mode::Editor;
-                        ACCOUNT_VERIFY_ATTEMPTED.store(true, Ordering::Release);
-                    }
+                    } // EFFECTCRAFT_COLD_START_CLOUD_REVERIFY_V1
+                    // Keep the saved profile/token for offline recovery, but never unlock a
+                    // newly created Android process from a timestamp alone. The process-wide
+                    // atomics below allow one server verification, not repeated resume polling.
                 }
             }
         }
