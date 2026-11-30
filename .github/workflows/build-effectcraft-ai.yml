@@ -124,8 +124,8 @@ on:
     inputs:
       reuse_runtime_run_id:
         description: 'Reuse the five verified runtime artifacts from this run ID'
-        required: true
-        default: '46275376871'
+        required: false
+        default: ''
         type: string
 
 permissions:
