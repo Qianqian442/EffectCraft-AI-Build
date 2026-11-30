@@ -112,10 +112,10 @@ fn effectcraft_run_export_command(
             else if fps >= 60.0 { 128 * MIB }
             else { 64 * MIB };
         let required_available = 384 * MIB + pixels.saturating_mul(bytes_per_pixel) + fps_reserve;"""
-        // Keep a real memory safety margin without rejecting ordinary phones before
-        // the serial one-frame Render Queue has a chance to run. The previous 64-byte
-        // per-pixel estimate plus a 1 GiB fixed reserve made 1080p/60 exports require
-        // roughly 1.4 GiB free RAM even for a simple H.264 composition.
+        # Keep a real memory safety margin without rejecting ordinary phones before
+        # the serial one-frame Render Queue has a chance to run. The previous 64-byte
+        # per-pixel estimate plus a 1 GiB fixed reserve made 1080p/60 exports require
+        # roughly 1.4 GiB free RAM even for a simple H.264 composition.
         new_memory = """        let mut min_total = if pixels >= 7_000_000 { 8 * GIB }
             else if pixels >= 3_000_000 { 6 * GIB }
             else if pixels >= 1_500_000 { 4 * GIB }
