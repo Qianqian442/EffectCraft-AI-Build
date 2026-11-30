@@ -103,6 +103,7 @@ on:
       - '.github/scripts/add_am_style_undo_redo.py'
       - '.github/scripts/add_am_mobile_layout.py'
       - '.github/scripts/build_am_mobile_editing_page.py'
+      - '.github/scripts/apply_ae_10gb_am_performance_profile.py'
       - '.github/scripts/add_am_motion_effect_editor.py'
       - '.github/scripts/add_am_single_motion_surface.py'
       - '.github/scripts/add_am_effect_stack_navigation.py'
@@ -402,6 +403,7 @@ jobs:
           set -euo pipefail
           sudo ./scripts/run-docker.sh ./build-package.sh -a aarch64 proot
           sudo ./scripts/run-docker.sh ./build-package.sh -a aarch64 qemu-system-x86-64-headless
+          sudo ./scripts/run-docker.sh ./build-package.sh -a aarch64 qemu-user-x86-64
 
       - name: Collect QEMU and its exact Termux runtime dependency closure
         working-directory: third_party/termux-packages
@@ -1570,6 +1572,8 @@ jobs:
           # is not an AM editing page.
           python3 -m py_compile build-assets/.github/scripts/build_am_mobile_editing_page.py
           python3 build-assets/.github/scripts/build_am_mobile_editing_page.py
+          python3 -m py_compile build-assets/.github/scripts/apply_ae_10gb_am_performance_profile.py
+          python3 build-assets/.github/scripts/apply_ae_10gb_am_performance_profile.py
           python3 -m py_compile build-assets/.github/scripts/add_am_motion_effect_editor.py
           python3 build-assets/.github/scripts/add_am_motion_effect_editor.py
           python3 -m py_compile build-assets/.github/scripts/add_am_single_motion_surface.py

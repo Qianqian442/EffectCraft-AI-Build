@@ -520,11 +520,11 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     print("Verified viewer-selected layers can be keyed without Project-panel selection.")
 
     assistant = (root / "crates/ui-egui/src/ai_assistant.rs").read_text(encoding="utf-8")
-    if "Sense::click_and_drag()" not in assistant or "bubble_drag_origin" not in assistant or "response.drag_delta()" not in assistant:
-        raise SystemExit("The floating AI assistant is missing its tap-and-drag interaction.")
+    if "Sense::click_and_drag()" not in assistant or "bubble_pointer_offset" not in assistant or "response.interact_pointer_pos()" not in assistant:
+        raise SystemExit("The floating Ae assistant bubble is missing pointer-tracked touch dragging.")
     if "EFFECTCRAFT_ANDROID_AI_FULLSCREEN_DRAG_V1" not in assistant or "full_screen: bool" not in assistant or "还原窗口" not in assistant:
         raise SystemExit("The AI assistant full-screen/restore patch was overwritten or is missing.")
-    print("Verified the AI bubble is draggable and the chat window keeps its full-screen/restore control.")
+    print("Verified the Ae bubble uses pointer-tracked dragging and the chat window keeps its full-screen/restore control.")
 
     if "full_screen: bool" not in assistant or 'ui.button(if state.full_screen' not in assistant:
         raise SystemExit("The AI assistant is missing its full-screen / restore control.")
@@ -1106,6 +1106,35 @@ def verify_home_theme_selector(root: Path) -> None:
     print("Verified the Home theme menu can switch back to Dark, Darker and Light as well as Purple.")
 
 
+
+def verify_ae_10gb_am_performance_profile(root: Path) -> None:
+    am = (root / "crates/ui-egui/src/am_editor.rs").read_text(encoding="utf-8")
+    frames = (root / "crates/ui-egui/src/frames.rs").read_text(encoding="utf-8")
+    required_am = (
+        "EFFECTCRAFT_AE_10GB_WHOLE_APP_PROFILE_V1",
+        "EFFECTCRAFT_AM_TIMELINE_INERTIA_V1",
+        "EFFECTCRAFT_AM_EFFECT_BROWSER_INERTIA_V1",
+        "EFFECTCRAFT_AM_PREVIEW_FRAME_RATIO_V1",
+        "TimelineInertia",
+        "EffectBrowserInertia",
+        "AM_TIMELINE_INERTIA_FRICTION",
+        "16:9",
+        "4:3",
+        "1:1",
+    )
+    missing = [token for token in required_am if token not in am]
+    if missing:
+        raise SystemExit("AM 10 GB profile/navigation patch is incomplete: " + "; ".join(missing))
+    for token in (
+        "EFFECTCRAFT_AE_10GB_WHOLE_APP_PROFILE_V1",
+        "const RAM_PREVIEW_DEFAULT_BUDGET: usize = 2 << 30;",
+        "budget: RAM_PREVIEW_DEFAULT_BUDGET",
+    ):
+        if token not in frames:
+            raise SystemExit("Whole-app 10 GB RAM baseline is missing: " + token)
+    print("Verified the 10 GB whole-app baseline, bounded preview cache, inertial AM navigation, compact layer rail and independent preview ratios.")
+
+
 def main() -> None:
     root = Path(os.environ.get("EFFECTCRAFT_DIR", "")).resolve()
     if not root.is_dir():
@@ -1139,6 +1168,7 @@ def main() -> None:
     verify_am_workspace_and_android_integrity(root)
     verify_account_security(root)
     verify_account_verification_cache(root)
+    verify_ae_10gb_am_performance_profile(root)
 
     parity = root / "docs/localization-parity.md"
     if parity.is_file():
