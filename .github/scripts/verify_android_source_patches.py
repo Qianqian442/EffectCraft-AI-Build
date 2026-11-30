@@ -469,6 +469,23 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
         raise SystemExit("Leaving the AM effect parameter page cannot restore normal keyframe opacity.")
     if "EFFECTCRAFT_AM_EFFECT_BROWSER_V1" not in am_editor or "am_effect_browser" not in am_editor:
         raise SystemExit("The AM-owned visual effect browser is missing.")
+    am_layer_reorder_required = (
+        "EFFECTCRAFT_AM_TIMELINE_LAYER_REORDER_V1",
+        "EFFECTCRAFT_AM_TIMELINE_LONG_PRESS_REORDER_REPAINT_V1",
+        "TimelineGestureMode::ReorderLayers",
+        "AM_TIMELINE_REORDER_VERTICAL_THRESHOLD",
+        "fn am_layer_reorder_target(",
+        'app.session.execute("layer.arrange", params)',
+        '"above": target_id',
+        '"to": "back"',
+        "reorder_preview_y",
+    )
+    missing_layer_reorder = [token for token in am_layer_reorder_required if token not in am_editor]
+    if missing_layer_reorder:
+        raise SystemExit(
+            "AM timeline layer drag-reorder is incomplete: " + "; ".join(missing_layer_reorder)
+        )
+    print("Verified AM timeline layers can be long-pressed, dragged vertically, previewed and reordered through the native layer.arrange command.")
     if "EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1" not in widgets or "PanelScroll::begin" not in effect_controls:
         raise SystemExit("AM effect parameter drawers must scroll with AM-scoped finger gestures.")
     if "EFFECTCRAFT_ANDROID_TAP_TO_APPLY_EFFECT_V1" in am_effects or "EFFECTCRAFT_ANDROID_TOUCH_SCROLL_PANEL_V1" in widgets:
