@@ -112,19 +112,23 @@ fn effectcraft_run_export_command(
             else if fps >= 60.0 { 128 * MIB }
             else { 64 * MIB };
         let required_available = 384 * MIB + pixels.saturating_mul(bytes_per_pixel) + fps_reserve;"""
+        # Keep a real memory safety margin without rejecting ordinary phones before
+        # the serial one-frame Render Queue has a chance to run. The previous 64-byte
+        # per-pixel estimate plus a 1 GiB fixed reserve made 1080p/60 exports require
+        # roughly 1.4 GiB free RAM even for a simple H.264 composition.
         new_memory = """        let mut min_total = if pixels >= 7_000_000 { 8 * GIB }
             else if pixels >= 3_000_000 { 6 * GIB }
             else if pixels >= 1_500_000 { 4 * GIB }
             else { 3 * GIB };
         if ai_interpolation || ai_upscale {
-            min_total = min_total.saturating_add(GIB);
+            min_total = min_total.saturating_add(512 * MIB);
         }
-        let bytes_per_pixel = if ai_upscale { 160 } else if ai_interpolation { 112 } else { 64 };
-        let fps_reserve = if fps >= 240.0 { 512 * MIB }
-            else if fps >= 120.0 { 384 * MIB }
-            else if fps >= 60.0 { 256 * MIB }
+        let bytes_per_pixel = if ai_upscale { 80 } else if ai_interpolation { 48 } else { 24 };
+        let fps_reserve = if fps >= 240.0 { 384 * MIB }
+            else if fps >= 120.0 { 256 * MIB }
+            else if fps >= 60.0 { 192 * MIB }
             else { 128 * MIB };
-        let required_available = GIB + pixels.saturating_mul(bytes_per_pixel) + fps_reserve;"""
+        let required_available = 512 * MIB + pixels.saturating_mul(bytes_per_pixel) + fps_reserve;"""
         if old_memory in header:
             header = header.replace(old_memory, new_memory, 1)
         elif new_memory not in header:
@@ -133,8 +137,9 @@ fn effectcraft_run_export_command(
         raise SystemExit("Expected Android export preflight helper was not generated before crash hardening.")
 
     required_runtime = (
-        "let required_available = GIB + pixels.saturating_mul(bytes_per_pixel) + fps_reserve;",
-        "let bytes_per_pixel = if ai_upscale { 160 } else if ai_interpolation { 112 } else { 64 };",
+        "let required_available = 512 * MIB + pixels.saturating_mul(bytes_per_pixel) + fps_reserve;",
+        "let bytes_per_pixel = if ai_upscale { 80 } else if ai_interpolation { 48 } else { 24 };",
+        "min_total = min_total.saturating_add(512 * MIB);",
     )
     missing_runtime = [item for item in required_runtime if item not in header]
     if missing_runtime:

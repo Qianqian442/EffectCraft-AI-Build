@@ -224,6 +224,8 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
         raise SystemExit("Quick video export must use the Render Queue's resolved output path without a staging override.")
     if "EFFECTCRAFT_ANDROID_EXPORT_START_PANIC_GUARD_V1" not in quick_export:
         raise SystemExit("Synchronous Render Queue startup must remain panic guarded.")
+    if "trim_end_matches('0')" not in quick_export:
+        raise SystemExit("Export dialog project FPS formatting is ambiguous; redundant trailing zeroes must be removed.")
     print("Verified video export writes directly through the Render Queue; Gallery publication is only post-render.")
 
     # These Android-only safeguards must be installed together: a single frame stays on
@@ -467,6 +469,14 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
         raise SystemExit("AM effect parameter selection is not connected to keyframe focus state.")
     if "EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY" not in am_editor:
         raise SystemExit("Leaving the AM effect parameter page cannot restore normal keyframe opacity.")
+    effect_rows = (root / "crates/ui-egui/src/panels/effect_controls/rows.rs").read_text(encoding="utf-8")
+    if "EFFECTCRAFT_AM_EFFECT_PARAMETER_KEY_NAVIGATOR_V1" not in effect_rows or "if prop.is_animated() && !am_effect_params" not in effect_rows:
+        raise SystemExit("AM effect parameters must not render a three-button keyframe navigator on every row.")
+    if "EFFECTCRAFT_AM_EFFECT_PARAMETER_SIDE_RAIL_V1" not in am_editor:
+        raise SystemExit("AM effect parameters are missing the shared add/remove keyframe side rail.")
+    for token in ("am.effects.keyframe.add", "am.effects.keyframe.remove", "prop.toggleKey", "添加关键帧", "删除当前关键帧"):
+        if token not in am_editor:
+            raise SystemExit("AM effect parameter keyframe rail is incomplete: " + token)
     if "EFFECTCRAFT_AM_EFFECT_BROWSER_V1" not in am_editor or "am_effect_browser" not in am_editor:
         raise SystemExit("The AM-owned visual effect browser is missing.")
     if "EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1" not in widgets or "PanelScroll::begin" not in effect_controls:
@@ -719,12 +729,26 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
     if "EFFECTCRAFT_AM_ENABLE_LAYER_EFFECTS_ON_APPLY_V1" not in effect_commands or "l.switches.effects = true;" not in effect_commands:
         raise SystemExit("Applying an effect does not ensure the target layer effect switch is enabled.")
     effect_rows = (root / "crates/ui-egui/src/panels/effect_controls/rows.rs").read_text(encoding="utf-8")
-    for token in ("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY", "am_effect_params && !prop.static_only", "key_navigator(app, ui, p"):
+    for token in ("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY", "if prop.is_animated() && !am_effect_params", "key_navigator(app, ui, p"):
         if token not in effect_rows:
-            raise SystemExit(f"AM effect parameters lack add/remove keyframe controls: {token}")
-    for token in ("EFFECTCRAFT_ANDROID_CHINESE_EFFECT_PARAMETER_LABELS_V1", "localized_effect_parameter_label", "let shown_name = localized_effect_parameter_label(&prop.name);"):
+            raise SystemExit(f"AM effect parameters lack the scoped keyframe-navigation policy: {token}")
+    if "am_effect_params && !prop.static_only" in effect_rows:
+        raise SystemExit("AM effect parameters still render per-row keyframe controls.")
+    for token in (
+        "EFFECTCRAFT_ANDROID_CHINESE_EFFECT_PARAMETER_LABELS_V1",
+        "localized_effect_parameter_label",
+        "let shown_name = localized_effect_parameter_label(&prop.name);",
+        "Tape Defocus Blur",
+        "磁带失焦模糊",
+        "Tracking Noise Bar",
+        "磁迹噪声条",
+        "Authentic 1980s NTSC",
+        "经典八十年代录像色彩",
+    ):
         if token not in effect_rows:
-            raise SystemExit(f"AM effect parameter labels are not fully localized: {token}")
+            raise SystemExit(f"Craft VHS parameter labels/options are not fully localized: {token}")
+    if '自定义选项·' in effect_rows or 'fingerprint' in effect_rows:
+        raise SystemExit("Effect parameter labels must not expose internal hashes or custom IDs.")
     for token in (
         "fn draw_timeline",
         "am-mobile-trim",
@@ -1044,12 +1068,15 @@ def verify_account_verification_cache(root: Path) -> None:
     account = (root / "crates/ui-egui/src/account.rs").read_text(encoding="utf-8")
     required = (
         "static ACCOUNT_VERIFY_ATTEMPTED: AtomicBool = AtomicBool::new(false);",
+        "static ACCOUNT_WHITELIST_REFRESH_ATTEMPTED: AtomicBool = AtomicBool::new(false);",
         "user: Option<User>",
         "banned: bool",
         "verified: bool",
         "verified_at: u64",
-        "account_now_secs().saturating_sub(saved.verified_at) < 24 * 60 * 60",
+        "ACCOUNT_WHITELIST_REFRESH_ATTEMPTED.swap(true, Ordering::AcqRel)",
         "ACCOUNT_VERIFY_ATTEMPTED.swap(true, Ordering::AcqRel)",
+        'self.send(Action::Whitelist, "GET", "/v1/whitelist", Value::Null, config);',
+        'self.send(Action::Verify, "GET", "/v1/me", Value::Null, config);',
         "else if self.user.is_some()",
         "self.mode = Mode::Editor;",
         "banned: self.mode == Mode::Banned",
@@ -1058,11 +1085,25 @@ def verify_account_verification_cache(root: Path) -> None:
     )
     missing = [token for token in required if token not in account]
     if missing:
-        raise SystemExit("Account verification cache is incomplete: " + "; ".join(missing))
-    if "self.mode = Mode::Checking;\\n            self.send(Action::Verify" in account:
-        raise SystemExit("Account verification still unconditionally contacts the server on every AccountState creation.")
-    print("Verified persisted 24-hour account sessions, no repeat verification on quick app restart, token-expiry handling, and ban persistence.")
+        raise SystemExit("Per-process cloud verification is incomplete: " + "; ".join(missing))
+    if "verified_recently" in account or "account_now_secs().saturating_sub(saved.verified_at) < 24 * 60 * 60" in account:
+        raise SystemExit("A persisted 24-hour timestamp must not bypass fresh cloud verification on a cold app process.")
+    if "EFFECTCRAFT_COLD_START_CLOUD_REVERIFY_V1" not in account:
+        raise SystemExit("The cold-start cloud re-verification policy marker is missing.")
+    print("Verified one whitelist refresh and one /v1/me check per cold app process, no per-frame polling, and persistent offline-ban protection.")
 
+
+
+def verify_home_theme_selector(root: Path) -> None:
+    account = (root / "crates/ui-egui/src/account.rs").read_text(encoding="utf-8")
+    theme = (root / "crates/ui-egui/src/theme.rs").read_text(encoding="utf-8")
+    for label in ("深色主题", "更深主题", "紫色主题", "浅色主题"):
+        if f'ui.button("{label}")' not in account:
+            raise SystemExit("Home ▸ 主题颜色 is missing a restore option: " + label)
+    for token in ("ThemeKind::Dark", "ThemeKind::Darker", "ThemeKind::Purple", "ThemeKind::Light"):
+        if token not in account or token not in theme:
+            raise SystemExit("Home theme switching is not connected to the persistent palette: " + token)
+    print("Verified the Home theme menu can switch back to Dark, Darker and Light as well as Purple.")
 
 
 def main() -> None:
@@ -1078,11 +1119,23 @@ def main() -> None:
     verify_android_aep_media_relink(root)
     verify_aep_post_import_media_prompt(root)
     verify_android_export_frame_scheduling(root)
-    memory_helper_count = top_level_function_count(header.read_text(encoding="utf-8"), "effectcraft_export_memory_ok")
+    header_source = header.read_text(encoding="utf-8")
+    memory_helper_count = top_level_function_count(header_source, "effectcraft_export_memory_ok")
     if memory_helper_count != 1:
         raise SystemExit(f"Expected one module-level effectcraft_export_memory_ok helper; found {memory_helper_count}.")
-    print("Android export memory safety helper is present without imposing an application memory ceiling.")
+    export_budget_required = (
+        "let bytes_per_pixel = if ai_upscale { 80 } else if ai_interpolation { 48 } else { 24 };",
+        "let required_available = 512 * MIB + pixels.saturating_mul(bytes_per_pixel) + fps_reserve;",
+        "min_total = min_total.saturating_add(512 * MIB);",
+        'effectcraft_run_export_command(app, &ctx, "renderQueue.setOutput"',
+        'effectcraft_run_export_command(app, &ctx, "renderQueue.render"',
+    )
+    missing_export_budget = [token for token in export_budget_required if token not in header_source]
+    if missing_export_budget:
+        raise SystemExit("Android export safety budget or native Render Queue route is incomplete: " + "; ".join(missing_export_budget))
+    print("Verified bounded Android export memory checks, native Render Queue output, and render submission.")
     verify_chinese_default(root)
+    verify_home_theme_selector(root)
     verify_am_workspace_and_android_integrity(root)
     verify_account_security(root)
     verify_account_verification_cache(root)
