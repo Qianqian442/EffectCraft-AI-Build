@@ -39,21 +39,35 @@ def main() -> None:
         "            bubble_drag_origin: None,\n            full_screen: false,\n            restore_rect: None,\n",
         "AI assistant fullscreen defaults",
     )
-    # Replace drag-delta accumulation with pointer-to-bubble offset tracking. This is
-    # more reliable for Android touch input when the Area itself remains fixed per frame.
-    source = replace_once(
-        source,
-        "    bubble_drag_origin: Option<egui::Pos2>,\\n",
-        "    bubble_drag_origin: Option<egui::Pos2>,\\n    bubble_pointer_offset: Option<egui::Vec2>,\\n",
-        "AI assistant bubble pointer offset state",
+    # The current in-app AI bridge template already uses pointer-to-bubble offsets.
+    # Older upstream assistant sources still need the drag upgrade. Detect the complete
+    # behavior before patching so the build never inserts the same fields twice.
+    pointer_drag_markers = (
+        "bubble_pointer_offset: Option<egui::Vec2>,",
+        "Sense::click_and_drag()",
+        "response.interact_pointer_pos()",
+        "state.bubble_pointer_offset = Some(pointer - bubble_pos);",
+        "state.bubble_pointer_offset = None;",
     )
-    source = replace_once(
-        source,
-        "            bubble_drag_origin: None,\\n",
-        "            bubble_drag_origin: None,\\n            bubble_pointer_offset: None,\\n",
-        "AI assistant bubble pointer offset default",
-    )
-    old_bubble_drag = """            if response.clicked() {
+    pointer_drag_state = [marker in source for marker in pointer_drag_markers]
+    if all(pointer_drag_state):
+        print("AI assistant already has pointer-tracked touch dragging; preserving it.")
+    elif any(pointer_drag_state):
+        raise SystemExit("AI assistant pointer-drag implementation is partial; refusing to patch an inconsistent state.")
+    else:
+        source = replace_once(
+            source,
+            "    bubble_drag_origin: Option<egui::Pos2>,\\n",
+            "    bubble_drag_origin: Option<egui::Pos2>,\\n    bubble_pointer_offset: Option<egui::Vec2>,\\n",
+            "AI assistant bubble pointer offset state",
+        )
+        source = replace_once(
+            source,
+            "            bubble_drag_origin: None,\\n",
+            "            bubble_drag_origin: None,\\n            bubble_pointer_offset: None,\\n",
+            "AI assistant bubble pointer offset default",
+        )
+        old_bubble_drag = """            if response.clicked() {
                 state.open = !state.open;
             }
             if response.drag_started() {
@@ -72,7 +86,7 @@ def main() -> None:
             if response.drag_stopped() {
                 state.bubble_drag_origin = None;
             }"""
-    new_bubble_drag = """            if response.drag_started() {
+        new_bubble_drag = """            if response.drag_started() {
                 if let Some(pointer) = response.interact_pointer_pos() {
                     state.bubble_drag_origin = Some(bubble_pos);
                     state.bubble_pointer_offset = Some(pointer - bubble_pos);
@@ -96,7 +110,8 @@ def main() -> None:
             if response.clicked() && state.bubble_drag_origin.is_none() {
                 state.open = !state.open;
             }"""
-    source = replace_once(source, old_bubble_drag, new_bubble_drag, "AI assistant touch bubble drag")
+        source = replace_once(source, old_bubble_drag, new_bubble_drag, "AI assistant touch bubble drag")
+
     source = replace_once(
         source,
         "    let mut manage_model = false;\n    let mut window_open = state.open;\n",
