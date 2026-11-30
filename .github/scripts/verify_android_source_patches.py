@@ -520,11 +520,11 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     print("Verified viewer-selected layers can be keyed without Project-panel selection.")
 
     assistant = (root / "crates/ui-egui/src/ai_assistant.rs").read_text(encoding="utf-8")
-    if "Sense::click_and_drag()" not in assistant or "bubble_drag_origin" not in assistant or "response.drag_delta()" not in assistant:
-        raise SystemExit("The floating AI assistant is missing its tap-and-drag interaction.")
+    if "Sense::click_and_drag()" not in assistant or "bubble_pointer_offset" not in assistant or "response.interact_pointer_pos()" not in assistant:
+        raise SystemExit("The floating Ae assistant bubble is missing pointer-tracked touch dragging.")
     if "EFFECTCRAFT_ANDROID_AI_FULLSCREEN_DRAG_V1" not in assistant or "full_screen: bool" not in assistant or "还原窗口" not in assistant:
         raise SystemExit("The AI assistant full-screen/restore patch was overwritten or is missing.")
-    print("Verified the AI bubble is draggable and the chat window keeps its full-screen/restore control.")
+    print("Verified the Ae bubble uses pointer-tracked dragging and the chat window keeps its full-screen/restore control.")
 
     if "full_screen: bool" not in assistant or 'ui.button(if state.full_screen' not in assistant:
         raise SystemExit("The AI assistant is missing its full-screen / restore control.")
