@@ -1071,7 +1071,10 @@ def verify_account_startup_server_verification(root: Path) -> None:
     present = [token for token in forbidden if token in account]
     if present:
         raise SystemExit("A local 24-hour cache still bypasses fresh startup server verification: " + "; ".join(present))
-    print("Verified one whitelist refresh and one /v1/me server verification per fresh app process, no periodic polling, plus token-expiry and ban persistence.")
+    for token in ("深色主题", "更深色主题", "紫色主题", "浅色主题", "app.set_theme(ctx, theme)"):
+        if token not in account:
+            raise SystemExit("Home theme menu cannot switch back to every built-in palette: " + token)
+    print("Verified one whitelist refresh and one /v1/me server verification per fresh app process, no periodic polling, all theme choices, token-expiry and ban persistence.")
 
 
 def main() -> None:
