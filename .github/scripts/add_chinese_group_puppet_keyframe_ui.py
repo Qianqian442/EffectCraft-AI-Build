@@ -959,7 +959,9 @@ def patch_am_effect_parameter_keyframes(root: Path) -> None:
     let am_effect_params = ui.ctx().data(|d| {
         d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY")).unwrap_or(false)
     });
-    if prop.is_animated() || (am_effect_params && !prop.static_only) {
+    // AM's effect-parameter sheet has one shared side rail for keyframe add/remove.
+    // Keep the original per-row ◀◆▶ navigator only in the standard Ae Effect Controls view.
+    if prop.is_animated() && !am_effect_params {
         let half = ectx.comp.frame_duration().0 / 2;
         let on_key = prop.keys.iter().any(|k| (layer.comp_time(k.time).0 - ectx.time.0).abs() <= half);
         key_navigator(app, ui, p, KeyNav { layer_id: layer.id.0, on_key }, prop, r, actions);
@@ -979,6 +981,31 @@ def patch_chinese_effect_parameter_labels(root: Path) -> None:
 fn localized_effect_parameter_label(source: &str) -> String {
     let catalog = crate::i18n::tr(source);
     if catalog != source { return catalog.to_string(); }
+    // Exact labels from the pinned CraftPlugins manifest used by the Android VHS effect.
+    // Map both parameter names and popup values so neither source identifiers nor hashes
+    // are exposed to users.
+    let exact = match source {
+        "Author" => "作者信息",
+        "CraftPlugins by qwertyonek" => "插件作者资料",
+        "v1.0.0 (High Performance)" => "版本 1.0.0（高性能）",
+        "github.com/qwertyonek/craft-plugins" => "项目主页",
+        "Tape Defocus Blur" => "磁带失焦模糊",
+        "Horizontal Tape Drift" => "磁带水平漂移",
+        "Tracking Noise Bar" => "磁迹噪声条",
+        "Tracking Bar Speed" => "磁迹条速度",
+        "Chroma Smear (YIQ Bleed)" => "色度拖影（色彩信号渗漏）",
+        "Analog Tape Grain" => "模拟磁带颗粒",
+        "Interlacing Lines" => "隔行扫描线",
+        "VCR Signal Dropouts" => "录像机信号丢失",
+        "Dropout Softness" => "信号丢失柔和度",
+        "Tape Color Grade" => "磁带色彩风格",
+        "Authentic 1980s NTSC" => "经典八十年代录像色彩",
+        "Warm Home Video (SP Mode)" => "暖色家庭录像（标准播放）",
+        "Dark Cyberpunk Tape" => "暗色赛博录像",
+        "Clean / No Tint" => "干净画面（无色调）",
+        _ => "",
+    };
+    if !exact.is_empty() { return exact.to_string(); }
     let mut value = source.to_string();
     for (english, chinese) in [
         ("Opacity", "不透明度"), ("Radius", "半径"), ("Amount", "数量"),
@@ -999,13 +1026,10 @@ fn localized_effect_parameter_label(source: &str) -> String {
         ("X", "横向"), ("Y", "纵向"), ("Z", "深度"),
     ] { value = value.replace(english, chinese); }
     if value.chars().any(|ch| ch.is_ascii_alphabetic()) {
-        // Never collapse every unknown property into the same generic “参数” label.
-        // Keep the UI Chinese-only while giving each unmapped property a stable distinct
-        // identifier until its semantic translation is added to this catalogue.
-        let fingerprint = source.bytes().fold(0x811cu32, |hash, byte| {
-            hash.wrapping_mul(0x01000193) ^ byte as u32
-        });
-        format!("自定义选项·{:04X}", fingerprint & 0xffff)
+        // Never expose an internal source identifier or hash as a user-facing label.
+        // Known CraftPlugins labels are mapped above; other unmapped labels stay readable
+        // and Chinese-only until their exact semantic mapping is added.
+        "其他参数".to_string()
     } else {
         value
     }
