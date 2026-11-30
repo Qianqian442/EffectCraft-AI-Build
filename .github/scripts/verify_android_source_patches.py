@@ -1117,10 +1117,21 @@ def main() -> None:
     verify_android_aep_media_relink(root)
     verify_aep_post_import_media_prompt(root)
     verify_android_export_frame_scheduling(root)
-    memory_helper_count = top_level_function_count(header.read_text(encoding="utf-8"), "effectcraft_export_memory_ok")
+    header_source = header.read_text(encoding="utf-8")
+    memory_helper_count = top_level_function_count(header_source, "effectcraft_export_memory_ok")
     if memory_helper_count != 1:
         raise SystemExit(f"Expected one module-level effectcraft_export_memory_ok helper; found {memory_helper_count}.")
-    print("Android export memory safety helper is present without imposing an application memory ceiling.")
+    export_budget_required = (
+        "let bytes_per_pixel = if ai_upscale { 80 } else if ai_interpolation { 48 } else { 24 };",
+        "let required_available = 512 * MIB + pixels.saturating_mul(bytes_per_pixel) + fps_reserve;",
+        "min_total = min_total.saturating_add(512 * MIB);",
+        'effectcraft_run_export_command(app, &ctx, "renderQueue.setOutput"',
+        'effectcraft_run_export_command(app, &ctx, "renderQueue.render"',
+    )
+    missing_export_budget = [token for token in export_budget_required if token not in header_source]
+    if missing_export_budget:
+        raise SystemExit("Android export safety budget or native Render Queue route is incomplete: " + "; ".join(missing_export_budget))
+    print("Verified bounded Android export memory checks, native Render Queue output, and render submission.")
     verify_chinese_default(root)
     verify_home_theme_selector(root)
     verify_am_workspace_and_android_integrity(root)
