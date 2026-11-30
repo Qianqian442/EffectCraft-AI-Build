@@ -224,6 +224,8 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
         raise SystemExit("Quick video export must use the Render Queue's resolved output path without a staging override.")
     if "EFFECTCRAFT_ANDROID_EXPORT_START_PANIC_GUARD_V1" not in quick_export:
         raise SystemExit("Synchronous Render Queue startup must remain panic guarded.")
+    if "trim_end_matches('0')" not in quick_export:
+        raise SystemExit("Export dialog project FPS formatting is ambiguous; redundant trailing zeroes must be removed.")
     print("Verified video export writes directly through the Render Queue; Gallery publication is only post-render.")
 
     # These Android-only safeguards must be installed together: a single frame stays on
