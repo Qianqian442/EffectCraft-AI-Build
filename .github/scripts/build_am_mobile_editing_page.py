@@ -1286,10 +1286,11 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         pos2(visible_playhead_x, ruler.min.y + 9.0),
         vec2(66.0, 17.0),
     );
+    // Draw the vertical line first so the time pill cleanly masks it, like a standard editor.
+    p.line_segment([pos2(visible_playhead_x, ruler.min.y), pos2(visible_playhead_x, rect.max.y)], Stroke::new(1.5, Color32::WHITE));
     p.rect_filled(time_pill, 4.0, Color32::from_rgb(54, 61, 79));
     p.text(time_pill.center(), Align2::CENTER_CENTER, time_label, Tokens::ui(9.5), Color32::WHITE);
-    p.line_segment([pos2(visible_playhead_x, ruler.min.y), pos2(visible_playhead_x, rect.max.y)], Stroke::new(1.5, Color32::from_rgb(255, 76, 92)));
-    p.circle_filled(pos2(visible_playhead_x, ruler.min.y + 2.0), 4.0, Color32::from_rgb(255, 76, 92));
+    p.circle_filled(pos2(visible_playhead_x, ruler.min.y + 18.0), 3.0, Color32::WHITE);
     ui.ctx().data_mut(|d| d.insert_temp(view_id, view));
 }
 
