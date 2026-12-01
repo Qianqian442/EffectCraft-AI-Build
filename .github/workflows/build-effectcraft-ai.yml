@@ -2015,6 +2015,9 @@ jobs:
               "\\n".join([
                   "-keep class com.artcraft.effectcraft.EffectCraftActivity { *; }",
                   "-keep class com.artcraft.effectcraft.NativeP2P { *; }",
+                  // JNI invokes these methods by class/name strings, so R8 cannot infer the references.
+                  "-keep class com.artcraft.effectcraft.WindowsCompatAndroidBridge { *; }",
+                  "-keep class com.effectcraft.windowscompat.** { *; }",
                   "-keepclasseswithmembernames,includedescriptorclasses class * {",
                   "    native <methods>;",
                   "}",
@@ -2034,6 +2037,8 @@ jobs:
               "proguard-rules.pro",
               "com.artcraft.effectcraft.EffectCraftActivity",
               "com.artcraft.effectcraft.NativeP2P",
+              "com.artcraft.effectcraft.WindowsCompatAndroidBridge",
+              "com.effectcraft.windowscompat.**",
               'int(os.environ.get("GITHUB_RUN_NUMBER", "0"))',
           )
           for required in required_patches:
@@ -2043,6 +2048,8 @@ jobs:
           print("Configured V1/V2/V3 signing, R8 obfuscation, protected EffectCraftActivity JNI bridge and monotonic versionCode.")
           PY
           grep -Fq -- '-keep class com.artcraft.effectcraft.EffectCraftActivity { *; }' "$GENERATOR"
+          grep -Fq -- '-keep class com.artcraft.effectcraft.WindowsCompatAndroidBridge { *; }' "$GENERATOR"
+          grep -Fq -- '-keep class com.effectcraft.windowscompat.** { *; }' "$GENERATOR"
 
 
           rm -f output/*.apk output/*.tmp
@@ -2376,8 +2383,26 @@ jobs:
               exit 1
             }
           done
+          # Rust calls the Windows compatibility bridge by JNI class/method strings.
+          # Keep the bridge and runtime manager from R8, and prove that the QEMU archive
+          # verifier is compiled into DEX as well as the archive being present in assets.
+          for RUNTIME_JNI_METHOD in startRuntimeInstall pollRuntimeInstall startAexPluginTest; do
+            grep -Fq "$RUNTIME_JNI_METHOD" "$P2P_DEX_STRINGS" || {
+              echo "R8 removed a Windows compatibility JNI entry point: $RUNTIME_JNI_METHOD" >&2
+              exit 1
+            }
+          done
+          grep -Fq "WindowsCompatAndroidBridge" "$P2P_DEX_STRINGS"
+          grep -Fq "WinlatorBionicRuntimeManager" "$P2P_DEX_STRINGS"
+          grep -Fq "qemu-x86_64-linux-user-android-arm64.tar.zst" "$P2P_DEX_STRINGS"
+          QEMU_SHA256="$(unzip -p "$APK" assets/windows-compat/qemu-x86_64-linux-user-android-arm64.tar.zst.sha256 | awk '{print $1}')"
+          [[ "$QEMU_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          grep -Fq "$QEMU_SHA256" "$P2P_DEX_STRINGS" || {
+            echo "QEMU archive checksum was not compiled into the retained Android bridge." >&2
+            exit 1
+          }
           rm -f "$P2P_DEX_STRINGS" "$APK_ENTRIES"
-          echo "Verified APK contains DEX, P2P transport, RIFE 4.6, Real-ESRGAN x4 and Android native worker; DeepSeek GGUF is excluded from the host APK."
+          echo "Verified APK contains the retained Windows compatibility JNI bridge, QEMU installer/hash, QEMU runtime assets, P2P transport and AI worker."
           echo "Verified APK: $APK ($SIZE bytes)"
           sha256sum "$APK"
 
