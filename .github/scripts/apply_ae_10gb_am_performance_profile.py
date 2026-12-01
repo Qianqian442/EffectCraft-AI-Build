@@ -153,14 +153,7 @@ struct EffectBrowserInertia {
                 gesture.last_time = gesture_now;
                 match gesture.mode {''', "timeline velocity sampling")
         am = once(am,
-'''    if primary_released {
-        ui.ctx().data_mut(|d| d.remove::<TimelineGesture>(gesture_id));
-    }
-    if timeline_pan_active {
-        ui.ctx().request_repaint();
-    }
-
-    // EFFECTCRAFT_AM_TIMELINE_PLAYBACK_FOLLOW_V1''',
+'''    // Horizontal finger movement scrolls clips beneath the fixed playhead and updates''',
 '''    if primary_released {
         if let Some(gesture) = ui.ctx().data(|d| d.get_temp::<TimelineGesture>(gesture_id)) {
             if gesture.mode == TimelineGestureMode::PanX && gesture.velocity_x.abs() > 65.0 {
@@ -179,7 +172,7 @@ struct EffectBrowserInertia {
         let dt = (gesture_now - inertia.last_time).clamp(0.0, 0.05) as f32;
         if dt > 0.0 {
             let previous = view.start;
-            view.start = (view.start - inertia.velocity_px_s as f64 * dt as f64 / pps).clamp(0.0, max_start);
+            view.start = (view.start - inertia.velocity_px_s as f64 * dt as f64 / pps).clamp(min_start, max_start);
             inertia.velocity_px_s *= (-AM_TIMELINE_INERTIA_FRICTION * dt).exp();
             inertia.last_time = gesture_now;
             if (view.start - previous).abs() < 0.000001 || inertia.velocity_px_s.abs() < AM_TIMELINE_INERTIA_MIN_SPEED {
@@ -188,6 +181,8 @@ struct EffectBrowserInertia {
                 ui.ctx().data_mut(|d| d.insert_temp(inertia_id, inertia));
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(16));
             }
+            let center_time = (view.start + center_offset_secs).clamp(0.0, duration);
+            seek_to(app, center_time);
             timeline_pan_active = true;
         }
     }
@@ -195,7 +190,7 @@ struct EffectBrowserInertia {
         ui.ctx().request_repaint();
     }
 
-    // EFFECTCRAFT_AM_TIMELINE_PLAYBACK_FOLLOW_V1''', "timeline inertia application")
+    // Horizontal finger movement scrolls clips beneath the fixed playhead and updates''', "timeline inertia application")
         am = once(am,
 '''const NAME_W: f32 = 88.0;''',
 '''// The clip body already displays the media name; keep the left rail for visibility and color only.
