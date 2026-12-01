@@ -868,6 +868,8 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         // Trackpads and mouse wheels can still pan horizontally while a clip is selected.
         if wheel.x.abs() > 0.0 {
             view.start = (view.start - wheel.x as f64 / pps).clamp(min_start, max_start);
+            let center_time = (view.start + center_offset_secs).clamp(0.0, duration);
+            seek_to(app, center_time);
         }
     }
 
@@ -971,6 +973,16 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         ui.ctx().request_repaint();
     }
 
+    // Keep ruler dragging in the same fixed-playhead model as track-area panning.
+    let ruler_gesture_id = Id::new("am-mobile-ruler-scrub-origin");
+    if primary_pressed {
+        if let Some(origin) = ui.input(|i| i.pointer.press_origin()).filter(|pt| ruler.contains(*pt)) {
+            ui.ctx().data_mut(|d| d.insert_temp(ruler_gesture_id, (origin.x, view.start)));
+        }
+    }
+    let ruler_touch_active = primary_down
+        && ui.ctx().data(|d| d.get_temp::<(f32, f64)>(ruler_gesture_id)).is_some();
+
     // Horizontal finger movement scrolls clips beneath the fixed playhead and updates
     // the composition time at the center line, matching a conventional mobile editor.
     if timeline_time_pan_active {
@@ -981,7 +993,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     // EFFECTCRAFT_AM_TIMELINE_FIXED_PLAYHEAD_V2
     // Keep the current time centered during playback, pause, transport seeks and other
     // time changes. Finger panning is the only mode that temporarily drives the time.
-    if !timeline_touch_active {
+    if !timeline_touch_active && !ruler_touch_active {
         let now = app.session.time().seconds().clamp(0.0, duration);
         view.start = (now - center_offset_secs).clamp(min_start, max_start);
     }
@@ -992,14 +1004,26 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     p.text(pos2(ruler.min.x + 8.0, ruler.center().y), Align2::LEFT_CENTER, "时间轴", Tokens::semibold(10.5), t.text_dim);
     let ruler_track = Rect::from_min_max(pos2(tracks.min.x, ruler.min.y), pos2(tracks.max.x, ruler.max.y));
     let ruler_resp = ui.interact(ruler_track, Id::new("am-mobile-ruler-scrub"), Sense::click_and_drag());
-    if (ruler_resp.clicked() || ruler_resp.dragged())
+    if ruler_touch_active
+        && let (Some(pt), Some((origin_x, origin_start))) = (
+            ui.input(|i| i.pointer.interact_pos()),
+            ui.ctx().data(|d| d.get_temp::<(f32, f64)>(ruler_gesture_id)),
+        )
+    {
+        let delta_x = pt.x - origin_x;
+        view.start = (origin_start - delta_x as f64 / pps).clamp(min_start, max_start);
+        let center_time = (view.start + center_offset_secs).clamp(0.0, duration);
+        seek_to(app, center_time);
+    } else if ruler_resp.clicked()
         && let Some(pt) = ruler_resp.interact_pointer_pos()
     {
         let target = (view.start + (pt.x - tracks.min.x) as f64 / pps).clamp(0.0, duration);
-        // Keep the same fixed playhead position after ruler taps/drags: center the
-        // selected time by moving the timeline, then seek the engine to that time.
+        // A ruler tap selects that time, then centers it beneath the fixed playhead.
         view.start = (target - center_offset_secs).clamp(min_start, max_start);
         seek_to(app, target);
+    }
+    if primary_released {
+        ui.ctx().data_mut(|d| d.remove::<(f32, f64)>(ruler_gesture_id));
     }
 
     let tick_count = 5;
