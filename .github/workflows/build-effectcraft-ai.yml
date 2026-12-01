@@ -2015,7 +2015,6 @@ jobs:
               "\\n".join([
                   "-keep class com.artcraft.effectcraft.EffectCraftActivity { *; }",
                   "-keep class com.artcraft.effectcraft.NativeP2P { *; }",
-                  // JNI invokes these methods by class/name strings, so R8 cannot infer the references.
                   "-keep class com.artcraft.effectcraft.WindowsCompatAndroidBridge { *; }",
                   "-keep class com.effectcraft.windowscompat.** { *; }",
                   "-keepclasseswithmembernames,includedescriptorclasses class * {",
