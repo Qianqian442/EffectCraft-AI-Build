@@ -825,6 +825,13 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let content = Rect::from_min_max(pos2(rect.min.x, ruler.max.y), rect.max);
     let labels = Rect::from_min_max(content.min, pos2(content.min.x + label_w, content.max.y));
     let tracks = Rect::from_min_max(pos2(labels.max.x, content.min.y), content.max);
+    // EFFECTCRAFT_AM_TIMELINE_FIXED_PLAYHEAD_V2
+    // Keep the playhead at the device viewport center; the timeline content moves beneath it.
+    // The left label rail is excluded from the time scale, but not from the center target.
+    let fixed_playhead_x = rect.center().x.clamp(tracks.min.x, tracks.max.x);
+    let center_frac = ((fixed_playhead_x - tracks.min.x) / tracks.width().max(1.0))
+        .clamp(0.0, 1.0) as f64;
+
     // Pinch zoom and background finger swipe are handled here; clip/edge controls are
     // registered later and therefore retain priority over the track background.
     let pointer = ui.ctx().pointer_hover_pos();
@@ -837,15 +844,22 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         if let Some(pt) = pointer {
             let frac = ((pt.x - tracks.min.x) / tracks.width().max(1.0)).clamp(0.0, 1.0) as f64;
             let anchored_time = view.start + old_visible * frac;
-            view.start = (anchored_time - new_visible * frac).clamp(0.0, (duration - new_visible).max(0.0));
+            let new_center_offset = new_visible * center_frac;
+            let min_start = -new_center_offset;
+            let max_start = (duration - (new_visible - new_center_offset)).max(min_start);
+            view.start = (anchored_time - new_visible * frac).clamp(min_start, max_start);
         }
     }
     // Recompute scale and scroll bounds after zoom. Keeping the pre-zoom values here
     // makes horizontal swipes clamp against a stale 10-second viewport.
     let visible_secs = view.visible_secs.clamp(0.1, duration.max(0.1));
     let pps = (tracks.width() as f64 / visible_secs).max(0.01);
-    let max_start = (duration - visible_secs).max(0.0);
-    view.start = view.start.clamp(0.0, max_start);
+    // Allow a small pre-roll/post-roll margin so time zero and the composition end
+    // can both sit directly under the fixed center playhead.
+    let center_offset_secs = visible_secs * center_frac;
+    let min_start = -center_offset_secs;
+    let max_start = (duration - (visible_secs - center_offset_secs)).max(min_start);
+    view.start = view.start.clamp(min_start, max_start);
     if hovered {
         let wheel = ui.input(|i| i.smooth_scroll_delta);
         if wheel.y.abs() > 0.0 {
@@ -853,7 +867,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         }
         // Trackpads and mouse wheels can still pan horizontally while a clip is selected.
         if wheel.x.abs() > 0.0 {
-            view.start = (view.start - wheel.x as f64 / pps).clamp(0.0, max_start);
+            view.start = (view.start - wheel.x as f64 / pps).clamp(min_start, max_start);
         }
     }
 
@@ -909,6 +923,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     }
 
     let mut timeline_pan_active = false;
+    let mut timeline_time_pan_active = false;
     let mut timeline_touch_active = false;
     if primary_down {
         if let Some(mut gesture) = ui.ctx().data(|d| d.get_temp::<TimelineGesture>(gesture_id)) {
@@ -934,8 +949,9 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                 let delta = current - gesture.origin;
                 match gesture.mode {
                     TimelineGestureMode::PanX => {
-                        view.start = (gesture.start - delta.x as f64 / pps).clamp(0.0, max_start);
+                        view.start = (gesture.start - delta.x as f64 / pps).clamp(min_start, max_start);
                         timeline_pan_active = true;
+                        timeline_time_pan_active = true;
                     }
                     TimelineGestureMode::ScrollY => {
                         let max_scroll = (comp.layers.len() as f32 * ROW_H - content.height()).max(0.0);
@@ -955,16 +971,19 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         ui.ctx().request_repaint();
     }
 
-    // EFFECTCRAFT_AM_TIMELINE_PLAYBACK_FOLLOW_V1
-    // During playback, pan the time window forward as the playhead approaches its edge.
-    // Never change the placement or dimensions of AM's transport / bottom buttons.
+    // Horizontal finger movement scrolls clips beneath the fixed playhead and updates
+    // the composition time at the center line, matching a conventional mobile editor.
+    if timeline_time_pan_active {
+        let center_time = (view.start + center_offset_secs).clamp(0.0, duration);
+        seek_to(app, center_time);
+    }
+
+    // EFFECTCRAFT_AM_TIMELINE_FIXED_PLAYHEAD_V2
+    // During playback, follow continuously: the playhead stays fixed while ruler and clips
+    // travel smoothly beneath it. No edge-triggered jumps or moving playhead.
     if app.playback.playing && !timeline_touch_active {
-        let now = app.session.time().seconds();
-        if now > view.start + visible_secs * 0.82 {
-            view.start = (now - visible_secs * 0.72).clamp(0.0, max_start);
-        } else if now < view.start {
-            view.start = now.clamp(0.0, max_start);
-        }
+        let now = app.session.time().seconds().clamp(0.0, duration);
+        view.start = (now - center_offset_secs).clamp(min_start, max_start);
     }
 
     // Ruler click/drag scrubs the playhead just as it does in a mobile video editor.
@@ -976,8 +995,11 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     if (ruler_resp.clicked() || ruler_resp.dragged())
         && let Some(pt) = ruler_resp.interact_pointer_pos()
     {
-        let target = view.start + (pt.x - tracks.min.x) as f64 / pps;
-        seek_to(app, target.clamp(0.0, duration));
+        let target = (view.start + (pt.x - tracks.min.x) as f64 / pps).clamp(0.0, duration);
+        // Keep the same fixed playhead position after ruler taps/drags: center the
+        // selected time by moving the timeline, then seek the engine to that time.
+        view.start = (target - center_offset_secs).clamp(min_start, max_start);
+        seek_to(app, target);
     }
 
     let tick_count = 5;
@@ -985,7 +1007,9 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         let time = view.start + visible_secs * i as f64 / tick_count as f64;
         let x = tracks.min.x + tracks.width() * i as f32 / tick_count as f32;
         p.line_segment([pos2(x, ruler.min.y + 18.0), pos2(x, rect.max.y)], Stroke::new(1.0, t.separator.gamma_multiply(0.35)));
-        p.text(pos2(x + 3.0, ruler.min.y + 6.0), Align2::LEFT_TOP, format!("{time:.1}s"), Tokens::ui(9.0), t.text_faint);
+        if time >= 0.0 && time <= duration {
+            p.text(pos2(x + 3.0, ruler.min.y + 6.0), Align2::LEFT_TOP, format!("{time:.1}s"), Tokens::ui(9.0), t.text_faint);
+        }
     }
 
     let row_count = comp.layers.len();
@@ -994,8 +1018,8 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     view.scroll_y = view.scroll_y.clamp(0.0, max_scroll);
     p.rect_filled(labels, 0.0, t.panel_bg.gamma_multiply(0.7));
     p.rect_filled(tracks, 0.0, t.app_bg.gamma_multiply(0.8));
-    let now = app.session.time().seconds();
-    let playhead_x = tracks.min.x + ((now - view.start) * pps) as f32;
+    let now = app.session.time().seconds().clamp(0.0, duration);
+    let playhead_x = fixed_playhead_x;
     let playhead = Rect::from_min_max(pos2(playhead_x - 1.0, ruler.min.y), pos2(playhead_x + 1.0, rect.max.y));
     p.rect_filled(playhead, 0.0, Color32::from_rgb(255, 76, 92));
 
@@ -1251,7 +1275,19 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         }
     }
 
-    let visible_playhead_x = playhead_x.clamp(tracks.min.x, tracks.max.x);
+    let visible_playhead_x = fixed_playhead_x;
+    // Current-time pill sits above the vertical playhead, as in conventional editors.
+    let centiseconds = (now * 100.0).round().max(0.0) as u64;
+    let minutes = centiseconds / 6000;
+    let seconds = (centiseconds / 100) % 60;
+    let fraction = centiseconds % 100;
+    let time_label = format!("{minutes:02}:{seconds:02}.{fraction:02}");
+    let time_pill = Rect::from_center_size(
+        pos2(visible_playhead_x, ruler.min.y + 9.0),
+        vec2(66.0, 17.0),
+    );
+    p.rect_filled(time_pill, 4.0, Color32::from_rgb(54, 61, 79));
+    p.text(time_pill.center(), Align2::CENTER_CENTER, time_label, Tokens::ui(9.5), Color32::WHITE);
     p.line_segment([pos2(visible_playhead_x, ruler.min.y), pos2(visible_playhead_x, rect.max.y)], Stroke::new(1.5, Color32::from_rgb(255, 76, 92)));
     p.circle_filled(pos2(visible_playhead_x, ruler.min.y + 2.0), 4.0, Color32::from_rgb(255, 76, 92));
     ui.ctx().data_mut(|d| d.insert_temp(view_id, view));
