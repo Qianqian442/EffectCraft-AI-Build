@@ -979,9 +979,9 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     }
 
     // EFFECTCRAFT_AM_TIMELINE_FIXED_PLAYHEAD_V2
-    // During playback, follow continuously: the playhead stays fixed while ruler and clips
-    // travel smoothly beneath it. No edge-triggered jumps or moving playhead.
-    if app.playback.playing && !timeline_touch_active {
+    // Keep the current time centered during playback, pause, transport seeks and other
+    // time changes. Finger panning is the only mode that temporarily drives the time.
+    if !timeline_touch_active {
         let now = app.session.time().seconds().clamp(0.0, duration);
         view.start = (now - center_offset_secs).clamp(min_start, max_start);
     }
