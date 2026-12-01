@@ -230,6 +230,8 @@ mod android_ai_export_checkpoint_tests {
         raise SystemExit("Quick video export must use the Render Queue's resolved output path without a staging override.")
     if "EFFECTCRAFT_ANDROID_EXPORT_START_PANIC_GUARD_V1" not in quick_export:
         raise SystemExit("Synchronous Render Queue startup must remain panic guarded.")
+    if "trim_end_matches('0')" not in quick_export:
+        raise SystemExit("Export dialog project FPS formatting is ambiguous; redundant trailing zeroes must be removed.")
     print("Verified video export writes directly through the Render Queue; Gallery publication is only post-render.")"""
     new_gate = """    if "effectcraft_android_video_staging_path" in quick_export:
         raise SystemExit("Quick video export must not use the obsolete staging-path override.")
@@ -268,7 +270,9 @@ mod android_ai_export_checkpoint_tests {
     for token in ("EFFECTCRAFT_ANDROID_GALLERY_SUCCESS_POPUP_V1", "android_gallery::start_publish", "android_gallery::poll_publish"):
         if token not in header_source:
             raise SystemExit("The export completion UI is not waiting for confirmed Gallery publication: " + token)
-    print("Verified Render Queue output assignment, private video staging, MediaStore publication, and success-after-confirmation.")"""
+    if "trim_end_matches('0')" not in quick_export:
+        raise SystemExit("Export dialog project FPS formatting is ambiguous; redundant trailing zeroes must be removed.")
+    print("Verified Render Queue output assignment, private video staging, MediaStore publication, FPS formatting, and success-after-confirmation.")"""
     if new_gate not in verifier:
         if old_gate not in verifier:
             raise SystemExit("Could not locate the contradictory quick-export validation gate.")
