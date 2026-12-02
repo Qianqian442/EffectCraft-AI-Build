@@ -1064,20 +1064,30 @@ def verify_android_aep_playback_guard(root: Path) -> None:
     frames = (root / "crates/ui-egui/src/frames.rs").read_text(encoding="utf-8")
     prefetch = (root / "crates/ui-egui/src/app/prefetch.rs").read_text(encoding="utf-8")
     tests = (root / "crates/ui-egui/src/frames/tests.rs").read_text(encoding="utf-8")
-    for token in (
+    required = (
         "EFFECTCRAFT_ANDROID_AEP_PLAYBACK_RESOURCE_GUARD_V1",
-        "const ANDROID_GPU_BUDGET: usize = 512 << 20;",
-        "fn effectcraft_preview_worker_threads(reported: Option<usize>, android: bool) -> usize",
-        "effectcraft_preview_worker_threads(reported_threads, cfg!(target_os = \"android\"))",
-        "effectcraft_preview_gpu_budget(cfg!(target_os = \"android\"))",
-    ):
+        "const ANDROID_FULL_RAM_THRESHOLD_BYTES: u64 = 10_000_000_000;",
+        "pub(crate) fn effectcraft_android_full_ram_profile() -> bool",
+        "const ANDROID_LIMITED_FRAME_CACHE_BUDGET: usize = 768 << 20;",
+        "const ANDROID_FULL_FRAME_CACHE_BUDGET: usize = 2 << 30;",
+        "effectcraft_preview_frame_cache_budget(RAM_PREVIEW_DEFAULT_BUDGET, cfg!(target_os = \\"android\\"))",
+        "effectcraft_preview_frame_cache_budget(bytes, cfg!(target_os = \\"android\\"))",
+        "effectcraft_preview_gpu_budget(cfg!(target_os = \\"android\\"))",
+        "effectcraft_preview_worker_threads(reported_threads, cfg!(target_os = \\"android\\"))",
+    )
+    for token in required:
         if token not in frames:
-            raise SystemExit(f"Android imported-AEP playback memory guard is missing: {token}")
-    if "EFFECTCRAFT_ANDROID_AEP_PLAYBACK_PREFETCH_GUARD_V1" not in prefetch or "workers.min(1).max(1)" not in prefetch:
-        raise SystemExit("Android imported-AEP playback prefetch is not limited to one worker.")
+            raise SystemExit(f"Android adaptive playback profile is missing: {token}")
+    if "effectcraft_android_full_ram_profile()" not in prefetch or "workers.min(1).max(1)" not in prefetch:
+        raise SystemExit("Below-10-GB Android playback must cap prefetch; full profile must retain normal prefetch.")
+    if "if cfg!(target_os = \"android\") && !crate::frames::effectcraft_android_full_ram_profile()" not in prefetch:
+        raise SystemExit("Android prefetch is not selected from the device RAM tier.")
     if "fn android_aep_playback_resource_guard_is_tested()" not in tests:
-        raise SystemExit("Android imported-AEP playback scheduling regression tests are missing.")
-    print("Verified Android imported-AEP playback: one frame worker, 512 MiB GPU preview budget, and regression tests.")
+        raise SystemExit("Android RAM-tier regression tests are missing.")
+    for token in ("Some(9_999_999_999)", "Some(10_000_000_000)"):
+        if token not in tests:
+            raise SystemExit("Android 10 GB RAM-tier boundary tests are incomplete: " + token)
+    print("Verified adaptive Android tiers: below 10 GB remains usable with reduced resource limits; 10 GB+ unlocks full preview/cache/worker performance.")
 
 
 
@@ -1145,11 +1155,11 @@ def verify_ae_10gb_am_performance_profile(root: Path) -> None:
     for token in (
         "EFFECTCRAFT_AE_10GB_WHOLE_APP_PROFILE_V1",
         "const RAM_PREVIEW_DEFAULT_BUDGET: usize = 2 << 30;",
-        "budget: RAM_PREVIEW_DEFAULT_BUDGET",
+        "effectcraft_preview_frame_cache_budget(RAM_PREVIEW_DEFAULT_BUDGET, cfg!(target_os = \"android\"))",
     ):
         if token not in frames:
-            raise SystemExit("Whole-app 10 GB RAM baseline is missing: " + token)
-    print("Verified the 10 GB whole-app baseline, bounded preview cache, inertial AM navigation, compact layer rail and independent preview ratios.")
+            raise SystemExit("Whole-app 10 GB adaptive RAM profile is missing: " + token)
+    print("Verified 10 GB+ full-performance tier and adaptive usable lower-RAM tier, plus AM inertial navigation and preview ratios.")
 
 
 def main() -> None:
