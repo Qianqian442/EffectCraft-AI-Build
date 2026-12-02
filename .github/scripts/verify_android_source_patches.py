@@ -1070,10 +1070,10 @@ def verify_android_aep_playback_guard(root: Path) -> None:
         "pub(crate) fn effectcraft_android_full_ram_profile() -> bool",
         "const ANDROID_LIMITED_FRAME_CACHE_BUDGET: usize = 768 << 20;",
         "const ANDROID_FULL_FRAME_CACHE_BUDGET: usize = 2 << 30;",
-        "effectcraft_preview_frame_cache_budget(RAM_PREVIEW_DEFAULT_BUDGET, cfg!(target_os = \\"android\\"))",
-        "effectcraft_preview_frame_cache_budget(bytes, cfg!(target_os = \\"android\\"))",
-        "effectcraft_preview_gpu_budget(cfg!(target_os = \\"android\\"))",
-        "effectcraft_preview_worker_threads(reported_threads, cfg!(target_os = \\"android\\"))",
+        "effectcraft_preview_frame_cache_budget(RAM_PREVIEW_DEFAULT_BUDGET, cfg!(target_os = \"android\"))",
+        "effectcraft_preview_frame_cache_budget(bytes, cfg!(target_os = \"android\"))",
+        "effectcraft_preview_gpu_budget(cfg!(target_os = \"android\"))",
+        "effectcraft_preview_worker_threads(reported_threads, cfg!(target_os = \"android\"))",
     )
     for token in required:
         if token not in frames:
