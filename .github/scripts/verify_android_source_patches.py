@@ -176,6 +176,20 @@ def verify_chinese_default(root: Path) -> None:
 def verify_android_project_interactions(root: Path, header: Path) -> None:
     """Fail the APK build if the five export actions, import control or touch fixes regress."""
     header_source = header.read_text(encoding="utf-8")
+    # Every editor panel shares a final panic boundary. Renderer-specific guards remain
+    # complementary; this boundary protects the rest of the panel tree as well.
+    panels = (root / "crates/ui-egui/src/panels.rs").read_text(encoding="utf-8")
+    panel_guard_required = (
+        "EFFECTCRAFT_ANDROID_PANEL_DISPATCH_CRASH_GUARD_V1",
+        "let panel_result = catch_unwind(AssertUnwindSafe(|| {",
+        "if let Err(payload) = panel_result",
+        "Panel renderer panicked; keeping Ae alive",
+        "面板显示异常，已阻止错误继续影响 Ae。",
+    )
+    missing_panel_guard = [item for item in panel_guard_required if item not in panels]
+    if missing_panel_guard:
+        raise SystemExit("Android all-panel panic isolation is incomplete: " + "; ".join(missing_panel_guard))
+    print("Verified a panic boundary around every editor panel.")
     # AM-style Undo/Redo must use the engine's native project history, not a visual-only button.
     undo_required = (
         "EFFECTCRAFT_ANDROID_AM_UNDO_REDO_BUTTONS_V1",

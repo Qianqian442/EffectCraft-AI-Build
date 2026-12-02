@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 MARKER = "EFFECTCRAFT_ANDROID_EFFECT_CONTROLS_GUARD_V1"
+PANEL_DISPATCH_MARKER = "EFFECTCRAFT_ANDROID_PANEL_DISPATCH_CRASH_GUARD_V1"
 
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:
@@ -51,6 +52,49 @@ def main() -> None:
         print("Added a panic boundary around the Effect Controls panel; a bad effect editor falls back to Effects & Presets.")
     else:
         print("Effect Controls panel crash guard is already installed.")
+
+    # Isolate panics from every editor panel, not only Effect Controls.
+    # This catches Rust unwinds at the panel boundary so a faulty panel does not close Ae.
+    if PANEL_DISPATCH_MARKER not in source:
+        if "use std::panic::{catch_unwind, AssertUnwindSafe};" not in source:
+            source = replace_once(
+                source,
+                "use egui::Rect;\n",
+                "use egui::Rect;\nuse std::panic::{catch_unwind, AssertUnwindSafe};\n",
+                "panel dispatch panic-guard import",
+            )
+        show_signature = "pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: PanelKind, rect: Rect) {\n"
+        show_start = source.find(show_signature)
+        if show_start < 0:
+            raise SystemExit("Could not find the main panel dispatcher for crash isolation.")
+        match_start = source.find("    match p {\n", show_start)
+        if match_start < 0:
+            raise SystemExit("Could not find the panel match dispatch to guard.")
+        end_anchor = "\n    }\n}\n\n/// The open ≡ panel menu"
+        if source.count(end_anchor) != 1:
+            raise SystemExit("Could not uniquely locate the end of the panel dispatcher.")
+        source = source[:match_start] + "    // EFFECTCRAFT_ANDROID_PANEL_DISPATCH_CRASH_GUARD_V1\n    let panel_result = catch_unwind(AssertUnwindSafe(|| {\n" + source[match_start:]
+        end_replacement = """
+        }
+    }));
+    if let Err(payload) = panel_result {
+        let detail = payload
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| payload.downcast_ref::<&str>().copied())
+            .unwrap_or("unknown panic");
+        log::error!("Panel renderer panicked; keeping Ae alive and isolating the failed panel: {detail}");
+        app.ui.status = "面板显示出现异常，已隔离本次错误；请重新打开该面板。".to_string();
+        ui.label("面板显示异常，已阻止错误继续影响 Ae。请关闭并重新打开该面板。");
+    }
+}
+
+/// The open ≡ panel menu"""
+        source = source.replace(end_anchor, end_replacement, 1)
+        panels_path.write_text(source, encoding="utf-8")
+        print("Added a panic boundary around the complete panel dispatcher.")
+    else:
+        print("All-panel panic boundary is already installed.")
 
     # Parameter scrubbing bug: egui Response::drag_delta is cumulative from drag start.
     # Adding that cumulative value to the already-updated project value every frame causes
