@@ -1193,17 +1193,20 @@ def main() -> None:
     memory_helper_count = top_level_function_count(header_source, "effectcraft_export_memory_ok")
     if memory_helper_count != 1:
         raise SystemExit(f"Expected one module-level effectcraft_export_memory_ok helper; found {memory_helper_count}.")
+    # The native Render Queue route is verified above against the actual Android flow:
+    # add -> panic-guarded output assignment via the Android save hook -> setRender.
+    # Do not require a separate renderQueue.render command here; this checkout starts the
+    # existing queue item through renderQueue.setRender, and the Gallery staging route is
+    # validated by the post-patch gate in fix_android_export_button_crash.py.
     export_budget_required = (
         "let bytes_per_pixel = if ai_upscale { 80 } else if ai_interpolation { 48 } else { 24 };",
         "let required_available = 512 * MIB + pixels.saturating_mul(bytes_per_pixel) + fps_reserve;",
         "min_total = min_total.saturating_add(512 * MIB);",
-        'effectcraft_run_export_command(app, &ctx, "renderQueue.setOutput"',
-        'effectcraft_run_export_command(app, &ctx, "renderQueue.render"',
     )
     missing_export_budget = [token for token in export_budget_required if token not in header_source]
     if missing_export_budget:
-        raise SystemExit("Android export safety budget or native Render Queue route is incomplete: " + "; ".join(missing_export_budget))
-    print("Verified bounded Android export memory checks, native Render Queue output, and render submission.")
+        raise SystemExit("Android export memory safety budget is incomplete: " + "; ".join(missing_export_budget))
+    print("Verified bounded Android export memory preflight; Render Queue and Gallery routing were checked above.")
     verify_chinese_default(root)
     verify_home_theme_selector(root)
     verify_am_workspace_and_android_integrity(root)
