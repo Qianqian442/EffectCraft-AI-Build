@@ -208,13 +208,12 @@ fn identifier_digest(kind: &str, value: &str) -> String {
         '''    fn submit_login(&mut self, config: Option<&dyn effectcraft_engine::config::ConfigStore>) {
         self.send(''',
         '''    fn submit_login(&mut self, config: Option<&dyn effectcraft_engine::config::ConfigStore>) {
-        if !self.whitelist_ready {
-            self.status = "本机白名单尚未下载，请连接网络后重试。".to_string();
-            return;
-        }
         let identifier = self.login_identifier.trim();
         let kind = if identifier.bytes().all(|byte| byte.is_ascii_digit()) { "qq" } else { "wechat" };
-        if !self.whitelist_has(kind, identifier) {
+        // EFFECTCRAFT_LOGIN_ALLOW_CLOUD_WHEN_LOCAL_WHITELIST_UNAVAILABLE_V1
+        // Use the local hash cache when available; otherwise let Cloudflare perform
+        // the authoritative whitelist and ban checks instead of trapping the button.
+        if self.whitelist_ready && !self.whitelist_has(kind, identifier) {
             self.status = if kind == "qq" {
                 "该 QQ号不在本机白名单中，不能登录。".to_string()
             } else {
@@ -230,18 +229,17 @@ fn identifier_digest(kind: &str, value: &str) -> String {
         '''    fn submit_register(&mut self, config: Option<&dyn effectcraft_engine::config::ConfigStore>) {
         self.send(''',
         '''    fn submit_register(&mut self, config: Option<&dyn effectcraft_engine::config::ConfigStore>) {
-        if !self.whitelist_ready {
-            self.status = "本机白名单尚未下载，请连接网络后重试。".to_string();
-            return;
-        }
         let qq = self.qq.trim();
         let wechat = self.wechat.trim();
+        // Cloudflare remains authoritative when the local whitelist cache is unavailable.
         if qq.is_empty() && wechat.is_empty() {
             self.status = "QQ号和微信号至少填写一项。".to_string();
             return;
         }
-        if (!qq.is_empty() && !self.whitelist_has("qq", qq))
-            || (!wechat.is_empty() && !self.whitelist_has("wechat", wechat)) {
+        if self.whitelist_ready && (
+            (!qq.is_empty() && !self.whitelist_has("qq", qq))
+            || (!wechat.is_empty() && !self.whitelist_has("wechat", wechat))
+        ) {
             self.status = "填写的 QQ号或微信号不在本机白名单中，不能注册。".to_string();
             return;
         }
@@ -303,8 +301,9 @@ fn identifier_digest(kind: &str, value: &str) -> String {
                         } else if self.mode != Mode::Banned {
                             self.mode = Mode::Auth;
                         }
-                    } else {
-                        self.mode = Mode::Unavailable;
+                    } else if self.mode != Mode::Banned {
+                        self.mode = Mode::Auth;
+                        self.status = "本地名单暂不可用，登录和注册将由云端继续核验。".to_string();
                     }
                 } else if matches!(action, Action::Verify) {
                     self.mode = Mode::Unavailable;
@@ -326,8 +325,10 @@ fn identifier_digest(kind: &str, value: &str) -> String {
                         .map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect())
                         .unwrap_or_default();
                     if revision.is_empty() {
-                        self.status = "服务器返回的白名单版本信息不完整。".to_string();
-                        self.mode = Mode::Unavailable;
+                        self.status = "本地名单暂不可用，登录和注册将由云端继续核验。".to_string();
+                        if self.mode != Mode::Banned {
+                            self.mode = Mode::Auth;
+                        }
                     } else {
                         self.whitelist = SavedWhitelist { revision, qq_hashes, wechat_hashes };
                         self.whitelist_ready = true;
@@ -417,7 +418,7 @@ fn identifier_digest(kind: &str, value: &str) -> String {
         '''            ui.add_space(8.0);
             let busy = app.account.pending.is_some();''',
         '''            ui.add_space(8.0);
-            let busy = app.account.pending.is_some() || !app.account.whitelist_ready;''',
+            let busy = app.account.pending.is_some();''',
         "disable submit until whitelist is ready",
     )
     source = replace_once(

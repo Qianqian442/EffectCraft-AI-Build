@@ -1119,9 +1119,7 @@ def verify_account_verification_cache(root: Path) -> None:
         "pending_started = Some(std::time::Instant::now())",
         "std::time::Duration::from_secs(30)",
         "self.pending_started = None;",
-        "ACCOUNT_WHITELIST_REFRESH_ATTEMPTED.swap(true, Ordering::AcqRel)",
         "ACCOUNT_VERIFY_ATTEMPTED.swap(true, Ordering::AcqRel)",
-        'self.send(Action::Whitelist, "GET", "/v1/whitelist", Value::Null, config);',
         'self.send(Action::Verify, "GET", "/v1/me", Value::Null, config);',
         "else if self.user.is_some()",
         "self.mode = Mode::Editor;",
@@ -1132,6 +1130,18 @@ def verify_account_verification_cache(root: Path) -> None:
     missing = [token for token in required if token not in account]
     if missing:
         raise SystemExit("Per-process cloud verification is incomplete: " + "; ".join(missing))
+    if "EFFECTCRAFT_LOCAL_WHITELIST_AND_OFFLINE_BAN_V1" not in account:
+        raise SystemExit("The local whitelist/offline-ban cache patch is missing.")
+    if not re.search(r"ACCOUNT_WHITELIST_REFRESH_ATTEMPTED\\s*\\.\\s*swap\\s*\\(\\s*true\\s*,\\s*Ordering::AcqRel\\s*\\)", account):
+        raise SystemExit("The one-time local whitelist refresh is missing.")
+    if not re.search(r"self\\.send\\s*\\(\\s*Action::Whitelist\\s*,\\s*\"GET\"\\s*,\\s*\"/v1/whitelist\"", account):
+        raise SystemExit("The client no longer requests the local whitelist from Cloudflare.")
+    if "EFFECTCRAFT_LOGIN_ALLOW_CLOUD_WHEN_LOCAL_WHITELIST_UNAVAILABLE_V1" not in account:
+        raise SystemExit("Login is still gated by local whitelist readiness.")
+    if "app.account.pending.is_some() || !app.account.whitelist_ready" in account:
+        raise SystemExit("Login button can still remain gray when the whitelist is unavailable.")
+    if "if self.whitelist_ready && !self.whitelist_has(kind, identifier)" not in account:
+        raise SystemExit("Login does not fall back to authoritative server-side whitelist checks.")
     if "verified_recently" in account or "account_now_secs().saturating_sub(saved.verified_at) < 24 * 60 * 60" in account:
         raise SystemExit("A persisted 24-hour timestamp must not bypass fresh cloud verification on a cold app process.")
     if "EFFECTCRAFT_COLD_START_CLOUD_REVERIFY_V1" not in account:
