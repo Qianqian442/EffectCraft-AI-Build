@@ -117,6 +117,7 @@ pub(crate) struct AccountState {
     status: String,
     pending: Option<Receiver<Result<HttpResult, String>>>,
     pending_action: Option<Action>,
+    pending_started: Option<std::time::Instant>,
 }
 
 impl Default for AccountState {
@@ -147,6 +148,7 @@ impl Default for AccountState {
             status: String::new(),
             pending: None,
             pending_action: None,
+            pending_started: None,
         }
     }
 }
@@ -242,6 +244,7 @@ impl AccountState {
         let (tx, rx) = mpsc::channel();
         self.pending = Some(rx);
         self.pending_action = Some(action);
+        self.pending_started = Some(std::time::Instant::now());
         self.status = "正在连接管理员账号节点…".to_string();
         std::thread::spawn(move || {
             let _ = tx.send(http_request(&url, &method, &path, body, token.as_deref()));
@@ -293,6 +296,23 @@ impl AccountState {
     }
 
     fn poll(&mut self, config: Option<&dyn effectcraft_engine::config::ConfigStore>) {
+        // EFFECTCRAFT_LOGIN_PENDING_TIMEOUT_V1
+        // A stalled request must not leave the Login button disabled indefinitely.
+        if self.pending_started.is_some_and(|started| started.elapsed() > std::time::Duration::from_secs(30)) {
+            let action = self.pending_action.take().unwrap_or(Action::Verify);
+            self.pending = None;
+            self.pending_started = None;
+            self.status = "账号请求超时，登录按钮已恢复，请检查网络后重试。".to_string();
+            if matches!(action, Action::Verify) {
+                self.user = None;
+                self.verified_at = 0;
+                if self.mode != Mode::Banned {
+                    self.mode = Mode::Unavailable;
+                }
+                self.persist(config);
+            }
+            return;
+        }
         let received = match self.pending.as_ref().map(|rx| rx.try_recv()) {
             Some(Ok(result)) => Some(result),
             Some(Err(TryRecvError::Disconnected)) => Some(Err("账号网络请求已中断".to_string())),
@@ -300,6 +320,7 @@ impl AccountState {
         };
         let Some(result) = received else { return; };
         self.pending = None;
+        self.pending_started = None;
         let action = self.pending_action.take().unwrap_or(Action::Verify);
         match result {
             Err(error) => {
