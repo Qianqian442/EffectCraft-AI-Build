@@ -1132,9 +1132,9 @@ def verify_account_verification_cache(root: Path) -> None:
         raise SystemExit("Per-process cloud verification is incomplete: " + "; ".join(missing))
     if "EFFECTCRAFT_LOCAL_WHITELIST_AND_OFFLINE_BAN_V1" not in account:
         raise SystemExit("The local whitelist/offline-ban cache patch is missing.")
-    if not re.search(r"ACCOUNT_WHITELIST_REFRESH_ATTEMPTED\\s*\\.\\s*swap\\s*\\(\\s*true\\s*,\\s*Ordering::AcqRel\\s*\\)", account):
+    if not re.search(r"ACCOUNT_WHITELIST_REFRESH_ATTEMPTED\s*\.\s*swap\s*\(\s*true\s*,\s*Ordering::AcqRel\s*\)", account):
         raise SystemExit("The one-time local whitelist refresh is missing.")
-    if not re.search(r"self\\.send\\s*\\(\\s*Action::Whitelist\\s*,\\s*\"GET\"\\s*,\\s*\"/v1/whitelist\"", account):
+    if not re.search(r"self\.send\s*\(\s*Action::Whitelist\s*,\s*\"GET\"\s*,\s*\"/v1/whitelist\"", account):
         raise SystemExit("The client no longer requests the local whitelist from Cloudflare.")
     if "EFFECTCRAFT_LOGIN_ALLOW_CLOUD_WHEN_LOCAL_WHITELIST_UNAVAILABLE_V1" not in account:
         raise SystemExit("Login is still gated by local whitelist readiness.")
