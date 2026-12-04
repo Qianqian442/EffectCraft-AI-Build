@@ -416,10 +416,16 @@ fn identifier_digest(kind: &str, value: &str) -> String {
     source = replace_once(
         source,
         '''            ui.add_space(8.0);
-            let busy = app.account.pending.is_some();''',
+            // EFFECTCRAFT_LOGIN_BUTTON_PENDING_SCOPE_V1
+            // A background whitelist refresh is not a login attempt.
+            let busy = app.account.pending.is_some()
+                && matches!(app.account.pending_action, Some(Action::Login | Action::Register));''',
         '''            ui.add_space(8.0);
-            let busy = app.account.pending.is_some();''',
-        "disable submit until whitelist is ready",
+            // EFFECTCRAFT_LOGIN_BUTTON_PENDING_SCOPE_V1
+            // A background whitelist refresh is not a login attempt.
+            let busy = app.account.pending.is_some()
+                && matches!(app.account.pending_action, Some(Action::Login | Action::Register));''',
+        "scope login-button busy state",
     )
     source = replace_once(
         source,

@@ -1142,6 +1142,21 @@ def verify_account_verification_cache(root: Path) -> None:
         raise SystemExit("Login button can still remain gray when the whitelist is unavailable.")
     if "if self.whitelist_ready && !self.whitelist_has(kind, identifier)" not in account:
         raise SystemExit("Login does not fall back to authoritative server-side whitelist checks.")
+    auth_start = account.find('Mode::Auth => centered_window(ctx, "账号注册 / 登录"')
+    auth_end = account.find('Mode::Checking => centered_window(ctx, "账号验证中"', auth_start)
+    if auth_start < 0 or auth_end < 0:
+        raise SystemExit("The account login/register form is missing.")
+    auth_ui = account[auth_start:auth_end]
+    expected_busy = (
+        "EFFECTCRAFT_LOGIN_BUTTON_PENDING_SCOPE_V1",
+        "app.account.pending.is_some()",
+        "matches!(app.account.pending_action, Some(Action::Login | Action::Register))",
+    )
+    missing_busy = [token for token in expected_busy if token not in auth_ui]
+    if missing_busy:
+        raise SystemExit("Login is still disabled by a non-login background request: " + "; ".join(missing_busy))
+    if "let busy = app.account.pending.is_some();" in auth_ui:
+        raise SystemExit("Login busy state still includes whitelist refresh requests.")
     if "verified_recently" in account or "account_now_secs().saturating_sub(saved.verified_at) < 24 * 60 * 60" in account:
         raise SystemExit("A persisted 24-hour timestamp must not bypass fresh cloud verification on a cold app process.")
     if "EFFECTCRAFT_COLD_START_CLOUD_REVERIFY_V1" not in account:
