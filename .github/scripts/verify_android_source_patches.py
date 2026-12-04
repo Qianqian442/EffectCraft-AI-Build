@@ -1157,6 +1157,16 @@ def verify_account_verification_cache(root: Path) -> None:
         raise SystemExit("Login is still disabled by a non-login background request: " + "; ".join(missing_busy))
     if "let busy = app.account.pending.is_some();" in auth_ui:
         raise SystemExit("Login busy state still includes whitelist refresh requests.")
+    overlay_start = account.find("fn blocking_overlay(ctx: &egui::Context)")
+    window_start = account.find("fn centered_window(", overlay_start)
+    if overlay_start < 0 or window_start < 0:
+        raise SystemExit("The account input-blocking overlay or dialog layer is missing.")
+    overlay_source = account[overlay_start:window_start]
+    if ".order(Order::Middle)" not in overlay_source:
+        raise SystemExit("The account scrim can intercept touches intended for the login dialog.")
+    dialog_source = account[window_start:auth_start]
+    if ".order(Order::Foreground)" not in dialog_source:
+        raise SystemExit("The login dialog is not guaranteed to stay above the account scrim.")
     if "verified_recently" in account or "account_now_secs().saturating_sub(saved.verified_at) < 24 * 60 * 60" in account:
         raise SystemExit("A persisted 24-hour timestamp must not bypass fresh cloud verification on a cold app process.")
     if "EFFECTCRAFT_COLD_START_CLOUD_REVERIFY_V1" not in account:

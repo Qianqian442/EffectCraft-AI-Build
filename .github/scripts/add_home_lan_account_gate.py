@@ -515,7 +515,8 @@ fn p2p_account_request(url: &str, method: &str, path: &str, body: Value, token: 
 fn blocking_overlay(ctx: &egui::Context) {
     let screen = ctx.content_rect();
     egui::Area::new(Id::new("effectcraft-account-blocking-overlay"))
-        .order(Order::Foreground)
+        // Keep the input-blocking scrim below the actual account dialog.
+        .order(Order::Middle)
         .fixed_pos(screen.min)
         .show(ctx, |ui| {
             ui.set_min_size(screen.size());
