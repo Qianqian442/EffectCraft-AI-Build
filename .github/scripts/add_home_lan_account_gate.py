@@ -652,7 +652,10 @@ pub(crate) fn show(app: &mut EffectcraftApp, ctx: &egui::Context) {
                 ui.add(egui::TextEdit::singleline(&mut app.account.password).password(true));
             }
             ui.add_space(8.0);
-            let busy = app.account.pending.is_some();
+            // EFFECTCRAFT_LOGIN_BUTTON_PENDING_SCOPE_V1
+            // A background whitelist refresh is not a login attempt.
+            let busy = app.account.pending.is_some()
+                && matches!(app.account.pending_action, Some(Action::Login | Action::Register));
             let label = if app.account.login_mode_register { "注册并登录" } else { "登录" };
             if ui.add_enabled(!busy, egui::Button::new(label).min_size(vec2(ui.available_width(), 42.0))).clicked() {
                 if app.account.login_mode_register {
