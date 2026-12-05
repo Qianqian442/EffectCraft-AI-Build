@@ -2017,7 +2017,7 @@ jobs:
           )
           abi_patch = (
               "        versionName '{_groovy(version)}'\n"
-              "        // Ae handset release is optimized for 64-bit ARM Android phones.\n"
+              "        // Keep current Android ABIs; drop only legacy 32-bit ARM.\n"
               "        ndk {{\n"
               "            abiFilters 'arm64-v8a', 'x86', 'x86_64'\n"
               "        }}\n"
@@ -2026,7 +2026,7 @@ jobs:
               "    sourceSets {{"
           )
           if source.count(abi_marker) != 1:
-              raise SystemExit("Could not uniquely locate Android Gradle defaultConfig for ARM64 ABI filtering.")
+              raise SystemExit("Could not uniquely locate Android Gradle defaultConfig for Android ABI filtering.")
           source = source.replace(abi_marker, abi_patch, 1)
 
           rules_marker = '    (gradle_dir / "gradle.properties").write_text(GRADLE_PROPERTIES)\n'
@@ -2058,7 +2058,7 @@ jobs:
               "com.artcraft.effectcraft.WindowsCompatAndroidBridge",
               "com.effectcraft.windowscompat.**",
               'int(os.environ.get("GITHUB_RUN_NUMBER", "0"))',
-              "abiFilters 'arm64-v8a', 'x86', 'x86_64',",
+              "abiFilters 'arm64-v8a', 'x86', 'x86_64'",
           )
           for required in required_patches:
               if required not in source:
