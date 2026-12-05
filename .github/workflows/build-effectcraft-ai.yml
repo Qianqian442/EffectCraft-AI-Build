@@ -1584,7 +1584,7 @@ jobs:
 
           path = Path(sys.argv[1])
           source = path.read_text(encoding="utf-8")
-          old = "\\n".join([
+          old = "\n".join([
               "    for candidate_url in endpoints {",
               "        match select_http_route(candidate_url) {",
               "            Ok((agent, route)) => {",
