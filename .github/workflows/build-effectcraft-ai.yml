@@ -2360,7 +2360,14 @@ jobs:
           unzip -Z1 "$APK" > "$APK_ENTRIES"
           grep -Fxq "AndroidManifest.xml" "$APK_ENTRIES"
           grep -Fxq "resources.arsc" "$APK_ENTRIES"
-          grep -Eq '^classes[0-9]*[.]dex
+          grep -Eq '^classes[0-9]*[.]dex$' "$APK_ENTRIES"
+          # Ae handset release is ARM64-only; do not ship unrelated x86 or 32-bit ARM runtimes.
+          if grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/' "$APK_ENTRIES"; then
+            echo "Unexpected non-ARM64 native libraries in the Ae handset APK." >&2
+            exit 1
+          fi
+          grep -Eq '^lib/arm64-v8a/[^/]+[.]so$' "$APK_ENTRIES"
+          grep -Fxq "lib/arm64-v8a/libeffectcraft-ai-video-worker.so" "$APK_ENTRIES"
           grep -Fxq "lib/arm64-v8a/libeffectcraft_p2p.so" "$APK_ENTRIES"
           if grep -Eq '^assets/models/DeepSeek-.*\.gguf$' "$APK_ENTRIES"; then
             echo "DeepSeek GGUF must remain excluded from the host APK." >&2
