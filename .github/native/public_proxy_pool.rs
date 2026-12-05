@@ -313,6 +313,7 @@ fn probe_cloud_health(base_url: &str, candidate: Option<&Candidate>) -> bool {
     };
     value.get("ok").and_then(Value::as_bool) == Some(true)
         && value.get("database").and_then(Value::as_bool) == Some(true)
+        && value.get("password_service").and_then(Value::as_bool) == Some(true)
 }
 
 fn direct_https_healthy(base_url: &str) -> bool {
