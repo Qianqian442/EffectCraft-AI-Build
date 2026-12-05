@@ -2009,6 +2009,25 @@ jobs:
           if source.count(version_marker) != 1:
               raise SystemExit("Could not uniquely locate generated Android versionCode calculation.")
           source = source.replace(version_marker, version_patch, 1)
+          abi_marker = (
+              "        versionName '{_groovy(version)}'\n"
+              "    }}\n"
+              "\n"
+              "    sourceSets {{"
+          )
+          abi_patch = (
+              "        versionName '{_groovy(version)}'\n"
+              "        // Ae handset release is optimized for 64-bit ARM Android phones.\n"
+              "        ndk {{\n"
+              "            abiFilters 'arm64-v8a'\n"
+              "        }}\n"
+              "    }}\n"
+              "\n"
+              "    sourceSets {{"
+          )
+          if source.count(abi_marker) != 1:
+              raise SystemExit("Could not uniquely locate Android Gradle defaultConfig for ARM64 ABI filtering.")
+          source = source.replace(abi_marker, abi_patch, 1)
 
           rules_marker = '    (gradle_dir / "gradle.properties").write_text(GRADLE_PROPERTIES)\n'
           rules_code = """    (gradle_dir / "proguard-rules.pro").write_text(
@@ -2039,6 +2058,7 @@ jobs:
               "com.artcraft.effectcraft.WindowsCompatAndroidBridge",
               "com.effectcraft.windowscompat.**",
               'int(os.environ.get("GITHUB_RUN_NUMBER", "0"))',
+              "abiFilters 'arm64-v8a'",
           )
           for required in required_patches:
               if required not in source:
@@ -2049,6 +2069,7 @@ jobs:
           grep -Fq -- '-keep class com.artcraft.effectcraft.EffectCraftActivity { *; }' "$GENERATOR"
           grep -Fq -- '-keep class com.artcraft.effectcraft.WindowsCompatAndroidBridge { *; }' "$GENERATOR"
           grep -Fq -- '-keep class com.effectcraft.windowscompat.** { *; }' "$GENERATOR"
+          grep -Fq "abiFilters 'arm64-v8a'" "$GENERATOR"
 
 
           rm -f output/*.apk output/*.tmp
