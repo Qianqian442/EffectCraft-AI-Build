@@ -2071,6 +2071,38 @@ jobs:
           grep -Fq -- '-keep class com.effectcraft.windowscompat.** { *; }' "$GENERATOR"
           grep -Fq "abiFilters 'arm64-v8a', 'x86', 'x86_64'" "$GENERATOR"
 
+          # The baseline manifest disabled native-library extraction while AGP
+          # packaged JNI .so entries with DEFLATE compression. This mismatch can
+          # make Android Package Manager reject the APK on vendor Android 13 ROMs.
+          # Enable extraction so compressed native libraries are installer-compatible.
+          MANIFEST="source/effectcraft/apps/effectcraft-android/AndroidManifest.xml"
+          python3 - "$MANIFEST" <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          manifest = Path(sys.argv[1])
+          if not manifest.is_file():
+              raise SystemExit(f"Android manifest is missing: {manifest}")
+          source = manifest.read_text()
+          pattern = r"""android:extractNativeLibs\\s*=\\s*["'](?:false|true)["']"""
+          matches = list(re.finditer(pattern, source))
+          if len(matches) != 1:
+              raise SystemExit(
+                  f"Expected one explicit extractNativeLibs attribute; found {len(matches)}"
+              )
+          source = re.sub(
+              pattern,
+              'android:extractNativeLibs="true"',
+              source,
+              count=1,
+          )
+          manifest.write_text(source)
+          if 'android:extractNativeLibs="true"' not in source:
+              raise SystemExit("Native-library extraction was not enabled.")
+          print("Enabled Android native-library extraction for compressed JNI libraries.")
+          PY
+          grep -Fq 'android:extractNativeLibs="true"' "$MANIFEST"
 
           rm -f output/*.apk output/*.tmp
           set -o pipefail
@@ -2489,6 +2521,12 @@ jobs:
           "$ZIPALIGN" -c -v 4 "$APK"
 
           BADGING="$("$AAPT" dump badging "$APK")"
+          MANIFEST_TREE="$("$AAPT" dump xmltree "$APK" AndroidManifest.xml)"
+          if ! grep -Eq 'android:extractNativeLibs.*0xffffffff' <<< "$MANIFEST_TREE"; then
+            echo "APK manifest must set android:extractNativeLibs=true when JNI libraries are compressed." >&2
+            grep -F 'android:extractNativeLibs' <<< "$MANIFEST_TREE" || true
+            exit 1
+          fi
           printf '%s\n' "$BADGING" | grep -Fq "package: name='com.artcraft.effectcraft'"
           printf '%s\n' "$BADGING" | grep -Fq "sdkVersion:'28'"
           NATIVE_CODE="$(printf '%s\n' "$BADGING" | grep "^native-code:")"
@@ -2586,7 +2624,7 @@ jobs:
           name: Ae 0.22.1 Android APK (Build ${{ github.run_number }})
           body: |
             Standalone EffectCraft Android APK.
-            Build-time APK integrity, signature, manifest, ARM64 ABI and ZIP-alignment checks passed.
+            Build-time APK integrity, signature, native-library extraction, manifest, ABI and ZIP-alignment checks passed.
             No Android emulator or device installation test is run in this workflow.
           files: release/effectcraft-0.22.1.apk
           draft: false
