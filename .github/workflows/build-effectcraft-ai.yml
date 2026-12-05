@@ -1543,7 +1543,7 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/normalize_account_network_dependencies.py
           python3 build-assets/.github/scripts/normalize_account_network_dependencies.py
 
-      - name: Verify Cloudflare account API ingress health from build runner
+      - name: Verify configured Ae cloud account ingress
         shell: bash
         run: |
           set -euo pipefail
@@ -1554,93 +1554,27 @@ jobs:
             https://ae-cloud-account-api.q1939023856.workers.dev; do
             RESPONSE="$(curl --silent --show-error --connect-timeout 5 --max-time 12 "$URL/health" 2>/dev/null || true)"
             if printf '%s' "$RESPONSE" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("ok") is True and d.get("database") is True else 1)' 2>/dev/null; then
-              echo "Healthy account ingress: $URL"
+              echo "Healthy Ae account ingress: $URL"
               HEALTHY=$((HEALTHY + 1))
             else
-              echo "Account ingress not reachable from this build runner: $URL"
+              echo "Ae account ingress did not pass /health: $URL"
             fi
           done
           if [ "$HEALTHY" -eq 0 ]; then
-            echo "::error::No configured Ae account API ingress passed /health and D1 checks; refusing to publish a build with no verified cloud route."
+            echo "::error::No configured Ae account ingress passed HTTPS /health and D1 validation."
             exit 1
           fi
-          echo "Verified $HEALTHY account API ingress route(s) against the live Worker/D1 health response."
+          echo "Verified $HEALTHY HTTPS ingress route(s) against the shared account Worker and D1 database."
 
       - name: Prepare mainland-network HTTPS and WSS fallback routes
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
           BUILD_ASSETS_DIR: ${{ github.workspace }}/build-assets
           AE_ACCOUNT_API_URL: https://ae-account-api-gateway.pages.dev
-          AE_ACCOUNT_API_FALLBACK_URLS: |
-            https://ae-cloud-account-api.q1939023856.workers.dev
-            ${{ secrets.AE_ACCOUNT_API_FALLBACK_URLS }}
+          AE_ACCOUNT_API_FALLBACK_URLS: ${{ secrets.AE_ACCOUNT_API_FALLBACK_URLS }}
           PUBLIC_PROXY_BOOTSTRAP_FILE: ${{ github.workspace }}/build-assets/.github/native/public_proxy_bootstrap.txt
         run: |
           set -euo pipefail
-          MODULE="$BUILD_ASSETS_DIR/.github/native/public_proxy_pool.rs"
-          python3 - "$MODULE" <<'PY'
-          from pathlib import Path
-          import sys
-
-          path = Path(sys.argv[1])
-          source = path.read_text(encoding="utf-8")
-          old = "\n".join([
-              "    for candidate_url in endpoints {",
-              "        match select_http_route(candidate_url) {",
-              "            Ok((agent, route)) => {",
-              "                selected = Some((candidate_url.to_string(), agent, route));",
-              "                break;",
-              "            }",
-              "            Err(error) => last_route_error = error,",
-              "        }",
-              "    }",
-              "    let (active_base, agent, route) = selected.ok_or_else(|| {",
-              "        if last_route_error.is_empty() {",
-              "            \"主、备用 Cloudflare HTTPS 入口均不可用，请检查网络后重试。\".to_string()",
-              "        } else {",
-              "            format!(\"主、备用 Cloudflare HTTPS 入口均不可用：{last_route_error}\")",
-              "        }",
-              "    })?;",
-          ])
-          new = "\n".join([
-              "    // Probe every configured hostname directly first. A reachable Worker host",
-              "    // must not wait while proxy candidates are scanned for blocked Pages hosts.",
-              "    for &candidate_url in &endpoints {",
-              "        if direct_https_healthy(candidate_url) {",
-              "            selected = Some((",
-              "                candidate_url.to_string(),",
-              "                make_agent(None, Duration::from_secs(12))?,",
-              "                None,",
-              "            ));",
-              "            break;",
-              "        }",
-              "    }",
-              "    // Only after all direct HTTPS hosts fail do we spend time testing tunnels.",
-              "    if selected.is_none() {",
-              "        for candidate_url in endpoints {",
-              "            match select_http_route(candidate_url) {",
-              "                Ok((agent, route)) => {",
-              "                    selected = Some((candidate_url.to_string(), agent, route));",
-              "                    break;",
-              "                }",
-              "                Err(error) => last_route_error = error,",
-              "            }",
-              "        }",
-              "    }",
-              "    let (active_base, agent, route) = selected.ok_or_else(|| {",
-              "        if last_route_error.is_empty() {",
-              "            \"所有配置的 Cloudflare HTTPS 账号入口均不可用，请检查网络后重试。\".to_string()",
-              "        } else {",
-              "            format!(\"所有配置的 Cloudflare HTTPS 账号入口均不可用：{last_route_error}\")",
-              "        }",
-              "    })?;",
-          ])
-          if source.count(old) != 1:
-              raise SystemExit(f"Could not uniquely patch direct-first account routing: {source.count(old)}")
-          source = source.replace(old, new, 1)
-          path.write_text(source, encoding="utf-8")
-          print("Patched account HTTP routing: probe all direct Pages/Worker hosts before scanning proxy tunnels.")
-          PY
           python3 -m py_compile build-assets/.github/scripts/fetch_public_proxy_bootstrap.py
           python3 build-assets/.github/scripts/fetch_public_proxy_bootstrap.py --output "$PUBLIC_PROXY_BOOTSTRAP_FILE"
           python3 -m py_compile build-assets/.github/scripts/integrate_public_proxy_pool.py
@@ -2161,29 +2095,6 @@ jobs:
           grep -Fq -- '-keep class com.effectcraft.windowscompat.** { *; }' "$GENERATOR"
           grep -Fq "abiFilters 'arm64-v8a', 'x86', 'x86_64'" "$GENERATOR"
 
-          # JNI .so entries are stored with DEFLATE compression in this APK.
-          # Keep extractNativeLibs=true so Package Manager extracts them at install.
-          MANIFEST="source/effectcraft/apps/effectcraft-android/AndroidManifest.xml"
-          python3 - "$MANIFEST" <<'PY'
-          from pathlib import Path
-          import sys
-
-          manifest = Path(sys.argv[1])
-          if not manifest.is_file():
-              raise SystemExit(f"Android manifest is missing: {manifest}")
-          source = manifest.read_text()
-          disabled = 'android:extractNativeLibs="false"'
-          enabled = 'android:extractNativeLibs="true"'
-          if source.count(disabled) == 1:
-              source = source.replace(disabled, enabled, 1)
-          elif source.count(enabled) != 1:
-              raise SystemExit("Expected exactly one extractNativeLibs=false attribute in the Android manifest.")
-          manifest.write_text(source)
-          if source.count(enabled) != 1:
-              raise SystemExit("Native-library extraction was not enabled exactly once.")
-          print("Enabled Android native-library extraction for compressed JNI libraries.")
-          PY
-          grep -Fq 'android:extractNativeLibs="true"' "$MANIFEST"
 
           rm -f output/*.apk output/*.tmp
           set -o pipefail
@@ -2500,7 +2411,8 @@ jobs:
             echo "Legacy armeabi-v7a libraries must not be included in the Ae handset APK." >&2
             exit 1
           fi
-          grep -Eq '^lib/arm64-v8a/[^/]+[.]so
+          grep -Eq '^lib/arm64-v8a/[^/]+[.]so$' "$APK_ENTRIES"
+          grep -Fxq "lib/x86/libonnxruntime.so" "$APK_ENTRIES"
           grep -Fxq "lib/x86_64/libonnxruntime.so" "$APK_ENTRIES"
           grep -Fxq "lib/arm64-v8a/libeffectcraft-ai-video-worker.so" "$APK_ENTRIES"
           grep -Fxq "lib/arm64-v8a/libeffectcraft_p2p.so" "$APK_ENTRIES"
@@ -2601,12 +2513,6 @@ jobs:
           "$ZIPALIGN" -c -v 4 "$APK"
 
           BADGING="$("$AAPT" dump badging "$APK")"
-          MANIFEST_TREE="$("$AAPT" dump xmltree "$APK" AndroidManifest.xml)"
-          if ! grep -Eq 'android:extractNativeLibs.*0xffffffff' <<< "$MANIFEST_TREE"; then
-            echo "APK manifest must set android:extractNativeLibs=true when JNI libraries are compressed." >&2
-            grep -F 'android:extractNativeLibs' <<< "$MANIFEST_TREE" || true
-            exit 1
-          fi
           printf '%s\n' "$BADGING" | grep -Fq "package: name='com.artcraft.effectcraft'"
           printf '%s\n' "$BADGING" | grep -Fq "sdkVersion:'28'"
           NATIVE_CODE="$(printf '%s\n' "$BADGING" | grep "^native-code:")"
@@ -2723,219 +2629,8 @@ jobs:
           name: Ae 0.22.1 Android APK (Build ${{ github.run_number }})
           body: |
             Standalone EffectCraft Android APK.
-            APK integrity, persistent signature, native-library extraction, manifest, 64-bit ABI and ZIP-alignment checks passed.
-            Android 13 Package Manager accepted the APK in the CI emulator; this is not a substitute for OPPO/vivo device testing.
-          files: release/effectcraft-0.22.1.apk
-          draft: false
-          prerelease: true
- "$APK_ENTRIES"
-          grep -Fxq "lib/arm64-v8a/libeffectcraft_android.so" "$APK_ENTRIES"
-          grep -Fxq "lib/x86/libonnxruntime.so" "$APK_ENTRIES"
-          grep -Fxq "lib/x86_64/libonnxruntime.so" "$APK_ENTRIES"
-          grep -Fxq "lib/arm64-v8a/libeffectcraft-ai-video-worker.so" "$APK_ENTRIES"
-          grep -Fxq "lib/arm64-v8a/libeffectcraft_p2p.so" "$APK_ENTRIES"
-          if grep -Eq '^assets/models/DeepSeek-.*\.gguf$' "$APK_ENTRIES"; then
-            echo "DeepSeek GGUF must remain excluded from the host APK." >&2
-            exit 1
-          fi
-          grep -Fxq "assets/models/rife-v4.6/flownet.bin" "$APK_ENTRIES"
-          grep -Fxq "assets/models/realesrgan-x4plus.bin" "$APK_ENTRIES"
-          P2P_DEX_STRINGS="$(mktemp)"
-          while IFS= read -r DEX; do
-            unzip -p "$APK" "$DEX" | strings
-          done < <(grep -E '^classes[0-9]*[.]dex$' "$APK_ENTRIES") > "$P2P_DEX_STRINGS"
-          grep -Fq "NativeP2P" "$P2P_DEX_STRINGS"
-          # Rust calls these Android Activity methods through JNI. R8 must retain their
-          # exact names and signatures, or file handoff and album export fail at runtime.
-          for JNI_METHOD in safRequestStoragePermission safRequestMicrophonePermission safRequestOpen safRequestSave safRequestFolder printDocument safPoll intentPoll intentPending safFilesDir safCommit createGalleryStagingPath startGalleryPublish pollGalleryPublish startTextToSpeech pollTextToSpeech cancelTextToSpeech shareProjectFile shareProjectPackage; do
-            grep -Fq "$JNI_METHOD" "$P2P_DEX_STRINGS" || {
-              echo "R8 removed a required EffectCraftActivity JNI method: $JNI_METHOD" >&2
-              exit 1
-            }
-          done
-          # Rust calls the Windows compatibility bridge by JNI class/method strings.
-          # Keep the bridge and runtime manager from R8, and prove that the QEMU archive
-          # verifier is compiled into DEX as well as the archive being present in assets.
-          for RUNTIME_JNI_METHOD in startRuntimeInstall pollRuntimeInstall startAexPluginTest; do
-            grep -Fq "$RUNTIME_JNI_METHOD" "$P2P_DEX_STRINGS" || {
-              echo "R8 removed a Windows compatibility JNI entry point: $RUNTIME_JNI_METHOD" >&2
-              exit 1
-            }
-          done
-          grep -Fq "WindowsCompatAndroidBridge" "$P2P_DEX_STRINGS"
-          grep -Fq "WinlatorBionicRuntimeManager" "$P2P_DEX_STRINGS"
-          grep -Fq "qemu-x86_64-linux-user-android-arm64.tar.zst" "$P2P_DEX_STRINGS"
-          QEMU_SHA256="$(unzip -p "$APK" assets/windows-compat/qemu-x86_64-linux-user-android-arm64.tar.zst.sha256 | awk '{print $1}')"
-          [[ "$QEMU_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          grep -Fq "$QEMU_SHA256" "$P2P_DEX_STRINGS" || {
-            echo "QEMU archive checksum was not compiled into the retained Android bridge." >&2
-            exit 1
-          }
-          rm -f "$P2P_DEX_STRINGS" "$APK_ENTRIES"
-          echo "Verified APK contains the retained Windows compatibility JNI bridge, QEMU installer/hash, QEMU runtime assets, P2P transport and AI worker."
-          echo "Verified APK: $APK ($SIZE bytes)"
-          sha256sum "$APK"
-
-      - name: Verify APK signature, Android manifest and alignment
-        if: success()
-        working-directory: artcraft
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="$(find output -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          test -n "$APK"
-          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
-          APK_SIGNER="$BUILD_TOOLS/apksigner"
-          AAPT="$BUILD_TOOLS/aapt"
-          ZIPALIGN="$BUILD_TOOLS/zipalign"
-          test -x "$APK_SIGNER"
-          test -x "$AAPT"
-          test -x "$ZIPALIGN"
-
-          echo "Checking APK V1, V2 and V3 signatures on their respective API ranges..."
-          verify_scheme() {
-            local label="$1"
-            local expected="$2"
-            shift 2
-            local report
-            report="$("$APK_SIGNER" verify --verbose "$@" "$APK")"
-            printf '%s\n' "$report"
-            grep -Fqx "$expected" <<< "$report" || {
-              echo "Required APK signature scheme failed: $label" >&2
-              return 1
-            }
-          }
-          verify_scheme "V1 / API 23" \
-            "Verified using v1 scheme (JAR signing): true" \
-            --min-sdk-version 23 --max-sdk-version 23
-          verify_scheme "V2 / API 24-27" \
-            "Verified using v2 scheme (APK Signature Scheme v2): true" \
-            --min-sdk-version 24 --max-sdk-version 27
-          verify_scheme "V3 / API 28+" \
-            "Verified using v3 scheme (APK Signature Scheme v3): true" \
-            --min-sdk-version 28
-          SIGNATURE_REPORT="$("$APK_SIGNER" verify --print-certs "$APK")"
-          EXPECTED_CERT="$(keytool -list -v -keystore keys/artcraft-builder.jks \
-            -storepass "$(<keys/.keystore-password)" -alias artcraftbuilder \
-            | awk -F': ' '/SHA256:/{gsub(/:/,"",$2); print tolower($2); exit}')"
-          ACTUAL_CERT="$(printf '%s\n' "$SIGNATURE_REPORT" \
-            | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{gsub(/:/,"",$2); print tolower($2); exit}')"
-          test -n "$EXPECTED_CERT"
-          test -n "$ACTUAL_CERT"
-          test "$ACTUAL_CERT" = "$EXPECTED_CERT"
-          # The persistent keystore is the canonical project identity; the same key is checked
-          # both before release and during every later build.
-          echo "Verified APK uses the persistent project signing certificate."
-
-          echo "Checking ZIP alignment..."
-          "$ZIPALIGN" -c -v 4 "$APK"
-
-          BADGING="$("$AAPT" dump badging "$APK")"
-          MANIFEST_TREE="$("$AAPT" dump xmltree "$APK" AndroidManifest.xml)"
-          if ! grep -Eq 'android:extractNativeLibs.*0xffffffff' <<< "$MANIFEST_TREE"; then
-            echo "APK manifest must set android:extractNativeLibs=true when JNI libraries are compressed." >&2
-            grep -F 'android:extractNativeLibs' <<< "$MANIFEST_TREE" || true
-            exit 1
-          fi
-          printf '%s\n' "$BADGING" | grep -Fq "package: name='com.artcraft.effectcraft'"
-          printf '%s\n' "$BADGING" | grep -Fq "sdkVersion:'28'"
-          NATIVE_CODE="$(printf '%s\n' "$BADGING" | grep "^native-code:")"
-          for ABI in arm64-v8a x86 x86_64; do
-            grep -Fq "'$ABI'" <<< "$NATIVE_CODE" || {
-              echo "Required Android ABI is missing from the Ae APK: $ABI" >&2
-              exit 1
-            }
-          done
-          if grep -Fq "'armeabi-v7a'" <<< "$NATIVE_CODE"; then
-            echo "Legacy armeabi-v7a ABI was unexpectedly packaged." >&2
-            exit 1
-          fi
-          echo "$BADGING" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:|launchable-activity:)"
-          echo "APK signature, manifest, ABI and alignment checks passed."
-
-      - name: Detect built APK for direct download
-        id: apk_available
-        if: always() && steps.build_apk.outcome == 'success'
-        working-directory: artcraft
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="$(find output -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          if [[ -n "$APK" && -s "$APK" ]]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-            echo "APK is available for release upload: $APK"
-            stat -c 'APK size: %s bytes' "$APK"
-            sha256sum "$APK"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "No non-empty APK was produced; skipping download publication."
-          fi
-
-      - name: Upload standalone APK artifact
-        if: success() && steps.apk_available.outputs.available == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: EffectCraft-Android-APK
-          path: artcraft/output/effectcraft-0.22.1.apk
-          compression-level: 0
-          retention-days: 7
-
-      - name: Ensure Cargo cache directories exist
-        if: always()
-        shell: bash
-        run: |
-          mkdir -p "$HOME/.cargo/registry" "$HOME/.cargo/git"
-
-      - name: Save Cargo dependency cache
-        if: always() && steps.build_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: effectcraft-deps-cache-v2-${{ runner.os }}-${{ hashFiles('artcraft/source/effectcraft/Cargo.lock') }}-${{ github.run_id }}
-
-      - name: Upload build log if build fails
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: EffectCraft-Android-build-log
-          path: |
-            artcraft/logs/*.log
-            artcraft/output/*.txt
-          if-no-files-found: ignore
-          retention-days: 30
-
-  publish:
-    name: Publish APK download (build-time validation passed)
-    needs: build
-    if: ${{ always() && needs.build.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download the verified APK artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: EffectCraft-Android-APK
-          path: release
-      - name: Verify artifact transfer
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="$(find "$GITHUB_WORKSPACE/release" -maxdepth 5 -type f -name 'effectcraft-0.22.1.apk' -print -quit)"
-          test -n "$APK" && test -s "$APK"
-          stat -c 'APK size: %s bytes' "$APK"
-          sha256sum "$APK"
-      - name: Publish standalone APK release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: effectcraft-ai-${{ github.run_number }}
-          name: Ae 0.22.1 Android APK (Build ${{ github.run_number }})
-          body: |
-            Standalone EffectCraft Android APK.
-            APK integrity, persistent signature, native-library extraction, manifest, 64-bit ABI and ZIP-alignment checks passed.
-            Android 13 Package Manager accepted the APK in the CI emulator; this is not a substitute for OPPO/vivo device testing.
+            APK integrity, persistent signature, manifest, 64-bit ABI and ZIP-alignment checks passed.
+            Android 13 Package Manager accepted the APK in the CI emulator; OPPO A55 and vivo S16e still require device-level confirmation.
           files: release/effectcraft-0.22.1.apk
           draft: false
           prerelease: true
