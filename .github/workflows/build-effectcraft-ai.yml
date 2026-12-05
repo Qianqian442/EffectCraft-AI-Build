@@ -2017,7 +2017,7 @@ jobs:
           )
           abi_patch = (
               "        versionName '{_groovy(version)}'\n"
-              "        // Keep current Android ABIs; drop only legacy 32-bit ARM.\n"
+              "        // Ae handset release is optimized for 64-bit ARM Android phones.\n"
               "        ndk {{\n"
               "            abiFilters 'arm64-v8a', 'x86', 'x86_64'\n"
               "        }}\n"
@@ -2058,7 +2058,7 @@ jobs:
               "com.artcraft.effectcraft.WindowsCompatAndroidBridge",
               "com.effectcraft.windowscompat.**",
               'int(os.environ.get("GITHUB_RUN_NUMBER", "0"))',
-              "abiFilters 'arm64-v8a', 'x86', 'x86_64'",
+              "abiFilters 'arm64-v8a', 'x86', 'x86_64',",
           )
           for required in required_patches:
               if required not in source:
@@ -2387,7 +2387,9 @@ jobs:
             echo "Legacy armeabi-v7a libraries must not be included in the Ae handset APK." >&2
             exit 1
           fi
-          grep -Eq '^lib/arm64-v8a/[^/]+[.]so
+          grep -Eq '^lib/arm64-v8a/[^/]+[.]so$' "$APK_ENTRIES"
+          grep -Fxq "lib/x86/libonnxruntime.so" "$APK_ENTRIES"
+          grep -Fxq "lib/x86_64/libonnxruntime.so" "$APK_ENTRIES"
           grep -Fxq "lib/arm64-v8a/libeffectcraft-ai-video-worker.so" "$APK_ENTRIES"
           grep -Fxq "lib/arm64-v8a/libeffectcraft_p2p.so" "$APK_ENTRIES"
           if grep -Eq '^assets/models/DeepSeek-.*\.gguf$' "$APK_ENTRIES"; then
@@ -2500,200 +2502,6 @@ jobs:
             echo "Legacy armeabi-v7a ABI was unexpectedly packaged." >&2
             exit 1
           fi
-          echo "$BADGING" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:|launchable-activity:)"
-          echo "APK signature, manifest, ABI and alignment checks passed."
-
-      - name: Detect built APK for direct download
-        id: apk_available
-        if: always() && steps.build_apk.outcome == 'success'
-        working-directory: artcraft
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="$(find output -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          if [[ -n "$APK" && -s "$APK" ]]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-            echo "APK is available for release upload: $APK"
-            stat -c 'APK size: %s bytes' "$APK"
-            sha256sum "$APK"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "No non-empty APK was produced; skipping download publication."
-          fi
-
-      - name: Upload standalone APK artifact
-        if: success() && steps.apk_available.outputs.available == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: EffectCraft-Android-APK
-          path: artcraft/output/effectcraft-0.22.1.apk
-          compression-level: 0
-          retention-days: 7
-
-      - name: Ensure Cargo cache directories exist
-        if: always()
-        shell: bash
-        run: |
-          mkdir -p "$HOME/.cargo/registry" "$HOME/.cargo/git"
-
-      - name: Save Cargo dependency cache
-        if: always() && steps.build_cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: effectcraft-deps-cache-v2-${{ runner.os }}-${{ hashFiles('artcraft/source/effectcraft/Cargo.lock') }}-${{ github.run_id }}
-
-      - name: Upload build log if build fails
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: EffectCraft-Android-build-log
-          path: |
-            artcraft/logs/*.log
-            artcraft/output/*.txt
-          if-no-files-found: ignore
-          retention-days: 30
-
-  publish:
-    name: Publish APK download (build-time validation passed)
-    needs: build
-    if: ${{ always() && needs.build.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download the verified APK artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: EffectCraft-Android-APK
-          path: release
-      - name: Verify artifact transfer
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="$(find "$GITHUB_WORKSPACE/release" -maxdepth 5 -type f -name 'effectcraft-0.22.1.apk' -print -quit)"
-          test -n "$APK" && test -s "$APK"
-          stat -c 'APK size: %s bytes' "$APK"
-          sha256sum "$APK"
-      - name: Publish standalone APK release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: effectcraft-ai-${{ github.run_number }}
-          name: Ae 0.22.1 Android APK (Build ${{ github.run_number }})
-          body: |
-            Standalone EffectCraft Android APK.
-            Build-time APK integrity, signature, manifest, ARM64 ABI and ZIP-alignment checks passed.
-            No Android emulator or device installation test is run in this workflow.
-          files: release/effectcraft-0.22.1.apk
-          draft: false
-          prerelease: true
- "$APK_ENTRIES"
-          grep -Fxq "lib/x86/libonnxruntime.so" "$APK_ENTRIES"
-          grep -Fxq "lib/x86_64/libonnxruntime.so" "$APK_ENTRIES"
-          grep -Fxq "lib/arm64-v8a/libeffectcraft-ai-video-worker.so" "$APK_ENTRIES"
-          grep -Fxq "lib/arm64-v8a/libeffectcraft_p2p.so" "$APK_ENTRIES"
-          if grep -Eq '^assets/models/DeepSeek-.*\.gguf$' "$APK_ENTRIES"; then
-            echo "DeepSeek GGUF must remain excluded from the host APK." >&2
-            exit 1
-          fi
-          grep -Fxq "assets/models/rife-v4.6/flownet.bin" "$APK_ENTRIES"
-          grep -Fxq "assets/models/realesrgan-x4plus.bin" "$APK_ENTRIES"
-          P2P_DEX_STRINGS="$(mktemp)"
-          while IFS= read -r DEX; do
-            unzip -p "$APK" "$DEX" | strings
-          done < <(grep -E '^classes[0-9]*[.]dex$' "$APK_ENTRIES") > "$P2P_DEX_STRINGS"
-          grep -Fq "NativeP2P" "$P2P_DEX_STRINGS"
-          # Rust calls these Android Activity methods through JNI. R8 must retain their
-          # exact names and signatures, or file handoff and album export fail at runtime.
-          for JNI_METHOD in safRequestStoragePermission safRequestMicrophonePermission safRequestOpen safRequestSave safRequestFolder printDocument safPoll intentPoll intentPending safFilesDir safCommit createGalleryStagingPath startGalleryPublish pollGalleryPublish startTextToSpeech pollTextToSpeech cancelTextToSpeech shareProjectFile shareProjectPackage; do
-            grep -Fq "$JNI_METHOD" "$P2P_DEX_STRINGS" || {
-              echo "R8 removed a required EffectCraftActivity JNI method: $JNI_METHOD" >&2
-              exit 1
-            }
-          done
-          # Rust calls the Windows compatibility bridge by JNI class/method strings.
-          # Keep the bridge and runtime manager from R8, and prove that the QEMU archive
-          # verifier is compiled into DEX as well as the archive being present in assets.
-          for RUNTIME_JNI_METHOD in startRuntimeInstall pollRuntimeInstall startAexPluginTest; do
-            grep -Fq "$RUNTIME_JNI_METHOD" "$P2P_DEX_STRINGS" || {
-              echo "R8 removed a Windows compatibility JNI entry point: $RUNTIME_JNI_METHOD" >&2
-              exit 1
-            }
-          done
-          grep -Fq "WindowsCompatAndroidBridge" "$P2P_DEX_STRINGS"
-          grep -Fq "WinlatorBionicRuntimeManager" "$P2P_DEX_STRINGS"
-          grep -Fq "qemu-x86_64-linux-user-android-arm64.tar.zst" "$P2P_DEX_STRINGS"
-          QEMU_SHA256="$(unzip -p "$APK" assets/windows-compat/qemu-x86_64-linux-user-android-arm64.tar.zst.sha256 | awk '{print $1}')"
-          [[ "$QEMU_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          grep -Fq "$QEMU_SHA256" "$P2P_DEX_STRINGS" || {
-            echo "QEMU archive checksum was not compiled into the retained Android bridge." >&2
-            exit 1
-          }
-          rm -f "$P2P_DEX_STRINGS" "$APK_ENTRIES"
-          echo "Verified APK contains the retained Windows compatibility JNI bridge, QEMU installer/hash, QEMU runtime assets, P2P transport and AI worker."
-          echo "Verified APK: $APK ($SIZE bytes)"
-          sha256sum "$APK"
-
-      - name: Verify APK signature, Android manifest and alignment
-        if: success()
-        working-directory: artcraft
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="$(find output -maxdepth 1 -type f -name '*.apk' -print -quit)"
-          test -n "$APK"
-          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
-          APK_SIGNER="$BUILD_TOOLS/apksigner"
-          AAPT="$BUILD_TOOLS/aapt"
-          ZIPALIGN="$BUILD_TOOLS/zipalign"
-          test -x "$APK_SIGNER"
-          test -x "$AAPT"
-          test -x "$ZIPALIGN"
-
-          echo "Checking APK V1, V2 and V3 signatures on their respective API ranges..."
-          verify_scheme() {
-            local label="$1"
-            local expected="$2"
-            shift 2
-            local report
-            report="$("$APK_SIGNER" verify --verbose "$@" "$APK")"
-            printf '%s\n' "$report"
-            grep -Fqx "$expected" <<< "$report" || {
-              echo "Required APK signature scheme failed: $label" >&2
-              return 1
-            }
-          }
-          verify_scheme "V1 / API 23" \
-            "Verified using v1 scheme (JAR signing): true" \
-            --min-sdk-version 23 --max-sdk-version 23
-          verify_scheme "V2 / API 24-27" \
-            "Verified using v2 scheme (APK Signature Scheme v2): true" \
-            --min-sdk-version 24 --max-sdk-version 27
-          verify_scheme "V3 / API 28+" \
-            "Verified using v3 scheme (APK Signature Scheme v3): true" \
-            --min-sdk-version 28
-          SIGNATURE_REPORT="$("$APK_SIGNER" verify --print-certs "$APK")"
-          EXPECTED_CERT="$(keytool -list -v -keystore keys/artcraft-builder.jks \
-            -storepass "$(<keys/.keystore-password)" -alias artcraftbuilder \
-            | awk -F': ' '/SHA256:/{gsub(/:/,"",$2); print tolower($2); exit}')"
-          ACTUAL_CERT="$(printf '%s\n' "$SIGNATURE_REPORT" \
-            | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{gsub(/:/,"",$2); print tolower($2); exit}')"
-          test -n "$EXPECTED_CERT"
-          test -n "$ACTUAL_CERT"
-          test "$ACTUAL_CERT" = "$EXPECTED_CERT"
-          # The persistent keystore is the canonical project identity; the same key is checked
-          # both before release and during every later build.
-          echo "Verified APK uses the persistent project signing certificate."
-
-          echo "Checking ZIP alignment..."
-          "$ZIPALIGN" -c -v 4 "$APK"
-
-          BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\n' "$BADGING" | grep -Fq "package: name='com.artcraft.effectcraft'"
-          printf '%s\n' "$BADGING" | grep -Fq "sdkVersion:'28'"
-          printf '%s\n' "$BADGING" | grep -Fqx "native-code: 'arm64-v8a'"
           echo "$BADGING" | grep -E "^(package:|sdkVersion:|targetSdkVersion:|native-code:|launchable-activity:)"
           echo "APK signature, manifest, ABI and alignment checks passed."
 
