@@ -193,11 +193,6 @@ android {{
         // builds: (1 << 24) | major << 16 | minor << 8 | patch.
         versionCode {code}
         versionName '{_groovy(version)}'
-        // Ae targets current Android phones with 64-bit ARM processors.
-        // Keep x86 and 32-bit ARM dependency binaries out of the handset APK.
-        ndk {{
-            abiFilters 'arm64-v8a'
-        }}
     }}
 
     sourceSets {{
