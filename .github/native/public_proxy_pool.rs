@@ -662,41 +662,60 @@ where
     let mut hosts = vec![primary_host.to_string()];
     for &fallback in FALLBACK_BASE_URLS {
         let fallback_host = fallback.strip_prefix("https://").unwrap_or_default();
-        if !fallback_host.is_empty() && fallback_host != primary_host && !hosts.iter().any(|host| host == fallback_host) {
+        if !fallback_host.is_empty()
+            && fallback_host != primary_host
+            && !hosts.iter().any(|host| host == fallback_host)
+        {
             hosts.push(fallback_host.to_string());
         }
     }
+
     let mut last_error = WebSocketError::Io(io::Error::new(
         io::ErrorKind::NotConnected,
         "主、备用 WSS 入口均不可用",
     ));
 
+    // Pass one: try direct WSS to every configured Cloudflare hostname.
+    // Do not spend proxy-scan time on a blocked Pages host before testing the
+    // direct Worker hostname, which may remain reachable on the same carrier.
+    for host in &hosts {
+        let mut host_request = request.clone();
+        let uri_text = format!("wss://{host}{path}");
+        let uri = match uri_text.parse() {
+            Ok(uri) => uri,
+            Err(_) => {
+                last_error = WebSocketError::Io(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "备用 WSS 地址无效",
+                ));
+                continue;
+            }
+        };
+        *host_request.uri_mut() = uri;
+        match tungstenite::connect(host_request) {
+            Ok(connection) => return Ok(connection),
+            Err(error) => last_error = error,
+        }
+    }
+
+    // Pass two: only if every direct hostname failed, try verified TLS tunnels.
+    let candidates = websocket_candidates();
     for host in hosts {
         let mut host_request = request.clone();
         let uri_text = format!("wss://{host}{path}");
         let uri = match uri_text.parse() {
             Ok(uri) => uri,
             Err(_) => {
-                last_error = WebSocketError::Io(io::Error::new(io::ErrorKind::InvalidInput, "备用 WSS 地址无效"));
+                last_error = WebSocketError::Io(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "备用 WSS 地址无效",
+                ));
                 continue;
             }
         };
         *host_request.uri_mut() = uri;
 
-        match tungstenite::connect(host_request.clone()) {
-            Ok(connection) => return Ok(connection),
-            Err(error) => {
-                if matches!(&error, WebSocketError::Http(_)) {
-                    last_error = error;
-                    continue;
-                }
-                last_error = error;
-            }
-        }
-
-        // Direct WSS failed before an HTTP response. Try verified TLS tunnels
-        // to this hostname, then move to the second hostname if none work.
-        for candidate in websocket_candidates() {
+        for candidate in candidates.iter().cloned() {
             let stream = match open_tunnel(&candidate, &host, 443) {
                 Ok(stream) => stream,
                 Err(_) => {
@@ -729,13 +748,16 @@ where
                 }
                 Err(tungstenite::HandshakeError::Failure(error)) => {
                     last_error = error;
+                    mark_bad(&candidate);
                     if matches!(&last_error, WebSocketError::Http(_)) {
                         break;
                     }
-                    mark_bad(&candidate);
                 }
                 Err(tungstenite::HandshakeError::Interrupted(_)) => {
-                    last_error = WebSocketError::Io(io::Error::new(io::ErrorKind::Other, "WSS 代理握手未完成"));
+                    last_error = WebSocketError::Io(io::Error::new(
+                        io::ErrorKind::Other,
+                        "WSS 代理握手未完成",
+                    ));
                     mark_bad(&candidate);
                 }
             }
