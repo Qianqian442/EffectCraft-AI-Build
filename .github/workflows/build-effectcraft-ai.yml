@@ -1584,22 +1584,24 @@ jobs:
 
           path = Path(sys.argv[1])
           source = path.read_text(encoding="utf-8")
-          old = """    for candidate_url in endpoints {
-          match select_http_route(candidate_url) {
-              Ok((agent, route)) => {
-                  selected = Some((candidate_url.to_string(), agent, route));
-                  break;
-              }
-              Err(error) => last_route_error = error,
-          }
-      }
-      let (active_base, agent, route) = selected.ok_or_else(|| {
-          if last_route_error.is_empty() {
-              "主、备用 Cloudflare HTTPS 入口均不可用，请检查网络后重试。".to_string()
-          } else {
-              format!("主、备用 Cloudflare HTTPS 入口均不可用：{last_route_error}")
-          }
-      })?;"""
+          old = "\\n".join([
+              "    for candidate_url in endpoints {",
+              "        match select_http_route(candidate_url) {",
+              "            Ok((agent, route)) => {",
+              "                selected = Some((candidate_url.to_string(), agent, route));",
+              "                break;",
+              "            }",
+              "            Err(error) => last_route_error = error,",
+              "        }",
+              "    }",
+              "    let (active_base, agent, route) = selected.ok_or_else(|| {",
+              "        if last_route_error.is_empty() {",
+              "            \"主、备用 Cloudflare HTTPS 入口均不可用，请检查网络后重试。\".to_string()",
+              "        } else {",
+              "            format!(\"主、备用 Cloudflare HTTPS 入口均不可用：{last_route_error}\")",
+              "        }",
+              "    })?;",
+          ])
           new = "\n".join([
               "    // Probe every configured hostname directly first. A reachable Worker host",
               "    // must not wait while proxy candidates are scanned for blocked Pages hosts.",
