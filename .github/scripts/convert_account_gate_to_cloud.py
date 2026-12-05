@@ -209,6 +209,14 @@ fn safe_account_status(account: &AccountState) -> String {
         'self.status = format!("云端账号服务器连接超时或失败：{error}");',
         'self.status = format!("连接云端账号服务器失败：{error}");',
     )
+    source = replace_once(
+        source,
+        'self.status = format!("无法连接家中的账号服务器：{error}");',
+        'self.status = format!("无法连接云端账号服务器：{error}");',
+        "home-server network error message",
+    )
+    if "无法连接家中的账号服务器" in source:
+        raise SystemExit("A home-server-only error message remains in the Cloudflare account client.")
     source = source.replace(
         'ui.button("保存节点地址并重新连接")',
         'ui.button("重新检测连接")',
