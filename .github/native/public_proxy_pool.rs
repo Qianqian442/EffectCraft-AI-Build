@@ -18,6 +18,8 @@ use ureq::{Agent, Proxy};
 
 const FALLBACK_BASE_URLS: &[&str] = &[
     "https://ae-account-api-gateway-alt.pages.dev",
+    // Original Worker hostname uses the same D1 authority without the Pages ingress.
+    "https://ae-cloud-account-api.q1939023856.workers.dev",
     // AE_EXTRA_FALLBACK_BASE_URLS_BEGIN
     // AE_EXTRA_FALLBACK_BASE_URLS_END
 ];
@@ -435,20 +437,58 @@ pub(crate) fn account_http_request(
             endpoints.push(fallback);
         }
     }
-    for candidate_url in endpoints {
-        match select_http_route(candidate_url) {
-            Ok((agent, route)) => {
-                selected = Some((candidate_url.to_string(), agent, route));
+    // Probe every configured hostname directly and concurrently before scanning
+    // public proxy candidates. A reachable Worker endpoint must not wait for a
+    // slow proxy scan on a Pages hostname that may be blocked by the carrier.
+    let (probe_tx, probe_rx) = mpsc::channel();
+    for &candidate_url in &endpoints {
+        let candidate_url = candidate_url.to_string();
+        let tx = probe_tx.clone();
+        std::thread::spawn(move || {
+            let healthy = direct_https_healthy(&candidate_url);
+            let _ = tx.send((candidate_url, healthy));
+        });
+    }
+    drop(probe_tx);
+    let mut direct_results = 0usize;
+    let direct_deadline = Instant::now() + Duration::from_secs(5);
+    while direct_results < endpoints.len() {
+        let remaining = direct_deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        match probe_rx.recv_timeout(remaining) {
+            Ok((candidate_url, true)) => {
+                selected = Some((
+                    candidate_url,
+                    make_agent(None, Duration::from_secs(12))?,
+                    None,
+                ));
                 break;
             }
-            Err(error) => last_route_error = error,
+            Ok((_candidate_url, false)) => direct_results += 1,
+            Err(_) => break,
+        }
+    }
+
+    // If all direct hosts failed, retain the existing verified TLS CONNECT/SOCKS5
+    // fallback. No account request body is sent until a route passes /health.
+    if selected.is_none() {
+        for candidate_url in endpoints {
+            match select_http_route(candidate_url) {
+                Ok((agent, route)) => {
+                    selected = Some((candidate_url.to_string(), agent, route));
+                    break;
+                }
+                Err(error) => last_route_error = error,
+            }
         }
     }
     let (active_base, agent, route) = selected.ok_or_else(|| {
         if last_route_error.is_empty() {
-            "主、备用 Cloudflare HTTPS 入口均不可用，请检查网络后重试。".to_string()
+            "所有配置的 Cloudflare HTTPS 账号入口均不可用，请检查网络后重试。".to_string()
         } else {
-            format!("主、备用 Cloudflare HTTPS 入口均不可用：{last_route_error}")
+            format!("所有配置的 Cloudflare HTTPS 账号入口均不可用：{last_route_error}")
         }
     })?;
     let endpoint = format!("{}{}", active_base.trim_end_matches('/'), path);
