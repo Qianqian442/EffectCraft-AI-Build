@@ -1,12 +1,12 @@
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for the Ae native-timeline touch fix.
 # AM portrait workspace is part of the Android validation/build path.
 # Rebuild request: publish a fresh signed APK against the current account-service backend.
-# [reuse-runtime-artifacts] Reuse verified runtime artifacts from run 46275376871; rebuild only the Ae APK.
-# Manual reuse trigger: 2026-11-23 PR #59 validated; reuse runtime artifacts from run 46275376871.
+# [reuse-runtime-artifacts] Reuse verified runtime artifacts from run 47494206870; rebuild only the Ae APK.
+# Manual reuse trigger: 2026-11-23 PR #59 validated; reuse runtime artifacts from run 47494206870.
 name: Build Ae Android APK with shared compatibility validation
 # Runtime integration: build Box64/BOX32 and isolated x86/x64 AEX workers before assembling the ARM64 APK.
-# [reuse-runtime-artifacts] Reuse the verified runtime bundle from run 46275376871; rebuild only the Ae APK.
-# Reuse mode: a push commit containing [reuse-runtime-artifacts] skips runtime rebuild jobs and downloads the verified bundle from run 46275376871.
+# [reuse-runtime-artifacts] Reuse the verified runtime bundle from run 47494206870; rebuild only the Ae APK.
+# Reuse mode: a push commit containing [reuse-runtime-artifacts] skips runtime rebuild jobs and downloads the verified bundle from run 47494206870.
 
 on:
   push:
@@ -853,7 +853,7 @@ jobs:
           name: EffectCraft-Box64-BOX32-Android-ARM64
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '46275376871' || github.run_id) }}
+          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '47494206870' || github.run_id) }}
           path: runtime-artifacts/box32
 
       - name: Download optional Box86 ARMv7 Bionic runtime
@@ -863,7 +863,7 @@ jobs:
           name: EffectCraft-Box86-Android-ARMv7-Optional
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '46275376871' || github.run_id) }}
+          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '47494206870' || github.run_id) }}
           path: runtime-artifacts/box86
           if-no-artifact-found: ignore
 
@@ -873,7 +873,7 @@ jobs:
           name: EffectCraft-FEXCore-Arm64EC-WoW64-CurrentMain
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '46275376871' || github.run_id) }}
+          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '47494206870' || github.run_id) }}
           path: runtime-artifacts/fexcore
 
       - name: Download optional QEMU x86-64 Linux-user packages
@@ -883,7 +883,7 @@ jobs:
           name: EffectCraft-QEMU-x86-64-Android-Fallback
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '46275376871' || github.run_id) }}
+          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '47494206870' || github.run_id) }}
           path: runtime-artifacts/qemu
           if-no-artifact-found: ignore
 
@@ -893,7 +893,7 @@ jobs:
           name: EffectCraft-AE-Host-Binaries
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '46275376871' || github.run_id) }}
+          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '47494206870' || github.run_id) }}
           path: runtime-artifacts/aex-hosts
 
       - name: Check out pinned native AbsentMotion source
