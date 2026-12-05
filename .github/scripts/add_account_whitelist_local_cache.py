@@ -144,6 +144,12 @@ fn identifier_digest(kind: &str, value: &str) -> String {
         } else if self.mode != Mode::Banned {
             self.mode = Mode::Auth;
         }'''
+    source = replace_once(
+        source,
+        old_startup,
+        new_startup,
+        "refresh local whitelist once on cold start",
+    )
     methods = r'''
     fn whitelist_has(&self, kind: &str, value: &str) -> bool {
         if !self.whitelist_ready || value.trim().is_empty() { return false; }
