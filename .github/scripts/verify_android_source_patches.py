@@ -579,7 +579,10 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
         raise SystemExit("Timeline Out-edge drag is not requesting composition extension.")
     if "EFFECTCRAFT_ANDROID_TOUCH_TRIM_HANDLES_V1" not in timeline_source or "TRIM_OUTSIDE: f32 = 18.0" not in timeline_source or "grip_height" not in timeline_source:
         raise SystemExit("The layer Out edge is missing its larger touch target or visible trim handle.")
-    print("Verified Out-edge finger handle extends the layer, composition and timeline range.");
+    if "EFFECTCRAFT_ANDROID_TIMELINE_DRAG_DELTA_PER_FRAME_V1" not in timeline_source or "let frame_delta = total_drag - last_total_drag;" not in timeline_source:
+        raise SystemExit("Timeline drag still accumulates cumulative pointer displacement and can overshoot or fail to trim reliably.")
+    print("Verified Out-edge finger handle extends the layer, composition and timeline range.")
+    print("Verified trim/move handles consume only per-frame pointer motion; AM playback transport remains isolated.");
 
     if 'window_ui.label(format!("导出进度：{:.0}%"' not in header_source or "show_percentage()" not in header_source:
         raise SystemExit("The export progress popup is missing its numeric percentage.")
