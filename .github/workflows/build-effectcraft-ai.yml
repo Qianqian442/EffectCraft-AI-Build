@@ -2643,3 +2643,5 @@ jobs:
           files: release/effectcraft-0.22.1.apk
           draft: false
           prerelease: true
+
+# [reuse-runtime-artifacts] Reuse the verified runtime bundle for this source-only APK rebuild.
