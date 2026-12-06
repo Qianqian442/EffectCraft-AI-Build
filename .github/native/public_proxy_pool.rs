@@ -446,37 +446,49 @@ pub(crate) fn account_http_request(
             endpoints.push(fallback);
         }
     }
-    // Probe every configured hostname directly and concurrently before scanning
-    // public proxy candidates. A reachable Worker endpoint must not wait for a
-    // slow proxy scan on a Pages hostname that may be blocked by the carrier.
-    let (probe_tx, probe_rx) = mpsc::channel();
-    for &candidate_url in &endpoints {
-        let candidate_url = candidate_url.to_string();
-        let tx = probe_tx.clone();
-        std::thread::spawn(move || {
-            let healthy = direct_https_healthy(&candidate_url);
-            let _ = tx.send((candidate_url, healthy));
-        });
+    // Strict priority: first try the original Worker hostname directly.
+    // Only after it fails do we race the alternate direct HTTPS ingress hosts.
+    // This keeps the historical direct connection as the preferred route while
+    // still avoiding a long serial wait across carrier-blocked Pages hostnames.
+    if direct_https_healthy(base_url) {
+        selected = Some((
+            base_url.to_string(),
+            make_agent(None, Duration::from_secs(12))?,
+            None,
+        ));
     }
-    drop(probe_tx);
-    let mut direct_results = 0usize;
-    let direct_deadline = Instant::now() + Duration::from_secs(5);
-    while direct_results < endpoints.len() {
-        let remaining = direct_deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            break;
+
+    if selected.is_none() && endpoints.len() > 1 {
+        let alternate_endpoints = endpoints.iter().skip(1).copied().collect::<Vec<_>>();
+        let (probe_tx, probe_rx) = mpsc::channel();
+        for &candidate_url in &alternate_endpoints {
+            let candidate_url = candidate_url.to_string();
+            let tx = probe_tx.clone();
+            std::thread::spawn(move || {
+                let healthy = direct_https_healthy(&candidate_url);
+                let _ = tx.send((candidate_url, healthy));
+            });
         }
-        match probe_rx.recv_timeout(remaining) {
-            Ok((candidate_url, true)) => {
-                selected = Some((
-                    candidate_url,
-                    make_agent(None, Duration::from_secs(12))?,
-                    None,
-                ));
+        drop(probe_tx);
+        let mut direct_results = 0usize;
+        let direct_deadline = Instant::now() + Duration::from_secs(5);
+        while direct_results < alternate_endpoints.len() {
+            let remaining = direct_deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
                 break;
             }
-            Ok((_candidate_url, false)) => direct_results += 1,
-            Err(_) => break,
+            match probe_rx.recv_timeout(remaining) {
+                Ok((candidate_url, true)) => {
+                    selected = Some((
+                        candidate_url,
+                        make_agent(None, Duration::from_secs(12))?,
+                        None,
+                    ));
+                    break;
+                }
+                Ok((_candidate_url, false)) => direct_results += 1,
+                Err(_) => break,
+            }
         }
     }
 
