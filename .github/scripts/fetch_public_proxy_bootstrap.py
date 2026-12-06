@@ -16,6 +16,9 @@ from pathlib import Path
 FEEDS = [
     # Live-checked mainland-China-only HTTP list; this is bundled into the APK at build time.
     ("https://justfreeproxies.com/free-proxy-list/cn.txt", "http"),
+    # ProxySpace country-filtered mainland China lists.
+    ("https://proxyspace.pro/country/cn/http.txt", "http"),
+    ("https://proxyspace.pro/country/cn/socks5.txt", "socks5"),
     # Mainland China-only candidates; overseas and global proxy lists are intentionally excluded.
     ("https://raw.githubusercontent.com/maximilianfeix/free-proxy-list/main/countries/cn.txt", "http"),
     # Independent mainland-China-only source; protocol is encoded by each file path.

@@ -31,11 +31,11 @@ password handling, JWTs and ban logic remain on the original Worker.
 
 The Android account client uses direct Cloudflare HTTPS first. If direct access
 fails, it can try a packaged, periodically refreshed list of mainland-China
-HTTP CONNECT / SOCKS5 candidates. The build-time bootstrap now includes the
-live-checked China-only text feed at
-`https://justfreeproxies.com/free-proxy-list/cn.txt` alongside the existing
-China-only GitHub feeds. The list is refreshed by the APK workflow and bundled
-so first launch does not depend on reaching GitHub from the user's network.
+HTTP CONNECT / SOCKS5 candidates. The build-time bootstrap now includes live China-filtered feeds from
+JustFreeProxies and ProxySpace (HTTP CONNECT and SOCKS5), alongside the
+existing China-only GitHub feeds. The list is refreshed by the APK workflow
+and bundled so first launch does not depend on reaching GitHub from the user's
+network.
 
 This is a best-effort, zero-subscription fallback, not a guarantee that every
 China Mobile / China Unicom / China Telecom route will work. Public proxy
