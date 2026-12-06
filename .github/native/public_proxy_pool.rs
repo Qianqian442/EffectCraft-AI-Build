@@ -77,6 +77,9 @@ struct Feed {
 const FEEDS: &[Feed] = &[
     // Mainland China live-checked HTTP candidates; packaged at build time for first launch.
     Feed { url: "https://justfreeproxies.com/free-proxy-list/cn.txt", default_protocol: Protocol::HttpConnect, prefixed: false },
+    // ProxySpace country-filtered China lists; HTTP CONNECT and SOCKS5 only.
+    Feed { url: "https://proxyspace.pro/country/cn/http.txt", default_protocol: Protocol::HttpConnect, prefixed: false },
+    Feed { url: "https://proxyspace.pro/country/cn/socks5.txt", default_protocol: Protocol::Socks5, prefixed: false },
     // Mainland China-only candidate feeds. Do not add HK, JP, SG or global lists here.
     Feed { url: "https://raw.githubusercontent.com/maximilianfeix/free-proxy-list/main/countries/cn.txt", default_protocol: Protocol::HttpConnect, prefixed: true },
     // Independent mainland-China-only feed; each file defines the proxy protocol.
