@@ -1422,12 +1422,12 @@ jobs:
       - name: Configure direct-first Cloudflare HTTPS account connection
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
-          AE_ACCOUNT_API_URL: https://ae-account-api-gateway.pages.dev
+          AE_ACCOUNT_API_URL: https://ae-cloud-account-api.q1939023856.workers.dev
         run: |
           python3 -m py_compile build-assets/.github/scripts/convert_account_gate_to_cloud.py
           python3 build-assets/.github/scripts/convert_account_gate_to_cloud.py
           ACCOUNT_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/account.rs"
-          grep -Fq 'const DEFAULT_SERVER: &str = "https://ae-account-api-gateway.pages.dev";' "$ACCOUNT_RS"
+          grep -Fq 'const DEFAULT_SERVER: &str = "https://ae-cloud-account-api.q1939023856.workers.dev";' "$ACCOUNT_RS"
           grep -Fq 'ureq::Agent::config_builder()' "$ACCOUNT_RS"
           grep -Fq 'tungstenite::connect(request)' "$ACCOUNT_RS"
           echo "Verified the Cloudflare HTTPS/WSS endpoint; secure fallback integration is validated in the following network step."
@@ -1550,9 +1550,9 @@ jobs:
           set -euo pipefail
           HEALTHY=0
           for URL in \
+            https://ae-cloud-account-api.q1939023856.workers.dev \
             https://ae-account-api-gateway.pages.dev \
-            https://ae-account-api-gateway-alt.pages.dev \
-            https://ae-cloud-account-api.q1939023856.workers.dev; do
+            https://ae-account-api-gateway-alt.pages.dev; do
             RESPONSE="$(curl --silent --show-error --connect-timeout 5 --max-time 12 "$URL/health" 2>/dev/null || true)"
             if printf '%s' "$RESPONSE" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("ok") is True and d.get("database") is True and d.get("password_service") is True else 1)' 2>/dev/null; then
               echo "Healthy Ae account ingress: $URL"
@@ -1571,7 +1571,7 @@ jobs:
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
           BUILD_ASSETS_DIR: ${{ github.workspace }}/build-assets
-          AE_ACCOUNT_API_URL: https://ae-account-api-gateway.pages.dev
+          AE_ACCOUNT_API_URL: https://ae-cloud-account-api.q1939023856.workers.dev
           AE_ACCOUNT_API_FALLBACK_URLS: ${{ secrets.AE_ACCOUNT_API_FALLBACK_URLS }}
           PUBLIC_PROXY_BOOTSTRAP_FILE: ${{ github.workspace }}/build-assets/.github/native/public_proxy_bootstrap.txt
         run: |
