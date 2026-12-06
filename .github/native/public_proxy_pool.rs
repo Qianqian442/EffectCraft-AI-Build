@@ -17,6 +17,9 @@ use tungstenite::{Error as WebSocketError, WebSocket};
 use ureq::{Agent, Proxy};
 
 const FALLBACK_BASE_URLS: &[&str] = &[
+    // Primary and alternate Pages gateways forward request and response streams
+    // to the same Worker through the ACCOUNT_API Service binding.
+    "https://ae-account-api-gateway.pages.dev",
     "https://ae-account-api-gateway-alt.pages.dev",
     // Original Worker hostname uses the same D1 authority without the Pages ingress.
     "https://ae-cloud-account-api.q1939023856.workers.dev",
