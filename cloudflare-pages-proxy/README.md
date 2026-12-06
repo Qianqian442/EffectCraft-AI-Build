@@ -27,6 +27,13 @@ The Pages Function binds `ACCOUNT_API` to the existing Worker
 `ae-cloud-account-api`. All account routes, D1 data, Durable Objects,
 password handling, JWTs and ban logic remain on the original Worker.
 
+The gateway is **two-way**, not a one-way notification relay: it forwards the
+incoming HTTP method, path, query, headers and request body to the Worker, then
+returns the Worker response status, headers and body to the app. The same
+transparent pass-through preserves WebSocket upgrade metadata and the live
+full-duplex connection where the upstream route uses WebSockets. It does not
+rewrite login/register payloads or add a second authentication step.
+
 ## Mainland China and free fallback transport
 
 The Android account client uses direct Cloudflare HTTPS first. If direct access
