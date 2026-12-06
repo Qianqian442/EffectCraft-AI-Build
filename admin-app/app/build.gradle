@@ -16,7 +16,7 @@ android {
         targetSdk 35
         versionCode adminBuildNumber
         versionName "1.4." + adminBuildNumber
-        buildConfigField "String", "ACCOUNT_API_URL", "\"${System.getenv('AE_ACCOUNT_API_URL') ?: 'https://ae-account-api-gateway.pages.dev'}\""
+        buildConfigField "String", "ACCOUNT_API_URL", "\"${System.getenv('AE_ACCOUNT_API_URL') ?: 'https://ae-cloud-account-api.q1939023856.workers.dev'}\""
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
