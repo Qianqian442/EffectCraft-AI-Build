@@ -2532,6 +2532,10 @@ jobs:
       - name: Install Ae APK with Android 13 Package Manager
         if: success()
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # Hosted Linux runners do not expose KVM. Recent Emulator builds reject
+          # plain -accel off unless TCG is explicitly enabled.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 33
           target: google_apis
@@ -2567,7 +2571,9 @@ jobs:
           fi
 
       - name: Upload standalone APK artifact
-        if: success() && steps.apk_available.outputs.available == 'true'
+        # Keep the signed APK downloadable even if the hosted emulator cannot boot.
+        # The GitHub Release job remains gated on the full install-validation job succeeding.
+        if: always() && steps.apk_available.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: EffectCraft-Android-APK
