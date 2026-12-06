@@ -27,6 +27,24 @@ The Pages Function binds `ACCOUNT_API` to the existing Worker
 `ae-cloud-account-api`. All account routes, D1 data, Durable Objects,
 password handling, JWTs and ban logic remain on the original Worker.
 
+## Mainland China and free fallback transport
+
+The Android account client uses direct Cloudflare HTTPS first. If direct access
+fails, it can try a packaged, periodically refreshed list of mainland-China
+HTTP CONNECT / SOCKS5 candidates. The build-time bootstrap now includes the
+live-checked China-only text feed at
+`https://justfreeproxies.com/free-proxy-list/cn.txt` alongside the existing
+China-only GitHub feeds. The list is refreshed by the APK workflow and bundled
+so first launch does not depend on reaching GitHub from the user's network.
+
+This is a best-effort, zero-subscription fallback, not a guarantee that every
+China Mobile / China Unicom / China Telecom route will work. Public proxy
+operators are independent third parties; nodes can disappear or be blocked
+without notice. The client must probe the actual Cloudflare `/health` route
+before use, keep TLS certificate verification enabled, and never send account
+POST bodies until a working TLS tunnel has been selected. Account data remains
+on the same Cloudflare Worker and D1 database.
+
 ## Safety and validation
 
 - Requests are forwarded only to the fixed Service binding; this is not an
