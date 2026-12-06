@@ -2548,7 +2548,7 @@ jobs:
             # android-emulator-runner executes this script through /usr/bin/sh, not Bash.
             # Keep it POSIX sh compatible; pipefail is not supported by dash.
             set -eu
-            APK="$(find artcraft/output -maxdepth 1 -type f -name '*.apk' -print -quit)"
+            APK="$(find "$GITHUB_WORKSPACE/artcraft/output" -maxdepth 1 -type f -name '*.apk' -print -quit)"
             test -s "$APK"
             adb install -r "$APK"
             adb shell pm path com.artcraft.effectcraft
