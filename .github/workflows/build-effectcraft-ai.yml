@@ -2545,7 +2545,9 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 4096
           disable-animations: true
           script: |
-            set -euo pipefail
+            # android-emulator-runner executes this script through /usr/bin/sh, not Bash.
+            # Keep it POSIX sh compatible; pipefail is not supported by dash.
+            set -eu
             APK="$(find artcraft/output -maxdepth 1 -type f -name '*.apk' -print -quit)"
             test -s "$APK"
             adb install -r "$APK"
