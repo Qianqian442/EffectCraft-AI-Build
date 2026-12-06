@@ -495,6 +495,53 @@ def patch_timeline_right_edge_extends_composition(root: Path) -> None:
         timeline_path.write_text(timeline, encoding="utf-8")
 
 
+
+def patch_timeline_drag_delta_accumulation(root: Path) -> None:
+    """Use per-frame motion rather than repeatedly accumulating egui's total drag delta."""
+    path = root / "crates/ui-egui/src/panels/timeline.rs"
+    source = path.read_text(encoding="utf-8")
+    marker = "EFFECTCRAFT_ANDROID_TIMELINE_DRAG_DELTA_PER_FRAME_V1"
+    if marker in source:
+        return
+    old = '''        if resp.dragged() {
+            let acc_id = egui::Id::unique(("bar-acc", layer.id.0, kind));
+            let mut acc: f32 = ctx.data(|d| d.get_temp(acc_id).unwrap_or(0.0));
+            acc += resp.drag_delta().x;'''
+    new = '''        // EFFECTCRAFT_ANDROID_TIMELINE_DRAG_DELTA_PER_FRAME_V1
+        // egui::Response::drag_delta is cumulative from the drag origin. Convert it
+        // to this-frame motion before accumulating frame-snapped residual pixels.
+        let acc_id = egui::Id::unique(("bar-acc", layer.id.0, kind));
+        let last_drag_id = egui::Id::unique(("bar-last-total-drag", layer.id.0, kind));
+        if resp.drag_started() {
+            ctx.data_mut(|d| {
+                d.insert_temp(acc_id, 0.0_f32);
+                d.insert_temp(last_drag_id, 0.0_f32);
+            });
+        }
+        if resp.dragged() {
+            let total_drag = resp.drag_delta().x;
+            let last_total_drag: f32 = ctx.data(|d| d.get_temp(last_drag_id).unwrap_or(0.0));
+            let frame_delta = total_drag - last_total_drag;
+            let mut acc: f32 = ctx.data(|d| d.get_temp(acc_id).unwrap_or(0.0));
+            acc += frame_delta;'''
+    source = replace_once(source, old, new, "Convert cumulative timeline drag delta to per-frame motion")
+    old_end = '''            ctx.data_mut(|d| d.insert_temp(acc_id, acc));
+        }
+        if resp.drag_stopped() {
+            ctx.data_mut(|d| d.remove::<f32>(egui::Id::unique(("bar-acc", layer.id.0, kind))));'''
+    new_end = '''            ctx.data_mut(|d| {
+                d.insert_temp(acc_id, acc);
+                d.insert_temp(last_drag_id, total_drag);
+            });
+        }
+        if resp.drag_stopped() {
+            ctx.data_mut(|d| {
+                d.remove::<f32>(acc_id);
+                d.remove::<f32>(last_drag_id);
+            });'''
+    source = replace_once(source, old_end, new_end, "Persist drag delta baseline and clear it after release")
+    path.write_text(source, encoding="utf-8")
+
 def main() -> None:
     root = Path(os.environ.get("EFFECTCRAFT_DIR", "")).resolve()
     if not root.is_dir():
@@ -509,6 +556,7 @@ def main() -> None:
     patch_project_panel_footer_responsive(root)
     patch_timeline_touch_trim_handles(root)
     patch_timeline_right_edge_extends_composition(root)
+    patch_timeline_drag_delta_accumulation(root)
     print("Added separate Project-panel buttons for image/video import and project import.")
     print("Only the dedicated Media button filters to pictures/videos and auto-adds them to the comp.")
     print("Still-image duration follows the user's Import preferences and has no artificial duration ceiling; Out edge remains freely adjustable.")
