@@ -34,7 +34,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SHARED_API_URL='https://ae-account-api-gateway.pages.dev'
+          SHARED_API_URL='https://ae-cloud-account-api.q1939023856.workers.dev'
           grep -Fq "AE_ACCOUNT_API_URL: $SHARED_API_URL" .github/workflows/build-account-admin.yml
           grep -Fq "AE_ACCOUNT_API_URL: $SHARED_API_URL" .github/workflows/build-effectcraft-ai.yml
           grep -Fq '"service": "ae-cloud-account-api"' cloudflare-pages-proxy/wrangler.jsonc
@@ -133,7 +133,7 @@ jobs:
 
       - name: Add public proxy bootstrap snapshot for Cloudflare admin mode
         env:
-          AE_ACCOUNT_API_URL: https://ae-account-api-gateway.pages.dev
+          AE_ACCOUNT_API_URL: https://ae-cloud-account-api.q1939023856.workers.dev
         run: |
           set -euo pipefail
           python3 -m py_compile .github/scripts/fetch_public_proxy_bootstrap.py
@@ -144,7 +144,7 @@ jobs:
 
       - name: Build admin APK
         env:
-          AE_ACCOUNT_API_URL: https://ae-account-api-gateway.pages.dev
+          AE_ACCOUNT_API_URL: https://ae-cloud-account-api.q1939023856.workers.dev
         working-directory: admin-app
         run: |
           gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
