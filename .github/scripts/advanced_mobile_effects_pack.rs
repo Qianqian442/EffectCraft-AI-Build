@@ -236,7 +236,7 @@ fn render_cube(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
         let mut near=0.0_f32; let mut far=f32::INFINITY; let mut near_axis=0usize; let mut near_sign=1.0_f32;
         let mut valid=true;
         for axis in 0..3 {
-            if d[axis].abs()<1e-6 { if o[axis]<-1.0 || o[axis]>1.0 { valid=false; break; } }
+            if d[axis].abs()<1e-6 { if o[axis] < -1.0 || o[axis]>1.0 { valid=false; break; } }
             else {
                 let t1=(-1.0-o[axis])/d[axis]; let t2=(1.0-o[axis])/d[axis];
                 let (lo,hi,sign)=if t1<t2 {(t1,t2,-1.0)} else {(t2,t1,1.0)};
@@ -309,7 +309,7 @@ fn render_cylinder(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
         }
         if !best.is_finite() {continue;}
         let hit=[o[0]+d[0]*best,o[1]+d[1]*best,o[2]+d[2]*best];
-        let (u,v)=if cap {(hit[0]/radius+1.0)*0.5,(hit[2]/radius+1.0)*0.5}
+        let (u,v)=if cap { ((hit[0]/radius+1.0)*0.5,(hit[2]/radius+1.0)*0.5) }
                    else { (hit[2].atan2(hit[0])/std::f32::consts::TAU+0.5,(hit[1]+1.0)*0.5) };
         let tex=sample(&src,w,h,u.clamp(0.0,1.0)*(w-1) as f32,v.clamp(0.0,1.0)*(h-1) as f32);
         out[y*w+x]=shade(tex,rotate3(normal,-ax,-ay,-az),light,ambient);
