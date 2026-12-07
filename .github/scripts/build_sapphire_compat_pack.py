@@ -27,6 +27,7 @@ EXPECTED_FLATTENED_PARAMS = {
     "glow": 3, "aura": 7, "lensflare": 8, "blur": 2, "distort": 5,
     "stylize": 3, "glint": 30, "rays": 31, "halftone": 18, "pixelsort": 20, "textureflux": 25,
 }
+EXPECTED_ANGLE_CONTROLS = {"motion": {"angle"}}
 PARAM_WIDTH = {"slider": 1, "angle": 1, "checkbox": 1, "popup": 1, "point": 2, "color": 4}
 
 def parse_and_validate_manifest(source_text: str, name: str, effect_id: str) -> dict:
@@ -67,6 +68,10 @@ def parse_and_validate_manifest(source_text: str, name: str, effect_id: str) -> 
     parameter_names = [param.get("name") for param in params]
     if len(parameter_names) != len(set(parameter_names)):
         raise SystemExit(f"Duplicate visible parameter names are not allowed in {name}")
+    expected_angles = EXPECTED_ANGLE_CONTROLS.get(name, set())
+    for param in params:
+        if param.get("id") in expected_angles and param.get("type") != "angle":
+            raise SystemExit(f"Direction parameter must use a native angle dial in {name}: {param.get('id')}")
     flattened = 0
     for param in params:
         kind = param.get("type")
