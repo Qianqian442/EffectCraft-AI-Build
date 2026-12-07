@@ -42,91 +42,44 @@ def main() -> None:
         ):
             if frames.count(declaration) != 1:
                 raise SystemExit(f"Expected exactly one upstream GPU recovery declaration: {declaration}")
-        budget_new = """// EFFECTCRAFT_ANDROID_AEP_PLAYBACK_RESOURCE_GUARD_V1
-// Ae remains usable below 10 GB. Ten decimal GB of physical RAM unlocks the
-// full-performance tier; lower-RAM phones use a constrained, stable preview tier.
-const ANDROID_FULL_RAM_THRESHOLD_BYTES: u64 = 10_000_000_000;
-const ANDROID_LIMITED_FRAME_CACHE_BUDGET: usize = 768 << 20;
-const ANDROID_FULL_FRAME_CACHE_BUDGET: usize = 2 << 30;
-const ANDROID_LIMITED_GPU_BUDGET: usize = 512 << 20;
-const ANDROID_FULL_GPU_BUDGET: usize = 1 << 30;
+        budget_new = """// EFFECTCRAFT_ANDROID_AEP_PLAYBACK_RESOURCE_GUARD_V2
+// No RAM tier or fixed CPU preview-cache ceiling. Android's own memory manager
+// remains authoritative; frame cache uses the configured value and evicts by LRU
+// only when the cache reaches that configured value. GPU allocation backoff remains.
 const DESKTOP_GPU_BUDGET: usize = 1 << 30;
 const GPU_BUDGET: usize = DESKTOP_GPU_BUDGET;
 
-static ANDROID_FULL_RAM_PROFILE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-
-fn effectcraft_android_total_ram_bytes() -> Option<u64> {
-    if !cfg!(target_os = "android") {
-        return Some(u64::MAX);
-    }
-    let meminfo = std::fs::read_to_string("/proc/meminfo").ok()?;
-    let total_kb = meminfo.lines()
-        .find(|line| line.starts_with("MemTotal:"))?
-        .split_whitespace()
-        .nth(1)?
-        .parse::<u64>()
-        .ok()?;
-    total_kb.checked_mul(1024)
-}
-
-fn effectcraft_android_full_ram_profile_for(total_ram_bytes: Option<u64>, android: bool) -> bool {
-    !android || total_ram_bytes.is_some_and(|bytes| bytes >= ANDROID_FULL_RAM_THRESHOLD_BYTES)
+fn effectcraft_android_full_ram_profile_for(_total_ram_bytes: Option<u64>, _android: bool) -> bool {
+    true
 }
 
 pub(crate) fn effectcraft_android_full_ram_profile() -> bool {
-    if !cfg!(target_os = "android") {
-        return true;
-    }
-    *ANDROID_FULL_RAM_PROFILE.get_or_init(|| {
-        effectcraft_android_full_ram_profile_for(effectcraft_android_total_ram_bytes(), true)
-    })
+    true
 }
 
-fn effectcraft_preview_frame_cache_budget_for_profile(requested: usize, android: bool, full: bool) -> usize {
-    if !android {
-        requested
-    } else if full {
-        requested.min(ANDROID_FULL_FRAME_CACHE_BUDGET)
-    } else {
-        requested.min(ANDROID_LIMITED_FRAME_CACHE_BUDGET)
-    }
+fn effectcraft_preview_frame_cache_budget_for_profile(requested: usize, _android: bool, _full: bool) -> usize {
+    requested
 }
 
-fn effectcraft_preview_frame_cache_budget(requested: usize, android: bool) -> usize {
-    effectcraft_preview_frame_cache_budget_for_profile(
-        requested, android, effectcraft_android_full_ram_profile()
-    )
+fn effectcraft_preview_frame_cache_budget(requested: usize, _android: bool) -> usize {
+    requested
 }
 
-fn effectcraft_preview_gpu_budget_for_profile(android: bool, full: bool) -> usize {
-    if !android {
-        DESKTOP_GPU_BUDGET
-    } else if full {
-        ANDROID_FULL_GPU_BUDGET
-    } else {
-        ANDROID_LIMITED_GPU_BUDGET
-    }
+fn effectcraft_preview_gpu_budget_for_profile(_android: bool, _full: bool) -> usize {
+    GPU_BUDGET
 }
 
-fn effectcraft_preview_gpu_budget(android: bool) -> usize {
-    effectcraft_preview_gpu_budget_for_profile(android, effectcraft_android_full_ram_profile())
+fn effectcraft_preview_gpu_budget(_android: bool) -> usize {
+    GPU_BUDGET
 }
 
-// Imported AEP timelines can trigger many expensive frame decodes/composites at once.
-// Below 10 GB Android uses one worker; at 10 GB+ it restores the normal 2..16 pool.
-// Desktop scheduling is unchanged.
-fn effectcraft_preview_worker_threads_for_profile(reported: Option<usize>, android: bool, full: bool) -> usize {
-    if android && !full {
-        1
-    } else {
-        reported.unwrap_or(4).clamp(2, 16)
-    }
+// Use available CPU parallelism on every Android device; no 10 GB RAM threshold.
+fn effectcraft_preview_worker_threads_for_profile(reported: Option<usize>, _android: bool, _full: bool) -> usize {
+    reported.unwrap_or(4).clamp(2, 16)
 }
 
-fn effectcraft_preview_worker_threads(reported: Option<usize>, android: bool) -> usize {
-    effectcraft_preview_worker_threads_for_profile(
-        reported, android, effectcraft_android_full_ram_profile()
-    )
+fn effectcraft_preview_worker_threads(reported: Option<usize>, _android: bool) -> usize {
+    effectcraft_preview_worker_threads_for_profile(reported, false, true)
 }"""
         frames = replace_once(frames, budget_old, budget_new, "Android GPU preview budget")
 
@@ -196,33 +149,30 @@ fn effectcraft_preview_worker_threads(reported: Option<usize>, android: bool) ->
     tests_marker = "fn android_aep_playback_resource_guard_is_tested()"
     if tests_marker not in tests:
         tests = tests.rstrip() + """
-
-/// Basic Ae use remains supported below 10 GB; 10 GB+ unlocks the full profile.
+ 
+/// Android preview has no artificial 10 GB RAM tier or fixed CPU cache quota.
 #[test]
 fn android_aep_playback_resource_guard_is_tested() {
-    assert!(!super::effectcraft_android_full_ram_profile_for(Some(9_999_999_999), true));
-    assert!(super::effectcraft_android_full_ram_profile_for(Some(10_000_000_000), true));
-    assert!(super::effectcraft_android_full_ram_profile_for(Some(16_000_000_000), true));
+    assert!(super::effectcraft_android_full_ram_profile_for(Some(1), true));
+    assert!(super::effectcraft_android_full_ram_profile_for(None, true));
     assert!(super::effectcraft_android_full_ram_profile_for(None, false));
 
-    assert_eq!(super::effectcraft_preview_worker_threads_for_profile(Some(16), true, false), 1);
-    assert_eq!(super::effectcraft_preview_worker_threads_for_profile(Some(8), true, false), 1);
-    assert_eq!(super::effectcraft_preview_worker_threads_for_profile(Some(8), true, true), 8);
-    assert_eq!(super::effectcraft_preview_worker_threads_for_profile(None, true, true), 2);
+    assert_eq!(super::effectcraft_preview_worker_threads_for_profile(Some(16), true, false), 16);
+    assert_eq!(super::effectcraft_preview_worker_threads_for_profile(Some(8), true, false), 8);
+    assert_eq!(super::effectcraft_preview_worker_threads_for_profile(None, true, true), 4);
     assert_eq!(super::effectcraft_preview_worker_threads_for_profile(Some(32), true, true), 16);
     assert_eq!(super::effectcraft_preview_worker_threads_for_profile(Some(8), false, false), 8);
 
-    assert_eq!(super::effectcraft_preview_gpu_budget_for_profile(true, false), 512 << 20);
+    assert_eq!(super::effectcraft_preview_gpu_budget_for_profile(true, false), 1 << 30);
     assert_eq!(super::effectcraft_preview_gpu_budget_for_profile(true, true), 1 << 30);
     assert_eq!(super::effectcraft_preview_gpu_budget_for_profile(false, false), 1 << 30);
 
-    assert_eq!(super::effectcraft_preview_frame_cache_budget_for_profile(2 << 30, true, false), 768 << 20);
-    assert_eq!(super::effectcraft_preview_frame_cache_budget_for_profile(2 << 30, true, true), 2 << 30);
+    assert_eq!(super::effectcraft_preview_frame_cache_budget_for_profile(usize::MAX, true, false), usize::MAX);
+    assert_eq!(super::effectcraft_preview_frame_cache_budget_for_profile(8 << 30, true, true), 8 << 30);
     assert_eq!(super::effectcraft_preview_frame_cache_budget_for_profile(256 << 20, true, false), 256 << 20);
     assert_eq!(super::effectcraft_preview_frame_cache_budget_for_profile(2 << 30, false, false), 2 << 30);
 }
 """
-        tests_path.write_text(tests, encoding="utf-8")
 
     final_frames = frames_path.read_text(encoding="utf-8")
     final_tests = tests_path.read_text(encoding="utf-8")
@@ -230,10 +180,10 @@ fn android_aep_playback_resource_guard_is_tested() {
     final_cache_prefs = cache_prefs_path.read_text(encoding="utf-8")
     required = (
         "effectcraft_preview_worker_threads(reported_threads, cfg!(target_os = \"android\"))",
-        "const ANDROID_FULL_RAM_THRESHOLD_BYTES: u64 = 10_000_000_000;",
+        "// No Android RAM tier or fixed CPU preview-cache limit.",
         "pub(crate) fn effectcraft_android_full_ram_profile() -> bool",
-        "const ANDROID_LIMITED_FRAME_CACHE_BUDGET: usize = 768 << 20;",
-        "const ANDROID_FULL_FRAME_CACHE_BUDGET: usize = 2 << 30;",
+        "fn effectcraft_preview_frame_cache_budget_for_profile(requested: usize, _android: bool, _full: bool) -> usize {",
+        "requested",
         "effectcraft_preview_frame_cache_budget(RAM_PREVIEW_DEFAULT_BUDGET, cfg!(target_os = \"android\"))",
         "effectcraft_preview_frame_cache_budget(bytes, cfg!(target_os = \"android\"))",
         "effectcraft_preview_gpu_budget(cfg!(target_os = \"android\"))",
@@ -249,10 +199,9 @@ fn android_aep_playback_resource_guard_is_tested() {
     if "EFFECTCRAFT_ANDROID_RAM_RESERVATION_CAP_V1" not in final_cache_prefs:
         raise SystemExit("Android RAM reservation cap is missing from Prefs::cache_budgets_in.")
 
-    print("Android RAM tiers: below 10 GB remains usable with 768 MiB preview cache, 512 MiB GPU cache and one worker.")
-    print("Android 10 GB+ tier: full 2 GiB preview cache, 1 GiB GPU cache and normal 2..16 worker pool.")
-    print("Desktop cache, GPU budget and worker scheduling remain unchanged.")
-    print("Added regression tests; export resolution/quality and application-wide memory settings are unchanged.")
+    print("Verified no Android total-RAM threshold or fixed CPU preview-cache ceiling.")
+    print("GPU cache remains protected by allocation-failure backoff; CPU workers follow available parallelism.")
+    print("Desktop behavior and user-selected cache settings remain unchanged.")
 
 
 if __name__ == "__main__":
