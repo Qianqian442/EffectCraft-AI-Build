@@ -1236,6 +1236,27 @@ def verify_ae_10gb_am_performance_profile(root: Path) -> None:
     print("Verified uncapped CPU preview cache and AM touch inertia/preview controls.")
 
 
+def verify_am_camera_tracker_touch_actions(root: Path) -> None:
+    source = (root / "crates/ui-egui/src/panels/camera_tracker_ui.rs").read_text(encoding="utf-8")
+    required = (
+        "EFFECTCRAFT_AM_CAMERA_TRACKER_TOUCH_ACTIONS_V1",
+        "mods.shift || am_touch",
+        "let selected_points = app.session.state.camera_points.clone();",
+        "跟踪点操作",
+        "camera.setGroundPlane",
+        "camera.createFromSolve",
+        "camera.deletePoints",
+        "camera.exportBlender",
+        "EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1",
+    )
+    missing = [token for token in required if token not in source]
+    if missing:
+        raise SystemExit("AM touch-first 3D Camera Tracker integration is incomplete: " + "; ".join(missing))
+    if "if !am_touch {" not in source:
+        raise SystemExit("Desktop Blender export button is not kept separate from the AM touch action menu.")
+    print("Verified AM tap-to-toggle 3D track points and the touch action menu; desktop Shift-click/right-click behavior remains available.")
+
+
 def main() -> None:
     root = Path(os.environ.get("EFFECTCRAFT_DIR", "")).resolve()
     if not root.is_dir():
@@ -1245,6 +1266,7 @@ def main() -> None:
         raise SystemExit(f"Generated EffectCraft header source is missing: {header}")
     ensure_dimensions_helper(header)
     verify_android_project_interactions(root, header)
+    verify_am_camera_tracker_touch_actions(root)
     verify_android_aep_playback_guard(root)
     verify_android_aep_media_relink(root)
     verify_aep_post_import_media_prompt(root)
