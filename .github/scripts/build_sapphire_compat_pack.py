@@ -64,6 +64,9 @@ def parse_and_validate_manifest(source_text: str, name: str, effect_id: str) -> 
     ids = [param.get("id") for param in params]
     if any(not isinstance(item, str) or not item for item in ids) or len(ids) != len(set(ids)):
         raise SystemExit(f"Parameter IDs must be non-empty and unique for {name}")
+    parameter_names = [param.get("name") for param in params]
+    if len(parameter_names) != len(set(parameter_names)):
+        raise SystemExit(f"Duplicate visible parameter names are not allowed in {name}")
     flattened = 0
     for param in params:
         kind = param.get("type")
