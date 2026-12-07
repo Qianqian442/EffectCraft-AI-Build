@@ -63,9 +63,15 @@ struct TimelineGesture {
     mode: TimelineGestureMode,
 }
 
+// EFFECTCRAFT_AM_COMMAND_PANIC_RECOVERY_V1
 fn invoke(app: &mut EffectcraftApp, ctx: &egui::Context, command: &str, params: serde_json::Value) {
-    if let Err(error) = crate::menus::invoke(app, ctx, command, params) {
-        app.ui.status = error;
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        crate::menus::invoke(app, ctx, command, params)
+    }));
+    match result {
+        Ok(Ok(_)) => {}
+        Ok(Err(error)) => app.ui.status = error,
+        Err(_) => app.ui.status = format!("操作 {command} 发生内部异常，已拦截；工程未主动关闭。"),
     }
 }
 
@@ -1827,6 +1833,7 @@ def verify(root: Path) -> None:
         "Recompute scale and scroll bounds after zoom.",
         "layer.timing",
         "EFFECTCRAFT_AM_TRIM_EXTENDS_COMPOSITION_AND_UNDO_GROUP_V1",
+        "EFFECTCRAFT_AM_COMMAND_PANIC_RECOVERY_V1",
         '"extendComp": true',
         'format!("am-mobile-{field}-{target_key}")',
         'invoke(app, ui.ctx(), "edit.undo", json!({}))',
