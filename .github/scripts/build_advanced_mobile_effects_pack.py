@@ -26,6 +26,14 @@ MODULES = {
 MARKER = "EFFECTCRAFT_ANDROID_ADVANCED_MOBILE_EFFECTS_V1"
 ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
 WIDTH = {"slider": 1, "angle": 1, "checkbox": 1, "popup": 1, "point": 2, "color": 4}
+EXPECTED_ANGLE_CONTROLS = {
+    "chromatic": {"angle"},
+    "kaleidoscope": {"rotation"},
+    "cube3d": {"rotation_x", "rotation_y", "rotation_z", "light_angle"},
+    "sphere3d": {"rotation_x", "rotation_y", "rotation_z", "light_angle"},
+    "cylinder3d": {"rotation_x", "rotation_y", "rotation_z", "light_angle"},
+    "particles": {"angle"},
+}
 
 def load_manifest(source: str, name: str, expected_id: str) -> dict:
     pattern = rf'#\[cfg\(advanced_{re.escape(name)}\)\]\s*const MANIFEST: &str = r#"(.*?)"#;'
@@ -53,6 +61,11 @@ def load_manifest(source: str, name: str, expected_id: str) -> dict:
             lo, hi, default = item.get("min"), item.get("max"), item.get("default")
             if not all(isinstance(v, (int, float)) for v in (lo, hi, default)) or lo > hi or not lo <= default <= hi:
                 raise SystemExit(f"参数范围无效：{name}/{item.get('id')}")
+    expected_angles = EXPECTED_ANGLE_CONTROLS.get(name, set())
+    actual_params = {item.get("id"): item for item in params}
+    for param_id in expected_angles:
+        if param_id not in actual_params or actual_params[param_id].get("type") != "angle":
+            raise SystemExit(f"方向/旋转参数必须使用原生角度盘：{name}/{param_id}")
     if any(not isinstance(v, str) or not v.strip() or re.search(r"[A-Za-z]", v) for v in labels):
         raise SystemExit(f"效果界面含有未汉化文字：{name}")
     if len(ids) != len(set(ids)) or any(not isinstance(v, str) or not v for v in ids):
