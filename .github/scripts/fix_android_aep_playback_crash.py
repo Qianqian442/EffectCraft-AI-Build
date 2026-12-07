@@ -161,6 +161,7 @@ fn android_aep_playback_resource_guard_is_tested() {
 }
 """
 
+    tests_path.write_text(tests, encoding="utf-8")
     final_frames = frames_path.read_text(encoding="utf-8")
     final_tests = tests_path.read_text(encoding="utf-8")
     final_prefetch = prefetch_path.read_text(encoding="utf-8")
