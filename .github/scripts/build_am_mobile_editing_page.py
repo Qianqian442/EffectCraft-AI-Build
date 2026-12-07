@@ -1740,6 +1740,60 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
     return source.replace(old, new, 1)
 
 
+def patch_layer_timing(root: Path) -> None:
+    path = root / "crates/engine/src/cmd/layer/timing.rs"
+    source = path.read_text(encoding="utf-8")
+    marker = "EFFECTCRAFT_LAYER_TIMING_EXTEND_COMP_V1"
+    if marker not in source:
+        old_start = """    let (in_delta, out_delta) = (snap("inDelta"), snap("outDelta"));
+    s.edit("Layer Timing", merge_p(p), |proj, _| {
+        let comp = proj.comp_mut(cid).ok_or(EngineError::NoComp)?;
+        let fd = comp.frame_duration();
+        let comp_dur = comp.duration;"""
+        new_start = """    let (in_delta, out_delta) = (snap("inDelta"), snap("outDelta"));
+    // EFFECTCRAFT_LAYER_TIMING_EXTEND_COMP_V1
+    // Explicit edge-trim requests may grow the composition duration. Ordinary
+    // timing edits remain clamped exactly as before.
+    let extend_comp = b_p(p, "extendComp").unwrap_or(false);
+    s.edit("Layer Timing", merge_p(p), |proj, _| {
+        let comp = proj.comp_mut(cid).ok_or(EngineError::NoComp)?;
+        let fd = comp.frame_duration();
+        let comp_dur = comp.duration;"""
+        source = replace_once(source, old_start, new_start, "enable explicit composition extension for AM trim handles")
+        old_end = """                    if let Some(d) = out_delta {
+                        l.out_point = (l.out_point + d).min(comp_dur.max(l.out_point)).max(l.in_point + fd);
+                    }
+                }
+            }
+        }
+        Ok(())
+    })?;"""
+        new_end = """                    if let Some(d) = out_delta {
+                        let requested_out = (l.out_point + d).max(l.in_point + fd);
+                        l.out_point = if extend_comp {
+                            requested_out
+                        } else {
+                            requested_out.min(comp_dur.max(l.out_point))
+                        };
+                    }
+                }
+            }
+        }
+        if extend_comp {
+            if let Some(max_out) = comp.layers.iter().map(|layer| layer.out_point).max() {
+                comp.duration = comp.duration.max(max_out);
+            }
+        }
+        Ok(())
+    })?;"""
+        source = replace_once(source, old_end, new_end, "extend composition to the dragged layer out point")
+        path.write_text(source, encoding="utf-8")
+    verified = path.read_text(encoding="utf-8")
+    for token in (marker, 'b_p(p, "extendComp").unwrap_or(false)', "comp.duration = comp.duration.max(max_out)"):
+        if token not in verified:
+            raise SystemExit("AM layer edge extension patch is incomplete: " + token)
+
+
 def patch_module(root: Path) -> None:
     lib = root / "crates/ui-egui/src/lib.rs"
     source = lib.read_text(encoding="utf-8")
@@ -1878,6 +1932,10 @@ def verify(root: Path) -> None:
     ):
         if token not in module:
             raise SystemExit(f"Independent AM editor module missing feature: {token}")
+    timing = (root / "crates/engine/src/cmd/layer/timing.rs").read_text(encoding="utf-8")
+    for token in ("EFFECTCRAFT_LAYER_TIMING_EXTEND_COMP_V1", 'b_p(p, "extendComp").unwrap_or(false)', "comp.duration = comp.duration.max(max_out)"):
+        if token not in timing:
+            raise SystemExit("AM edge drag cannot extend the composition duration: " + token)
     if "pub(crate) fn export_dialog(app:" not in header or "pub(crate) fn export_progress_dialog(app:" not in header:
         raise SystemExit("AM editor cannot access the original video export workflow.")
     if "self.dock_area(ui, body);" not in frame:
@@ -1890,6 +1948,7 @@ def main() -> None:
     root = Path(os.environ.get("EFFECTCRAFT_DIR", "")).resolve()
     if not root.is_dir():
         raise SystemExit("EFFECTCRAFT_DIR must point to checked-out EffectCraft source.")
+    patch_layer_timing(root)
     patch_module(root)
     patch_export_access(root)
     patch_frame(root)
