@@ -33,6 +33,9 @@ def load_manifest(source: str) -> dict:
     ids = [item.get("id") for item in params]
     if len(ids) != len(set(ids)):
         raise SystemExit("Looks plugin manifest contains duplicate parameter ids")
+    parameter_names = [item.get("name") for item in params]
+    if len(parameter_names) != len(set(parameter_names)):
+        raise SystemExit("Looks plugin manifest contains duplicate visible parameter names")
     flat_count = sum(4 if item.get("type") == "color" else 1 for item in params)
     needed = re.search(r"const PARAMS_NEEDED: usize = (\d+);", source)
     if not needed or int(needed.group(1)) != flat_count:
