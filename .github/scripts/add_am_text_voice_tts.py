@@ -521,17 +521,26 @@ def patch_am_editor(root: Path) -> None:
             source = source.replace(legacy_close_anchor, legacy_close_replacement, 1)
         elif "if kind == \"text_voice\" {" not in source:
             raise SystemExit("AM text voice drawer close anchor not found in legacy or effect-aware form")
+        # Replace the existing expanded-effect branch header as well as the
+        # let-binding. Inserting another "else if effect-expanded" before the
+        # original branch leaves a nested, unclosed if and breaks am_editor.rs.
         height_anchor = '''    let sheet_h = if let Some(kind) = drawer_kind.as_deref() {
+        if kind == "effect-expanded" {
 '''
         height_replacement = '''    let sheet_h = if let Some(kind) = drawer_kind.as_deref() {
         if kind == "text_voice" {
             (timeline_rect.height() * 0.88).max(100.0).min(300.0).min(timeline_rect.height().max(1.0))
         } else if kind == "effect-expanded" {
 '''
-        if height_anchor in source and "if kind == \"text_voice\"" not in source[source.index(height_anchor):source.index("    let slide_progress", source.index(height_anchor))]:
+        height_start = source.find("    let sheet_h = if let Some(kind) = drawer_kind.as_deref() {")
+        height_end = source.find("    let slide_progress", height_start)
+        height_block = source[height_start:height_end] if height_start >= 0 and height_end > height_start else ""
+        if height_anchor in source and 'if kind == "text_voice"' not in height_block:
             source = source.replace(height_anchor, height_replacement, 1)
-        elif height_replacement not in source:
-            raise SystemExit("AM text voice sheet-height insertion point not found")
+        elif height_block.count('if kind == "text_voice"') == 1 and height_block.count('if kind == "effect-expanded"') == 1:
+            pass
+        else:
+            raise SystemExit("AM text voice sheet-height insertion point is missing or ambiguous")
         path.write_text(source, encoding="utf-8")
     for token in ("EFFECTCRAFT_AM_TEXT_VOICE_EDITOR_V1", "text_voice", "text.edit", "layer.setText",
                   "start_tts", "poll_tts", "导入背景音乐", "取消配音生成"):
