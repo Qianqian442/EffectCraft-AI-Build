@@ -122,6 +122,8 @@ on:
       - '.github/scripts/build_rsmb_compat.py'
       - '.github/scripts/looks_compat_pack.rs'
       - '.github/scripts/build_looks_compat_pack.py'
+      - '.github/scripts/advanced_mobile_effects_pack.rs'
+      - '.github/scripts/build_advanced_mobile_effects_pack.py'
   workflow_dispatch:
     inputs:
       reuse_runtime_run_id:
@@ -1847,6 +1849,15 @@ jobs:
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: python3 build-assets/.github/scripts/build_looks_compat_pack.py
+
+      - name: Build and register advanced Simplified Chinese mobile effects
+        env:
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/build_advanced_mobile_effects_pack.py
+          python3 build-assets/.github/scripts/build_advanced_mobile_effects_pack.py
 
       - name: Configure preinstalled Android SDK
         shell: bash
