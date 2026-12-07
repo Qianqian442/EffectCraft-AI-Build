@@ -1,0 +1,73 @@
+name: Validate Ae advanced mobile effects
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/advanced_mobile_effects_pack.rs'
+      - '.github/scripts/build_advanced_mobile_effects_pack.py'
+      - '.github/workflows/validate-advanced-mobile-effects.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-advanced-effects:
+    name: Compile and render-test every advanced WASM effect
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out Ae source
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust and WASM target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Check build script syntax
+        run: python3 -m py_compile .github/scripts/build_advanced_mobile_effects_pack.py
+
+      - name: Run native per-effect render regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_file=".github/scripts/advanced_mobile_effects_pack.rs"
+          for effect in vignette chromatic kaleidoscope grain pixelate edge scanlines glitch cube3d sphere3d cylinder3d; do
+            echo "Testing advanced_\${effect}"
+            rustc --edition=2024 --test --cfg "advanced_\${effect}" "$source_file" -o "$RUNNER_TEMP/test_\${effect}"
+            "$RUNNER_TEMP/test_\${effect}" --nocapture
+          done
+
+      - name: Compile and validate all isolated WASM modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/effectcraft/assets" "$RUNNER_TEMP/artcraft/lib"
+          cat > "$RUNNER_TEMP/artcraft/lib/build-common.sh" <<'EOF'
+          let bundled_modules: &[(&str, &[u8])] = &[
+                      ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
+          ];
+          EOF
+          EFFECTCRAFT_DIR="$RUNNER_TEMP/effectcraft" \
+          ARTCRAFT_DIR="$RUNNER_TEMP/artcraft" \
+            python3 .github/scripts/build_advanced_mobile_effects_pack.py
+          test "$(find "$RUNNER_TEMP/effectcraft/assets/advanced-mobile-compat" -maxdepth 1 -name '*.wasm' | wc -l)" -eq 11
+          grep -Fq 'EFFECTCRAFT_ANDROID_ADVANCED_MOBILE_EFFECTS_V1' "$RUNNER_TEMP/artcraft/lib/build-common.sh"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          bundle = json.loads((Path(os.environ["RUNNER_TEMP"]) / "effectcraft/assets/advanced-mobile-compat/bundle.json").read_text())
+          assert len(bundle["effects"]) == 11
+          assert len({e["id"] for e in bundle["effects"]}) == 11
+          assert all(e["bytes"] >= 1024 for e in bundle["effects"])
+          print("Validated", len(bundle["effects"]), "advanced effects including three 3D renderers")
+          PY
+
+      - name: Upload verified isolated WASM modules
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ae-Advanced-Mobile-Effects-WASM-Verification
+          path: \${{ runner.temp }}/effectcraft/assets/advanced-mobile-compat/
+          if-no-files-found: error
+          retention-days: 14
