@@ -317,6 +317,40 @@ fn render_cylinder(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
     mix_object(frame,&src,&out,mix); 0
 }
 
+
+#[cfg(test)]
+mod advanced_effect_tests {
+    fn source_frame(width:usize,height:usize)->Vec<[f32;4]> {
+        let mut result=Vec::with_capacity(width*height);
+        for y in 0..height { for x in 0..width {
+            result.push([x as f32/width as f32,y as f32/height as f32,(x+y) as f32/(width+height) as f32,1.0]);
+        }}
+        result
+    }
+    fn check(frame:Vec<[f32;4]>,before:&[[f32;4]]) {
+        assert!(frame.iter().flatten().all(|v|v.is_finite()),"effect output contains non-finite pixels");
+        assert!(frame.iter().zip(before).any(|(a,b)|(0..4).any(|c|(a[c]-b[c]).abs()>1e-4)),"effect did not change the test frame");
+    }
+    #[test]
+    fn advanced_effect_renders_a_finite_nontrivial_frame() {
+        let (w,h)=(32usize,32usize);
+        let before=source_frame(w,h);
+        let mut frame=before.clone();
+        #[cfg(advanced_vignette)] { super::render(&mut frame,w,h,&[0.5,0.5,0.72,0.45,0.65,1.0]); }
+        #[cfg(advanced_chromatic)] { super::render(&mut frame,w,h,&[12.0,45.0,1.0,100.0]); }
+        #[cfg(advanced_kaleidoscope)] { super::render(&mut frame,w,h,&[8.0,0.0,1.0,100.0]); }
+        #[cfg(advanced_grain)] { super::render(&mut frame,w,h,&[0.25,1.0,17.0,0.3,100.0],1.0); }
+        #[cfg(advanced_pixelate)] { super::render(&mut frame,w,h,&[6.0,100.0]); }
+        #[cfg(advanced_edge)] { super::render(&mut frame,w,h,&[0.8,0.03,0.2,100.0]); }
+        #[cfg(advanced_scanlines)] { super::render(&mut frame,w,h,&[0.5,0.35,1.0,0.0,100.0],1.0); }
+        #[cfg(advanced_glitch)] { super::render(&mut frame,w,h,&[18.0,12.0,31.0,6.0,100.0],1.0); }
+        #[cfg(advanced_cube3d)] { super::render_cube(&mut frame,w,h,&[-18.0,28.0,0.0,1.0,0.7,135.0,0.25,100.0]); }
+        #[cfg(advanced_sphere3d)] { super::render_sphere(&mut frame,w,h,&[0.0,25.0,0.0,1.0,0.7,135.0,0.25,100.0]); }
+        #[cfg(advanced_cylinder3d)] { super::render_cylinder(&mut frame,w,h,&[0.0,25.0,0.0,1.0,0.7,135.0,0.25,100.0]); }
+        check(frame,&before);
+    }
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,nparams:i32,time:f64,_scale:f64)->i32 {
     if width<=0 || height<=0 || nparams<1 { return 1; }
