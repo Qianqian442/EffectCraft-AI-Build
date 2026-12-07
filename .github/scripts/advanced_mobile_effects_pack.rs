@@ -71,11 +71,6 @@ fn hash(x: u32, y: u32, seed: u32) -> f32 {
     n ^= n >> 16; n=n.wrapping_mul(0x7FEB352D); n ^= n >> 15; n=n.wrapping_mul(0x846CA68B); n ^= n >> 16;
     (n as f64 / u32::MAX as f64) as f32
 }
-fn hash(x: u32, y: u32, seed: u32) -> f32 {
-    let mut n=x.wrapping_mul(0x9E3779B1) ^ y.wrapping_mul(0x85EBCA77) ^ seed.wrapping_mul(0xC2B2AE3D);
-    n ^= n >> 16; n=n.wrapping_mul(0x7FEB352D); n ^= n >> 15; n=n.wrapping_mul(0x846CA68B); n ^= n >> 16;
-    (n as f64 / u32::MAX as f64) as f32
-}
 
 #[cfg(advanced_vignette)]
 fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
