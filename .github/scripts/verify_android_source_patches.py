@@ -778,6 +778,26 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
             raise SystemExit(f"Craft VHS parameter labels/options are not fully localized: {token}")
     if '自定义选项·' in effect_rows or 'fingerprint' in effect_rows:
         raise SystemExit("Effect parameter labels must not expose internal hashes or custom IDs.")
+    unique_parameter_labels = (
+        "localized_effect_parameter_label_for_prop",
+        "let shown_name = localized_effect_parameter_label_for_prop(group, prop);",
+        'format!("{} · 自定义参数 {}", context, ordinal)',
+        "let same_count = group.children.iter()",
+    )
+    missing_unique_labels = [token for token in unique_parameter_labels if token not in effect_rows]
+    if missing_unique_labels:
+        raise SystemExit("Effect parameters can still collapse into repeated generic labels: " + "; ".join(missing_unique_labels))
+    touch_parameter_controls = (
+        "EFFECTCRAFT_ANDROID_TOUCH_PARAMETER_CONTROLS_V1",
+        'let touch_controls = cfg!(target_os = "android");',
+        "app.ui.fx_slider_open.contains(&pr.uid) || touch_controls",
+        "let slider_height = if touch_controls { 44.0 } else { 34.0 };",
+        "let hit_padding = if mobile { vec2(8.0, 12.0) } else { vec2(4.0, 6.0) };",
+        "gesture_key(ui, sresp.id, sresp.drag_started() || sresp.clicked())",
+    )
+    missing_touch_controls = [token for token in touch_parameter_controls if token not in effect_rows]
+    if missing_touch_controls:
+        raise SystemExit("Android touch parameter widgets are not fully connected or undo-grouped: " + "; ".join(missing_touch_controls))
     for token in (
         "fn draw_timeline",
         "am-mobile-trim",
