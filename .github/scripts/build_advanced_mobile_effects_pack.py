@@ -18,6 +18,9 @@ MODULES = {
     "edge": "org.effectcraft.advanced.edge",
     "scanlines": "org.effectcraft.advanced.scanlines",
     "glitch": "org.effectcraft.advanced.glitch",
+    "cube3d": "org.effectcraft.advanced.3d-cube",
+    "sphere3d": "org.effectcraft.advanced.3d-sphere",
+    "cylinder3d": "org.effectcraft.advanced.3d-cylinder",
 }
 MARKER = "EFFECTCRAFT_ANDROID_ADVANCED_MOBILE_EFFECTS_V1"
 ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
@@ -54,7 +57,8 @@ def load_manifest(source: str, name: str, expected_id: str) -> dict:
     if len(ids) != len(set(ids)) or any(not isinstance(v, str) or not v for v in ids):
         raise SystemExit(f"参数标识为空或重复：{name}")
     expected_flattened = {"vignette": 6, "chromatic": 4, "kaleidoscope": 4, "grain": 5,
-                          "pixelate": 2, "edge": 4, "scanlines": 5, "glitch": 5}[name]
+                          "pixelate": 2, "edge": 4, "scanlines": 5, "glitch": 5,
+                          "cube3d": 8, "sphere3d": 8, "cylinder3d": 8}[name]
     if flattened != expected_flattened:
         raise SystemExit(f"参数布局不匹配：{name}，清单={flattened}，渲染器={expected_flattened}")
     return data
