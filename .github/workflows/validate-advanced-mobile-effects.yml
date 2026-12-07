@@ -34,9 +34,9 @@ jobs:
           set -euo pipefail
           source_file=".github/scripts/advanced_mobile_effects_pack.rs"
           for effect in vignette chromatic kaleidoscope grain pixelate edge scanlines glitch cube3d sphere3d cylinder3d; do
-            echo "Testing advanced_\${effect}"
-            rustc --edition=2024 --test --cfg "advanced_\${effect}" "$source_file" -o "$RUNNER_TEMP/test_\${effect}"
-            "$RUNNER_TEMP/test_\${effect}" --nocapture
+            echo "Testing advanced_$effect"
+            rustc --edition=2024 --test --cfg "advanced_$effect" "$source_file" -o "$RUNNER_TEMP/test_$effect"
+            "$RUNNER_TEMP/test_$effect" --nocapture
           done
 
       - name: Compile and validate all isolated WASM modules
@@ -68,6 +68,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Ae-Advanced-Mobile-Effects-WASM-Verification
-          path: \${{ runner.temp }}/effectcraft/assets/advanced-mobile-compat/
+          path: ${{ runner.temp }}/effectcraft/assets/advanced-mobile-compat/
           if-no-files-found: error
           retention-days: 14
