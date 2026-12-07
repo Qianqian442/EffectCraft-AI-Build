@@ -14,6 +14,10 @@ pub(super) fn timing(s: &mut Session, p: &Value) -> Result<Value> {
     // Relative trims: each layer moves its own in/out point by the same amount, so dragging an
     // edge of several selected layers trims them all together (as in AE).
     let (in_delta, out_delta) = (snap("inDelta"), snap("outDelta"));
+    // EFFECTCRAFT_LAYER_TIMING_EXTEND_COMP_V1
+    // Explicit edge-trim requests may grow the composition duration. Ordinary
+    // timing edits remain clamped exactly as before.
+    let extend_comp = b_p(p, "extendComp").unwrap_or(false);
     s.edit("Layer Timing", merge_p(p), |proj, _| {
         let comp = proj.comp_mut(cid).ok_or(EngineError::NoComp)?;
         let fd = comp.frame_duration();
@@ -65,9 +69,19 @@ pub(super) fn timing(s: &mut Session, p: &Value) -> Result<Value> {
                         l.in_point = (l.in_point + d).max(Tick::ZERO.min(l.in_point)).min(l.out_point - fd);
                     }
                     if let Some(d) = out_delta {
-                        l.out_point = (l.out_point + d).min(comp_dur.max(l.out_point)).max(l.in_point + fd);
+                        let requested_out = (l.out_point + d).max(l.in_point + fd);
+                        l.out_point = if extend_comp {
+                            requested_out
+                        } else {
+                            requested_out.min(comp_dur.max(l.out_point))
+                        };
                     }
                 }
+            }
+        }
+        if extend_comp {
+            if let Some(max_out) = comp.layers.iter().map(|layer| layer.out_point).max() {
+                comp.duration = comp.duration.max(max_out);
             }
         }
         Ok(())
