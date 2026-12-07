@@ -200,7 +200,10 @@ const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
     if comp_id.is_some() {
         let mut viewer_ui = ui.new_child(egui::UiBuilder::new().max_rect(preview_rect));
         let viewer_id = app.ui.active_viewer;
-        crate::panels::viewers::show(app, &mut viewer_ui, viewer_id, preview_rect);''',
+        // EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1 also scopes camera-tracker tap-to-toggle selection.
+        viewer_ui.ctx().data_mut(|d| d.insert_temp(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"), true));
+        crate::panels::viewers::show(app, &mut viewer_ui, viewer_id, preview_rect);
+        viewer_ui.ctx().data_mut(|d| d.remove::<bool>(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1")));''',
 '''    let comp_id = app.session.active_comp_id();
     // EFFECTCRAFT_AM_PREVIEW_FRAME_RATIO_V1: this changes only the viewer window, never comp dimensions.
     let ratio_id = Id::new("am-preview-frame-ratio");
@@ -228,7 +231,10 @@ const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
     if comp_id.is_some() {
         let mut viewer_ui = ui.new_child(egui::UiBuilder::new().max_rect(viewer_rect));
         let viewer_id = app.ui.active_viewer;
-        crate::panels::viewers::show(app, &mut viewer_ui, viewer_id, viewer_rect);''', "preview ratio selector")
+        // Preserve the AM-only touch context around the actual composition viewer hook.
+        viewer_ui.ctx().data_mut(|d| d.insert_temp(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"), true));
+        crate::panels::viewers::show(app, &mut viewer_ui, viewer_id, viewer_rect);
+        viewer_ui.ctx().data_mut(|d| d.remove::<bool>(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1")));''', "preview ratio selector")
         am = am.replace("EFFECTCRAFT_AM_TIMELINE_PAN_ANYWHERE_V1", "EFFECTCRAFT_AM_TIMELINE_PAN_ANYWHERE_V1\n// EFFECTCRAFT_AM_TIMELINE_INERTIA_V1")
         am = am.replace("EFFECTCRAFT_AM_EFFECT_BROWSER_TOUCH_SCROLL_V2", "EFFECTCRAFT_AM_EFFECT_BROWSER_TOUCH_SCROLL_V2\n    // EFFECTCRAFT_AM_EFFECT_BROWSER_INERTIA_V1")
         am = am.replace("EFFECTCRAFT_AM_PREVIEW_FRAME_RATIO_V1", "EFFECTCRAFT_AM_PREVIEW_FRAME_RATIO_V1")
