@@ -1028,7 +1028,15 @@ def verify_android_export_frame_scheduling(root: Path) -> None:
             raise SystemExit(f"Android export scheduling protection is incomplete: {token}")
     if "cpu_inflight_for_platform(None, true), Some(1)" not in tests or "cpu_inflight_for_platform(None, false), None" not in tests:
         raise SystemExit("Android/desktop export scheduling regression assertions are missing.")
-    print("Verified Android export uses the software renderer, disables deferred GPU readbacks, and caps CPU frames in flight at one; desktop behavior is preserved.")
+    export_lib = (root / "crates/export/src/lib.rs").read_text(encoding="utf-8")
+    for token in (
+        "EFFECTCRAFT_ANDROID_EXPORT_BATCH_SIZE_V1",
+        "pub(crate) fn batch_size_for_platform(default: u64, android: bool) -> u64",
+        "android_exports_one_frame_per_batch_without_changing_desktop_batches",
+    ):
+        if token not in export_lib:
+            raise SystemExit("Android export batch memory bound is incomplete: " + token)
+    print("Verified Android software rendering, one frame in flight, one frame per batch, and unchanged desktop batch scheduling.")
 
 
 def verify_aep_post_import_media_prompt(root: Path) -> None:
