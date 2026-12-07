@@ -538,7 +538,7 @@ fn effectcraft_export_memory_ok(
     true
 }
 '''
-helper_split_marker = "/// Do not impose an application-specific runtime memory ceiling."
+helper_split_marker = "/// No application-level RAM threshold:"
 helper_split = export_guard_helpers.index(helper_split_marker)
 dimension_helper = export_guard_helpers[:helper_split].strip()
 memory_helper = export_guard_helpers[helper_split:].strip()
