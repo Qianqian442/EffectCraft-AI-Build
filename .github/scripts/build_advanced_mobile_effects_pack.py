@@ -57,6 +57,9 @@ def load_manifest(source: str, name: str, expected_id: str) -> dict:
         raise SystemExit(f"效果界面含有未汉化文字：{name}")
     if len(ids) != len(set(ids)) or any(not isinstance(v, str) or not v for v in ids):
         raise SystemExit(f"参数标识为空或重复：{name}")
+    parameter_names = [item.get("name") for item in params]
+    if len(parameter_names) != len(set(parameter_names)):
+        raise SystemExit(f"同一效果中存在重复参数名称，拒绝生成含糊的控制项：{name}")
     expected_flattened = {"vignette": 6, "chromatic": 4, "kaleidoscope": 4, "grain": 5,
                           "pixelate": 2, "edge": 4, "scanlines": 5, "glitch": 5,
                           "cube3d": 8, "sphere3d": 8, "cylinder3d": 8, "particles": 25}[name]
