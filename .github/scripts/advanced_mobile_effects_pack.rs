@@ -66,9 +66,10 @@ fn sample(p: &[[f32;4]], w: usize, h: usize, x: f32, y: f32) -> [f32;4] {
     out
 }
 fn luma(p: [f32;4]) -> f32 { p[0]*0.2126 + p[1]*0.7152 + p[2]*0.0722 }
-fn mix_frame(dst: &mut [[f32;4]], src: &[[f32;4]], changed: &[[f32;4]], amount: f32) {
-    let a=amount.clamp(0.0,1.0);
-    for i in 0..dst.len() { for c in 0..3 { dst[i][c]=src[i][c]*(1.0-a)+changed[i][c]*a; } dst[i][3]=src[i][3]; }
+fn hash(x: u32, y: u32, seed: u32) -> f32 {
+    let mut n=x.wrapping_mul(0x9E3779B1) ^ y.wrapping_mul(0x85EBCA77) ^ seed.wrapping_mul(0xC2B2AE3D);
+    n ^= n >> 16; n=n.wrapping_mul(0x7FEB352D); n ^= n >> 15; n=n.wrapping_mul(0x846CA68B); n ^= n >> 16;
+    (n as f64 / u32::MAX as f64) as f32
 }
 fn hash(x: u32, y: u32, seed: u32) -> f32 {
     let mut n=x.wrapping_mul(0x9E3779B1) ^ y.wrapping_mul(0x85EBCA77) ^ seed.wrapping_mul(0xC2B2AE3D);
@@ -85,6 +86,7 @@ fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
     let strength=p[4].clamp(0.0,1.0) as f32;
     let roundness=p[5].clamp(0.25,3.0) as f32;
     let src=frame.to_vec();
+    for i in 0..frame.len() { for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix); } }
     for y in 0..h { for x in 0..w {
         let i=y*w+x; let dx=(x as f32-cx)/(w.min(h).max(1) as f32);
         let dy=(y as f32-cy)/(w.min(h).max(1) as f32)*roundness;
@@ -102,133 +104,113 @@ fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
     let angle=(p[1] as f32).to_radians(); let fall=p[2].clamp(0.0,3.0) as f32; let mix=(p[3]/100.0).clamp(0.0,1.0) as f32;
     let ux=angle.cos(); let uy=angle.sin(); let cx=(w as f32-1.0)*0.5; let cy=(h as f32-1.0)*0.5;
     let diag=((w as f32).powi(2)+(h as f32).powi(2)).sqrt().max(1.0);
-    let mut changed=src.clone();
     for y in 0..h { for x in 0..w {
         let i=y*w+x; let nx=x as f32-cx; let ny=y as f32-cy;
         let radial=((nx*nx+ny*ny).sqrt()/diag*2.0).clamp(0.0,1.0).powf(fall.max(0.01));
         let d=shift*radial;
         let red=sample(&src,w,h,x as f32+ux*d,y as f32+uy*d);
         let blue=sample(&src,w,h,x as f32-ux*d,y as f32-uy*d);
-        changed[i][0]=red[0]; changed[i][2]=blue[2]; changed[i][1]=src[i][1];
+        frame[i][0]=src[i][0]*(1.0-mix)+red[0]*mix;
+        frame[i][2]=src[i][2]*(1.0-mix)+blue[2]*mix;
+        frame[i][1]=src[i][1];
+        frame[i][3]=src[i][3];
     }}
-    mix_frame(frame,&src,&changed,mix); 0
+    0
 }
 #[cfg(advanced_kaleidoscope)]
 fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
     let src=frame.to_vec(); let segments=p[0].round().clamp(2.0,32.0) as f32;
     let rotation=(p[1] as f32).to_radians(); let zoom=p[2].clamp(0.2,3.0) as f32; let mix=(p[3]/100.0).clamp(0.0,1.0) as f32;
     let cx=(w as f32-1.0)*0.5; let cy=(h as f32-1.0)*0.5; let sector=std::f32::consts::TAU/segments;
-    let mut changed=src.clone();
     for y in 0..h { for x in 0..w {
         let i=y*w+x; let dx=(x as f32-cx)/zoom; let dy=(y as f32-cy)/zoom;
         let r=(dx*dx+dy*dy).sqrt(); let a=dy.atan2(dx)-rotation;
         let mut local=a.rem_euclid(sector); if local>sector*0.5 { local=sector-local; }
-        let theta=local+rotation; changed[i]=sample(&src,w,h,cx+r*theta.cos(),cy+r*theta.sin());
+        let theta=local+rotation;
+        let transformed=sample(&src,w,h,cx+r*theta.cos(),cy+r*theta.sin());
+        for c in 0..3 { frame[i][c]=src[i][c]*(1.0-mix)+transformed[c]*mix; }
+        frame[i][3]=src[i][3];
     }}
-    mix_frame(frame,&src,&changed,mix); 0
+    0
 }
 #[cfg(advanced_grain)]
 fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64],time:f64)->i32 {
     let amount=p[0].clamp(0.0,0.8) as f32; let size=p[1].clamp(1.0,12.0) as usize;
     let seed=p[2].clamp(0.0,1000.0) as u32 ^ ((time.max(0.0)*24.0).floor() as u32);
     let color=p[3].clamp(0.0,1.0) as f32; let mix=(p[4]/100.0).clamp(0.0,1.0) as f32;
-    let src=frame.to_vec(); let mut changed=src.clone();
+    let src=frame.to_vec();
     for y in 0..h { for x in 0..w {
         let i=y*w+x; let n=hash((x/size) as u32,(y/size) as u32,seed)*2.0-1.0;
         let r=hash((x/size) as u32+19,(y/size) as u32+31,seed^0x12345)*2.0-1.0;
         let g=hash((x/size) as u32+47,(y/size) as u32+11,seed^0x6789A)*2.0-1.0;
         let b=hash((x/size) as u32+73,(y/size) as u32+59,seed^0xABCDE)*2.0-1.0;
         let mono=n*amount; let noise=[mono*(1.0-color)+r*amount*color,mono*(1.0-color)+g*amount*color,mono*(1.0-color)+b*amount*color];
-        for c in 0..3 { changed[i][c]=(src[i][c]+noise[c]).clamp(0.0,1.0); }
+        for c in 0..3 { let changed=(src[i][c]+noise[c]).clamp(0.0,1.0); frame[i][c]=src[i][c]*(1.0-mix)+changed*mix; }
+        frame[i][3]=src[i][3];
     }}
-    mix_frame(frame,&src,&changed,mix); 0
+    0
 }
 #[cfg(advanced_pixelate)]
 fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
     let src=frame.to_vec(); let block=p[0].round().clamp(2.0,128.0) as usize; let mix=(p[1]/100.0).clamp(0.0,1.0) as f32;
-    let mut changed=src.clone();
     for y in 0..h { for x in 0..w {
         let sx=((x/block)*block+block/2).min(w-1); let sy=((y/block)*block+block/2).min(h-1);
-        changed[y*w+x]=src[sy*w+sx];
+        let transformed=src[sy*w+sx]; let i=y*w+x;
+        for c in 0..3 { frame[i][c]=src[i][c]*(1.0-mix)+transformed[c]*mix; }
+        frame[i][3]=src[i][3];
     }}
-    mix_frame(frame,&src,&changed,mix); 0
+    0
 }
 #[cfg(advanced_edge)]
 fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
     let src=frame.to_vec(); let strength=p[0].clamp(0.0,2.0) as f32; let threshold=p[1].clamp(0.0,1.0) as f32;
-    let softness=p[2].clamp(0.0,1.0) as f32; let mix=(p[3]/100.0).clamp(0.0,1.0) as f32; let mut changed=src.clone();
+    let softness=p[2].clamp(0.0,1.0) as f32; let mix=(p[3]/100.0).clamp(0.0,1.0) as f32;
     for y in 0..h { for x in 0..w {
         let xm=x.saturating_sub(1); let xp=(x+1).min(w-1); let ym=y.saturating_sub(1); let yp=(y+1).min(h-1);
         let gx=luma(src[ym*w+xp])+2.0*luma(src[y*w+xp])+luma(src[yp*w+xp])-luma(src[ym*w+xm])-2.0*luma(src[y*w+xm])-luma(src[yp*w+xm]);
         let gy=luma(src[yp*w+xm])+2.0*luma(src[yp*w+x])+luma(src[yp*w+xp])-luma(src[ym*w+xm])-2.0*luma(src[ym*w+x])-luma(src[ym*w+xp]);
         let edge=(gx*gx+gy*gy).sqrt(); let t=((edge-threshold)/(softness+0.001)).clamp(0.0,1.0);
         let ink=(t*strength).clamp(0.0,1.0); let i=y*w+x;
-        for c in 0..3 { changed[i][c]=src[i][c]*(1.0-ink); }
+        for c in 0..3 { let changed=src[i][c]*(1.0-ink); frame[i][c]=src[i][c]*(1.0-mix)+changed*mix; }
+        frame[i][3]=src[i][3];
     }}
-    mix_frame(frame,&src,&changed,mix); 0
+    0
 }
 #[cfg(advanced_scanlines)]
 fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64],time:f64)->i32 {
     let density=p[0].clamp(0.02,2.0) as f32; let strength=p[1].clamp(0.0,0.9) as f32;
     let speed=p[2].clamp(-8.0,8.0) as f32; let phase=p[3] as f32; let mix=(p[4]/100.0).clamp(0.0,1.0) as f32;
-    let src=frame.to_vec(); let mut changed=src.clone();
-    for y in 0..h { let wave=(0.5+0.5*((y as f32*density*std::f32::consts::TAU+phase+time as f32*speed).cos())).powf(2.0);
+    let src=frame.to_vec();
+    for y in 0..h {
+        let wave=(0.5+0.5*((y as f32*density*std::f32::consts::TAU+phase+time as f32*speed).cos())).powf(2.0);
         let factor=1.0-strength*wave;
-        for x in 0..w { let i=y*w+x; for c in 0..3 { changed[i][c]=src[i][c]*factor; } }
+        for x in 0..w { let i=y*w+x; for c in 0..3 { let changed=src[i][c]*factor; frame[i][c]=src[i][c]*(1.0-mix)+changed*mix; } frame[i][3]=src[i][3]; }
     }
-    mix_frame(frame,&src,&changed,mix); 0
+    0
 }
 #[cfg(advanced_glitch)]
 fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64],time:f64)->i32 {
     let amount=p[0].clamp(0.0,120.0) as i32; let slices=p[1].round().clamp(1.0,120.0) as usize;
     let seed=p[2].clamp(0.0,1000.0) as u32; let speed=p[3].clamp(0.0,30.0) as f64;
-    let mix=(p[4]/100.0).clamp(0.0,1.0) as f32; let src=frame.to_vec(); let mut changed=src.clone();
-    let frame_id=(time.max(0.0)*speed).floor() as u32; let band=(h/slices).max(1);
+    let mix=(p[4]/100.0).clamp(0.0,1.0) as f32; let src=frame.to_vec(); let frame_id=(time.max(0.0)*speed).floor() as u32; let band=(h/slices).max(1);
     for y in 0..h {
         let slice=(y/band) as u32; let n=hash(slice,frame_id,seed);
         let offset=((n*2.0-1.0)*amount as f32).round() as isize;
         for x in 0..w {
-            let sx=(x as isize+offset).rem_euclid(w as isize) as usize; changed[y*w+x]=src[y*w+sx];
+            let sx=(x as isize+offset).rem_euclid(w as isize) as usize; let i=y*w+x; let transformed=src[y*w+sx];
+            for c in 0..3 { frame[i][c]=src[i][c]*(1.0-mix)+transformed[c]*mix; }
+            frame[i][3]=src[i][3];
         }
     }
-    mix_frame(frame,&src,&changed,mix); 0
-}
-
-
-fn rotate3(v:[f32;3], ax:f32, ay:f32, az:f32)->[f32;3] {
-    let (sx,cx)=ax.sin_cos(); let (sy,cy)=ay.sin_cos(); let (sz,cz)=az.sin_cos();
-    let x1=v[0]; let y1=v[1]*cx-v[2]*sx; let z1=v[1]*sx+v[2]*cx;
-    let x2=x1*cy+z1*sy; let y2=y1; let z2=-x1*sy+z1*cy;
-    [x2*cz-y2*sz,x2*sz+y2*cz,z2]
-}
-fn shade(rgb:[f32;4],normal:[f32;3],light_angle:f32,ambient:f32)->[f32;4] {
-    let a=light_angle.to_radians();
-    let light=[a.cos()*0.45,0.72,a.sin()*0.45];
-    let len=(light[0]*light[0]+light[1]*light[1]+light[2]*light[2]).sqrt().max(1e-5);
-    let dot=(normal[0]*light[0]/len+normal[1]*light[1]/len+normal[2]*light[2]/len).max(0.0);
-    let factor=(ambient.clamp(0.0,1.0)+(1.0-ambient.clamp(0.0,1.0))*dot).clamp(0.0,1.5);
-    [rgb[0]*factor,rgb[1]*factor,rgb[2]*factor,rgb[3]]
-}
-fn object_ray(x:usize,y:usize,w:usize,h:usize,focal:f32)->([f32;3],[f32;3]) {
-    let aspect=w as f32/h.max(1) as f32;
-    let sx=(((x as f32+0.5)/w as f32)*2.0-1.0)*aspect/focal.max(0.1);
-    let sy=(1.0-((y as f32+0.5)/h as f32)*2.0)/focal.max(0.1);
-    let d=[sx,sy,1.0]; let len=(d[0]*d[0]+d[1]*d[1]+d[2]*d[2]).sqrt();
-    ([0.0,0.0,-4.0],[d[0]/len,d[1]/len,d[2]/len])
-}
-fn mix_object(dst:&mut [[f32;4]],original:&[[f32;4]],rendered:&[[f32;4]],mix:f32) {
-    let a=mix.clamp(0.0,1.0);
-    for i in 0..dst.len() {
-        for c in 0..3 { dst[i][c]=original[i][c]*(1.0-a)+rendered[i][c]*a; }
-        dst[i][3]=original[i][3]*(1.0-a)+rendered[i][3]*a;
-    }
+    0
 }
 #[cfg(advanced_cube3d)]
 fn render_cube(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
-    let src=frame.to_vec(); let mut out=vec![[0.0_f32;4];frame.len()];
+    let src=frame.to_vec();
     let ax=-(p[0] as f32).to_radians(); let ay=-(p[1] as f32).to_radians(); let az=-(p[2] as f32).to_radians();
     let scale=p[3].clamp(0.3,1.8) as f32; let focal=0.7+p[4].clamp(0.1,1.5) as f32*1.1;
     let light=p[5] as f32; let ambient=p[6] as f32; let mix=(p[7]/100.0) as f32;
+    for i in 0..frame.len() { for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix); } }
     for y in 0..h { for x in 0..w {
         let (o,d)=object_ray(x,y,w,h,focal);
         let o=rotate3(o,ax,ay,az); let d=rotate3(d,ax,ay,az);
@@ -256,16 +238,18 @@ fn render_cube(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
         };
         let tex=sample(&src,w,h,u.clamp(0.0,1.0)*(w-1) as f32,v.clamp(0.0,1.0)*(h-1) as f32);
         let world_n=rotate3(n,-ax,-ay,-az);
-        out[y*w+x]=shade(tex,world_n,light,ambient);
+        let shaded=shade(tex,world_n,light,ambient); let i=y*w+x;
+        for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix)+shaded[c]*mix; }
     }}
-    mix_object(frame,&src,&out,mix); 0
+    0
 }
 #[cfg(advanced_sphere3d)]
 fn render_sphere(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
-    let src=frame.to_vec(); let mut out=vec![[0.0_f32;4];frame.len()];
+    let src=frame.to_vec();
     let ax=-(p[0] as f32).to_radians(); let ay=-(p[1] as f32).to_radians(); let az=-(p[2] as f32).to_radians();
     let scale=p[3].clamp(0.3,1.8) as f32; let focal=0.7+p[4].clamp(0.1,1.5) as f32*1.1;
     let light=p[5] as f32; let ambient=p[6] as f32; let mix=(p[7]/100.0) as f32;
+    for i in 0..frame.len() { for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix); } }
     for y in 0..h { for x in 0..w {
         let (o,d)=object_ray(x,y,w,h,focal);
         let o=rotate3(o,ax,ay,az); let d=rotate3(d,ax,ay,az);
@@ -278,13 +262,14 @@ fn render_sphere(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
         let n=[hit[0]/len,hit[1]/len,hit[2]/len];
         let u=n[2].atan2(n[0])/std::f32::consts::TAU+0.5; let v=n[1].clamp(-1.0,1.0).acos()/std::f32::consts::PI;
         let tex=sample(&src,w,h,u*(w-1) as f32,v*(h-1) as f32);
-        out[y*w+x]=shade(tex,rotate3(n,-ax,-ay,-az),light,ambient);
+        let shaded=shade(tex,rotate3(n,-ax,-ay,-az),light,ambient); let i=y*w+x;
+        for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix)+shaded[c]*mix; }
     }}
-    mix_object(frame,&src,&out,mix); 0
+    0
 }
 #[cfg(advanced_cylinder3d)]
 fn render_cylinder(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
-    let src=frame.to_vec(); let mut out=vec![[0.0_f32;4];frame.len()];
+    let src=frame.to_vec();
     let ax=-(p[0] as f32).to_radians(); let ay=-(p[1] as f32).to_radians(); let az=-(p[2] as f32).to_radians();
     let scale=p[3].clamp(0.3,1.8) as f32; let focal=0.7+p[4].clamp(0.1,1.5) as f32*1.1;
     let light=p[5] as f32; let ambient=p[6] as f32; let mix=(p[7]/100.0) as f32; let radius=0.78_f32;
@@ -312,9 +297,10 @@ fn render_cylinder(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
         let (u,v)=if cap { ((hit[0]/radius+1.0)*0.5,(hit[2]/radius+1.0)*0.5) }
                    else { (hit[2].atan2(hit[0])/std::f32::consts::TAU+0.5,(hit[1]+1.0)*0.5) };
         let tex=sample(&src,w,h,u.clamp(0.0,1.0)*(w-1) as f32,v.clamp(0.0,1.0)*(h-1) as f32);
-        out[y*w+x]=shade(tex,rotate3(normal,-ax,-ay,-az),light,ambient);
+        let shaded=shade(tex,rotate3(normal,-ax,-ay,-az),light,ambient); let i=y*w+x;
+        for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix)+shaded[c]*mix; }
     }}
-    mix_object(frame,&src,&out,mix); 0
+    0
 }
 
 
