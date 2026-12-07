@@ -450,12 +450,23 @@ fn am_apply_effect_from_browser(app: &mut EffectcraftApp, ctx: &egui::Context, e
             // Effect Controls to paint the new state on the very next UI frame.
             ctx.request_repaint();
             ctx.request_repaint_after(std::time::Duration::from_millis(16));
+            // The newest effect is the one the user just added. Keep its identity so
+            // the compact and expanded AM editors show only that effect's own controls.
+            let new_effect_uid = app.session.active_comp()
+                .and_then(|comp| comp.layers.iter().find(|layer| layer.id.0 == layer_id))
+                .and_then(|layer| layer.effects())
+                .and_then(|stack| stack.groups().last().map(|group| group.uid));
             ctx.data_mut(|d| {
                 d.remove::<bool>(Id::new(AM_EFFECT_BROWSER_OPEN_ID));
                 d.remove::<String>(Id::new(AM_EFFECT_DETAIL_ID));
                 d.remove::<String>(Id::new(AM_EFFECT_CATEGORY_ID));
                 d.remove::<Option<u64>>(Id::new(AM_EFFECT_SOURCE_LAYER_ID));
-                d.insert_temp(Id::new("am-mobile-tool-drawer"), "controls".to_string());
+                if let Some(uid) = new_effect_uid {
+                    d.insert_temp(Id::new("EFFECTCRAFT_AM_SELECTED_EFFECT_ID"), uid);
+                }
+                // EFFECTCRAFT_AM_PLUGIN_ADJUSTMENT_MODAL_V1
+                d.insert_temp(Id::new("am-mobile-tool-drawer"), "effect-compact".to_string());
+                d.remove::<bool>(Id::new("EFFECTCRAFT_AM_EFFECT_EDITOR_EXPANDED"));
                 d.remove::<u64>(Id::new(AM_ACTIVE_LAYER_ID));
             });
         }
@@ -1410,7 +1421,7 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let panel = match kind.as_str() {
         "presets" => Some(PanelKind::EffectsPresets),
         "properties" | "blend" | "transform" => Some(PanelKind::Properties),
-        "controls" | "fill" | "border" | "shape" => Some(PanelKind::EffectControls),
+        "controls" | "effect-compact" | "effect-expanded" | "fill" | "border" | "shape" => Some(PanelKind::EffectControls),
         "project" => Some(PanelKind::Project),
         "keyframes" => Some(PanelKind::Timeline),
         "add" => None,
@@ -1432,6 +1443,8 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         "transform" => "移动和转换",
         "shape" => "编辑形状",
         "controls" => "变换 / 效果控件",
+        "effect-compact" => "效果参数",
+        "effect-expanded" => "效果参数调整",
         "properties" => "属性",
         "project" => "项目",
         "keyframes" => "关键帧 / 曲线",
@@ -1441,7 +1454,19 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
 
     // The portrait clip timeline remains quick to use; this button opens the original
     // native Ae Timeline panel for detailed keyframe and graph/curve editing.
-    if kind != "add" {
+    // The compact effect editor stays inside the timeline height. Expanding it
+    // opens a full-screen sheet above the timeline without changing the effect itself.
+    if kind == "effect-compact" {
+        let expand_rect = Rect::from_min_size(
+            pos2(header.max.x - 126.0, header.min.y + 2.0),
+            vec2(84.0, 28.0),
+        );
+        let expand = ui.put(expand_rect, egui::Button::new("展开调整").min_size(expand_rect.size()));
+        app.auto.add_response("am.effect.adjust.expand", &expand, "展开完整效果参数面板");
+        if expand.clicked() {
+            ui.ctx().data_mut(|d| d.insert_temp(id, "effect-expanded".to_string()));
+        }
+    } else if kind != "add" && kind != "effect-expanded" {
         let switch_rect = Rect::from_min_size(
             pos2(header.max.x - 102.0, header.min.y + 2.0),
             vec2(60.0, 28.0),
@@ -1455,10 +1480,20 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         }
     }
 
-    let close = Rect::from_min_size(pos2(header.max.x - 36.0, header.min.y + 2.0), vec2(32.0, 28.0));
+    let close_size = if kind == "effect-expanded" { vec2(36.0, 30.0) } else { vec2(32.0, 28.0) };
+    let close = Rect::from_min_size(
+        pos2(header.max.x - close_size.x - 4.0, header.min.y + 2.0),
+        close_size,
+    );
     let response = ui.put(close, egui::Button::new("×").min_size(close.size()));
     if response.clicked() {
-        ui.ctx().data_mut(|d| d.remove::<String>(id));
+        ui.ctx().data_mut(|d| {
+            d.remove::<String>(id);
+            if kind == "effect-compact" || kind == "effect-expanded" {
+                d.remove::<u64>(Id::new("EFFECTCRAFT_AM_SELECTED_EFFECT_ID"));
+                d.remove::<bool>(Id::new("EFFECTCRAFT_AM_EFFECT_EDITOR_EXPANDED"));
+            }
+        });
         return;
     }
     if kind == "add" {
@@ -1507,9 +1542,20 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body));
         // This flag is scoped to the AM drawer's native parameter panel for this frame.
         // The shared Ae panels never enable the AM-only touch-scroll path.
-        ui.ctx().data_mut(|d| d.insert_temp(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"), true));
+        let effect_adjustment = kind == "effect-compact" || kind == "effect-expanded";
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"), true);
+            if effect_adjustment {
+                d.insert_temp(Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY"), true);
+                d.insert_temp(Id::new("EFFECTCRAFT_AM_EFFECT_EDITOR_EXPANDED"), kind == "effect-expanded");
+            }
+        });
         crate::panels::show(app, &mut child, panel, body);
-        ui.ctx().data_mut(|d| d.remove::<bool>(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1")));
+        ui.ctx().data_mut(|d| {
+            d.remove::<bool>(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"));
+            d.remove::<bool>(Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY"));
+            d.remove::<bool>(Id::new("EFFECTCRAFT_AM_EFFECT_EDITOR_EXPANDED"));
+        });
     }
 }
 
@@ -1694,7 +1740,13 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let sheet_key = drawer_kind.as_ref().map(|kind| format!("panel:{kind}"))
         .or_else(|| active_layer.map(|id| format!("layer:{id}")));
     let sheet_h = if let Some(kind) = drawer_kind.as_deref() {
-        if kind == "keyframes" {
+        if kind == "effect-expanded" {
+            0.0
+        } else if kind == "effect-compact" {
+            // The first parameter sheet is deliberately constrained to the timeline.
+            // It must never grow upward over the preview; use Expand for the tall editor.
+            (timeline_rect.height() * 0.88).max(100.0).min(300.0).min(timeline_rect.height().max(1.0))
+        } else if kind == "keyframes" {
             (rect.height() * 0.76).clamp(300.0, 620.0).min(rect.height() * 0.82)
         } else if kind == "controls" {
             (rect.height() * 0.62).clamp(280.0, 520.0).min(rect.height() * 0.72)
@@ -1716,8 +1768,7 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         let animated_rect = target_rect.translate(vec2(0.0, slide_offset));
         let mut sheet_ui = ui.new_child(egui::UiBuilder::new().max_rect(target_rect));
         sheet_ui.set_clip_rect(target_rect);
-        if let Some(kind) = drawer_kind {
-            let _ = kind;
+        if drawer_kind.is_some() {
             tool_drawer(app, &mut sheet_ui, animated_rect);
         } else if let Some(layer_id) = active_layer {
             layer_action_drawer(app, &mut sheet_ui, animated_rect, layer_id);
@@ -1725,6 +1776,22 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         if slide_progress < 1.0 {
             ui.ctx().request_repaint();
         }
+    }
+
+    // EFFECTCRAFT_AM_PLUGIN_ADJUSTMENT_MODAL_V1
+    // The expanded parameter editor is an overlay above the preview and timeline. The
+    // compact editor remains timeline-bounded; this state is reached only by "展开调整".
+    if drawer_kind.as_deref() == Some("effect-expanded") {
+        let scrim = ui.painter().with_clip_rect(rect);
+        scrim.rect_filled(rect, 0.0, Color32::from_rgba_premultiplied(0, 0, 0, 176));
+        let _scrim_hit = ui.interact(rect, Id::new("am-effect-adjustment-modal-scrim"), Sense::click());
+        let modal_rect = Rect::from_min_max(
+            pos2(rect.min.x + 7.0, rect.min.y + 7.0),
+            pos2(rect.max.x - 7.0, rect.max.y - 7.0),
+        );
+        let mut modal_ui = ui.new_child(egui::UiBuilder::new().max_rect(modal_rect));
+        modal_ui.set_clip_rect(modal_rect);
+        tool_drawer(app, &mut modal_ui, modal_rect);
     }
 
     // Export uses the existing encoder, queue and confirmation/progress state.
@@ -1943,6 +2010,14 @@ def verify(root: Path) -> None:
         "am_effect_browser",
         "am_effect_detail_sheet",
         "am_apply_effect_from_browser",
+        "EFFECTCRAFT_AM_PLUGIN_ADJUSTMENT_MODAL_V1",
+        '"effect-compact"',
+        '"effect-expanded"',
+        '"展开调整"',
+        "EFFECTCRAFT_AM_SELECTED_EFFECT_ID",
+        "EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY",
+        "timeline_rect.height() * 0.88",
+        "am-effect-adjustment-modal-scrim",
         "标准设置",
         "effect.apply",
     ):
