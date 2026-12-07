@@ -467,12 +467,42 @@ def patch_am_editor(root: Path) -> None:
                       "AM text voice drawer title")
         source = source.replace('if kind != "add" && kind != "motion" {',
                                 'if kind != "add" && kind != "motion" && kind != "text_voice" {', 1)
-        close_anchor = '''    if response.clicked() {
+        effect_close_anchor = '''    if response.clicked() {
+        ui.ctx().data_mut(|d| {
+            d.remove::<String>(id);
+            if kind == "effect-compact" || kind == "effect-expanded" {
+                d.remove::<u64>(Id::new("EFFECTCRAFT_AM_SELECTED_EFFECT_ID"));
+                d.remove::<bool>(Id::new("EFFECTCRAFT_AM_EFFECT_EDITOR_EXPANDED"));
+            }
+        });
+        return;
+    }
+    if kind == "add" {'''
+        effect_close_replacement = '''    if response.clicked() {
+        ui.ctx().data_mut(|d| {
+            d.remove::<String>(id);
+            if kind == "effect-compact" || kind == "effect-expanded" {
+                d.remove::<u64>(Id::new("EFFECTCRAFT_AM_SELECTED_EFFECT_ID"));
+                d.remove::<bool>(Id::new("EFFECTCRAFT_AM_EFFECT_EDITOR_EXPANDED"));
+            }
+        });
+        return;
+    }
+    if kind == "text_voice" {
+        if let Some(layer_id) = ui.ctx().data(|d| d.get_temp::<u64>(Id::new(AM_ACTIVE_LAYER_ID))) {
+            am_text_voice_editor(app, ui, body, layer_id);
+        } else {
+            ui.painter().text(body.center(), Align2::CENTER_CENTER, "请先选择文字图层。", Tokens::ui(11.0), app.tokens.text_dim);
+        }
+        return;
+    }
+    if kind == "add" {'''
+        legacy_close_anchor = '''    if response.clicked() {
         ui.ctx().data_mut(|d| d.remove::<String>(id));
         return;
     }
     if kind == "add" {'''
-        close_replacement = '''    if response.clicked() {
+        legacy_close_replacement = '''    if response.clicked() {
         ui.ctx().data_mut(|d| d.remove::<String>(id));
         return;
     }
@@ -485,14 +515,23 @@ def patch_am_editor(root: Path) -> None:
         return;
     }
     if kind == "add" {'''
-        source = once(source, close_anchor, close_replacement, "render AM text voice editor")
+        if effect_close_anchor in source:
+            source = source.replace(effect_close_anchor, effect_close_replacement, 1)
+        elif legacy_close_anchor in source:
+            source = source.replace(legacy_close_anchor, legacy_close_replacement, 1)
+        elif "if kind == \"text_voice\" {" not in source:
+            raise SystemExit("AM text voice drawer close anchor not found in legacy or effect-aware form")
         height_anchor = '''    let sheet_h = if let Some(kind) = drawer_kind.as_deref() {
-        if kind == "motion" {'''
+'''
         height_replacement = '''    let sheet_h = if let Some(kind) = drawer_kind.as_deref() {
         if kind == "text_voice" {
-            (rect.height() * 0.38).clamp(240.0, 420.0).min(timeline_rect.height().max(200.0))
-        } else if kind == "motion" {'''
-        source = once(source, height_anchor, height_replacement, "keep text voice sheet no taller than timeline")
+            (timeline_rect.height() * 0.88).max(100.0).min(300.0).min(timeline_rect.height().max(1.0))
+        } else if kind == "effect-expanded" {
+'''
+        if height_anchor in source and "if kind == \"text_voice\"" not in source[source.index(height_anchor):source.index("    let slide_progress", source.index(height_anchor))]:
+            source = source.replace(height_anchor, height_replacement, 1)
+        elif height_replacement not in source:
+            raise SystemExit("AM text voice sheet-height insertion point not found")
         path.write_text(source, encoding="utf-8")
     for token in ("EFFECTCRAFT_AM_TEXT_VOICE_EDITOR_V1", "text_voice", "text.edit", "layer.setText",
                   "start_tts", "poll_tts", "导入背景音乐", "取消配音生成"):
