@@ -780,9 +780,10 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
         raise SystemExit("Effect parameter labels must not expose internal hashes or custom IDs.")
     unique_parameter_labels = (
         "localized_effect_parameter_label_for_prop",
-        "let shown_name = localized_effect_parameter_label_for_prop(group, prop);",
-        'format!("{} · 自定义参数 {}", context, ordinal)',
-        "let same_count = group.children.iter()",
+        "let shown_name = localized_effect_parameter_label_for_prop(parameter_root, prop);",
+        "collect_effect_parameter_props<'a>",
+        "let position = all.iter().position(|other| other.uid == prop.uid)",
+        'format!("自定义参数 {}", ordinal)',
     )
     missing_unique_labels = [token for token in unique_parameter_labels if token not in effect_rows]
     if missing_unique_labels:
