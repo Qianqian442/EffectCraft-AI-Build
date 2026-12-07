@@ -152,6 +152,117 @@ def main() -> None:
     else:
         print("Incremental parameter scrub handling is already installed.")
 
+    # Mobile parameter editors use the same native properties, keyframes and undo history,
+    # but expose the correct touch control for each parameter type without requiring a tiny twirl.
+    rows_path = root / "crates/ui-egui/src/panels/effect_controls/rows.rs"
+    rows = rows_path.read_text(encoding="utf-8")
+    touch_marker = "EFFECTCRAFT_ANDROID_TOUCH_PARAMETER_CONTROLS_V1"
+    if touch_marker not in rows:
+        rows = replace_once(
+            rows,
+            """    cx.twirl_open(app, ui);
+}
+
+fn value_scalar""",
+            """    // EFFECTCRAFT_ANDROID_TOUCH_PARAMETER_CONTROLS_V1
+    // On Android the angle dial is shown inline; desktop retains the original twirl.
+    if !cfg!(target_os = "android") {
+        cx.twirl_open(app, ui);
+    }
+}
+
+fn value_scalar""",
+            "Android inline angle dial",
+        )
+        rows = replace_once(
+            rows,
+            """    if matches!(prop.ui, ParamUi::Slider { .. }) {
+        cx.twirl_open(app, ui);
+    }""",
+            """    // Android shows the touch slider immediately below the value row.
+    // Desktop keeps the original expandable slider row.
+    if matches!(prop.ui, ParamUi::Slider { .. }) && !cfg!(target_os = "android") {
+        cx.twirl_open(app, ui);
+    }""",
+            "Android always-visible parameter slider",
+        )
+        rows = replace_once(
+            rows,
+            """                if app.ui.fx_slider_open.contains(&pr.uid) {
+                    if matches!(pr.ui, ParamUi::Angle) {""",
+            """                // EFFECTCRAFT_ANDROID_TOUCH_PARAMETER_CONTROLS_V1
+                let touch_controls = cfg!(target_os = "android");
+                if app.ui.fx_slider_open.contains(&pr.uid) || touch_controls {
+                    if matches!(pr.ui, ParamUi::Angle) {""",
+            "Android inline parameter control layout",
+        )
+        rows = replace_once(
+            rows,
+            """                        let sr = Rect::from_min_size(pos2(rect.min.x, *y), vec2(rect.width(), 34.0));
+                        *y += 34.0;
+                        if sr.max.y >= rect.min.y && sr.min.y <= rect.max.y {
+                            slider_row(app, ui, p, layer, pr, ectx, sr, indent + 22.0, actions);
+                        }""",
+            """                        let slider_height = if touch_controls { 44.0 } else { 34.0 };
+                        let sr = Rect::from_min_size(pos2(rect.min.x, *y), vec2(rect.width(), slider_height));
+                        *y += slider_height;
+                        if sr.max.y >= rect.min.y && sr.min.y <= rect.max.y {
+                            slider_row(app, ui, p, layer, pr, ectx, sr, indent + 22.0, actions);
+                        }""",
+            "Android larger slider row",
+        )
+        rows = replace_once(
+            rows,
+            """    let tr = Rect::from_min_max(pos2(r.min.x + x0, r.min.y + 8.0), pos2(r.max.x - 16.0, r.min.y + 12.0));""",
+            """    let mobile = cfg!(target_os = "android");
+    let track_top = if mobile { r.min.y + 16.0 } else { r.min.y + 8.0 };
+    let track_bottom = if mobile { track_top + 8.0 } else { r.min.y + 12.0 };
+    let tr = Rect::from_min_max(pos2(r.min.x + x0, track_top), pos2(r.max.x - 16.0, track_bottom));""",
+            "Touch slider track size",
+        )
+        rows = replace_once(
+            rows,
+            """    p.circle_filled(pos2(tr.min.x + tr.width() * f, tr.center().y), 5.0, t.text);""",
+            """    p.circle_filled(pos2(tr.min.x + tr.width() * f, tr.center().y), if mobile { 8.0 } else { 5.0 }, t.text);""",
+            "Touch slider thumb size",
+        )
+        rows = replace_once(
+            rows,
+            """    let sresp = ui.interact(tr.expand2(vec2(4.0, 6.0)), egui::Id::unique(("ec-slider", uid)), Sense::click_and_drag());""",
+            """    let hit_padding = if mobile { vec2(8.0, 12.0) } else { vec2(4.0, 6.0) };
+    let sresp = ui.interact(tr.expand2(hit_padding), egui::Id::unique(("ec-slider", uid)), Sense::click_and_drag());""",
+            "Touch slider hit target",
+        )
+        rows = replace_once(
+            rows,
+            """        let f = ((pt.x - tr.min.x) / tr.width()).clamp(0.0, 1.0) as f64;
+        actions.push((
+            "prop.set".into(),
+            json!({"layer": layer.id.0, "prop": uid, "value": slider_min + (slider_max - slider_min) * f, "merge": format!("ec-{uid}")}),
+        ));""",
+            """        let f = ((pt.x - tr.min.x) / tr.width()).clamp(0.0, 1.0) as f64;
+        // A complete finger drag is one undo step; a later drag starts a new step.
+        let merge = gesture_key(ui, sresp.id, sresp.drag_started() || sresp.clicked());
+        actions.push((
+            "prop.set".into(),
+            json!({"layer": layer.id.0, "prop": uid, "value": slider_min + (slider_max - slider_min) * f, "merge": merge}),
+        ));""",
+            "Touch slider gesture undo grouping",
+        )
+        rows_path.write_text(rows, encoding="utf-8")
+        print("Installed touch-first parameter controls: direct sliders, inline angle dials, and larger finger targets.")
+    required_touch_controls = (
+        touch_marker,
+        "let touch_controls = cfg!(target_os = \"android\");",
+        "app.ui.fx_slider_open.contains(&pr.uid) || touch_controls",
+        "let slider_height = if touch_controls { 44.0 } else { 34.0 };",
+        "let hit_padding = if mobile { vec2(8.0, 12.0) } else { vec2(4.0, 6.0) };",
+        "gesture_key(ui, sresp.id, sresp.drag_started() || sresp.clicked())",
+    )
+    missing_touch_controls = [token for token in required_touch_controls if token not in rows]
+    if missing_touch_controls:
+        raise SystemExit("Android touch parameter controls are incomplete: " + "; ".join(missing_touch_controls))
+
     # The viewer also has an independent frame-level panic guard that retries on CPU.
     # Verify it remains present so effect renderer failures do not unwind through the UI.
     frames_path = root / "crates/ui-egui/src/frames.rs"
