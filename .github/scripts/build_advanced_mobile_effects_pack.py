@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Build and register isolated Chinese advanced effects for the Android Ae renderer."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+
+MODULES = {
+    "vignette": "org.effectcraft.advanced.vignette",
+    "chromatic": "org.effectcraft.advanced.chromatic",
+    "kaleidoscope": "org.effectcraft.advanced.kaleidoscope",
+    "grain": "org.effectcraft.advanced.film-grain",
+    "pixelate": "org.effectcraft.advanced.pixelate",
+    "edge": "org.effectcraft.advanced.edge",
+    "scanlines": "org.effectcraft.advanced.scanlines",
+    "glitch": "org.effectcraft.advanced.glitch",
+}
+MARKER = "EFFECTCRAFT_ANDROID_ADVANCED_MOBILE_EFFECTS_V1"
+ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
+WIDTH = {"slider": 1, "angle": 1, "checkbox": 1, "popup": 1, "point": 2, "color": 4}
+
+def load_manifest(source: str, name: str, expected_id: str) -> dict:
+    pattern = rf'#\[cfg\(advanced_{re.escape(name)}\)\]\s*const MANIFEST: &str = r#"(.*?)"#;'
+    match = re.search(pattern, source, re.S)
+    if not match:
+        raise SystemExit(f"缺少高级效果清单：{name}")
+    data = json.loads(match.group(1))
+    if data.get("api") != 1 or data.get("id") != expected_id:
+        raise SystemExit(f"效果标识或接口版本错误：{name}")
+    labels = [data.get("name"), data.get("category"), data.get("description"), data.get("author")]
+    params = data.get("params")
+    if not isinstance(params, list) or not params:
+        raise SystemExit(f"效果没有参数：{name}")
+    ids = []
+    flattened = 0
+    for item in params:
+        labels.append(item.get("name"))
+        labels.extend(item.get("options", []))
+        ids.append(item.get("id"))
+        kind = item.get("type")
+        if kind not in WIDTH:
+            raise SystemExit(f"不支持的参数类型：{name}/{kind}")
+        flattened += WIDTH[kind]
+        if kind == "slider":
+            lo, hi, default = item.get("min"), item.get("max"), item.get("default")
+            if not all(isinstance(v, (int, float)) for v in (lo, hi, default)) or lo > hi or not lo <= default <= hi:
+                raise SystemExit(f"参数范围无效：{name}/{item.get('id')}")
+    if any(not isinstance(v, str) or not v.strip() or re.search(r"[A-Za-z]", v) for v in labels):
+        raise SystemExit(f"效果界面含有未汉化文字：{name}")
+    if len(ids) != len(set(ids)) or any(not isinstance(v, str) or not v for v in ids):
+        raise SystemExit(f"参数标识为空或重复：{name}")
+    expected_flattened = {"vignette": 6, "chromatic": 4, "kaleidoscope": 4, "grain": 5,
+                          "pixelate": 2, "edge": 4, "scanlines": 5, "glitch": 5}[name]
+    if flattened != expected_flattened:
+        raise SystemExit(f"参数布局不匹配：{name}，清单={flattened}，渲染器={expected_flattened}")
+    return data
+
+def main() -> None:
+    effectcraft = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
+    artcraft = Path(os.environ["ARTCRAFT_DIR"]).resolve()
+    source = Path(__file__).with_name("advanced_mobile_effects_pack.rs")
+    rustc = os.environ.get("RUSTC", "rustc")
+    text = source.read_text(encoding="utf-8")
+    output = effectcraft / "assets" / "advanced-mobile-compat"
+    output.mkdir(parents=True, exist_ok=True)
+    records = []
+    for name, effect_id in MODULES.items():
+        manifest = load_manifest(text, name, effect_id)
+        target = output / f"ec_advanced_{name}.wasm"
+        command = [rustc, "--edition=2024", "--target=wasm32-unknown-unknown",
+                   "--crate-type=cdylib", "-C", "opt-level=z", "-C", "panic=abort",
+                   "--cfg", f"advanced_{name}", str(source), "-o", str(target)]
+        print("编译高级移动效果：", " ".join(command))
+        subprocess.run(command, check=True)
+        blob = target.read_bytes()
+        if len(blob) < 1024 or blob[:8] != b"\x00asm\x01\x00\x00\x00":
+            raise SystemExit(f"WASM 文件无效：{target}")
+        if effect_id.encode() not in blob:
+            raise SystemExit(f"WASM 效果标识缺失：{name}")
+        for symbol in (b"ec_api_version", b"ec_manifest_ptr", b"ec_manifest_len", b"ec_alloc", b"ec_render"):
+            if symbol not in blob:
+                raise SystemExit(f"WASM 接口缺失：{name}/{symbol.decode()}")
+        records.append({"id": effect_id, "file": target.name, "bytes": len(blob),
+                        "sha256": hashlib.sha256(blob).hexdigest(), "api": 1,
+                        "name": manifest["name"], "parameter_count": len(manifest["params"])})
+    bundle = {"name": "高级移动视觉效果包", "version": "1.0.0",
+              "format": "效果工坊安全隔离效果模块", "desktop_binary_support": False, "effects": records}
+    (output / "bundle.json").write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    builder = artcraft / "lib" / "build-common.sh"
+    if not builder.is_file():
+        raise SystemExit(f"找不到 Android 内置插件清单：{builder}")
+    build_text = builder.read_text(encoding="utf-8")
+    entries = "".join(
+        f'            ("ec_advanced_{name}.wasm", include_bytes!("../../../assets/advanced-mobile-compat/ec_advanced_{name}.wasm")),\n'
+        for name in MODULES
+    )
+    if MARKER not in build_text:
+        if build_text.count(ANCHOR) != 1:
+            raise SystemExit("无法唯一定位内置效果数组，拒绝盲目修改构建脚本")
+        build_text = build_text.replace(ANCHOR, entries + ANCHOR, 1)
+        build_text = build_text.replace(
+            'let bundled_modules: &[(&str, &[u8])] = &[',
+            f'// {MARKER}\nlet bundled_modules: &[(&str, &[u8])] = &[',
+            1,
+        )
+        builder.write_text(build_text, encoding="utf-8")
+    else:
+        missing = [f'include_bytes!("../../../assets/advanced-mobile-compat/ec_advanced_{name}.wasm")'
+                   for name in MODULES if f'include_bytes!("../../../assets/advanced-mobile-compat/ec_advanced_{name}.wasm")' not in build_text]
+        if missing:
+            raise SystemExit("高级效果标记存在，但内置列表不完整：" + "；".join(missing))
+    print(f"已编译并注册 {len(records)} 个简体中文高级效果模块。")
+    print("所有效果均使用 Ae 的隔离 WASM 接口；未加载或执行外部电脑原生插件。")
+
+if __name__ == "__main__":
+    main()
