@@ -1668,7 +1668,10 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     if comp_id.is_some() {
         let mut viewer_ui = ui.new_child(egui::UiBuilder::new().max_rect(preview_rect));
         let viewer_id = app.ui.active_viewer;
+        // EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1 also scopes camera-tracker tap-to-toggle selection.
+        viewer_ui.ctx().data_mut(|d| d.insert_temp(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"), true));
         crate::panels::viewers::show(app, &mut viewer_ui, viewer_id, preview_rect);
+        viewer_ui.ctx().data_mut(|d| d.remove::<bool>(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1")));
     } else {
         let p = ui.painter().with_clip_rect(preview_rect);
         p.rect_filled(preview_rect, 0.0, Color32::from_rgb(15, 17, 21));
