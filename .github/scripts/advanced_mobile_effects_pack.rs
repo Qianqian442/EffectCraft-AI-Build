@@ -81,7 +81,6 @@ fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
     let strength=p[4].clamp(0.0,1.0) as f32;
     let roundness=p[5].clamp(0.25,3.0) as f32;
     let src=frame.to_vec();
-    for i in 0..frame.len() { for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix); } }
     for y in 0..h { for x in 0..w {
         let i=y*w+x; let dx=(x as f32-cx)/(w.min(h).max(1) as f32);
         let dy=(y as f32-cy)/(w.min(h).max(1) as f32)*roundness;
