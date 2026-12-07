@@ -43,10 +43,14 @@ def main() -> None:
             (None, Some(t3)) => run(app, &ctx, "camera.selectPoints", json!({"points": t3, "add": mods.shift || am_touch})),"""
     source = replace_once(source, old_click, new_click, "AM tap-to-toggle track points")
 
+    early_touch = """    let dy = if partial.is_some() { PARTIAL_LINE } else { 0.0 };"""
+    early_touch_new = early_touch + """
+    let am_touch = ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"))).unwrap_or(false);"""
+    source = replace_once(source, early_touch, early_touch_new, "AM touch mode before camera tracker controls")
+
     old_editor = """    let status = match app.session.camera_progress() {"""
     new_editor = """    // AM replaces the desktop right-click action menu with a thumb-sized touch menu.
     // The actions operate on the same native camera solve and preserve ordinary project data.
-    let am_touch = ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"))).unwrap_or(false);
     if am_touch && solve.is_some() {
         let selected_points = app.session.state.camera_points.clone();
         let action_rect = Rect::from_min_size(
