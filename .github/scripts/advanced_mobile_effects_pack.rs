@@ -26,6 +26,16 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.advanced.scanlines","na
 #[cfg(advanced_glitch)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.advanced.glitch","name":"数字故障切片","category":"扭曲","version":"1.0.0","author":"效果工坊","description":"随时间变化的水平切片错位效果，支持故障幅度、切片密度、随机种子和动画速度。","params":[{"id":"amount","name":"错位幅度","type":"slider","default":12,"min":0,"max":120,"decimals":1},{"id":"slices","name":"切片密度","type":"slider","default":18,"min":1,"max":120,"decimals":0},{"id":"seed","name":"随机种子","type":"slider","default":31,"min":0,"max":1000,"decimals":0},{"id":"speed","name":"动画速度","type":"slider","default":6,"min":0,"max":30,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
+
+#[cfg(advanced_cube3d)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.advanced.3d-cube","name":"立体方块","category":"3D","version":"1.0.0","author":"效果工坊","description":"将图层贴附到可旋转的透视立方体表面，支持三轴旋转、大小、透视与方向光照。","params":[{"id":"rotation_x","name":"X轴旋转","type":"slider","default":-18,"min":-360,"max":360,"decimals":1},{"id":"rotation_y","name":"Y轴旋转","type":"slider","default":28,"min":-360,"max":360,"decimals":1},{"id":"rotation_z","name":"Z轴旋转","type":"slider","default":0,"min":-360,"max":360,"decimals":1},{"id":"scale","name":"模型大小","type":"slider","default":1,"min":0.3,"max":1.8,"decimals":2},{"id":"perspective","name":"透视强度","type":"slider","default":0.7,"min":0.1,"max":1.5,"decimals":2},{"id":"light_angle","name":"光照方向","type":"slider","default":135,"min":0,"max":360,"decimals":1},{"id":"ambient","name":"环境光","type":"slider","default":0.25,"min":0,"max":1,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(advanced_sphere3d)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.advanced.3d-sphere","name":"立体球体","category":"3D","version":"1.0.0","author":"效果工坊","description":"把图层映射到带透视和方向光照的球面，可制作行星、球形屏幕与球面包装效果。","params":[{"id":"rotation_x","name":"X轴旋转","type":"slider","default":0,"min":-360,"max":360,"decimals":1},{"id":"rotation_y","name":"Y轴旋转","type":"slider","default":25,"min":-360,"max":360,"decimals":1},{"id":"rotation_z","name":"Z轴旋转","type":"slider","default":0,"min":-360,"max":360,"decimals":1},{"id":"scale","name":"模型大小","type":"slider","default":1,"min":0.3,"max":1.8,"decimals":2},{"id":"perspective","name":"透视强度","type":"slider","default":0.7,"min":0.1,"max":1.5,"decimals":2},{"id":"light_angle","name":"光照方向","type":"slider","default":135,"min":0,"max":360,"decimals":1},{"id":"ambient","name":"环境光","type":"slider","default":0.25,"min":0,"max":1,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(advanced_cylinder3d)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.advanced.3d-cylinder","name":"立体圆柱","category":"3D","version":"1.0.0","author":"效果工坊","description":"将图层映射到圆柱曲面并生成透视、旋转和方向光照，适合立体字牌与包装展示。","params":[{"id":"rotation_x","name":"X轴旋转","type":"slider","default":0,"min":-360,"max":360,"decimals":1},{"id":"rotation_y","name":"Y轴旋转","type":"slider","default":25,"min":-360,"max":360,"decimals":1},{"id":"rotation_z","name":"Z轴旋转","type":"slider","default":0,"min":-360,"max":360,"decimals":1},{"id":"scale","name":"模型大小","type":"slider","default":1,"min":0.3,"max":1.8,"decimals":2},{"id":"perspective","name":"透视强度","type":"slider","default":0.7,"min":0.1,"max":1.5,"decimals":2},{"id":"light_angle","name":"光照方向","type":"slider","default":135,"min":0,"max":360,"decimals":1},{"id":"ambient","name":"环境光","type":"slider","default":0.25,"min":0,"max":1,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
 thread_local! { static BUF: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) }; }
 
 #[unsafe(no_mangle)]
@@ -91,7 +101,7 @@ fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
     let src=frame.to_vec(); let shift=p[0].clamp(0.0,48.0) as f32;
     let angle=(p[1] as f32).to_radians(); let fall=p[2].clamp(0.0,3.0) as f32; let mix=(p[3]/100.0).clamp(0.0,1.0) as f32;
     let ux=angle.cos(); let uy=angle.sin(); let cx=(w as f32-1.0)*0.5; let cy=(h as f32-1.0)*0.5;
-    let diag=((w*w+h*h) as f32).sqrt().max(1.0);
+    let diag=((w as f32).powi(2)+(h as f32).powi(2)).sqrt().max(1.0);
     let mut changed=src.clone();
     for y in 0..h { for x in 0..w {
         let i=y*w+x; let nx=x as f32-cx; let ny=y as f32-cy;
@@ -184,6 +194,129 @@ fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64],time:f64)->i32 {
     mix_frame(frame,&src,&changed,mix); 0
 }
 
+
+fn rotate3(v:[f32;3], ax:f32, ay:f32, az:f32)->[f32;3] {
+    let (sx,cx)=ax.sin_cos(); let (sy,cy)=ay.sin_cos(); let (sz,cz)=az.sin_cos();
+    let x1=v[0]; let y1=v[1]*cx-v[2]*sx; let z1=v[1]*sx+v[2]*cx;
+    let x2=x1*cy+z1*sy; let y2=y1; let z2=-x1*sy+z1*cy;
+    [x2*cz-y2*sz,x2*sz+y2*cz,z2]
+}
+fn shade(rgb:[f32;4],normal:[f32;3],light_angle:f32,ambient:f32)->[f32;4] {
+    let a=light_angle.to_radians();
+    let light=[a.cos()*0.45,0.72,a.sin()*0.45];
+    let len=(light[0]*light[0]+light[1]*light[1]+light[2]*light[2]).sqrt().max(1e-5);
+    let dot=(normal[0]*light[0]/len+normal[1]*light[1]/len+normal[2]*light[2]/len).max(0.0);
+    let factor=(ambient.clamp(0.0,1.0)+(1.0-ambient.clamp(0.0,1.0))*dot).clamp(0.0,1.5);
+    [rgb[0]*factor,rgb[1]*factor,rgb[2]*factor,rgb[3]]
+}
+fn object_ray(x:usize,y:usize,w:usize,h:usize,focal:f32)->([f32;3],[f32;3]) {
+    let aspect=w as f32/h.max(1) as f32;
+    let sx=(((x as f32+0.5)/w as f32)*2.0-1.0)*aspect/focal.max(0.1);
+    let sy=(1.0-((y as f32+0.5)/h as f32)*2.0)/focal.max(0.1);
+    let d=[sx,sy,1.0]; let len=(d[0]*d[0]+d[1]*d[1]+d[2]*d[2]).sqrt();
+    ([0.0,0.0,-4.0],[d[0]/len,d[1]/len,d[2]/len])
+}
+fn mix_object(dst:&mut [[f32;4]],original:&[[f32;4]],rendered:&[[f32;4]],mix:f32) {
+    let a=mix.clamp(0.0,1.0);
+    for i in 0..dst.len() {
+        for c in 0..3 { dst[i][c]=original[i][c]*(1.0-a)+rendered[i][c]*a; }
+        dst[i][3]=original[i][3]*(1.0-a)+rendered[i][3]*a;
+    }
+}
+#[cfg(advanced_cube3d)]
+fn render_cube(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let src=frame.to_vec(); let mut out=vec![[0.0_f32;4];frame.len()];
+    let ax=-(p[0] as f32).to_radians(); let ay=-(p[1] as f32).to_radians(); let az=-(p[2] as f32).to_radians();
+    let scale=p[3].clamp(0.3,1.8) as f32; let focal=0.7+p[4].clamp(0.1,1.5) as f32*1.1;
+    let light=p[5] as f32; let ambient=p[6] as f32; let mix=(p[7]/100.0) as f32;
+    for y in 0..h { for x in 0..w {
+        let (o,d)=object_ray(x,y,w,h,focal);
+        let o=rotate3(o,ax,ay,az); let d=rotate3(d,ax,ay,az);
+        let o=[o[0]/scale,o[1]/scale,o[2]/scale]; let d=[d[0]/scale,d[1]/scale,d[2]/scale];
+        let mut near=0.0_f32; let mut far=f32::INFINITY; let mut near_axis=0usize; let mut near_sign=1.0_f32;
+        let mut valid=true;
+        for axis in 0..3 {
+            if d[axis].abs()<1e-6 { if o[axis]<-1.0 || o[axis]>1.0 { valid=false; break; } }
+            else {
+                let t1=(-1.0-o[axis])/d[axis]; let t2=(1.0-o[axis])/d[axis];
+                let (lo,hi,sign)=if t1<t2 {(t1,t2,-1.0)} else {(t2,t1,1.0)};
+                if lo>near {near=lo;near_axis=axis;near_sign=sign;}
+                far=far.min(hi);
+            }
+        }
+        if !valid || far<near || far<=0.0 { continue; }
+        let t=if near>0.0 {near} else {far};
+        let hit=[o[0]+d[0]*t,o[1]+d[1]*t,o[2]+d[2]*t];
+        let mut n=[0.0_f32;3]; n[near_axis]=near_sign;
+        if near<=0.0 { let axis=(0..3).max_by(|a,b| hit[*a].abs().total_cmp(&hit[*b].abs())).unwrap_or(2); n=[0.0;3]; n[axis]=hit[axis].signum(); }
+        let (u,v)=match near_axis {
+            0 => (if n[0]>0.0 {(1.0-hit[2])*0.5} else {(hit[2]+1.0)*0.5},(1.0-hit[1])*0.5),
+            1 => ((hit[0]+1.0)*0.5,if n[1]>0.0 {(hit[2]+1.0)*0.5} else {(1.0-hit[2])*0.5}),
+            _ => (if n[2]>0.0 {(hit[0]+1.0)*0.5} else {(1.0-hit[0])*0.5},(1.0-hit[1])*0.5),
+        };
+        let tex=sample(&src,w,h,u.clamp(0.0,1.0)*(w-1) as f32,v.clamp(0.0,1.0)*(h-1) as f32);
+        let world_n=rotate3(n,-ax,-ay,-az);
+        out[y*w+x]=shade(tex,world_n,light,ambient);
+    }}
+    mix_object(frame,&src,&out,mix); 0
+}
+#[cfg(advanced_sphere3d)]
+fn render_sphere(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let src=frame.to_vec(); let mut out=vec![[0.0_f32;4];frame.len()];
+    let ax=-(p[0] as f32).to_radians(); let ay=-(p[1] as f32).to_radians(); let az=-(p[2] as f32).to_radians();
+    let scale=p[3].clamp(0.3,1.8) as f32; let focal=0.7+p[4].clamp(0.1,1.5) as f32*1.1;
+    let light=p[5] as f32; let ambient=p[6] as f32; let mix=(p[7]/100.0) as f32;
+    for y in 0..h { for x in 0..w {
+        let (o,d)=object_ray(x,y,w,h,focal);
+        let o=rotate3(o,ax,ay,az); let d=rotate3(d,ax,ay,az);
+        let o=[o[0]/scale,o[1]/scale,o[2]/scale]; let d=[d[0]/scale,d[1]/scale,d[2]/scale];
+        let b=2.0*(o[0]*d[0]+o[1]*d[1]+o[2]*d[2]); let c=o[0]*o[0]+o[1]*o[1]+o[2]*o[2]-1.0;
+        let disc=b*b-4.0*c; if disc<0.0 {continue;}
+        let t=(-b-disc.sqrt())*0.5; if t<=0.0 {continue;}
+        let hit=[o[0]+d[0]*t,o[1]+d[1]*t,o[2]+d[2]*t];
+        let len=(hit[0]*hit[0]+hit[1]*hit[1]+hit[2]*hit[2]).sqrt().max(1e-5);
+        let n=[hit[0]/len,hit[1]/len,hit[2]/len];
+        let u=n[2].atan2(n[0])/std::f32::consts::TAU+0.5; let v=n[1].clamp(-1.0,1.0).acos()/std::f32::consts::PI;
+        let tex=sample(&src,w,h,u*(w-1) as f32,v*(h-1) as f32);
+        out[y*w+x]=shade(tex,rotate3(n,-ax,-ay,-az),light,ambient);
+    }}
+    mix_object(frame,&src,&out,mix); 0
+}
+#[cfg(advanced_cylinder3d)]
+fn render_cylinder(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let src=frame.to_vec(); let mut out=vec![[0.0_f32;4];frame.len()];
+    let ax=-(p[0] as f32).to_radians(); let ay=-(p[1] as f32).to_radians(); let az=-(p[2] as f32).to_radians();
+    let scale=p[3].clamp(0.3,1.8) as f32; let focal=0.7+p[4].clamp(0.1,1.5) as f32*1.1;
+    let light=p[5] as f32; let ambient=p[6] as f32; let mix=(p[7]/100.0) as f32; let radius=0.78_f32;
+    for y in 0..h { for x in 0..w {
+        let (o,d)=object_ray(x,y,w,h,focal);
+        let o=rotate3(o,ax,ay,az); let d=rotate3(d,ax,ay,az);
+        let o=[o[0]/scale,o[1]/scale,o[2]/scale]; let d=[d[0]/scale,d[1]/scale,d[2]/scale];
+        let aa=d[0]*d[0]+d[2]*d[2]; let bb=2.0*(o[0]*d[0]+o[2]*d[2]); let cc=o[0]*o[0]+o[2]*o[2]-radius*radius;
+        let mut best=f32::INFINITY; let mut normal=[0.0_f32;3]; let mut cap=false;
+        let disc=bb*bb-4.0*aa*cc;
+        if aa>1e-6 && disc>=0.0 {
+            for t in [(-bb-disc.sqrt())/(2.0*aa),(-bb+disc.sqrt())/(2.0*aa)] {
+                let yy=o[1]+d[1]*t;
+                if t>0.0 && t<best && yy>=-1.0 && yy<=1.0 { best=t; let hx=o[0]+d[0]*t; let hz=o[2]+d[2]*t; let l=(hx*hx+hz*hz).sqrt().max(1e-5); normal=[hx/l,0.0,hz/l]; cap=false; }
+            }
+        }
+        if d[1].abs()>1e-6 {
+            for sign in [-1.0_f32,1.0] {
+                let t=(sign-o[1])/d[1]; let hx=o[0]+d[0]*t; let hz=o[2]+d[2]*t;
+                if t>0.0 && t<best && hx*hx+hz*hz<=radius*radius { best=t; normal=[0.0,sign,0.0]; cap=true; }
+            }
+        }
+        if !best.is_finite() {continue;}
+        let hit=[o[0]+d[0]*best,o[1]+d[1]*best,o[2]+d[2]*best];
+        let (u,v)=if cap {(hit[0]/radius+1.0)*0.5,(hit[2]/radius+1.0)*0.5}
+                   else { (hit[2].atan2(hit[0])/std::f32::consts::TAU+0.5,(hit[1]+1.0)*0.5) };
+        let tex=sample(&src,w,h,u.clamp(0.0,1.0)*(w-1) as f32,v.clamp(0.0,1.0)*(h-1) as f32);
+        out[y*w+x]=shade(tex,rotate3(normal,-ax,-ay,-az),light,ambient);
+    }}
+    mix_object(frame,&src,&out,mix); 0
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,nparams:i32,time:f64,_scale:f64)->i32 {
     if width<=0 || height<=0 || nparams<1 { return 1; }
@@ -198,6 +331,9 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
         #[cfg(advanced_edge)] { 4 }
         #[cfg(advanced_scanlines)] { 5 }
         #[cfg(advanced_glitch)] { 5 }
+        #[cfg(advanced_cube3d)] { 8 }
+        #[cfg(advanced_sphere3d)] { 8 }
+        #[cfg(advanced_cylinder3d)] { 8 }
     };
     if nparams<needed { return 1; }
     let values=unsafe { std::slice::from_raw_parts(params as *const f64,nparams as usize) };
@@ -211,4 +347,7 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
     #[cfg(advanced_edge)] { render(frame,w,h,values) }
     #[cfg(advanced_scanlines)] { render(frame,w,h,values,time) }
     #[cfg(advanced_glitch)] { render(frame,w,h,values,time) }
+    #[cfg(advanced_cube3d)] { render_cube(frame,w,h,values) }
+    #[cfg(advanced_sphere3d)] { render_sphere(frame,w,h,values) }
+    #[cfg(advanced_cylinder3d)] { render_cylinder(frame,w,h,values) }
 }
