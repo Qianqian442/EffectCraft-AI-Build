@@ -195,12 +195,29 @@ def patch_module(root: Path) -> None:
         "name the unified AM motion drawer",
     )
 
-    source = replace_once(
-        source,
-        '    if kind != "add" {',
-        '    if kind != "add" && kind != "motion" {',
-        "keep the unified motion drawer tabs inside the AM sheet",
-    )
+    # The compact/expanded plugin adjustment page adds its own header branches
+    # before this AM motion editor patch runs. Handle both the upstream drawer and
+    # the new two-stage effect drawer so the AM motion tabs remain the only tabs shown.
+    if '    } else if kind != "add" && kind != "effect-expanded" {' in source:
+        source = replace_once(
+            source,
+            '    } else if kind != "add" && kind != "effect-expanded" {',
+            '    } else if kind != "add" && kind != "effect-expanded" && kind != "motion" {',
+            "keep the unified motion drawer tabs inside the AM sheet",
+        )
+    elif '    } else if kind != "add" && kind != "effect-expanded" && kind != "motion" {' in source:
+        pass
+    elif '    if kind != "add" {' in source:
+        source = replace_once(
+            source,
+            '    if kind != "add" {',
+            '    if kind != "add" && kind != "motion" {',
+            "keep the unified motion drawer tabs inside the AM sheet",
+        )
+    elif '    if kind != "add" && kind != "motion" {' in source:
+        pass
+    else:
+        raise SystemExit("Could not identify the AM drawer header branch; refusing to hide motion navigation controls.")
 
     old_cards = '''    let cards = [
         ("颜色和填充", "fill"),
