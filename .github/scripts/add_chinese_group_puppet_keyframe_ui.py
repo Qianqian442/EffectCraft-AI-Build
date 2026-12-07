@@ -1069,42 +1069,48 @@ fn localized_effect_parameter_label(source: &str) -> String {
     }
 }
 
-/// Give every fallback control a distinct, readable label in its parameter group.
-/// Repeated known labels are qualified by group and ordinal; unknown labels get a
-/// numbered Chinese fallback rather than every slider displaying "其他参数".
-fn localized_effect_parameter_label_for_prop(group: &PropGroup, prop: &Property) -> String {
+/// Walk every nested parameter group so labels stay unique across the whole effect.
+fn collect_effect_parameter_props<'a>(group: &'a PropGroup, out: &mut Vec<&'a Property>) {
+    for node in &group.children {
+        match node {
+            Node::Prop(prop) => out.push(prop),
+            Node::Group(child) => collect_effect_parameter_props(child, out),
+        }
+    }
+}
+
+/// Give every parameter a distinct readable Chinese name across the complete effect.
+fn localized_effect_parameter_label_for_prop(root: &PropGroup, prop: &Property) -> String {
     let base = localized_effect_parameter_label(&prop.name);
-    let same_count = group.children.iter()
-        .filter_map(|node| match node { Node::Prop(other) => Some(other), _ => None })
+    let mut all = Vec::new();
+    collect_effect_parameter_props(root, &mut all);
+    let same_count = all.iter()
         .filter(|other| localized_effect_parameter_label(&other.name) == base)
         .count();
     if base != "其他参数" && same_count <= 1 {
         return base;
     }
-    let position = group.children.iter().position(|node| node.uid() == prop.uid).unwrap_or(0);
-    let ordinal = group.children.iter().take(position)
-        .filter_map(|node| match node { Node::Prop(other) => Some(other), _ => None })
+    let position = all.iter().position(|other| other.uid == prop.uid).unwrap_or(0);
+    let ordinal = all.iter().take(position)
         .filter(|other| localized_effect_parameter_label(&other.name) == base)
         .count() + 1;
-    let group_label = localized_effect_parameter_label(&group.name);
-    let context = if group_label == "其他参数" {
-        format!("参数组 {}", group.uid)
-    } else {
-        group_label
-    };
     if base == "其他参数" {
-        format!("{} · 自定义参数 {}", context, ordinal)
+        format!("自定义参数 {}", ordinal)
     } else {
-        format!("{} · {} {}", context, base, ordinal)
+        format!("{} {}", base, ordinal)
     }
 }
 """
         source = replace_once(source, "fn triangle(p: &egui::Painter, c: egui::Pos2, left: bool, col: Color32) {", helper + "\nfn triangle(p: &egui::Painter, c: egui::Pos2, left: bool, col: Color32) {", "Chinese dynamic effect parameter labels")
-        source = replace_once(source, "    let uid = prop.uid;\n    if ui.input(|i| i.pointer.primary_pressed())", "    let uid = prop.uid;\n    let shown_name = localized_effect_parameter_label_for_prop(group, prop);\n    if ui.input(|i| i.pointer.primary_pressed())", "Unique Chinese property label binding")
+        source = replace_once(source, "    group: &'a PropGroup,\n    prop: &'a Property,", "    group: &'a PropGroup,\n    parameter_root: &'a PropGroup,\n    prop: &'a Property,", "carry the full effect parameter root")
+        source = replace_once(source, "    group: &PropGroup,\n    prop: &Property,", "    group: &PropGroup,\n    parameter_root: &PropGroup,\n    prop: &Property,", "pass the effect root to each parameter row")
+        source = replace_once(source, "let cx = PropCx { p, layer, group, prop, r, vx, cy, swr, t, uid, scrub };", "let cx = PropCx { p, layer, group, parameter_root, prop, r, vx, cy, swr, t, uid, scrub };", "bind the full effect root to native parameter controls")
+        source = replace_once(source, "let dims = prop_row(app, ui, p, layer, g, pr, ectx, r, indent, actions);", "let dims = prop_row(app, ui, p, layer, g, fx.root, pr, ectx, r, indent, actions);", "supply the full effect root to nested parameter rows")
+        source = replace_once(source, "    let uid = prop.uid;\n    if ui.input(|i| i.pointer.primary_pressed())", "    let uid = prop.uid;\n    let shown_name = localized_effect_parameter_label_for_prop(parameter_root, prop);\n    if ui.input(|i| i.pointer.primary_pressed())", "Unique Chinese property label binding")
         source = replace_once(source, "p.with_clip_rect(name_clip.intersect(p.clip_rect())).text(pos2(swr.max.x + 6.0, cy), Align2::LEFT_CENTER, &prop.name, Tokens::ui(12.0), t.text);", "p.with_clip_rect(name_clip.intersect(p.clip_rect())).text(pos2(swr.max.x + 6.0, cy), Align2::LEFT_CENTER, &shown_name, Tokens::ui(12.0), t.text);", "Chinese property label drawing")
         source = replace_once(source, "    p.text(pos2(cr.max.x + 6.0, cy), Align2::LEFT_CENTER, &prop.name, Tokens::ui(12.0), t.text_dim);", "    let shown_name = localized_effect_parameter_label(&prop.name);\n    p.text(pos2(cr.max.x + 6.0, cy), Align2::LEFT_CENTER, &shown_name, Tokens::ui(12.0), t.text_dim);", "Chinese toggle parameter label")
-        source = replace_once(source, "    let PropCx { t, uid, cy, vx, p, prop, .. } = *cx;", "    let PropCx { t, uid, cy, vx, p, prop, group, .. } = *cx;", "Toggle parameter group context")
-        source = replace_once(source, "    let shown_name = localized_effect_parameter_label(&prop.name);", "    let shown_name = localized_effect_parameter_label_for_prop(group, prop);", "Unique Chinese toggle parameter label")
+        source = replace_once(source, "    let PropCx { t, uid, cy, vx, p, prop, .. } = *cx;", "    let PropCx { t, uid, cy, vx, p, prop, parameter_root, .. } = *cx;", "Toggle parameter root context")
+        source = replace_once(source, "    let shown_name = localized_effect_parameter_label(&prop.name);", "    let shown_name = localized_effect_parameter_label_for_prop(parameter_root, prop);", "Unique Chinese toggle parameter label")
         source = replace_once(source, "                    let name = p.text(pos2(tw.max.x + 6.0, r.center().y), Align2::LEFT_CENTER, &sg.name, Tokens::ui(12.0), t.text);", "                    let shown_group_name = localized_effect_parameter_label(&sg.name);\n                    let name = p.text(pos2(tw.max.x + 6.0, r.center().y), Align2::LEFT_CENTER, &shown_group_name, Tokens::ui(12.0), t.text);", "Chinese effect subgroup label")
         old_popup = """    if let ParamUi::Popup { options } = &prop.ui {
         let widest = options.iter().map(|o| p.layout_no_wrap(o.clone(), Tokens::ui(11.5), t.text).size().x).fold(0.0, f32::max);
