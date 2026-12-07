@@ -990,7 +990,29 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
         raise SystemExit("AM must not install global Android touch behavior into Ae panels.")
     if "EFFECTCRAFT_AM_EFFECT_BROWSER_V1" not in am_editor:
         raise SystemExit("AM visual effect browser is not installed.")
-    print("Verified AM's independent effect icon browser, live effect application and AM-scoped parameter scrolling.")
+    effect_editor_contract = (
+        "EFFECTCRAFT_AM_PLUGIN_ADJUSTMENT_MODAL_V1",
+        '"effect-compact"',
+        '"effect-expanded"',
+        '"展开调整"',
+        "EFFECTCRAFT_AM_SELECTED_EFFECT_ID",
+        "EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY",
+        "timeline_rect.height() * 0.88",
+        "am-effect-adjustment-modal-scrim",
+    )
+    missing_editor_contract = [token for token in effect_editor_contract if token not in am_editor]
+    if missing_editor_contract:
+        raise SystemExit("AM effect parameter editor is missing its compact/expanded interaction: " + "; ".join(missing_editor_contract))
+    if 'd.insert_temp(Id::new("am-mobile-tool-drawer"), "effect-compact".to_string());' not in am_editor:
+        raise SystemExit("A newly applied AM effect does not open the compact parameter editor.")
+    if "let new_effect_uid = app.session.active_comp()" not in am_editor:
+        raise SystemExit("The compact editor does not retain the identity of the newly applied effect.")
+    if 'kind == "effect-compact" || kind == "effect-expanded"' not in am_editor:
+        raise SystemExit("The AM adjustment modal is not using the selected effect-only native panel.")
+    for token in ('d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY"))', 'fx.retain(|group| group.uid == uid);'):
+        if token not in effect_controls:
+            raise SystemExit("The AM parameter panel must show only the effect selected from the stack: " + token)
+    print("Verified AM's independent effect icon browser, effect-specific compact editor, expanded modal and close control.")
     print("Verified the Android host bridge only changes orientation while AM is selected.")
 
 
