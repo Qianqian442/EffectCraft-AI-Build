@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""10 GB whole-app performance baseline plus AM timeline/effect-browser inertia and preview framing."""
+"""Uncapped application RAM profile plus AM touch navigation and preview framing."""
 from __future__ import annotations
 import os
 from pathlib import Path
@@ -237,7 +237,7 @@ const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
         am = am.replace("EFFECTCRAFT_AM_TIMELINE_INERTIA_V1", MARKER, 1)
         am_path.write_text(am, encoding="utf-8")
     frames = frames_path.read_text(encoding="utf-8")
-    if "EFFECTCRAFT_AE_10GB_WHOLE_APP_PROFILE_V1" not in frames:
+    if "EFFECTCRAFT_AE_MEMORY_PROFILE_UNCAPPED_V1" not in frames:
         frames = once(frames,
 '''const MAX_KEEPERS: usize = 64;''',
 '''const MAX_KEEPERS: usize = 48;
@@ -245,8 +245,8 @@ const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
 // No minimum RAM requirement and no application-imposed CPU preview-cache ceiling.
 // The cache follows the user's configured value; Android remains responsible for
 // process memory pressure and the renderer falls back when GPU allocation fails.
-const RAM_PREVIEW_DEFAULT_BUDGET: usize = usize::MAX;''', "10 GB profile constants")
-        frames = once(frames, "budget: 3 << 30, gpu_budget: GPU_BUDGET", "budget: RAM_PREVIEW_DEFAULT_BUDGET, gpu_budget: GPU_BUDGET", "10 GB preview cache default")
+const RAM_PREVIEW_DEFAULT_BUDGET: usize = usize::MAX;''', "uncapped RAM profile constants")
+        frames = once(frames, "budget: 3 << 30, gpu_budget: GPU_BUDGET", "budget: RAM_PREVIEW_DEFAULT_BUDGET, gpu_budget: GPU_BUDGET", "uncapped CPU preview cache default")
         frames_path.write_text(frames, encoding="utf-8")
     print("Applied AM touch inertia and preview controls with no fixed application CPU RAM/cache ceiling.")
 if __name__ == "__main__":
