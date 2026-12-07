@@ -36,6 +36,10 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.advanced.3d-sphere","na
 #[cfg(advanced_cylinder3d)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.advanced.3d-cylinder","name":"立体圆柱","category":"三维","version":"1.0.0","author":"效果工坊","description":"将图层映射到圆柱曲面并生成透视、旋转和方向光照，适合立体字牌与包装展示。","params":[{"id":"rotation_x","name":"水平旋转","type":"slider","default":0,"min":-360,"max":360,"decimals":1},{"id":"rotation_y","name":"垂直旋转","type":"slider","default":25,"min":-360,"max":360,"decimals":1},{"id":"rotation_z","name":"纵深旋转","type":"slider","default":0,"min":-360,"max":360,"decimals":1},{"id":"scale","name":"模型大小","type":"slider","default":1,"min":0.3,"max":1.8,"decimals":2},{"id":"perspective","name":"透视强度","type":"slider","default":0.7,"min":0.1,"max":1.5,"decimals":2},{"id":"light_angle","name":"光照方向","type":"slider","default":135,"min":0,"max":360,"decimals":1},{"id":"ambient","name":"环境光","type":"slider","default":0.25,"min":0,"max":1,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
+
+#[cfg(advanced_particles)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.advanced.cinematic-particles","name":"电影级三维粒子","category":"粒子","version":"1.0.0","author":"效果工坊","description":"可关键帧驱动的三维发射粒子效果，支持连续发射、生命周期、重力、风力、湍流、透视、尺寸变化和颜色渐变。适合火花、尘埃、雪花、魔法光点、烟尘粒子和电影氛围叠加。","params":[{"id":"emitter_x","name":"发射器横向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"emitter_y","name":"发射器纵向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"rate","name":"每秒发射数量","type":"slider","default":180,"min":1,"max":500,"decimals":0},{"id":"lifetime","name":"粒子生命周期","type":"slider","default":2.4,"min":0.1,"max":6,"decimals":2},{"id":"speed","name":"初始速度","type":"slider","default":220,"min":0,"max":1200,"decimals":1},{"id":"angle","name":"发射方向","type":"slider","default":270,"min":0,"max":360,"decimals":1},{"id":"spread","name":"方向扩散范围","type":"slider","default":60,"min":0,"max":360,"decimals":1},{"id":"gravity","name":"重力加速度","type":"slider","default":90,"min":-2000,"max":2000,"decimals":1},{"id":"wind","name":"水平风力","type":"slider","default":0,"min":-1000,"max":1000,"decimals":1},{"id":"turbulence","name":"湍流幅度","type":"slider","default":18,"min":0,"max":800,"decimals":1},{"id":"size","name":"粒子基础尺寸","type":"slider","default":5,"min":1,"max":60,"decimals":1},{"id":"size_variation","name":"尺寸随机变化","type":"slider","default":0.6,"min":0,"max":1,"decimals":3},{"id":"opacity","name":"整体不透明度","type":"slider","default":0.85,"min":0,"max":1,"decimals":3},{"id":"fade","name":"生命周期淡出","type":"slider","default":0.55,"min":0,"max":1,"decimals":3},{"id":"perspective","name":"三维透视深度","type":"slider","default":0.45,"min":0,"max":2,"decimals":3},{"id":"start_color","name":"粒子起始颜色","type":"color","default":[1,0.7,0.25,1]},{"id":"end_color","name":"粒子结束颜色","type":"color","default":[0.25,0.65,1,0]},{"id":"seed","name":"随机种子","type":"slider","default":17,"min":0,"max":10000,"decimals":0},{"id":"style","name":"粒子外观","type":"popup","default":0,"options":["柔和光点","实心圆粒","方形粒子"]}]}"#;
+
 thread_local! { static BUF: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) }; }
 
 #[unsafe(no_mangle)]
@@ -219,6 +223,90 @@ fn object_ray(x:usize,y:usize,w:usize,h:usize,focal:f32)->([f32;3],[f32;3]) {
     let d=[sx,sy,1.0]; let len=(d[0]*d[0]+d[1]*d[1]+d[2]*d[2]).sqrt();
     ([0.0,0.0,-4.0],[d[0]/len,d[1]/len,d[2]/len])
 }
+
+#[cfg(advanced_particles)]
+fn render_particles(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64],time:f64)->i32 {
+    if !time.is_finite() || w==0 || h==0 { return 1; }
+    let emitter_x=p[0].clamp(0.0,1.0) as f32*w as f32;
+    let emitter_y=p[1].clamp(0.0,1.0) as f32*h as f32;
+    let rate=p[2].clamp(1.0,500.0) as f64;
+    let life=p[3].clamp(0.1,6.0) as f64;
+    let speed=p[4].clamp(0.0,1200.0) as f32;
+    let base_angle=(p[5] as f32).to_radians();
+    let spread=(p[6].clamp(0.0,360.0) as f32).to_radians();
+    let gravity=p[7].clamp(-2000.0,2000.0) as f32;
+    let wind=p[8].clamp(-1000.0,1000.0) as f32;
+    let turbulence=p[9].clamp(0.0,800.0) as f32;
+    let base_size=p[10].clamp(1.0,60.0) as f32;
+    let variation=p[11].clamp(0.0,1.0) as f32;
+    let opacity=p[12].clamp(0.0,1.0) as f32;
+    let fade=p[13].clamp(0.0,1.0) as f32;
+    let perspective=p[14].clamp(0.0,2.0) as f32;
+    let start=[p[15].clamp(0.0,1.0) as f32,p[16].clamp(0.0,1.0) as f32,p[17].clamp(0.0,1.0) as f32,p[18].clamp(0.0,1.0) as f32];
+    let end=[p[19].clamp(0.0,1.0) as f32,p[20].clamp(0.0,1.0) as f32,p[21].clamp(0.0,1.0) as f32,p[22].clamp(0.0,1.0) as f32];
+    let seed=p[23].clamp(0.0,10000.0) as u32;
+    let style=p[24].round().clamp(0.0,2.0) as u32;
+    let frame_no=(time.max(0.0)*rate).floor() as i64;
+    let particle_count=(rate*life).ceil().clamp(1.0,3000.0) as i64;
+    let first=frame_no.saturating_sub(particle_count).max(0);
+    let tau=std::f32::consts::TAU;
+    for id in first..=frame_no {
+        let birth=id as f64/rate;
+        let age=(time-birth).max(0.0);
+        if age>=life { continue; }
+        let r1=hash(id as u32,seed,seed^0xA53A9E37);
+        let r2=hash(id as u32,seed^0x71,seed^0x2C1B3C6D);
+        let r3=hash(id as u32,seed^0xA7,seed^0x9E3779B9);
+        let phase=hash(id as u32,seed^0x31,seed^0x85EBCA6B)*tau;
+        let angle=base_angle+(r1-0.5)*spread;
+        let velocity=speed*(0.55+r2*0.9);
+        let a=age as f32;
+        let depth=0.25+r3*1.75;
+        let scale=1.0/(1.0+perspective*depth*0.45);
+        let wobble=(a*4.2+phase).sin()*turbulence*0.22*a;
+        let wobble_y=(a*3.1+phase*1.7).cos()*turbulence*0.17*a;
+        let x=emitter_x+angle.cos()*velocity*a+0.5*wind*a*a+wobble;
+        let y=emitter_y+angle.sin()*velocity*a+0.5*gravity*a*a+wobble_y;
+        if !x.is_finite() || !y.is_finite() { continue; }
+        let t=(age/life) as f32;
+        let size_random=1.0-variation*0.55+variation*r3*1.1;
+        let radius=(base_size*size_random*scale*(1.0-0.22*t)).clamp(0.7,42.0);
+        let fade_in=(a/0.08).clamp(0.0,1.0);
+        let fade_out=(1.0-t*fade).clamp(0.0,1.0);
+        let alpha=opacity*fade_in*fade_out;
+        if alpha<=0.001 { continue; }
+        let color=[
+            start[0]+(end[0]-start[0])*t,
+            start[1]+(end[1]-start[1])*t,
+            start[2]+(end[2]-start[2])*t,
+            (start[3]+(end[3]-start[3])*t)*alpha,
+        ];
+        let x0=(x-radius*2.0).floor().max(0.0) as usize;
+        let x1=(x+radius*2.0).ceil().min((w-1) as f32) as usize;
+        let y0=(y-radius*2.0).floor().max(0.0) as usize;
+        let y1=(y+radius*2.0).ceil().min((h-1) as f32) as usize;
+        if x0>x1 || y0>y1 { continue; }
+        for py in y0..=y1 {
+            for px in x0..=x1 {
+                let dx=(px as f32+0.5-x)/radius;
+                let dy=(py as f32+0.5-y)/radius;
+                let d2=dx*dx+dy*dy;
+                let coverage=match style {
+                    2 => if dx.abs()<=1.0 && dy.abs()<=1.0 {1.0} else {0.0},
+                    1 => if d2<=1.0 { (1.0-d2*0.35).clamp(0.0,1.0) } else {0.0},
+                    _ => (-d2*2.8).exp().clamp(0.0,1.0),
+                };
+                let a=(color[3]*coverage).clamp(0.0,1.0);
+                if a<=0.001 { continue; }
+                let pixel=&mut frame[py*w+px];
+                for c in 0..3 { pixel[c]=pixel[c]*(1.0-a)+color[c]*a; }
+                pixel[3]=pixel[3]+a*(1.0-pixel[3]);
+            }
+        }
+    }
+    0
+}
+
 #[cfg(advanced_cube3d)]
 fn render_cube(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
     let src=frame.to_vec();
@@ -348,6 +436,7 @@ mod advanced_effect_tests {
         #[cfg(advanced_cube3d)] { super::render_cube(&mut frame,w,h,&[-18.0,28.0,0.0,1.0,0.7,135.0,0.25,100.0]); }
         #[cfg(advanced_sphere3d)] { super::render_sphere(&mut frame,w,h,&[0.0,25.0,0.0,1.0,0.7,135.0,0.25,100.0]); }
         #[cfg(advanced_cylinder3d)] { super::render_cylinder(&mut frame,w,h,&[0.0,25.0,0.0,1.0,0.7,135.0,0.25,100.0]); }
+        #[cfg(advanced_particles)] { super::render_particles(&mut frame,w,h,&[0.5,0.5,10.0,2.0,8.0,270.0,50.0,12.0,0.0,2.0,3.0,0.2,0.9,0.6,0.2,1.0,0.65,0.3,1.0,0.3,0.7,1.0,0.0,17.0,0.0],1.0); }
         check(frame,&before);
     }
 }
@@ -369,6 +458,7 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
         #[cfg(advanced_cube3d)] { 8 }
         #[cfg(advanced_sphere3d)] { 8 }
         #[cfg(advanced_cylinder3d)] { 8 }
+        #[cfg(advanced_particles)] { 25 }
     };
     if nparams<needed { return 1; }
     let values=unsafe { std::slice::from_raw_parts(params as *const f64,nparams as usize) };
@@ -385,4 +475,5 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
     #[cfg(advanced_cube3d)] { render_cube(frame,w,h,values) }
     #[cfg(advanced_sphere3d)] { render_sphere(frame,w,h,values) }
     #[cfg(advanced_cylinder3d)] { render_cylinder(frame,w,h,values) }
+    #[cfg(advanced_particles)] { render_particles(frame,w,h,values,time) }
 }
