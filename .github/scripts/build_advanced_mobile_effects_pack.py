@@ -21,6 +21,8 @@ MODULES = {
     "cube3d": "org.effectcraft.advanced.3d-cube",
     "sphere3d": "org.effectcraft.advanced.3d-sphere",
     "cylinder3d": "org.effectcraft.advanced.3d-cylinder",
+    "particles": "org.effectcraft.advanced.cinematic-particles",
+    "particles": "org.effectcraft.advanced.cinematic-particles",
 }
 MARKER = "EFFECTCRAFT_ANDROID_ADVANCED_MOBILE_EFFECTS_V1"
 ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
@@ -58,7 +60,7 @@ def load_manifest(source: str, name: str, expected_id: str) -> dict:
         raise SystemExit(f"参数标识为空或重复：{name}")
     expected_flattened = {"vignette": 6, "chromatic": 4, "kaleidoscope": 4, "grain": 5,
                           "pixelate": 2, "edge": 4, "scanlines": 5, "glitch": 5,
-                          "cube3d": 8, "sphere3d": 8, "cylinder3d": 8}[name]
+                          "cube3d": 8, "sphere3d": 8, "cylinder3d": 8, "particles": 25}[name]
     if flattened != expected_flattened:
         raise SystemExit(f"参数布局不匹配：{name}，清单={flattened}，渲染器={expected_flattened}")
     return data
