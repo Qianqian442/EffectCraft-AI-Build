@@ -22,7 +22,6 @@ MODULES = {
     "sphere3d": "org.effectcraft.advanced.3d-sphere",
     "cylinder3d": "org.effectcraft.advanced.3d-cylinder",
     "particles": "org.effectcraft.advanced.cinematic-particles",
-    "particles": "org.effectcraft.advanced.cinematic-particles",
 }
 MARKER = "EFFECTCRAFT_ANDROID_ADVANCED_MOBILE_EFFECTS_V1"
 ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
