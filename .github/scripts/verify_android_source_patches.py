@@ -1238,6 +1238,7 @@ def verify_ae_10gb_am_performance_profile(root: Path) -> None:
 
 def verify_am_camera_tracker_touch_actions(root: Path) -> None:
     source = (root / "crates/ui-egui/src/panels/camera_tracker_ui.rs").read_text(encoding="utf-8")
+    am_editor = (root / "crates/ui-egui/src/am_editor.rs").read_text(encoding="utf-8")
     required = (
         "EFFECTCRAFT_AM_CAMERA_TRACKER_TOUCH_ACTIONS_V1",
         "mods.shift || am_touch",
@@ -1254,7 +1255,13 @@ def verify_am_camera_tracker_touch_actions(root: Path) -> None:
         raise SystemExit("AM touch-first 3D Camera Tracker integration is incomplete: " + "; ".join(missing))
     if "if !am_touch {" not in source:
         raise SystemExit("Desktop Blender export button is not kept separate from the AM touch action menu.")
-    print("Verified AM tap-to-toggle 3D track points and the touch action menu; desktop Shift-click/right-click behavior remains available.")
+    viewer_context = (
+        'viewer_ui.ctx().data_mut(|d| d.insert_temp(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"), true));',
+        'viewer_ui.ctx().data_mut(|d| d.remove::<bool>(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1")));',
+    )
+    if any(token not in am_editor for token in viewer_context):
+        raise SystemExit("AM composition viewer does not scope the touch context around camera-tracker gestures.")
+    print("Verified AM tap-to-toggle 3D track points, the touch action menu, and AM-only viewer touch context; desktop Shift-click/right-click behavior remains available.")
 
 
 def main() -> None:
