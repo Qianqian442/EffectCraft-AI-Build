@@ -1744,6 +1744,19 @@ def patch_layer_timing(root: Path) -> None:
     path = root / "crates/engine/src/cmd/layer/timing.rs"
     source = path.read_text(encoding="utf-8")
     marker = "EFFECTCRAFT_LAYER_TIMING_EXTEND_COMP_V1"
+    # The shared Android timeline patch runs earlier in the workflow and already
+    # applies the same engine behavior, including work-area synchronization.
+    # Do not try to patch the same function a second time with a different hunk.
+    shared_marker = "EFFECTCRAFT_ANDROID_EXTEND_COMP_ON_LAYER_OUT_DRAG_V1"
+    if shared_marker in source:
+        for token in (
+            'b_p(p, "extendComp").unwrap_or(false)',
+            "comp.duration = required_end",
+            "comp.work_area.1 = required_end",
+        ):
+            if token not in source:
+                raise SystemExit("Shared layer timing patch is incomplete: " + token)
+        return
     if marker not in source:
         old_start = """    let (in_delta, out_delta) = (snap("inDelta"), snap("outDelta"));
     s.edit("Layer Timing", merge_p(p), |proj, _| {
