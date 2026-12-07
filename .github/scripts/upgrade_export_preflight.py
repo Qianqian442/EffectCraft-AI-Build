@@ -138,34 +138,11 @@ if "egui::Window::new(\"导出提示\")" not in header:
 helpers = r'''
 /// EFFECTCRAFT_ANDROID_EXPORT_DEVICE_PREFLIGHT_V2
 /// Multi-factor Android export preflight. Unknown OS readings do not falsely reject an export.
-fn effectcraft_export_memory_capacity_ok(width: u32, height: u32, fps: f64, ai_interpolation: bool, ai_upscale: bool) -> bool {
-    #[cfg(target_os = "android")]
-    {
-        const MIB: u64 = 1024 * 1024;
-        const GIB: u64 = 1024 * MIB;
-        let Ok(meminfo) = std::fs::read_to_string("/proc/meminfo") else { return true; };
-        let Some(memory) = effectcraft_engine::sysinfo::parse_meminfo(&meminfo) else { return true; };
-        let pixels = (width as u64).saturating_mul(height as u64);
-        let mut min_total = if pixels >= 7_000_000 { 6 * GIB }
-            else if pixels >= 3_000_000 { 4 * GIB }
-            else if pixels >= 1_500_000 { 3 * GIB }
-            else { 2 * GIB };
-        if ai_interpolation || ai_upscale {
-            min_total = min_total.saturating_add(512 * MIB);
-        }
-        let bytes_per_pixel = if ai_upscale { 40 } else if ai_interpolation { 28 } else { 12 };
-        let fps_reserve = if fps >= 240.0 { 384 * MIB }
-            else if fps >= 120.0 { 256 * MIB }
-            else if fps >= 60.0 { 128 * MIB }
-            else { 64 * MIB };
-        let required_available = 384 * MIB + pixels.saturating_mul(bytes_per_pixel) + fps_reserve;
-        memory.total >= min_total && memory.available >= required_available
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = (width, height, fps, ai_interpolation, ai_upscale);
-        true
-    }
+fn effectcraft_export_memory_capacity_ok(_width: u32, _height: u32, _fps: f64, _ai_interpolation: bool, _ai_upscale: bool) -> bool {
+    // EFFECTCRAFT_ANDROID_NO_FIXED_RAM_LIMIT_V1
+    // Do not reject exports based on total or currently available system RAM.
+    // Normal allocation failures are surfaced by the render/encode pipeline.
+    true
 }
 
 // GPU capability is validated by the AI worker at execution time. Never spawn
@@ -226,11 +203,7 @@ fn effectcraft_export_device_preflight(
         if (ai_interpolation || ai_upscale) && (width > 2048 || height > 2048) {
             return fail("当前本地 RIFE / Real-ESRGAN 模型单边输入上限为 2048 像素，请降低分辨率或关闭 AI 处理");
         }
-        // This check covers both total RAM and currently available RAM. Keep the
-        // preflight tolerant when Android does not expose readable /proc/meminfo.
-        if !effectcraft_export_memory_capacity_ok(width, height, fps, ai_interpolation, ai_upscale) {
-            return fail("系统总内存或当前可用内存不足以安全处理所选分辨率、帧率和 AI 负载");
-        }
+        // EFFECTCRAFT_ANDROID_NO_FIXED_RAM_LIMIT_V1: no system-RAM gate here.
 
         let cores = effectcraft_engine::sysinfo::cpu_cores();
         let pixels = (width as u64).saturating_mul(height as u64);
