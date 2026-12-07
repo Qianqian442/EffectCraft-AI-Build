@@ -1949,7 +1949,25 @@ def verify(root: Path) -> None:
         if token not in module:
             raise SystemExit(f"Independent AM editor module missing feature: {token}")
     timing = (root / "crates/engine/src/cmd/layer/timing.rs").read_text(encoding="utf-8")
-    for token in ("EFFECTCRAFT_LAYER_TIMING_EXTEND_COMP_V1", 'b_p(p, "extendComp").unwrap_or(false)', "comp.duration = comp.duration.max(max_out)"):
+    # The normal Android build installs the shared layer-timing implementation before
+    # this independent AM editor. Accept that implementation only when both composition
+    # duration and a comp-end work area are extended together. The standalone fallback
+    # remains supported for builds that do not install the shared Android timeline patch.
+    shared_timing = "EFFECTCRAFT_ANDROID_EXTEND_COMP_ON_LAYER_OUT_DRAG_V1"
+    if shared_timing in timing:
+        timing_required = (
+            shared_timing,
+            'b_p(p, "extendComp").unwrap_or(false)',
+            "comp.duration = required_end",
+            "comp.work_area.1 = required_end",
+        )
+    else:
+        timing_required = (
+            "EFFECTCRAFT_LAYER_TIMING_EXTEND_COMP_V1",
+            'b_p(p, "extendComp").unwrap_or(false)',
+            "comp.duration = comp.duration.max(max_out)",
+        )
+    for token in timing_required:
         if token not in timing:
             raise SystemExit("AM edge drag cannot extend the composition duration: " + token)
     if "pub(crate) fn export_dialog(app:" not in header or "pub(crate) fn export_progress_dialog(app:" not in header:
