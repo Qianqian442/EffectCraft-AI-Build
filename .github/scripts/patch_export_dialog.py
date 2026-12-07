@@ -330,11 +330,28 @@ fn export_dialog(app: &mut EffectcraftApp, ui: &mut egui::Ui) {
                         // RenderQueue writes to an app-private staging file; the Gallery bridge
                         // publishes it to MediaStore only after the native renderer succeeds.
                         #[cfg(target_os = "android")]
-                        let output_path = match crate::android_gallery::staging_path(&default_output) {
-                            Ok(path) => Some(path),
-                            Err(error) => {
-                                app.ui.status = format!("创建视频暂存文件失败：{error}");
-                                None
+                        let output_path = {
+                            // The JNI staging-path bridge can fail while Android is
+                            // recreating the Activity or its private cache directory.
+                            // Convert both Rust panics and Java exceptions into a visible
+                            // export error instead of letting the editor process terminate.
+                            let staging_result = std::panic::catch_unwind(
+                                std::panic::AssertUnwindSafe(|| crate::android_gallery::staging_path(&default_output)),
+                            );
+                            match staging_result {
+                                Ok(Ok(path)) if !path.trim().is_empty() => Some(path),
+                                Ok(Ok(_)) => {
+                                    app.ui.status = "Android 未返回有效的视频暂存路径，未开始导出。".into();
+                                    None
+                                }
+                                Ok(Err(error)) => {
+                                    app.ui.status = format!("创建视频暂存文件失败：{error}");
+                                    None
+                                }
+                                Err(_) => {
+                                    app.ui.status = "Android 视频暂存接口发生内部异常，未开始导出。".into();
+                                    None
+                                }
                             }
                         };
                         // Desktop keeps the original Save dialog and output behavior.
