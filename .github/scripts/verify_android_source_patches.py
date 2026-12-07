@@ -1090,11 +1090,9 @@ def verify_android_aep_playback_guard(root: Path) -> None:
     prefetch = (root / "crates/ui-egui/src/app/prefetch.rs").read_text(encoding="utf-8")
     tests = (root / "crates/ui-egui/src/frames/tests.rs").read_text(encoding="utf-8")
     required = (
-        "EFFECTCRAFT_ANDROID_AEP_PLAYBACK_RESOURCE_GUARD_V1",
-        "const ANDROID_FULL_RAM_THRESHOLD_BYTES: u64 = 10_000_000_000;",
-        "pub(crate) fn effectcraft_android_full_ram_profile() -> bool",
-        "const ANDROID_LIMITED_FRAME_CACHE_BUDGET: usize = 768 << 20;",
-        "const ANDROID_FULL_FRAME_CACHE_BUDGET: usize = 2 << 30;",
+        "EFFECTCRAFT_ANDROID_AEP_PLAYBACK_RESOURCE_GUARD_V2",
+        "fn effectcraft_preview_frame_cache_budget_for_profile(requested: usize, _android: bool, _full: bool) -> usize {",
+        "fn effectcraft_preview_frame_cache_budget(requested: usize, _android: bool) -> usize",
         "effectcraft_preview_frame_cache_budget(RAM_PREVIEW_DEFAULT_BUDGET, cfg!(target_os = \"android\"))",
         "effectcraft_preview_frame_cache_budget(bytes, cfg!(target_os = \"android\"))",
         "effectcraft_preview_gpu_budget(cfg!(target_os = \"android\"))",
@@ -1102,18 +1100,27 @@ def verify_android_aep_playback_guard(root: Path) -> None:
     )
     for token in required:
         if token not in frames:
-            raise SystemExit(f"Android adaptive playback profile is missing: {token}")
-    if "effectcraft_android_full_ram_profile()" not in prefetch or "workers.min(1).max(1)" not in prefetch:
-        raise SystemExit("Below-10-GB Android playback must cap prefetch; full profile must retain normal prefetch.")
-    if "if cfg!(target_os = \"android\") && !crate::frames::effectcraft_android_full_ram_profile()" not in prefetch:
-        raise SystemExit("Android prefetch is not selected from the device RAM tier.")
+            raise SystemExit(f"Android uncapped preview configuration is incomplete: {token}")
+    if "const RAM_PREVIEW_DEFAULT_BUDGET: usize = usize::MAX;" not in frames:
+        raise SystemExit("Android CPU preview cache still has a fixed default byte ceiling.")
+    if any(token in frames for token in (
+        "ANDROID_FULL_RAM_THRESHOLD_BYTES",
+        "ANDROID_LIMITED_FRAME_CACHE_BUDGET",
+        "ANDROID_FULL_FRAME_CACHE_BUDGET",
+        "workers.min(1).max(1)",
+    )):
+        raise SystemExit("A fixed RAM-tier or preview-cache limit remains in Android frame code.")
+    if "self.frames.parallelism()" not in prefetch or "EFFECTCRAFT_ANDROID_AEP_PLAYBACK_PREFETCH_UNCAPPED_V1" not in prefetch:
+        raise SystemExit("Android prefetch still contains a RAM-tier worker clamp.")
+    if "workers.min(1).max(1)" in prefetch or "effectcraft_android_full_ram_profile()" in prefetch:
+        raise SystemExit("Android prefetch worker count is still RAM-tier limited.")
     if "fn android_aep_playback_resource_guard_is_tested()" not in tests:
-        raise SystemExit("Android RAM-tier regression tests are missing.")
-    for token in ("Some(9_999_999_999)", "Some(10_000_000_000)"):
+        raise SystemExit("Android uncapped memory regression tests are missing.")
+    for token in ("usize::MAX", "8 << 30", "Some(1)", "None"):
         if token not in tests:
-            raise SystemExit("Android 10 GB RAM-tier boundary tests are incomplete: " + token)
-    print("Verified adaptive Android tiers: below 10 GB remains usable with reduced resource limits; 10 GB+ unlocks full preview/cache/worker performance.")
-
+            raise SystemExit("Android uncapped preview-cache/worker regression coverage is incomplete: " + token)
+    print("Verified no Android RAM minimum, fixed CPU preview-cache ceiling, or 10 GB worker tier.")
+    print("GPU cache allocation backoff remains enabled; CPU preview budget follows the configured value.")
 
 
 def verify_account_verification_cache(root: Path) -> None:
@@ -1203,7 +1210,7 @@ def verify_ae_10gb_am_performance_profile(root: Path) -> None:
     am = (root / "crates/ui-egui/src/am_editor.rs").read_text(encoding="utf-8")
     frames = (root / "crates/ui-egui/src/frames.rs").read_text(encoding="utf-8")
     required_am = (
-        "EFFECTCRAFT_AE_10GB_WHOLE_APP_PROFILE_V1",
+        "EFFECTCRAFT_AE_MEMORY_PROFILE_UNCAPPED_V1",
         "EFFECTCRAFT_AM_TIMELINE_INERTIA_V1",
         "EFFECTCRAFT_AM_EFFECT_BROWSER_INERTIA_V1",
         "EFFECTCRAFT_AM_PREVIEW_FRAME_RATIO_V1",
@@ -1216,15 +1223,17 @@ def verify_ae_10gb_am_performance_profile(root: Path) -> None:
     )
     missing = [token for token in required_am if token not in am]
     if missing:
-        raise SystemExit("AM 10 GB profile/navigation patch is incomplete: " + "; ".join(missing))
+        raise SystemExit("AM touch navigation/profile patch is incomplete: " + "; ".join(missing))
     for token in (
-        "EFFECTCRAFT_AE_10GB_WHOLE_APP_PROFILE_V1",
-        "const RAM_PREVIEW_DEFAULT_BUDGET: usize = 2 << 30;",
+        "EFFECTCRAFT_AE_MEMORY_PROFILE_UNCAPPED_V1",
+        "const RAM_PREVIEW_DEFAULT_BUDGET: usize = usize::MAX;",
         "effectcraft_preview_frame_cache_budget(RAM_PREVIEW_DEFAULT_BUDGET, cfg!(target_os = \"android\"))",
     ):
         if token not in frames:
-            raise SystemExit("Whole-app 10 GB adaptive RAM profile is missing: " + token)
-    print("Verified 10 GB+ full-performance tier and adaptive usable lower-RAM tier, plus AM inertial navigation and preview ratios.")
+            raise SystemExit("Uncapped application CPU RAM profile is missing: " + token)
+    if "const ANDROID_FULL_RAM_THRESHOLD_BYTES" in frames or "const ANDROID_LIMITED_FRAME_CACHE_BUDGET" in frames:
+        raise SystemExit("A fixed Android RAM tier remains in the application.")
+    print("Verified uncapped CPU preview cache and AM touch inertia/preview controls.")
 
 
 def main() -> None:
@@ -1250,14 +1259,15 @@ def main() -> None:
     # existing queue item through renderQueue.setRender, and the Gallery staging route is
     # validated by the post-patch gate in fix_android_export_button_crash.py.
     export_budget_required = (
-        "let bytes_per_pixel = if ai_upscale { 80 } else if ai_interpolation { 48 } else { 24 };",
-        "let required_available = 512 * MIB + pixels.saturating_mul(bytes_per_pixel) + fps_reserve;",
-        "min_total = min_total.saturating_add(512 * MIB);",
+        "EFFECTCRAFT_ANDROID_NO_FIXED_RAM_LIMIT_V1",
+        "fn effectcraft_export_memory_capacity_ok(_width: u32, _height: u32, _fps: f64, _ai_interpolation: bool, _ai_upscale: bool) -> bool {",
+        "Do not reject exports based on total or currently available system RAM.",
+        "true",
     )
     missing_export_budget = [token for token in export_budget_required if token not in header_source]
     if missing_export_budget:
-        raise SystemExit("Android export memory safety budget is incomplete: " + "; ".join(missing_export_budget))
-    print("Verified bounded Android export memory preflight; Render Queue and Gallery routing were checked above.")
+        raise SystemExit("Android no-fixed-RAM export policy is incomplete: " + "; ".join(missing_export_budget))
+    print("Verified export is not rejected by a fixed total-RAM or available-RAM threshold; Render Queue and Gallery routing were checked above.")
     verify_chinese_default(root)
     verify_home_theme_selector(root)
     verify_am_workspace_and_android_integrity(root)
