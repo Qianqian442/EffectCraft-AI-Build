@@ -198,6 +198,27 @@ fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64],time:f64)->i32 {
     }
     0
 }
+fn rotate3(v:[f32;3], ax:f32, ay:f32, az:f32)->[f32;3] {
+    let (sx,cx)=ax.sin_cos(); let (sy,cy)=ay.sin_cos(); let (sz,cz)=az.sin_cos();
+    let x1=v[0]; let y1=v[1]*cx-v[2]*sx; let z1=v[1]*sx+v[2]*cx;
+    let x2=x1*cy+z1*sy; let y2=y1; let z2=-x1*sy+z1*cy;
+    [x2*cz-y2*sz,x2*sz+y2*cz,z2]
+}
+fn shade(rgb:[f32;4],normal:[f32;3],light_angle:f32,ambient:f32)->[f32;4] {
+    let a=light_angle.to_radians();
+    let light=[a.cos()*0.45,0.72,a.sin()*0.45];
+    let len=(light[0]*light[0]+light[1]*light[1]+light[2]*light[2]).sqrt().max(1e-5);
+    let dot=(normal[0]*light[0]/len+normal[1]*light[1]/len+normal[2]*light[2]/len).max(0.0);
+    let factor=(ambient.clamp(0.0,1.0)+(1.0-ambient.clamp(0.0,1.0))*dot).clamp(0.0,1.5);
+    [rgb[0]*factor,rgb[1]*factor,rgb[2]*factor,rgb[3]]
+}
+fn object_ray(x:usize,y:usize,w:usize,h:usize,focal:f32)->([f32;3],[f32;3]) {
+    let aspect=w as f32/h.max(1) as f32;
+    let sx=(((x as f32+0.5)/w as f32)*2.0-1.0)*aspect/focal.max(0.1);
+    let sy=(1.0-((y as f32+0.5)/h as f32)*2.0)/focal.max(0.1);
+    let d=[sx,sy,1.0]; let len=(d[0]*d[0]+d[1]*d[1]+d[2]*d[2]).sqrt();
+    ([0.0,0.0,-4.0],[d[0]/len,d[1]/len,d[2]/len])
+}
 #[cfg(advanced_cube3d)]
 fn render_cube(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
     let src=frame.to_vec();
