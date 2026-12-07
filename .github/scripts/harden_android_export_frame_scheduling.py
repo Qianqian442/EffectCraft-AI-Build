@@ -86,6 +86,48 @@ pub(crate) fn cpu_inflight_for_platform(var: Option<&str>, android: bool) -> Opt
 """
         source = replace_once(source, test_anchor, tests + test_anchor, "Android export scheduling regression tests")
 
+    # Keep Android export batches to one frame as well as limiting frames in flight.
+    # A one-frame CPU cap alone still allows a batch of up to 16 encoded frames to remain
+    # resident before progress/flush. Desktop retains its normal parallel batch size.
+    batch_path = root / "crates/export/src/lib.rs"
+    if not batch_path.is_file():
+        raise SystemExit(f"Export library source is missing: {batch_path}")
+    batch_source = batch_path.read_text(encoding="utf-8")
+    batch_marker = "EFFECTCRAFT_ANDROID_EXPORT_BATCH_SIZE_V1"
+    if batch_marker not in batch_source:
+        old_batch = """pub(crate) fn batch_size() -> u64 {
+    rayon::current_num_threads().clamp(2, 16) as u64
+}"""
+        new_batch = """/// EFFECTCRAFT_ANDROID_EXPORT_BATCH_SIZE_V1
+/// Bound Android export memory by rendering, encoding and reporting one frame at a time.
+pub(crate) fn batch_size_for_platform(default: u64, android: bool) -> u64 {
+    if android { 1 } else { default.max(1) }
+}
+
+pub(crate) fn batch_size() -> u64 {
+    batch_size_for_platform(
+        rayon::current_num_threads().clamp(2, 16) as u64,
+        cfg!(target_os = "android"),
+    )
+}
+
+#[cfg(test)]
+mod android_export_batch_size_tests {
+    use super::batch_size_for_platform;
+
+    #[test]
+    fn android_exports_one_frame_per_batch_without_changing_desktop_batches() {
+        assert_eq!(batch_size_for_platform(16, true), 1);
+        assert_eq!(batch_size_for_platform(8, true), 1);
+        assert_eq!(batch_size_for_platform(16, false), 16);
+        assert_eq!(batch_size_for_platform(0, false), 1);
+    }
+}"""
+        batch_source = replace_once(batch_source, old_batch, new_batch, "Limit Android export to one frame per batch")
+        batch_path.write_text(batch_source, encoding="utf-8")
+    if batch_marker not in batch_path.read_text(encoding="utf-8") or "android_exports_one_frame_per_batch_without_changing_desktop_batches" not in batch_path.read_text(encoding="utf-8"):
+        raise SystemExit("Android one-frame export batch regression guard is incomplete.")
+
     # Android software rendering can use deeper native/effect call stacks than the
     # platform's default pthread stack. Give the one render worker an explicit 8 MiB stack.
     queue_path = root / "crates/engine/src/render_queue.rs"
