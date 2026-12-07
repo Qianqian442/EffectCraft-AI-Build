@@ -111,7 +111,7 @@ fn top_bar(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let undo = ui.add_enabled_ui(can_undo, |ui| {
         ui.put(undo_rect, egui::Button::new("↶").min_size(undo_rect.size()))
     }).inner;
-    app.auto.add_response("am.header.undo", &undo, "撤销");
+    app.auto.add_response("am.header.undo", &undo, "撤销上一步操作");
     if undo.clicked() {
         invoke(app, ui.ctx(), "edit.undo", json!({}));
     }
@@ -121,7 +121,10 @@ fn top_bar(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let redo = ui.add_enabled_ui(can_redo, |ui| {
         ui.put(redo_rect, egui::Button::new("↷").min_size(redo_rect.size()))
     }).inner;
-    app.auto.add_response("am.header.redo", &redo, "重做");
+    app.auto.add_response("am.header.redo", &redo, "重做上一步操作");
+    if redo.clicked() {
+        invoke(app, ui.ctx(), "edit.redo", json!({}));
+    }
 
     let title_left = layout_rect.max.x + 7.0;
     let title_right = (undo_rect.min.x - 6.0).max(title_left);
@@ -187,11 +190,18 @@ fn layer_ids_for_drag(app: &EffectcraftApp, current: u64) -> Vec<u64> {
     }
 }
 
+// EFFECTCRAFT_AM_TRIM_EXTENDS_COMPOSITION_AND_UNDO_GROUP_V1
 fn apply_timing(app: &mut EffectcraftApp, ids: &[u64], field: &str, value: f64) {
+    // The engine accepts a string merge key, not a boolean. Reuse one key for the
+    // complete finger gesture so one Undo restores the state before the drag began.
+    let target_key = ids.iter().map(u64::to_string).collect::<Vec<_>>().join("-");
+    let merge_key = format!("am-mobile-{field}-{target_key}");
     let params = match field {
-        "delta" => json!({"layers": ids, "delta": value, "merge": true}),
-        "inDelta" => json!({"layers": ids, "inDelta": value, "merge": true}),
-        "outDelta" => json!({"layers": ids, "outDelta": value, "merge": true}),
+        "delta" => json!({"layers": ids, "delta": value, "merge": merge_key}),
+        "inDelta" => json!({"layers": ids, "inDelta": value, "merge": merge_key}),
+        // The AM clip's Out edge must be able to extend the composition; otherwise
+        // the engine clamps it at the existing comp duration and the edge cannot grow.
+        "outDelta" => json!({"layers": ids, "outDelta": value, "extendComp": true, "merge": merge_key}),
         _ => return,
     };
     if let Err(error) = app.session.execute("layer.timing", params) {
@@ -1816,6 +1826,11 @@ def verify(root: Path) -> None:
         "EFFECTCRAFT_AM_TIMELINE_AXIS_GESTURE_V1",
         "Recompute scale and scroll bounds after zoom.",
         "layer.timing",
+        "EFFECTCRAFT_AM_TRIM_EXTENDS_COMPOSITION_AND_UNDO_GROUP_V1",
+        '"extendComp": true',
+        'format!("am-mobile-{field}-{target_key}")',
+        'invoke(app, ui.ctx(), "edit.undo", json!({}))',
+        'invoke(app, ui.ctx(), "edit.redo", json!({}))',
         "am-mobile-trim",
         "time.set",
         "fn bottom_tools",
