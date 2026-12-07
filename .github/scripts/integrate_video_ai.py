@@ -526,47 +526,16 @@ fn effectcraft_export_dimensions(source_width: u32, source_height: u32, resoluti
     (width, target_height)
 }
 
-/// Do not impose an application-specific runtime memory ceiling.
-/// Only defer an export when Android reports critically low system-wide free memory.
+/// No application-level RAM threshold: let Android reclaim memory and let
+/// the renderer/encoder report real allocation failures through the normal error path.
 fn effectcraft_export_memory_ok(
     _width: u32,
     _height: u32,
     _fps: f64,
-    ai_interpolation: bool,
-    ai_upscale: bool,
+    _ai_interpolation: bool,
+    _ai_upscale: bool,
 ) -> bool {
-    #[cfg(target_os = "android")]
-    {
-        let meminfo = match std::fs::read_to_string("/proc/meminfo") {
-            Ok(value) => value,
-            Err(_) => return true,
-        };
-        let available_kb = meminfo.lines().find_map(|line| {
-            let mut fields = line.split_whitespace();
-            if fields.next()? == "MemAvailable:" {
-                fields.next()?.parse::<u64>().ok()
-            } else {
-                None
-            }
-        });
-        let available_kb = match available_kb {
-            Some(value) => value,
-            None => return true,
-        };
-        // This is a critical-low-memory safety reserve, not a maximum for EffectCraft.
-        // Normal exports may use as much memory as Android makes available to the process.
-        let critical_floor_kb: u64 = if ai_interpolation || ai_upscale {
-            384 * 1024
-        } else {
-            160 * 1024
-        };
-        available_kb >= critical_floor_kb
-    }
-    #[cfg(not(target_os = "android"))]
-    {
-        let _ = (ai_interpolation, ai_upscale);
-        true
-    }
+    true
 }
 '''
 helper_split_marker = "/// Do not impose an application-specific runtime memory ceiling."
