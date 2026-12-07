@@ -262,17 +262,25 @@ def patch_module(root: Path) -> None:
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body));
         // This flag is scoped to the AM drawer's native parameter panel for this frame.
         // The shared Ae panels never enable the AM-only touch-scroll path.
-        ui.ctx().data_mut(|d| d.insert_temp(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"), true));
+        let effect_adjustment = kind == "effect-compact" || kind == "effect-expanded";
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"), true);
+            if effect_adjustment {
+                d.insert_temp(Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY"), true);
+                d.insert_temp(Id::new("EFFECTCRAFT_AM_EFFECT_EDITOR_EXPANDED"), kind == "effect-expanded");
+            }
+        });
         crate::panels::show(app, &mut child, panel, body);
-        ui.ctx().data_mut(|d| d.remove::<bool>(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1")));
+        ui.ctx().data_mut(|d| {
+            d.remove::<bool>(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"));
+            d.remove::<bool>(Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY"));
+            d.remove::<bool>(Id::new("EFFECTCRAFT_AM_EFFECT_EDITOR_EXPANDED"));
+        });
     }'''
     new_draw = '''    } else if kind == "motion" {
-        // All three tabs are hosted by the AM-owned sheet; only the inner editing widgets
-        // are shared. Keep Android touch scrolling scoped to this AM sheet.
+        // Keep the AM transform/effect/keyframe workspace separate from Ae panels.
         ui.ctx().data_mut(|d| d.insert_temp(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"), true));
         // EFFECTCRAFT_AM_MOTION_PANIC_BOUNDARY_V1
-        // Isolate recoverable Rust panics in the AM-specific controls before they
-        // unwind through the Android editor event loop. Keep the shared project intact.
         if let Err(payload) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             am_motion_editor(app, ui, body);
         })) {
@@ -291,9 +299,20 @@ def patch_module(root: Path) -> None:
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body));
         // This flag is scoped to the AM drawer's native parameter panel for this frame.
         // The shared Ae panels never enable the AM-only touch-scroll path.
-        ui.ctx().data_mut(|d| d.insert_temp(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"), true));
+        let effect_adjustment = kind == "effect-compact" || kind == "effect-expanded";
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"), true);
+            if effect_adjustment {
+                d.insert_temp(Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY"), true);
+                d.insert_temp(Id::new("EFFECTCRAFT_AM_EFFECT_EDITOR_EXPANDED"), kind == "effect-expanded");
+            }
+        });
         crate::panels::show(app, &mut child, panel, body);
-        ui.ctx().data_mut(|d| d.remove::<bool>(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1")));
+        ui.ctx().data_mut(|d| {
+            d.remove::<bool>(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"));
+            d.remove::<bool>(Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY"));
+            d.remove::<bool>(Id::new("EFFECTCRAFT_AM_EFFECT_EDITOR_EXPANDED"));
+        });
     }'''
     source = replace_once(source, old_draw, new_draw, "render the unified AM motion/effect editor")
 
@@ -302,7 +321,14 @@ def patch_module(root: Path) -> None:
     new_success = '''                d.insert_temp(Id::new("am-mobile-tool-drawer"), "motion".to_string());
                 d.insert_temp(Id::new(AM_MOTION_TAB_ID), "effects".to_string());
                 d.insert_temp(Id::new(AM_ACTIVE_LAYER_ID), layer_id);'''
-    source = replace_once(source, old_success, new_success, "return to AM effect parameters after applying an effect")
+    if old_success in source:
+        source = replace_once(source, old_success, new_success, "return to AM effect parameters after applying an effect")
+    elif 'd.insert_temp(Id::new("am-mobile-tool-drawer"), "effect-compact".to_string());' in source:
+        # The newer AM effect browser already returns to the compact parameter editor.
+        # Keep that state so its height remains bounded by the timeline.
+        pass
+    else:
+        raise SystemExit("AM effect apply handoff was not found in either supported layout.")
 
     old_height = '''        if kind == "keyframes" {
             (rect.height() * 0.76).clamp(300.0, 620.0).min(rect.height() * 0.82)
@@ -312,7 +338,20 @@ def patch_module(root: Path) -> None:
         } else if kind == "keyframes" {
             (rect.height() * 0.76).clamp(300.0, 620.0).min(rect.height() * 0.82)
         } else if kind == "controls" {'''
-    source = replace_once(source, old_height, new_height, "give the AM motion sheet enough room for touch editing")
+    sheet_start = source.find("let sheet_h =")
+    sheet_end = source.find("let slide_progress =", sheet_start)
+    sheet_block = source[sheet_start:sheet_end] if sheet_start >= 0 and sheet_end > sheet_start else ""
+    if 'kind == "motion"' not in sheet_block:
+        if 'kind == "effect-compact"' not in sheet_block or 'kind == "effect-expanded"' not in sheet_block:
+            if old_height not in source:
+                raise SystemExit("Could not locate a supported AM sheet-height branch.")
+            source = replace_once(source, old_height, new_height, "give the AM motion sheet enough room for touch editing")
+        else:
+            anchor = '        } else if kind == "keyframes" {'
+            insertion = '''        } else if kind == "motion" {
+            (rect.height() * 0.74).clamp(340.0, 680.0).min(rect.height() * 0.84)
+        } else if kind == "keyframes" {'''
+            source = replace_once(source, anchor, insertion, "give the AM motion sheet enough room for touch editing")
 
     required = (
         MARKER,
