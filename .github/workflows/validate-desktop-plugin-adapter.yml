@@ -96,6 +96,7 @@ jobs:
             .github/scripts/configure_android_storage_fallback.py \
             .github/scripts/add_am_mobile_layout.py \
             .github/scripts/build_am_mobile_editing_page.py \
+            .github/scripts/add_mobile_camera_tracker_ui.py \
             .github/scripts/add_am_motion_effect_editor.py \
             .github/scripts/add_am_single_motion_surface.py \
             .github/scripts/add_am_effect_stack_navigation.py \
@@ -305,6 +306,7 @@ jobs:
         run: |
           python3 .github/scripts/add_am_mobile_layout.py
           python3 .github/scripts/build_am_mobile_editing_page.py
+          python3 .github/scripts/add_mobile_camera_tracker_ui.py
           python3 .github/scripts/apply_ae_10gb_am_performance_profile.py
           python3 .github/scripts/add_am_motion_effect_editor.py
           python3 .github/scripts/add_am_single_motion_surface.py
