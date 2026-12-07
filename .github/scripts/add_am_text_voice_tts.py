@@ -541,6 +541,13 @@ def patch_am_editor(root: Path) -> None:
             pass
         else:
             raise SystemExit("AM text voice sheet-height insertion point is missing or ambiguous")
+        final_height_start = source.find("    let sheet_h = if let Some(kind) = drawer_kind.as_deref() {")
+        final_height_end = source.find("    let slide_progress", final_height_start)
+        final_height_block = source[final_height_start:final_height_end] if final_height_start >= 0 and final_height_end > final_height_start else ""
+        voice_branch = final_height_block.find('if kind == "text_voice"')
+        effect_branch = final_height_block.find('if kind == "effect-expanded"')
+        if final_height_block.count('if kind == "text_voice"') != 1 or final_height_block.count('if kind == "effect-expanded"') != 1 or voice_branch < 0 or effect_branch < voice_branch:
+            raise SystemExit("AM text voice must precede exactly one existing expanded-effect branch.")
         path.write_text(source, encoding="utf-8")
     for token in ("EFFECTCRAFT_AM_TEXT_VOICE_EDITOR_V1", "text_voice", "text.edit", "layer.setText",
                   "start_tts", "poll_tts", "导入背景音乐", "取消配音生成"):
