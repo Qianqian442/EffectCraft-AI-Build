@@ -313,7 +313,22 @@ def main() -> None:
     if old_height in source:
         source = source.replace(old_height, new_height, 1)
     elif new_height not in source:
-        raise SystemExit("Could not enlarge the unified AM bottom sheet.")
+        # The two-stage effect editor inserts dedicated compact/expanded branches
+        # before the AM motion sheet. Match the resulting else-if form as well.
+        current_height = '''        } else if kind == "motion" {
+            (rect.height() * 0.74).clamp(340.0, 680.0).min(rect.height() * 0.84)
+        } else if kind == "keyframes" {'''
+        updated_height = '''        } else if kind == "motion" {
+            (rect.height() * 0.54).clamp(220.0, 420.0).min(timeline_rect.height().max(0.0))
+        } else if kind == "keyframes" {'''
+        if current_height in source:
+            source = source.replace(current_height, updated_height, 1)
+        else:
+            sheet_start = source.find("let sheet_h =")
+            sheet_end = source.find("let slide_progress =", sheet_start)
+            sheet = source[sheet_start:sheet_end] if sheet_start >= 0 and sheet_end > sheet_start else ""
+            if 'kind == "motion"' not in sheet or "timeline_rect.height().max(0.0)" not in sheet:
+                raise SystemExit("Could not size the AM motion sheet while preserving compact/expanded effect heights.")
     required = (
         MARKER, 'Sense::drag()', '"滑动此处以移动图层"', 'PanelKind::EffectControls',
         'am_open_effect_browser(&ctx,Some(layer_id))', '"keys.toggleTransform"',
