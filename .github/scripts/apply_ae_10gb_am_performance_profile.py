@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-MARKER = "EFFECTCRAFT_AE_10GB_WHOLE_APP_PROFILE_V1"
+MARKER = "EFFECTCRAFT_AE_MEMORY_PROFILE_UNCAPPED_V1"
 def once(src: str, old: str, new: str, label: str) -> str:
     if new in src:
         return src
@@ -241,15 +241,13 @@ const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
         frames = once(frames,
 '''const MAX_KEEPERS: usize = 64;''',
 '''const MAX_KEEPERS: usize = 48;
-// EFFECTCRAFT_AE_10GB_WHOLE_APP_PROFILE_V1
-// 10 GB physical RAM unlocks Ae's full-performance profile; it is NOT a minimum
-// requirement to install or use the app. Lower-memory Android devices remain supported
-// with adaptive cache, worker and prefetch limits so ordinary editing still works.
-// The 2 GiB CPU preview-cache value is the upper default for the full profile; the
-// Android playback guard applies a smaller runtime cap on devices below the 10 GB tier.
-const RAM_PREVIEW_DEFAULT_BUDGET: usize = 2 << 30;''', "10 GB profile constants")
+// EFFECTCRAFT_AE_MEMORY_PROFILE_UNCAPPED_V1
+// No minimum RAM requirement and no application-imposed CPU preview-cache ceiling.
+// The cache follows the user's configured value; Android remains responsible for
+// process memory pressure and the renderer falls back when GPU allocation fails.
+const RAM_PREVIEW_DEFAULT_BUDGET: usize = usize::MAX;''', "10 GB profile constants")
         frames = once(frames, "budget: 3 << 30, gpu_budget: GPU_BUDGET", "budget: RAM_PREVIEW_DEFAULT_BUDGET, gpu_budget: GPU_BUDGET", "10 GB preview cache default")
         frames_path.write_text(frames, encoding="utf-8")
-    print("Applied AM inertial timeline/effect scrolling, compact track labels, independent preview ratios, and whole-app 10 GB RAM baseline.")
+    print("Applied AM touch inertia and preview controls with no fixed application CPU RAM/cache ceiling.")
 if __name__ == "__main__":
     main()
