@@ -75,6 +75,7 @@ AM 效果编辑器的紧凑/展开双态在构建时由以下补丁按顺序接�
 - `.github/scripts/build_am_mobile_editing_page.py`：新添加效果后记录效果实例 UID，并将抽屉切换为 `effect-compact`；紧凑面板显示“展开调整”入口，展开态使用独立覆盖面板和右上角关闭控件。
 - `.github/scripts/add_am_motion_effect_editor.py` 与 `.github/scripts/add_am_single_motion_surface.py`：在新增双态之后继续接入 AM 动画工作区，避免旧版脚本依赖固定插入位置或旧面板高度分支。
 - `.github/scripts/verify_android_source_patches.py`：验证紧凑面板不超过时间轴、展开态覆盖层、同一效果 UID 过滤和关闭时仅清理临时面板状态。
+- `.github/scripts/add_am_text_voice_tts.py`：文字/配音面板只在原有展开效果分支之前插入一个 `text_voice` 分支，不重复创建 `effect-expanded` 条件，避免 AM 编辑页 Rust 源码括号未闭合。
 - 两种面板必须调用同一原生 Effect Controls 数据；关闭面板不得删除效果、清空参数或更改项目关键帧。
 
 这些是源码集成约束，不替代主 APK 构建、真实渲染、项目保存重开及 Android 实机验收。
