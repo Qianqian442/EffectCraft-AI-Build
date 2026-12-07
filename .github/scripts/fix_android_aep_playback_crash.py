@@ -32,7 +32,7 @@ def main() -> None:
     prefetch = prefetch_path.read_text(encoding="utf-8")
     cache_prefs = cache_prefs_path.read_text(encoding="utf-8")
 
-    marker = "EFFECTCRAFT_ANDROID_AEP_PLAYBACK_RESOURCE_GUARD_V1"
+    marker = "EFFECTCRAFT_ANDROID_AEP_PLAYBACK_RESOURCE_GUARD_V2"
     if marker not in frames:
         budget_old = "const GPU_BUDGET: usize = 1 << 30;"
         for declaration in (
@@ -48,14 +48,6 @@ def main() -> None:
 // only when the cache reaches that configured value. GPU allocation backoff remains.
 const DESKTOP_GPU_BUDGET: usize = 1 << 30;
 const GPU_BUDGET: usize = DESKTOP_GPU_BUDGET;
-
-fn effectcraft_android_full_ram_profile_for(_total_ram_bytes: Option<u64>, _android: bool) -> bool {
-    true
-}
-
-pub(crate) fn effectcraft_android_full_ram_profile() -> bool {
-    true
-}
 
 fn effectcraft_preview_frame_cache_budget_for_profile(requested: usize, _android: bool, _full: bool) -> usize {
     requested
@@ -128,19 +120,14 @@ fn effectcraft_preview_worker_threads(reported: Option<usize>, _android: bool) -
         cache_prefs = replace_once(cache_prefs, old_reserved, new_reserved, "Android RAM reservation cap")
         cache_prefs_path.write_text(cache_prefs, encoding="utf-8")
 
-    prefetch_marker = "EFFECTCRAFT_ANDROID_AEP_PLAYBACK_PREFETCH_GUARD_V1"
+    prefetch_marker = "EFFECTCRAFT_ANDROID_AEP_PLAYBACK_PREFETCH_UNCAPPED_V1"
     if prefetch_marker not in prefetch:
         old = """        self.frames.parallelism()
     }
 }"""
-        new = """        // EFFECTCRAFT_ANDROID_AEP_PLAYBACK_PREFETCH_GUARD_V1
-        // Lower-RAM Android uses one prefetch worker; 10 GB+ restores normal parallelism.
-        let workers = self.frames.parallelism();
-        if cfg!(target_os = "android") && !crate::frames::effectcraft_android_full_ram_profile() {
-            workers.min(1).max(1)
-        } else {
-            workers
-        }
+        new = """        // EFFECTCRAFT_ANDROID_AEP_PLAYBACK_PREFETCH_UNCAPPED_V1
+        // No RAM-tier worker clamp; use the renderer's normal available parallelism.
+        self.frames.parallelism()
     }
 }"""
         prefetch = replace_once(prefetch, old, new, "Android playback prefetch concurrency")
@@ -179,9 +166,8 @@ fn android_aep_playback_resource_guard_is_tested() {
     final_prefetch = prefetch_path.read_text(encoding="utf-8")
     final_cache_prefs = cache_prefs_path.read_text(encoding="utf-8")
     required = (
-        "effectcraft_preview_worker_threads(reported_threads, cfg!(target_os = \"android\"))",
-        "// No Android RAM tier or fixed CPU preview-cache limit.",
-        "pub(crate) fn effectcraft_android_full_ram_profile() -> bool",
+        "EFFECTCRAFT_ANDROID_AEP_PLAYBACK_RESOURCE_GUARD_V2",
+        "// No RAM tier or fixed CPU preview-cache ceiling.",
         "fn effectcraft_preview_frame_cache_budget_for_profile(requested: usize, _android: bool, _full: bool) -> usize {",
         "requested",
         "effectcraft_preview_frame_cache_budget(RAM_PREVIEW_DEFAULT_BUDGET, cfg!(target_os = \"android\"))",
@@ -192,8 +178,8 @@ fn android_aep_playback_resource_guard_is_tested() {
     for token in required:
         if token not in final_frames:
             raise SystemExit(f"Android preview guard is incomplete: {token}")
-    if "workers.min(1).max(1)" not in final_prefetch or "effectcraft_android_full_ram_profile()" not in final_prefetch or prefetch_marker not in final_prefetch:
-        raise SystemExit("Android preview prefetch is not constrained to one worker.")
+    if "self.frames.parallelism()" not in final_prefetch or "workers.min(1).max(1)" in final_prefetch or "effectcraft_android_full_ram_profile()" in final_prefetch or prefetch_marker not in final_prefetch:
+        raise SystemExit("Android preview prefetch still contains an artificial RAM-tier worker clamp.")
     if tests_marker not in final_tests:
         raise SystemExit("Android preview scheduling regression test is missing.")
     if "EFFECTCRAFT_ANDROID_RAM_RESERVATION_CAP_V1" not in final_cache_prefs:
