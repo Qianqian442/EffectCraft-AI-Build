@@ -90,7 +90,7 @@ impl ObjectPinTracker {
             &next,
             &points,
             None,
-            &LkOpts { radius: 6, fb_max: 0.75, ..Default::default() },
+            &LkOpts { radius: 8, iterations: 40, epsilon: 0.005, min_eigen: 1e-8, fb_max: 1.5, ..Default::default() },
         );
         for (index, point) in tracked.into_iter().enumerate() {
             if !self.active[index] { continue; }
