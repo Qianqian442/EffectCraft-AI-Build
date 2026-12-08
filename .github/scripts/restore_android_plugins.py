@@ -103,6 +103,7 @@ def main() -> None:
 
     replacement = """    // Keep the plug-in folder before DirConfig takes ownership of the path.
     let plugins_dir = dir.join("Plug-ins");
+    let private_materials_dir = dir.join("素材库").join("Ae免费素材包");
     inner.session.config = Some(std::sync::Arc::new(@ENGINE@::config::DirConfig::new(dir)));
     // EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1
     // Match desktop startup: load every API-v1 WASM effect in <settings>/Plug-ins.
@@ -170,7 +171,6 @@ def main() -> None:
             ("LICENSE.txt", include_bytes!("../../../assets/free-materials/LICENSE.txt")),
         ];
         let public_materials_dir = std::path::PathBuf::from("/storage/emulated/0/Pictures/Ae免费素材包");
-        let private_materials_dir = dir.join("素材库").join("Ae免费素材包");
         let materials_dir = if std::fs::create_dir_all(&public_materials_dir).is_ok() {
             public_materials_dir
         } else {
