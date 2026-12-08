@@ -141,7 +141,7 @@ def main() -> None:
                 for (key, label) in tabs {
                     let (tab, response) = tabs_ui.allocate_exact_size(vec2(66.0, 28.0), Sense::click());
                     let selected = active == key;
-                    tabs_ui.painter().rect_filled(tab, 5.0, if selected { t.selection_bg } else { t.field_bg });
+                    tabs_ui.painter().rect_filled(tab, 5.0, if selected { t.accent } else { t.field_bg });
                     tabs_ui.painter().text(tab.center(), Align2::CENTER_CENTER, label, Tokens::ui(11.0), if selected { t.hot_text } else { t.text_dim });
                     app.auto.add_response(&format!("am.looks.tab.{key}"), &response, label);
                     if response.clicked() {
