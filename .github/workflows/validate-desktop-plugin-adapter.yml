@@ -370,4 +370,6 @@ jobs:
         working-directory: effectcraft
         env:
           CARGO_BUILD_JOBS: '2'
-        run: cargo check -p effectcraft-engine -p effectcraft-ui-egui
+        # The Android source patch vendors rfd with default-features=false for SAF.
+        # Enable XDG Portal only for this Linux desktop-host compile check.
+        run: cargo check -p effectcraft-engine -p effectcraft-ui-egui --features rfd/xdg-portal
