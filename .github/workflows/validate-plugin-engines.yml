@@ -7,6 +7,8 @@ on:
       - '.github/scripts/integrate_newton_rapier.py'
       - '.github/workflows/validate-plugin-engines.yml'
       - 'vendor/effectcraft/crates/engine/src/physics2d.rs'
+      - 'vendor/effectcraft/crates/engine/src/object_pose.rs'
+      - 'vendor/effectcraft/crates/engine/src/cmd/geotracker.rs'
       - 'vendor/effectcraft/crates/engine/src/cmd/newton.rs'
       - 'vendor/effectcraft/crates/engine/src/cmd.rs'
       - 'vendor/effectcraft/crates/engine/src/lib.rs'
