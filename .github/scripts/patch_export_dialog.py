@@ -679,6 +679,15 @@ if "fn effectcraft_export_dimensions(" not in header:
 # Gallery publication runs after the Render Queue reports that file as complete.
 header_path.write_text(header)
 
+# Keep the composition-aspect regression fixture aligned with the two-argument helper.
+# Some pinned source mirrors carried the older one-argument call after the helper was updated.
+comp_source = comp_settings_path.read_text()
+stale_aspect_test = 'aspect_label(720.0 * 0.9091)'
+correct_aspect_test = 'aspect_label(720.0 * 0.9091, 480.0)'
+if stale_aspect_test in comp_source and correct_aspect_test not in comp_source:
+    comp_source = comp_source.replace(stale_aspect_test, correct_aspect_test, 1)
+    comp_settings_path.write_text(comp_source)
+
 # Cap the quick-select menus at 240 FPS. Do not expose the former 480/999 FPS choices.
 for path in (comp_settings_path, render_queue_path):
     source = path.read_text()
