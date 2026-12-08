@@ -19,6 +19,7 @@ mod home;
 mod interchange;
 pub mod menus;
 mod output_guard;
+pub mod physics2d;
 pub mod preview;
 pub mod render_queue;
 pub mod scriptui;
