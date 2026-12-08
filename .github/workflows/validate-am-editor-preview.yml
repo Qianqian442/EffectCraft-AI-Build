@@ -65,9 +65,28 @@ jobs:
         with:
           workspaces: effectcraft -> target
 
+      - name: Apply the shared AI and export toolbar base patch used by the APK build
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, os, re, zlib
+          from pathlib import Path
+          workspace = Path(os.environ.get("GITHUB_WORKSPACE", ".")).resolve()
+          workflow_path = workspace / ".github/workflows/build-effectcraft-ai.yml"
+          workflow = workflow_path.read_text(encoding="utf-8")
+          match = re.search(r'payload\\s*=\\s*"([^"]+)"', workflow, re.MULTILINE)
+          if not match:
+              raise SystemExit("Could not find the shared AI/export source patch.")
+          encoded = re.sub(r"\\s+", "", match.group(1))
+          payload = zlib.decompress(base64.b64decode(encoded, validate=True))
+          Path("/tmp/patch_effectcraft_ai.py").write_bytes(payload)
+          PY
+          mkdir -p "$EFFECTCRAFT_DIR/assets"
+          cp "$GITHUB_WORKSPACE/assets/ae-avatar.png" "$EFFECTCRAFT_DIR/assets/ae-avatar.png"
+          python3 /tmp/patch_effectcraft_ai.py
+
       - name: Install the native export surface required by the AM editor
-        env:
-          ARTCRAFT_DIR: ${{ github.workspace }}/vendor/android-builder
         run: |
           python3 -m py_compile .github/scripts/patch_export_dialog.py
           python3 .github/scripts/patch_export_dialog.py
@@ -82,13 +101,12 @@ jobs:
             .github/scripts/verify_android_source_patches.py
           python3 .github/scripts/build_am_mobile_editing_page.py
           python3 .github/scripts/apply_ae_10gb_am_performance_profile.py
-          python3 .github/scripts/apply_ae_10gb_am_performance_profile.py
 
       - name: Verify preview ratio, transport, timeline and mask wiring
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          root = Path("vendor/effectcraft/crates/ui-egui/src")
+          root = Path("effectcraft/crates/ui-egui/src")
           am = (root / "am_editor.rs").read_text(encoding="utf-8")
           required = (
               "EFFECTCRAFT_AM_VIEWPORT_RATIO_HEADER_V2",
