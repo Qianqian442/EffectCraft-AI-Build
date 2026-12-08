@@ -23,7 +23,7 @@ effectcraft-effects = { workspace = true }
 effectcraft-render = { workspace = true }
 effectcraft-segment = { workspace = true }
 effectcraft-track = { workspace = true }
-rapier2d = { version = "0.36.1", default-features = false, features = ["dim2", "f32", "std", "serde-serialize"] }
+rapier2d = { version = "0.36.1", default-features = false, features = ["dim2", "f32", "std", "block-solver", "serde-serialize", "enhanced-determinism"] }
 effectcraft-model = { workspace = true }
 effectcraft-lottie = { workspace = true }
 effectcraft-interchange = { workspace = true }
