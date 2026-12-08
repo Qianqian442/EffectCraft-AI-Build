@@ -56,6 +56,7 @@ def main() -> None:
         ("pub turbulence_strength: f32", engine),
         ("pub turbulence_directional: bool", engine),
         ("particular_turbulence_is_additive_and_keeps_the_selected_base_motion_model", tests),
+        ("particular_controls_are_real_animatable_properties_for_the_timeline", tests),
         ("particular_box_emitter_stays_within_its_configured_volume", tests),
         ("particular_ring_emitter_stays_on_its_ring_at_birth", tests),
         ("trapcode_particular_renders_with_its_own_emitter_and_turbulence_controls", tests),
