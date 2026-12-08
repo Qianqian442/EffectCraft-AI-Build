@@ -456,9 +456,9 @@ fn am_geotracker_workspace(
                         ui.label("此图层尚无运动跟踪器。点击上方“创建透视跟踪器”，再放置控制点并分析视频。");
                     }
                     for (uid, name, point_count) in trackers {
-                        let choice = choices.entry(*uid).or_insert_with(|| AmGeoTrackerChoice {
+                        let choice = choices.entry(*uid).or_insert(AmGeoTrackerChoice {
                             enabled: false,
-                            face: (choices.len() as u32).min(5),
+                            face: 0,
                         });
                         ui.group(|ui| {
                             ui.horizontal(|ui| {
