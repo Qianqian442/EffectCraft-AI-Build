@@ -293,6 +293,35 @@ fn particular_ring_emitter_stays_on_its_ring_at_birth() {
     }));
 }
 
+// EFFECTCRAFT_PARTICULAR_CUSTOM_SPHERE_LIGHTING_V1
+#[test]
+fn particular_sphere_lighting_parameters_change_the_rendered_frame() {
+    let source = grey(160, 120);
+    let base = [
+        ("birthRate", num(12.0)),
+        ("longevity", num(2.0)),
+        ("particle/particleType", Value::Enum(1)),
+        ("particle/birthSize", num(0.12)),
+        ("particle/deathSize", num(0.12)),
+        ("particle/birthColor", col(0.45, 0.65, 1.0)),
+        ("particle/deathColor", col(0.45, 0.65, 1.0)),
+        ("lighting/enabled", Value::Enum(1)),
+        ("lighting/ambient", num(10.0)),
+        ("lighting/diffuse", num(100.0)),
+        ("lighting/specular", num(80.0)),
+        ("lighting/roughness", num(0.08)),
+        ("lighting/color", col(1.0, 0.75, 0.55)),
+    ];
+    let mut left = base.to_vec();
+    left.push(("lighting/direction", num(-90.0)));
+    let mut right = base.to_vec();
+    right.push(("lighting/direction", num(90.0)));
+    let left_frame = run("ec.sim.trapcodeparticular", &left, source.clone(), 0.8);
+    let right_frame = run("ec.sim.trapcodeparticular", &right, source, 0.8);
+    assert!(diff(&left_frame, &right_frame) > 0.01,
+        "changing the actual sphere light direction must change particle shading");
+}
+
 // EFFECTCRAFT_PARTICULAR_COLLISION_SUB_EMITTER_V1
 #[test]
 fn particular_collision_plane_bounces_and_emits_secondary_particles() {

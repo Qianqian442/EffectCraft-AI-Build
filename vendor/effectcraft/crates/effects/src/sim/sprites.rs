@@ -93,6 +93,15 @@ pub enum Shape {
     Disc,
     /// Lit sphere (upper-left light, specular).
     Sphere,
+    /// Physically shaded sphere with a per-effect light rig.
+    SphereLit {
+        direction: [f32; 3],
+        light_color: [f32; 3],
+        ambient: f32,
+        diffuse: f32,
+        specular: f32,
+        roughness: f32,
+    },
     /// Disc fading linearly to its rim.
     Faded,
     /// Thin ring with a highlight.
@@ -275,6 +284,33 @@ fn sprite_shade(s: &Sprite, x: f32, y: f32) -> Option<Px> {
             let spec = rz.max(0.0).powi(20) * 0.6;
             let k = 0.2 + 0.8 * diff;
             rgb = [rgb[0] * k + spec, rgb[1] * k + spec, rgb[2] * k + spec];
+            cv
+        }
+        Shape::SphereLit { direction, light_color, ambient, diffuse, specular, roughness } => {
+            let d = (dx * dx + dy * dy).sqrt();
+            let cv = aa(r - d);
+            if cv <= 0.0 {
+                return None;
+            }
+            let (nx, ny) = (dx / r, dy / r);
+            let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
+            let normal = [nx, ny, nz];
+            let light_len = (direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2]).sqrt().max(1e-5);
+            let light = direction.map(|value| value / light_len);
+            let ndotl = (normal[0] * light[0] + normal[1] * light[1] + normal[2] * light[2]).max(0.0);
+            let half_raw = [light[0], light[1], light[2] + 1.0];
+            let half_len = (half_raw[0] * half_raw[0] + half_raw[1] * half_raw[1] + half_raw[2] * half_raw[2]).sqrt().max(1e-5);
+            let half = half_raw.map(|value| value / half_len);
+            let ndoth = (normal[0] * half[0] + normal[1] * half[1] + normal[2] * half[2]).max(0.0);
+            let alpha = roughness.clamp(0.02, 1.0);
+            let shininess = (2.0 / (alpha * alpha) - 2.0).clamp(1.0, 256.0);
+            let spec = ndoth.powf(shininess) * specular.max(0.0);
+            let diffuse_term = ambient.max(0.0) + diffuse.max(0.0) * ndotl;
+            rgb = [
+                rgb[0] * diffuse_term * light_color[0].max(0.0) + spec * light_color[0].max(0.0),
+                rgb[1] * diffuse_term * light_color[1].max(0.0) + spec * light_color[1].max(0.0),
+                rgb[2] * diffuse_term * light_color[2].max(0.0) + spec * light_color[2].max(0.0),
+            ];
             cv
         }
         Shape::Bubble => {

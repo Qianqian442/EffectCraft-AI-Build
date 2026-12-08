@@ -1,5 +1,5 @@
 use super::engine::{MERCURY, PS2, PState, PW_EFFECT_CAMERA, Phys, Stepped, norm3, particle_look, pw_state, type_sprite};
-use super::sprites::{Acc, Post, Sprite, SpritePlan, aa, raster, splat, sprite_bbox};
+use super::sprites::{Acc, Post, Shape, Sprite, SpritePlan, aa, raster, splat, sprite_bbox};
 use super::{Buf, EffectCtx, Image, IntoParallelRefIterator, ParallelIterator, SimCache, Value, unpremul};
 
 // ------------------------------------------------------------------ CC Particle World
@@ -255,11 +255,32 @@ fn particle_plan_from_state(ctx: &EffectCtx, b: &Buf, state: &PState) -> Option<
     let max_op = pr.f("particle/maxOpacity") as f32 / 100.0;
     let scale = b.scale as f32;
     let cam = PwCamera::new(ctx, b);
+    // Particular's sphere lighting is independent of the composition camera and the
+    // built-in CC Particle World fixed sphere light.
+    let custom_lighting = pr.e("lighting/enabled") == 1;
+    let light_angle = (pr.f("lighting/direction") as f32).to_radians();
+    let light_height = (pr.f("lighting/height") as f32).clamp(0.05, 1.0);
+    let light_direction = [light_angle.sin(), -light_angle.cos(), light_height];
+    let light_color = pr.color("lighting/color");
+    let ambient = (pr.f("lighting/ambient") as f32 / 100.0).clamp(0.0, 2.0);
+    let diffuse = (pr.f("lighting/diffuse") as f32 / 100.0).clamp(0.0, 3.0);
+    let specular = (pr.f("lighting/specular") as f32 / 100.0).clamp(0.0, 3.0);
+    let roughness = (pr.f("lighting/roughness") as f32).clamp(0.02, 1.0);
     let mut list: Vec<(f32, Sprite)> = state.parts.par_iter().filter_map(|q| {
         let PwSeen { depth, x, y, k, v } = cam.see(q.p, q.v, lw, lh, b)?;
         let (color, size) = particle_look(q, birth, death, bs, ds, svar, max_op);
         let radius = size * 0.5 * lw * k * scale * 0.25;
-        let sprite = type_sprite(kind, x, y, radius, color, [v[0] * lw * k * scale, v[1] * lw * k * scale], (q.id % 628) as f32 * 0.01 + q.age * 2.0);
+        let mut sprite = type_sprite(kind, x, y, radius, color, [v[0] * lw * k * scale, v[1] * lw * k * scale], (q.id % 628) as f32 * 0.01 + q.age * 2.0);
+        if custom_lighting && kind == 1 {
+            sprite.shape = Shape::SphereLit {
+                direction: light_direction,
+                light_color: [light_color[0], light_color[1], light_color[2]],
+                ambient,
+                diffuse,
+                specular,
+                roughness,
+            };
+        }
         Some((depth, sprite))
     }).collect();
     list.sort_by(|a, b| b.0.total_cmp(&a.0));

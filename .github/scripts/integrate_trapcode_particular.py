@@ -45,6 +45,7 @@ def main() -> None:
 
     registry = (target_root / "sim/registry.rs").read_text(encoding="utf-8")
     renderer = (target_root / "sim/particle_fx.rs").read_text(encoding="utf-8")
+    sprites = (target_root / "sim/sprites.rs").read_text(encoding="utf-8")
     engine = (target_root / "sim/engine.rs").read_text(encoding="utf-8")
     tests = (target_root / "sim/tests.rs").read_text(encoding="utf-8")
     required = (
@@ -58,6 +59,9 @@ def main() -> None:
         ("pub collision_plane_y: Option<f32>", engine),
         ("pub sub_emitter_count: u32", engine),
         ("collision_plane_y = (pr.e(\"collision/enabled\") == 1)", renderer),
+        ("Shape::SphereLit", sprites),
+        ("lighting/direction", registry),
+        ("particular_sphere_lighting_parameters_change_the_rendered_frame", tests),
         ("subEmitter/trigger", registry),
         ("particular_collision_plane_bounces_and_emits_secondary_particles", tests),
         ("particular_turbulence_is_additive_and_keeps_the_selected_base_motion_model", tests),
@@ -70,7 +74,7 @@ def main() -> None:
     if missing:
         raise SystemExit("Particular engine integration is incomplete: " + "; ".join(missing))
 
-    print("EFFECTCRAFT_TRAPCODE_PARTICULAR_V1: independent CPU particle state, emitter geometries, turbulence, collision plane, secondary emitters, 3D camera and mobile Chinese controls integrated")
+    print("EFFECTCRAFT_TRAPCODE_PARTICULAR_V1: independent CPU particle state, emitter geometries, turbulence, collision plane, secondary emitters, adjustable sphere lighting, 3D camera and mobile Chinese controls integrated")
     print("Particular regression tests are present; Rust tests must pass before this effect is marked verified.")
 
 
