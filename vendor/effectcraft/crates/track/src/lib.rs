@@ -24,6 +24,7 @@ pub mod camtrack;
 pub mod face;
 pub mod fit;
 pub mod klt;
+pub mod loopflow;
 pub mod mask;
 pub mod object_pose;
 pub mod plane;
