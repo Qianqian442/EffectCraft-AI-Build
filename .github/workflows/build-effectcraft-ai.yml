@@ -1064,6 +1064,10 @@ jobs:
           grep -Fq 'EFFECTCRAFT_NEWTON_RAPIER_2D_V1' build-assets/vendor/effectcraft/crates/engine/src/physics2d.rs
           grep -Fq 'pub mod physics2d;' "$EFFECTCRAFT_DIR/crates/engine/src/lib.rs"
           grep -Fq 'rapier2d = { version = "0.36.1"' "$EFFECTCRAFT_DIR/crates/engine/Cargo.toml"
+          grep -Fq 'pub mod object_pose;' "$EFFECTCRAFT_DIR/crates/engine/src/lib.rs"
+          grep -Fq 'v.extend(geotracker::specs());' "$EFFECTCRAFT_DIR/crates/engine/src/cmd.rs"
+          test -s "$EFFECTCRAFT_DIR/crates/engine/src/object_pose.rs"
+          test -s "$EFFECTCRAFT_DIR/crates/engine/src/cmd/geotracker.rs"
           test -s "$EFFECTCRAFT_DIR/crates/engine/src/physics2d.rs"
           grep -Fq 'newton.solve' "$EFFECTCRAFT_DIR/crates/engine/src/cmd/newton.rs"
           grep -Fq 'v.extend(newton::specs());' "$EFFECTCRAFT_DIR/crates/engine/src/cmd.rs"
