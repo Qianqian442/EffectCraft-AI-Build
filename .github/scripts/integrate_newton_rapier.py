@@ -15,9 +15,13 @@ def main() -> None:
     lib = engine / "src" / "lib.rs"
     module = engine / "src" / "physics2d.rs"
     source_module = assets / "vendor" / "effectcraft" / "crates" / "engine" / "src" / "physics2d.rs"
+    engine_pose_module = engine / "src" / "object_pose.rs"
+    source_engine_pose_module = assets / "vendor" / "effectcraft" / "crates" / "engine" / "src" / "object_pose.rs"
     cmd_root = engine / "src" / "cmd.rs"
     cmd_module = engine / "src" / "cmd" / "newton.rs"
     source_cmd_module = assets / "vendor" / "effectcraft" / "crates" / "engine" / "src" / "cmd" / "newton.rs"
+    cmd_geotracker = engine / "src" / "cmd" / "geotracker.rs"
+    source_cmd_geotracker = assets / "vendor" / "effectcraft" / "crates" / "engine" / "src" / "cmd" / "geotracker.rs"
     track = root / "crates" / "track"
     track_lib = track / "src" / "lib.rs"
     track_module = track / "src" / "object_pose.rs"
@@ -27,7 +31,7 @@ def main() -> None:
     surface_lock_module = track / "src" / "surface_lock.rs"
     source_surface_lock_module = assets / "vendor" / "effectcraft" / "crates" / "track" / "src" / "surface_lock.rs"
 
-    for required in (cargo, lib, source_module, cmd_root, source_cmd_module, track_lib, source_track_module, source_loopflow_module, source_surface_lock_module):
+    for required in (cargo, lib, source_module, engine_pose_module.parent, source_engine_pose_module, cmd_root, source_cmd_module, source_cmd_geotracker, track_lib, source_track_module, source_loopflow_module, source_surface_lock_module):
         if not required.is_file():
             raise SystemExit(f"Required Newton integration input is missing: {required}")
 
@@ -51,6 +55,14 @@ def main() -> None:
         lib.write_text(lib_text, encoding="utf-8")
 
     shutil.copyfile(source_module, module)
+    lib_text = lib.read_text(encoding="utf-8")
+    if "pub mod object_pose;" not in lib_text:
+        anchor = "pub mod physics2d;"
+        if lib_text.count(anchor) != 1:
+            raise SystemExit("Cannot locate the unique engine module declaration anchor for GeoTracker")
+        lib_text = lib_text.replace(anchor, anchor + "\npub mod object_pose;", 1)
+    lib.write_text(lib_text, encoding="utf-8")
+    shutil.copyfile(source_engine_pose_module, engine_pose_module)
     cmd_root_text = cmd_root.read_text(encoding="utf-8")
     if "mod newton;" not in cmd_root_text:
         anchor = "mod nav_more;"
@@ -64,6 +76,18 @@ def main() -> None:
         cmd_root_text = cmd_root_text.replace(anchor, anchor + "\n        v.extend(newton::specs());", 1)
     cmd_root.write_text(cmd_root_text, encoding="utf-8")
     shutil.copyfile(source_cmd_module, cmd_module)
+    if "mod geotracker;" not in cmd_root_text:
+        anchor = "mod newton;"
+        if cmd_root_text.count(anchor) != 1:
+            raise SystemExit("Cannot locate the unique command module declaration anchor for GeoTracker")
+        cmd_root_text = cmd_root_text.replace(anchor, anchor + "\nmod geotracker;", 1)
+    if "v.extend(geotracker::specs());" not in cmd_root_text:
+        anchor = "        v.extend(newton::specs());"
+        if cmd_root_text.count(anchor) != 1:
+            raise SystemExit("Cannot locate the unique command registry insertion anchor for GeoTracker")
+        cmd_root_text = cmd_root_text.replace(anchor, anchor + "\n        v.extend(geotracker::specs());", 1)
+    cmd_root.write_text(cmd_root_text, encoding="utf-8")
+    shutil.copyfile(source_cmd_geotracker, cmd_geotracker)
     track_lib_text = track_lib.read_text(encoding="utf-8")
     if "pub mod object_pose;" not in track_lib_text:
         anchor = "pub mod mask;"
@@ -102,7 +126,7 @@ def main() -> None:
                 encoding="utf-8",
             )
 
-    if dependency not in cargo.read_text(encoding="utf-8") or "pub mod physics2d;" not in lib.read_text(encoding="utf-8") or not module.is_file() or "mod newton;" not in cmd_root.read_text(encoding="utf-8") or "v.extend(newton::specs());" not in cmd_root.read_text(encoding="utf-8") or not cmd_module.is_file() or "pub mod object_pose;" not in track_lib.read_text(encoding="utf-8") or not track_module.is_file() or "pub mod loopflow;" not in track_lib.read_text(encoding="utf-8") or not loopflow_module.is_file() or "pub mod surface_lock;" not in track_lib.read_text(encoding="utf-8") or not surface_lock_module.is_file():
+    if dependency not in cargo.read_text(encoding="utf-8") or "pub mod physics2d;" not in lib.read_text(encoding="utf-8") or not module.is_file() or "pub mod object_pose;" not in lib.read_text(encoding="utf-8") or not engine_pose_module.is_file() or "mod newton;" not in cmd_root.read_text(encoding="utf-8") or "mod geotracker;" not in cmd_root.read_text(encoding="utf-8") or "v.extend(geotracker::specs());" not in cmd_root.read_text(encoding="utf-8") or not cmd_geotracker.is_file() or "v.extend(newton::specs());" not in cmd_root.read_text(encoding="utf-8") or not cmd_module.is_file() or "pub mod object_pose;" not in track_lib.read_text(encoding="utf-8") or not track_module.is_file() or "pub mod loopflow;" not in track_lib.read_text(encoding="utf-8") or not loopflow_module.is_file() or "pub mod surface_lock;" not in track_lib.read_text(encoding="utf-8") or not surface_lock_module.is_file():
         raise SystemExit("Newton/Rapier integration verification failed")
     print("EFFECTCRAFT_NEWTON_RAPIER_2D_V1: solver source, engine module and dependency integrated")
 
