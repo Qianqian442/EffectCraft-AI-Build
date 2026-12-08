@@ -84,7 +84,9 @@ def main() -> None:
     required_materials = (
         "light_leak.png", "film_burn.png", "anamorphic_flare.png", "halftone.png",
         "gradient_wipe.png", "bokeh.png", "dust_scratches.png", "film_grain.png",
-        "manifest.json", "LICENSE.txt",
+        "fog_overlay.png", "light_rays.png", "rain_streaks.png", "vhs_scanlines.png",
+        "paper_grain.png", "star_glints.png", "dust_motes.png", "chromatic_bloom.png",
+        "prism_rainbow.png", "manifest.json", "LICENSE.txt",
     )
     missing_materials = [name for name in required_materials if not (materials / name).is_file()]
     if missing_materials:
