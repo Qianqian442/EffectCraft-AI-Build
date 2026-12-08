@@ -22,7 +22,7 @@ permissions:
 
 concurrency:
   group: plugin-engine-validation-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   rust-engine-tests:
