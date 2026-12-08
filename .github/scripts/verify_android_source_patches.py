@@ -1012,6 +1012,36 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
     for token in ('d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY"))', 'fx.retain(|group| group.uid == uid);'):
         if token not in effect_controls:
             raise SystemExit("The AM parameter panel must show only the effect selected from the stack: " + token)
+    looks_mobile_contract = (
+        "EFFECTCRAFT_AM_LOOKS_MOBILE_WORKFLOW_V1",
+        "EFFECTCRAFT_AM_LOOKS_SECTION",
+        'effect == "org.effectcraft.looks.studio"',
+        'id.starts_with("curve_")',
+        'id.starts_with("hsl_")',
+        '"shadow_wheel_strength"',
+        '"enable_detail"',
+        'egui::ScrollArea::horizontal().id_salt("am-looks-mobile-tabs")',
+        'group.children.retain(|node|',
+    )
+    missing_looks_mobile = [token for token in looks_mobile_contract if token not in effect_controls]
+    if missing_looks_mobile:
+        raise SystemExit("Looks mobile grading workflow is incomplete: " + "; ".join(missing_looks_mobile))
+    for section, required_param in (
+        ('"preset" =>', '"preset" | "strength"'),
+        ('"base" =>', '"black_point"'),
+        ('"tone" =>', '"highlights"'),
+        ('"color" =>', '"temperature"'),
+        ('"wheels" =>', '"midtone_color"'),
+        ('"curves" =>', 'id.starts_with("curve_")'),
+        ('"hsl" =>', 'id.starts_with("hsl_")'),
+        ('"film" =>', '"grain_size"'),
+        ('"lens" =>', '"halation"'),
+        ('"detail" =>', '"dehaze"'),
+        ('"chain" =>', '"curve_position"'),
+    ):
+        if section not in effect_controls or required_param not in effect_controls:
+            raise SystemExit("Looks mobile tab is not connected to its native parameters: " + section)
+    print("Verified AM's selected-effect editor and the Looks mobile workflow tabs are connected to real native parameter rows.")
     print("Verified AM's independent effect icon browser, effect-specific compact editor, expanded modal and close control.")
     print("Verified the Android host bridge only changes orientation while AM is selected.")
 
