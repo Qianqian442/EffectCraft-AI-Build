@@ -54,6 +54,9 @@ pub struct ObjectPinTracker {
 
 impl ObjectPinTracker {
     pub fn new(reference: &Frame<'_>, pins: Vec<ModelPin>) -> Result<Self, String> {
+        if reference.img.is_empty() {
+            return Err("GeoTracker 参考帧为空".to_owned());
+        }
         if pins.len() < MIN_CORRESPONDENCES || pins.len() > MAX_CORRESPONDENCES {
             return Err(format!("GeoTracker 至少需要 {MIN_CORRESPONDENCES} 个三维控制点"));
         }
