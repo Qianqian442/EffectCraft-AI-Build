@@ -17,6 +17,8 @@ on:
       - 'vendor/effectcraft/crates/track/src/loopflow.rs'
       - 'vendor/effectcraft/crates/track/src/surface_lock.rs'
       - 'vendor/effectcraft/crates/track/src/lib.rs'
+      - '.github/scripts/integrate_trapcode_particular.py'
+      - 'vendor/effectcraft/crates/effects/src/sim/**'
   workflow_dispatch:
 
 permissions:
@@ -57,6 +59,8 @@ jobs:
           set -euo pipefail
           python3 -m py_compile .github/scripts/integrate_newton_rapier.py
           python3 .github/scripts/integrate_newton_rapier.py
+          python3 -m py_compile .github/scripts/integrate_trapcode_particular.py
+          python3 .github/scripts/integrate_trapcode_particular.py
 
       - name: Test Newton rigid-body simulation and keyframe baking
         working-directory: artcraft/source/effectcraft
@@ -73,3 +77,7 @@ jobs:
       - name: Test Lockdown deformable surface lock mesh
         working-directory: artcraft/source/effectcraft
         run: cargo test -p effectcraft-track surface_lock::tests --lib
+
+      - name: Test Trapcode Particular simulation and rendering
+        working-directory: artcraft/source/effectcraft
+        run: cargo test -p effectcraft-effects particular_ --lib
