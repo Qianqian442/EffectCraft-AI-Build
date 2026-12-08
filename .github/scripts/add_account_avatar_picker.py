@@ -55,12 +55,12 @@ def patch_cargo(effectcraft: Path) -> None:
         source = source.rstrip() + "\n\n" + linux_table + "\n" + linux_rfd + "\n"
     else:
         table_start = source.index(linux_table) + len(linux_table)
-        next_section = re.search(r"(?m)^\\[", source[table_start:])
+        next_section = re.search(r"(?m)^\[", source[table_start:])
         section_end = table_start + next_section.start() if next_section else len(source)
         linux_section = source[table_start:section_end]
-        if re.search(r"(?m)^\\s*rfd\\s*=", linux_section):
+        if re.search(r"(?m)^\s*rfd\s*=", linux_section):
             linux_section, count = re.subn(
-                r"(?m)^\\s*rfd\\s*=.*$",
+                r"(?m)^\s*rfd\s*=.*$",
                 linux_rfd,
                 linux_section,
                 count=1,
