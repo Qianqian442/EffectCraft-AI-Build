@@ -898,6 +898,35 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
         am_editor,
     ):
         raise SystemExit("AM single motion workspace is missing its effect-browser action.")
+    newton_mobile_controls = (
+        "EFFECTCRAFT_AM_NEWTON_MOBILE_EDITOR_V1",
+        "am_newton_workspace",
+        "newton.solve",
+        "am.motion.newton.open",
+        "物理模拟",
+        "动态刚体",
+        "运动学刚体",
+        "首层静态、其余动态",
+        "刚体密度 / 质量",
+        "持续水平力",
+        "持续垂直力",
+        "持续扭矩",
+        "初始角速度",
+        "传感器（只检测接触，不产生物理推开）",
+        "A 锚点 X",
+        "B 锚点 Y",
+        "关节滑动轴角度",
+        "关节参考长度",
+        "启用关节角度 / 位移限制",
+        "angularVelocity",
+        "torque",
+        "sensor",
+        "layerMap",
+        "framesPerSecond",
+    )
+    missing_newton_controls = [token for token in newton_mobile_controls if token not in am_editor]
+    if missing_newton_controls:
+        raise SystemExit("Newton mobile authoring workflow is incomplete: " + "; ".join(missing_newton_controls))
     if '("变换", "transform")' in am_editor or '("关键帧 / 曲线", "keyframes")' in am_editor:
         raise SystemExit("AM Move & Transform must be one workspace, not three tabs.")
     if 'if self.ui.workspace != "AM 竖屏" {' not in frame:
