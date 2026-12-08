@@ -7,6 +7,244 @@ from pathlib import Path
 MARKER = "EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1"
 
 WORKSPACE = r'''
+// EFFECTCRAFT_AM_NEWTON_MOBILE_EDITOR_V1
+fn am_newton_workspace(
+    app: &mut EffectcraftApp,
+    ui: &mut egui::Ui,
+    current_layer: u64,
+    open: &mut bool,
+) {
+    let ctx = ui.ctx().clone();
+    let (comp_duration, comp_fps, comp_layer_ids) = app.session.active_comp()
+        .map(|comp| (
+            comp.duration.seconds().max(0.1),
+            comp.frame_rate.as_f64().clamp(1.0, 240.0),
+            comp.layers.iter().map(|layer| layer.id.0).collect::<Vec<_>>(),
+        ))
+        .unwrap_or((3.0, 30.0, vec![current_layer]));
+    let mut layer_ids: Vec<u64> = app.session.state.selected_layers.iter()
+        .map(|id| id.0)
+        .filter(|id| comp_layer_ids.contains(id))
+        .collect();
+    layer_ids.sort_unstable();
+    layer_ids.dedup();
+    if layer_ids.is_empty() || !layer_ids.contains(&current_layer) {
+        layer_ids = vec![current_layer];
+    }
+
+    let key = |name: &'static str| Id::new(("am-newton-draft", current_layer, name));
+    let mut gravity_x = ctx.data(|d| d.get_temp::<f64>(key("gravity-x"))).unwrap_or(0.0);
+    let mut gravity_y = ctx.data(|d| d.get_temp::<f64>(key("gravity-y"))).unwrap_or(980.0);
+    let mut velocity_x = ctx.data(|d| d.get_temp::<f64>(key("velocity-x"))).unwrap_or(0.0);
+    let mut velocity_y = ctx.data(|d| d.get_temp::<f64>(key("velocity-y"))).unwrap_or(0.0);
+    let mut body_size = ctx.data(|d| d.get_temp::<f64>(key("body-size"))).unwrap_or(48.0);
+    let mut friction = ctx.data(|d| d.get_temp::<f64>(key("friction"))).unwrap_or(0.5);
+    let mut restitution = ctx.data(|d| d.get_temp::<f64>(key("restitution"))).unwrap_or(0.15);
+    let mut damping = ctx.data(|d| d.get_temp::<f64>(key("damping"))).unwrap_or(0.05);
+    let mut frame_count = ctx.data(|d| d.get_temp::<u32>(key("frame-count")))
+        .unwrap_or_else(|| (comp_duration * comp_fps).ceil().clamp(1.0, 100_000.0) as u32)
+        .clamp(1, 100_000);
+    let mut start_seconds = ctx.data(|d| d.get_temp::<f64>(key("start-seconds")))
+        .unwrap_or_else(|| app.session.time().seconds());
+    let mut shape = ctx.data(|d| d.get_temp::<u32>(key("shape"))).unwrap_or(0).min(1);
+    let mut static_first = ctx.data(|d| d.get_temp::<bool>(key("static-first"))).unwrap_or(false);
+    let mut fixed_rotation = ctx.data(|d| d.get_temp::<bool>(key("fixed-rotation"))).unwrap_or(false);
+    let mut joints_enabled = ctx.data(|d| d.get_temp::<bool>(key("joints-enabled"))).unwrap_or(false);
+    let mut joint_kind = ctx.data(|d| d.get_temp::<u32>(key("joint-kind"))).unwrap_or(0).min(3);
+    let mut joint_stiffness = ctx.data(|d| d.get_temp::<f64>(key("joint-stiffness"))).unwrap_or(40.0);
+    let mut joint_damping = ctx.data(|d| d.get_temp::<f64>(key("joint-damping"))).unwrap_or(4.0);
+    let mut solve = false;
+
+    egui::Window::new("Newton 物理动力学")
+        .id(Id::new(("am-newton-workspace-window", current_layer)))
+        .order(egui::Order::Foreground)
+        .default_size((360.0, 540.0))
+        .min_size((280.0, 320.0))
+        .resizable(true)
+        .collapsible(false)
+        .open(open)
+        .show(&ctx, |ui| {
+            ui.label(format!("参与模拟：{} 个选中图层", layer_ids.len()));
+            ui.small("求解结果会写入普通位置与旋转关键帧，可继续编辑并随工程保存。");
+            ui.separator();
+
+            egui::ScrollArea::vertical().max_height(ui.available_height() - 62.0).show(ui, |ui| {
+                ui.strong("世界与时间");
+                ui.add(egui::Slider::new(&mut gravity_x, -2000.0..=2000.0).text("水平重力"));
+                ui.add(egui::Slider::new(&mut gravity_y, -2000.0..=2000.0).text("垂直重力"));
+                let max_frames = (comp_duration * comp_fps).ceil().clamp(1.0, 100_000.0) as u32;
+                ui.add(egui::Slider::new(&mut frame_count, 1..=max_frames.max(1)).text("模拟帧数"));
+                ui.add(egui::Slider::new(&mut start_seconds, 0.0..=comp_duration.max(1.0)).text("开始时间（秒）"));
+
+                ui.separator();
+                ui.strong("刚体与碰撞");
+                egui::ComboBox::from_id_salt(("am-newton-shape", current_layer))
+                    .selected_text(if shape == 0 { "矩形碰撞体" } else { "圆形碰撞体" })
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut shape, 0, "矩形碰撞体");
+                        ui.selectable_value(&mut shape, 1, "圆形碰撞体");
+                    });
+                ui.add(egui::Slider::new(&mut body_size, 4.0..=500.0).text(if shape == 0 { "碰撞半宽 / 半高" } else { "碰撞半径" }));
+                ui.add(egui::Slider::new(&mut friction, 0.0..=2.0).text("表面摩擦"));
+                ui.add(egui::Slider::new(&mut restitution, 0.0..=1.0).text("弹性 / 反弹"));
+                ui.add(egui::Slider::new(&mut damping, 0.0..=5.0).text("空气阻尼"));
+                ui.add(egui::Slider::new(&mut velocity_x, -1500.0..=1500.0).text("初始水平速度"));
+                ui.add(egui::Slider::new(&mut velocity_y, -1500.0..=1500.0).text("初始垂直速度"));
+                ui.checkbox(&mut fixed_rotation, "锁定刚体旋转");
+                ui.add_enabled_ui(layer_ids.len() >= 2, |ui| {
+                    ui.checkbox(&mut static_first, "将第一个选中图层设为静态碰撞体");
+                });
+
+                ui.separator();
+                ui.strong("图层关节");
+                ui.add_enabled_ui(layer_ids.len() >= 2, |ui| {
+                    ui.checkbox(&mut joints_enabled, "连接相邻选中图层");
+                    if joints_enabled {
+                        egui::ComboBox::from_id_salt(("am-newton-joint", current_layer))
+                            .selected_text(["固定关节", "旋转关节", "滑动关节", "弹簧关节"][joint_kind as usize])
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut joint_kind, 0, "固定关节");
+                                ui.selectable_value(&mut joint_kind, 1, "旋转关节");
+                                ui.selectable_value(&mut joint_kind, 2, "滑动关节");
+                                ui.selectable_value(&mut joint_kind, 3, "弹簧关节");
+                            });
+                        if joint_kind == 3 {
+                            ui.add(egui::Slider::new(&mut joint_stiffness, 0.0..=500.0).text("弹簧刚度"));
+                            ui.add(egui::Slider::new(&mut joint_damping, 0.0..=100.0).text("弹簧阻尼"));
+                        }
+                    }
+                });
+            });
+
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button("重置参数").clicked() {
+                    gravity_x = 0.0;
+                    gravity_y = 980.0;
+                    velocity_x = 0.0;
+                    velocity_y = 0.0;
+                    body_size = 48.0;
+                    friction = 0.5;
+                    restitution = 0.15;
+                    damping = 0.05;
+                    shape = 0;
+                    static_first = false;
+                    fixed_rotation = false;
+                    joints_enabled = false;
+                    joint_kind = 0;
+                    joint_stiffness = 40.0;
+                    joint_damping = 4.0;
+                }
+                if ui.button("求解并写入关键帧").clicked() {
+                    solve = true;
+                }
+            });
+        });
+
+    ctx.data_mut(|d| {
+        d.insert_temp(key("gravity-x"), gravity_x);
+        d.insert_temp(key("gravity-y"), gravity_y);
+        d.insert_temp(key("velocity-x"), velocity_x);
+        d.insert_temp(key("velocity-y"), velocity_y);
+        d.insert_temp(key("body-size"), body_size);
+        d.insert_temp(key("friction"), friction);
+        d.insert_temp(key("restitution"), restitution);
+        d.insert_temp(key("damping"), damping);
+        d.insert_temp(key("frame-count"), frame_count);
+        d.insert_temp(key("start-seconds"), start_seconds);
+        d.insert_temp(key("shape"), shape);
+        d.insert_temp(key("static-first"), static_first);
+        d.insert_temp(key("fixed-rotation"), fixed_rotation);
+        d.insert_temp(key("joints-enabled"), joints_enabled);
+        d.insert_temp(key("joint-kind"), joint_kind);
+        d.insert_temp(key("joint-stiffness"), joint_stiffness);
+        d.insert_temp(key("joint-damping"), joint_damping);
+    });
+
+    if solve {
+        let params = app.session.active_comp().and_then(|comp| {
+            let comp_id = app.session.active_comp_id()?;
+            let time = app.session.time();
+            let mut bodies = Vec::with_capacity(layer_ids.len());
+            let mut layer_map = serde_json::Map::new();
+            let mut body_ids = Vec::with_capacity(layer_ids.len());
+            for (index, selected_id) in layer_ids.iter().enumerate() {
+                let layer = comp.layers.iter().find(|layer| layer.id.0 == *selected_id)?;
+                let layer_time = layer.layer_time(time);
+                let scalar = |path: &str| layer.props.prop(path)
+                    .map(|prop| prop.value_at(layer_time).as_f64()).unwrap_or(0.0);
+                let separate = layer.props.prop("transform/position").is_none();
+                let position = if separate {
+                    [scalar("transform/positionX"), scalar("transform/positionY")]
+                } else {
+                    let value = layer.props.prop("transform/position")
+                        .map(|prop| prop.value_at(layer_time).as_vec3()).unwrap_or([comp.width as f64 * 0.5, comp.height as f64 * 0.5, 0.0]);
+                    [value[0], value[1]]
+                };
+                let rotation = scalar("transform/rotation").to_radians();
+                let body_id = format!("layer-{selected_id}");
+                let body_kind = if static_first && index == 0 { "static" } else { "dynamic" };
+                let collider = if shape == 0 {
+                    serde_json::json!({"kind":"box","halfWidth":body_size,"halfHeight":body_size})
+                } else {
+                    serde_json::json!({"kind":"circle","radius":body_size})
+                };
+                bodies.push(serde_json::json!({
+                    "id": body_id,
+                    "bodyKind": body_kind,
+                    "shape": collider,
+                    "position": position,
+                    "rotation": rotation,
+                    "velocity": [velocity_x, velocity_y],
+                    "linearDamping": damping,
+                    "angularDamping": damping,
+                    "density": 1.0,
+                    "friction": friction,
+                    "restitution": restitution,
+                    "fixedRotation": fixed_rotation,
+                    "sensor": false
+                }));
+                layer_map.insert(body_id.clone(), serde_json::json!(*selected_id));
+                body_ids.push(body_id);
+            }
+            let joint_names = ["fixed", "revolute", "prismatic", "spring"];
+            let mut joints = Vec::new();
+            if joints_enabled {
+                for pair in body_ids.windows(2) {
+                    joints.push(serde_json::json!({
+                        "id": format!("joint-{}-{}", pair[0], pair[1]),
+                        "bodyA": pair[0],
+                        "bodyB": pair[1],
+                        "kind": joint_names[joint_kind as usize],
+                        "anchorA": [0.0, 0.0],
+                        "anchorB": [0.0, 0.0],
+                        "axis": [1.0, 0.0],
+                        "restLength": body_size * 2.0,
+                        "stiffness": joint_stiffness,
+                        "damping": joint_damping
+                    }));
+                }
+            }
+            Some(serde_json::json!({
+                "comp": comp_id.0,
+                "scene": {
+                    "gravity": [gravity_x, gravity_y],
+                    "framesPerSecond": comp.frame_rate.as_f64().round().clamp(1.0, 240.0) as u32,
+                    "bodies": bodies,
+                    "joints": joints
+                },
+                "frameCount": frame_count,
+                "startSeconds": start_seconds,
+                "layerMap": layer_map
+            }))
+        });
+        match params {
+            Some(params) => invoke(app, &ctx, "newton.solve", params),
+            None => app.ui.status = "无法建立 Newton 场景，请重新选择合成图层。".into(),
+        }
+    }
+}
+
 // EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1
 fn am_motion_editor(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let ctx = ui.ctx().clone();
@@ -19,6 +257,7 @@ fn am_motion_editor(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let mut curve_target = ctx.data(|d| d.get_temp::<String>(Id::new("am-motion-curve-target"))).unwrap_or_else(|| "move".into());
     let property_mode = if mode == "curve" { curve_target.clone() } else { mode.clone() };
     let mut linked = ctx.data(|d| d.get_temp::<bool>(Id::new("am-motion-linked-scale"))).unwrap_or(true);
+    let mut newton_open = ctx.data(|d| d.get_temp::<bool>(Id::new("am-newton-window-open"))).unwrap_or(false);
     let t = app.tokens;
     let left_w = 42.0;
     let right_w = 58.0;
@@ -254,9 +493,12 @@ fn am_motion_editor(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     }
 
     // Match the original Ae layout: one native Puppet Pin shortcut, not four mode buttons.
+    let effect_w = 86.0;
+    let physics_w = 66.0;
+    let physics_x = footer.max.x - effect_w - physics_w - 13.0;
     let puppet_rect = Rect::from_min_size(
         pos2(footer.min.x + 7.0, footer.min.y + 5.0),
-        vec2((footer.width() - 112.0).max(72.0), 32.0),
+        vec2((physics_x - footer.min.x - 11.0).max(72.0), 32.0),
     );
     let puppet_response = ui.put(
         puppet_rect,
@@ -273,10 +515,25 @@ fn am_motion_editor(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
             app.ui.status = "已启用木偶控点：请在预览画面中点击添加控点，拖动控点调整变形。".into();
         }
     }
-    let effect_w = 100.0;
-    let effect=ui.put(Rect::from_min_size(pos2(footer.max.x-effect_w-5.0,footer.min.y+5.0),vec2(effect_w,32.0)),egui::Button::new("＋ 效果"));
-    app.auto.add_response("am.motion.effects.open",&effect,"打开效果浏览器");
-    if effect.clicked(){section="effects".into();ctx.data_mut(|d|d.insert_temp(Id::new(AM_MOTION_TAB_ID),section));am_open_effect_browser(&ctx,Some(layer_id));}
+    let physics_rect = Rect::from_min_size(pos2(physics_x, footer.min.y + 5.0), vec2(physics_w, 32.0));
+    let physics = ui.put(physics_rect, egui::Button::new("物理模拟"));
+    app.auto.add_response("am.motion.newton.open", &physics, "打开 Newton 物理模拟");
+    if physics.clicked() {
+        newton_open = true;
+        ctx.data_mut(|d| d.insert_temp(Id::new("am-newton-window-open"), true));
+    }
+    let effect_rect = Rect::from_min_size(pos2(footer.max.x - effect_w - 5.0, footer.min.y + 5.0), vec2(effect_w, 32.0));
+    let effect = ui.put(effect_rect, egui::Button::new("＋ 效果"));
+    app.auto.add_response("am.motion.effects.open", &effect, "打开效果浏览器");
+    if effect.clicked() {
+        section = "effects".into();
+        ctx.data_mut(|d| d.insert_temp(Id::new(AM_MOTION_TAB_ID), section));
+        am_open_effect_browser(&ctx, Some(layer_id));
+    }
+    if newton_open {
+        am_newton_workspace(app, ui, layer_id, &mut newton_open);
+    }
+    ctx.data_mut(|d| d.insert_temp(Id::new("am-newton-window-open"), newton_open));
 }
 '''
 
@@ -331,6 +588,8 @@ def main() -> None:
                 raise SystemExit("Could not size the AM motion sheet while preserving compact/expanded effect heights.")
     required = (
         MARKER, 'Sense::drag()', '"滑动此处以移动图层"', 'PanelKind::EffectControls',
+        'EFFECTCRAFT_AM_NEWTON_MOBILE_EDITOR_V1', 'newton.solve', 'am.motion.newton.open',
+        '物理模拟', '连接相邻选中图层', '弹性 / 反弹', 'layerMap', 'framesPerSecond',
         'am_open_effect_browser(&ctx,Some(layer_id))', '"keys.toggleTransform"',
         '"keys.setSegmentCurve"', '"keys.velocity"',
         '"loop_cycle"', '"loop_pingpong"', '"bounce"',
