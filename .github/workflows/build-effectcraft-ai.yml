@@ -1896,6 +1896,12 @@ jobs:
           set -euo pipefail
           cargo test -p effectcraft-export android_ --lib
 
+      - name: Test Android export preflight and crash-safe start controls
+        working-directory: artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          cargo test -p effectcraft-ui-egui effectcraft_export_ --lib
+
       - name: Run WASM effect stability regression tests
         working-directory: artcraft/source/effectcraft
         run: |
