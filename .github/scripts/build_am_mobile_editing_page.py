@@ -404,7 +404,7 @@ const AM_EXTRA_EFFECT_CATEGORIES: &[(&str, &[&str])] = &[
 fn am_effect_in_browser_category(spec: &effectcraft_engine::effects::EffectSpec, category: &str) -> bool {
     if let Some((_, keywords)) = AM_EXTRA_EFFECT_CATEGORIES.iter().find(|(name, _)| *name == category) {
         let haystack = format!("{} {} {}", spec.id, spec.name, spec.category).to_lowercase();
-        return keywords.iter().any(|keyword| haystack.contains(&keyword.to_lowercase()));
+        return keywords.iter().any(|keyword| haystack.contains(*keyword));
     }
     spec.category == category
 }
