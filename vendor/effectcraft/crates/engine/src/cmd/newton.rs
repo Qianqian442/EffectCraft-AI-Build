@@ -20,7 +20,7 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 fn solve_and_bake(session: &mut Session, params: &Value) -> crate::Result<Value> {
-    let comp = comp_id(session, params, "newton.solve")?;
+    let comp = comp_id(session, params)?;
     let scene_value = params.get("scene").cloned()
         .ok_or_else(|| bad("newton.solve", "缺少物理场景参数 scene"))?;
     let scene: crate::physics2d::NewtonSimulationSpec = serde_json::from_value(scene_value)
