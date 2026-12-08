@@ -38,6 +38,7 @@ pub mod keylight;
 mod matte;
 pub mod migrate;
 mod misc;
+mod motion_plugins;
 pub mod mocha_shape;
 mod noise;
 mod noise2;
@@ -630,6 +631,7 @@ pub fn registry() -> &'static [EffectSpec] {
     R.get_or_init(|| {
         let mut v = Vec::new();
         v.extend(misc::specs());
+        v.extend(motion_plugins::specs());
         v.extend(color_fx::specs());
         v.extend(generate::specs());
         v.extend(distort::specs());
