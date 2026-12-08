@@ -65,6 +65,13 @@ jobs:
         with:
           workspaces: effectcraft -> target
 
+      - name: Configure Android SAF source layout required by the export patch
+        env:
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+        run: |
+          python3 -m py_compile .github/scripts/configure_android_storage_fallback.py
+          python3 .github/scripts/configure_android_storage_fallback.py
+
       - name: Apply the shared AI and export toolbar base patch used by the APK build
         shell: bash
         run: |
