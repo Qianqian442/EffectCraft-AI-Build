@@ -1065,6 +1065,8 @@ jobs:
           grep -Fq 'pub mod physics2d;' "$EFFECTCRAFT_DIR/crates/engine/src/lib.rs"
           grep -Fq 'rapier2d = { version = "0.36.1"' "$EFFECTCRAFT_DIR/crates/engine/Cargo.toml"
           test -s "$EFFECTCRAFT_DIR/crates/engine/src/physics2d.rs"
+          grep -Fq 'newton.solve' "$EFFECTCRAFT_DIR/crates/engine/src/cmd/newton.rs"
+          grep -Fq 'v.extend(newton::specs());' "$EFFECTCRAFT_DIR/crates/engine/src/cmd.rs"
           echo "Newton 2D solver source is integrated; the Rust/Android build below is the compile gate."
 
       - name: Integrate encrypted P2P startup into the main Android Activity
