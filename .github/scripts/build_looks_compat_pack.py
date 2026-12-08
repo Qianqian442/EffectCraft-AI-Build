@@ -48,7 +48,9 @@ def load_manifest(source: str) -> dict:
         "bloom", "halation", "dehaze", "clarity", "sharpen",
         "enable_base", "enable_tone", "enable_color", "enable_wheels",
         "enable_curves", "enable_hsl", "enable_film", "enable_lens",
-        "enable_detail", "curve_position",
+        "enable_detail",
+        "tool_order_0", "tool_order_1", "tool_order_2", "tool_order_3", "tool_order_4",
+        "tool_order_5", "tool_order_6", "tool_order_7", "tool_order_8",
     }
     missing = required.difference(ids)
     if missing:
@@ -62,18 +64,21 @@ def load_manifest(source: str) -> dict:
         item = by_id[toggle]
         if item.get("type") != "popup" or item.get("default") != 1 or item.get("options") != ["关闭", "开启"]:
             raise SystemExit(f"Looks tool-stack switch is not a Chinese on-by-default control: {toggle}")
-    if by_id["curve_position"].get("options") != ["分色校正前", "分色校正后"]:
-        raise SystemExit("Looks curve ordering options are missing or incorrectly localized")
+    order_options = ["基础校正", "明暗曲调", "白平衡与颜色", "三向色轮", "曲线", "分色调整", "胶片质感", "镜头光效", "细节增强"]
+    for index in range(9):
+        order_id = f"tool_order_{index}"
+        if by_id[order_id].get("type") != "popup" or by_id[order_id].get("options") != order_options:
+            raise SystemExit(f"Looks tool order slot is invalid: {order_id}")
     expected_offsets = {
         "enable_base": 74, "enable_tone": 75, "enable_color": 76, "enable_wheels": 77,
         "enable_curves": 78, "enable_hsl": 79, "enable_film": 80, "enable_lens": 81,
-        "enable_detail": 82, "curve_position": 83,
+        "enable_detail": 82,
     }
     for parameter_id, index in expected_offsets.items():
         token = f"values[{index}]"
         if token not in source:
             raise SystemExit(f"Looks renderer does not read {parameter_id} from flattened value {index}")
-    for token in ("if enable_base", "if enable_tone", "if enable_color", "if enable_wheels", "if enable_curves", "if enable_hsl", "if enable_film", "if enable_lens", "if enable_detail", "if curve_before_hsl"):
+    for token in ("if enable_base", "if enable_tone", "if enable_color", "if enable_wheels", "if enable_curves", "if enable_hsl", "if enable_film", "if enable_lens", "if enable_detail", "let tool_order = ordered_stages(values)", "for stage in tool_order", "match stage", "for slot in 83..92"):
         if token not in source:
             raise SystemExit(f"Looks renderer does not apply the tool-stack stage: {token}")
     return manifest
@@ -98,6 +103,12 @@ def main() -> None:
     ]
     print("Building:", " ".join(command))
     subprocess.run(command, check=True)
+
+    # Run host-side regression tests for the actual tool-order resolver before packaging.
+    test_target = output / "looks_tool_order_tests"
+    test_command = [rustc, "--edition=2024", "--test", str(source), "-o", str(test_target)]
+    subprocess.run(test_command, check=True)
+    subprocess.run([str(test_target)], check=True)
 
     data = target.read_bytes()
     if len(data) < 1024 or data[:8] != b"\x00asm\x01\x00\x00\x00":
