@@ -1,5 +1,5 @@
 //! Simulation effects (particles, physics, liquids): CC Rainfall, CC Snowfall, CC Bubbles,
-//! CC Drizzle, CC Star Burst, CC Particle World, CC Particle Systems II and CC Mr. Mercury.
+//! CC Drizzle, CC Star Burst, CC Particle World, Trapcode-style Particular, CC Particle Systems II and CC Mr. Mercury.
 //!
 //! Written from the public descriptions of the effects' behaviour. Weather/bubble/star effects
 //! are closed-form functions of time (every frame independent); particle systems are stepped
