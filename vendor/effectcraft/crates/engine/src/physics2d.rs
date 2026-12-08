@@ -5,6 +5,9 @@
 //! and transform samples rather than leaking Rapier handles into project files. Callers can
 //! persist the input scene and bake returned samples into ordinary transform keyframes.
 
+use effectcraft_keyframe::{Keyframe, set_key};
+use effectcraft_project::{PropGroup, Value};
+use effectcraft_time::Tick;
 use rapier2d::prelude::{ColliderBuilder, PhysicsWorld, RigidBodyBuilder, RigidBodyHandle, Vector};
 use serde::{Deserialize, Serialize};
 
@@ -37,6 +40,14 @@ pub struct NewtonBodySpec {
     pub velocity: [f32; 2],
     #[serde(default)]
     pub angular_velocity: f32,
+    #[serde(default)]
+    pub force: [f32; 2],
+    #[serde(default)]
+    pub torque: f32,
+    #[serde(default)]
+    pub linear_damping: f32,
+    #[serde(default)]
+    pub angular_damping: f32,
     #[serde(default = "default_density")]
     pub density: f32,
     #[serde(default = "default_friction")]
@@ -112,6 +123,9 @@ fn validate(spec: &NewtonSimulationSpec, frame_count: u32) -> Result<(), String>
     for body in &spec.bodies {
         if body.id.trim().is_empty() || !finite_pair(body.position) || !finite_pair(body.velocity)
             || !body.rotation.is_finite() || !body.angular_velocity.is_finite()
+            || !finite_pair(body.force) || !body.torque.is_finite()
+            || !body.linear_damping.is_finite() || body.linear_damping < 0.0
+            || !body.angular_damping.is_finite() || body.angular_damping < 0.0
             || !body.density.is_finite() || body.density <= 0.0
             || !body.friction.is_finite() || body.friction < 0.0
             || !body.restitution.is_finite() || !(0.0..=1.0).contains(&body.restitution)
@@ -154,7 +168,9 @@ pub fn solve(spec: &NewtonSimulationSpec, frame_count: u32) -> Result<NewtonSimu
             .translation(Vector::new(body.position[0], body.position[1]))
             .rotation(body.rotation)
             .linvel(Vector::new(body.velocity[0], body.velocity[1]))
-            .angvel(body.angular_velocity);
+            .angvel(body.angular_velocity)
+            .linear_damping(body.linear_damping)
+            .angular_damping(body.angular_damping);
         if body.fixed_rotation { builder = builder.lock_rotations(); }
 
         let collider = match body.shape {
@@ -176,6 +192,16 @@ pub fn solve(spec: &NewtonSimulationSpec, frame_count: u32) -> Result<NewtonSimu
         .collect();
 
     for frame in 0..frame_count {
+        for (spec_body, (_, handle)) in spec.bodies.iter().zip(handles.iter()) {
+            if let Some(body) = world.bodies.get_mut(*handle) {
+                if spec_body.force != [0.0, 0.0] {
+                    body.add_force(Vector::new(spec_body.force[0], spec_body.force[1]), true);
+                }
+                if spec_body.torque != 0.0 {
+                    body.add_torque(spec_body.torque, true);
+                }
+            }
+        }
         world.step();
         for (index, (_, handle)) in handles.iter().enumerate() {
             let body = world.bodies.get(*handle)
@@ -199,6 +225,52 @@ pub fn solve(spec: &NewtonSimulationSpec, frame_count: u32) -> Result<NewtonSimu
     })
 }
 
+
+/// Bake one simulated body's samples into the layer's ordinary transform keyframes.
+/// Rapier stores angles in radians; EffectCraft transform rotation is expressed in degrees.
+pub fn bake_transform_track(
+    track: &NewtonBodyTrack,
+    transform: &mut PropGroup,
+    start: Tick,
+    frame_duration: Tick,
+) -> Result<usize, String> {
+    if frame_duration.0 <= 0 {
+        return Err("关键帧间隔必须大于零".to_owned());
+    }
+    let separated_position = transform.get("positionX").is_some() || transform.get("positionY").is_some();
+    if separated_position && (transform.get("positionX").is_none() || transform.get("positionY").is_none()) {
+        return Err("图层分离位置属性不完整".to_owned());
+    }
+    if !separated_position && transform.get("position").is_none() {
+        return Err("图层缺少位置属性".to_owned());
+    }
+    if transform.get("rotation").is_none() {
+        return Err("图层缺少旋转属性".to_owned());
+    }
+    let z = match transform.get("position").map(|p| &p.value) {
+        Some(Value::Vec3(value)) => value[2],
+        _ => 0.0,
+    };
+    for sample in &track.samples {
+        let offset = frame_duration.0.saturating_mul(sample.frame as i64);
+        let time = start + Tick(offset);
+        if separated_position {
+            if let Some(prop) = transform.get_mut("positionX") {
+                set_key(&mut prop.keys, Keyframe::new(time, Value::Scalar(sample.position[0] as f64)));
+            }
+            if let Some(prop) = transform.get_mut("positionY") {
+                set_key(&mut prop.keys, Keyframe::new(time, Value::Scalar(sample.position[1] as f64)));
+            }
+        } else if let Some(prop) = transform.get_mut("position") {
+            set_key(&mut prop.keys, Keyframe::new(time, Value::Vec3([sample.position[0] as f64, sample.position[1] as f64, z])));
+        }
+        if let Some(prop) = transform.get_mut("rotation") {
+            set_key(&mut prop.keys, Keyframe::new(time, Value::Scalar((sample.rotation as f64).to_degrees())));
+        }
+    }
+    Ok(track.samples.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,6 +287,10 @@ mod tests {
                 rotation: 0.0,
                 velocity: [0.0, 0.0],
                 angular_velocity: 0.0,
+                force: [0.0, 0.0],
+                torque: 0.0,
+                linear_damping: 0.0,
+                angular_damping: 0.0,
                 density: 1.0,
                 friction: 0.5,
                 restitution: 0.0,
