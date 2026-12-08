@@ -25,10 +25,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      EFFECTCRAFT_DIR: ${{ github.workspace }}/vendor/effectcraft
+      EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+      ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
       CARGO_BUILD_JOBS: '2'
     steps:
       - uses: actions/checkout@v4
+
+      - name: Prepare the same source and Android-template layout as the APK builder
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artcraft/source
+          cp -a vendor/effectcraft artcraft/source/effectcraft
+          cp -a vendor/android-builder/templates artcraft/templates
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -41,7 +50,7 @@ jobs:
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: vendor/effectcraft -> target
+          workspaces: artcraft/source/effectcraft -> target
 
       - name: Install the native export surface required by the AM editor
         env:
@@ -92,5 +101,5 @@ jobs:
           PY
 
       - name: Compile the generated mobile editor in the actual Rust UI crate
-        working-directory: vendor/effectcraft
+        working-directory: artcraft/source/effectcraft
         run: cargo check -p effectcraft-ui-egui --lib
