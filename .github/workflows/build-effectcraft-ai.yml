@@ -125,6 +125,9 @@ on:
       - '.github/scripts/build_looks_compat_pack.py'
       - '.github/scripts/advanced_mobile_effects_pack.rs'
       - '.github/scripts/build_advanced_mobile_effects_pack.py'
+      - '.github/scripts/build_free_materials_pack.py'
+      - '.github/scripts/restore_android_plugins.py'
+      - 'assets/free-materials/**'
   workflow_dispatch:
     inputs:
       reuse_runtime_run_id:
@@ -1266,6 +1269,20 @@ jobs:
 
 
 
+      - name: Generate the original CC0 Ae free cinema materials pack
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/build_free_materials_pack.py
+          python3 build-assets/.github/scripts/build_free_materials_pack.py
+          test -s "$EFFECTCRAFT_DIR/assets/free-materials/manifest.json"
+          test -s "$EFFECTCRAFT_DIR/assets/free-materials/LICENSE.txt"
+          for MATERIAL in light_leak film_burn anamorphic_flare halftone gradient_wipe bokeh dust_scratches film_grain; do
+            test -s "$EFFECTCRAFT_DIR/assets/free-materials/${MATERIAL}.png"
+          done
+          echo "Generated eight original CC0 overlays and transition mattes for offline use."
+
       - name: Restore original EffectCraft WASM plug-in auto-loading on Android
         env:
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
@@ -2242,6 +2259,17 @@ jobs:
           grep -Fq "setWorkspacePortrait" "$P2P_ACTIVITY_DIR"/*.java
           grep -Eq 'EXPECTED_SIGNING_CERT_SHA256 = "[A-F0-9]{64}"' "$P2P_ACTIVITY_DIR"/*.java
           grep -Fq "EFFECTCRAFT_ANDROID_BUILTIN_EFFECTS_V1" "$LAUNCHER_SRC"
+          grep -Fq "EFFECTCRAFT_ANDROID_FREE_MATERIALS_CC0_V1" "$LAUNCHER_SRC"
+          grep -Fq 'Ae免费素材包' "$LAUNCHER_SRC"
+          test -s "source/effectcraft/assets/free-materials/manifest.json"
+          test -s "source/effectcraft/assets/free-materials/LICENSE.txt"
+          for MATERIAL in light_leak film_burn anamorphic_flare halftone gradient_wipe bokeh dust_scratches film_grain; do
+            test -s "source/effectcraft/assets/free-materials/${MATERIAL}.png"
+            grep -Fq "free-materials/${MATERIAL}.png" "$LAUNCHER_SRC" || {
+              echo "Free CC0 material missing from Android embedded assets: ${MATERIAL}" >&2
+              exit 1
+            }
+          done
           for MODULE in glow aura lensflare blur distort stylize glint rays halftone pixelsort textureflux; do
             test -s "source/effectcraft/assets/sapphire-compat/ec_sapphire_${MODULE}.wasm"
           done
