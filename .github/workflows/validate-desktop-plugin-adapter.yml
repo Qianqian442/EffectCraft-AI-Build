@@ -366,10 +366,10 @@ jobs:
           ! grep -Fq 'app.about' "$MENUS_RS"
           echo "Verified Home plug-in management is beside account management and About Ae is removed."
 
-      - name: Compile-check v0.21.1 engine and Android UI integration
+      - name: Compile-check v0.21.1 engine and desktop adapter source
         working-directory: effectcraft
         env:
           CARGO_BUILD_JOBS: '2'
-        # The Android source patch vendors rfd with default-features=false for SAF.
-        # Enable XDG Portal only for this Linux desktop-host compile check.
-        run: cargo check -p effectcraft-engine -p effectcraft-ui-egui --features rfd/xdg-portal
+        # This checkout does not apply the Android-only Photo Picker/RFD overlay.
+        # Keep this source compatibility check free of feature flags for absent Android deps.
+        run: cargo check -p effectcraft-engine -p effectcraft-ui-egui
