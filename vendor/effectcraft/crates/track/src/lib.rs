@@ -25,6 +25,7 @@ pub mod face;
 pub mod fit;
 pub mod klt;
 pub mod mask;
+pub mod object_pose;
 pub mod plane;
 pub mod roto;
 pub mod solve;
