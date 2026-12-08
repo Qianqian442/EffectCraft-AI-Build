@@ -93,6 +93,7 @@ pub enum Shape {
     Disc,
     /// Lit sphere (upper-left light, specular).
     Sphere,
+    // EFFECTCRAFT_TRAPCODE_PARTICULAR_SPHERE_LIGHTING_V1
     /// Physically shaded sphere with a per-effect light rig.
     SphereLit {
         direction: [f32; 3],

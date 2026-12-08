@@ -12,6 +12,7 @@ FILES = (
     "sim/particle_fx.rs",
     "sim/registry.rs",
     "sim/tests.rs",
+    "sim/sprites.rs",
     "sim.rs",
 )
 MARKERS = {
@@ -19,6 +20,7 @@ MARKERS = {
     "sim/particle_fx.rs": "EFFECTCRAFT_TRAPCODE_PARTICULAR_ENGINE_V1",
     "sim/registry.rs": "EFFECTCRAFT_TRAPCODE_PARTICULAR_SPEC_V1",
     "sim/tests.rs": "EFFECTCRAFT_TRAPCODE_PARTICULAR_REGRESSION_V1",
+    "sim/sprites.rs": "EFFECTCRAFT_TRAPCODE_PARTICULAR_SPHERE_LIGHTING_V1",
     "sim.rs": "Trapcode-style Particular",
 }
 
