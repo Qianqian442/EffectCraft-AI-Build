@@ -60,6 +60,8 @@ def main() -> None:
             "invoke_unchecked(app, ctx, id, params)",
             "std::panic::catch_unwind",
             "EFFECTCRAFT_ANDROID_PANEL_DISPATCH_CRASH_GUARD_V1",
+            "EFFECTCRAFT_ANDROID_AE_EFFECT_DELETE_BUTTON_V1",
+            'actions.push(("effect.remove".into(), json!({"layer": layer.id.0, "effect": g.uid})))',
             "EFFECTCRAFT_POINTER_DELTA_SCRUB_V1",
         ),
     )
