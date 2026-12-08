@@ -1585,8 +1585,14 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                             "/storage/emulated/0/Pictures/Ae免费素材包",
                             "/storage/emulated/0/Download/Ae免费素材包",
                         ];
+                        let material_files = [
+                            "light_leak.png", "film_burn.png", "anamorphic_flare.png", "halftone.png",
+                            "gradient_wipe.png", "bokeh.png", "dust_scratches.png", "film_grain.png",
+                        ];
                         let root = roots.iter().find(|root| {
-                            std::path::Path::new(&format!("{root}/manifest.json")).is_file()
+                            material_files.iter().all(|name| {
+                                std::path::Path::new(&format!("{root}/{name}")).is_file()
+                            })
                         }).copied();
                         let names = [
                             "light_leak.png",
