@@ -48,12 +48,12 @@ def main() -> None:
         anchor = "mod nav_more;"
         if cmd_root_text.count(anchor) != 1:
             raise SystemExit("Cannot locate the unique command module declaration anchor")
-        cmd_root_text = cmd_root_text.replace(anchor, anchor + "\\nmod newton;", 1)
+        cmd_root_text = cmd_root_text.replace(anchor, anchor + "\nmod newton;", 1)
     if "v.extend(newton::specs());" not in cmd_root_text:
         anchor = "        v.extend(warp_cmds::specs());"
         if cmd_root_text.count(anchor) != 1:
             raise SystemExit("Cannot locate the unique command registry insertion anchor")
-        cmd_root_text = cmd_root_text.replace(anchor, anchor + "\\n        v.extend(newton::specs());", 1)
+        cmd_root_text = cmd_root_text.replace(anchor, anchor + "\n        v.extend(newton::specs());", 1)
     cmd_root.write_text(cmd_root_text, encoding="utf-8")
     shutil.copyfile(source_cmd_module, cmd_module)
 
