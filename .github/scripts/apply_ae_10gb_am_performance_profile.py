@@ -203,7 +203,7 @@ const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
     let ratio_id = Id::new("am-preview-frame-ratio");
     let ratio_menu_id = Id::new("am-preview-frame-ratio-menu");
     let current_ratio = ui.ctx().data(|d| d.get_temp::<String>(ratio_id)).unwrap_or_else(|| "自适应".to_string());
-    let ratio_rect = Rect::from_min_size(pos2(rect.max.x - 206.0, rect.min.y + 7.0), vec2(52.0, 30.0));
+    let ratio_rect = Rect::from_min_size(pos2(undo_rect.min.x - 58.0, rect.min.y + 7.0), vec2(52.0, 30.0));
     let ratio_button = button(ui, ratio_rect, &format!("{current_ratio} ▾"), "am-preview-ratio");
     app.auto.add_response("am.header.preview.ratio", &ratio_button, "调整预览画布比例");
     if ratio_button.clicked() {
