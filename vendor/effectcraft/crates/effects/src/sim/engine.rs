@@ -59,6 +59,10 @@ pub(crate) struct Phys {
     pub emitter_shape: u32,
     /// Spatial frequency used by fractal turbulence; 5 preserves the legacy behaviour.
     pub turbulence_scale: f32,
+    /// Independent optional force field; does not replace the selected base motion model.
+    pub turbulence_strength: f32,
+    /// 0 omni, 1 aligned to the configured emission axis.
+    pub turbulence_directional: bool,
     pub seed: u32,
     pub max: usize,
     /// 2D systems keep z = 0.
@@ -104,8 +108,9 @@ impl Phys {
             }
             3 => {
                 let angle = h(id, 22, seed) * std::f32::consts::TAU;
-                p[0] = self.producer[0] + angle.cos() * self.radius[0] * rr;
-                p[1] = self.producer[1] + angle.sin() * self.radius[1] * rr;
+                let disk_radius = h(id, 3, seed).sqrt();
+                p[0] = self.producer[0] + angle.cos() * self.radius[0] * disk_radius;
+                p[1] = self.producer[1] + angle.sin() * self.radius[1] * disk_radius;
                 p[2] = self.producer[2];
             }
             4 => {
@@ -201,6 +206,23 @@ impl Phys {
                     }
                 }
                 _ => {}
+            }
+            // Independent Particular turbulence can be layered over any selected base model.
+            if self.turbulence_strength > 0.0 {
+                let scale = self.turbulence_scale.max(0.001);
+                let force = self.turbulence_strength * 6.0;
+                let nx = value_noise(q.p[0] * scale, q.p[1] * scale, q.p[2] * scale + t, seed) - 0.5;
+                let ny = value_noise(q.p[0] * scale + 17.0, q.p[1] * scale, q.p[2] * scale + t, seed) - 0.5;
+                let nz = value_noise(q.p[0] * scale, q.p[1] * scale + 31.0, q.p[2] * scale + t, seed) - 0.5;
+                if self.turbulence_directional {
+                    a[0] += nx * force * self.axis[0];
+                    a[1] += ny * force * self.axis[1];
+                    if !self.flat { a[2] += nz * force * self.axis[2]; }
+                } else {
+                    a[0] += nx * force;
+                    a[1] += ny * force;
+                    if !self.flat { a[2] += nz * force; }
+                }
             }
             for k in 0..3 {
                 q.v[k] = (q.v[k] + a[k] * dt) * damp;
