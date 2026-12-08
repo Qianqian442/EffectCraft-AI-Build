@@ -20,6 +20,7 @@ mod interchange;
 pub mod menus;
 mod output_guard;
 pub mod physics2d;
+pub mod object_pose;
 pub mod preview;
 pub mod render_queue;
 pub mod scriptui;
