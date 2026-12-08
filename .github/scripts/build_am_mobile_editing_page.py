@@ -1557,6 +1557,7 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
             ("形状", "shape"),
             ("空对象", "null"),
             ("钢笔", "pen"),
+            ("遮罩", "mask"),
             ("木偶", "puppet"),
             ("木偶弯曲", "puppet_bend"),
             ("木偶加固", "puppet_starch"),
@@ -1617,6 +1618,23 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                     "shape" => invoke(app, ui.ctx(), "layer.newShape", json!({"kind": "rect"})),
                     "null" => invoke(app, ui.ctx(), "layer.newNull", json!({})),
                     "pen" => app.ui.tool = Tool::Pen,
+                    "mask" => {
+                        // EFFECTCRAFT_AM_MASK_EDITING_V1
+                        let has_mask_target = app.session.active_comp().is_some_and(|comp| {
+                            app.session.state.selected_layers.iter().any(|id| {
+                                comp.layer(*id).is_some_and(|layer| {
+                                    !layer.switches.locked && layer.source.is_av() && layer.masks().is_some()
+                                })
+                            })
+                        });
+                        if has_mask_target {
+                            app.ui.viewer.show_masks = true;
+                            app.ui.tool = Tool::Pen;
+                            app.ui.status = "遮罩工具已开启：在预览画布上逐点绘制，点击起点闭合遮罩。".to_string();
+                        } else {
+                            app.ui.status = "请先在时间轴选择一个未锁定的图片或视频图层，再选择遮罩。".to_string();
+                        }
+                    }
                     "puppet" => app.ui.tool = Tool::Puppet,
                     "puppet_bend" => app.ui.tool = Tool::PuppetBend,
                     "puppet_starch" => app.ui.tool = Tool::PuppetStarch,
@@ -2072,6 +2090,10 @@ def verify(root: Path) -> None:
         "PanelKind::Timeline",
         "am.drawer.keyframes",
         "Tool::Pen",
+        "EFFECTCRAFT_AM_MASK_EDITING_V1",
+        "app.ui.viewer.show_masks = true",
+        "mask.new",
+        "遮罩",
         "Tool::Puppet",
         "照片/视频",
         "free_materials",
