@@ -54,7 +54,7 @@ fn am_newton_workspace(
     let mut start_seconds = ctx.data(|d| d.get_temp::<f64>(key("start-seconds")))
         .unwrap_or_else(|| app.session.time().seconds());
     let mut shape = ctx.data(|d| d.get_temp::<u32>(key("shape"))).unwrap_or(0).min(1);
-    let mut static_first = ctx.data(|d| d.get_temp::<bool>(key("static-first"))).unwrap_or(false);
+    let mut body_mode = ctx.data(|d| d.get_temp::<u32>(key("body-mode"))).unwrap_or(0).min(2);
     let mut fixed_rotation = ctx.data(|d| d.get_temp::<bool>(key("fixed-rotation"))).unwrap_or(false);
     let mut joints_enabled = ctx.data(|d| d.get_temp::<bool>(key("joints-enabled"))).unwrap_or(false);
     let mut joint_kind = ctx.data(|d| d.get_temp::<u32>(key("joint-kind"))).unwrap_or(0).min(3);
@@ -116,9 +116,15 @@ fn am_newton_workspace(
                 ui.add(egui::Slider::new(&mut torque, -5000.0..=5000.0).text("持续扭矩"));
                 ui.checkbox(&mut fixed_rotation, "锁定刚体旋转");
                 ui.checkbox(&mut sensor, "传感器（只检测接触，不产生物理推开）");
-                ui.add_enabled_ui(layer_ids.len() >= 2, |ui| {
-                    ui.checkbox(&mut static_first, "将第一个选中图层设为静态碰撞体");
-                });
+                egui::ComboBox::from_id_salt(("am-newton-body-mode", current_layer))
+                    .selected_text(["动态刚体", "运动学刚体", "首层静态、其余动态"][body_mode as usize])
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut body_mode, 0, "动态刚体");
+                        ui.selectable_value(&mut body_mode, 1, "运动学刚体");
+                        ui.add_enabled_ui(layer_ids.len() >= 2, |ui| {
+                            ui.selectable_value(&mut body_mode, 2, "首层静态、其余动态");
+                        });
+                    });
 
                 ui.separator();
                 ui.strong("图层关节");
@@ -174,7 +180,7 @@ fn am_newton_workspace(
                     restitution = 0.15;
                     damping = 0.05;
                     shape = 0;
-                    static_first = false;
+                    body_mode = 0;
                     fixed_rotation = false;
                     joints_enabled = false;
                     joint_kind = 0;
@@ -215,7 +221,7 @@ fn am_newton_workspace(
         d.insert_temp(key("frame-count"), frame_count);
         d.insert_temp(key("start-seconds"), start_seconds);
         d.insert_temp(key("shape"), shape);
-        d.insert_temp(key("static-first"), static_first);
+        d.insert_temp(key("body-mode"), body_mode);
         d.insert_temp(key("fixed-rotation"), fixed_rotation);
         d.insert_temp(key("joints-enabled"), joints_enabled);
         d.insert_temp(key("joint-kind"), joint_kind);
@@ -254,7 +260,11 @@ fn am_newton_workspace(
                 };
                 let rotation = scalar("transform/rotation").to_radians();
                 let body_id = format!("layer-{selected_id}");
-                let body_kind = if static_first && index == 0 { "static" } else { "dynamic" };
+                let body_kind = match body_mode {
+                    1 => "kinematic",
+                    2 if index == 0 => "static",
+                    _ => "dynamic",
+                };
                 let collider = if shape == 0 {
                     serde_json::json!({"kind":"box","halfWidth":body_size,"halfHeight":body_height})
                 } else {
@@ -293,7 +303,14 @@ fn am_newton_workspace(
                         "anchorA": [joint_anchor_ax, joint_anchor_ay],
                         "anchorB": [joint_anchor_bx, joint_anchor_by],
                         "axis": [joint_axis_degrees.to_radians().cos(), joint_axis_degrees.to_radians().sin()],
-                        "limits": if joint_limits_enabled { serde_json::json!([joint_limit_min, joint_limit_max]) } else { serde_json::Value::Null },
+                        "limits": if joint_limits_enabled {
+                            let limits = if joint_kind == 1 {
+                                [joint_limit_min.to_radians(), joint_limit_max.to_radians()]
+                            } else {
+                                [joint_limit_min, joint_limit_max]
+                            };
+                            serde_json::json!(limits)
+                        } else { serde_json::Value::Null },
                         "restLength": joint_rest_length,
                         "stiffness": joint_stiffness,
                         "damping": joint_damping
@@ -667,7 +684,7 @@ def main() -> None:
         '物理模拟', '连接相邻选中图层', '弹性 / 反弹', 'layerMap', 'framesPerSecond',
         '碰撞半高', '刚体密度 / 质量', '持续水平力', '持续垂直力', '初始角速度',
         '传感器（只检测接触，不产生物理推开）', 'A 锚点 X', 'B 锚点 Y', '启用关节角度 / 位移限制',
-        'angularVelocity', 'torque', 'sensor', 'restLength',
+        '动态刚体', '运动学刚体', '首层静态、其余动态', 'angularVelocity', 'torque', 'sensor', 'restLength',
         'am_open_effect_browser(&ctx, Some(layer_id))', '"keys.toggleTransform"',
         '"keys.setSegmentCurve"', '"keys.velocity"',
         '"loop_cycle"', '"loop_pingpong"', '"bounce"',
