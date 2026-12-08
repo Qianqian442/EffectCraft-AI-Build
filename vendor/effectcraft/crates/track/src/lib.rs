@@ -32,6 +32,7 @@ pub mod roto;
 pub mod solve;
 pub mod stabilize;
 pub mod subspace;
+pub mod surface_lock;
 
 use effectcraft_raster::Image;
 use rayon::prelude::*;
