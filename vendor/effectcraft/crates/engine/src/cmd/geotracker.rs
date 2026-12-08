@@ -27,7 +27,7 @@ pub fn specs() -> Vec<CommandSpec> {
         "GeoTracker: Solve Object Motion",
         [],
         None,
-        "{layer: number, cameraIntrinsics, initialPose, frames: ObjectObservation[][], options? , startSeconds?}",
+        "{layer: number, tracking: {cameraIntrinsics, initialPose, frames: ObjectObservation[][], options?}, startSeconds?}",
         has_comp,
         solve_and_bake
     )]
