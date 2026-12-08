@@ -238,6 +238,8 @@ fn particular_box_emitter_stays_within_its_configured_volume() {
         extra_angle: 360.0,
         emitter_shape: 1,
         turbulence_scale: 5.0,
+            turbulence_strength: 0.0,
+            turbulence_directional: false,
         seed: 71,
         max: 10_000,
         flat: false,
@@ -267,6 +269,8 @@ fn particular_ring_emitter_stays_on_its_ring_at_birth() {
         extra_angle: 360.0,
         emitter_shape: 4,
         turbulence_scale: 5.0,
+            turbulence_strength: 0.0,
+            turbulence_directional: false,
         seed: 77,
         max: 10_000,
         flat: false,
@@ -305,6 +309,42 @@ fn particular_controls_are_real_animatable_properties_for_the_timeline() {
     emitter_shape.set_animated(true, Tick::from_seconds_f64(0.0));
     emitter_shape.set_value_at(Tick::from_seconds_f64(1.0), KeyValue::Enum(4));
     assert_eq!(emitter_shape.keys.len(), 2);
+}
+
+#[test]
+fn particular_turbulence_is_additive_and_keeps_the_selected_base_motion_model() {
+    let base = Phys {
+        rate: 45.0,
+        life: 3.0,
+        producer: [0.0; 3],
+        radius: [0.1; 3],
+        anim: 0,
+        speed: 0.0,
+        gravity: [0.0; 3],
+        resistance: 0.0,
+        axis: [0.0, -1.0, 0.0],
+        extra: 0.0,
+        extra_angle: 360.0,
+        emitter_shape: 0,
+        turbulence_scale: 6.0,
+        turbulence_strength: 0.0,
+        turbulence_directional: false,
+        seed: 91,
+        max: 10_000,
+        flat: false,
+    };
+    let turbulent = Phys {
+        turbulence_strength: 2.5,
+        turbulence_directional: true,
+        ..base
+    };
+    assert_eq!(turbulent.anim, base.anim, "turbulence must not replace the base motion model");
+    let plain = simulate(&SimCache::new(2), 881, 1.5, &base);
+    let with_turbulence = simulate(&SimCache::new(2), 882, 1.5, &turbulent);
+    assert_eq!(plain.parts.len(), with_turbulence.parts.len());
+    assert!(plain.parts.iter().zip(&with_turbulence.parts).any(|(a, b)| {
+        (a.p[0] - b.p[0]).abs() + (a.p[1] - b.p[1]).abs() + (a.p[2] - b.p[2]).abs() > 1e-4
+    }), "turbulence did not change particle trajectories");
 }
 
 // EFFECTCRAFT_TRAPCODE_PARTICULAR_REGRESSION_V1
@@ -350,6 +390,8 @@ fn engine_resume_equals_from_scratch() {
             extra_angle: 60.0,
             emitter_shape: 0,
             turbulence_scale: 5.0,
+            turbulence_strength: 0.0,
+            turbulence_directional: false,
             seed: 9,
             max: 10_000,
             flat: anim % 2 == 0,
