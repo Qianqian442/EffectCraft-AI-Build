@@ -105,6 +105,13 @@ jobs:
           python3 -m py_compile .github/scripts/patch_export_dialog.py
           python3 .github/scripts/patch_export_dialog.py
 
+      - name: Install the original Android gallery publish bridge required by project sharing
+        env:
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+        run: |
+          python3 -m py_compile .github/scripts/add_android_gallery_export.py
+          python3 .github/scripts/add_android_gallery_export.py
+
       - name: Install the ZIP/RAR and QQ incoming-project route before format-specific patches
         run: |
           python3 -m py_compile .github/scripts/add_qq_project_share.py
