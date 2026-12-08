@@ -31,13 +31,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Prepare the same source and Android-template layout as the APK builder
+      - name: Check out the pinned Android builder used by the APK pipeline
+        uses: actions/checkout@v4
+        with:
+          repository: MostafaXS1/artcraft-android
+          ref: v0.5.0
+          path: artcraft
+
+      - name: Check out the pinned EffectCraft engine used by the APK pipeline
+        uses: actions/checkout@v4
+        with:
+          repository: storytold/effectcraft
+          ref: v0.21.1
+          path: effectcraft
+
+      - name: Link the pinned engine into the Android builder source layout
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p artcraft/source
-          cp -a vendor/effectcraft artcraft/source/effectcraft
-          cp -a vendor/android-builder/templates artcraft/templates
+          ln -s "$GITHUB_WORKSPACE/effectcraft" artcraft/source/effectcraft
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -50,7 +63,7 @@ jobs:
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: artcraft/source/effectcraft -> target
+          workspaces: effectcraft -> target
 
       - name: Install the native export surface required by the AM editor
         env:
@@ -101,5 +114,5 @@ jobs:
           PY
 
       - name: Compile the generated mobile editor in the actual Rust UI crate
-        working-directory: artcraft/source/effectcraft
+        working-directory: effectcraft
         run: cargo check -p effectcraft-ui-egui --lib
