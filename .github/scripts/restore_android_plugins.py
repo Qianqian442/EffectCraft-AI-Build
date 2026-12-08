@@ -157,8 +157,8 @@ def main() -> None:
         // EFFECTCRAFT_ANDROID_FREE_MATERIALS_CC0_V1
         // Install original CC0 procedural overlays into Pictures so the normal media
         // importer can add them as independent timeline layers without network access.
-        const FREE_MATERIALS_VERSION: &str = "1.0.0";
-        let free_materials: [(&str, &[u8]); 10] = [
+        const FREE_MATERIALS_VERSION: &str = "1.1.0";
+        let free_materials: [(&str, &[u8]); 19] = [
             ("light_leak.png", include_bytes!("../../../assets/free-materials/light_leak.png")),
             ("film_burn.png", include_bytes!("../../../assets/free-materials/film_burn.png")),
             ("anamorphic_flare.png", include_bytes!("../../../assets/free-materials/anamorphic_flare.png")),
@@ -167,6 +167,15 @@ def main() -> None:
             ("bokeh.png", include_bytes!("../../../assets/free-materials/bokeh.png")),
             ("dust_scratches.png", include_bytes!("../../../assets/free-materials/dust_scratches.png")),
             ("film_grain.png", include_bytes!("../../../assets/free-materials/film_grain.png")),
+            ("fog_overlay.png", include_bytes!("../../../assets/free-materials/fog_overlay.png")),
+            ("light_rays.png", include_bytes!("../../../assets/free-materials/light_rays.png")),
+            ("rain_streaks.png", include_bytes!("../../../assets/free-materials/rain_streaks.png")),
+            ("vhs_scanlines.png", include_bytes!("../../../assets/free-materials/vhs_scanlines.png")),
+            ("paper_grain.png", include_bytes!("../../../assets/free-materials/paper_grain.png")),
+            ("star_glints.png", include_bytes!("../../../assets/free-materials/star_glints.png")),
+            ("dust_motes.png", include_bytes!("../../../assets/free-materials/dust_motes.png")),
+            ("chromatic_bloom.png", include_bytes!("../../../assets/free-materials/chromatic_bloom.png")),
+            ("prism_rainbow.png", include_bytes!("../../../assets/free-materials/prism_rainbow.png")),
             ("manifest.json", include_bytes!("../../../assets/free-materials/manifest.json")),
             ("LICENSE.txt", include_bytes!("../../../assets/free-materials/LICENSE.txt")),
         ];
