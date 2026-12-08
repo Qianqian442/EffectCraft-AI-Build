@@ -80,6 +80,15 @@ def main() -> None:
     if MARKER in builder:
         print("Android WASM plug-in auto-loading is already patched; nothing to change.")
         return
+    materials = effectcraft / "assets/free-materials"
+    required_materials = (
+        "light_leak.png", "film_burn.png", "anamorphic_flare.png", "halftone.png",
+        "gradient_wipe.png", "bokeh.png", "dust_scratches.png", "film_grain.png",
+        "manifest.json", "LICENSE.txt",
+    )
+    missing_materials = [name for name in required_materials if not (materials / name).is_file()]
+    if missing_materials:
+        raise SystemExit("Free CC0 materials must be generated before Android startup patching: " + ", ".join(missing_materials))
 
     anchor = (
         "    inner.session.config = Some(std::sync::Arc::new("
@@ -143,6 +152,53 @@ def main() -> None:
                     log::warn!("Could not record built-in effect pack version: {error}");
                 }
             }
+        }
+        // EFFECTCRAFT_ANDROID_FREE_MATERIALS_CC0_V1
+        // Install original CC0 procedural overlays into Pictures so the normal media
+        // importer can add them as independent timeline layers without network access.
+        const FREE_MATERIALS_VERSION: &str = "1.0.0";
+        let free_materials: [(&str, &[u8]); 10] = [
+            ("light_leak.png", include_bytes!("../../../assets/free-materials/light_leak.png")),
+            ("film_burn.png", include_bytes!("../../../assets/free-materials/film_burn.png")),
+            ("anamorphic_flare.png", include_bytes!("../../../assets/free-materials/anamorphic_flare.png")),
+            ("halftone.png", include_bytes!("../../../assets/free-materials/halftone.png")),
+            ("gradient_wipe.png", include_bytes!("../../../assets/free-materials/gradient_wipe.png")),
+            ("bokeh.png", include_bytes!("../../../assets/free-materials/bokeh.png")),
+            ("dust_scratches.png", include_bytes!("../../../assets/free-materials/dust_scratches.png")),
+            ("film_grain.png", include_bytes!("../../../assets/free-materials/film_grain.png")),
+            ("manifest.json", include_bytes!("../../../assets/free-materials/manifest.json")),
+            ("LICENSE.txt", include_bytes!("../../../assets/free-materials/LICENSE.txt")),
+        ];
+        let public_materials_dir = std::path::PathBuf::from("/storage/emulated/0/Pictures/Ae免费素材包");
+        let private_materials_dir = dir.join("素材库").join("Ae免费素材包");
+        let materials_dir = if std::fs::create_dir_all(&public_materials_dir).is_ok() {
+            public_materials_dir
+        } else {
+            private_materials_dir
+        };
+        if let Err(error) = std::fs::create_dir_all(&materials_dir) {
+            log::warn!("Could not create Ae free materials folder {}: {error}", materials_dir.display());
+        } else {
+            let marker = materials_dir.join(".ae-free-materials-version");
+            let marker_matches = std::fs::read_to_string(&marker)
+                .map(|value| value.trim() == FREE_MATERIALS_VERSION)
+                .unwrap_or(false);
+            let missing = free_materials.iter().any(|(name, _)| !materials_dir.join(*name).is_file());
+            if !marker_matches || missing {
+                let mut all_written = true;
+                for (name, bytes) in free_materials.iter() {
+                    if let Err(error) = std::fs::write(materials_dir.join(*name), *bytes) {
+                        all_written = false;
+                        log::warn!("Could not install free Ae material {name}: {error}");
+                    }
+                }
+                if all_written {
+                    if let Err(error) = std::fs::write(&marker, FREE_MATERIALS_VERSION) {
+                        log::warn!("Could not record Ae free materials version: {error}");
+                    }
+                }
+            }
+            log::info!("EFFECTCRAFT_ANDROID_FREE_MATERIALS_CC0_V1: installed at {}", materials_dir.display());
         }
         log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());
         match inner.session.execute(
