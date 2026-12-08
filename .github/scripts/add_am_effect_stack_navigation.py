@@ -116,6 +116,10 @@ def main() -> None:
         && ctx.data(|d| d.get_temp::<u64>(egui::Id::new("EFFECTCRAFT_AM_SELECTED_EFFECT_ID")))
             .and_then(|uid| layer.effects().and_then(|fx| fx.groups().find(|group| group.uid == uid)))
             .is_some_and(|group| matches!(&group.kind, GroupKind::Effect { effect } if effect == "org.effectcraft.looks.studio"));
+    let particular_selected = ctx.data(|d| d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY")).unwrap_or(false))
+        && ctx.data(|d| d.get_temp::<u64>(egui::Id::new("EFFECTCRAFT_AM_SELECTED_EFFECT_ID")))
+            .and_then(|uid| layer.effects().and_then(|fx| fx.groups().find(|group| group.uid == uid)))
+            .is_some_and(|group| matches!(&group.kind, GroupKind::Effect { effect } if effect == "ec.sim.trapcodeparticular"));
     if looks_selected {
         // EFFECTCRAFT_AM_LOOKS_MOBILE_WORKFLOW_V1
         let tab_rect = Rect::from_min_size(body.min, vec2(body.width(), 36.0));
@@ -147,6 +151,37 @@ def main() -> None:
                     if response.clicked() {
                         active = key.to_string();
                         ctx.data_mut(|d| d.insert_temp(egui::Id::new("EFFECTCRAFT_AM_LOOKS_SECTION"), active.clone()));
+                    }
+                }
+            });
+        });
+        body = Rect::from_min_max(pos2(body.min.x, tab_rect.max.y + 3.0), body.max);
+    } else if particular_selected {
+        // EFFECTCRAFT_AM_PARTICULAR_MOBILE_WORKFLOW_V1
+        let tab_rect = Rect::from_min_size(body.min, vec2(body.width(), 36.0));
+        let current = ctx.data(|d| d.get_temp::<String>(egui::Id::new("EFFECTCRAFT_AM_PARTICULAR_SECTION")))
+            .unwrap_or_else(|| "emitter".to_string());
+        let tabs = [
+            ("emitter", "发射器"),
+            ("particle", "粒子"),
+            ("motion", "运动"),
+            ("turbulence", "湍流"),
+            ("collision", "碰撞"),
+            ("camera", "相机"),
+        ];
+        let mut tab_ui = ui.new_child(egui::UiBuilder::new().max_rect(tab_rect));
+        egui::ScrollArea::horizontal().id_salt("am-particular-mobile-tabs").auto_shrink([false, false]).show(&mut tab_ui, |tabs_ui| {
+            tabs_ui.horizontal(|tabs_ui| {
+                let mut active = current.clone();
+                for (key, label) in tabs {
+                    let (tab, response) = tabs_ui.allocate_exact_size(vec2(72.0, 28.0), Sense::click());
+                    let selected = active == key;
+                    tabs_ui.painter().rect_filled(tab, 5.0, if selected { t.accent } else { t.field_bg });
+                    tabs_ui.painter().text(tab.center(), Align2::CENTER_CENTER, label, Tokens::ui(11.0), if selected { t.hot_text } else { t.text_dim });
+                    app.auto.add_response(&format!("am.particular.tab.{key}"), &response, label);
+                    if response.clicked() {
+                        active = key.to_string();
+                        ctx.data_mut(|d| d.insert_temp(egui::Id::new("EFFECTCRAFT_AM_PARTICULAR_SECTION"), active.clone()));
                     }
                 }
             });
@@ -184,7 +219,7 @@ def main() -> None:
                         "tone" => matches!(id, "shadows" | "midtones" | "highlights" | "whites" | "blacks"),
                         "color" => matches!(id, "temperature" | "tint" | "saturation" | "vibrance" | "hue_shift"),
                         "wheels" => matches!(id, "shadow_color" | "midtone_color" | "highlight_color" | "shadow_wheel_strength" | "midtone_wheel_strength" | "highlight_wheel_strength"),
-                        "curves" => id.starts_with("curve_"),
+                        "curves" => id.starts_with("curve_") && id != "curve_position",
                         "hsl" => id.starts_with("hsl_"),
                         "film" => matches!(id, "fade" | "grain" | "grain_size"),
                         "lens" => matches!(id, "vignette" | "vignette_midpoint" | "vignette_feather" | "halation" | "bloom" | "bloom_threshold"),
@@ -200,6 +235,39 @@ def main() -> None:
                 }
             }
             group.children.retain_mut(|node| keep_looks_section_node(node, &section));
+        }
+    }
+    if fx.first().is_some_and(|group| matches!(&group.kind, GroupKind::Effect { effect } if effect == "ec.sim.trapcodeparticular"))
+        && ctx.data(|d| d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY")).unwrap_or(false))
+    {
+        let section = ctx.data(|d| d.get_temp::<String>(egui::Id::new("EFFECTCRAFT_AM_PARTICULAR_SECTION")))
+            .unwrap_or_else(|| "emitter".to_string());
+        if let Some(group) = fx.first_mut() {
+            fn keep_particular_section_node(node: &mut super::Node, section: &str) -> bool {
+                if let Some(prop) = node.as_prop() {
+                    let id = prop.match_id.as_str();
+                    match section {
+                        "emitter" => id == "birthRate" || id == "emitter/shape" || id.starts_with("producer/"),
+                        "particle" => id == "longevity" || id.starts_with("particle/"),
+                        "motion" => {
+                            id.starts_with("physics/")
+                                && !id.starts_with("physics/turbulence")
+                                && !id.starts_with("physics/collision")
+                                && !id.starts_with("physics/subEmitter")
+                        },
+                        "turbulence" => id.starts_with("physics/turbulence"),
+                        "collision" => id.starts_with("physics/collision") || id.starts_with("physics/subEmitter"),
+                        "camera" => id.starts_with("extras/effectCamera/") || id == "extras/randomSeed",
+                        _ => id == "birthRate" || id == "emitter/shape" || id.starts_with("producer/"),
+                    }
+                } else if let Some(nested) = node.as_group_mut() {
+                    nested.children.retain_mut(|child| keep_particular_section_node(child, section));
+                    !nested.children.is_empty()
+                } else {
+                    false
+                }
+            }
+            group.children.retain_mut(|node| keep_particular_section_node(node, &section));
         }
     }'''
     if new_fx not in panel:
@@ -217,6 +285,14 @@ def main() -> None:
         "keep_looks_section_node",
         "nested.children.retain_mut",
         "group.children.retain_mut",
+        "EFFECTCRAFT_AM_PARTICULAR_MOBILE_WORKFLOW_V1",
+        "EFFECTCRAFT_AM_PARTICULAR_SECTION",
+        'effect == "ec.sim.trapcodeparticular"',
+        "am-particular-mobile-tabs",
+        "keep_particular_section_node",
+        'id.starts_with("physics/turbulence")',
+        'id.starts_with("physics/collision")',
+        'id.starts_with("physics/subEmitter")',
     )
     missing = [token for token in required if token not in panel]
     if missing:
