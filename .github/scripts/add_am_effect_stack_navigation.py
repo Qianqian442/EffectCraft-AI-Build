@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-MARKER = "EFFECTCRAFT_AM_EFFECT_STACK_NAV_V1"
+MARKER = "EFFECTCRAFT_AM_EFFECT_STACK_NAV_V2_LOOKS_WORKFLOW"
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:
     if MARKER in source and new in source:
@@ -106,21 +106,113 @@ def main() -> None:
         editor.write_text(src, encoding="utf-8")
 
     panel = controls.read_text(encoding="utf-8")
+    # The Looks mobile tab row is part of Effect Controls, but it is shown only when the
+    # AM sheet is editing the Looks compatibility effect. The normal desktop Ae panel is
+    # untouched. Scrolling tabs keep all grading stages reachable on narrow phone screens.
+    body_anchor = '''    let body = Rect::from_min_max(pos2(rect.min.x, hdr.max.y), rect.max);
+    let scroll = widgets::PanelScroll::begin(ui, egui::Id::unique("ec-scroll"), body);'''
+    body_replacement = r'''    let mut body = Rect::from_min_max(pos2(rect.min.x, hdr.max.y), rect.max);
+    let looks_selected = ctx.data(|d| d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY")).unwrap_or(false))
+        && ctx.data(|d| d.get_temp::<u64>(egui::Id::new("EFFECTCRAFT_AM_SELECTED_EFFECT_ID")))
+            .and_then(|uid| layer.effects().and_then(|fx| fx.groups().find(|group| group.uid == uid)))
+            .is_some_and(|group| matches!(&group.kind, GroupKind::Effect { effect } if effect == "org.effectcraft.looks.studio"));
+    if looks_selected {
+        // EFFECTCRAFT_AM_LOOKS_MOBILE_WORKFLOW_V1
+        let tab_rect = Rect::from_min_size(body.min, vec2(body.width(), 36.0));
+        let current = ctx.data(|d| d.get_temp::<String>(egui::Id::new("EFFECTCRAFT_AM_LOOKS_SECTION")))
+            .unwrap_or_else(|| "preset".to_string());
+        let tabs = [
+            ("preset", "风格"),
+            ("base", "基础"),
+            ("tone", "明暗"),
+            ("color", "色彩"),
+            ("wheels", "色轮"),
+            ("curves", "曲线"),
+            ("hsl", "HSL"),
+            ("film", "胶片"),
+            ("lens", "镜头"),
+            ("detail", "细节"),
+            ("chain", "工具链"),
+        ];
+        let mut tab_ui = ui.new_child(egui::UiBuilder::new().max_rect(tab_rect));
+        egui::ScrollArea::horizontal().id_salt("am-looks-mobile-tabs").auto_shrink([false, false]).show(&mut tab_ui, |tabs_ui| {
+            tabs_ui.horizontal(|tabs_ui| {
+                let mut active = current.clone();
+                for (key, label) in tabs {
+                    let (tab, response) = tabs_ui.allocate_exact_size(vec2(66.0, 28.0), Sense::click());
+                    let selected = active == key;
+                    tabs_ui.painter().rect_filled(tab, 5.0, if selected { t.selection_bg } else { t.field_bg });
+                    tabs_ui.painter().text(tab.center(), Align2::CENTER_CENTER, label, Tokens::ui(11.0), if selected { t.hot_text } else { t.text_dim });
+                    app.auto.add_response(&format!("am.looks.tab.{key}"), &response, label);
+                    if response.clicked() {
+                        active = key.to_string();
+                        ctx.data_mut(|d| d.insert_temp(egui::Id::new("EFFECTCRAFT_AM_LOOKS_SECTION"), active.clone()));
+                    }
+                }
+            });
+        });
+        body = Rect::from_min_max(pos2(body.min.x, tab_rect.max.y + 3.0), body.max);
+    }
+    let scroll = widgets::PanelScroll::begin(ui, egui::Id::unique("ec-scroll"), body);'''
+    if body_replacement not in panel:
+        if panel.count(body_anchor) != 1:
+            raise SystemExit("Could not locate Effect Controls scroll viewport for the Looks workflow")
+        panel = panel.replace(body_anchor, body_replacement, 1)
     old_fx = '    let fx: Vec<PropGroup> = layer.effects().map(|f| f.groups().cloned().collect()).unwrap_or_default();'
-    new_fx = '''    let mut fx: Vec<PropGroup> = layer.effects().map(|f| f.groups().cloned().collect()).unwrap_or_default();
+    new_fx = r'''    let mut fx: Vec<PropGroup> = layer.effects().map(|f| f.groups().cloned().collect()).unwrap_or_default();
     // The AM parameter view displays only the effect selected from its stack. Ae's normal
     // Effect Controls view is unchanged because the filter is enabled only by the AM sheet.
     if ctx.data(|d| d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY")).unwrap_or(false)) {
         if let Some(uid) = ctx.data(|d| d.get_temp::<u64>(egui::Id::new("EFFECTCRAFT_AM_SELECTED_EFFECT_ID"))) {
             fx.retain(|group| group.uid == uid);
         }
+    }
+    if fx.first().is_some_and(|group| matches!(&group.kind, GroupKind::Effect { effect } if effect == "org.effectcraft.looks.studio"))
+        && ctx.data(|d| d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY")).unwrap_or(false))
+    {
+        // Filter only the cloned panel model: project values, keyframes and renderer state
+        // remain intact while the phone user switches grading tools.
+        let section = ctx.data(|d| d.get_temp::<String>(egui::Id::new("EFFECTCRAFT_AM_LOOKS_SECTION")))
+            .unwrap_or_else(|| "preset".to_string());
+        if let Some(group) = fx.first_mut() {
+            group.children.retain(|node| {
+                let Some(prop) = node.as_prop() else { return node.as_group().is_some() };
+                let id = prop.match_id.as_str();
+                match section.as_str() {
+                    "preset" => matches!(id, "preset" | "strength"),
+                    "base" => matches!(id, "exposure" | "contrast" | "pivot" | "black_point" | "white_point" | "gamma"),
+                    "tone" => matches!(id, "shadows" | "midtones" | "highlights" | "whites" | "blacks"),
+                    "color" => matches!(id, "temperature" | "tint" | "saturation" | "vibrance" | "hue_shift"),
+                    "wheels" => matches!(id, "shadow_color" | "midtone_color" | "highlight_color" | "shadow_wheel_strength" | "midtone_wheel_strength" | "highlight_wheel_strength"),
+                    "curves" => id.starts_with("curve_"),
+                    "hsl" => id.starts_with("hsl_"),
+                    "film" => matches!(id, "fade" | "grain" | "grain_size"),
+                    "lens" => matches!(id, "vignette" | "vignette_midpoint" | "vignette_feather" | "halation" | "bloom" | "bloom_threshold"),
+                    "detail" => matches!(id, "dehaze" | "clarity" | "sharpen"),
+                    "chain" => id.starts_with("enable_") || id == "curve_position",
+                    _ => matches!(id, "preset" | "strength"),
+                }
+            });
+        }
     }'''
     if new_fx not in panel:
         if panel.count(old_fx) != 1:
             raise SystemExit("Could not locate the Effect Controls effect stack")
         panel = panel.replace(old_fx, new_fx, 1)
-        controls.write_text(panel, encoding="utf-8")
-    print("Installed AM effect stack navigation and per-effect parameter filtering.")
+    required = (
+        "EFFECTCRAFT_AM_LOOKS_MOBILE_WORKFLOW_V1",
+        "EFFECTCRAFT_AM_LOOKS_SECTION",
+        'effect == "org.effectcraft.looks.studio"',
+        'id.starts_with("hsl_")',
+        'id.starts_with("curve_")',
+        '"shadow_wheel_strength"',
+        '"enable_detail"',
+    )
+    missing = [token for token in required if token not in panel]
+    if missing:
+        raise SystemExit("Looks mobile parameter workflow is incomplete: " + "; ".join(missing))
+    controls.write_text(panel, encoding="utf-8")
+    print("Installed AM effect stack navigation, per-effect parameter filtering, and the Looks mobile grading-stage tabs.")
 
 if __name__ == "__main__":
     main()
