@@ -202,6 +202,17 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     if missing_command_guard:
         raise SystemExit("Playback, zoom, import and effect commands lack the shared Android panic boundary: " + "; ".join(missing_command_guard))
     print("Verified a shared panic boundary for all Ae UI commands, including playback, zoom, import and effects.")
+    native_effect_controls = (root / "crates/ui-egui/src/panels/effect_controls/panel.rs").read_text(encoding="utf-8")
+    native_delete_required = (
+        "EFFECTCRAFT_ANDROID_AE_EFFECT_DELETE_BUTTON_V1",
+        "let remove_rect = Rect::from_min_size",
+        'actions.push(("effect.remove".into(), json!({"layer": layer.id.0, "effect": g.uid})))',
+        "effectControls.effect.{}.remove",
+    )
+    missing_native_delete = [token for token in native_delete_required if token not in native_effect_controls]
+    if missing_native_delete:
+        raise SystemExit("The native Ae Effect Controls panel lacks a working visible delete action: " + "; ".join(missing_native_delete))
+    print("Verified visible per-effect deletion in the native Ae Effect Controls panel.")
     # AM-style Undo/Redo must use the engine's native project history, not a visual-only button.
     undo_required = (
         "EFFECTCRAFT_ANDROID_AM_UNDO_REDO_BUTTONS_V1",
