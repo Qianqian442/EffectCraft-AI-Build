@@ -190,6 +190,18 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     if missing_panel_guard:
         raise SystemExit("Android all-panel panic isolation is incomplete: " + "; ".join(missing_panel_guard))
     print("Verified a panic boundary around every editor panel.")
+    command_dispatcher = (root / "crates/ui-egui/src/menus/invoke.rs").read_text(encoding="utf-8")
+    command_guard_required = (
+        "EFFECTCRAFT_ANDROID_UI_COMMAND_PANIC_BOUNDARY_V1",
+        "std::panic::catch_unwind(std::panic::AssertUnwindSafe",
+        "invoke_unchecked(app, ctx, id, params)",
+        "fn invoke_unchecked(",
+        'app.ui.status = message.clone();',
+    )
+    missing_command_guard = [token for token in command_guard_required if token not in command_dispatcher]
+    if missing_command_guard:
+        raise SystemExit("Playback, zoom, import and effect commands lack the shared Android panic boundary: " + "; ".join(missing_command_guard))
+    print("Verified a shared panic boundary for all Ae UI commands, including playback, zoom, import and effects.")
     # AM-style Undo/Redo must use the engine's native project history, not a visual-only button.
     undo_required = (
         "EFFECTCRAFT_ANDROID_AM_UNDO_REDO_BUTTONS_V1",
