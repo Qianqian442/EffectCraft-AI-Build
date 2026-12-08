@@ -1,5 +1,6 @@
 //! Deterministic 2D rigid-body simulation used by the mobile Newton-style workspace.
 //!
+//! EFFECTCRAFT_NEWTON_RAPIER_2D_V1
 //! The solver is Rapier 2D (Apache-2.0). This module exposes serializable scene descriptions
 //! and transform samples rather than leaking Rapier handles into project files. Callers can
 //! persist the input scene and bake returned samples into ordinary transform keyframes.
