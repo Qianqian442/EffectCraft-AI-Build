@@ -144,7 +144,7 @@ permissions:
 # [reuse-runtime-artifacts] Reuse verified Box64, Box86, FEXCore, QEMU and AEX runtime artifacts from successful run 47494206870; rebuild the Ae APK with the current account transport and login UI fixes.
 concurrency:
   # Only the newest source revision should consume a runner for this APK.
-  group: effectcraft-ai-android-runtime-v5-reuse-${{ github.ref }}
+  group: effectcraft-ai-android-runtime-v6-reuse-${{ github.ref }}
   # A newer source revision supersedes stale APK builds; keep only the latest integrated runtime build active.
   cancel-in-progress: true
 
