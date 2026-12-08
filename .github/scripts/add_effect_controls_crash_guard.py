@@ -305,6 +305,46 @@ fn value_scalar""",
     if missing_touch_controls:
         raise SystemExit("Android touch parameter controls are incomplete: " + "; ".join(missing_touch_controls))
 
+    # Give the native Ae Effect Controls list an explicit remove action as well as
+    # the existing right-click menu. Keep Reset and About in their familiar positions.
+    effect_panel_path = root / "crates/ui-egui/src/panels/effect_controls/panel.rs"
+    effect_panel = effect_panel_path.read_text(encoding="utf-8")
+    effect_delete_marker = "EFFECTCRAFT_ANDROID_AE_EFFECT_DELETE_BUTTON_V1"
+    if effect_delete_marker not in effect_panel:
+        effect_panel = replace_once(
+            effect_panel,
+            'let reset = Rect::from_min_size(pos2(r.max.x - 96.0, r.center().y - 9.0), vec2(40.0, 18.0));',
+            'let reset = Rect::from_min_size(pos2(r.max.x - 140.0, r.center().y - 9.0), vec2(40.0, 18.0));',
+            "make room for the native Ae delete button",
+        )
+        old_actions = """        if rresp.clicked() {
+            actions.push(("effect.reset".into(), json!({"layer": layer.id.0, "effect": g.uid})));
+        }
+        about_button(app, ui, &bp, &t, effect, g, r);"""
+        new_actions = """        if rresp.clicked() {
+            actions.push(("effect.reset".into(), json!({"layer": layer.id.0, "effect": g.uid})));
+        }
+        // EFFECTCRAFT_ANDROID_AE_EFFECT_DELETE_BUTTON_V1
+        let remove_rect = Rect::from_min_size(pos2(r.max.x - 96.0, r.center().y - 9.0), vec2(40.0, 18.0));
+        let remove_response = ui.interact(remove_rect, egui::Id::unique(("ec-remove", g.uid)), Sense::click());
+        bp.text(
+            remove_rect.center(),
+            Align2::CENTER_CENTER,
+            "删除",
+            Tokens::ui(11.5),
+            if remove_response.hovered() { t.hot_text } else { t.text_dim },
+        );
+        app.auto.add(&format!("effectControls.effect.{}.remove", g.uid), remove_rect, "删除此效果");
+        if remove_response.clicked() {
+            actions.push(("effect.remove".into(), json!({"layer": layer.id.0, "effect": g.uid})));
+        }
+        about_button(app, ui, &bp, &t, effect, g, r);"""
+        effect_panel = replace_once(effect_panel, old_actions, new_actions, "add a visible native Ae effect delete action")
+        effect_panel_path.write_text(effect_panel, encoding="utf-8")
+        print("Added a native Ae Effect Controls delete button backed by effect.remove.")
+    elif 'actions.push(("effect.remove".into(), json!({"layer": layer.id.0, "effect": g.uid})))' not in effect_panel:
+        raise SystemExit("The native Ae effect delete marker exists without a working effect.remove action.")
+
     # The viewer also has an independent frame-level panic guard that retries on CPU.
     # Verify it remains present so effect renderer failures do not unwind through the UI.
     frames_path = root / "crates/ui-egui/src/frames.rs"
