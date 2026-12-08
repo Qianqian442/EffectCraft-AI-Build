@@ -1,0 +1,73 @@
+name: Validate Newton, GeoTracker, LoopFlow and Lockdown engines
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/integrate_newton_rapier.py'
+      - '.github/workflows/validate-plugin-engines.yml'
+      - 'vendor/effectcraft/crates/engine/src/physics2d.rs'
+      - 'vendor/effectcraft/crates/engine/src/cmd/newton.rs'
+      - 'vendor/effectcraft/crates/engine/src/cmd.rs'
+      - 'vendor/effectcraft/crates/engine/src/lib.rs'
+      - 'vendor/effectcraft/crates/engine/Cargo.toml'
+      - 'vendor/effectcraft/crates/track/src/object_pose.rs'
+      - 'vendor/effectcraft/crates/track/src/loopflow.rs'
+      - 'vendor/effectcraft/crates/track/src/surface_lock.rs'
+      - 'vendor/effectcraft/crates/track/src/lib.rs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-engine-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-engine-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out Ae integration scripts and engine sources
+        uses: actions/checkout@v4
+
+      - name: Check out pinned EffectCraft source baseline
+        uses: actions/checkout@v4
+        with:
+          repository: storytold/effectcraft
+          ref: v0.21.1
+          path: artcraft/source/effectcraft
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: artcraft/source/effectcraft -> target
+
+      - name: Integrate Newton, GeoTracker, LoopFlow and Lockdown source
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          BUILD_ASSETS_DIR: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/integrate_newton_rapier.py
+          python3 .github/scripts/integrate_newton_rapier.py
+
+      - name: Test Newton rigid-body simulation and keyframe baking
+        working-directory: artcraft/source/effectcraft
+        run: cargo test -p effectcraft-engine physics2d::tests --lib
+
+      - name: Test GeoTracker calibrated 3D object pose solver
+        working-directory: artcraft/source/effectcraft
+        run: cargo test -p effectcraft-track object_pose::tests --lib
+
+      - name: Test LoopFlow dual-mask mesh rendering
+        working-directory: artcraft/source/effectcraft
+        run: cargo test -p effectcraft-track loopflow::tests --lib
+
+      - name: Test Lockdown deformable surface lock mesh
+        working-directory: artcraft/source/effectcraft
+        run: cargo test -p effectcraft-track surface_lock::tests --lib
