@@ -170,35 +170,63 @@ def main() -> None:
             ("manifest.json", include_bytes!("../../../assets/free-materials/manifest.json")),
             ("LICENSE.txt", include_bytes!("../../../assets/free-materials/LICENSE.txt")),
         ];
-        let public_materials_dir = std::path::PathBuf::from("/storage/emulated/0/Pictures/Ae免费素材包");
-        let materials_dir = if std::fs::create_dir_all(&public_materials_dir).is_ok() {
-            public_materials_dir
-        } else {
-            private_materials_dir
-        };
-        if let Err(error) = std::fs::create_dir_all(&materials_dir) {
-            log::warn!("Could not create Ae free materials folder {}: {error}", materials_dir.display());
-        } else {
+        let mut public_materials_installed = false;
+        let public_material_roots = [
+            std::path::PathBuf::from("/storage/emulated/0/Pictures/Ae免费素材包"),
+            std::path::PathBuf::from("/storage/emulated/0/Download/Ae免费素材包"),
+        ];
+        for materials_dir in public_material_roots.iter() {
+            if let Err(error) = std::fs::create_dir_all(materials_dir) {
+                log::warn!("Could not create Ae free materials folder {}: {error}", materials_dir.display());
+                continue;
+            }
             let marker = materials_dir.join(".ae-free-materials-version");
             let marker_matches = std::fs::read_to_string(&marker)
                 .map(|value| value.trim() == FREE_MATERIALS_VERSION)
                 .unwrap_or(false);
             let missing = free_materials.iter().any(|(name, _)| !materials_dir.join(*name).is_file());
+            let mut all_written = true;
             if !marker_matches || missing {
-                let mut all_written = true;
                 for (name, bytes) in free_materials.iter() {
                     if let Err(error) = std::fs::write(materials_dir.join(*name), *bytes) {
                         all_written = false;
-                        log::warn!("Could not install free Ae material {name}: {error}");
-                    }
-                }
-                if all_written {
-                    if let Err(error) = std::fs::write(&marker, FREE_MATERIALS_VERSION) {
-                        log::warn!("Could not record Ae free materials version: {error}");
+                        log::warn!("Could not install free Ae material {name} to {}: {error}", materials_dir.display());
                     }
                 }
             }
-            log::info!("EFFECTCRAFT_ANDROID_FREE_MATERIALS_CC0_V1: installed at {}", materials_dir.display());
+            if all_written {
+                if let Err(error) = std::fs::write(&marker, FREE_MATERIALS_VERSION) {
+                    log::warn!("Could not record Ae free materials version: {error}");
+                    continue;
+                }
+                public_materials_installed = true;
+                log::info!("EFFECTCRAFT_ANDROID_FREE_MATERIALS_CC0_V1: installed at {}", materials_dir.display());
+            }
+        }
+        if !public_materials_installed {
+            let materials_dir = private_materials_dir;
+            if let Err(error) = std::fs::create_dir_all(&materials_dir) {
+                log::warn!("Could not create private Ae free materials folder {}: {error}", materials_dir.display());
+            } else {
+                let marker = materials_dir.join(".ae-free-materials-version");
+                let marker_matches = std::fs::read_to_string(&marker)
+                    .map(|value| value.trim() == FREE_MATERIALS_VERSION)
+                    .unwrap_or(false);
+                let missing = free_materials.iter().any(|(name, _)| !materials_dir.join(*name).is_file());
+                if !marker_matches || missing {
+                    let mut all_written = true;
+                    for (name, bytes) in free_materials.iter() {
+                        if let Err(error) = std::fs::write(materials_dir.join(*name), *bytes) {
+                            all_written = false;
+                            log::warn!("Could not install private Ae free material {name}: {error}");
+                        }
+                    }
+                    if all_written {
+                        let _ = std::fs::write(&marker, FREE_MATERIALS_VERSION);
+                    }
+                }
+                log::info!("EFFECTCRAFT_ANDROID_FREE_MATERIALS_CC0_V1: installed privately at {}", materials_dir.display());
+            }
         }
         log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());
         match inner.session.execute(
