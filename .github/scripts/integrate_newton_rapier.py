@@ -24,7 +24,7 @@ def main() -> None:
             raise SystemExit(f"Required Newton integration input is missing: {required}")
 
     cargo_text = cargo.read_text(encoding="utf-8")
-    dependency = 'rapier2d = { version = "0.36.1", default-features = false, features = ["dim2", "f32", "std", "serde-serialize"] }'
+    dependency = 'rapier2d = { version = "0.36.1", default-features = false, features = ["dim2", "f32", "std", "block-solver", "serde-serialize", "enhanced-determinism"] }'
     if "rapier2d =" not in cargo_text:
         anchor = 'effectcraft-track = { workspace = true }'
         if cargo_text.count(anchor) != 1:
