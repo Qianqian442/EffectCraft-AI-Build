@@ -459,18 +459,37 @@ mod tests {
     }
 
 
+    // Use a repeatable, textured surface with spatial detail at two scales. The
+    // previous low-frequency sinusoid had broad nearly-flat patches at several pin
+    // locations, so a correct KLT tracker rejected them as untrackable. This fixture
+    // models a textured object surface and keeps the test focused on tracking motion.
     fn texture(x: f64, y: f64) -> f32 {
-        let value = (x * 0.37).sin() * (y * 0.29).cos()
-            + 0.6 * ((x + 1.7 * y) * 0.21).sin()
-            + 0.4 * (x * 0.83 - y * 0.61).sin();
-        (0.5 + 0.18 * value) as f32
+        fn hash(ix: i64, iy: i64) -> f64 {
+            let mut value = (ix.wrapping_mul(73856093) ^ iy.wrapping_mul(19349663)) as u64;
+            value ^= value >> 13;
+            value = value.wrapping_mul(0x5bd1e995);
+            value ^= value >> 15;
+            (value % 1000) as f64 / 1000.0
+        }
+        fn noise(x: f64, y: f64, cell: f64) -> f64 {
+            let (fx, fy) = (x / cell, y / cell);
+            let (ix, iy) = (fx.floor(), fy.floor());
+            let (tx, ty) = (fx - ix, fy - iy);
+            let (sx, sy) = (tx * tx * (3.0 - 2.0 * tx), ty * ty * (3.0 - 2.0 * ty));
+            let (ix, iy) = (ix as i64, iy as i64);
+            let top = hash(ix, iy) + (hash(ix + 1, iy) - hash(ix, iy)) * sx;
+            let bottom = hash(ix, iy + 1) + (hash(ix + 1, iy + 1) - hash(ix, iy + 1)) * sx;
+            top + (bottom - top) * sy
+        }
+        (0.2 + 0.4 * noise(x + 1000.0, y + 1000.0, 9.0)
+            + 0.3 * noise(x + 1000.0, y + 1000.0, 4.0)) as f32
     }
 
     fn translated_frame(dx: f64, dy: f64) -> Image {
         let mut image = Image::new(240, 180);
         for y in 0..180 {
             for x in 0..240 {
-                let value = texture(x as f64 - dx, y as f64 - dy);
+                let value = texture(x as f64 + 0.5 - dx, y as f64 + 0.5 - dy);
                 image.set(x, y, [value, value, value, 1.0]);
             }
         }
@@ -481,8 +500,9 @@ mod tests {
     fn tracks_model_pins_across_video_frames() -> Result<(), String> {
         let first = translated_frame(0.0, 0.0);
         let second = translated_frame(5.0, 4.0);
-        let positions = [[60.0, 50.0], [100.0, 50.0], [60.0, 90.0], [100.0, 90.0],
-            [80.0, 70.0], [120.0, 70.0], [80.0, 110.0], [120.0, 110.0]];
+        // Pixel-centre coordinates match the KLT tracker convention.
+        let positions = [[60.5, 50.5], [100.5, 50.5], [60.5, 90.5], [100.5, 90.5],
+            [80.5, 70.5], [120.5, 70.5], [80.5, 110.5], [120.5, 110.5]];
         let pins = positions.iter().enumerate().map(|(index, position)| ModelPin {
             object_point: [index as f64 * 10.0, (index % 3) as f64 * 12.0, (index % 2) as f64 * 8.0],
             image_point: *position,
