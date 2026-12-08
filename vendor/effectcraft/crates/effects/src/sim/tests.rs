@@ -279,6 +279,7 @@ fn particular_ring_emitter_stays_on_its_ring_at_birth() {
     }));
 }
 
+// EFFECTCRAFT_TRAPCODE_PARTICULAR_REGRESSION_V1
 #[test]
 fn trapcode_particular_renders_with_its_own_emitter_and_turbulence_controls() {
     let source = grey(160, 120);
