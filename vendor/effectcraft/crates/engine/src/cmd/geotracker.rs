@@ -4,7 +4,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::{CommandSpec, bad, comp_id, has_comp};
-use crate::{Session, cmd};
+use crate::{EngineError, Session, cmd};
 use effectcraft_project::{LayerId, PropGroup};
 use effectcraft_time::Tick;
 use effectcraft_track::object_pose::{
