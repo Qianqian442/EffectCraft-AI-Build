@@ -1486,7 +1486,9 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         "keyframes" => "关键帧 / 曲线",
         _ => "工具",
     };
-    p.text(pos2(header.min.x + 10.0, header.center().y), Align2::LEFT_CENTER, title, Tokens::semibold(11.0), t.text);
+    // EFFECTCRAFT_AM_PLUGIN_ADJUSTMENT_DUAL_CORNER_CLOSE_V1
+    let title_x = if kind == "effect-expanded" { header.min.x + 48.0 } else { header.min.x + 10.0 };
+    p.text(pos2(title_x, header.center().y), Align2::LEFT_CENTER, title, Tokens::semibold(11.0), t.text);
 
     // The portrait clip timeline remains quick to use; this button opens the original
     // native Ae Timeline panel for detailed keyframe and graph/curve editing.
@@ -1513,6 +1515,20 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         if switch.clicked() {
             let next = if kind == "keyframes" { "controls" } else { "keyframes" };
             ui.ctx().data_mut(|d| d.insert_temp(id, next.to_string()));
+        }
+    }
+
+    if kind == "effect-expanded" {
+        let left_close_rect = Rect::from_min_size(pos2(header.min.x + 4.0, header.min.y + 2.0), vec2(36.0, 30.0));
+        let left_close = ui.put(left_close_rect, egui::Button::new("×").min_size(left_close_rect.size()));
+        app.auto.add_response("am.effect.adjust.close.left", &left_close, "关闭完整效果参数面板");
+        if left_close.clicked() {
+            ui.ctx().data_mut(|d| {
+                d.remove::<String>(id);
+                d.remove::<u64>(Id::new("EFFECTCRAFT_AM_SELECTED_EFFECT_ID"));
+                d.remove::<bool>(Id::new("EFFECTCRAFT_AM_EFFECT_EDITOR_EXPANDED"));
+            });
+            return;
         }
     }
 
