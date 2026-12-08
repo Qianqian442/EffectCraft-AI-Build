@@ -93,7 +93,7 @@ def main() -> None:
         manifest = load_manifest(text, name, effect_id)
         target = output / f"ec_advanced_{name}.wasm"
         command = [rustc, "--edition=2024", "--target=wasm32-unknown-unknown",
-                   "--crate-type=cdylib", "-C", "opt-level=z", "-C", "panic=abort",
+                   "--crate-type=cdylib", "-C", "opt-level=3", "-C", "panic=abort",
                    "--cfg", f"advanced_{name}", str(source), "-o", str(target)]
         print("编译高级移动效果：", " ".join(command))
         subprocess.run(command, check=True)
