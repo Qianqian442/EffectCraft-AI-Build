@@ -82,10 +82,17 @@ jobs:
           workspace = Path(os.environ.get("GITHUB_WORKSPACE", ".")).resolve()
           workflow_path = workspace / ".github/workflows/build-effectcraft-ai.yml"
           workflow = workflow_path.read_text(encoding="utf-8")
-          match = re.search(r'payload\s*=\s*"([^"]+)"', workflow, re.MULTILINE)
-          if not match:
-              raise SystemExit("Could not find the shared AI/export source patch.")
-          encoded = re.sub(r"\s+", "", match.group(1))
+          marker = 'payload = "'
+          start = workflow.find(marker)
+          if start < 0:
+              raise SystemExit(f"Could not find payload assignment in {workflow_path}.")
+          start += len(marker)
+          end = workflow.find('"', start)
+          if end < 0:
+              raise SystemExit("The shared AI/export payload string is unterminated.")
+          encoded = workflow[start:end].strip()
+          if len(encoded) < 1000:
+              raise SystemExit(f"The shared AI/export payload is unexpectedly short: {len(encoded)} bytes.")
           payload = zlib.decompress(base64.b64decode(encoded, validate=True))
           Path("/tmp/patch_effectcraft_ai.py").write_bytes(payload)
           PY
