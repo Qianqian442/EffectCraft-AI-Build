@@ -229,7 +229,7 @@ fn am_newton_workspace(
                 "comp": comp_id.0,
                 "scene": {
                     "gravity": [gravity_x, gravity_y],
-                    "framesPerSecond": comp.frame_rate.as_f64().round().clamp(1.0, 240.0) as u32,
+                    "framesPerSecond": comp.frame_rate.as_f64().clamp(1.0, 240.0),
                     "bodies": bodies,
                     "joints": joints
                 },

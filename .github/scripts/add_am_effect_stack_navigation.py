@@ -100,9 +100,26 @@ def main() -> None:
     }'''
         src = replace_once(src, old, new, "replace old combined effects view with stack and parameter views")
         # The bottom-right Effects action opens the stack, not the browser directly.
-        old_click = 'if effect.clicked(){section="effects".into();ctx.data_mut(|d|d.insert_temp(Id::new(AM_MOTION_TAB_ID),section));am_open_effect_browser(&ctx,Some(layer_id));}'
-        new_click = 'if effect.clicked(){section="effects".into();ctx.data_mut(|d|d.insert_temp(Id::new(AM_MOTION_TAB_ID),section));}'
-        src = replace_once(src, old_click, new_click, "route the Effects button to the effect stack")
+        # Newer AM workspaces format this interaction across several lines; accept
+        # both the historical compact form and the touch-workspace form.
+        old_click_compact = 'if effect.clicked(){section="effects".into();ctx.data_mut(|d|d.insert_temp(Id::new(AM_MOTION_TAB_ID),section));am_open_effect_browser(&ctx,Some(layer_id));}'
+        old_click_multiline = """if effect.clicked() {
+        section = "effects".into();
+        ctx.data_mut(|d| d.insert_temp(Id::new(AM_MOTION_TAB_ID), section));
+        am_open_effect_browser(&ctx, Some(layer_id));
+    }"""
+        new_click_compact = 'if effect.clicked(){section="effects".into();ctx.data_mut(|d|d.insert_temp(Id::new(AM_MOTION_TAB_ID),section));}'
+        new_click_multiline = """if effect.clicked() {
+        section = "effects".into();
+        ctx.data_mut(|d| d.insert_temp(Id::new(AM_MOTION_TAB_ID), section));
+    }"""
+        if new_click_multiline not in src and new_click_compact not in src:
+            if old_click_multiline in src:
+                src = src.replace(old_click_multiline, new_click_multiline, 1)
+            elif old_click_compact in src:
+                src = src.replace(old_click_compact, new_click_compact, 1)
+            else:
+                raise SystemExit("route the Effects button to the effect stack: expected one old or multiline anchor, found 0")
         editor.write_text(src, encoding="utf-8")
 
     panel = controls.read_text(encoding="utf-8")

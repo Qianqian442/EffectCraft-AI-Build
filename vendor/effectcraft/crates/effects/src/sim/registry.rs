@@ -192,7 +192,7 @@ pub fn specs() -> Vec<EffectSpec> {
                 p("physics/turbulenceScale", "湍流｜细节尺度", num(5.0), slider(0.01, 100.0, 0.1, 20.0, 2)),
                 p("collision/enabled", "碰撞｜碰撞平面", Value::Enum(0), popup(&["关闭", "启用"])),
                 p("collision/planeY", "碰撞｜平面 Y 坐标", num(0.0), slider(-10.0, 10.0, -5.0, 5.0, 3)),
-                p("collision/restitution", "碰撞｜反弹保留率", num(0.45), pct()),
+                p("collision/restitution", "碰撞｜反弹保留率", num(0.45), slider(0.0, 1.0, 0.0, 1.0, 2)),
                 p("subEmitter/trigger", "子发射器｜触发方式", Value::Enum(0), popup(&["关闭", "碰撞时发射"])),
                 p("subEmitter/count", "子发射器｜每次发射数量", num(2.0), slider(0.0, 16.0, 0.0, 8.0, 0)),
                 p("subEmitter/speed", "子发射器｜发射速度", num(1.0), slider(0.0, 20.0, 0.0, 8.0, 2)),

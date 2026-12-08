@@ -113,15 +113,15 @@ fn default_spring_damping() -> f32 { 4.0 }
 #[serde(default, rename_all = "camelCase")]
 pub struct NewtonSimulationSpec {
     pub gravity: [f32; 2],
-    /// Fixed simulation rate; wall-clock frame times are never used.
-    pub frames_per_second: u32,
+    /// Exact composition frame rate; wall-clock frame times are never used.
+    pub frames_per_second: f64,
     pub bodies: Vec<NewtonBodySpec>,
     pub joints: Vec<NewtonJointSpec>,
 }
 
 impl Default for NewtonSimulationSpec {
     fn default() -> Self {
-        Self { gravity: [0.0, 980.0], frames_per_second: 60, bodies: Vec::new(), joints: Vec::new() }
+        Self { gravity: [0.0, 980.0], frames_per_second: 60.0, bodies: Vec::new(), joints: Vec::new() }
     }
 }
 
@@ -145,7 +145,7 @@ pub struct NewtonBodyTrack {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewtonSimulationResult {
-    pub frames_per_second: u32,
+    pub frames_per_second: f64,
     pub frame_count: u32,
     pub tracks: Vec<NewtonBodyTrack>,
 }
@@ -161,7 +161,7 @@ fn validate(spec: &NewtonSimulationSpec, frame_count: u32) -> Result<(), String>
     if spec.bodies.is_empty() || spec.bodies.len() > MAX_BODIES {
         return Err(format!("刚体数量必须在 1 到 {MAX_BODIES} 之间"));
     }
-    if !(1..=240).contains(&spec.frames_per_second) {
+    if !spec.frames_per_second.is_finite() || !(1.0..=240.0).contains(&spec.frames_per_second) {
         return Err("模拟帧率必须在 1 到 240 之间".to_owned());
     }
     if !finite_pair(spec.gravity) {
@@ -241,7 +241,7 @@ pub fn solve(spec: &NewtonSimulationSpec, frame_count: u32) -> Result<NewtonSimu
 
     let mut world = PhysicsWorld::new();
     world.gravity = Vector::new(spec.gravity[0], spec.gravity[1]);
-    world.integration_parameters.dt = 1.0 / spec.frames_per_second as f32;
+    world.integration_parameters.dt = (1.0 / spec.frames_per_second) as f32;
 
     let mut handles: Vec<(String, RigidBodyHandle)> = Vec::with_capacity(spec.bodies.len());
     let mut handles_by_id: HashMap<&str, RigidBodyHandle> = HashMap::with_capacity(spec.bodies.len());
@@ -426,6 +426,15 @@ mod tests {
         let last = result.tracks[0].samples[29];
         assert!(last.position[1] > first.position[1]);
         assert_eq!(last.frame, 29);
+        Ok(())
+    }
+
+    #[test]
+    fn fractional_composition_frame_rate_is_preserved() -> Result<(), String> {
+        let mut spec = falling_circle();
+        spec.frames_per_second = 29.97;
+        let result = solve(&spec, 30)?;
+        assert!((result.frames_per_second - 29.97).abs() < 1e-9);
         Ok(())
     }
 
