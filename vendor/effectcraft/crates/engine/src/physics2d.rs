@@ -8,11 +8,13 @@
 use effectcraft_keyframe::{Keyframe, set_key};
 use effectcraft_project::{PropGroup, Value};
 use effectcraft_time::Tick;
+use std::collections::HashSet;
 use rapier2d::prelude::{ColliderBuilder, PhysicsWorld, RigidBodyBuilder, RigidBodyHandle, Vector};
 use serde::{Deserialize, Serialize};
 
 const MAX_BODIES: usize = 4096;
 const MAX_FRAMES: usize = 100_000;
+const MAX_TOTAL_SAMPLES: usize = 1_000_000;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -120,7 +122,16 @@ fn validate(spec: &NewtonSimulationSpec, frame_count: u32) -> Result<(), String>
     if !finite_pair(spec.gravity) {
         return Err("重力参数必须是有限数值".to_owned());
     }
+    let sample_budget = (frame_count as usize).checked_mul(spec.bodies.len())
+        .ok_or_else(|| "模拟数据规模超出限制".to_owned())?;
+    if sample_budget > MAX_TOTAL_SAMPLES {
+        return Err(format!("模拟结果最多允许 {MAX_TOTAL_SAMPLES} 个刚体帧样本"));
+    }
+    let mut ids = HashSet::with_capacity(spec.bodies.len());
     for body in &spec.bodies {
+        if !ids.insert(body.id.as_str()) {
+            return Err(format!("刚体 ID 重复：{}", body.id));
+        }
         if body.id.trim().is_empty() || !finite_pair(body.position) || !finite_pair(body.velocity)
             || !body.rotation.is_finite() || !body.angular_velocity.is_finite()
             || !finite_pair(body.force) || !body.torque.is_finite()
@@ -299,22 +310,24 @@ mod tests {
     }
 
     #[test]
-    fn gravity_advances_dynamic_body_and_returns_editable_samples() {
-        let result = solve(&falling_circle(), 30).expect("valid scene");
+    fn gravity_advances_dynamic_body_and_returns_editable_samples() -> Result<(), String> {
+        let result = solve(&falling_circle(), 30)?;
         assert_eq!(result.tracks[0].samples.len(), 30);
         let first = result.tracks[0].samples[0];
         let last = result.tracks[0].samples[29];
         assert!(last.position[1] > first.position[1]);
         assert_eq!(last.frame, 29);
+        Ok(())
     }
 
     #[test]
-    fn static_body_does_not_move_under_gravity() {
+    fn static_body_does_not_move_under_gravity() -> Result<(), String> {
         let mut spec = falling_circle();
         spec.bodies[0].body_kind = NewtonBodyKind::Static;
-        let result = solve(&spec, 8).expect("valid scene");
+        let result = solve(&spec, 8)?;
         let samples = &result.tracks[0].samples;
         assert!(samples.iter().all(|sample| sample.position == [10.0, 0.0]));
+        Ok(())
     }
 
     #[test]
