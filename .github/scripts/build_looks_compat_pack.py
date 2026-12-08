@@ -53,6 +53,29 @@ def load_manifest(source: str) -> dict:
     missing = required.difference(ids)
     if missing:
         raise SystemExit("Looks manifest is missing controls: " + ", ".join(sorted(missing)))
+    by_id = {item["id"]: item for item in params}
+    toggles = (
+        "enable_base", "enable_tone", "enable_color", "enable_wheels",
+        "enable_curves", "enable_hsl", "enable_film", "enable_lens", "enable_detail",
+    )
+    for toggle in toggles:
+        item = by_id[toggle]
+        if item.get("type") != "popup" or item.get("default") != 1 or item.get("options") != ["关闭", "开启"]:
+            raise SystemExit(f"Looks tool-stack switch is not a Chinese on-by-default control: {toggle}")
+    if by_id["curve_position"].get("options") != ["分色校正前", "分色校正后"]:
+        raise SystemExit("Looks curve ordering options are missing or incorrectly localized")
+    expected_offsets = {
+        "enable_base": 74, "enable_tone": 75, "enable_color": 76, "enable_wheels": 77,
+        "enable_curves": 78, "enable_hsl": 79, "enable_film": 80, "enable_lens": 81,
+        "enable_detail": 82, "curve_position": 83,
+    }
+    for parameter_id, index in expected_offsets.items():
+        token = f"values[{index}]"
+        if token not in source:
+            raise SystemExit(f"Looks renderer does not read {parameter_id} from flattened value {index}")
+    for token in ("if enable_base", "if enable_tone", "if enable_color", "if enable_wheels", "if enable_curves", "if enable_hsl", "if enable_film", "if enable_lens", "if enable_detail", "if curve_before_hsl"):
+        if token not in source:
+            raise SystemExit(f"Looks renderer does not apply the tool-stack stage: {token}")
     return manifest
 
 
