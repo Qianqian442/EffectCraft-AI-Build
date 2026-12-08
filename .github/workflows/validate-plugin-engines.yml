@@ -110,6 +110,6 @@ jobs:
           python3 .github/scripts/build_free_materials_pack.py
           test -s "$EFFECTCRAFT_DIR/assets/free-materials/manifest.json"
           test -s "$EFFECTCRAFT_DIR/assets/free-materials/LICENSE.txt"
-          for MATERIAL in light_leak film_burn anamorphic_flare halftone gradient_wipe bokeh dust_scratches film_grain; do
+          for MATERIAL in light_leak film_burn anamorphic_flare halftone gradient_wipe bokeh dust_scratches film_grain fog_overlay light_rays rain_streaks vhs_scanlines paper_grain star_glints dust_motes chromatic_bloom prism_rainbow; do
             test -s "$EFFECTCRAFT_DIR/assets/free-materials/${MATERIAL}.png"
           done
