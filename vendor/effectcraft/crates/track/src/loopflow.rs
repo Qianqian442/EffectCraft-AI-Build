@@ -243,7 +243,9 @@ mod tests {
 
     #[test]
     fn zero_progress_render_preserves_the_source_pixels() -> Result<(), String> {
-        let mask = square(4.0, 3.0);
+        // The fixture must fit inside its 16×12 source frame. The shared 40×40
+        // square helper is intentionally used only by the larger-frame mesh tests.
+        let mask = vec![[4.0, 3.0], [12.0, 3.0], [12.0, 9.0], [4.0, 9.0]];
         let flow = LoopFlowMesh::build(&mask, &mask, [16.0, 12.0], 8, 6, 32)?;
         let mut source = Image::new(16, 12);
         for y in 0..12 {
