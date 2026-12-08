@@ -444,7 +444,7 @@ mod tests {
         let mut spec = falling_circle();
         let mut second = spec.bodies[0].clone();
         second.id = "ball-2".to_owned();
-        second.position = [50.0, 0.0];
+        second.position = [60.0, 0.0];
         spec.bodies.push(second);
         spec.joints.push(NewtonJointSpec {
             id: "weld-1".to_owned(),
@@ -452,7 +452,7 @@ mod tests {
             body_b: "ball-2".to_owned(),
             kind: NewtonJointKind::Fixed,
             anchor_a: [0.0, 0.0],
-            anchor_b: [0.0, 0.0],
+            anchor_b: [-50.0, 0.0],
             axis: [1.0, 0.0],
             limits: None,
             rest_length: 50.0,
