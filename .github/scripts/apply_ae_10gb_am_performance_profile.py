@@ -199,7 +199,8 @@ const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
         am = once(am,
 '''    let title_left = layout_rect.max.x + 7.0;
     let title_right = (undo_rect.min.x - 6.0).max(title_left);''',
-'''    let ratio_id = Id::new("am-preview-frame-ratio");
+'''    // EFFECTCRAFT_AM_VIEWPORT_RATIO_HEADER_V2
+    let ratio_id = Id::new("am-preview-frame-ratio");
     let ratio_menu_id = Id::new("am-preview-frame-ratio-menu");
     let current_ratio = ui.ctx().data(|d| d.get_temp::<String>(ratio_id)).unwrap_or_else(|| "自适应".to_string());
     let ratio_rect = Rect::from_min_size(pos2(rect.max.x - 206.0, rect.min.y + 7.0), vec2(52.0, 30.0));
@@ -226,7 +227,8 @@ const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
         am = once(am,
 '''    let preview_h = (available * 0.28).clamp(112.0, 210.0).min((available - 190.0).max(92.0));
     let preview_rect = Rect::from_min_size(pos2(rect.min.x, top_rect.max.y + 4.0), vec2(rect.width(), preview_h));''',
-'''    let ratio_label = ui.ctx().data(|d| d.get_temp::<String>(Id::new("am-preview-frame-ratio"))).unwrap_or_else(|| "自适应".to_string());
+'''    // EFFECTCRAFT_AM_PREVIEW_RATIO_LAYOUT_V2
+    let ratio_label = ui.ctx().data(|d| d.get_temp::<String>(Id::new("am-preview-frame-ratio"))).unwrap_or_else(|| "自适应".to_string());
     let selected_aspect = match ratio_label.as_str() {
         "16:9" => Some(16.0 / 9.0),
         "9:16" => Some(9.0 / 16.0),
