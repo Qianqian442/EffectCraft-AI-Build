@@ -195,7 +195,7 @@ struct EffectBrowserInertia {
 '''const NAME_W: f32 = 88.0;''',
 '''// The clip body already displays the media name; keep the left rail for visibility and color only.
 const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
-        // EFFECTCRAFT_AM_VIEWPORT_RATIO_HEADER_V2: place the ratio control immediately left of Undo.
+        # EFFECTCRAFT_AM_VIEWPORT_RATIO_HEADER_V2: place the ratio control immediately left of Undo.
         am = once(am,
 '''    let title_left = layout_rect.max.x + 7.0;
     let title_right = (undo_rect.min.x - 6.0).max(title_left);''',
@@ -223,7 +223,7 @@ const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
     let title_right = (ratio_rect.min.x - 6.0).max(title_left);''',
 "move the ratio selector to the left of Undo");
 
-        // EFFECTCRAFT_AM_PREVIEW_RATIO_LAYOUT_V2: resizing the preview bay moves playback and timeline together.
+        # EFFECTCRAFT_AM_PREVIEW_RATIO_LAYOUT_V2: resizing the preview bay moves playback and timeline together.
         am = once(am,
 '''    let preview_h = (available * 0.28).clamp(112.0, 210.0).min((available - 190.0).max(92.0));
     let preview_rect = Rect::from_min_size(pos2(rect.min.x, top_rect.max.y + 4.0), vec2(rect.width(), preview_h));''',
