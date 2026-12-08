@@ -26,7 +26,7 @@ def main() -> None:
         anchor = 'effectcraft-track = { workspace = true }'
         if cargo_text.count(anchor) != 1:
             raise SystemExit("Cannot locate the unique engine tracking dependency for Rapier insertion")
-        cargo_text = cargo_text.replace(anchor, anchor + "\\n" + dependency, 1)
+        cargo_text = cargo_text.replace(anchor, anchor + "\n" + dependency, 1)
         cargo.write_text(cargo_text, encoding="utf-8")
     elif dependency not in cargo_text:
         raise SystemExit("A different Rapier dependency is already declared; refusing to overwrite it")
@@ -48,7 +48,7 @@ def main() -> None:
         if marker not in notice_text:
             notice.write_text(
                 notice_text.rstrip()
-                + "\\n\\nRapier 2D physics engine\\n"
+                + "\n\nRapier 2D physics engine\\n"
                   "https://github.com/dimforge/rapier — Apache-2.0 license.\\n"
                   "Used by the Newton-style 2D rigid-body simulation in crates/engine/src/physics2d.rs.\\n",
                 encoding="utf-8",
