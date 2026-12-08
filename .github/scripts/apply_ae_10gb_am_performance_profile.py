@@ -257,6 +257,7 @@ const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
         viewer_ui.ctx().data_mut(|d| d.insert_temp(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"), true));
         crate::panels::viewers::show(app, &mut viewer_ui, viewer_id, preview_rect);''',
 '''    let comp_id = app.session.active_comp_id();
+    // EFFECTCRAFT_AM_PREVIEW_FRAME_RATIO_V1: viewer framing only; comp/source dimensions never change.
     // The preview bay stays separate; only the framed viewer area is resized.
     let preview_painter = ui.painter().with_clip_rect(preview_rect);
     preview_painter.rect_filled(preview_rect, 0.0, Color32::from_rgb(15, 17, 21));
