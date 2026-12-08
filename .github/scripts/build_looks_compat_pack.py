@@ -46,6 +46,9 @@ def load_manifest(source: str) -> dict:
         "preset", "exposure", "temperature", "shadow_color", "highlight_color",
         "hsl_red_hue", "hsl_blue_sat", "curve_midtones", "grain", "vignette",
         "bloom", "halation", "dehaze", "clarity", "sharpen",
+        "enable_base", "enable_tone", "enable_color", "enable_wheels",
+        "enable_curves", "enable_hsl", "enable_film", "enable_lens",
+        "enable_detail", "curve_position",
     }
     missing = required.difference(ids)
     if missing:
