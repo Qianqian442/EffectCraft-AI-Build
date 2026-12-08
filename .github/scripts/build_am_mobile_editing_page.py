@@ -1619,7 +1619,7 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                     "null" => invoke(app, ui.ctx(), "layer.newNull", json!({})),
                     "pen" => app.ui.tool = Tool::Pen,
                     "mask" => {
-                        // EFFECTCRAFT_AM_MASK_EDITING_V1
+                        // EFFECTCRAFT_AM_MASK_EDITING_V1; drawing uses shared viewer mask.new / mask.addVertex commands.
                         let has_mask_target = app.session.active_comp().is_some_and(|comp| {
                             app.session.state.selected_layers.iter().any(|id| {
                                 comp.layer(*id).is_some_and(|layer| {
