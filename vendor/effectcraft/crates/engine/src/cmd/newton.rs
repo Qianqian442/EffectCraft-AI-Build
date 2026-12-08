@@ -37,7 +37,7 @@ fn solve_and_bake(session: &mut Session, params: &Value) -> crate::Result<Value>
     let result = crate::physics2d::solve(&scene, frame_count)
         .map_err(|error| bad("newton.solve", error))?;
     let start = Tick::from_seconds_f64(start_seconds);
-    let frame_duration = Tick::from_units(1, scene.frames_per_second as i64);
+    let frame_duration = Tick::from_seconds_f64(1.0 / scene.frames_per_second as f64);
     let mut baked = 0usize;
 
     session.edit("Newton Physics Bake", None, |project, _| {
