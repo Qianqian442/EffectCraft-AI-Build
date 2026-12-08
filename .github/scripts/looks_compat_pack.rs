@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::vec::Vec;
 
-const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.looks.studio","name":"电影调色工作室","category":"调色","version":"2.0.0","author":"效果工坊兼容实现","description":"面向移动设备的电影风格调色效果，包含胶片预设、明暗调节、三向色彩分级、色相饱和度明度、曲线、颗粒、暗角、泛光、胶片光晕和细节控制；属于安卓兼容重实现，并非电脑版原厂插件。","params":[{"id":"preset","name":"风格｜电影预设","type":"popup","default":0,"options":["自定义","电影暖调","青橙电影","冷青蓝","复古胶片","黑白胶片","漂白胶片","霓虹夜景","柔和人像","夜景蓝紫","经典柯达风格"]},{"id":"strength","name":"风格｜预设强度","type":"slider","default":0.75,"min":0,"max":1,"decimals":2},{"id":"exposure","name":"基础｜曝光","type":"slider","default":0,"min":-3,"max":3,"decimals":2},{"id":"contrast","name":"基础｜对比度","type":"slider","default":1,"min":0.5,"max":2,"decimals":2},{"id":"pivot","name":"基础｜对比度中心","type":"slider","default":0.45,"min":0.1,"max":0.9,"decimals":2},{"id":"black_point","name":"基础｜黑场","type":"slider","default":0,"min":0,"max":0.25,"decimals":3},{"id":"white_point","name":"基础｜白场","type":"slider","default":1,"min":0.75,"max":1,"decimals":3},{"id":"gamma","name":"基础｜伽马","type":"slider","default":1,"min":0.5,"max":2,"decimals":2},{"id":"shadows","name":"明暗｜阴影","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"midtones","name":"明暗｜中间调","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"highlights","name":"明暗｜高光","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"whites","name":"明暗｜白色色阶","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"blacks","name":"明暗｜黑色色阶","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"temperature","name":"白平衡｜色温","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"tint","name":"白平衡｜色调","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"saturation","name":"颜色｜整体饱和度","type":"slider","default":1,"min":0,"max":2,"decimals":2},{"id":"vibrance","name":"颜色｜自然饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hue_shift","name":"颜色｜整体色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"shadow_color","name":"色彩分级｜阴影色轮","type":"color","default":[0.5,0.5,0.5,1]},{"id":"midtone_color","name":"色彩分级｜中间调色轮","type":"color","default":[0.5,0.5,0.5,1]},{"id":"highlight_color","name":"色彩分级｜高光色轮","type":"color","default":[0.5,0.5,0.5,1]},{"id":"shadow_wheel_strength","name":"色彩分级｜阴影色轮强度","type":"slider","default":1,"min":0,"max":2,"decimals":2},{"id":"midtone_wheel_strength","name":"色彩分级｜中间调色轮强度","type":"slider","default":1,"min":0,"max":2,"decimals":2},{"id":"highlight_wheel_strength","name":"色彩分级｜高光色轮强度","type":"slider","default":1,"min":0,"max":2,"decimals":2},{"id":"fade","name":"胶片｜褪色","type":"slider","default":0,"min":0,"max":0.6,"decimals":2},{"id":"grain","name":"胶片｜颗粒强度","type":"slider","default":0,"min":0,"max":1,"decimals":2},{"id":"grain_size","name":"胶片｜颗粒尺寸","type":"slider","default":2,"min":1,"max":6,"decimals":0},{"id":"vignette","name":"镜头｜暗角强度","type":"slider","default":0,"min":0,"max":1,"decimals":2},{"id":"vignette_midpoint","name":"镜头｜暗角中点","type":"slider","default":0.45,"min":0.05,"max":0.9,"decimals":2},{"id":"vignette_feather","name":"镜头｜暗角柔和度","type":"slider","default":0.55,"min":0.05,"max":1,"decimals":2},{"id":"halation","name":"镜头｜胶片光晕","type":"slider","default":0,"min":0,"max":1,"decimals":2},{"id":"bloom","name":"镜头｜高光泛光","type":"slider","default":0,"min":0,"max":1,"decimals":2},{"id":"bloom_threshold","name":"镜头｜泛光阈值","type":"slider","default":0.72,"min":0.1,"max":1,"decimals":2},{"id":"dehaze","name":"细节｜去雾","type":"slider","default":0,"min":0,"max":1,"decimals":2},{"id":"clarity","name":"细节｜清晰度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"sharpen","name":"细节｜锐化","type":"slider","default":0,"min":0,"max":1,"decimals":2},{"id":"curve_black","name":"曲线｜黑场控制点","type":"slider","default":0,"min":0,"max":1,"decimals":3},{"id":"curve_shadows","name":"曲线｜暗部控制点","type":"slider","default":0.25,"min":0,"max":1,"decimals":3},{"id":"curve_midtones","name":"曲线｜中间调控制点","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"curve_highlights","name":"曲线｜亮部控制点","type":"slider","default":0.75,"min":0,"max":1,"decimals":3},{"id":"curve_white","name":"曲线｜白场控制点","type":"slider","default":1,"min":0,"max":1,"decimals":3},{"id":"hsl_red_hue","name":"色相饱和度明度｜红色色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_red_sat","name":"色相饱和度明度｜红色饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_red_lum","name":"色相饱和度明度｜红色明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_orange_hue","name":"色相饱和度明度｜橙色色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_orange_sat","name":"色相饱和度明度｜橙色饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_orange_lum","name":"色相饱和度明度｜橙色明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_yellow_hue","name":"色相饱和度明度｜黄色色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_yellow_sat","name":"色相饱和度明度｜黄色饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_yellow_lum","name":"色相饱和度明度｜黄色明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_green_hue","name":"色相饱和度明度｜绿色色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_green_sat","name":"色相饱和度明度｜绿色饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_green_lum","name":"色相饱和度明度｜绿色明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_aqua_hue","name":"色相饱和度明度｜青色色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_aqua_sat","name":"色相饱和度明度｜青色饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_aqua_lum","name":"色相饱和度明度｜青色明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_blue_hue","name":"色相饱和度明度｜蓝色色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_blue_sat","name":"色相饱和度明度｜蓝色饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_blue_lum","name":"色相饱和度明度｜蓝色明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_purple_hue","name":"色相饱和度明度｜紫色色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_purple_sat","name":"色相饱和度明度｜紫色饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_purple_lum","name":"色相饱和度明度｜紫色明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_magenta_hue","name":"色相饱和度明度｜洋红色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_magenta_sat","name":"色相饱和度明度｜洋红饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_magenta_lum","name":"色相饱和度明度｜洋红明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.looks.studio","name":"电影调色工作室","category":"调色","version":"2.0.0","author":"效果工坊兼容实现","description":"面向移动设备的电影风格调色效果，包含胶片预设、明暗调节、三向色彩分级、色相饱和度明度、曲线、颗粒、暗角、泛光、胶片光晕和细节控制；属于安卓兼容重实现，并非电脑版原厂插件。","params":[{"id":"preset","name":"风格｜电影预设","type":"popup","default":0,"options":["自定义","电影暖调","青橙电影","冷青蓝","复古胶片","黑白胶片","漂白胶片","霓虹夜景","柔和人像","夜景蓝紫","经典柯达风格"]},{"id":"strength","name":"风格｜预设强度","type":"slider","default":0.75,"min":0,"max":1,"decimals":2},{"id":"exposure","name":"基础｜曝光","type":"slider","default":0,"min":-3,"max":3,"decimals":2},{"id":"contrast","name":"基础｜对比度","type":"slider","default":1,"min":0.5,"max":2,"decimals":2},{"id":"pivot","name":"基础｜对比度中心","type":"slider","default":0.45,"min":0.1,"max":0.9,"decimals":2},{"id":"black_point","name":"基础｜黑场","type":"slider","default":0,"min":0,"max":0.25,"decimals":3},{"id":"white_point","name":"基础｜白场","type":"slider","default":1,"min":0.75,"max":1,"decimals":3},{"id":"gamma","name":"基础｜伽马","type":"slider","default":1,"min":0.5,"max":2,"decimals":2},{"id":"shadows","name":"明暗｜阴影","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"midtones","name":"明暗｜中间调","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"highlights","name":"明暗｜高光","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"whites","name":"明暗｜白色色阶","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"blacks","name":"明暗｜黑色色阶","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"temperature","name":"白平衡｜色温","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"tint","name":"白平衡｜色调","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"saturation","name":"颜色｜整体饱和度","type":"slider","default":1,"min":0,"max":2,"decimals":2},{"id":"vibrance","name":"颜色｜自然饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hue_shift","name":"颜色｜整体色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"shadow_color","name":"色彩分级｜阴影色轮","type":"color","default":[0.5,0.5,0.5,1]},{"id":"midtone_color","name":"色彩分级｜中间调色轮","type":"color","default":[0.5,0.5,0.5,1]},{"id":"highlight_color","name":"色彩分级｜高光色轮","type":"color","default":[0.5,0.5,0.5,1]},{"id":"shadow_wheel_strength","name":"色彩分级｜阴影色轮强度","type":"slider","default":1,"min":0,"max":2,"decimals":2},{"id":"midtone_wheel_strength","name":"色彩分级｜中间调色轮强度","type":"slider","default":1,"min":0,"max":2,"decimals":2},{"id":"highlight_wheel_strength","name":"色彩分级｜高光色轮强度","type":"slider","default":1,"min":0,"max":2,"decimals":2},{"id":"fade","name":"胶片｜褪色","type":"slider","default":0,"min":0,"max":0.6,"decimals":2},{"id":"grain","name":"胶片｜颗粒强度","type":"slider","default":0,"min":0,"max":1,"decimals":2},{"id":"grain_size","name":"胶片｜颗粒尺寸","type":"slider","default":2,"min":1,"max":6,"decimals":0},{"id":"vignette","name":"镜头｜暗角强度","type":"slider","default":0,"min":0,"max":1,"decimals":2},{"id":"vignette_midpoint","name":"镜头｜暗角中点","type":"slider","default":0.45,"min":0.05,"max":0.9,"decimals":2},{"id":"vignette_feather","name":"镜头｜暗角柔和度","type":"slider","default":0.55,"min":0.05,"max":1,"decimals":2},{"id":"halation","name":"镜头｜胶片光晕","type":"slider","default":0,"min":0,"max":1,"decimals":2},{"id":"bloom","name":"镜头｜高光泛光","type":"slider","default":0,"min":0,"max":1,"decimals":2},{"id":"bloom_threshold","name":"镜头｜泛光阈值","type":"slider","default":0.72,"min":0.1,"max":1,"decimals":2},{"id":"dehaze","name":"细节｜去雾","type":"slider","default":0,"min":0,"max":1,"decimals":2},{"id":"clarity","name":"细节｜清晰度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"sharpen","name":"细节｜锐化","type":"slider","default":0,"min":0,"max":1,"decimals":2},{"id":"curve_black","name":"曲线｜黑场控制点","type":"slider","default":0,"min":0,"max":1,"decimals":3},{"id":"curve_shadows","name":"曲线｜暗部控制点","type":"slider","default":0.25,"min":0,"max":1,"decimals":3},{"id":"curve_midtones","name":"曲线｜中间调控制点","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"curve_highlights","name":"曲线｜亮部控制点","type":"slider","default":0.75,"min":0,"max":1,"decimals":3},{"id":"curve_white","name":"曲线｜白场控制点","type":"slider","default":1,"min":0,"max":1,"decimals":3},{"id":"hsl_red_hue","name":"色相饱和度明度｜红色色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_red_sat","name":"色相饱和度明度｜红色饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_red_lum","name":"色相饱和度明度｜红色明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_orange_hue","name":"色相饱和度明度｜橙色色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_orange_sat","name":"色相饱和度明度｜橙色饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_orange_lum","name":"色相饱和度明度｜橙色明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_yellow_hue","name":"色相饱和度明度｜黄色色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_yellow_sat","name":"色相饱和度明度｜黄色饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_yellow_lum","name":"色相饱和度明度｜黄色明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_green_hue","name":"色相饱和度明度｜绿色色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_green_sat","name":"色相饱和度明度｜绿色饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_green_lum","name":"色相饱和度明度｜绿色明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_aqua_hue","name":"色相饱和度明度｜青色色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_aqua_sat","name":"色相饱和度明度｜青色饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_aqua_lum","name":"色相饱和度明度｜青色明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_blue_hue","name":"色相饱和度明度｜蓝色色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_blue_sat","name":"色相饱和度明度｜蓝色饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_blue_lum","name":"色相饱和度明度｜蓝色明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_purple_hue","name":"色相饱和度明度｜紫色色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_purple_sat","name":"色相饱和度明度｜紫色饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_purple_lum","name":"色相饱和度明度｜紫色明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_magenta_hue","name":"色相饱和度明度｜洋红色相","type":"slider","default":0,"min":-180,"max":180,"decimals":0},{"id":"hsl_magenta_sat","name":"色相饱和度明度｜洋红饱和度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"hsl_magenta_lum","name":"色相饱和度明度｜洋红明度","type":"slider","default":0,"min":-1,"max":1,"decimals":2},{"id":"enable_base","name":"工具链｜基础校正","type":"popup","default":1,"options":["关闭","开启"]},{"id":"enable_tone","name":"工具链｜明暗曲调","type":"popup","default":1,"options":["关闭","开启"]},{"id":"enable_color","name":"工具链｜白平衡与颜色","type":"popup","default":1,"options":["关闭","开启"]},{"id":"enable_wheels","name":"工具链｜三向色轮","type":"popup","default":1,"options":["关闭","开启"]},{"id":"enable_curves","name":"工具链｜曲线","type":"popup","default":1,"options":["关闭","开启"]},{"id":"enable_hsl","name":"工具链｜分色 HSL","type":"popup","default":1,"options":["关闭","开启"]},{"id":"enable_film","name":"工具链｜胶片质感","type":"popup","default":1,"options":["关闭","开启"]},{"id":"enable_lens","name":"工具链｜镜头光效","type":"popup","default":1,"options":["关闭","开启"]},{"id":"enable_detail","name":"工具链｜细节增强","type":"popup","default":1,"options":["关闭","开启"]},{"id":"curve_position","name":"工具链｜曲线处理位置","type":"popup","default":1,"options":["HSL 前","HSL 后"]}]}"#;
 
 thread_local! {
     static BUF: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) };
@@ -139,87 +139,99 @@ pub unsafe extern "C" fn ec_render(
     time: f64,
     _scale: f64,
 ) -> i32 {
-    const PARAMS_NEEDED: usize = 74;
+    const PARAMS_NEEDED: usize = 84;
     if width <= 0 || height <= 0 || nparams < PARAMS_NEEDED as i32 { return 1; }
     let Some(count) = (width as usize).checked_mul(height as usize) else { return 1; };
     if count == 0 || count > 32_000_000 { return 1; }
 
     let values = unsafe { std::slice::from_raw_parts(params as *const f64, nparams as usize) };
     let frame = unsafe { std::slice::from_raw_parts_mut(pixels as *mut [f32; 4], count) };
+    // Each processing stage can be switched on/off independently from the mobile tool stack.
+    let enable_base = values[74] >= 0.5;
+    let enable_tone = values[75] >= 0.5;
+    let enable_color = values[76] >= 0.5;
+    let enable_wheels = values[77] >= 0.5;
+    let enable_curves = values[78] >= 0.5;
+    let enable_hsl = values[79] >= 0.5;
+    let enable_film = values[80] >= 0.5;
+    let enable_lens = values[81] >= 0.5;
+    let enable_detail = values[82] >= 0.5;
+    let curve_before_hsl = values[83].round() < 0.5;
+
     let preset = values[0].round().clamp(0.0, 10.0) as usize;
     let strength = values[1].clamp(0.0, 1.0) as f32;
-    let exposure = values[2].clamp(-3.0, 3.0) as f32;
-    let contrast = values[3].clamp(0.5, 2.0) as f32;
-    let pivot = values[4].clamp(0.1, 0.9) as f32;
-    let black_point = values[5].clamp(0.0, 0.25) as f32;
-    let white_point = values[6].clamp(0.75, 1.0) as f32;
-    let gamma = values[7].clamp(0.5, 2.0) as f32;
-    let shadows = values[8].clamp(-1.0, 1.0) as f32;
-    let midtones = values[9].clamp(-1.0, 1.0) as f32;
-    let highlights = values[10].clamp(-1.0, 1.0) as f32;
-    let whites = values[11].clamp(-1.0, 1.0) as f32;
-    let blacks = values[12].clamp(-1.0, 1.0) as f32;
-    let temperature = values[13].clamp(-1.0, 1.0) as f32;
-    let tint = values[14].clamp(-1.0, 1.0) as f32;
-    let saturation = values[15].clamp(0.0, 2.0) as f32;
-    let vibrance = values[16].clamp(-1.0, 1.0) as f32;
-    let hue_shift = values[17].clamp(-180.0, 180.0) as f32;
+    let exposure = if enable_base { values[2].clamp(-3.0, 3.0) as f32 } else { 0.0 };
+    let contrast = if enable_base { values[3].clamp(0.5, 2.0) as f32 } else { 1.0 };
+    let pivot = if enable_base { values[4].clamp(0.1, 0.9) as f32 } else { 0.5 };
+    let black_point = if enable_base { values[5].clamp(0.0, 0.25) as f32 } else { 0.0 };
+    let white_point = if enable_base { values[6].clamp(0.75, 1.0) as f32 } else { 1.0 };
+    let gamma = if enable_base { values[7].clamp(0.5, 2.0) as f32 } else { 1.0 };
+    let shadows = if enable_tone { values[8].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let midtones = if enable_tone { values[9].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let highlights = if enable_tone { values[10].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let whites = if enable_tone { values[11].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let blacks = if enable_tone { values[12].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let temperature = if enable_color { values[13].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let tint = if enable_color { values[14].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let saturation = if enable_color { values[15].clamp(0.0, 2.0) as f32 } else { 1.0 };
+    let vibrance = if enable_color { values[16].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hue_shift = if enable_color { values[17].clamp(-180.0, 180.0) as f32 } else { 0.0 };
     let shadow_color = &values[18..22];
     let midtone_color = &values[22..26];
     let highlight_color = &values[26..30];
-    let shadow_wheel_strength = values[30].clamp(0.0, 2.0) as f32;
-    let midtone_wheel_strength = values[31].clamp(0.0, 2.0) as f32;
-    let highlight_wheel_strength = values[32].clamp(0.0, 2.0) as f32;
-    let fade = values[33].clamp(0.0, 0.6) as f32;
-    let grain = values[34].clamp(0.0, 1.0) as f32;
+    let shadow_wheel_strength = if enable_wheels { values[30].clamp(0.0, 2.0) as f32 } else { 0.0 };
+    let midtone_wheel_strength = if enable_wheels { values[31].clamp(0.0, 2.0) as f32 } else { 0.0 };
+    let highlight_wheel_strength = if enable_wheels { values[32].clamp(0.0, 2.0) as f32 } else { 0.0 };
+    let fade = if enable_film { values[33].clamp(0.0, 0.6) as f32 } else { 0.0 };
+    let grain = if enable_film { values[34].clamp(0.0, 1.0) as f32 } else { 0.0 };
     let grain_size = values[35].clamp(1.0, 6.0) as f32;
-    let vignette = values[36].clamp(0.0, 1.0) as f32;
+    let vignette = if enable_lens { values[36].clamp(0.0, 1.0) as f32 } else { 0.0 };
     let vignette_midpoint = values[37].clamp(0.05, 0.9) as f32;
     let vignette_feather = values[38].clamp(0.05, 1.0) as f32;
-    let halation = values[39].clamp(0.0, 1.0) as f32;
-    let bloom = values[40].clamp(0.0, 1.0) as f32;
+    let halation = if enable_lens { values[39].clamp(0.0, 1.0) as f32 } else { 0.0 };
+    let bloom = if enable_lens { values[40].clamp(0.0, 1.0) as f32 } else { 0.0 };
     let bloom_threshold = values[41].clamp(0.1, 1.0) as f32;
-    let dehaze = values[42].clamp(0.0, 1.0) as f32;
-    let clarity = values[43].clamp(-1.0, 1.0) as f32;
-    let sharpen = values[44].clamp(0.0, 1.0) as f32;
+    let dehaze = if enable_detail { values[42].clamp(0.0, 1.0) as f32 } else { 0.0 };
+    let clarity = if enable_detail { values[43].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let sharpen = if enable_detail { values[44].clamp(0.0, 1.0) as f32 } else { 0.0 };
     let curve_black = values[45].clamp(0.0, 1.0) as f32;
     let curve_shadows = values[46].clamp(0.0, 1.0) as f32;
     let curve_midtones = values[47].clamp(0.0, 1.0) as f32;
     let curve_highlights = values[48].clamp(0.0, 1.0) as f32;
     let curve_white = values[49].clamp(0.0, 1.0) as f32;
-    let hsl_red_hue = values[50].clamp(-180.0, 180.0) as f32;
-    let hsl_red_sat = values[51].clamp(-1.0, 1.0) as f32;
-    let hsl_red_lum = values[52].clamp(-1.0, 1.0) as f32;
-    let hsl_orange_hue = values[53].clamp(-180.0, 180.0) as f32;
-    let hsl_orange_sat = values[54].clamp(-1.0, 1.0) as f32;
-    let hsl_orange_lum = values[55].clamp(-1.0, 1.0) as f32;
-    let hsl_yellow_hue = values[56].clamp(-180.0, 180.0) as f32;
-    let hsl_yellow_sat = values[57].clamp(-1.0, 1.0) as f32;
-    let hsl_yellow_lum = values[58].clamp(-1.0, 1.0) as f32;
-    let hsl_green_hue = values[59].clamp(-180.0, 180.0) as f32;
-    let hsl_green_sat = values[60].clamp(-1.0, 1.0) as f32;
-    let hsl_green_lum = values[61].clamp(-1.0, 1.0) as f32;
-    let hsl_aqua_hue = values[62].clamp(-180.0, 180.0) as f32;
-    let hsl_aqua_sat = values[63].clamp(-1.0, 1.0) as f32;
-    let hsl_aqua_lum = values[64].clamp(-1.0, 1.0) as f32;
-    let hsl_blue_hue = values[65].clamp(-180.0, 180.0) as f32;
-    let hsl_blue_sat = values[66].clamp(-1.0, 1.0) as f32;
-    let hsl_blue_lum = values[67].clamp(-1.0, 1.0) as f32;
-    let hsl_purple_hue = values[68].clamp(-180.0, 180.0) as f32;
-    let hsl_purple_sat = values[69].clamp(-1.0, 1.0) as f32;
-    let hsl_purple_lum = values[70].clamp(-1.0, 1.0) as f32;
-    let hsl_magenta_hue = values[71].clamp(-180.0, 180.0) as f32;
-    let hsl_magenta_sat = values[72].clamp(-1.0, 1.0) as f32;
-    let hsl_magenta_lum = values[73].clamp(-1.0, 1.0) as f32;
+    let hsl_red_hue = if enable_hsl { values[50].clamp(-180.0, 180.0) as f32 } else { 0.0 };
+    let hsl_red_sat = if enable_hsl { values[51].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_red_lum = if enable_hsl { values[52].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_orange_hue = if enable_hsl { values[53].clamp(-180.0, 180.0) as f32 } else { 0.0 };
+    let hsl_orange_sat = if enable_hsl { values[54].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_orange_lum = if enable_hsl { values[55].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_yellow_hue = if enable_hsl { values[56].clamp(-180.0, 180.0) as f32 } else { 0.0 };
+    let hsl_yellow_sat = if enable_hsl { values[57].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_yellow_lum = if enable_hsl { values[58].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_green_hue = if enable_hsl { values[59].clamp(-180.0, 180.0) as f32 } else { 0.0 };
+    let hsl_green_sat = if enable_hsl { values[60].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_green_lum = if enable_hsl { values[61].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_aqua_hue = if enable_hsl { values[62].clamp(-180.0, 180.0) as f32 } else { 0.0 };
+    let hsl_aqua_sat = if enable_hsl { values[63].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_aqua_lum = if enable_hsl { values[64].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_blue_hue = if enable_hsl { values[65].clamp(-180.0, 180.0) as f32 } else { 0.0 };
+    let hsl_blue_sat = if enable_hsl { values[66].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_blue_lum = if enable_hsl { values[67].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_purple_hue = if enable_hsl { values[68].clamp(-180.0, 180.0) as f32 } else { 0.0 };
+    let hsl_purple_sat = if enable_hsl { values[69].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_purple_lum = if enable_hsl { values[70].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_magenta_hue = if enable_hsl { values[71].clamp(-180.0, 180.0) as f32 } else { 0.0 };
+    let hsl_magenta_sat = if enable_hsl { values[72].clamp(-1.0, 1.0) as f32 } else { 0.0 };
+    let hsl_magenta_lum = if enable_hsl { values[73].clamp(-1.0, 1.0) as f32 } else { 0.0 };
 
     let style = palette(preset);
     let exposure_gain = 2.0_f32.powf(exposure);
     let effective_contrast = contrast * (1.0 + (style.contrast - 1.0) * strength);
-    let effective_saturation = saturation * (1.0 + (style.saturation - 1.0) * strength);
-    let effective_fade = (fade + style.fade * strength).clamp(0.0, 0.8);
+    let effective_saturation = saturation * (1.0 + (style.saturation - 1.0) * if enable_color { strength } else { 0.0 });
+    let effective_fade = (fade + style.fade * if enable_film { strength } else { 0.0 }).clamp(0.0, 0.8);
     let black = black_point.min(white_point - 0.01);
     let white = white_point.max(black + 0.01);
-    let curve_points = [curve_black, curve_shadows, curve_midtones, curve_highlights, curve_white];
+    let curve_points = if enable_curves { [curve_black, curve_shadows, curve_midtones, curve_highlights, curve_white] } else { [0.0, 0.25, 0.5, 0.75, 1.0] };
     let frame_number = (time.max(0.0) * 24.0).floor() as u32;
     let w = width as usize;
     let h = height as usize;
@@ -265,9 +277,9 @@ pub unsafe extern "C" fn ec_render(
         let black_weight = 1.0 - smoothstep(0.0, 0.38, luma0);
 
         for channel in 0..3 {
-            rgb[channel] += style.shadows[channel] * shadow_weight * strength;
-            rgb[channel] += style.midtones[channel] * midtone_weight * strength;
-            rgb[channel] += style.highlights[channel] * highlight_weight * strength;
+            rgb[channel] += style.shadows[channel] * shadow_weight * strength * if enable_tone { 1.0 } else { 0.0 };
+            rgb[channel] += style.midtones[channel] * midtone_weight * strength * if enable_tone { 1.0 } else { 0.0 };
+            rgb[channel] += style.highlights[channel] * highlight_weight * strength * if enable_tone { 1.0 } else { 0.0 };
             rgb[channel] += shadows * shadow_weight * 0.18;
             rgb[channel] += midtones * midtone_weight * 0.12;
             rgb[channel] += highlights * highlight_weight * 0.18;
@@ -333,8 +345,16 @@ pub unsafe extern "C" fn ec_render(
         hsl[1] = (hsl[1] * effective_saturation).clamp(0.0, 1.0);
         rgb = hsl_to_rgb(hsl);
 
-        // Five-point RGB curve. The five draggable values are exposed as animatable effect controls.
-        for channel in 0..3 { rgb[channel] = curve(rgb[channel], curve_points); }
+        if !curve_before_hsl {
+            for channel in 0..3 { rgb[channel] = curve(rgb[channel], curve_points); }
+        }
+        // Film fade is a warm lifted-black wash, independent from the preset strength.
+        if effective_fade > 0.0 {
+            let wash = [0.48_f32, 0.45_f32, 0.40_f32];
+            for channel in 0..3 {
+                rgb[channel] = rgb[channel] * (1.0 - effective_fade) + wash[channel] * effective_fade;
+            }
+        }
 
         // Local contrast and sharpening use a small 3x3 luminance neighborhood.
         if clarity.abs() > 0.0001 || sharpen > 0.0001 {
