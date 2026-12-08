@@ -1,10 +1,12 @@
-use super::engine::{MERCURY, PS2, PState, PW_EFFECT_CAMERA, Phys, norm3, particle_look, pw_state, type_sprite};
+use super::engine::{MERCURY, PS2, PState, PW_EFFECT_CAMERA, Phys, Stepped, norm3, particle_look, pw_state, type_sprite};
 use super::sprites::{Acc, Post, Sprite, SpritePlan, aa, raster, splat, sprite_bbox};
 use super::{Buf, EffectCtx, Image, IntoParallelRefIterator, ParallelIterator, SimCache, Value, unpremul};
 
 // ------------------------------------------------------------------ CC Particle World
 
 pub(super) static PW_CACHE: SimCache<PState> = SimCache::new(6);
+pub(super) static PARTICULAR_CACHE: SimCache<PState> = SimCache::new(6);
+pub(super) const PARTICULAR: Stepped = Stepped { cache: &PARTICULAR_CACHE, salt: 0x5452_4150, skip: &[PW_EFFECT_CAMERA], k: PW_RATE, gpu: false };
 
 /// Particles per second per unit of CC Particle World's Birth Rate.
 pub(super) const PW_RATE: f64 = 120.0;
@@ -29,6 +31,8 @@ pub(super) fn pw_phys(ctx: &EffectCtx) -> Phys {
         axis: [pr.f("physics/directionAxis/axisX") as f32, pr.f("physics/directionAxis/axisY") as f32, pr.f("physics/directionAxis/axisZ") as f32],
         extra: pr.f("physics/extra") as f32,
         extra_angle: pr.f("physics/extraAngle") as f32,
+        emitter_shape: 0,
+        turbulence_scale: 5.0,
         seed: (pr.f("extras/randomSeed") as u32).wrapping_mul(0x9e3779b9) ^ ctx.seed,
         max: 40_000,
         flat: false,
@@ -47,46 +51,44 @@ pub(crate) fn particle_world_textured(ctx: &EffectCtx) -> bool {
 }
 
 pub(super) fn particle_world(ctx: &EffectCtx, b: Buf) -> Buf {
-    // The texture at the current comp time, shared by every shutter sample. A layer the host
-    // can't give (the effect's own layer with its effects, a reference cycle) leaves the
-    // squares in the particle colour. Authored buffers (text, shapes) span only their content:
-    // covering the whole layer keeps the clamped sampling from stretching their edge pixels.
-    let tex = particle_world_textured(ctx).then(|| ctx.layer_param(PW_TEXTURE_LAYER, true)).flatten().map(|mut t| {
-        t.buf.cover(t.size);
-        t
+    render_particle_system(ctx, b, particle_world_plan)
+}
+
+pub(super) fn particular(ctx: &EffectCtx, b: Buf) -> Buf {
+    render_particle_system(ctx, b, particular_plan)
+}
+
+fn render_particle_system(ctx: &EffectCtx, b: Buf, planner: fn(&EffectCtx, &Buf) -> Option<SpritePlan>) -> Buf {
+    let tex = particle_world_textured(ctx).then(|| ctx.layer_param(PW_TEXTURE_LAYER, true)).flatten().map(|mut texture| {
+        texture.buf.cover(texture.size);
+        texture
     });
-    let (w, h) = (b.img.width, b.img.height);
+    let (width, height) = (b.img.width, b.img.height);
     let draw = |plan: &SpritePlan| match &tex {
-        Some(t) => splat_textured(w, h, &plan.sprites, plan.acc, t),
-        None => splat(w, h, &plan.sprites, plan.acc),
+        Some(texture) => splat_textured(width, height, &plan.sprites, plan.acc, texture),
+        None => splat(width, height, &plan.sprites, plan.acc),
     };
-    // #1195: with the comp's motion-blur shutter open, particles draw as motion trails: the
-    // sprite fields of samples across the shutter are averaged, as Transform averages its
-    // matrix samples. (The GPU compositor runs this case on the CPU: catalog::gpu_supported.)
-    if let Some((angle, phase, n)) = ctx.env.shutter.filter(|(a, _, _)| *a > 0.0) {
-        let n = (n.clamp(2, 64) as usize).max(2);
-        let fd = 1.0 / ctx.fps().max(0.001);
-        let mut acc = Image::new(w, h);
+    if let Some((angle, phase, sample_count)) = ctx.env.shutter.filter(|(a, _, _)| *a > 0.0) {
+        let n = sample_count.clamp(2, 64) as usize;
+        let frame_duration = 1.0 / ctx.fps().max(0.001);
+        let mut accumulated = Image::new(width, height);
         let mut post: Option<Post> = None;
-        for k in 0..n {
-            let t = ctx.time + (phase + angle * k as f64 / (n - 1) as f64) / 360.0 * fd;
-            let sub = EffectCtx { params: ctx.params, time: t, layer_size: ctx.layer_size, seed: ctx.seed, adjustment: ctx.adjustment, env: ctx.env };
-            if let Some(plan) = particle_world_plan(&sub, &b) {
-                let fx = draw(&plan);
-                acc.data.iter_mut().zip(&fx.data).for_each(|(a, o)| (0..4).for_each(|c| a[c] += o[c]));
+        for sample in 0..n {
+            let time = ctx.time + (phase + angle * sample as f64 / (n - 1) as f64) / 360.0 * frame_duration;
+            let sub = EffectCtx { params: ctx.params, time, layer_size: ctx.layer_size, seed: ctx.seed, adjustment: ctx.adjustment, env: ctx.env };
+            if let Some(plan) = planner(&sub, &b) {
+                let frame = draw(&plan);
+                accumulated.data.iter_mut().zip(&frame.data).for_each(|(dst, src)| (0..4).for_each(|channel| dst[channel] += src[channel]));
                 post.get_or_insert(plan.post);
             }
         }
-        acc.data.iter_mut().for_each(|p| p.iter_mut().for_each(|v| *v /= n as f32));
-        return match post {
-            Some(p) => p.apply(b, acc),
-            None => b,
-        };
+        accumulated.data.iter_mut().for_each(|pixel| pixel.iter_mut().for_each(|value| *value /= n as f32));
+        return match post { Some(post) => post.apply(b, accumulated), None => b };
     }
-    match particle_world_plan(ctx, &b) {
+    match planner(ctx, &b) {
         Some(plan) => {
-            let fx = draw(&plan);
-            plan.finish_with(b, fx)
+            let frame = draw(&plan);
+            plan.finish_with(b, frame)
         }
         None => b,
     }
@@ -200,35 +202,54 @@ impl PwCamera {
 
 /// CC Particle World's sprites (far to near), `None` before anything is born.
 pub(super) fn particle_world_plan(ctx: &EffectCtx, b: &Buf) -> Option<SpritePlan> {
+    let phys = pw_phys(ctx);
+    if phys.rate <= 0.0 && ctx.time <= 0.0 { return None; }
+    let state = pw_state(ctx, &phys);
+    particle_plan_from_state(ctx, b, &state)
+}
+
+/// Particular-style 3D particle controls over an independent deterministic simulation cache.
+pub(super) fn particular_phys(ctx: &EffectCtx) -> Phys {
+    let pr = ctx.params;
+    let mut phys = pw_phys(ctx);
+    phys.emitter_shape = pr.e("emitter/shape").min(4);
+    phys.turbulence_scale = (pr.f("physics/turbulenceScale") as f32).clamp(0.01, 100.0);
+    let turbulence = (pr.f("physics/turbulenceStrength") as f32).clamp(0.0, 20.0);
+    if turbulence > 0.0 {
+        phys.anim = if pr.e("physics/turbulenceMode") == 0 { 8 } else { 9 };
+        phys.extra = turbulence;
+    }
+    phys.max = 80_000;
+    phys
+}
+
+pub(super) fn particular_plan(ctx: &EffectCtx, b: &Buf) -> Option<SpritePlan> {
+    let phys = particular_phys(ctx);
+    if phys.rate <= 0.0 && ctx.time <= 0.0 { return None; }
+    let state = PARTICULAR.state(ctx, &phys);
+    particle_plan_from_state(ctx, b, &state)
+}
+
+fn particle_plan_from_state(ctx: &EffectCtx, b: &Buf, state: &PState) -> Option<SpritePlan> {
     let pr = ctx.params;
     let (lw, lh) = (ctx.layer_size[0] as f32, ctx.layer_size[1] as f32);
-    let phys = pw_phys(ctx);
-    if phys.rate <= 0.0 && ctx.time <= 0.0 {
-        return None;
-    }
-    let st = pw_state(ctx, &phys);
     let kind = pr.e("particle/particleType");
     let birth = pr.color("particle/birthColor");
     let death = pr.color("particle/deathColor");
     let (bs, ds) = (pr.f("particle/birthSize") as f32, pr.f("particle/deathSize") as f32);
     let svar = pr.f("particle/sizeVariation") as f32 / 100.0;
     let max_op = pr.f("particle/maxOpacity") as f32 / 100.0;
-    let s = b.scale as f32;
+    let scale = b.scale as f32;
     let cam = PwCamera::new(ctx, b);
-    let mut list: Vec<(f32, Sprite)> = st
-        .parts
-        .par_iter()
-        .filter_map(|q| {
-            let PwSeen { depth, x, y, k, v } = cam.see(q.p, q.v, lw, lh, b)?;
-            let (c, size) = particle_look(q, birth, death, bs, ds, svar, max_op);
-            let r = size * 0.5 * lw * k * s * 0.25;
-            let sp = type_sprite(kind, x, y, r, c, [v[0] * lw * k * s, v[1] * lw * k * s], (q.id % 628) as f32 * 0.01 + q.age * 2.0);
-            Some((depth, sp))
-        })
-        .collect();
+    let mut list: Vec<(f32, Sprite)> = state.parts.par_iter().filter_map(|q| {
+        let PwSeen { depth, x, y, k, v } = cam.see(q.p, q.v, lw, lh, b)?;
+        let (color, size) = particle_look(q, birth, death, bs, ds, svar, max_op);
+        let radius = size * 0.5 * lw * k * scale * 0.25;
+        let sprite = type_sprite(kind, x, y, radius, color, [v[0] * lw * k * scale, v[1] * lw * k * scale], (q.id % 628) as f32 * 0.01 + q.age * 2.0);
+        Some((depth, sprite))
+    }).collect();
     list.sort_by(|a, b| b.0.total_cmp(&a.0));
-    let sprites: Vec<Sprite> = list.into_iter().map(|(_, s)| s).collect();
-    Some(particle_sprites(sprites, pr.e("particle/transferMode")))
+    Some(particle_sprites(list.into_iter().map(|(_, sprite)| sprite).collect(), pr.e("particle/transferMode")))
 }
 
 /// The CC particle systems' sprites with their Transfer Mode (Composite, Screen, Add, Black
@@ -266,6 +287,8 @@ pub(super) fn ps2_phys(ctx: &EffectCtx) -> Phys {
         axis: [dir.sin(), -dir.cos(), 0.0],
         extra: pr.f("physics/extra") as f32,
         extra_angle: 45.0 * pr.f("physics/extra") as f32,
+        emitter_shape: 0,
+        turbulence_scale: 5.0,
         seed: (pr.f("randomSeed") as u32).wrapping_mul(0x85ebca6b) ^ ctx.seed,
         max: 40_000,
         flat: true,
@@ -335,6 +358,8 @@ pub(super) fn mercury_phys(ctx: &EffectCtx) -> Phys {
         axis: [dir.sin(), -dir.cos(), 0.0],
         extra: pr.f("extra") as f32,
         extra_angle: 45.0 * pr.f("extra") as f32,
+        emitter_shape: 0,
+        turbulence_scale: 5.0,
         seed: ctx.seed.wrapping_mul(0xc2b2ae35),
         max: 4_000,
         flat: true,
