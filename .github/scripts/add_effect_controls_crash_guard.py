@@ -96,6 +96,48 @@ def main() -> None:
     else:
         print("All-panel panic boundary is already installed.")
 
+    # Route all Ae menu, toolbar, import, playback, zoom and effect commands through one
+    # panic boundary. Panel-level guards remain useful for drawing failures; this catches
+    # command execution failures before they unwind through the Android event loop.
+    invoke_path = root / "crates/ui-egui/src/menus/invoke.rs"
+    if not invoke_path.is_file():
+        raise SystemExit("The shared UI command dispatcher is missing.")
+    invoke_source = invoke_path.read_text(encoding="utf-8")
+    invoke_marker = "EFFECTCRAFT_ANDROID_UI_COMMAND_PANIC_BOUNDARY_V1"
+    if invoke_marker not in invoke_source:
+        signature = "pub fn invoke(app: &mut EffectcraftApp, ctx: &egui::Context, id: &str, params: Value) -> Result<Value, String> {"
+        wrapper = """/// EFFECTCRAFT_ANDROID_UI_COMMAND_PANIC_BOUNDARY_V1
+/// Playback, zoom, import and effect commands share this entry point. Convert a Rust unwind
+/// into a visible command error instead of allowing it to close the Android editor.
+pub fn invoke(app: &mut EffectcraftApp, ctx: &egui::Context, id: &str, params: Value) -> Result<Value, String> {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        invoke_unchecked(app, ctx, id, params)
+    }));
+    match result {
+        Ok(result) => result,
+        Err(payload) => {
+            let detail = payload
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| payload.downcast_ref::<&str>().copied())
+                .unwrap_or("unknown panic");
+            log::error!("UI command {id} panicked; Ae remains open: {detail}");
+            let message = format!("操作 {id} 发生内部异常，已阻止编辑器退出。请检查当前工程后重试。");
+            app.ui.status = message.clone();
+            Err(message)
+        }
+    }
+}
+
+fn invoke_unchecked(app: &mut EffectcraftApp, ctx: &egui::Context, id: &str, params: Value) -> Result<Value, String> {"""
+        if invoke_source.count(signature) != 1:
+            raise SystemExit("Could not uniquely locate the shared Ae UI command dispatcher.")
+        invoke_source = invoke_source.replace(signature, wrapper, 1)
+        invoke_path.write_text(invoke_source, encoding="utf-8")
+        print("Installed a shared panic boundary for playback, zoom, import, effect and toolbar commands.")
+    elif "fn invoke_unchecked(" not in invoke_source:
+        raise SystemExit("The shared UI command panic marker exists without its guarded implementation.")
+
     # Parameter scrubbing bug: egui Response::drag_delta is cumulative from drag start.
     # Adding that cumulative value to the already-updated project value every frame causes
     # repeated overshoot and a burst of expensive preview refreshes on long touch drags.
