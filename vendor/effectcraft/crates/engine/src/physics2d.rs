@@ -8,8 +8,11 @@
 use effectcraft_keyframe::{Keyframe, set_key};
 use effectcraft_project::{PropGroup, Value};
 use effectcraft_time::Tick;
-use std::collections::HashSet;
-use rapier2d::prelude::{ColliderBuilder, PhysicsWorld, RigidBodyBuilder, RigidBodyHandle, Vector};
+use std::collections::{HashMap, HashSet};
+use rapier2d::prelude::{
+    ColliderBuilder, FixedJointBuilder, PhysicsWorld, PrismaticJointBuilder, RevoluteJointBuilder,
+    RigidBodyBuilder, RigidBodyHandle, SpringJointBuilder, Vector,
+};
 use serde::{Deserialize, Serialize};
 
 const MAX_BODIES: usize = 4096;
@@ -65,6 +68,46 @@ pub struct NewtonBodySpec {
 fn default_density() -> f32 { 1.0 }
 fn default_friction() -> f32 { 0.5 }
 
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NewtonJointKind {
+    #[default]
+    Fixed,
+    Revolute,
+    Prismatic,
+    Spring,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewtonJointSpec {
+    pub id: String,
+    pub body_a: String,
+    pub body_b: String,
+    #[serde(default)]
+    pub kind: NewtonJointKind,
+    #[serde(default)]
+    pub anchor_a: [f32; 2],
+    #[serde(default)]
+    pub anchor_b: [f32; 2],
+    #[serde(default = "default_axis")]
+    pub axis: [f32; 2],
+    #[serde(default)]
+    pub limits: Option<[f32; 2]>,
+    #[serde(default = "default_spring_length")]
+    pub rest_length: f32,
+    #[serde(default = "default_spring_stiffness")]
+    pub stiffness: f32,
+    #[serde(default = "default_spring_damping")]
+    pub damping: f32,
+}
+
+fn default_axis() -> [f32; 2] { [1.0, 0.0] }
+fn default_spring_length() -> f32 { 100.0 }
+fn default_spring_stiffness() -> f32 { 40.0 }
+fn default_spring_damping() -> f32 { 4.0 }
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct NewtonSimulationSpec {
@@ -72,11 +115,12 @@ pub struct NewtonSimulationSpec {
     /// Fixed simulation rate; wall-clock frame times are never used.
     pub frames_per_second: u32,
     pub bodies: Vec<NewtonBodySpec>,
+    pub joints: Vec<NewtonJointSpec>,
 }
 
 impl Default for NewtonSimulationSpec {
     fn default() -> Self {
-        Self { gravity: [0.0, 980.0], frames_per_second: 60, bodies: Vec::new() }
+        Self { gravity: [0.0, 980.0], frames_per_second: 60, bodies: Vec::new(), joints: Vec::new() }
     }
 }
 
@@ -154,6 +198,33 @@ fn validate(spec: &NewtonSimulationSpec, frame_count: u32) -> Result<(), String>
             _ => {}
         }
     }
+    let mut joint_ids = HashSet::with_capacity(spec.joints.len());
+    for joint in &spec.joints {
+        if joint.id.trim().is_empty() || !joint_ids.insert(joint.id.as_str()) {
+            return Err(format!("关节 ID 无效或重复：{}", joint.id));
+        }
+        if joint.body_a == joint.body_b || !ids.contains(joint.body_a.as_str()) || !ids.contains(joint.body_b.as_str()) {
+            return Err(format!("关节 {} 引用了无效或相同的刚体", joint.id));
+        }
+        if !finite_pair(joint.anchor_a) || !finite_pair(joint.anchor_b) || !finite_pair(joint.axis) {
+            return Err(format!("关节 {} 的锚点或轴参数无效", joint.id));
+        }
+        if joint.kind == NewtonJointKind::Prismatic && joint.axis[0].hypot(joint.axis[1]) <= 1e-6 {
+            return Err(format!("关节 {} 的滑动轴不能为零", joint.id));
+        }
+        if let Some(limits) = joint.limits {
+            if !limits[0].is_finite() || !limits[1].is_finite() || limits[0] > limits[1] {
+                return Err(format!("关节 {} 的限制范围无效", joint.id));
+            }
+        }
+        if joint.kind == NewtonJointKind::Spring
+            && (!joint.rest_length.is_finite() || joint.rest_length <= 0.0
+                || !joint.stiffness.is_finite() || joint.stiffness < 0.0
+                || !joint.damping.is_finite() || joint.damping < 0.0)
+        {
+            return Err(format!("弹簧关节 {} 的长度、刚度或阻尼无效", joint.id));
+        }
+    }
     Ok(())
 }
 
@@ -169,6 +240,7 @@ pub fn solve(spec: &NewtonSimulationSpec, frame_count: u32) -> Result<NewtonSimu
     world.integration_parameters.dt = 1.0 / spec.frames_per_second as f32;
 
     let mut handles: Vec<(String, RigidBodyHandle)> = Vec::with_capacity(spec.bodies.len());
+    let mut handles_by_id: HashMap<&str, RigidBodyHandle> = HashMap::with_capacity(spec.bodies.len());
     for body in &spec.bodies {
         let mut builder = match body.body_kind {
             NewtonBodyKind::Dynamic => RigidBodyBuilder::dynamic(),
@@ -203,7 +275,39 @@ pub fn solve(spec: &NewtonSimulationSpec, frame_count: u32) -> Result<NewtonSimu
                 rigid_body.add_torque(body.torque, true);
             }
         }
+        handles_by_id.insert(body.id.as_str(), handle);
         handles.push((body.id.clone(), handle));
+    }
+
+    for joint in &spec.joints {
+        let body_a = *handles_by_id.get(joint.body_a.as_str())
+            .ok_or_else(|| format!("关节 {} 找不到第一个刚体", joint.id))?;
+        let body_b = *handles_by_id.get(joint.body_b.as_str())
+            .ok_or_else(|| format!("关节 {} 找不到第二个刚体", joint.id))?;
+        let anchor_a = Vector::new(joint.anchor_a[0], joint.anchor_a[1]);
+        let anchor_b = Vector::new(joint.anchor_b[0], joint.anchor_b[1]);
+        match joint.kind {
+            NewtonJointKind::Fixed => {
+                let builder = FixedJointBuilder::new().local_anchor1(anchor_a).local_anchor2(anchor_b);
+                world.impulse_joints.insert(body_a, body_b, builder, true);
+            }
+            NewtonJointKind::Revolute => {
+                let mut builder = RevoluteJointBuilder::new().local_anchor1(anchor_a).local_anchor2(anchor_b);
+                if let Some(limits) = joint.limits { builder = builder.limits(limits); }
+                world.impulse_joints.insert(body_a, body_b, builder, true);
+            }
+            NewtonJointKind::Prismatic => {
+                let axis = Vector::new(joint.axis[0], joint.axis[1]).normalize();
+                let mut builder = PrismaticJointBuilder::new(axis).local_anchor1(anchor_a).local_anchor2(anchor_b);
+                if let Some(limits) = joint.limits { builder = builder.limits(limits); }
+                world.impulse_joints.insert(body_a, body_b, builder, true);
+            }
+            NewtonJointKind::Spring => {
+                let builder = SpringJointBuilder::new(joint.rest_length, joint.stiffness, joint.damping)
+                    .local_anchor1(anchor_a).local_anchor2(anchor_b);
+                world.impulse_joints.insert(body_a, body_b, builder, true);
+            }
+        }
     }
 
     let mut tracks: Vec<NewtonBodyTrack> = handles.iter()
@@ -288,6 +392,7 @@ mod tests {
         NewtonSimulationSpec {
             gravity: [0.0, 100.0],
             frames_per_second: 60,
+            joints: Vec::new(),
             bodies: vec![NewtonBodySpec {
                 id: "ball-1".to_owned(),
                 body_kind: NewtonBodyKind::Dynamic,
