@@ -187,6 +187,7 @@ impl Phys {
         // regardless of Rayon scheduling and therefore deterministic when seeking.
         let mut collision_events: Vec<(u32, [f32; 3], [f32; 3])> =
             st.parts.par_iter_mut().filter_map(|q| {
+            let previous_y = q.p[1];
             let mut a = self.gravity;
             match self.anim {
                 4 => {
@@ -251,7 +252,6 @@ impl Phys {
                 q.p[2] = 0.0;
                 q.v[2] = 0.0;
             }
-            let previous_y = q.p[1];
             q.age += dt;
             let collided = collision_mode != 0
                 && previous_y < collision_y
