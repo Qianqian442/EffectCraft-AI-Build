@@ -1872,6 +1872,12 @@ jobs:
           set -euo pipefail
           cargo test -p effectcraft-plugin --features wasm --lib -- --test-threads=1
 
+      - name: Test Newton rigid-body simulation and keyframe baking
+        working-directory: artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          cargo test -p effectcraft-engine physics2d::tests --lib
+
       - name: Build built-in Sapphire-compatible WASM effects
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
