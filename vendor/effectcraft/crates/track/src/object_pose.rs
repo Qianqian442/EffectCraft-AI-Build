@@ -5,6 +5,9 @@
 //! It complements (and is deliberately separate from) the existing moving-camera solver.
 
 use crate::camtrack::linalg::{cholesky_solve, mv, rodrigues};
+use crate::klt::{GrayPyramid, LkOpts, analysis_factor, track};
+use crate::Frame;
+use effectcraft_raster::Image;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -32,6 +35,104 @@ pub struct ObjectObservation {
 }
 
 fn default_confidence() -> f64 { 1.0 }
+
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelPin {
+    pub object_point: [f64; 3],
+    /// User-placed image position in layer pixels on the reference frame.
+    pub image_point: [f64; 2],
+}
+
+/// Tracks user-placed 3D model pins through decoded video frames with pyramidal Lucas-Kanade.
+pub struct ObjectPinTracker {
+    pins: Vec<ModelPin>,
+    active: Vec<bool>,
+    previous: GrayPyramid,
+    factor: usize,
+}
+
+impl ObjectPinTracker {
+    pub fn new(reference: &Frame<'_>, pins: Vec<ModelPin>) -> Result<Self, String> {
+        if pins.len() < MIN_CORRESPONDENCES || pins.len() > MAX_CORRESPONDENCES {
+            return Err(format!("GeoTracker 至少需要 {MIN_CORRESPONDENCES} 个三维控制点"));
+        }
+        for pin in &pins {
+            if !finite3(pin.object_point) || !finite2(pin.image_point) {
+                return Err("GeoTracker 三维控制点包含无效坐标".to_owned());
+            }
+            let image = [pin.image_point[0] + reference.offset[0], pin.image_point[1] + reference.offset[1]];
+            if image[0] < 0.0 || image[1] < 0.0
+                || image[0] >= reference.img.width as f64 || image[1] >= reference.img.height as f64
+            {
+                return Err("GeoTracker 图像控制点超出素材边界".to_owned());
+            }
+        }
+        let factor = analysis_factor(reference.img.width, reference.img.height, 720);
+        let previous = GrayPyramid::from_image(reference.img, reference.offset, factor, 3);
+        Ok(Self { active: vec![true; pins.len()], pins, previous, factor })
+    }
+
+    /// Track every active pin into the next decoded frame and return current 3D/2D matches.
+    pub fn step(&mut self, frame: &Frame<'_>) -> Result<Vec<ObjectObservation>, String> {
+        if frame.img.is_empty() {
+            return Err("GeoTracker 无法分析空视频帧".to_owned());
+        }
+        let next = GrayPyramid::from_image(frame.img, frame.offset, self.factor, 3);
+        let points: Vec<[f64; 2]> = self.pins.iter()
+            .map(|pin| self.previous.to_plane(pin.image_point))
+            .collect();
+        let tracked = track(
+            &self.previous,
+            &next,
+            &points,
+            None,
+            &LkOpts { radius: 6, fb_max: 0.75, ..Default::default() },
+        );
+        for (index, point) in tracked.into_iter().enumerate() {
+            if !self.active[index] { continue; }
+            match point {
+                Some(position) => {
+                    let layer_position = next.to_layer(position);
+                    if finite2(layer_position) {
+                        self.pins[index].image_point = layer_position;
+                    } else {
+                        self.active[index] = false;
+                    }
+                }
+                None => self.active[index] = false,
+            }
+        }
+        self.previous = next;
+        if self.active_pin_count() < MIN_CORRESPONDENCES {
+            return Err("GeoTracker 跟踪丢失过多控制点，请在当前帧重新放置控制点".to_owned());
+        }
+        Ok(self.observations())
+    }
+
+    /// Reposition a lost or drifted pin manually on the current frame.
+    pub fn set_pin_image_position(&mut self, index: usize, position: [f64; 2]) -> Result<(), String> {
+        if index >= self.pins.len() || !finite2(position) {
+            return Err("GeoTracker 控制点索引或位置无效".to_owned());
+        }
+        self.pins[index].image_point = position;
+        self.active[index] = true;
+        Ok(())
+    }
+
+    pub fn observations(&self) -> Vec<ObjectObservation> {
+        self.pins.iter().enumerate().map(|(index, pin)| ObjectObservation {
+            object_point: pin.object_point,
+            image_point: pin.image_point,
+            confidence: if self.active[index] { 1.0 } else { 0.0 },
+        }).collect()
+    }
+
+    pub fn active_pin_count(&self) -> usize {
+        self.active.iter().filter(|active| **active).count()
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -352,6 +453,46 @@ mod tests {
             [-40.0, 30.0, 20.0], [40.0, 30.0, 20.0],
             [0.0, 0.0, 35.0], [0.0, 0.0, -35.0],
         ]
+    }
+
+
+    fn texture(x: f64, y: f64) -> f32 {
+        let value = (x * 0.37).sin() * (y * 0.29).cos()
+            + 0.6 * ((x + 1.7 * y) * 0.21).sin()
+            + 0.4 * (x * 0.83 - y * 0.61).sin();
+        (0.5 + 0.18 * value) as f32
+    }
+
+    fn translated_frame(dx: f64, dy: f64) -> Image {
+        let mut image = Image::new(240, 180);
+        for y in 0..180 {
+            for x in 0..240 {
+                let value = texture(x as f64 - dx, y as f64 - dy);
+                image.set(x, y, [value, value, value, 1.0]);
+            }
+        }
+        image
+    }
+
+    #[test]
+    fn tracks_model_pins_across_video_frames() -> Result<(), String> {
+        let first = translated_frame(0.0, 0.0);
+        let second = translated_frame(5.0, 4.0);
+        let positions = [[60.0, 50.0], [100.0, 50.0], [60.0, 90.0], [100.0, 90.0],
+            [80.0, 70.0], [120.0, 70.0], [80.0, 110.0], [120.0, 110.0]];
+        let pins = positions.iter().enumerate().map(|(index, position)| ModelPin {
+            object_point: [index as f64 * 10.0, (index % 3) as f64 * 12.0, (index % 2) as f64 * 8.0],
+            image_point: *position,
+        }).collect();
+        let mut tracker = ObjectPinTracker::new(&Frame::new(&first), pins)?;
+        let observations = tracker.step(&Frame::new(&second))?;
+        assert_eq!(observations.len(), positions.len());
+        assert_eq!(tracker.active_pin_count(), positions.len());
+        for (observation, initial) in observations.iter().zip(positions) {
+            assert!((observation.image_point[0] - (initial[0] + 5.0)).abs() < 1.5);
+            assert!((observation.image_point[1] - (initial[1] + 4.0)).abs() < 1.5);
+        }
+        Ok(())
     }
 
     #[test]
