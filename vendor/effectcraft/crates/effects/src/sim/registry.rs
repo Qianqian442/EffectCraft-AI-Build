@@ -1,6 +1,6 @@
 use super::common::{pct, pt, spec};
 use super::engine::{PARTICLE_TYPES, PW_ANIMS};
-use super::particle_fx::{PW_FOV, PW_TEXTURE_LAYER, mr_mercury, particle_systems2, particle_systems2_plan, particle_world, particle_world_plan};
+use super::particle_fx::{PW_FOV, PW_TEXTURE_LAYER, mr_mercury, particle_systems2, particle_systems2_plan, particle_world, particle_world_plan, particular, particular_plan};
 use super::sprites::SpritePlan;
 use super::weather::{bubbles, drizzle, rainfall, rainfall_plan, snowfall, snowfall_plan, star_burst, star_burst_plan};
 use super::{Buf, EffectCtx, EffectSpec, ParamUi, Value, col, num, p, popup, slider};
@@ -20,6 +20,7 @@ pub fn sprite_plan(id: &str, ctx: &EffectCtx, b: &Buf) -> Option<SpritePlan> {
         }),
         "ec.sim.foam" => crate::sim2::foam_plan(ctx, b),
         "ec.sim.ccparticleworld" => particle_world_plan(ctx, b),
+        "ec.sim.trapcodeparticular" => particular_plan(ctx, b),
         "ec.sim.ccparticlesystems2" => Some(particle_systems2_plan(ctx, b)),
         _ => None,
     }
@@ -167,6 +168,52 @@ pub fn specs() -> Vec<EffectSpec> {
                 p("extras/randomSeed", "Random Seed", num(0.0), slider(0.0, 10_000.0, 0.0, 1000.0, 0)),
             ],
             particle_world,
+        ),
+        spec(
+            "ec.sim.trapcodeparticular",
+            "Particular 三维粒子系统",
+            vec![
+                p("birthRate", "发射｜出生速率", num(4.0), slider(0.0, 100.0, 0.0, 20.0, 2)),
+                p("longevity", "粒子｜生命周期（秒）", num(3.0), slider(0.05, 100.0, 0.1, 10.0, 2)),
+                p("emitter/shape", "发射器｜形状", Value::Enum(0), popup(&["椭球体", "立方体", "球壳", "圆盘", "圆环"])),
+                p("producer/producerX", "发射器｜位置 X", num(0.0), slider(-10.0, 10.0, -2.0, 2.0, 3)),
+                p("producer/producerY", "发射器｜位置 Y", num(0.0), slider(-10.0, 10.0, -2.0, 2.0, 3)),
+                p("producer/producerZ", "发射器｜位置 Z", num(0.0), slider(-10.0, 10.0, -2.0, 2.0, 3)),
+                p("producer/radiusX", "发射器｜范围宽度", num(0.25), slider(0.0, 10.0, 0.0, 2.0, 3)),
+                p("producer/radiusY", "发射器｜范围高度", num(0.25), slider(0.0, 10.0, 0.0, 2.0, 3)),
+                p("producer/radiusZ", "发射器｜范围深度", num(0.25), slider(0.0, 10.0, 0.0, 2.0, 3)),
+                p("physics/animation", "运动｜基础模型", Value::Enum(0), popup(&["爆发", "方向轴", "锥形", "粘滞", "旋涡", "涡流", "火焰", "侧向喷射", "分形全向", "分形定向"])),
+                p("physics/velocity", "运动｜初始速度", num(2.0), slider(-20.0, 20.0, -5.0, 8.0, 3)),
+                p("physics/gravity", "运动｜重力强度", num(0.0), slider(-10.0, 10.0, -3.0, 3.0, 3)),
+                p("physics/resistance", "运动｜空气阻力", num(0.0), slider(0.0, 20.0, 0.0, 5.0, 3)),
+                p("physics/turbulenceMode", "湍流｜方向模式", Value::Enum(0), popup(&["全向湍流", "定向湍流"])),
+                p("physics/turbulenceStrength", "湍流｜影响强度", num(0.0), slider(0.0, 20.0, 0.0, 8.0, 3)),
+                p("physics/turbulenceScale", "湍流｜细节尺度", num(5.0), slider(0.01, 100.0, 0.1, 20.0, 2)),
+                p("physics/extra", "运动｜附加动力", num(1.0), slider(0.0, 10.0, 0.0, 3.0, 3)),
+                p("physics/extraAngle", "运动｜发射锥角", num(45.0), ParamUi::Angle),
+                p("physics/directionAxis/axisX", "方向轴｜X", num(0.0), slider(-1.0, 1.0, -1.0, 1.0, 3)),
+                p("physics/directionAxis/axisY", "方向轴｜Y", num(-1.0), slider(-1.0, 1.0, -1.0, 1.0, 3)),
+                p("physics/directionAxis/axisZ", "方向轴｜Z", num(0.0), slider(-1.0, 1.0, -1.0, 1.0, 3)),
+                p("physics/gravityVector/gravityX", "重力方向｜X", num(0.0), slider(-1.0, 1.0, -1.0, 1.0, 3)),
+                p("physics/gravityVector/gravityY", "重力方向｜Y", num(1.0), slider(-1.0, 1.0, -1.0, 1.0, 3)),
+                p("physics/gravityVector/gravityZ", "重力方向｜Z", num(0.0), slider(-1.0, 1.0, -1.0, 1.0, 3)),
+                p("particle/particleType", "粒子｜形状", Value::Enum(1), popup(&["线段", "着色球体", "渐隐球体", "气泡", "星形", "运动多边形", "三角形", "立方体", "纹理方块"])),
+                p(PW_TEXTURE_LAYER, "粒子｜纹理图层", Value::Layer(None), ParamUi::Layer),
+                p("particle/birthSize", "粒子｜出生尺寸", num(0.12), slider(0.0, 10.0, 0.0, 2.0, 3)),
+                p("particle/deathSize", "粒子｜消亡尺寸", num(0.02), slider(0.0, 10.0, 0.0, 2.0, 3)),
+                p("particle/sizeVariation", "粒子｜尺寸随机变化", num(20.0), pct()),
+                p("particle/maxOpacity", "粒子｜最大不透明度", num(100.0), pct()),
+                p("particle/birthColor", "粒子｜出生颜色", col(1.0, 0.8, 0.2), ParamUi::Color),
+                p("particle/deathColor", "粒子｜消亡颜色", col(0.9, 0.1, 0.02), ParamUi::Color),
+                p("particle/transferMode", "粒子｜混合方式", Value::Enum(2), popup(&["正常", "滤色", "相加", "黑色遮罩"])),
+                p("extras/effectCamera/distance", "相机｜距离", num(2.0), slider(0.01, 100.0, 0.1, 10.0, 2)),
+                p("extras/effectCamera/rotationX", "相机｜X 旋转", num(0.0), ParamUi::Angle),
+                p("extras/effectCamera/rotationY", "相机｜Y 旋转", num(0.0), ParamUi::Angle),
+                p("extras/effectCamera/rotationZ", "相机｜Z 旋转", num(0.0), ParamUi::Angle),
+                p("extras/effectCamera/fov", "相机｜视野角度", num(PW_FOV), slider(1.0, 179.0, 10.0, 120.0, 1)),
+                p("extras/randomSeed", "随机｜种子", num(0.0), slider(0.0, 100_000.0, 0.0, 10_000.0, 0)),
+            ],
+            particular,
         ),
         spec(
             "ec.sim.ccparticlesystems2",
