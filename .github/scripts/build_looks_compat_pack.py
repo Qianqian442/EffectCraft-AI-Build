@@ -93,7 +93,7 @@ def main() -> None:
     rustc = os.environ.get("RUSTC", "rustc")
     command = [
         rustc, "--edition=2024", "--target=wasm32-unknown-unknown",
-        "--crate-type=cdylib", "-C", "opt-level=z", "-C", "panic=abort",
+        "--crate-type=cdylib", "-C", "opt-level=3", "-C", "panic=abort",
         str(source), "-o", str(target),
     ]
     print("Building:", " ".join(command))
