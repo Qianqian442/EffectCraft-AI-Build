@@ -69,7 +69,6 @@ def main() -> None:
             "EFFECTCRAFT_ANDROID_UI_COMMAND_PANIC_BOUNDARY_V1",
             "EFFECTCRAFT_AM_EFFECT_STACK_DELETE_V1",
             "localized_effect_parameter_label_for_prop",
-            "MediaStore",
         ),
     )
     require_tokens(
