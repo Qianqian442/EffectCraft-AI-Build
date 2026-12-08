@@ -2403,7 +2403,12 @@ jobs:
             "hsl_blue_sat" \
             "curve_midtones" \
             "bloom_threshold" \
-            "halation"; do
+            "halation" \
+            "enable_base" \
+            "enable_tone" \
+            "enable_hsl" \
+            "enable_lens" \
+            "curve_position"; do
             grep -Fq "$LOOKS_TOKEN" "$SAPPHIRE_STRINGS" || {
               echo "Expanded Looks Studio control or module missing from APK: $LOOKS_TOKEN" >&2
               exit 1
