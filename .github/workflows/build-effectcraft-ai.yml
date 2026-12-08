@@ -1900,7 +1900,10 @@ jobs:
         working-directory: artcraft/source/effectcraft
         run: |
           set -euo pipefail
-          cargo test -p effectcraft-ui-egui effectcraft_export_ --lib
+          # The Android builder deliberately disables rfd desktop defaults and supplies its
+          # own SAF backend. This test runs on Linux, so explicitly enable the XDG Portal
+          # backend for the test host without changing the Android target's backend/deps.
+          cargo test -p effectcraft-ui-egui --features rfd/xdg-portal effectcraft_export_ --lib
 
       - name: Run WASM effect stability regression tests
         working-directory: artcraft/source/effectcraft
