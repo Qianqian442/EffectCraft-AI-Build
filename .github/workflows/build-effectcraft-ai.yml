@@ -17,6 +17,7 @@ on:
       - '.github/workflows/validate-desktop-plugin-adapter.yml'
       - '.github/scripts/patch_export_dialog.py'
       - '.github/scripts/fix_android_export_button_crash.py'
+      - '.github/scripts/integrate_newton_rapier.py'
       - '.github/scripts/fix_android_aep_playback_crash.py'
       - '.github/scripts/add_android_gallery_export.py'
       - '.github/scripts/add_qq_project_share.py'
@@ -1051,6 +1052,20 @@ jobs:
         run: |
           python3 -m py_compile build-assets/.github/scripts/harden_android_export_frame_scheduling.py
           python3 build-assets/.github/scripts/harden_android_export_frame_scheduling.py
+
+      - name: Integrate Rapier-backed Newton 2D simulation into the Android source
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          BUILD_ASSETS_DIR: ${{ github.workspace }}/build-assets
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/integrate_newton_rapier.py
+          python3 build-assets/.github/scripts/integrate_newton_rapier.py
+          grep -Fq 'EFFECTCRAFT_NEWTON_RAPIER_2D_V1' build-assets/vendor/effectcraft/crates/engine/src/physics2d.rs
+          grep -Fq 'pub mod physics2d;' "$EFFECTCRAFT_DIR/crates/engine/src/lib.rs"
+          grep -Fq 'rapier2d = { version = "0.36.1"' "$EFFECTCRAFT_DIR/crates/engine/Cargo.toml"
+          test -s "$EFFECTCRAFT_DIR/crates/engine/src/physics2d.rs"
+          echo "Newton 2D solver source is integrated; the Rust/Android build below is the compile gate."
 
       - name: Integrate encrypted P2P startup into the main Android Activity
         env:
