@@ -19,6 +19,7 @@ on:
       - 'vendor/effectcraft/crates/track/src/lib.rs'
       - '.github/scripts/integrate_trapcode_particular.py'
       - 'vendor/effectcraft/crates/effects/src/sim/**'
+      - 'vendor/effectcraft/crates/effects/Cargo.toml'
   pull_request:
     branches: [main]
 
@@ -28,7 +29,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: plugin-engine-validation-${{ github.ref }}
+  # Keep each source revision's engine regression run independent so a queued newer commit is not blocked by a stale analysis.
+  group: plugin-engine-validation-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
