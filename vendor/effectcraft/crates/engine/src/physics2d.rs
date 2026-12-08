@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 const MAX_BODIES: usize = 4096;
 const MAX_FRAMES: usize = 100_000;
 const MAX_TOTAL_SAMPLES: usize = 1_000_000;
+const MAX_JOINTS: usize = 8192;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -197,6 +198,9 @@ fn validate(spec: &NewtonSimulationSpec, frame_count: u32) -> Result<(), String>
                 return Err(format!("刚体 {} 的碰撞圆半径无效", body.id)),
             _ => {}
         }
+    }
+    if spec.joints.len() > MAX_JOINTS {
+        return Err(format!("关节数量不能超过 {MAX_JOINTS}"));
     }
     let mut joint_ids = HashSet::with_capacity(spec.joints.len());
     for joint in &spec.joints {
@@ -432,6 +436,34 @@ mod tests {
         let result = solve(&spec, 8)?;
         let samples = &result.tracks[0].samples;
         assert!(samples.iter().all(|sample| sample.position == [10.0, 0.0]));
+        Ok(())
+    }
+
+    #[test]
+    fn fixed_joint_keeps_two_bodies_in_one_rigid_group() -> Result<(), String> {
+        let mut spec = falling_circle();
+        let mut second = spec.bodies[0].clone();
+        second.id = "ball-2".to_owned();
+        second.position = [50.0, 0.0];
+        spec.bodies.push(second);
+        spec.joints.push(NewtonJointSpec {
+            id: "weld-1".to_owned(),
+            body_a: "ball-1".to_owned(),
+            body_b: "ball-2".to_owned(),
+            kind: NewtonJointKind::Fixed,
+            anchor_a: [0.0, 0.0],
+            anchor_b: [0.0, 0.0],
+            axis: [1.0, 0.0],
+            limits: None,
+            rest_length: 50.0,
+            stiffness: 40.0,
+            damping: 4.0,
+        });
+        let result = solve(&spec, 60)?;
+        let a = result.tracks[0].samples[59].position;
+        let b = result.tracks[1].samples[59].position;
+        let distance = (b[0] - a[0]).hypot(b[1] - a[1]);
+        assert!((distance - 50.0).abs() < 0.5, "joint distance drifted: {distance}");
         Ok(())
     }
 
