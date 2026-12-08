@@ -1021,7 +1021,9 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
         '"shadow_wheel_strength"',
         'id.starts_with("enable_")',
         'egui::ScrollArea::horizontal().id_salt("am-looks-mobile-tabs")',
-        'group.children.retain(|node|',
+        "keep_looks_section_node",
+        "nested.children.retain_mut",
+        "group.children.retain_mut",
     )
     missing_looks_mobile = [token for token in looks_mobile_contract if token not in effect_controls]
     if missing_looks_mobile:
