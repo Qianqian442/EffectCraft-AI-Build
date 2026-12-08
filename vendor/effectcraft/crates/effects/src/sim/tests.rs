@@ -280,6 +280,31 @@ fn particular_ring_emitter_stays_on_its_ring_at_birth() {
 }
 
 #[test]
+fn trapcode_particular_renders_with_its_own_emitter_and_turbulence_controls() {
+    let source = grey(160, 120);
+    let output = run(
+        "ec.sim.trapcodeparticular",
+        &[
+            ("birthRate", num(4.0)),
+            ("longevity", num(2.0)),
+            ("emitter/shape", Value::Enum(4)),
+            ("producer/radiusX", num(0.35)),
+            ("producer/radiusY", num(0.35)),
+            ("producer/radiusZ", num(0.35)),
+            ("physics/turbulenceStrength", num(2.5)),
+            ("physics/turbulenceScale", num(6.0)),
+            ("particle/birthColor", col(1.0, 0.4, 0.05)),
+            ("particle/deathColor", col(0.1, 0.2, 1.0)),
+            ("particle/transferMode", Value::Enum(2)),
+            ("extras/effectCamera/distance", num(2.0)),
+        ],
+        source.clone(),
+        0.75,
+    );
+    assert!(diff(&source, &output) > 0.1, "Particular effect did not change the rendered frame");
+}
+
+#[test]
 fn engine_resume_equals_from_scratch() {
     for anim in 0..PW_ANIMS.len() as u32 {
         let phys = Phys {
