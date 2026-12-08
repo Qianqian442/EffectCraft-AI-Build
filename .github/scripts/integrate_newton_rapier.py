@@ -31,7 +31,7 @@ def main() -> None:
     surface_lock_module = track / "src" / "surface_lock.rs"
     source_surface_lock_module = assets / "vendor" / "effectcraft" / "crates" / "track" / "src" / "surface_lock.rs"
 
-    for required in (cargo, lib, source_module, engine_pose_module.parent, source_engine_pose_module, cmd_root, source_cmd_module, source_cmd_geotracker, track_lib, source_track_module, source_loopflow_module, source_surface_lock_module):
+    for required in (cargo, lib, source_module, source_engine_pose_module, cmd_root, source_cmd_module, source_cmd_geotracker, track_lib, source_track_module, source_loopflow_module, source_surface_lock_module):
         if not required.is_file():
             raise SystemExit(f"Required Newton integration input is missing: {required}")
 
