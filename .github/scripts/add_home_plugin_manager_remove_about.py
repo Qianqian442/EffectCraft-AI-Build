@@ -304,6 +304,14 @@ def remove_about_ui(root: Path) -> None:
     )
     frontend.write_text(source, encoding="utf-8")
 
+    # About is not a visible or reachable dialog anymore. The eyedropper
+    # regression tests only need a representative modal backdrop, so use the
+    # existing Solid Settings dialog rather than retaining an unused About enum.
+    color_picker = ui / "color_picker.rs"
+    color_source = color_picker.read_text(encoding="utf-8")
+    color_source = color_source.replace("crate::Dialog::About", "crate::Dialog::SolidSettings")
+    color_picker.write_text(color_source, encoding="utf-8")
+
     dialogs = ui / "panels/dialogs.rs"
     source = dialogs.read_text(encoding="utf-8")
     source = remove_once(source, "        Dialog::About => about(app, ctx, &t),\n", "About dialog dispatch")
