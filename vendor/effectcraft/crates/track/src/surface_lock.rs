@@ -138,8 +138,8 @@ impl SurfaceLockMesh {
         let amount = if amount.is_finite() { amount.clamp(0.0, 1.0) } else { 0.0 };
         let mut mesh = Mesh::identity(self.cols, self.rows, self.size);
         for (index, vertex) in mesh.verts.iter_mut().enumerate() {
-            vertex[0] -= self.displacement[index][0] * amount;
-            vertex[1] -= self.displacement[index][1] * amount;
+            vertex[0] += self.displacement[index][0] * amount;
+            vertex[1] += self.displacement[index][1] * amount;
         }
         mesh
     }
@@ -198,9 +198,9 @@ mod tests {
     #[test]
     fn tracked_surface_is_mapped_back_to_reference() -> Result<(), String> {
         let mesh = SurfaceLockMesh::build(&mask(), &correspondences(10.0, 5.0), [128.0, 128.0], 32, 32)?;
-        let source = mesh.source_at([70.0, 65.0], 1.0);
-        assert!((source[0] - 60.0).abs() < 2.0);
-        assert!((source[1] - 60.0).abs() < 2.0);
+        let source = mesh.source_at([60.0, 60.0], 1.0);
+        assert!((source[0] - 70.0).abs() < 2.0);
+        assert!((source[1] - 65.0).abs() < 2.0);
         Ok(())
     }
 }
