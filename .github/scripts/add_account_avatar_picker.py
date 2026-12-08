@@ -44,6 +44,35 @@ def patch_cargo(effectcraft: Path) -> None:
             missing.append(entry)
     if missing:
         source = source[:match.end()] + "\n" + "\n".join(missing) + source[match.end():]
+
+    # The Android builder's vendored RFD intentionally disables its desktop
+    # defaults. Host-side Linux UI regression tests still need one explicit
+    # desktop dialog backend; enable xdg-portal only for Linux, leaving the
+    # Android SAF backend and all Android dependencies unchanged.
+    linux_table = "[target.'cfg(target_os = \"linux\")'.dependencies]"
+    linux_rfd = 'rfd = { path = "../../vendor/rfd", default-features = false, features = ["xdg-portal"] }'
+    if linux_table not in source:
+        source = source.rstrip() + "\n\n" + linux_table + "\n" + linux_rfd + "\n"
+    else:
+        table_start = source.index(linux_table) + len(linux_table)
+        next_section = re.search(r"(?m)^\\[", source[table_start:])
+        section_end = table_start + next_section.start() if next_section else len(source)
+        linux_section = source[table_start:section_end]
+        if re.search(r"(?m)^\\s*rfd\\s*=", linux_section):
+            linux_section, count = re.subn(
+                r"(?m)^\\s*rfd\\s*=.*$",
+                linux_rfd,
+                linux_section,
+                count=1,
+            )
+            if count != 1:
+                raise SystemExit("Could not normalize the Linux RFD backend dependency.")
+            source = source[:table_start] + linux_section + source[section_end:]
+        else:
+            source = source[:section_end] + "\n" + linux_rfd + source[section_end:]
+
+    if linux_rfd not in source:
+        raise SystemExit("Linux UI tests must explicitly enable the vendored RFD xdg-portal backend.")
     cargo.write_text(source, encoding="utf-8")
 
 
