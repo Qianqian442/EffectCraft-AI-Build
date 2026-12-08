@@ -253,10 +253,13 @@ impl Phys {
                 q.v[2] = 0.0;
             }
             q.age += dt;
+            // The particle emitter's default axis points toward negative Y, so the
+            // ground plane is crossed from above to below. Detect downward crossing only;
+            // bounced particles travel upward and must not immediately collide again.
             let collided = collision_mode != 0
-                && previous_y < collision_y
-                && q.p[1] >= collision_y
-                && q.v[1] > 0.0;
+                && previous_y > collision_y
+                && q.p[1] <= collision_y
+                && q.v[1] < 0.0;
             if collided {
                 q.p[1] = collision_y;
                 match collision_mode {
