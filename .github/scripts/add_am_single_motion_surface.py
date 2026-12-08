@@ -337,6 +337,263 @@ fn am_newton_workspace(
     }
 }
 
+// EFFECTCRAFT_AM_GEOTRACKER_MOBILE_EDITOR_V1
+#[derive(Clone, Copy, Default)]
+struct AmGeoTrackerChoice {
+    enabled: bool,
+    face: u32,
+}
+
+fn am_geo_face_points(face: u32, width: f64, height: f64, depth: f64, count: usize) -> Vec<[f64; 3]> {
+    let (w, h, d) = (width.max(1.0) * 0.5, height.max(1.0) * 0.5, depth.max(1.0) * 0.5);
+    let corners = match face.min(5) {
+        0 => [[-w,-h,d],[w,-h,d],[w,h,d],[-w,h,d]],
+        1 => [[w,-h,-d],[-w,-h,-d],[-w,h,-d],[w,h,-d]],
+        2 => [[-w,-h,-d],[-w,-h,d],[-w,h,d],[-w,h,-d]],
+        3 => [[w,-h,d],[w,-h,-d],[w,h,-d],[w,h,d]],
+        4 => [[-w,-h,-d],[w,-h,-d],[w,-h,d],[-w,-h,d]],
+        _ => [[-w,h,d],[w,h,d],[w,h,-d],[-w,h,-d]],
+    };
+    corners.into_iter().take(count.min(4)).collect()
+}
+
+fn am_geotracker_workspace(
+    app: &mut EffectcraftApp,
+    ui: &mut egui::Ui,
+    target_layer: u64,
+    open: &mut bool,
+) {
+    let ctx = ui.ctx().clone();
+    let Some(comp) = app.session.active_comp() else { return; };
+    let comp_id = app.session.active_comp_id().map(|id| id.0).unwrap_or(0);
+    let comp_width = comp.width as f64;
+    let comp_height = comp.height as f64;
+    let comp_duration = comp.duration.seconds().max(0.1);
+    let candidates: Vec<(u64, String, Vec<(u64, String, usize)>)> = comp.layers.iter()
+        .filter(|layer| layer.has_video() && !layer.source.is_model())
+        .map(|layer| {
+            let tracks = layer.trackers().map(|(group, _)| (
+                group.uid,
+                group.name.clone(),
+                group.track_points().count()
+            )).collect::<Vec<_>>();
+            (layer.id.0, layer.name.clone(), tracks)
+        })
+        .collect();
+    let source_id_key = Id::new(("am-geotracker-source-layer", target_layer));
+    let mut source_id = ctx.data(|d| d.get_temp::<u64>(source_id_key))
+        .filter(|id| candidates.iter().any(|candidate| candidate.0 == *id))
+        .or_else(|| candidates.iter().find(|candidate| !candidate.2.is_empty()).map(|candidate| candidate.0))
+        .or_else(|| candidates.first().map(|candidate| candidate.0))
+        .unwrap_or(0);
+    let choice_key = Id::new(("am-geotracker-choices", target_layer));
+    let mut choices = ctx.data(|d| d.get_temp::<std::collections::BTreeMap<u64, AmGeoTrackerChoice>>(choice_key))
+        .unwrap_or_default();
+    let key = |name: &'static str| Id::new(("am-geotracker-draft", target_layer, name));
+    let mut model_width = ctx.data(|d| d.get_temp::<f64>(key("width"))).unwrap_or(100.0);
+    let mut model_height = ctx.data(|d| d.get_temp::<f64>(key("height"))).unwrap_or(100.0);
+    let mut model_depth = ctx.data(|d| d.get_temp::<f64>(key("depth"))).unwrap_or(100.0);
+    let mut focal_x = ctx.data(|d| d.get_temp::<f64>(key("focal-x"))).unwrap_or(comp_width.max(comp_height) * 1.2);
+    let mut focal_y = ctx.data(|d| d.get_temp::<f64>(key("focal-y"))).unwrap_or(comp_width.max(comp_height) * 1.2);
+    let mut principal_x = ctx.data(|d| d.get_temp::<f64>(key("principal-x"))).unwrap_or(comp_width * 0.5);
+    let mut principal_y = ctx.data(|d| d.get_temp::<f64>(key("principal-y"))).unwrap_or(comp_height * 0.5);
+    let mut initial_x = ctx.data(|d| d.get_temp::<f64>(key("initial-x"))).unwrap_or(0.0);
+    let mut initial_y = ctx.data(|d| d.get_temp::<f64>(key("initial-y"))).unwrap_or(0.0);
+    let mut initial_z = ctx.data(|d| d.get_temp::<f64>(key("initial-z"))).unwrap_or(1000.0);
+    let mut rotation_x = ctx.data(|d| d.get_temp::<f64>(key("rotation-x"))).unwrap_or(0.0);
+    let mut rotation_y = ctx.data(|d| d.get_temp::<f64>(key("rotation-y"))).unwrap_or(0.0);
+    let mut rotation_z = ctx.data(|d| d.get_temp::<f64>(key("rotation-z"))).unwrap_or(0.0);
+    let mut start_seconds = ctx.data(|d| d.get_temp::<f64>(key("start"))).unwrap_or(0.0);
+    let mut end_seconds = ctx.data(|d| d.get_temp::<f64>(key("end"))).unwrap_or(comp_duration);
+    let mut create_tracker = false;
+    let mut analyze_trackers = false;
+    let mut solve = false;
+
+    egui::Window::new("GeoTracker 三维物体跟踪")
+        .id(Id::new(("am-geotracker-window", target_layer)))
+        .order(egui::Order::Foreground)
+        .default_size((365.0, 570.0))
+        .min_size((285.0, 340.0))
+        .resizable(true)
+        .collapsible(false)
+        .open(open)
+        .show(&ctx, |ui| {
+            let target_is_model = app.session.active_comp()
+                .and_then(|comp| comp.layers.iter().find(|layer| layer.id.0 == target_layer))
+                .is_some_and(|layer| layer.source.is_model());
+            if !target_is_model {
+                ui.colored_label(Color32::LIGHT_RED, "请先选择一个已导入的 3D 模型或三维基础体图层。");
+                return;
+            }
+            ui.label("将已有的 Motion Tracker 跟踪点映射到 3D 模型表面，再执行 6 自由度物体姿态求解。");
+            ui.small("至少需要 6 个有效对应点；建议选择两个以上透视跟踪器，并分别指定不同模型表面。");
+            ui.separator();
+
+            egui::ScrollArea::vertical().max_height(ui.available_height() - 72.0).show(ui, |ui| {
+                ui.strong("一、视频跟踪源");
+                let source_label = candidates.iter().find(|candidate| candidate.0 == source_id)
+                    .map(|candidate| candidate.1.as_str()).unwrap_or("没有可跟踪的视频图层");
+                egui::ComboBox::from_id_salt(("am-geotracker-source", target_layer))
+                    .selected_text(source_label)
+                    .width(ui.available_width())
+                    .show_ui(ui, |ui| {
+                        for (id, name, _) in &candidates {
+                            ui.selectable_value(&mut source_id, *id, name);
+                        }
+                    });
+                if source_id != 0 {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("＋ 创建透视跟踪器").clicked() { create_tracker = true; }
+                        if ui.button("分析已选跟踪器").clicked() { analyze_trackers = true; }
+                    });
+                    ui.small("先在 Tracker 面板放置并调整跟踪点；分析完成后再继续三维求解。");
+                }
+
+                ui.separator();
+                ui.strong("二、选择跟踪器与模型表面");
+                if let Some((_, _, trackers)) = candidates.iter().find(|candidate| candidate.0 == source_id) {
+                    if trackers.is_empty() {
+                        ui.label("此图层尚无运动跟踪器。点击上方“创建透视跟踪器”，再放置控制点并分析视频。");
+                    }
+                    for (uid, name, point_count) in trackers {
+                        let choice = choices.entry(*uid).or_insert_with(|| AmGeoTrackerChoice {
+                            enabled: false,
+                            face: (choices.len() as u32).min(5),
+                        });
+                        ui.group(|ui| {
+                            ui.horizontal(|ui| {
+                                ui.checkbox(&mut choice.enabled, format!("{name} · {point_count} 点"));
+                                egui::ComboBox::from_id_salt(("am-geotracker-face", target_layer, *uid))
+                                    .selected_text(["前表面","后表面","左表面","右表面","顶面","底面"][choice.face.min(5) as usize])
+                                    .show_ui(ui, |ui| {
+                                        for (index, label) in ["前表面","后表面","左表面","右表面","顶面","底面"].iter().enumerate() {
+                                            ui.selectable_value(&mut choice.face, index as u32, *label);
+                                        }
+                                    });
+                            });
+                        });
+                    }
+                }
+
+                let selected_points: usize = candidates.iter()
+                    .find(|candidate| candidate.0 == source_id)
+                    .map(|candidate| candidate.2.iter().filter(|(uid,_,_)| choices.get(uid).is_some_and(|choice| choice.enabled))
+                        .map(|(_,_,count)| *count).sum())
+                    .unwrap_or(0);
+                ui.label(format!("已选 3D/2D 对应点：{selected_points}"));
+                if selected_points < 6 {
+                    ui.colored_label(Color32::YELLOW, "还需要至少 6 个对应点。可创建多个透视跟踪器并分别映射到不同表面。");
+                }
+
+                ui.separator();
+                ui.strong("三、模型尺寸与相机校准");
+                ui.add(egui::Slider::new(&mut model_width, 1.0..=5000.0).text("模型宽度"));
+                ui.add(egui::Slider::new(&mut model_height, 1.0..=5000.0).text("模型高度"));
+                ui.add(egui::Slider::new(&mut model_depth, 1.0..=5000.0).text("模型深度"));
+                ui.add(egui::Slider::new(&mut focal_x, 50.0..=20000.0).text("相机焦距 X"));
+                ui.add(egui::Slider::new(&mut focal_y, 50.0..=20000.0).text("相机焦距 Y"));
+                ui.add(egui::Slider::new(&mut principal_x, 0.0..=comp_width.max(1.0)).text("主点 X"));
+                ui.add(egui::Slider::new(&mut principal_y, 0.0..=comp_height.max(1.0)).text("主点 Y"));
+                ui.small("相机焦距和主点以视频素材像素为单位；模型尺寸使用模型本地坐标单位。");
+
+                ui.separator();
+                ui.strong("四、初始姿态与跟踪区间");
+                ui.add(egui::Slider::new(&mut initial_x, -5000.0..=5000.0).text("初始位置 X"));
+                ui.add(egui::Slider::new(&mut initial_y, -5000.0..=5000.0).text("初始位置 Y"));
+                ui.add(egui::Slider::new(&mut initial_z, 1.0..=20000.0).text("初始距离 Z"));
+                ui.add(egui::Slider::new(&mut rotation_x, -180.0..=180.0).text("初始旋转 X"));
+                ui.add(egui::Slider::new(&mut rotation_y, -180.0..=180.0).text("初始旋转 Y"));
+                ui.add(egui::Slider::new(&mut rotation_z, -180.0..=180.0).text("初始旋转 Z"));
+                ui.add(egui::Slider::new(&mut start_seconds, 0.0..=comp_duration).text("开始时间（秒）"));
+                ui.add(egui::Slider::new(&mut end_seconds, 0.0..=comp_duration).text("结束时间（秒）"));
+                if end_seconds < start_seconds { std::mem::swap(&mut start_seconds, &mut end_seconds); }
+            });
+
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button("重置").clicked() {
+                    model_width = 100.0; model_height = 100.0; model_depth = 100.0;
+                    focal_x = comp_width.max(comp_height) * 1.2;
+                    focal_y = focal_x;
+                    principal_x = comp_width * 0.5; principal_y = comp_height * 0.5;
+                    initial_x = 0.0; initial_y = 0.0; initial_z = 1000.0;
+                    rotation_x = 0.0; rotation_y = 0.0; rotation_z = 0.0;
+                    start_seconds = 0.0; end_seconds = comp_duration;
+                }
+                if ui.add_enabled(selected_points >= 6 && source_id != 0, egui::Button::new("求解并写入 3D 关键帧")).clicked() {
+                    solve = true;
+                }
+            });
+        });
+
+    ctx.data_mut(|d| {
+        d.insert_temp(source_id_key, source_id);
+        d.insert_temp(choice_key, choices.clone());
+        d.insert_temp(key("width"), model_width);
+        d.insert_temp(key("height"), model_height);
+        d.insert_temp(key("depth"), model_depth);
+        d.insert_temp(key("focal-x"), focal_x);
+        d.insert_temp(key("focal-y"), focal_y);
+        d.insert_temp(key("principal-x"), principal_x);
+        d.insert_temp(key("principal-y"), principal_y);
+        d.insert_temp(key("initial-x"), initial_x);
+        d.insert_temp(key("initial-y"), initial_y);
+        d.insert_temp(key("initial-z"), initial_z);
+        d.insert_temp(key("rotation-x"), rotation_x);
+        d.insert_temp(key("rotation-y"), rotation_y);
+        d.insert_temp(key("rotation-z"), rotation_z);
+        d.insert_temp(key("start"), start_seconds);
+        d.insert_temp(key("end"), end_seconds);
+    });
+
+    if create_tracker && source_id != 0 {
+        invoke(app, &ctx, "track.new", json!({"comp":comp_id,"layer":source_id,"kind":"perspective"}));
+        app.ui.status = "已创建透视运动跟踪器；请在 Tracker 面板放置跟踪点并执行分析。".into();
+    }
+    if analyze_trackers && source_id != 0 {
+        let selected: Vec<u64> = candidates.iter().find(|candidate| candidate.0 == source_id)
+            .map(|candidate| candidate.2.iter().filter(|(uid,_,_)| choices.get(uid).is_some_and(|choice| choice.enabled)).map(|(uid,_,_)| *uid).collect())
+            .unwrap_or_default();
+        for uid in selected {
+            invoke(app, &ctx, "track.analyze", json!({
+                "comp":comp_id,"layer":source_id,"tracker":uid,
+                "start":start_seconds,"end":end_seconds,"wait":true
+            }));
+        }
+        app.ui.status = "已提交所选运动跟踪器的视频分析。".into();
+    }
+    if solve {
+        let specs: Vec<serde_json::Value> = candidates.iter()
+            .find(|candidate| candidate.0 == source_id)
+            .map(|candidate| candidate.2.iter().filter_map(|(uid,_,count)| {
+                let choice = choices.get(uid)?;
+                if !choice.enabled { return None; }
+                Some(serde_json::json!({
+                    "uid":uid,
+                    "modelPoints":am_geo_face_points(choice.face,model_width,model_height,model_depth,*count)
+                }))
+            }).collect())
+            .unwrap_or_default();
+        invoke(app,&ctx,"geotracker.solveFromMotionTrackers",json!({
+            "comp":comp_id,
+            "layer":target_layer,
+            "trackingLayer":source_id,
+            "trackers":specs,
+            "cameraIntrinsics":{
+                "focalX":focal_x,"focalY":focal_y,
+                "principalX":principal_x,"principalY":principal_y
+            },
+            "initialPose":{
+                "rotation":[rotation_x.to_radians(),rotation_y.to_radians(),rotation_z.to_radians()],
+                "translation":[initial_x,initial_y,initial_z]
+            },
+            "startSeconds":start_seconds,
+            "endSeconds":end_seconds
+        }));
+        app.ui.status = "GeoTracker 已提交三维姿态解算；请检查重投影误差与最终模型贴合情况。".into();
+    }
+}
+
 // EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1
 fn am_motion_editor(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let ctx = ui.ctx().clone();
@@ -350,6 +607,7 @@ fn am_motion_editor(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let property_mode = if mode == "curve" { curve_target.clone() } else { mode.clone() };
     let mut linked = ctx.data(|d| d.get_temp::<bool>(Id::new("am-motion-linked-scale"))).unwrap_or(true);
     let mut newton_open = ctx.data(|d| d.get_temp::<bool>(Id::new("am-newton-window-open"))).unwrap_or(false);
+    let mut geotracker_open = ctx.data(|d| d.get_temp::<bool>(Id::new("am-geotracker-window-open"))).unwrap_or(false);
     let t = app.tokens;
     let left_w = 42.0;
     let right_w = 58.0;
@@ -585,9 +843,11 @@ fn am_motion_editor(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     }
 
     // Match the original Ae layout: one native Puppet Pin shortcut, not four mode buttons.
-    let effect_w = 86.0;
-    let physics_w = 66.0;
-    let physics_x = footer.max.x - effect_w - physics_w - 13.0;
+    let effect_w = 76.0;
+    let physics_w = 58.0;
+    let geo_w = 70.0;
+    let physics_x = footer.max.x - effect_w - geo_w - physics_w - 21.0;
+    let geo_x = physics_x + physics_w + 5.0;
     let puppet_rect = Rect::from_min_size(
         pos2(footer.min.x + 7.0, footer.min.y + 5.0),
         vec2((physics_x - footer.min.x - 11.0).max(72.0), 32.0),
@@ -614,6 +874,13 @@ fn am_motion_editor(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         newton_open = true;
         ctx.data_mut(|d| d.insert_temp(Id::new("am-newton-window-open"), true));
     }
+    let geo_rect = Rect::from_min_size(pos2(geo_x, footer.min.y + 5.0), vec2(geo_w, 32.0));
+    let geo = ui.put(geo_rect, egui::Button::new("3D 跟踪"));
+    app.auto.add_response("am.motion.geotracker.open", &geo, "打开 GeoTracker 三维物体跟踪");
+    if geo.clicked() {
+        geotracker_open = true;
+        ctx.data_mut(|d| d.insert_temp(Id::new("am-geotracker-window-open"), true));
+    }
     let effect_rect = Rect::from_min_size(pos2(footer.max.x - effect_w - 5.0, footer.min.y + 5.0), vec2(effect_w, 32.0));
     let effect = ui.put(effect_rect, egui::Button::new("＋ 效果"));
     app.auto.add_response("am.motion.effects.open", &effect, "打开效果浏览器");
@@ -625,7 +892,11 @@ fn am_motion_editor(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     if newton_open {
         am_newton_workspace(app, ui, layer_id, &mut newton_open);
     }
+    if geotracker_open {
+        am_geotracker_workspace(app, ui, layer_id, &mut geotracker_open);
+    }
     ctx.data_mut(|d| d.insert_temp(Id::new("am-newton-window-open"), newton_open));
+    ctx.data_mut(|d| d.insert_temp(Id::new("am-geotracker-window-open"), geotracker_open));
 }
 '''
 
@@ -682,6 +953,9 @@ def main() -> None:
         MARKER, 'Sense::drag()', '"滑动此处以移动图层"', 'PanelKind::EffectControls',
         'EFFECTCRAFT_AM_NEWTON_MOBILE_EDITOR_V1', 'newton.solve', 'am.motion.newton.open',
         '物理模拟', '连接相邻选中图层', '弹性 / 反弹', 'layerMap', 'framesPerSecond',
+        'EFFECTCRAFT_AM_GEOTRACKER_MOBILE_EDITOR_V1', 'am_geotracker_workspace',
+        'geotracker.solveFromMotionTrackers', 'track.new', 'track.analyze',
+        'cameraIntrinsics', 'modelPoints', '三维姿态解算', '3D 跟踪',
         '碰撞半高', '刚体密度 / 质量', '持续水平力', '持续垂直力', '初始角速度',
         '传感器（只检测接触，不产生物理推开）', 'A 锚点 X', 'B 锚点 Y', '启用关节角度 / 位移限制',
         '动态刚体', '运动学刚体', '首层静态、其余动态', 'angularVelocity', 'torque', 'sensor', 'restLength',
