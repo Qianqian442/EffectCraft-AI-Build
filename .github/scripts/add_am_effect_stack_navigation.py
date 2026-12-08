@@ -37,7 +37,7 @@ def main() -> None:
         if add.clicked() { am_open_effect_browser(&ctx, Some(layer_id)); }
         return;
     }'''
-        new = '''    // EFFECTCRAFT_AM_EFFECT_STACK_NAV_V1
+        new = '''    // EFFECTCRAFT_AM_EFFECT_STACK_NAV_V2_LOOKS_WORKFLOW
     if section == "effects" {
         let back = ui.put(Rect::from_min_size(pos2(center.min.x + 5.0, center.min.y + 3.0), vec2(94.0, 28.0)), egui::Button::new("‹ 返回变换"));
         app.auto.add_response("am.motion.effects.back", &back, "返回移动与变换");
