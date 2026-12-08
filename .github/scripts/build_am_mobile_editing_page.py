@@ -2063,6 +2063,8 @@ def verify(root: Path) -> None:
         "am_effect_detail_sheet",
         "am_apply_effect_from_browser",
         "EFFECTCRAFT_AM_PLUGIN_ADJUSTMENT_MODAL_V1",
+        "EFFECTCRAFT_AM_PLUGIN_ADJUSTMENT_DUAL_CORNER_CLOSE_V1",
+        "am.effect.adjust.close.left",
         '"effect-compact"',
         '"effect-expanded"',
         '"展开调整"',
