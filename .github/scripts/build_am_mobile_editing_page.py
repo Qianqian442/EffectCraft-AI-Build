@@ -1588,6 +1588,9 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                         let material_files = [
                             "light_leak.png", "film_burn.png", "anamorphic_flare.png", "halftone.png",
                             "gradient_wipe.png", "bokeh.png", "dust_scratches.png", "film_grain.png",
+                            "fog_overlay.png", "light_rays.png", "rain_streaks.png", "vhs_scanlines.png",
+                            "paper_grain.png", "star_glints.png", "dust_motes.png", "chromatic_bloom.png",
+                            "prism_rainbow.png",
                         ];
                         let root = roots.iter().find(|root| {
                             material_files.iter().all(|name| {
@@ -1595,14 +1598,11 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                             })
                         }).copied();
                         let names = [
-                            "light_leak.png",
-                            "film_burn.png",
-                            "anamorphic_flare.png",
-                            "halftone.png",
-                            "gradient_wipe.png",
-                            "bokeh.png",
-                            "dust_scratches.png",
-                            "film_grain.png",
+                            "light_leak.png", "film_burn.png", "anamorphic_flare.png", "halftone.png",
+                            "gradient_wipe.png", "bokeh.png", "dust_scratches.png", "film_grain.png",
+                            "fog_overlay.png", "light_rays.png", "rain_streaks.png", "vhs_scanlines.png",
+                            "paper_grain.png", "star_glints.png", "dust_motes.png", "chromatic_bloom.png",
+                            "prism_rainbow.png",
                         ];
                         if let Some(root) = root {
                             let paths: Vec<String> = names.iter().map(|name| format!("{root}/{name}")).collect();
@@ -2158,5 +2158,6 @@ def main() -> None:
     verify(root)
 
 
+# EFFECTCRAFT_AM_FREE_MATERIALS_17_IMPORT_V1
 if __name__ == "__main__":
     main()
