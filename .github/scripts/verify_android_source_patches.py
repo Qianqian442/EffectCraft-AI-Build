@@ -1028,6 +1028,29 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
     missing_looks_mobile = [token for token in looks_mobile_contract if token not in effect_controls]
     if missing_looks_mobile:
         raise SystemExit("Looks mobile grading workflow is incomplete: " + "; ".join(missing_looks_mobile))
+    particular_mobile_contract = (
+        "EFFECTCRAFT_AM_PARTICULAR_MOBILE_WORKFLOW_V1",
+        "EFFECTCRAFT_AM_PARTICULAR_SECTION",
+        'effect == "ec.sim.trapcodeparticular"',
+        'egui::ScrollArea::horizontal().id_salt("am-particular-mobile-tabs")',
+        "keep_particular_section_node",
+        'id.starts_with("physics/turbulence")',
+        'id.starts_with("physics/collision")',
+        'id.starts_with("physics/subEmitter")',
+    )
+    missing_particular_mobile = [token for token in particular_mobile_contract if token not in effect_controls]
+    if missing_particular_mobile:
+        raise SystemExit("Particular mobile parameter workflow is incomplete: " + "; ".join(missing_particular_mobile))
+    for section, required_param in (
+        ('"emitter" =>', '"emitter/shape"'),
+        ('"particle" =>', '"particle/particleType"'),
+        ('"motion" =>', '"physics/animation"'),
+        ('"turbulence" =>', 'id.starts_with("physics/turbulence")'),
+        ('"collision" =>', 'id.starts_with("physics/collision")'),
+        ('"camera" =>', '"extras/effectCamera/"'),
+    ):
+        if section not in effect_controls or required_param not in effect_controls:
+            raise SystemExit("Particular mobile tab is not connected to its native parameters: " + section)
     for section, required_param in (
         ('"preset" =>', '"preset" | "strength"'),
         ('"base" =>', '"black_point"'),
