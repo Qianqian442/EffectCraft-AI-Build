@@ -6,13 +6,91 @@
 
 use crate::camtrack::linalg::{cholesky_solve, mv, rodrigues};
 use crate::klt::{GrayPyramid, LkOpts, analysis_factor, track};
-use crate::Frame;
+use crate::{Frame, Plane};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
 const MIN_CORRESPONDENCES: usize = 6;
 const MAX_CORRESPONDENCES: usize = 100_000;
 const MAX_ITERATIONS: usize = 100;
+
+/// Zero-mean normalized cross-correlation fallback for weakly textured or aliased patches.
+/// LK is preferred when it converges; this bounded local search rescues pins whose gradient
+/// system is ill-conditioned without silently accepting a low-confidence match.
+fn best_patch_match(
+    source: &Plane,
+    target: &Plane,
+    point: [f64; 2],
+    guess: [f64; 2],
+    patch_radius: i32,
+    search_radius: i32,
+) -> Option<([f64; 2], f64)> {
+    if source.ch != 1 || target.ch != 1 || patch_radius < 2 || search_radius < 0 {
+        return None;
+    }
+    let r = patch_radius as f64;
+    let valid = |plane: &Plane, center: [f64; 2]| {
+        center[0] - r >= 1.0
+            && center[1] - r >= 1.0
+            && center[0] + r < plane.w as f64 - 1.0
+            && center[1] + r < plane.h as f64 - 1.0
+    };
+    if !valid(source, point) {
+        return None;
+    }
+
+    let side = (patch_radius * 2 + 1) as usize;
+    let mut reference = Vec::with_capacity(side * side);
+    let mut sample = [0.0f32; 1];
+    for dy in -patch_radius..=patch_radius {
+        for dx in -patch_radius..=patch_radius {
+            source.sample(point[0] + dx as f64, point[1] + dy as f64, &mut sample);
+            reference.push(sample[0] as f64);
+        }
+    }
+    let mean = reference.iter().sum::<f64>() / reference.len() as f64;
+    for value in &mut reference {
+        *value -= mean;
+    }
+    let reference_energy = reference.iter().map(|value| value * value).sum::<f64>();
+    if !reference_energy.is_finite() || reference_energy < 1e-9 {
+        return None;
+    }
+
+    let mut best: Option<([f64; 2], f64)> = None;
+    let mut candidate = Vec::with_capacity(reference.len());
+    for dy in -search_radius..=search_radius {
+        for dx in -search_radius..=search_radius {
+            let center = [guess[0] + dx as f64, guess[1] + dy as f64];
+            if !valid(target, center) {
+                continue;
+            }
+            candidate.clear();
+            for py in -patch_radius..=patch_radius {
+                for px in -patch_radius..=patch_radius {
+                    target.sample(center[0] + px as f64, center[1] + py as f64, &mut sample);
+                    candidate.push(sample[0] as f64);
+                }
+            }
+            let candidate_mean = candidate.iter().sum::<f64>() / candidate.len() as f64;
+            let mut covariance = 0.0;
+            let mut candidate_energy = 0.0;
+            for (reference_value, target_value) in reference.iter().zip(&candidate) {
+                let centered = *target_value - candidate_mean;
+                covariance += reference_value * centered;
+                candidate_energy += centered * centered;
+            }
+            if candidate_energy < 1e-9 {
+                continue;
+            }
+            let score = covariance / (reference_energy * candidate_energy).sqrt();
+            if score.is_finite() && best.is_none_or(|(_, best_score)| score > best_score) {
+                best = Some((center, score));
+            }
+        }
+    }
+    best
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -90,20 +168,45 @@ impl ObjectPinTracker {
             &next,
             &points,
             None,
-            &LkOpts { radius: 8, iterations: 40, epsilon: 0.005, min_eigen: 1e-8, fb_max: 1.5, ..Default::default() },
+            &LkOpts { radius: 8, iterations: 40, epsilon: 0.005, min_eigen: 1e-8, fb_max: 2.5, ..Default::default() },
         );
-        for (index, point) in tracked.into_iter().enumerate() {
+        for (index, lk_position) in tracked.into_iter().enumerate() {
             if !self.active[index] { continue; }
-            match point {
-                Some(position) => {
+            let origin = points[index];
+            let source_plane = &self.previous.levels[0];
+            let target_plane = &next.levels[0];
+            // Keep LK's sub-pixel result when its local appearance agrees. Otherwise use
+            // normalized patch correlation around the predicted location, then around the
+            // original point for a bounded wider recovery search.
+            let lk_is_confident = lk_position.filter(|position| finite2(*position))
+                .and_then(|position| best_patch_match(source_plane, target_plane, origin, position, 6, 0))
+                .filter(|(_, score)| *score >= 0.55);
+            let recovered = lk_is_confident.or_else(|| {
+                best_patch_match(
+                    source_plane, target_plane, origin,
+                    lk_position.unwrap_or(origin), 7, if lk_position.is_some() { 6 } else { 12 },
+                )
+            }).or_else(|| {
+                best_patch_match(source_plane, target_plane, origin, origin, 7, 12)
+            });
+
+            match recovered {
+                Some((position, score)) if score >= 0.60 => {
+                    // Reject accidental local look-alikes using a reverse match. This guards
+                    // against periodic textures and keeps false tracks from contaminating pose.
+                    let reverse = best_patch_match(target_plane, source_plane, position, origin, 6, 3);
+                    let consistent = reverse.is_some_and(|(back, back_score)| {
+                        back_score >= 0.55
+                            && (back[0] - origin[0]).hypot(back[1] - origin[1]) <= 2.5
+                    });
                     let layer_position = next.to_layer(position);
-                    if finite2(layer_position) {
+                    if consistent && finite2(layer_position) {
                         self.pins[index].image_point = layer_position;
                     } else {
                         self.active[index] = false;
                     }
                 }
-                None => self.active[index] = false,
+                _ => self.active[index] = false,
             }
         }
         self.previous = next;

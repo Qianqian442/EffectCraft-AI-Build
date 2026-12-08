@@ -9,7 +9,7 @@ MARKER = "EFFECTCRAFT_AM_EFFECT_STACK_REVERSE_SLIDE_V1"
 WIDGET_MARKER = "EFFECTCRAFT_AM_EFFECT_VALUE_VERTICAL_SCRUB_V1"
 
 REVERSE_SLIDE = r'''
-    // EFFECTCRAFT_AM_EFFECT_STACK_NAV_V1
+    // EFFECTCRAFT_AM_EFFECT_STACK_NAV_V2_LOOKS_WORKFLOW
     // EFFECTCRAFT_AM_EFFECT_STACK_REVERSE_SLIDE_V1
     if section == "effects" {
         let params_open = ctx.data(|d| d.get_temp::<bool>(Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_OPEN")).unwrap_or(false));
@@ -135,7 +135,7 @@ REVERSE_SLIDE = r'''
 def replace_effect_view(source: str) -> str:
     if MARKER in source:
         return source
-    start = source.find("    // EFFECTCRAFT_AM_EFFECT_STACK_NAV_V1")
+    start = source.find("    // EFFECTCRAFT_AM_EFFECT_STACK_NAV_V2_LOOKS_WORKFLOW")
     if start < 0:
         raise SystemExit("AM effect stack navigation anchor was not found")
     end = source.find("\n    let time = app.session.time();", start)

@@ -84,6 +84,7 @@ on:
       - '.github/scripts/add_home_plugin_manager_remove_about.py'
       - '.github/scripts/add_effect_plugin_uninstall.py'
       - '.github/scripts/add_account_avatar_picker.py'
+      - '.github/scripts/enable_linux_test_rfd_backend.py'
       - '.github/scripts/add_account_whitelist_local_cache.py'
       - '.github/scripts/hide_account_security_details.py'
       - '.github/scripts/convert_account_gate_to_cloud.py'
@@ -1310,7 +1311,7 @@ jobs:
 
 
 
-      - name: Generate the original CC0 Ae free cinema materials pack
+      - name: Generate all 17 original CC0 Ae free cinema materials
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: |
@@ -1319,10 +1320,10 @@ jobs:
           python3 build-assets/.github/scripts/build_free_materials_pack.py
           test -s "$EFFECTCRAFT_DIR/assets/free-materials/manifest.json"
           test -s "$EFFECTCRAFT_DIR/assets/free-materials/LICENSE.txt"
-          for MATERIAL in light_leak film_burn anamorphic_flare halftone gradient_wipe bokeh dust_scratches film_grain; do
+          for MATERIAL in light_leak film_burn anamorphic_flare halftone gradient_wipe bokeh dust_scratches film_grain fog_overlay light_rays rain_streaks vhs_scanlines paper_grain star_glints dust_motes chromatic_bloom prism_rainbow; do
             test -s "$EFFECTCRAFT_DIR/assets/free-materials/${MATERIAL}.png"
           done
-          echo "Generated eight original CC0 overlays and transition mattes for offline use."
+          echo "Generated seventeen original CC0 overlays, textures and transition mattes for offline use."
 
       - name: Restore original EffectCraft WASM plug-in auto-loading on Android
         env:
@@ -1875,7 +1876,9 @@ jobs:
         with:
           targets: aarch64-linux-android, wasm32-unknown-unknown
 
-      - name: Prepare vendored Android RFD for workspace test resolution
+      - name: Prepare Android RFD and expose a Linux-only host-test backend
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: |
           set -euo pipefail
           test -f artcraft/vendor/rfd/Cargo.toml
@@ -1883,6 +1886,9 @@ jobs:
           rm -rf artcraft/source/effectcraft/vendor/rfd
           cp -a artcraft/vendor/rfd artcraft/source/effectcraft/vendor/rfd
           test -f artcraft/source/effectcraft/vendor/rfd/Cargo.toml
+          python3 -m py_compile build-assets/.github/scripts/enable_linux_test_rfd_backend.py
+          python3 build-assets/.github/scripts/enable_linux_test_rfd_backend.py
+          grep -Fq 'linux-host-test-xdg-portal = ["rfd/xdg-portal"]' "$EFFECTCRAFT_DIR/crates/ui-egui/Cargo.toml"
 
       - name: Smoke test the real H.264 MP4 export encoder
         working-directory: artcraft/source/effectcraft
@@ -1900,7 +1906,9 @@ jobs:
         working-directory: artcraft/source/effectcraft
         run: |
           set -euo pipefail
-          cargo test -p effectcraft-ui-egui effectcraft_export_ --lib
+          # Only this Linux-host test opts into XDG Portal via a UI-package feature.
+          # Android's normal target build keeps the custom SAF backend and no desktop defaults.
+          cargo test -p effectcraft-ui-egui --features linux-host-test-xdg-portal effectcraft_export_ --lib
 
       - name: Run WASM effect stability regression tests
         working-directory: artcraft/source/effectcraft
@@ -2340,7 +2348,7 @@ jobs:
           grep -Fq 'Ae免费素材包' "$LAUNCHER_SRC"
           test -s "source/effectcraft/assets/free-materials/manifest.json"
           test -s "source/effectcraft/assets/free-materials/LICENSE.txt"
-          for MATERIAL in light_leak film_burn anamorphic_flare halftone gradient_wipe bokeh dust_scratches film_grain; do
+          for MATERIAL in light_leak film_burn anamorphic_flare halftone gradient_wipe bokeh dust_scratches film_grain fog_overlay light_rays rain_streaks vhs_scanlines paper_grain star_glints dust_motes chromatic_bloom prism_rainbow; do
             test -s "source/effectcraft/assets/free-materials/${MATERIAL}.png"
             grep -Fq "free-materials/${MATERIAL}.png" "$LAUNCHER_SRC" || {
               echo "Free CC0 material missing from Android embedded assets: ${MATERIAL}" >&2

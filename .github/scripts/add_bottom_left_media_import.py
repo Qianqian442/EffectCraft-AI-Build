@@ -452,12 +452,10 @@ def patch_timeline_right_edge_extends_composition(root: Path) -> None:
         if extend_comp {
             let old_duration = comp_dur;
             let required_end = comp.layers.iter().fold(old_duration, |end, layer| end.max(layer.out_point));
-            if required_end > old_duration {
-                comp.duration = required_end;
-                if comp.work_area.1 == old_duration {
-                    comp.work_area.1 = required_end;
-                }
-            }
+            let (new_duration, new_work_area_end) =
+                extend_comp_bounds(old_duration, comp.work_area.1, required_end);
+            comp.duration = new_duration;
+            comp.work_area.1 = new_work_area_end;
         }
         Ok(())
     })?;
@@ -471,6 +469,71 @@ def patch_timeline_right_edge_extends_composition(root: Path) -> None:
         timing_fn = replace_once(timing_fn, old_end, new_end, "Extend composition after an Out-edge drag")
         source = source[:timing_start] + timing_fn + source[timing_end:]
         timing_path.write_text(source, encoding="utf-8")
+
+    # Keep the duration/work-area policy in a small pure function so the timeline's
+    # right-edge extension semantics can be covered by executable Rust unit tests.
+    source = timing_path.read_text(encoding="utf-8")
+    bounds_marker = "EFFECTCRAFT_ANDROID_EXTEND_COMP_BOUNDS_TESTS_V1"
+    if bounds_marker not in source:
+        helper = '''
+// EFFECTCRAFT_ANDROID_EXTEND_COMP_BOUNDS_TESTS_V1
+fn extend_comp_bounds(duration: Tick, work_area_end: Tick, required_end: Tick) -> (Tick, Tick) {
+    let next_duration = duration.max(required_end);
+    let next_work_area_end = if work_area_end == duration {
+        next_duration
+    } else {
+        work_area_end
+    };
+    (next_duration, next_work_area_end)
+}
+
+#[cfg(test)]
+mod android_extend_comp_bounds_tests {
+    use super::{extend_comp_bounds, Tick};
+
+    #[test]
+    fn out_edge_drag_extends_comp_and_following_work_area() {
+        let old_end = Tick::from_seconds_f64(10.0);
+        let requested_end = Tick::from_seconds_f64(14.5);
+        let (duration, work_area_end) = extend_comp_bounds(old_end, old_end, requested_end);
+        assert_eq!(duration, requested_end);
+        assert_eq!(work_area_end, requested_end);
+    }
+
+    #[test]
+    fn out_edge_drag_preserves_a_custom_work_area_end() {
+        let old_end = Tick::from_seconds_f64(10.0);
+        let custom_work_area_end = Tick::from_seconds_f64(7.0);
+        let requested_end = Tick::from_seconds_f64(14.5);
+        let (duration, work_area_end) = extend_comp_bounds(old_end, custom_work_area_end, requested_end);
+        assert_eq!(duration, requested_end);
+        assert_eq!(work_area_end, custom_work_area_end);
+    }
+
+    #[test]
+    fn in_range_out_edge_drag_does_not_shrink_the_comp() {
+        let old_end = Tick::from_seconds_f64(10.0);
+        let requested_end = Tick::from_seconds_f64(8.0);
+        let (duration, work_area_end) = extend_comp_bounds(old_end, old_end, requested_end);
+        assert_eq!(duration, old_end);
+        assert_eq!(work_area_end, old_end);
+    }
+}
+'''
+        move_anchor = "\npub(super) fn move_frames"
+        if source.count(move_anchor) != 1:
+            raise SystemExit("Could not locate the end of layer timing module for composition-bound regression tests")
+        source = source.replace(move_anchor, helper + move_anchor, 1)
+        timing_path.write_text(source, encoding="utf-8")
+    for token in (
+        "EFFECTCRAFT_ANDROID_EXTEND_COMP_BOUNDS_TESTS_V1",
+        "out_edge_drag_extends_comp_and_following_work_area",
+        "out_edge_drag_preserves_a_custom_work_area_end",
+        "in_range_out_edge_drag_does_not_shrink_the_comp",
+        "extend_comp_bounds(old_duration, comp.work_area.1, required_end)",
+    ):
+        if token not in source:
+            raise SystemExit("Layer Out-edge duration regression coverage is incomplete: " + token)
 
     timeline_path = root / "crates/ui-egui/src/panels/timeline.rs"
     timeline = timeline_path.read_text(encoding="utf-8")
