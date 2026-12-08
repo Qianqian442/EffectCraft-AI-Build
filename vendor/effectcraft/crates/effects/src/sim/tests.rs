@@ -221,6 +221,64 @@ fn particle_world_seek_consistent() {
     assert!(t0.data.iter().all(|p| p[3] == 0.0));
 }
 
+
+#[test]
+fn particular_box_emitter_stays_within_its_configured_volume() {
+    let phys = Phys {
+        rate: 90.0,
+        life: 2.0,
+        producer: [0.1, -0.2, 0.3],
+        radius: [0.05, 0.08, 0.12],
+        anim: 0,
+        speed: 0.0,
+        gravity: [0.0; 3],
+        resistance: 0.0,
+        axis: [0.0, -1.0, 0.0],
+        extra: 0.0,
+        extra_angle: 360.0,
+        emitter_shape: 1,
+        turbulence_scale: 5.0,
+        seed: 71,
+        max: 10_000,
+        flat: false,
+    };
+    let state = simulate(&SimCache::new(2), 991, 1.0, &phys);
+    assert!(!state.parts.is_empty());
+    assert!(state.parts.iter().all(|particle| {
+        (particle.p[0] - phys.producer[0]).abs() <= phys.radius[0] + 1e-5
+            && (particle.p[1] - phys.producer[1]).abs() <= phys.radius[1] + 1e-5
+            && (particle.p[2] - phys.producer[2]).abs() <= phys.radius[2] + 1e-5
+    }));
+}
+
+#[test]
+fn particular_ring_emitter_stays_on_its_ring_at_birth() {
+    let phys = Phys {
+        rate: 90.0,
+        life: 2.0,
+        producer: [0.0; 3],
+        radius: [0.1; 3],
+        anim: 0,
+        speed: 0.0,
+        gravity: [0.0; 3],
+        resistance: 0.0,
+        axis: [0.0, -1.0, 0.0],
+        extra: 0.0,
+        extra_angle: 360.0,
+        emitter_shape: 4,
+        turbulence_scale: 5.0,
+        seed: 77,
+        max: 10_000,
+        flat: false,
+    };
+    let state = simulate(&SimCache::new(2), 992, 1.0 / SPS, &phys);
+    assert!(!state.parts.is_empty());
+    assert!(state.parts.iter().all(|particle| {
+        let radius = particle.p[0].hypot(particle.p[1]);
+        (radius - 0.1).abs() < 1e-4
+    }));
+}
+
 #[test]
 fn engine_resume_equals_from_scratch() {
     for anim in 0..PW_ANIMS.len() as u32 {
@@ -236,6 +294,8 @@ fn engine_resume_equals_from_scratch() {
             axis: [0.0, -1.0, 0.0],
             extra: 1.0,
             extra_angle: 60.0,
+            emitter_shape: 0,
+            turbulence_scale: 5.0,
             seed: 9,
             max: 10_000,
             flat: anim % 2 == 0,
