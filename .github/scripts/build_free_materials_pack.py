@@ -28,8 +28,8 @@ def png_rgba(path: Path, pixels: bytearray) -> None:
 def render(kind: str, seed: int) -> bytearray:
     rng = random.Random(seed)
     out = bytearray(SIZE * SIZE * 4)
-    dust = [(rng.randrange(SIZE), rng.randrange(SIZE), rng.uniform(0.4, 2.4), rng.uniform(0.2, 0.9)) for _ in range(500)]
-    scratches = [(rng.randrange(SIZE), rng.randrange(SIZE), rng.randrange(20, 180), rng.uniform(0.15, 0.7)) for _ in range(55)]
+    dust = [(rng.randrange(SIZE), rng.randrange(SIZE), rng.uniform(0.4, 2.4), rng.uniform(0.2, 0.9)) for _ in range(50)]
+    scratches = [(rng.randrange(SIZE), rng.randrange(SIZE), rng.randrange(20, 180), rng.uniform(0.15, 0.7)) for _ in range(15)]
     for y in range(SIZE):
         for x in range(SIZE):
             nx, ny = (x - SIZE / 2) / (SIZE / 2), (y - SIZE / 2) / (SIZE / 2)
@@ -59,7 +59,7 @@ def render(kind: str, seed: int) -> bytearray:
                 a = value
                 r, g, b = 255, 255, 255
             elif kind == "bokeh":
-                for cx, cy, radius, opacity in dust[:90]:
+                for cx, cy, radius, opacity in dust[:20]:
                     d = math.hypot(x - cx, y - cy)
                     ring = math.exp(-((d - radius * 3.2) ** 2) / max(2, radius * radius * 0.55))
                     if ring > a:
