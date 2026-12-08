@@ -63,6 +63,16 @@ pub(crate) struct Phys {
     pub turbulence_strength: f32,
     /// 0 omni, 1 aligned to the configured emission axis.
     pub turbulence_directional: bool,
+    /// 0 disabled, 1 bounce, 2 slide, 3 kill on crossing the horizontal collision plane.
+    pub collision_mode: u32,
+    pub collision_y: f32,
+    pub collision_restitution: f32,
+    /// Tangential velocity damping in [0, 1] at collision.
+    pub collision_friction: f32,
+    /// Number of deterministic child particles spawned at each collision.
+    pub collision_sub_emitters: u32,
+    /// Parent velocity inherited by each collision child.
+    pub collision_sub_emitter_inherit: f32,
     pub seed: u32,
     pub max: usize,
     /// 2D systems keep z = 0.
@@ -167,7 +177,16 @@ impl Phys {
         }
         let damp = (-drag * dt).exp();
         let seed = self.seed;
-        st.parts.par_iter_mut().for_each(|q| {
+        let collision_mode = self.collision_mode.min(3);
+        let collision_y = self.collision_y;
+        let restitution = self.collision_restitution.clamp(0.0, 1.5);
+        let friction = self.collision_friction.clamp(0.0, 1.0);
+        let child_count = self.collision_sub_emitters.min(16);
+        let child_inherit = self.collision_sub_emitter_inherit.clamp(0.0, 2.0);
+        // Parallel integration returns collision events; sorting below makes child IDs stable
+        // regardless of Rayon scheduling and therefore deterministic when seeking.
+        let mut collision_events: Vec<(u32, [f32; 3], [f32; 3])> =
+            st.parts.par_iter_mut().filter_map(|q| {
             let mut a = self.gravity;
             match self.anim {
                 4 => {
@@ -232,9 +251,55 @@ impl Phys {
                 q.p[2] = 0.0;
                 q.v[2] = 0.0;
             }
+            let previous_y = q.p[1];
             q.age += dt;
-        });
+            let collided = collision_mode != 0
+                && previous_y < collision_y
+                && q.p[1] >= collision_y
+                && q.v[1] > 0.0;
+            if collided {
+                q.p[1] = collision_y;
+                match collision_mode {
+                    1 => {
+                        q.v[1] = -q.v[1].abs() * restitution;
+                        q.v[0] *= 1.0 - friction;
+                        q.v[2] *= 1.0 - friction;
+                    }
+                    2 => {
+                        q.v[1] = 0.0;
+                        q.v[0] *= 1.0 - friction;
+                        q.v[2] *= 1.0 - friction;
+                    }
+                    3 => q.life = q.age - dt,
+                    _ => {}
+                }
+            }
+            if collided && child_count > 0 {
+                Some((q.id, q.p, q.v))
+            } else {
+                None
+            }
+        }).collect();
         st.parts.retain(|q| q.age < q.life);
+        collision_events.sort_by_key(|event| event.0);
+        for (_, position, velocity) in collision_events {
+            for _ in 0..child_count {
+                if st.parts.len() >= self.max { break; }
+                let id = st.next_id;
+                st.next_id = st.next_id.wrapping_add(1);
+                let mut child = self.spawn(id);
+                child.p = position;
+                for k in 0..3 {
+                    child.v[k] += velocity[k] * child_inherit;
+                }
+                if self.flat {
+                    child.p[2] = 0.0;
+                    child.v[2] = 0.0;
+                }
+                st.parts.push(child);
+            }
+            if st.parts.len() >= self.max { break; }
+        }
         st.hist = rates_hash(st.hist, rate);
         st.carry += rate / SPS;
         let n = st.carry.floor() as u32;
