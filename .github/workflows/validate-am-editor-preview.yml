@@ -117,6 +117,13 @@ jobs:
           python3 -m py_compile .github/scripts/add_qq_project_share.py
           python3 .github/scripts/add_qq_project_share.py
 
+      - name: Install the original ZIP engine and Cargo dependencies used by the APK pipeline
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/effectcraft
+        run: |
+          python3 -m py_compile .github/scripts/add_zip_plugin_support.py
+          python3 .github/scripts/add_zip_plugin_support.py
+
       - name: Install the original Ae project import routes required by AM
         run: |
           set -euo pipefail
