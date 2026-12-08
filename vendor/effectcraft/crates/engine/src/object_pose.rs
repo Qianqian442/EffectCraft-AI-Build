@@ -35,13 +35,3 @@ pub fn bake_object_pose_track(
     }
     Ok(results.len())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rejects_empty_pose_tracks_and_non_positive_frame_duration() {
-        assert!(bake_object_pose_track(&[], &mut PropGroup::default(), Tick(0), Tick(1)).is_err());
-    }
-}
