@@ -409,12 +409,11 @@ fn am_effect_in_browser_category(spec: &effectcraft_engine::effects::EffectSpec,
     spec.category == category
 }
 
-fn am_effect_browser_categories(all: &[&'static effectcraft_engine::effects::EffectSpec]) -> Vec<String> {
-    let mut categories: Vec<String> = effectcraft_engine::effects::categories()
-        .into_iter().map(str::to_string).collect();
+fn am_effect_browser_categories(all: &[&'static effectcraft_engine::effects::EffectSpec]) -> Vec<&'static str> {
+    let mut categories: Vec<&'static str> = effectcraft_engine::effects::categories();
     for (name, _) in AM_EXTRA_EFFECT_CATEGORIES {
         if all.iter().any(|spec| am_effect_in_browser_category(spec, name)) {
-            categories.push((*name).to_string());
+            categories.push(*name);
         }
     }
     categories
