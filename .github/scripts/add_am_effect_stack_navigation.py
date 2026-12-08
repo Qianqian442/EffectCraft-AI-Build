@@ -68,7 +68,7 @@ def main() -> None:
                     );
                     let delete_response = row.add_sized([52.0, 42.0], egui::Button::new("删除"));
                     (response, delete_response)
-                });
+                }).inner;
                 app.auto.add_response(&format!("am.motion.effect.select.{uid}"), &response, name);
                 app.auto.add_response(&format!("am.motion.effect.delete.{uid}"), &delete_response, "删除此效果");
                 if response.clicked() {
