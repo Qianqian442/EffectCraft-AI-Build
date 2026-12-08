@@ -1581,7 +1581,13 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                         // The startup installer writes the original CC0 pack here. Import it
                         // through the normal footage command so every PNG becomes a real project
                         // item with thumbnails, relinking and ordinary timeline drag/drop.
-                        let root = "/storage/emulated/0/Pictures/Ae免费素材包";
+                        let roots = [
+                            "/storage/emulated/0/Pictures/Ae免费素材包",
+                            "/storage/emulated/0/Download/Ae免费素材包",
+                        ];
+                        let root = roots.iter().find(|root| {
+                            std::path::Path::new(&format!("{root}/manifest.json")).is_file()
+                        }).copied();
                         let names = [
                             "light_leak.png",
                             "film_burn.png",
@@ -1592,8 +1598,13 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                             "dust_scratches.png",
                             "film_grain.png",
                         ];
-                        let paths: Vec<String> = names.iter().map(|name| format!("{root}/{name}")).collect();
-                        invoke(app, ui.ctx(), "file.import", json!({"paths": paths, "background": true}));
+                        if let Some(root) = root {
+                            let paths: Vec<String> = names.iter().map(|name| format!("{root}/{name}")).collect();
+                            invoke(app, ui.ctx(), "file.import", json!({"paths": paths, "background": true}));
+                        } else {
+                            // Fall back to the normal Android media picker instead of failing silently.
+                            invoke(app, ui.ctx(), "file.import", json!({"picturesAndVideos": true}));
+                        }
                     }
                     "audio" => invoke(app, ui.ctx(), "file.import", json!({})),
                     "text" => invoke(app, ui.ctx(), "layer.newText", json!({"edit": true})),
