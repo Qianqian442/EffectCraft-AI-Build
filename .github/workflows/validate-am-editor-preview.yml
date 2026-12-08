@@ -43,6 +43,13 @@ jobs:
         with:
           workspaces: vendor/effectcraft -> target
 
+      - name: Install the native export surface required by the AM editor
+        env:
+          ARTCRAFT_DIR: ${{ github.workspace }}/vendor/android-builder
+        run: |
+          python3 -m py_compile .github/scripts/patch_export_dialog.py
+          python3 .github/scripts/patch_export_dialog.py
+
       - name: Check and generate AM editor source
         shell: bash
         run: |
