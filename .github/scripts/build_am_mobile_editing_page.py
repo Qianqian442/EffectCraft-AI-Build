@@ -384,6 +384,42 @@ fn am_effect_grid(
     count
 }
 
+// EFFECTCRAFT_AM_EXPANDED_EFFECT_BROWSER_CATEGORIES_V1
+// Extra browser groups are virtual views over real registered effects. They never
+// fabricate EffectSpecs, change plug-in manifests, or rewrite renderer resources.
+const AM_EXTRA_EFFECT_CATEGORIES: &[(&str, &[&str])] = &[
+    ("扩展分类:光效与镜头", &["glow", "bloom", "flare", "lens", "light", "leak", "halo", "光效", "辉光", "镜头"]),
+    ("扩展分类:胶片与电影质感", &["film", "grain", "noise", "scratch", "burn", "halftone", "cinema", "胶片", "颗粒", "划痕"]),
+    ("扩展分类:抠像与遮罩", &["key", "matte", "mask", "chroma", "roto", "cutout", "抠像", "遮罩"]),
+    ("扩展分类:扭曲与变形", &["warp", "distort", "displace", "ripple", "twist", "bend", "liquify", "扭曲", "变形"]),
+    ("扩展分类:模糊与锐化", &["blur", "sharpen", "focus", "defocus", "bokeh", "景深", "模糊", "锐化"]),
+    ("扩展分类:色彩与调色", &["color", "colour", "grade", "hue", "saturation", "exposure", "levels", "curve", "调色", "色彩"]),
+    ("扩展分类:粒子与生成", &["particle", "particular", "trapcode", "generator", "fractal", "particle", "粒子", "生成"]),
+    ("扩展分类:三维与跟踪", &["track", "tracker", "camera", "geo", "3d", "depth", "mesh", "三维", "跟踪"]),
+    ("扩展分类:文字与图形", &["text", "type", "shape", "stroke", "outline", "title", "文字", "图形"]),
+    ("扩展分类:转场与时间", &["transition", "wipe", "dissolve", "time", "speed", "echo", "loop", "转场", "时间"]),
+    ("扩展分类:音频与节奏", &["audio", "sound", "spectrum", "beat", "waveform", "音频", "节奏"]),
+];
+
+fn am_effect_in_browser_category(spec: &effectcraft_engine::effects::EffectSpec, category: &str) -> bool {
+    if let Some((_, keywords)) = AM_EXTRA_EFFECT_CATEGORIES.iter().find(|(name, _)| *name == category) {
+        let haystack = format!("{} {} {}", spec.id, spec.name, spec.category).to_lowercase();
+        return keywords.iter().any(|keyword| haystack.contains(&keyword.to_lowercase()));
+    }
+    spec.category == category
+}
+
+fn am_effect_browser_categories(all: &[&'static effectcraft_engine::effects::EffectSpec]) -> Vec<String> {
+    let mut categories: Vec<String> = effectcraft_engine::effects::categories()
+        .into_iter().map(str::to_string).collect();
+    for (name, _) in AM_EXTRA_EFFECT_CATEGORIES {
+        if all.iter().any(|spec| am_effect_in_browser_category(spec, name)) {
+            categories.push((*name).to_string());
+        }
+    }
+    categories
+}
+
 fn am_effect_category_card(
     app: &mut EffectcraftApp,
     ui: &mut egui::Ui,
@@ -662,7 +698,8 @@ fn am_effect_browser(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         am_effect_grid(app, ui, &lp, list, &mut y, results);
         y = start + ((count + 2) / 3) as f32 * 119.0 + 8.0;
     } else if let Some(category_name) = category.as_deref() {
-        let results: Vec<_> = all.into_iter().filter(|spec| spec.category == category_name).collect();
+        let results: Vec<_> = all.into_iter()
+            .filter(|spec| am_effect_in_browser_category(spec, category_name)).collect();
         let start = y;
         let count = results.len();
         am_effect_grid(app, ui, &lp, list, &mut y, results);
@@ -679,19 +716,19 @@ fn am_effect_browser(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
 
         lp.text(pos2(list.min.x + 8.0, y + 8.0), Align2::LEFT_CENTER, "效果分类", Tokens::semibold(11.0), t.text);
         y += 22.0;
-        let categories = effectcraft_engine::effects::categories();
+        let categories = am_effect_browser_categories(&all);
         let gap = 7.0;
         let cols = 2usize;
         let w = ((list.width() - 20.0 - gap) / cols as f32).max(1.0);
         let h = 82.0;
         for (index, cat) in categories.iter().enumerate() {
-            let count = all.iter().filter(|spec| spec.category == *cat).count();
+            let count = all.iter().filter(|spec| am_effect_in_browser_category(spec, cat)).count();
             let r = Rect::from_min_size(
                 pos2(list.min.x + 10.0 + (index % cols) as f32 * (w + gap), y + (index / cols) as f32 * (h + gap)),
                 vec2(w, h),
             );
             if r.max.y >= list.min.y && r.min.y <= list.max.y {
-                am_effect_category_card(app, ui, &lp, r, *cat, count);
+                am_effect_category_card(app, ui, &lp, r, cat, count);
             }
         }
         y += ((categories.len() + 1) / 2) as f32 * (h + gap) + 8.0;
