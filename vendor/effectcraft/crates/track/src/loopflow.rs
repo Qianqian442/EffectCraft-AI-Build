@@ -5,11 +5,13 @@
 //! a smooth inverse texture map that can be sampled by the renderer at any progress value.
 
 use crate::subspace::Mesh;
+use effectcraft_raster::Image;
+use rayon::prelude::*;
 
 const MAX_GRID_SIDE: usize = 256;
 const MAX_MASK_POINTS: usize = 4096;
 const MAX_RESAMPLED_POINTS: usize = 512;
-const RELAXATION_STEPS: usize = 600;
+const RELAXATION_STEPS: usize = 300;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LoopDirection { Forward, Reverse, PingPong }
@@ -77,7 +79,7 @@ impl LoopFlowMesh {
         matched_points: usize,
     ) -> Result<Self, String> {
         if !size.iter().all(|value| value.is_finite() && *value > 0.0)
-            || cols == 0 || rows == 0 || cols > MAX_GRID_SIDE || rows > MAX_GRID_SIDE
+            || cols < 4 || rows < 4 || cols > MAX_GRID_SIDE || rows > MAX_GRID_SIDE
         {
             return Err("LoopFlow 网格尺寸或画面尺寸无效".to_owned());
         }
@@ -183,6 +185,25 @@ impl LoopFlowMesh {
     /// Source-image coordinate sampled for an output-image point at the given progress.
     pub fn source_at(&self, output_point: [f64; 2], progress: f64) -> [f64; 2] {
         self.mesh_at(progress).sample(output_point)
+    }
+
+    /// Render the inverse mesh against a source image using bilinear texture sampling.
+    /// The mesh dimensions are in source-image pixels and must match the supplied image.
+    pub fn render(&self, source: &Image, progress: f64) -> Result<Image, String> {
+        if (self.size[0] - source.width as f64).abs() > 1e-6
+            || (self.size[1] - source.height as f64).abs() > 1e-6
+        {
+            return Err("LoopFlow 网格尺寸必须与素材尺寸一致".to_owned());
+        }
+        let mesh = self.mesh_at(progress);
+        let mut output = Image::new(source.width, source.height);
+        output.rows_mut().for_each(|(y, row)| {
+            for (x, pixel) in row.iter_mut().enumerate() {
+                let source_point = mesh.sample([x as f64 + 0.5, y as f64 + 0.5]);
+                *pixel = source.sample_bilinear(source_point[0], source_point[1]);
+            }
+        });
+        Ok(output)
     }
 }
 
