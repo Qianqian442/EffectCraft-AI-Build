@@ -299,6 +299,10 @@ pub unsafe extern "C" fn ec_render(
             }
         }
 
+        // Processing order is user-selectable on mobile: RGB curve before or after per-colour HSL.
+        if curve_before_hsl {
+            for channel in 0..3 { rgb[channel] = curve(rgb[channel], curve_points); }
+        }
         let mut hsl = rgb_to_hsl(rgb);
         hsl[0] = (hsl[0] + hue_shift).rem_euclid(360.0);
         hsl[1] = if vibrance >= 0.0 { hsl[1] + vibrance * (1.0 - hsl[1]) * 0.65 } else { hsl[1] * (1.0 + vibrance * 0.65) }.clamp(0.0, 1.0);
