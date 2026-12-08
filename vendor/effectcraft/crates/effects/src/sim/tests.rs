@@ -243,6 +243,12 @@ fn particular_box_emitter_stays_within_its_configured_volume() {
         seed: 71,
         max: 10_000,
         flat: false,
+        collision_mode: 0,
+        collision_y: f32::MAX,
+        collision_restitution: 0.65,
+        collision_friction: 0.15,
+        collision_sub_emitters: 0,
+        collision_sub_emitter_inherit: 0.5,
     };
     let state = simulate(&SimCache::new(2), 991, 1.0, &phys);
     assert!(!state.parts.is_empty());
@@ -274,6 +280,12 @@ fn particular_ring_emitter_stays_on_its_ring_at_birth() {
         seed: 77,
         max: 10_000,
         flat: false,
+        collision_mode: 0,
+        collision_y: f32::MAX,
+        collision_restitution: 0.65,
+        collision_friction: 0.15,
+        collision_sub_emitters: 0,
+        collision_sub_emitter_inherit: 0.5,
     };
     let state = simulate(&SimCache::new(2), 992, 1.0 / SPS, &phys);
     assert!(!state.parts.is_empty());
@@ -322,6 +334,12 @@ fn particular_turbulence_is_additive_and_keeps_the_selected_base_motion_model() 
         seed: 91,
         max: 10_000,
         flat: false,
+        collision_mode: 0,
+        collision_y: f32::MAX,
+        collision_restitution: 0.65,
+        collision_friction: 0.15,
+        collision_sub_emitters: 0,
+        collision_sub_emitter_inherit: 0.5,
     };
     let turbulent = Phys {
         turbulence_strength: 2.5,
@@ -335,6 +353,92 @@ fn particular_turbulence_is_additive_and_keeps_the_selected_base_motion_model() 
     assert!(plain.parts.iter().zip(&with_turbulence.parts).any(|(a, b)| {
         (a.p[0] - b.p[0]).abs() + (a.p[1] - b.p[1]).abs() + (a.p[2] - b.p[2]).abs() > 1e-4
     }), "turbulence did not change particle trajectories");
+}
+
+// EFFECTCRAFT_PARTICULAR_COLLISION_AND_SUB_EMITTERS_V1
+fn collision_test_phys() -> Phys {
+    Phys {
+        rate: 0.0,
+        life: 4.0,
+        producer: [0.0; 3],
+        radius: [0.0; 3],
+        anim: 0,
+        speed: 0.0,
+        gravity: [0.0; 3],
+        resistance: 0.0,
+        axis: [0.0, -1.0, 0.0],
+        extra: 0.0,
+        extra_angle: 0.0,
+        emitter_shape: 0,
+        turbulence_scale: 5.0,
+        turbulence_strength: 0.0,
+        turbulence_directional: false,
+        collision_mode: 1,
+        collision_y: 0.1,
+        collision_restitution: 0.75,
+        collision_friction: 0.2,
+        collision_sub_emitters: 0,
+        collision_sub_emitter_inherit: 0.5,
+        seed: 33,
+        max: 128,
+        flat: false,
+    }
+}
+
+fn collision_test_state() -> PState {
+    PState {
+        parts: vec![Particle {
+            p: [0.0, 0.09, 0.0],
+            v: [1.0, 2.0, 0.0],
+            age: 0.0,
+            life: 3.0,
+            rnd: 0.5,
+            id: 1,
+        }],
+        next_id: 2,
+        ..PState::default()
+    }
+}
+
+#[test]
+fn particular_collision_plane_supports_bounce_slide_and_kill() {
+    let mut bounce = collision_test_state();
+    collision_test_phys().step_at_rate(&mut bounce, 0, 0.0);
+    assert_eq!(bounce.parts.len(), 1);
+    let particle = &bounce.parts[0];
+    assert!((particle.p[1] - 0.1).abs() < 1e-6, "particle should stay on the collision plane");
+    assert!(particle.v[1] < -1.4, "bounce should reverse vertical velocity: {}", particle.v[1]);
+    assert!((particle.v[0] - 0.8).abs() < 1e-5, "friction should damp tangential velocity");
+
+    let slide_phys = Phys { collision_mode: 2, ..collision_test_phys() };
+    let mut slide = collision_test_state();
+    slide_phys.step_at_rate(&mut slide, 0, 0.0);
+    assert_eq!(slide.parts.len(), 1);
+    assert!(slide.parts[0].v[1].abs() < 1e-6, "slide should remove normal velocity");
+    assert!((slide.parts[0].p[1] - 0.1).abs() < 1e-6);
+
+    let kill_phys = Phys { collision_mode: 3, ..collision_test_phys() };
+    let mut kill = collision_test_state();
+    kill_phys.step_at_rate(&mut kill, 0, 0.0);
+    assert!(kill.parts.is_empty(), "kill mode should remove a particle on impact");
+}
+
+#[test]
+fn particular_collision_sub_emitters_spawn_stable_children() {
+    let phys = Phys {
+        collision_sub_emitters: 2,
+        collision_friction: 0.0,
+        ..collision_test_phys()
+    };
+    let mut state = collision_test_state();
+    phys.step_at_rate(&mut state, 0, 0.0);
+    assert_eq!(state.parts.len(), 3, "one impact should create two child particles");
+    let mut ids: Vec<u32> = state.parts.iter().map(|p| p.id).collect();
+    ids.sort_unstable();
+    assert_eq!(ids, vec![1, 2, 3], "child IDs must be deterministic and unique");
+    assert!(state.parts[1..].iter().all(|p| {
+        (p.p[1] - 0.1).abs() < 1e-6 && (p.v[1] + 0.75).abs() < 1e-5
+    }), "children should inherit the bounced parent velocity");
 }
 
 // EFFECTCRAFT_TRAPCODE_PARTICULAR_REGRESSION_V1
@@ -385,6 +489,12 @@ fn engine_resume_equals_from_scratch() {
             seed: 9,
             max: 10_000,
             flat: anim % 2 == 0,
+            collision_mode: 0,
+        collision_y: f32::MAX,
+        collision_restitution: 0.65,
+        collision_friction: 0.15,
+        collision_sub_emitters: 0,
+        collision_sub_emitter_inherit: 0.5,
         };
         let a: SimCache<PState> = SimCache::new(2);
         let b: SimCache<PState> = SimCache::new(2);
