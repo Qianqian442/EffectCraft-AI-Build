@@ -1,0 +1,46 @@
+name: Validate Android editor stability repairs
+
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/add_am_effect_stack_navigation.py'
+      - '.github/scripts/add_effect_controls_crash_guard.py'
+      - '.github/scripts/verify_android_source_patches.py'
+      - '.github/scripts/add_chinese_group_puppet_keyframe_ui.py'
+      - '.github/scripts/fix_android_aep_playback_crash.py'
+      - '.github/scripts/patch_export_dialog.py'
+      - '.github/scripts/add_android_gallery_export.py'
+      - '.github/scripts/fix_android_export_button_crash.py'
+      - '.github/scripts/resolve_native_project_package_media.py'
+      - '.github/scripts/test_android_stability_patches.py'
+      - '.github/workflows/validate-android-editor-fixes.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-android-editor-fixes:
+    name: Validate Android editor repair patches
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile repair scripts
+        run: |
+          python3 -m py_compile \
+            .github/scripts/add_am_effect_stack_navigation.py \
+            .github/scripts/add_effect_controls_crash_guard.py \
+            .github/scripts/verify_android_source_patches.py \
+            .github/scripts/add_chinese_group_puppet_keyframe_ui.py \
+            .github/scripts/fix_android_aep_playback_crash.py \
+            .github/scripts/patch_export_dialog.py \
+            .github/scripts/add_android_gallery_export.py \
+            .github/scripts/fix_android_export_button_crash.py \
+            .github/scripts/resolve_native_project_package_media.py \
+            .github/scripts/test_android_stability_patches.py
+      - name: Check delete, crash, parameter, export and import contracts
+        run: python3 .github/scripts/test_android_stability_patches.py
