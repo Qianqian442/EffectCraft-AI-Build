@@ -146,7 +146,7 @@ checks: list[tuple[str, str, tuple[str, ...]]] = [
             'AvatarTarget::Register',
             'AvatarTarget::Profile',
             'rfd = { path = "../../vendor/rfd", default-features = false }',
-            'pollster = "0.4"',
+            'pollster = "1"',
             'reader.limits(limits);',
         ),
     ),
