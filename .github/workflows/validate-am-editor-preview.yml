@@ -91,6 +91,11 @@ jobs:
           python3 -m py_compile .github/scripts/patch_export_dialog.py
           python3 .github/scripts/patch_export_dialog.py
 
+      - name: Install the original AM portrait workspace bridge
+        run: |
+          python3 -m py_compile .github/scripts/add_am_mobile_layout.py
+          python3 .github/scripts/add_am_mobile_layout.py
+
       - name: Check and generate AM editor source
         shell: bash
         run: |
