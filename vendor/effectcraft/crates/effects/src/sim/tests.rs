@@ -299,7 +299,7 @@ fn particular_controls_are_real_animatable_properties_for_the_timeline() {
         other => panic!("unexpected keyframe value: {other:?}"),
     }
 
-    let mut emitter_shape = group.get("emitter/shape").expect("emitter-shape property exists").clone();
+    let mut emitter_shape = group.prop("emitter/shape").expect("emitter-shape property exists").clone();
     assert!(matches!(emitter_shape.ui, ParamUi::Popup { .. }));
     assert!(emitter_shape.hold_only);
     emitter_shape.set_animated(true, Tick::from_seconds_f64(0.0));
