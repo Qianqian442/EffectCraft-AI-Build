@@ -54,6 +54,10 @@ pub(crate) struct Phys {
     pub axis: [f32; 3],
     pub extra: f32,
     pub extra_angle: f32,
+    /// 0 ellipsoid, 1 box, 2 shell, 3 disk, 4 ring. Existing effects use 0.
+    pub emitter_shape: u32,
+    /// Spatial frequency used by fractal turbulence; 5 preserves the legacy behaviour.
+    pub turbulence_scale: f32,
     pub seed: u32,
     pub max: usize,
     /// 2D systems keep z = 0.
@@ -83,11 +87,37 @@ impl Phys {
     fn spawn(&self, id: u32) -> Particle {
         let seed = self.seed;
         let mut p = [0.0f32; 3];
-        // Uniform in the producer ellipsoid.
+        // Particular-compatible emitter shapes. The legacy ellipsoid remains the default.
         let u = rand_dir(id, 1, seed, self.flat);
         let rr = h(id, 3, seed).powf(if self.flat { 0.5 } else { 1.0 / 3.0 });
-        for k in 0..3 {
-            p[k] = self.producer[k] + u[k] * self.radius[k] * rr;
+        match self.emitter_shape {
+            1 => {
+                for k in 0..3 {
+                    p[k] = self.producer[k] + (h(id, 20 + k as u32, seed) * 2.0 - 1.0) * self.radius[k];
+                }
+            }
+            2 => {
+                for k in 0..3 {
+                    p[k] = self.producer[k] + u[k] * self.radius[k];
+                }
+            }
+            3 => {
+                let angle = h(id, 22, seed) * std::f32::consts::TAU;
+                p[0] = self.producer[0] + angle.cos() * self.radius[0] * rr;
+                p[1] = self.producer[1] + angle.sin() * self.radius[1] * rr;
+                p[2] = self.producer[2];
+            }
+            4 => {
+                let angle = h(id, 22, seed) * std::f32::consts::TAU;
+                p[0] = self.producer[0] + angle.cos() * self.radius[0];
+                p[1] = self.producer[1] + angle.sin() * self.radius[1];
+                p[2] = self.producer[2] + if self.flat { 0.0 } else { (h(id, 23, seed) * 2.0 - 1.0) * self.radius[2] };
+            }
+            _ => {
+                for k in 0..3 {
+                    p[k] = self.producer[k] + u[k] * self.radius[k] * rr;
+                }
+            }
         }
         if self.flat {
             p[2] = 0.0;
@@ -155,7 +185,8 @@ impl Phys {
                 }
                 6 => {
                     // Fire: buoyant, flickering turbulence.
-                    let n = value_noise(q.p[0] * 8.0, q.p[1] * 8.0, t * 3.0, seed) - 0.5;
+                    let scale = self.turbulence_scale.max(0.001);
+                    let n = value_noise(q.p[0] * scale, q.p[1] * scale, t * 3.0, seed) - 0.5;
                     a[0] += n * 4.0 * self.extra;
                     a[1] -= self.gravity[1] * 1.5 + 0.3 * self.extra;
                 }
