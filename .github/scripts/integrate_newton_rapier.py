@@ -15,8 +15,11 @@ def main() -> None:
     lib = engine / "src" / "lib.rs"
     module = engine / "src" / "physics2d.rs"
     source_module = assets / "vendor" / "effectcraft" / "crates" / "engine" / "src" / "physics2d.rs"
+    cmd_root = engine / "src" / "cmd.rs"
+    cmd_module = engine / "src" / "cmd" / "newton.rs"
+    source_cmd_module = assets / "vendor" / "effectcraft" / "crates" / "engine" / "src" / "cmd" / "newton.rs"
 
-    for required in (cargo, lib, source_module):
+    for required in (cargo, lib, source_module, cmd_root, source_cmd_module):
         if not required.is_file():
             raise SystemExit(f"Required Newton integration input is missing: {required}")
 
@@ -40,6 +43,19 @@ def main() -> None:
         lib.write_text(lib_text, encoding="utf-8")
 
     shutil.copyfile(source_module, module)
+    cmd_root_text = cmd_root.read_text(encoding="utf-8")
+    if "mod newton;" not in cmd_root_text:
+        anchor = "mod nav_more;"
+        if cmd_root_text.count(anchor) != 1:
+            raise SystemExit("Cannot locate the unique command module declaration anchor")
+        cmd_root_text = cmd_root_text.replace(anchor, anchor + "\\nmod newton;", 1)
+    if "v.extend(newton::specs());" not in cmd_root_text:
+        anchor = "        v.extend(warp_cmds::specs());"
+        if cmd_root_text.count(anchor) != 1:
+            raise SystemExit("Cannot locate the unique command registry insertion anchor")
+        cmd_root_text = cmd_root_text.replace(anchor, anchor + "\\n        v.extend(newton::specs());", 1)
+    cmd_root.write_text(cmd_root_text, encoding="utf-8")
+    shutil.copyfile(source_cmd_module, cmd_module)
 
     notice = root / "NOTICE"
     if notice.is_file():
@@ -54,7 +70,7 @@ def main() -> None:
                 encoding="utf-8",
             )
 
-    if dependency not in cargo.read_text(encoding="utf-8") or "pub mod physics2d;" not in lib.read_text(encoding="utf-8") or not module.is_file():
+    if dependency not in cargo.read_text(encoding="utf-8") or "pub mod physics2d;" not in lib.read_text(encoding="utf-8") or not module.is_file() or "mod newton;" not in cmd_root.read_text(encoding="utf-8") or "v.extend(newton::specs());" not in cmd_root.read_text(encoding="utf-8") or not cmd_module.is_file():
         raise SystemExit("Newton/Rapier integration verification failed")
     print("EFFECTCRAFT_NEWTON_RAPIER_2D_V1: solver source, engine module and dependency integrated")
 
