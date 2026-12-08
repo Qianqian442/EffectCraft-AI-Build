@@ -11,7 +11,7 @@ pub fn specs() -> Vec<CommandSpec> {
     vec![cmd!(
         "newton.solve",
         "Newton Physics: Solve and Bake",
-        ["Animation"],
+        [],
         None,
         "{scene: NewtonSimulationSpec, frameCount: number, layerMap: {bodyId: layerId}, startSeconds?: number}",
         has_comp,
