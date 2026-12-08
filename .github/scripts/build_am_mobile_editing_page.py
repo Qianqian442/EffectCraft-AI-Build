@@ -1581,10 +1581,17 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                         // The startup installer writes the original CC0 pack here. Import it
                         // through the normal footage command so every PNG becomes a real project
                         // item with thumbnails, relinking and ordinary timeline drag/drop.
-                        let roots = [
-                            "/storage/emulated/0/Pictures/Ae免费素材包",
-                            "/storage/emulated/0/Download/Ae免费素材包",
+                        let mut roots = vec![
+                            std::path::PathBuf::from("/storage/emulated/0/Pictures/Ae免费素材包"),
+                            std::path::PathBuf::from("/storage/emulated/0/Download/Ae免费素材包"),
                         ];
+                        // When Android scoped-storage blocks public folders, the startup
+                        // installer keeps a full copy inside the app's config directory.
+                        // Import that private copy directly rather than opening an unrelated
+                        // system picker with no access to the private files.
+                        if let Some(settings_dir) = app.session.config.as_ref().and_then(|config| config.dir()) {
+                            roots.push(settings_dir.join("素材库").join("Ae免费素材包"));
+                        }
                         let material_files = [
                             "light_leak.png", "film_burn.png", "anamorphic_flare.png", "halftone.png",
                             "gradient_wipe.png", "bokeh.png", "dust_scratches.png", "film_grain.png",
@@ -1593,10 +1600,8 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                             "prism_rainbow.png",
                         ];
                         let root = roots.iter().find(|root| {
-                            material_files.iter().all(|name| {
-                                std::path::Path::new(&format!("{root}/{name}")).is_file()
-                            })
-                        }).copied();
+                            material_files.iter().all(|name| root.join(name).is_file())
+                        }).cloned();
                         let names = [
                             "light_leak.png", "film_burn.png", "anamorphic_flare.png", "halftone.png",
                             "gradient_wipe.png", "bokeh.png", "dust_scratches.png", "film_grain.png",
@@ -1605,7 +1610,7 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                             "prism_rainbow.png",
                         ];
                         if let Some(root) = root {
-                            let paths: Vec<String> = names.iter().map(|name| format!("{root}/{name}")).collect();
+                            let paths: Vec<String> = names.iter().map(|name| root.join(name).to_string_lossy().into_owned()).collect();
                             invoke(app, ui.ctx(), "file.import", json!({"paths": paths, "background": true}));
                         } else {
                             // Fall back to the normal Android media picker instead of failing silently.
