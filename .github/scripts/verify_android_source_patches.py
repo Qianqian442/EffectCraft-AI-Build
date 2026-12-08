@@ -1019,7 +1019,7 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
         'id.starts_with("curve_")',
         'id.starts_with("hsl_")',
         '"shadow_wheel_strength"',
-        '"enable_detail"',
+        'id.starts_with("enable_")',
         'egui::ScrollArea::horizontal().id_salt("am-looks-mobile-tabs")',
         'group.children.retain(|node|',
     )
