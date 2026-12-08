@@ -395,7 +395,7 @@ mod tests {
     fn falling_circle() -> NewtonSimulationSpec {
         NewtonSimulationSpec {
             gravity: [0.0, 100.0],
-            frames_per_second: 60,
+            frames_per_second: 60.0,
             joints: Vec::new(),
             bodies: vec![NewtonBodySpec {
                 id: "ball-1".to_owned(),

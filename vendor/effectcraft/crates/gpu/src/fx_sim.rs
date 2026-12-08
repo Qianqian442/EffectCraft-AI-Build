@@ -222,6 +222,10 @@ pub(crate) fn sprite_layer(e: &mut Enc, src: &GpuImage, plan: &SpritePlan) -> Op
             Shape::Soft => (0.0, 0.0, 0.0),
             Shape::Disc => (1.0, 0.0, 0.0),
             Shape::Sphere => (2.0, 0.0, 0.0),
+            // Particular's custom sphere light rig is currently evaluated by the shared
+            // CPU sprite shader. Returning None keeps CPU/GPU output identical rather than
+            // silently replacing the user's light direction with the legacy fixed GPU light.
+            Shape::SphereLit { .. } => return None,
             Shape::Faded => (3.0, 0.0, 0.0),
             Shape::Bubble => (4.0, 0.0, 0.0),
             Shape::Star => (5.0, 0.0, 0.0),
