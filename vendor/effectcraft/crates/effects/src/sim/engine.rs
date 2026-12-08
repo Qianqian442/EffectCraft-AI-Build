@@ -40,6 +40,7 @@ fn rates_hash(hist: u64, rate: f64) -> u64 {
 }
 
 /// Physics configuration (world units; y down).
+// EFFECTCRAFT_TRAPCODE_PARTICULAR_PHYSICS_V1
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Phys {
     /// Particles per second.
