@@ -201,6 +201,22 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     if missing_undo or "Undo =>" not in icons or "Redo =>" not in icons:
         raise SystemExit("AM-style Undo/Redo is missing or disconnected from native edit history: " + "; ".join(missing_undo))
     print("Verified AM-style Undo/Redo buttons call the native edit history.")
+    am_editor_path = root / "crates/ui-egui/src/am_editor.rs"
+    if not am_editor_path.is_file():
+        raise SystemExit("The AM mobile editor is missing.")
+    am_editor_source = am_editor_path.read_text(encoding="utf-8")
+    effect_delete_required = (
+        "EFFECTCRAFT_AM_EFFECT_STACK_DELETE_V1",
+        'egui::Button::new("删除")',
+        '"effect.remove"',
+        'app.session.execute("effect.remove"',
+        'am.motion.effect.delete.',
+        "删除此效果",
+    )
+    missing_effect_delete = [token for token in effect_delete_required if token not in am_editor_source]
+    if missing_effect_delete:
+        raise SystemExit("AM effect-stack entries do not expose working native effect deletion: " + "; ".join(missing_effect_delete))
+    print("Verified each AM effect-stack row can delete its effect through native history.")
     export_labels = [
         "导出 AE 电脑版工程",
         "导出Ae手机版工程",
