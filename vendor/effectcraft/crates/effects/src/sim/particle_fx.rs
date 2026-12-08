@@ -36,6 +36,11 @@ pub(super) fn pw_phys(ctx: &EffectCtx) -> Phys {
         turbulence_scale: 5.0,
         turbulence_strength: 0.0,
         turbulence_directional: false,
+        collision_plane_y: None,
+        collision_restitution: 0.0,
+        sub_emitter_count: 0,
+        sub_emitter_speed: 0.0,
+        sub_emitter_life: 1.0,
         seed: (pr.f("extras/randomSeed") as u32).wrapping_mul(0x9e3779b9) ^ ctx.seed,
         max: 40_000,
         flat: false,
@@ -219,6 +224,15 @@ pub(super) fn particular_phys(ctx: &EffectCtx) -> Phys {
     phys.turbulence_scale = (pr.f("physics/turbulenceScale") as f32).clamp(0.01, 100.0);
     phys.turbulence_strength = (pr.f("physics/turbulenceStrength") as f32).clamp(0.0, 20.0);
     phys.turbulence_directional = pr.e("physics/turbulenceMode") == 1;
+    phys.collision_plane_y = (pr.e("collision/enabled") == 1)
+        .then(|| pr.f("collision/planeY") as f32)
+        .filter(|value| value.is_finite());
+    phys.collision_restitution = (pr.f("collision/restitution") as f32).clamp(0.0, 1.0);
+    phys.sub_emitter_count = if phys.collision_plane_y.is_some() && pr.e("subEmitter/trigger") == 1 {
+        (pr.f("subEmitter/count") as u32).min(16)
+    } else { 0 };
+    phys.sub_emitter_speed = (pr.f("subEmitter/speed") as f32).clamp(0.0, 100.0);
+    phys.sub_emitter_life = (pr.f("subEmitter/life") as f32).clamp(0.05, 60.0);
     phys.max = 80_000;
     phys
 }
@@ -291,6 +305,11 @@ pub(super) fn ps2_phys(ctx: &EffectCtx) -> Phys {
         turbulence_scale: 5.0,
         turbulence_strength: 0.0,
         turbulence_directional: false,
+        collision_plane_y: None,
+        collision_restitution: 0.0,
+        sub_emitter_count: 0,
+        sub_emitter_speed: 0.0,
+        sub_emitter_life: 1.0,
         seed: (pr.f("randomSeed") as u32).wrapping_mul(0x85ebca6b) ^ ctx.seed,
         max: 40_000,
         flat: true,
@@ -364,6 +383,11 @@ pub(super) fn mercury_phys(ctx: &EffectCtx) -> Phys {
         turbulence_scale: 5.0,
         turbulence_strength: 0.0,
         turbulence_directional: false,
+        collision_plane_y: None,
+        collision_restitution: 0.0,
+        sub_emitter_count: 0,
+        sub_emitter_speed: 0.0,
+        sub_emitter_life: 1.0,
         seed: ctx.seed.wrapping_mul(0xc2b2ae35),
         max: 4_000,
         flat: true,

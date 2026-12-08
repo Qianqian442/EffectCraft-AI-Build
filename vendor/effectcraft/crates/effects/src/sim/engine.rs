@@ -22,6 +22,10 @@ pub(crate) struct Particle {
     /// Per-particle random in [0, 1) (size variation, colour jitter…).
     pub rnd: f32,
     pub id: u32,
+    /// True for particles born from a collision-triggered auxiliary emitter.
+    pub is_sub_emitter: bool,
+    /// True only on the simulation step where this particle crossed the collision plane.
+    pub collided: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -63,6 +67,14 @@ pub(crate) struct Phys {
     pub turbulence_strength: f32,
     /// 0 omni, 1 aligned to the configured emission axis.
     pub turbulence_directional: bool,
+    /// Optional horizontal collision plane in world coordinates (Y increases downward).
+    pub collision_plane_y: Option<f32>,
+    /// Fraction of normal velocity retained after a plane collision, 0..=1.
+    pub collision_restitution: f32,
+    /// Number of secondary particles created for each primary particle collision.
+    pub sub_emitter_count: u32,
+    pub sub_emitter_speed: f32,
+    pub sub_emitter_life: f32,
     pub seed: u32,
     pub max: usize,
     /// 2D systems keep z = 0.
@@ -147,7 +159,11 @@ impl Phys {
             v[2] = 0.0;
         }
         let life = self.life * (0.8 + 0.4 * h(id, 10, seed));
-        Particle { p, v, age: 0.0, life, rnd: h(id, 11, seed), id }
+        Particle {
+            p, v, age: 0.0, life, rnd: h(id, 11, seed), id,
+            is_sub_emitter: false,
+            collided: false,
+        }
     }
 
     /// One step at the constant [`Phys::rate`] (the tests' reference).
@@ -167,7 +183,11 @@ impl Phys {
         }
         let damp = (-drag * dt).exp();
         let seed = self.seed;
+        let collision_plane_y = self.collision_plane_y;
+        let collision_restitution = self.collision_restitution.clamp(0.0, 1.0);
         st.parts.par_iter_mut().for_each(|q| {
+            q.collided = false;
+            let previous_y = q.p[1];
             let mut a = self.gravity;
             match self.anim {
                 4 => {
@@ -232,9 +252,50 @@ impl Phys {
                 q.p[2] = 0.0;
                 q.v[2] = 0.0;
             }
+            if let Some(plane_y) = collision_plane_y {
+                // A single crossing test gives deterministic collision events without
+                // repeatedly firing while a particle rests on the surface.
+                if previous_y <= plane_y && q.p[1] >= plane_y && q.v[1] > 0.0 {
+                    q.p[1] = plane_y;
+                    q.v[1] = -q.v[1] * collision_restitution;
+                    q.collided = true;
+                }
+            }
             q.age += dt;
         });
         st.parts.retain(|q| q.age < q.life);
+
+        // The auxiliary emitter is triggered by primary-particle collisions. Secondary
+        // particles inherit the impact location and a portion of the parent's momentum.
+        // They do not recursively spawn further generations, preventing exponential growth.
+        if self.sub_emitter_count > 0 && self.collision_plane_y.is_some() {
+            let impacts: Vec<Particle> = st.parts.iter()
+                .filter(|particle| particle.collided && !particle.is_sub_emitter)
+                .cloned()
+                .collect();
+            for parent in impacts {
+                for _ in 0..self.sub_emitter_count.min(16) {
+                    if st.parts.len() >= self.max { break; }
+                    let id = st.next_id;
+                    st.next_id = st.next_id.wrapping_add(1);
+                    let mut child = self.spawn(id);
+                    let direction = rand_dir(id, 53, seed, self.flat);
+                    let impulse = self.sub_emitter_speed.max(0.0);
+                    child.p = parent.p;
+                    child.v = [
+                        parent.v[0] * 0.25 + direction[0] * impulse,
+                        -parent.v[1].abs() * 0.2 + direction[1] * impulse,
+                        if self.flat { 0.0 } else { parent.v[2] * 0.2 + direction[2] * impulse },
+                    ];
+                    child.life = self.sub_emitter_life.max(0.01) * (0.8 + 0.4 * h(id, 54, seed));
+                    child.age = 0.0;
+                    child.is_sub_emitter = true;
+                    child.collided = false;
+                    st.parts.push(child);
+                }
+            }
+        }
+
         st.hist = rates_hash(st.hist, rate);
         st.carry += rate / SPS;
         let n = st.carry.floor() as u32;
@@ -295,7 +356,10 @@ pub(super) fn accelerated(ctx: &EffectCtx, key: u64, phys: &Phys, rates: Option<
     let req = crate::psim::SimRequest { key, steps, births: &births, system: crate::psim::ParticleSystem::Engine(phys.desc()) };
     let parts = backend.simulate(&req)?;
     Some(std::sync::Arc::new(PState {
-        parts: parts.into_iter().map(|q| Particle { p: q.p, v: q.v, age: q.age, life: q.life, rnd: q.rnd, id: q.id }).collect(),
+        parts: parts.into_iter().map(|q| Particle {
+            p: q.p, v: q.v, age: q.age, life: q.life, rnd: q.rnd, id: q.id,
+            is_sub_emitter: false, collided: false,
+        }).collect(),
         carry: 0.0,
         next_id: births.len() as u32,
         hist: 0,

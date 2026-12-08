@@ -590,7 +590,7 @@ def main() -> None:
         MARKER, 'Sense::drag()', '"滑动此处以移动图层"', 'PanelKind::EffectControls',
         'EFFECTCRAFT_AM_NEWTON_MOBILE_EDITOR_V1', 'newton.solve', 'am.motion.newton.open',
         '物理模拟', '连接相邻选中图层', '弹性 / 反弹', 'layerMap', 'framesPerSecond',
-        'am_open_effect_browser(&ctx,Some(layer_id))', '"keys.toggleTransform"',
+        'am_open_effect_browser(&ctx, Some(layer_id))', '"keys.toggleTransform"',
         '"keys.setSegmentCurve"', '"keys.velocity"',
         '"loop_cycle"', '"loop_pingpong"', '"bounce"',
         'Tool::Puppet', 'am.motion.puppet', '木偶控点：单击添加控点',

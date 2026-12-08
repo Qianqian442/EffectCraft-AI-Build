@@ -240,6 +240,11 @@ fn particular_box_emitter_stays_within_its_configured_volume() {
         turbulence_scale: 5.0,
             turbulence_strength: 0.0,
             turbulence_directional: false,
+        collision_plane_y: None,
+        collision_restitution: 0.0,
+        sub_emitter_count: 0,
+        sub_emitter_speed: 0.0,
+        sub_emitter_life: 1.0,
         seed: 71,
         max: 10_000,
         flat: false,
@@ -271,6 +276,11 @@ fn particular_ring_emitter_stays_on_its_ring_at_birth() {
         turbulence_scale: 5.0,
             turbulence_strength: 0.0,
             turbulence_directional: false,
+        collision_plane_y: None,
+        collision_restitution: 0.0,
+        sub_emitter_count: 0,
+        sub_emitter_speed: 0.0,
+        sub_emitter_life: 1.0,
         seed: 77,
         max: 10_000,
         flat: false,
@@ -281,6 +291,43 @@ fn particular_ring_emitter_stays_on_its_ring_at_birth() {
         let radius = particle.p[0].hypot(particle.p[1]);
         (radius - 0.1).abs() < 1e-4
     }));
+}
+
+// EFFECTCRAFT_PARTICULAR_COLLISION_SUB_EMITTER_V1
+#[test]
+fn particular_collision_plane_bounces_and_emits_secondary_particles() {
+    let phys = Phys {
+        rate: 45.0,
+        life: 4.0,
+        producer: [0.0, -0.5, 0.0],
+        radius: [0.0; 3],
+        anim: 1,
+        speed: 1.0,
+        gravity: [0.0, 4.0, 0.0],
+        resistance: 0.0,
+        axis: [0.0, 1.0, 0.0],
+        extra: 0.0,
+        extra_angle: 0.0,
+        emitter_shape: 0,
+        turbulence_scale: 5.0,
+        turbulence_strength: 0.0,
+        turbulence_directional: false,
+        collision_plane_y: Some(0.0),
+        collision_restitution: 0.75,
+        sub_emitter_count: 2,
+        sub_emitter_speed: 1.0,
+        sub_emitter_life: 1.0,
+        seed: 113,
+        max: 4000,
+        flat: false,
+    };
+    let state = simulate(&SimCache::new(2), 0x434f_4c4c, 0.8, &phys);
+    assert!(state.parts.iter().any(|particle| particle.is_sub_emitter),
+        "a collision must create secondary particles");
+    assert!(state.parts.iter().any(|particle| {
+        !particle.is_sub_emitter && particle.p[1] < 0.0 && particle.v[1] < 0.0
+    }), "the primary particle must rebound above the plane");
+    assert!(state.parts.len() < phys.max, "secondary emitters must respect the particle budget");
 }
 
 // EFFECTCRAFT_PARTICULAR_EFFECT_TIMELINE_KEYFRAMES_V1
@@ -319,6 +366,11 @@ fn particular_turbulence_is_additive_and_keeps_the_selected_base_motion_model() 
         turbulence_scale: 6.0,
         turbulence_strength: 0.0,
         turbulence_directional: false,
+        collision_plane_y: None,
+        collision_restitution: 0.0,
+        sub_emitter_count: 0,
+        sub_emitter_speed: 0.0,
+        sub_emitter_life: 1.0,
         seed: 91,
         max: 10_000,
         flat: false,
@@ -382,6 +434,11 @@ fn engine_resume_equals_from_scratch() {
             turbulence_scale: 5.0,
             turbulence_strength: 0.0,
             turbulence_directional: false,
+        collision_plane_y: None,
+        collision_restitution: 0.0,
+        sub_emitter_count: 0,
+        sub_emitter_speed: 0.0,
+        sub_emitter_life: 1.0,
             seed: 9,
             max: 10_000,
             flat: anim % 2 == 0,
