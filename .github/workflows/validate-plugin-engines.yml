@@ -19,6 +19,9 @@ on:
       - 'vendor/effectcraft/crates/track/src/lib.rs'
       - '.github/scripts/integrate_trapcode_particular.py'
       - 'vendor/effectcraft/crates/effects/src/sim/**'
+  pull_request:
+    branches: [main]
+
   workflow_dispatch:
 
 permissions:
@@ -43,8 +46,10 @@ jobs:
           ref: v0.21.1
           path: artcraft/source/effectcraft
 
-      - name: Set up Rust
+      - name: Set up Rust with WASM target
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
@@ -67,17 +72,44 @@ jobs:
         run: cargo test -p effectcraft-engine physics2d::tests --lib
 
       - name: Test GeoTracker calibrated 3D object pose solver
+        if: always()
         working-directory: artcraft/source/effectcraft
         run: cargo test -p effectcraft-track object_pose::tests --lib
 
       - name: Test LoopFlow dual-mask mesh rendering
+        if: always()
         working-directory: artcraft/source/effectcraft
         run: cargo test -p effectcraft-track loopflow::tests --lib
 
       - name: Test Lockdown deformable surface lock mesh
+        if: always()
         working-directory: artcraft/source/effectcraft
         run: cargo test -p effectcraft-track surface_lock::tests --lib
 
       - name: Test Trapcode Particular simulation and rendering
+        if: always()
         working-directory: artcraft/source/effectcraft
         run: cargo test -p effectcraft-effects particular_ --lib
+
+      - name: Build and verify the mobile Looks compatibility module
+        env:
+          EFFECTCRAFT_DIR: ${{ runner.temp }}/ae-looks-validation
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/build_looks_compat_pack.py
+          python3 .github/scripts/build_looks_compat_pack.py
+          test -s "$EFFECTCRAFT_DIR/assets/looks-compat/ec_looks_studio.wasm"
+          test -s "$EFFECTCRAFT_DIR/assets/looks-compat/bundle.json"
+
+      - name: Generate and verify the original CC0 mobile materials pack
+        env:
+          EFFECTCRAFT_DIR: ${{ runner.temp }}/ae-free-materials-validation
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/build_free_materials_pack.py
+          python3 .github/scripts/build_free_materials_pack.py
+          test -s "$EFFECTCRAFT_DIR/assets/free-materials/manifest.json"
+          test -s "$EFFECTCRAFT_DIR/assets/free-materials/LICENSE.txt"
+          for MATERIAL in light_leak film_burn anamorphic_flare halftone gradient_wipe bokeh dust_scratches film_grain; do
+            test -s "$EFFECTCRAFT_DIR/assets/free-materials/${MATERIAL}.png"
+          done
