@@ -242,6 +242,25 @@ mod tests {
     }
 
     #[test]
+    fn zero_progress_render_preserves_the_source_pixels() -> Result<(), String> {
+        let mask = square(4.0, 3.0);
+        let flow = LoopFlowMesh::build(&mask, &mask, [16.0, 12.0], 8, 6, 32)?;
+        let mut source = Image::new(16, 12);
+        for y in 0..12 {
+            for x in 0..16 {
+                source.set(x, y, [x as f32 / 16.0, y as f32 / 12.0, 0.25, 1.0]);
+            }
+        }
+        let output = flow.render(&source, 0.0)?;
+        for y in 0..12 {
+            for x in 0..16 {
+                assert_eq!(output.get(x as i64, y as i64), source.get(x as i64, y as i64));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn ping_pong_progress_reverses_at_half_duration() {
         assert!((LoopFlowMesh::progress_at(0.25, 1.0, LoopDirection::PingPong) - 0.5).abs() < 1e-9);
         assert!((LoopFlowMesh::progress_at(0.75, 1.0, LoopDirection::PingPong) - 0.5).abs() < 1e-9);
