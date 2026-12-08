@@ -190,6 +190,29 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     if missing_panel_guard:
         raise SystemExit("Android all-panel panic isolation is incomplete: " + "; ".join(missing_panel_guard))
     print("Verified a panic boundary around every editor panel.")
+    command_dispatcher = (root / "crates/ui-egui/src/menus/invoke.rs").read_text(encoding="utf-8")
+    command_guard_required = (
+        "EFFECTCRAFT_ANDROID_UI_COMMAND_PANIC_BOUNDARY_V1",
+        "std::panic::catch_unwind(std::panic::AssertUnwindSafe",
+        "invoke_unchecked(app, ctx, id, params)",
+        "fn invoke_unchecked(",
+        'app.ui.status = message.clone();',
+    )
+    missing_command_guard = [token for token in command_guard_required if token not in command_dispatcher]
+    if missing_command_guard:
+        raise SystemExit("Playback, zoom, import and effect commands lack the shared Android panic boundary: " + "; ".join(missing_command_guard))
+    print("Verified a shared panic boundary for all Ae UI commands, including playback, zoom, import and effects.")
+    native_effect_controls = (root / "crates/ui-egui/src/panels/effect_controls/panel.rs").read_text(encoding="utf-8")
+    native_delete_required = (
+        "EFFECTCRAFT_ANDROID_AE_EFFECT_DELETE_BUTTON_V1",
+        "let remove_rect = Rect::from_min_size",
+        'actions.push(("effect.remove".into(), json!({"layer": layer.id.0, "effect": g.uid})))',
+        "effectControls.effect.{}.remove",
+    )
+    missing_native_delete = [token for token in native_delete_required if token not in native_effect_controls]
+    if missing_native_delete:
+        raise SystemExit("The native Ae Effect Controls panel lacks a working visible delete action: " + "; ".join(missing_native_delete))
+    print("Verified visible per-effect deletion in the native Ae Effect Controls panel.")
     # AM-style Undo/Redo must use the engine's native project history, not a visual-only button.
     undo_required = (
         "EFFECTCRAFT_ANDROID_AM_UNDO_REDO_BUTTONS_V1",
@@ -201,6 +224,22 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     if missing_undo or "Undo =>" not in icons or "Redo =>" not in icons:
         raise SystemExit("AM-style Undo/Redo is missing or disconnected from native edit history: " + "; ".join(missing_undo))
     print("Verified AM-style Undo/Redo buttons call the native edit history.")
+    am_editor_path = root / "crates/ui-egui/src/am_editor.rs"
+    if not am_editor_path.is_file():
+        raise SystemExit("The AM mobile editor is missing.")
+    am_editor_source = am_editor_path.read_text(encoding="utf-8")
+    effect_delete_required = (
+        "EFFECTCRAFT_AM_EFFECT_STACK_DELETE_V1",
+        'egui::Button::new("删除")',
+        '"effect.remove"',
+        'app.session.execute("effect.remove"',
+        'am.motion.effect.delete.',
+        "删除此效果",
+    )
+    missing_effect_delete = [token for token in effect_delete_required if token not in am_editor_source]
+    if missing_effect_delete:
+        raise SystemExit("AM effect-stack entries do not expose working native effect deletion: " + "; ".join(missing_effect_delete))
+    print("Verified each AM effect-stack row can delete its effect through native history.")
     export_labels = [
         "导出 AE 电脑版工程",
         "导出Ae手机版工程",

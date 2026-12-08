@@ -58,14 +58,38 @@ def main() -> None:
                 list_ui.label("尚未添加效果");
             }
             for (uid, name) in &items {
-                let response = list_ui.add_sized([body.width() - 8.0, 42.0], egui::Button::new(name));
+                // EFFECTCRAFT_AM_EFFECT_STACK_DELETE_V1
+                // Keep selection and deletion as separate, real engine actions. Deletion
+                // uses effect.remove so it participates in the native undo/redo history.
+                let (response, delete_response) = list_ui.horizontal(|row| {
+                    let response = row.add_sized(
+                        [(body.width() - 62.0).max(1.0), 42.0],
+                        egui::Button::new(name),
+                    );
+                    let delete_response = row.add_sized([52.0, 42.0], egui::Button::new("删除"));
+                    (response, delete_response)
+                }).inner;
                 app.auto.add_response(&format!("am.motion.effect.select.{uid}"), &response, name);
+                app.auto.add_response(&format!("am.motion.effect.delete.{uid}"), &delete_response, "删除此效果");
                 if response.clicked() {
                     ctx.data_mut(|d| {
                         d.insert_temp(Id::new("EFFECTCRAFT_AM_SELECTED_EFFECT_ID"), *uid);
                         d.insert_temp(Id::new(AM_MOTION_TAB_ID), "effect_params".to_string());
                     });
                     section = "effect_params".into();
+                }
+                if delete_response.clicked() {
+                    match app.session.execute("effect.remove", json!({"layer": layer_id, "effect": *uid})) {
+                        Ok(_) => {
+                            ctx.data_mut(|d| {
+                                d.remove::<u64>(Id::new("EFFECTCRAFT_AM_SELECTED_EFFECT_ID"));
+                                d.insert_temp(Id::new(AM_MOTION_TAB_ID), "effects".to_string());
+                            });
+                            app.ui.status = format!("已删除效果：{name}");
+                            ctx.request_repaint();
+                        }
+                        Err(error) => app.ui.status = format!("删除效果失败：{error}"),
+                    }
                 }
             }
         });

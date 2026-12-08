@@ -96,6 +96,48 @@ def main() -> None:
     else:
         print("All-panel panic boundary is already installed.")
 
+    # Route all Ae menu, toolbar, import, playback, zoom and effect commands through one
+    # panic boundary. Panel-level guards remain useful for drawing failures; this catches
+    # command execution failures before they unwind through the Android event loop.
+    invoke_path = root / "crates/ui-egui/src/menus/invoke.rs"
+    if not invoke_path.is_file():
+        raise SystemExit("The shared UI command dispatcher is missing.")
+    invoke_source = invoke_path.read_text(encoding="utf-8")
+    invoke_marker = "EFFECTCRAFT_ANDROID_UI_COMMAND_PANIC_BOUNDARY_V1"
+    if invoke_marker not in invoke_source:
+        signature = "pub fn invoke(app: &mut EffectcraftApp, ctx: &egui::Context, id: &str, params: Value) -> Result<Value, String> {"
+        wrapper = """/// EFFECTCRAFT_ANDROID_UI_COMMAND_PANIC_BOUNDARY_V1
+/// Playback, zoom, import and effect commands share this entry point. Convert a Rust unwind
+/// into a visible command error instead of allowing it to close the Android editor.
+pub fn invoke(app: &mut EffectcraftApp, ctx: &egui::Context, id: &str, params: Value) -> Result<Value, String> {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        invoke_unchecked(app, ctx, id, params)
+    }));
+    match result {
+        Ok(result) => result,
+        Err(payload) => {
+            let detail = payload
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| payload.downcast_ref::<&str>().copied())
+                .unwrap_or("unknown panic");
+            log::error!("UI command {id} panicked; Ae remains open: {detail}");
+            let message = format!("操作 {id} 发生内部异常，已阻止编辑器退出。请检查当前工程后重试。");
+            app.ui.status = message.clone();
+            Err(message)
+        }
+    }
+}
+
+fn invoke_unchecked(app: &mut EffectcraftApp, ctx: &egui::Context, id: &str, params: Value) -> Result<Value, String> {"""
+        if invoke_source.count(signature) != 1:
+            raise SystemExit("Could not uniquely locate the shared Ae UI command dispatcher.")
+        invoke_source = invoke_source.replace(signature, wrapper, 1)
+        invoke_path.write_text(invoke_source, encoding="utf-8")
+        print("Installed a shared panic boundary for playback, zoom, import, effect and toolbar commands.")
+    elif "fn invoke_unchecked(" not in invoke_source:
+        raise SystemExit("The shared UI command panic marker exists without its guarded implementation.")
+
     # Parameter scrubbing bug: egui Response::drag_delta is cumulative from drag start.
     # Adding that cumulative value to the already-updated project value every frame causes
     # repeated overshoot and a burst of expensive preview refreshes on long touch drags.
@@ -262,6 +304,46 @@ fn value_scalar""",
     missing_touch_controls = [token for token in required_touch_controls if token not in rows]
     if missing_touch_controls:
         raise SystemExit("Android touch parameter controls are incomplete: " + "; ".join(missing_touch_controls))
+
+    # Give the native Ae Effect Controls list an explicit remove action as well as
+    # the existing right-click menu. Keep Reset and About in their familiar positions.
+    effect_panel_path = root / "crates/ui-egui/src/panels/effect_controls/panel.rs"
+    effect_panel = effect_panel_path.read_text(encoding="utf-8")
+    effect_delete_marker = "EFFECTCRAFT_ANDROID_AE_EFFECT_DELETE_BUTTON_V1"
+    if effect_delete_marker not in effect_panel:
+        effect_panel = replace_once(
+            effect_panel,
+            'let reset = Rect::from_min_size(pos2(r.max.x - 96.0, r.center().y - 9.0), vec2(40.0, 18.0));',
+            'let reset = Rect::from_min_size(pos2(r.max.x - 140.0, r.center().y - 9.0), vec2(40.0, 18.0));',
+            "make room for the native Ae delete button",
+        )
+        old_actions = """        if rresp.clicked() {
+            actions.push(("effect.reset".into(), json!({"layer": layer.id.0, "effect": g.uid})));
+        }
+        about_button(app, ui, &bp, &t, effect, g, r);"""
+        new_actions = """        if rresp.clicked() {
+            actions.push(("effect.reset".into(), json!({"layer": layer.id.0, "effect": g.uid})));
+        }
+        // EFFECTCRAFT_ANDROID_AE_EFFECT_DELETE_BUTTON_V1
+        let remove_rect = Rect::from_min_size(pos2(r.max.x - 96.0, r.center().y - 9.0), vec2(40.0, 18.0));
+        let remove_response = ui.interact(remove_rect, egui::Id::unique(("ec-remove", g.uid)), Sense::click());
+        bp.text(
+            remove_rect.center(),
+            Align2::CENTER_CENTER,
+            "删除",
+            Tokens::ui(11.5),
+            if remove_response.hovered() { t.hot_text } else { t.text_dim },
+        );
+        app.auto.add(&format!("effectControls.effect.{}.remove", g.uid), remove_rect, "删除此效果");
+        if remove_response.clicked() {
+            actions.push(("effect.remove".into(), json!({"layer": layer.id.0, "effect": g.uid})));
+        }
+        about_button(app, ui, &bp, &t, effect, g, r);"""
+        effect_panel = replace_once(effect_panel, old_actions, new_actions, "add a visible native Ae effect delete action")
+        effect_panel_path.write_text(effect_panel, encoding="utf-8")
+        print("Added a native Ae Effect Controls delete button backed by effect.remove.")
+    elif 'actions.push(("effect.remove".into(), json!({"layer": layer.id.0, "effect": g.uid})))' not in effect_panel:
+        raise SystemExit("The native Ae effect delete marker exists without a working effect.remove action.")
 
     # The viewer also has an independent frame-level panic guard that retries on CPU.
     # Verify it remains present so effect renderer failures do not unwind through the UI.
