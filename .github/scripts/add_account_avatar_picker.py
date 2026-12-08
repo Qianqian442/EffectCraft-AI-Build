@@ -24,7 +24,7 @@ def patch_cargo(effectcraft: Path) -> None:
     dependency_entries = [
         ("base64", 'base64 = "0.22"'),
         ("image", 'image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }'),
-        ("pollster", 'pollster = "0.4"'),
+        ("pollster", 'pollster = "1"'),
         # The builder vendors its Android SAF-enabled rfd at workspace_root/vendor/rfd.
         # From crates/ui-egui this is ../../vendor/rfd.
         ("rfd", 'rfd = { path = "../../vendor/rfd", default-features = false }'),
@@ -334,7 +334,9 @@ fn encode_avatar_file(path: &std::path::Path) -> Result<(String, String), String
         self.avatar_picker_target = Some(target);
         self.avatar_picker_status = "正在打开手机相册…".to_string();
         std::thread::spawn(move || {
-            let result = match pollster::block_on(rfd::artcraft_saf::pick_image()) {
+            let picked: Option<Vec<std::path::PathBuf>> =
+                pollster::block_on(rfd::artcraft_saf::pick_image());
+            let result = match picked {
                 None => Ok(None),
                 Some(paths) => match paths.into_iter().next() {
                     Some(path) => encode_avatar_file(&path).map(Some),
