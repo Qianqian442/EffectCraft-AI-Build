@@ -1069,6 +1069,8 @@ jobs:
           grep -Fq 'v.extend(newton::specs());' "$EFFECTCRAFT_DIR/crates/engine/src/cmd.rs"
           grep -Fq 'pub mod object_pose;' "$EFFECTCRAFT_DIR/crates/track/src/lib.rs"
           test -s "$EFFECTCRAFT_DIR/crates/track/src/object_pose.rs"
+          grep -Fq 'pub mod loopflow;' "$EFFECTCRAFT_DIR/crates/track/src/lib.rs"
+          test -s "$EFFECTCRAFT_DIR/crates/track/src/loopflow.rs"
           echo "Newton 2D solver source is integrated; the Rust/Android build below is the compile gate."
 
       - name: Integrate encrypted P2P startup into the main Android Activity
@@ -1885,6 +1887,12 @@ jobs:
         run: |
           set -euo pipefail
           cargo test -p effectcraft-track object_pose::tests --lib
+
+      - name: Test LoopFlow dual-mask mesh mapping
+        working-directory: artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          cargo test -p effectcraft-track loopflow::tests --lib
 
       - name: Build built-in Sapphire-compatible WASM effects
         env:
