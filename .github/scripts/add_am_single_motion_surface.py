@@ -38,6 +38,13 @@ fn am_newton_workspace(
     let mut velocity_x = ctx.data(|d| d.get_temp::<f64>(key("velocity-x"))).unwrap_or(0.0);
     let mut velocity_y = ctx.data(|d| d.get_temp::<f64>(key("velocity-y"))).unwrap_or(0.0);
     let mut body_size = ctx.data(|d| d.get_temp::<f64>(key("body-size"))).unwrap_or(48.0);
+    let mut body_height = ctx.data(|d| d.get_temp::<f64>(key("body-height"))).unwrap_or(48.0);
+    let mut density = ctx.data(|d| d.get_temp::<f64>(key("density"))).unwrap_or(1.0);
+    let mut force_x = ctx.data(|d| d.get_temp::<f64>(key("force-x"))).unwrap_or(0.0);
+    let mut force_y = ctx.data(|d| d.get_temp::<f64>(key("force-y"))).unwrap_or(0.0);
+    let mut torque = ctx.data(|d| d.get_temp::<f64>(key("torque"))).unwrap_or(0.0);
+    let mut angular_velocity = ctx.data(|d| d.get_temp::<f64>(key("angular-velocity"))).unwrap_or(0.0);
+    let mut sensor = ctx.data(|d| d.get_temp::<bool>(key("sensor"))).unwrap_or(false);
     let mut friction = ctx.data(|d| d.get_temp::<f64>(key("friction"))).unwrap_or(0.5);
     let mut restitution = ctx.data(|d| d.get_temp::<f64>(key("restitution"))).unwrap_or(0.15);
     let mut damping = ctx.data(|d| d.get_temp::<f64>(key("damping"))).unwrap_or(0.05);
@@ -53,6 +60,15 @@ fn am_newton_workspace(
     let mut joint_kind = ctx.data(|d| d.get_temp::<u32>(key("joint-kind"))).unwrap_or(0).min(3);
     let mut joint_stiffness = ctx.data(|d| d.get_temp::<f64>(key("joint-stiffness"))).unwrap_or(40.0);
     let mut joint_damping = ctx.data(|d| d.get_temp::<f64>(key("joint-damping"))).unwrap_or(4.0);
+    let mut joint_anchor_ax = ctx.data(|d| d.get_temp::<f64>(key("joint-anchor-ax"))).unwrap_or(0.0);
+    let mut joint_anchor_ay = ctx.data(|d| d.get_temp::<f64>(key("joint-anchor-ay"))).unwrap_or(0.0);
+    let mut joint_anchor_bx = ctx.data(|d| d.get_temp::<f64>(key("joint-anchor-bx"))).unwrap_or(0.0);
+    let mut joint_anchor_by = ctx.data(|d| d.get_temp::<f64>(key("joint-anchor-by"))).unwrap_or(0.0);
+    let mut joint_axis_degrees = ctx.data(|d| d.get_temp::<f64>(key("joint-axis-degrees"))).unwrap_or(0.0);
+    let mut joint_rest_length = ctx.data(|d| d.get_temp::<f64>(key("joint-rest-length"))).unwrap_or(96.0);
+    let mut joint_limits_enabled = ctx.data(|d| d.get_temp::<bool>(key("joint-limits-enabled"))).unwrap_or(false);
+    let mut joint_limit_min = ctx.data(|d| d.get_temp::<f64>(key("joint-limit-min"))).unwrap_or(-90.0);
+    let mut joint_limit_max = ctx.data(|d| d.get_temp::<f64>(key("joint-limit-max"))).unwrap_or(90.0);
     let mut solve = false;
 
     egui::Window::new("Newton 物理动力学")
@@ -84,13 +100,22 @@ fn am_newton_workspace(
                         ui.selectable_value(&mut shape, 0, "矩形碰撞体");
                         ui.selectable_value(&mut shape, 1, "圆形碰撞体");
                     });
-                ui.add(egui::Slider::new(&mut body_size, 4.0..=500.0).text(if shape == 0 { "碰撞半宽 / 半高" } else { "碰撞半径" }));
+                ui.add(egui::Slider::new(&mut body_size, 4.0..=500.0).text(if shape == 0 { "碰撞半宽" } else { "碰撞半径" }));
+                if shape == 0 {
+                    ui.add(egui::Slider::new(&mut body_height, 4.0..=500.0).text("碰撞半高"));
+                }
+                ui.add(egui::Slider::new(&mut density, 0.01..=100.0).text("刚体密度 / 质量"));
                 ui.add(egui::Slider::new(&mut friction, 0.0..=2.0).text("表面摩擦"));
                 ui.add(egui::Slider::new(&mut restitution, 0.0..=1.0).text("弹性 / 反弹"));
                 ui.add(egui::Slider::new(&mut damping, 0.0..=5.0).text("空气阻尼"));
                 ui.add(egui::Slider::new(&mut velocity_x, -1500.0..=1500.0).text("初始水平速度"));
                 ui.add(egui::Slider::new(&mut velocity_y, -1500.0..=1500.0).text("初始垂直速度"));
+                ui.add(egui::Slider::new(&mut angular_velocity, -720.0..=720.0).text("初始角速度"));
+                ui.add(egui::Slider::new(&mut force_x, -5000.0..=5000.0).text("持续水平力"));
+                ui.add(egui::Slider::new(&mut force_y, -5000.0..=5000.0).text("持续垂直力"));
+                ui.add(egui::Slider::new(&mut torque, -5000.0..=5000.0).text("持续扭矩"));
                 ui.checkbox(&mut fixed_rotation, "锁定刚体旋转");
+                ui.checkbox(&mut sensor, "传感器（只检测接触，不产生物理推开）");
                 ui.add_enabled_ui(layer_ids.len() >= 2, |ui| {
                     ui.checkbox(&mut static_first, "将第一个选中图层设为静态碰撞体");
                 });
@@ -108,6 +133,20 @@ fn am_newton_workspace(
                                 ui.selectable_value(&mut joint_kind, 2, "滑动关节");
                                 ui.selectable_value(&mut joint_kind, 3, "弹簧关节");
                             });
+                        ui.add(egui::Slider::new(&mut joint_anchor_ax, -500.0..=500.0).text("A 锚点 X"));
+                        ui.add(egui::Slider::new(&mut joint_anchor_ay, -500.0..=500.0).text("A 锚点 Y"));
+                        ui.add(egui::Slider::new(&mut joint_anchor_bx, -500.0..=500.0).text("B 锚点 X"));
+                        ui.add(egui::Slider::new(&mut joint_anchor_by, -500.0..=500.0).text("B 锚点 Y"));
+                        ui.add(egui::Slider::new(&mut joint_axis_degrees, -180.0..=180.0).text("关节滑动轴角度"));
+                        ui.add(egui::Slider::new(&mut joint_rest_length, 1.0..=1000.0).text("关节参考长度"));
+                        ui.checkbox(&mut joint_limits_enabled, "启用关节角度 / 位移限制");
+                        if joint_limits_enabled {
+                            ui.add(egui::Slider::new(&mut joint_limit_min, -360.0..=360.0).text("限制下界"));
+                            ui.add(egui::Slider::new(&mut joint_limit_max, -360.0..=360.0).text("限制上界"));
+                            if joint_limit_min > joint_limit_max {
+                                std::mem::swap(&mut joint_limit_min, &mut joint_limit_max);
+                            }
+                        }
                         if joint_kind == 3 {
                             ui.add(egui::Slider::new(&mut joint_stiffness, 0.0..=500.0).text("弹簧刚度"));
                             ui.add(egui::Slider::new(&mut joint_damping, 0.0..=100.0).text("弹簧阻尼"));
@@ -124,6 +163,13 @@ fn am_newton_workspace(
                     velocity_x = 0.0;
                     velocity_y = 0.0;
                     body_size = 48.0;
+                    body_height = 48.0;
+                    density = 1.0;
+                    force_x = 0.0;
+                    force_y = 0.0;
+                    torque = 0.0;
+                    angular_velocity = 0.0;
+                    sensor = false;
                     friction = 0.5;
                     restitution = 0.15;
                     damping = 0.05;
@@ -134,6 +180,15 @@ fn am_newton_workspace(
                     joint_kind = 0;
                     joint_stiffness = 40.0;
                     joint_damping = 4.0;
+                    joint_anchor_ax = 0.0;
+                    joint_anchor_ay = 0.0;
+                    joint_anchor_bx = 0.0;
+                    joint_anchor_by = 0.0;
+                    joint_axis_degrees = 0.0;
+                    joint_rest_length = 96.0;
+                    joint_limits_enabled = false;
+                    joint_limit_min = -90.0;
+                    joint_limit_max = 90.0;
                 }
                 if ui.button("求解并写入关键帧").clicked() {
                     solve = true;
@@ -147,6 +202,13 @@ fn am_newton_workspace(
         d.insert_temp(key("velocity-x"), velocity_x);
         d.insert_temp(key("velocity-y"), velocity_y);
         d.insert_temp(key("body-size"), body_size);
+        d.insert_temp(key("body-height"), body_height);
+        d.insert_temp(key("density"), density);
+        d.insert_temp(key("force-x"), force_x);
+        d.insert_temp(key("force-y"), force_y);
+        d.insert_temp(key("torque"), torque);
+        d.insert_temp(key("angular-velocity"), angular_velocity);
+        d.insert_temp(key("sensor"), sensor);
         d.insert_temp(key("friction"), friction);
         d.insert_temp(key("restitution"), restitution);
         d.insert_temp(key("damping"), damping);
@@ -159,6 +221,15 @@ fn am_newton_workspace(
         d.insert_temp(key("joint-kind"), joint_kind);
         d.insert_temp(key("joint-stiffness"), joint_stiffness);
         d.insert_temp(key("joint-damping"), joint_damping);
+        d.insert_temp(key("joint-anchor-ax"), joint_anchor_ax);
+        d.insert_temp(key("joint-anchor-ay"), joint_anchor_ay);
+        d.insert_temp(key("joint-anchor-bx"), joint_anchor_bx);
+        d.insert_temp(key("joint-anchor-by"), joint_anchor_by);
+        d.insert_temp(key("joint-axis-degrees"), joint_axis_degrees);
+        d.insert_temp(key("joint-rest-length"), joint_rest_length);
+        d.insert_temp(key("joint-limits-enabled"), joint_limits_enabled);
+        d.insert_temp(key("joint-limit-min"), joint_limit_min);
+        d.insert_temp(key("joint-limit-max"), joint_limit_max);
     });
 
     if solve {
@@ -185,7 +256,7 @@ fn am_newton_workspace(
                 let body_id = format!("layer-{selected_id}");
                 let body_kind = if static_first && index == 0 { "static" } else { "dynamic" };
                 let collider = if shape == 0 {
-                    serde_json::json!({"kind":"box","halfWidth":body_size,"halfHeight":body_size})
+                    serde_json::json!({"kind":"box","halfWidth":body_size,"halfHeight":body_height})
                 } else {
                     serde_json::json!({"kind":"circle","radius":body_size})
                 };
@@ -196,13 +267,16 @@ fn am_newton_workspace(
                     "position": position,
                     "rotation": rotation,
                     "velocity": [velocity_x, velocity_y],
+                    "angularVelocity": angular_velocity.to_radians(),
+                    "force": [force_x, force_y],
+                    "torque": torque,
                     "linearDamping": damping,
                     "angularDamping": damping,
-                    "density": 1.0,
+                    "density": density,
                     "friction": friction,
                     "restitution": restitution,
                     "fixedRotation": fixed_rotation,
-                    "sensor": false
+                    "sensor": sensor
                 }));
                 layer_map.insert(body_id.clone(), serde_json::json!(*selected_id));
                 body_ids.push(body_id);
@@ -216,10 +290,11 @@ fn am_newton_workspace(
                         "bodyA": pair[0],
                         "bodyB": pair[1],
                         "kind": joint_names[joint_kind as usize],
-                        "anchorA": [0.0, 0.0],
-                        "anchorB": [0.0, 0.0],
-                        "axis": [1.0, 0.0],
-                        "restLength": body_size * 2.0,
+                        "anchorA": [joint_anchor_ax, joint_anchor_ay],
+                        "anchorB": [joint_anchor_bx, joint_anchor_by],
+                        "axis": [joint_axis_degrees.to_radians().cos(), joint_axis_degrees.to_radians().sin()],
+                        "limits": if joint_limits_enabled { serde_json::json!([joint_limit_min, joint_limit_max]) } else { serde_json::Value::Null },
+                        "restLength": joint_rest_length,
                         "stiffness": joint_stiffness,
                         "damping": joint_damping
                     }));
@@ -590,6 +665,9 @@ def main() -> None:
         MARKER, 'Sense::drag()', '"滑动此处以移动图层"', 'PanelKind::EffectControls',
         'EFFECTCRAFT_AM_NEWTON_MOBILE_EDITOR_V1', 'newton.solve', 'am.motion.newton.open',
         '物理模拟', '连接相邻选中图层', '弹性 / 反弹', 'layerMap', 'framesPerSecond',
+        '碰撞半高', '刚体密度 / 质量', '持续水平力', '持续垂直力', '初始角速度',
+        '传感器（只检测接触，不产生物理推开）', 'A 锚点 X', 'B 锚点 Y', '启用关节角度 / 位移限制',
+        'angularVelocity', 'torque', 'sensor', 'restLength',
         'am_open_effect_browser(&ctx, Some(layer_id))', '"keys.toggleTransform"',
         '"keys.setSegmentCurve"', '"keys.velocity"',
         '"loop_cycle"', '"loop_pingpong"', '"bounce"',
