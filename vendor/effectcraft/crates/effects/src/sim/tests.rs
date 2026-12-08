@@ -388,8 +388,8 @@ fn collision_test_phys() -> Phys {
 fn collision_test_state() -> PState {
     PState {
         parts: vec![Particle {
-            p: [0.0, 0.09, 0.0],
-            v: [1.0, 2.0, 0.0],
+            p: [0.0, 0.11, 0.0],
+            v: [1.0, -2.0, 0.0],
             age: 0.0,
             life: 3.0,
             rnd: 0.5,
@@ -407,7 +407,7 @@ fn particular_collision_plane_supports_bounce_slide_and_kill() {
     assert_eq!(bounce.parts.len(), 1);
     let particle = &bounce.parts[0];
     assert!((particle.p[1] - 0.1).abs() < 1e-6, "particle should stay on the collision plane");
-    assert!(particle.v[1] < -1.4, "bounce should reverse vertical velocity: {}", particle.v[1]);
+    assert!(particle.v[1] > 1.4, "downward impact should bounce upward: {}", particle.v[1]);
     assert!((particle.v[0] - 0.8).abs() < 1e-5, "friction should damp tangential velocity");
 
     let slide_phys = Phys { collision_mode: 2, ..collision_test_phys() };
@@ -437,7 +437,7 @@ fn particular_collision_sub_emitters_spawn_stable_children() {
     ids.sort_unstable();
     assert_eq!(ids, vec![1, 2, 3], "child IDs must be deterministic and unique");
     assert!(state.parts[1..].iter().all(|p| {
-        (p.p[1] - 0.1).abs() < 1e-6 && (p.v[1] + 0.75).abs() < 1e-5
+        (p.p[1] - 0.1).abs() < 1e-6 && (p.v[1] - 0.75).abs() < 1e-5
     }), "children should inherit the bounced parent velocity");
 }
 
