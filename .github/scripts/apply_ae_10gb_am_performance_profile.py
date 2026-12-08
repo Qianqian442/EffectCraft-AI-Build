@@ -195,6 +195,59 @@ struct EffectBrowserInertia {
 '''const NAME_W: f32 = 88.0;''',
 '''// The clip body already displays the media name; keep the left rail for visibility and color only.
 const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
+        // EFFECTCRAFT_AM_VIEWPORT_RATIO_HEADER_V2: place the ratio control immediately left of Undo.
+        am = once(am,
+'''    let title_left = layout_rect.max.x + 7.0;
+    let title_right = (undo_rect.min.x - 6.0).max(title_left);''',
+'''    let ratio_id = Id::new("am-preview-frame-ratio");
+    let ratio_menu_id = Id::new("am-preview-frame-ratio-menu");
+    let current_ratio = ui.ctx().data(|d| d.get_temp::<String>(ratio_id)).unwrap_or_else(|| "自适应".to_string());
+    let ratio_rect = Rect::from_min_size(pos2(rect.max.x - 206.0, rect.min.y + 7.0), vec2(52.0, 30.0));
+    let ratio_button = button(ui, ratio_rect, &format!("{current_ratio} ▾"), "am-preview-ratio");
+    app.auto.add_response("am.header.preview.ratio", &ratio_button, "调整预览画布比例");
+    if ratio_button.clicked() {
+        crate::widgets::open_popup(ui, ratio_menu_id);
+    }
+    let ratio_choices = vec![
+        "自适应".to_string(), "16:9".to_string(), "9:16".to_string(),
+        "4:3".to_string(), "3:4".to_string(), "1:1".to_string(), "2.39:1".to_string(),
+    ];
+    let current_index = ratio_choices.iter().position(|value| value == &current_ratio).unwrap_or(0);
+    if let Some(choice) = crate::widgets::popup_menu(ui, ratio_menu_id, ratio_rect.left_bottom(), &ratio_choices, Some(current_index)) {
+        if let Some(selected) = ratio_choices.get(choice).cloned() {
+            ui.ctx().data_mut(|d| d.insert_temp(ratio_id, selected));
+        }
+    }
+    let title_left = layout_rect.max.x + 7.0;
+    let title_right = (ratio_rect.min.x - 6.0).max(title_left);''',
+"move the ratio selector to the left of Undo");
+
+        // EFFECTCRAFT_AM_PREVIEW_RATIO_LAYOUT_V2: resizing the preview bay moves playback and timeline together.
+        am = once(am,
+'''    let preview_h = (available * 0.28).clamp(112.0, 210.0).min((available - 190.0).max(92.0));
+    let preview_rect = Rect::from_min_size(pos2(rect.min.x, top_rect.max.y + 4.0), vec2(rect.width(), preview_h));''',
+'''    let ratio_label = ui.ctx().data(|d| d.get_temp::<String>(Id::new("am-preview-frame-ratio"))).unwrap_or_else(|| "自适应".to_string());
+    let selected_aspect = match ratio_label.as_str() {
+        "16:9" => Some(16.0 / 9.0),
+        "9:16" => Some(9.0 / 16.0),
+        "4:3" => Some(4.0 / 3.0),
+        "3:4" => Some(3.0 / 4.0),
+        "1:1" => Some(1.0),
+        "2.39:1" => Some(2.39),
+        _ => None,
+    };
+    let timeline_floor = (available * 0.16).clamp(120.0, 220.0);
+    let max_preview_h = (available - timeline_floor).max(92.0);
+    let preview_h = selected_aspect
+        .map(|aspect| (rect.width() / aspect).min(max_preview_h))
+        .unwrap_or_else(|| (available * 0.28).clamp(112.0, 210.0).min(max_preview_h))
+        .max(92.0);
+    let preview_rect = Rect::from_min_size(pos2(rect.min.x, top_rect.max.y + 4.0), vec2(rect.width(), preview_h));
+    let viewer_rect = selected_aspect.map(|aspect| {
+        let canvas_width = (preview_h * aspect).min(rect.width());
+        Rect::from_center_size(preview_rect.center(), vec2(canvas_width, preview_h))
+    }).unwrap_or(preview_rect);''',
+"reflow the preview, playback bar and timeline from the selected aspect");
         am = once(am,
 '''    let comp_id = app.session.active_comp_id();
     if comp_id.is_some() {
@@ -202,39 +255,28 @@ const NAME_W: f32 = 52.0;''', "compact duplicate layer label rail")
         let viewer_id = app.ui.active_viewer;
         // EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1 also scopes camera-tracker tap-to-toggle selection.
         viewer_ui.ctx().data_mut(|d| d.insert_temp(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"), true));
-        crate::panels::viewers::show(app, &mut viewer_ui, viewer_id, preview_rect);
-        viewer_ui.ctx().data_mut(|d| d.remove::<bool>(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1")));''',
+        crate::panels::viewers::show(app, &mut viewer_ui, viewer_id, preview_rect);''',
 '''    let comp_id = app.session.active_comp_id();
-    // EFFECTCRAFT_AM_PREVIEW_FRAME_RATIO_V1: this changes only the viewer window, never comp dimensions.
-    let ratio_id = Id::new("am-preview-frame-ratio");
-    let ratio = ui.ctx().data(|d| d.get_temp::<String>(ratio_id)).unwrap_or_else(|| "自适应".to_string());
-    let ratio_button_rect = Rect::from_min_size(pos2(preview_rect.max.x - 94.0, preview_rect.min.y + 3.0), vec2(88.0, 22.0));
-    let ratio_button = ui.put(ratio_button_rect, egui::Button::new(format!("预览 {}", ratio)).small());
-    if ratio_button.clicked() {
-        crate::widgets::open_popup(ui, Id::new("am-preview-frame-ratio-menu"));
-    }
-    let ratio_choices = vec!["自适应".to_string(), "16:9".to_string(), "4:3".to_string(), "1:1".to_string()];
-    if let Some(choice) = crate::widgets::popup_menu(ui, Id::new("am-preview-frame-ratio-menu"), ratio_button_rect.left_bottom(), &ratio_choices, Some(match ratio.as_str() { "16:9" => 1, "4:3" => 2, "1:1" => 3, _ => 0 })) {
-        if let Some(selected) = ratio_choices.get(choice).cloned() {
-            ui.ctx().data_mut(|d| d.insert_temp(ratio_id, selected));
-        }
-    }
-    let viewer_rect = match ratio.as_str() {
-        "16:9" | "4:3" | "1:1" => {
-            let (rw, rh) = match ratio.as_str() { "16:9" => (16.0, 9.0), "4:3" => (4.0, 3.0), _ => (1.0, 1.0) };
-            let scale = (preview_rect.width() / rw).min(preview_rect.height() / rh);
-            Rect::from_center_size(preview_rect.center(), vec2(rw * scale, rh * scale))
-        }
-        _ => preview_rect,
-    };
-    ui.painter().rect_filled(preview_rect, 0.0, Color32::from_rgb(15, 17, 21));
+    // The preview bay stays separate; only the framed viewer area is resized.
+    let preview_painter = ui.painter().with_clip_rect(preview_rect);
+    preview_painter.rect_filled(preview_rect, 0.0, Color32::from_rgb(15, 17, 21));
     if comp_id.is_some() {
         let mut viewer_ui = ui.new_child(egui::UiBuilder::new().max_rect(viewer_rect));
         let viewer_id = app.ui.active_viewer;
-        // Preserve the AM-only touch context around the actual composition viewer hook.
+        // Keep native mask editing and camera-tracker touch gestures scoped to this mobile viewer.
         viewer_ui.ctx().data_mut(|d| d.insert_temp(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"), true));
-        crate::panels::viewers::show(app, &mut viewer_ui, viewer_id, viewer_rect);
-        viewer_ui.ctx().data_mut(|d| d.remove::<bool>(Id::new("EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1")));''', "preview ratio selector")
+        crate::panels::viewers::show(app, &mut viewer_ui, viewer_id, viewer_rect);''',
+"draw the native composition in the selected aspect window");
+        am = once(am,
+'''        let p = ui.painter().with_clip_rect(preview_rect);
+        p.rect_filled(preview_rect, 0.0, Color32::from_rgb(15, 17, 21));
+        p.text(preview_rect.center(), Align2::CENTER_CENTER, "请打开或新建一个工程", Tokens::ui(12.0), t.text_dim);
+    }''',
+'''        preview_painter.rect_filled(viewer_rect, 0.0, Color32::from_rgb(15, 17, 21));
+        preview_painter.text(viewer_rect.center(), Align2::CENTER_CENTER, "请打开或新建一个工程", Tokens::ui(12.0), t.text_dim);
+    }
+    preview_painter.rect_stroke(viewer_rect, 0.0, Stroke::new(1.0, t.separator), egui::StrokeKind::Outside);''',
+"keep empty viewer state inside the selected canvas");
         am = am.replace("EFFECTCRAFT_AM_TIMELINE_PAN_ANYWHERE_V1", "EFFECTCRAFT_AM_TIMELINE_PAN_ANYWHERE_V1\n// EFFECTCRAFT_AM_TIMELINE_INERTIA_V1")
         am = am.replace("EFFECTCRAFT_AM_EFFECT_BROWSER_TOUCH_SCROLL_V2", "EFFECTCRAFT_AM_EFFECT_BROWSER_TOUCH_SCROLL_V2\n    // EFFECTCRAFT_AM_EFFECT_BROWSER_INERTIA_V1")
         am = am.replace("EFFECTCRAFT_AM_PREVIEW_FRAME_RATIO_V1", "EFFECTCRAFT_AM_PREVIEW_FRAME_RATIO_V1")
