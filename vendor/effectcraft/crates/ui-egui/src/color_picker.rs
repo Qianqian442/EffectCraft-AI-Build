@@ -739,7 +739,7 @@ mod tests {
     #[test]
     fn a_new_modal_backdrop_cannot_deliver_a_pending_sample() {
         let mut harness = sampling_viewer();
-        harness.state_mut().dialog = Some(crate::Dialog::About);
+        harness.state_mut().dialog = Some(crate::Dialog::SolidSettings);
         assert_eq!(press_sampling_viewer(&mut harness), None, "the first modal pass must already exclude its backdrop");
     }
 
@@ -754,7 +754,7 @@ mod tests {
             note_overlay(ctx, Rect::from_min_size(pos2(100.0, 100.0), vec2(120.0, 80.0)));
             arm(ctx, egui::Id::unique("test-picker"));
             assert_eq!(eyedropper_point(ctx), Some(point));
-            note_dialog(ctx, Some(crate::Dialog::About));
+            note_dialog(ctx, Some(crate::Dialog::SolidSettings));
             assert_eq!(eyedropper_point(ctx), None);
         });
         output.textures_delta.clear();
