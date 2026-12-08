@@ -5,6 +5,7 @@ use super::{Buf, EffectCtx, Image, IntoParallelRefIterator, ParallelIterator, Si
 // ------------------------------------------------------------------ CC Particle World
 
 pub(super) static PW_CACHE: SimCache<PState> = SimCache::new(6);
+// EFFECTCRAFT_TRAPCODE_PARTICULAR_ENGINE_V1
 pub(super) static PARTICULAR_CACHE: SimCache<PState> = SimCache::new(6);
 pub(super) const PARTICULAR: Stepped = Stepped { cache: &PARTICULAR_CACHE, salt: 0x5452_4150, skip: &[PW_EFFECT_CAMERA], k: PW_RATE, gpu: false };
 
