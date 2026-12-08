@@ -60,6 +60,7 @@ jobs:
             .github/scripts/verify_android_source_patches.py
           python3 .github/scripts/build_am_mobile_editing_page.py
           python3 .github/scripts/apply_ae_10gb_am_performance_profile.py
+          python3 .github/scripts/apply_ae_10gb_am_performance_profile.py
 
       - name: Verify preview ratio, transport, timeline and mask wiring
         run: |
