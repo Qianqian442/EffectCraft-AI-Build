@@ -7,7 +7,6 @@
 use crate::camtrack::linalg::{cholesky_solve, mv, rodrigues};
 use crate::klt::{GrayPyramid, LkOpts, analysis_factor, track};
 use crate::Frame;
-use effectcraft_raster::Image;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -444,6 +443,7 @@ pub fn solve_pose_sequence(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use effectcraft_raster::Image;
 
     fn model_points() -> Vec<[f64; 3]> {
         vec![
