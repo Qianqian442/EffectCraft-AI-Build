@@ -36,7 +36,7 @@ def main() -> None:
         anchor = "mod output_guard;"
         if lib_text.count(anchor) != 1:
             raise SystemExit("Cannot locate the unique engine module declaration anchor")
-        lib_text = lib_text.replace(anchor, anchor + "\\npub mod physics2d;", 1)
+        lib_text = lib_text.replace(anchor, anchor + "\npub mod physics2d;", 1)
         lib.write_text(lib_text, encoding="utf-8")
 
     shutil.copyfile(source_module, module)
@@ -48,9 +48,9 @@ def main() -> None:
         if marker not in notice_text:
             notice.write_text(
                 notice_text.rstrip()
-                + "\n\nRapier 2D physics engine\\n"
-                  "https://github.com/dimforge/rapier — Apache-2.0 license.\\n"
-                  "Used by the Newton-style 2D rigid-body simulation in crates/engine/src/physics2d.rs.\\n",
+                + "\n\nRapier 2D physics engine\n"
+                  "https://github.com/dimforge/rapier — Apache-2.0 license.\n"
+                  "Used by the Newton-style 2D rigid-body simulation in crates/engine/src/physics2d.rs.\n",
                 encoding="utf-8",
             )
 
