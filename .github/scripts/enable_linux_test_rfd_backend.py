@@ -39,16 +39,16 @@ def main() -> None:
         print(f"{FEATURE} is already configured.")
         return
 
-    section = re.search(r"(?m)^\\[features\\]\\s*$", source)
+    section = re.search(r"(?m)^\[features\]\s*$", source)
     if section:
-        next_section = re.search(r"(?m)^\\[", source[section.end():])
+        next_section = re.search(r"(?m)^\[", source[section.end():])
         end = section.end() + next_section.start() if next_section else len(source)
         feature_block = source[section.end():end]
-        if re.search(rf"(?m)^\\s*{re.escape(FEATURE)}\\s*=", feature_block):
+        if re.search(rf"(?m)^\s*{re.escape(FEATURE)}\s*=", feature_block):
             raise SystemExit(f"{FEATURE} exists but has an unexpected definition.")
-        source = source[:end].rstrip() + "\\n" + FEATURE_VALUE + "\\n" + source[end:]
+        source = source[:end].rstrip() + "\n" + FEATURE_VALUE + "\n" + source[end:]
     else:
-        source = source.rstrip() + "\\n\\n[features]\\n" + FEATURE_VALUE + "\\n"
+        source = source.rstrip() + "\n\n[features]\n" + FEATURE_VALUE + "\n"
 
     parsed = tomllib.loads(source)
     if parsed.get("features", {}).get(FEATURE) != ["rfd/xdg-portal"]:
