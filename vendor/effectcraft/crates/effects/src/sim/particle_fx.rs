@@ -34,6 +34,8 @@ pub(super) fn pw_phys(ctx: &EffectCtx) -> Phys {
         extra_angle: pr.f("physics/extraAngle") as f32,
         emitter_shape: 0,
         turbulence_scale: 5.0,
+        turbulence_strength: 0.0,
+        turbulence_directional: false,
         seed: (pr.f("extras/randomSeed") as u32).wrapping_mul(0x9e3779b9) ^ ctx.seed,
         max: 40_000,
         flat: false,
@@ -215,11 +217,8 @@ pub(super) fn particular_phys(ctx: &EffectCtx) -> Phys {
     let mut phys = pw_phys(ctx);
     phys.emitter_shape = pr.e("emitter/shape").min(4);
     phys.turbulence_scale = (pr.f("physics/turbulenceScale") as f32).clamp(0.01, 100.0);
-    let turbulence = (pr.f("physics/turbulenceStrength") as f32).clamp(0.0, 20.0);
-    if turbulence > 0.0 {
-        phys.anim = if pr.e("physics/turbulenceMode") == 0 { 8 } else { 9 };
-        phys.extra = turbulence;
-    }
+    phys.turbulence_strength = (pr.f("physics/turbulenceStrength") as f32).clamp(0.0, 20.0);
+    phys.turbulence_directional = pr.e("physics/turbulenceMode") == 1;
     phys.max = 80_000;
     phys
 }
@@ -290,6 +289,8 @@ pub(super) fn ps2_phys(ctx: &EffectCtx) -> Phys {
         extra_angle: 45.0 * pr.f("physics/extra") as f32,
         emitter_shape: 0,
         turbulence_scale: 5.0,
+        turbulence_strength: 0.0,
+        turbulence_directional: false,
         seed: (pr.f("randomSeed") as u32).wrapping_mul(0x85ebca6b) ^ ctx.seed,
         max: 40_000,
         flat: true,
@@ -361,6 +362,8 @@ pub(super) fn mercury_phys(ctx: &EffectCtx) -> Phys {
         extra_angle: 45.0 * pr.f("extra") as f32,
         emitter_shape: 0,
         turbulence_scale: 5.0,
+        turbulence_strength: 0.0,
+        turbulence_directional: false,
         seed: ctx.seed.wrapping_mul(0xc2b2ae35),
         max: 4_000,
         flat: true,
