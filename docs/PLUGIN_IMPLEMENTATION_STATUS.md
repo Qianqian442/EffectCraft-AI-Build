@@ -35,12 +35,12 @@ Useful test commands run by CI:
 
 Passing these tests is necessary but does not replace Android installation, touch workflow, gallery export, and long-duration device verification.
 
-## Effect browser cover and preview acceptance
+## Effect browser cover replacement acceptance
 
-The effect browser must not use generic generated FX glyphs, category-colored vector art, or a static label as the visual cover for a real effect. Use the supplied dog photo as the common still-image preview source for image/video effects. Render each cover by running that effect's actual registered renderer with its real default parameters against the source image; do not imitate the effect with a category-specific UI overlay. Cache the resulting thumbnail by source-image hash, effect ID, effect implementation version, and parameter preset so that changing the source or renderer invalidates stale covers.
+Replace only the visual cover shown for each effect in the Ae and Ae×am effect browsers. Use the dog photo supplied in the conversation as the common reference image where the effect can be demonstrated on an image. Apply the actual effect to that image to produce the cover; do not substitute a generic FX glyph, category-colored vector art, or an unrelated placeholder.
 
-Each effect detail view should show the rendered result and provide an original/processed comparison. Applying the effect from the browser must still add the same registered effect and parameter group to the selected layer, so the cover, detail preview, timeline properties, project serialization, playback, and final export all use the same implementation. Effects that cannot be meaningfully demonstrated on a still image (for example audio-only or temporal tracking effects) must use an appropriate audio/video sample or an honest capability preview rather than falsely claiming that the still photo demonstrates them.
+A cover may be a still image or a short looping animation, whichever best represents that effect. For example, static color grading or blur covers may be still images, while particles, light movement, distortion or other naturally animated effects may use motion. The choice of still versus animated cover is visual presentation only.
 
-The photo supplied in the conversation is a preview reference for the app. Do not publish the raw uploaded photo into the public source repository without an explicit packaging decision; it can be included as an app preview resource in the release build once the asset is deliberately added to the build inputs.
+Do not add click-to-compare, original/processed switching, a detail interaction, or any new cover controls. Do not change how effects are selected, applied, adjusted, keyed, saved, previewed, or exported. This task changes only the cover asset/rendered cover displayed in the browser; the real effect implementation and its existing behavior remain untouched.
 
-This cover requirement is not accepted as complete until the thumbnail output is produced by the real renderer and verified for representative blur, color, distortion, keying/matte, particle, and 3D effects on Android. A placeholder FX icon does not pass.
+Use the actual effect implementation to create its cover, not a hand-drawn imitation of the effect. Keep each cover associated with the correct effect ID and refresh it when the cover source or effect implementation changes.
