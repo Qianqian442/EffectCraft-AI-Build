@@ -206,7 +206,7 @@ def main() -> None:
         'id.starts_with("hsl_")',
         'id.starts_with("curve_")',
         '"shadow_wheel_strength"',
-        '"enable_detail"',
+        'id.starts_with("enable_")',
     )
     missing = [token for token in required if token not in panel]
     if missing:
