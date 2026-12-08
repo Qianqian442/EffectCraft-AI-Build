@@ -109,7 +109,7 @@ def main() -> None:
         target = output / f"ec_sapphire_{name}.wasm"
         command = [
             rustc, "--edition=2024", "--target=wasm32-unknown-unknown",
-            "--crate-type=cdylib", "-C", "opt-level=z", "-C", "panic=abort",
+            "--crate-type=cdylib", "-C", "opt-level=3", "-C", "panic=abort",
             "--cfg", f"sapphire_{name}", str(source), "-o", str(target),
         ]
         print("Building:", " ".join(command))
