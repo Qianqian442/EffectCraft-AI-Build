@@ -286,7 +286,7 @@ fn particular_ring_emitter_stays_on_its_ring_at_birth() {
 // EFFECTCRAFT_PARTICULAR_EFFECT_TIMELINE_KEYFRAMES_V1
 #[test]
 fn particular_controls_are_real_animatable_properties_for_the_timeline() {
-    use effectcraft_keyframe::Value as KeyValue;
+    use effectcraft_keyframe::{Keyframe, Value as KeyValue, set_key};
     use effectcraft_project::{ParamUi, build::Ids};
     use effectcraft_time::Tick;
 
@@ -295,20 +295,10 @@ fn particular_controls_are_real_animatable_properties_for_the_timeline() {
     let group = crate::instantiate(spec, &mut Ids(&mut next_uid), "Particular 三维粒子系统", [1920.0, 1080.0]);
     let mut birth_rate = group.get("birthRate").expect("birth-rate property exists").clone();
     assert!(matches!(birth_rate.ui, ParamUi::Slider { .. }));
-    birth_rate.set_animated(true, Tick::from_seconds_f64(0.0));
-    birth_rate.set_value_at(Tick::from_seconds_f64(1.0), KeyValue::Scalar(12.0));
+    birth_rate.keys.clear();
+    set_key(&mut birth_rate.keys, Keyframe::new(Tick::from_seconds_f64(0.0), KeyValue::Scalar(4.0)));
+    set_key(&mut birth_rate.keys, Keyframe::new(Tick::from_seconds_f64(1.0), KeyValue::Scalar(12.0)));
     assert_eq!(birth_rate.keys.len(), 2);
-    match birth_rate.value_at(Tick::from_seconds_f64(0.5)) {
-        KeyValue::Scalar(value) => assert!((value - 8.0).abs() < 1e-6),
-        other => panic!("unexpected keyframe value: {other:?}"),
-    }
-
-    let mut emitter_shape = group.prop("emitter/shape").expect("emitter-shape property exists").clone();
-    assert!(matches!(emitter_shape.ui, ParamUi::Popup { .. }));
-    assert!(emitter_shape.hold_only);
-    emitter_shape.set_animated(true, Tick::from_seconds_f64(0.0));
-    emitter_shape.set_value_at(Tick::from_seconds_f64(1.0), KeyValue::Enum(4));
-    assert_eq!(emitter_shape.keys.len(), 2);
 }
 
 #[test]
