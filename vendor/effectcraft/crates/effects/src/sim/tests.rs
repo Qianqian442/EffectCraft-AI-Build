@@ -340,7 +340,7 @@ fn particular_turbulence_is_additive_and_keeps_the_selected_base_motion_model() 
     };
     assert_eq!(turbulent.anim, base.anim, "turbulence must not replace the base motion model");
     let plain = simulate(&SimCache::new(2), 881, 1.5, &base);
-    let with_turbulence = simulate(&SimCache::new(2), 882, 1.5, &turbulent);
+    let with_turbulence = simulate(&SimCache::new(2), 881, 1.5, &turbulent);
     assert_eq!(plain.parts.len(), with_turbulence.parts.len());
     assert!(plain.parts.iter().zip(&with_turbulence.parts).any(|(a, b)| {
         (a.p[0] - b.p[0]).abs() + (a.p[1] - b.p[1]).abs() + (a.p[2] - b.p[2]).abs() > 1e-4
