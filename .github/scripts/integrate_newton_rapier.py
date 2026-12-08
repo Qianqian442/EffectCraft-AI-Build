@@ -18,8 +18,12 @@ def main() -> None:
     cmd_root = engine / "src" / "cmd.rs"
     cmd_module = engine / "src" / "cmd" / "newton.rs"
     source_cmd_module = assets / "vendor" / "effectcraft" / "crates" / "engine" / "src" / "cmd" / "newton.rs"
+    track = root / "crates" / "track"
+    track_lib = track / "src" / "lib.rs"
+    track_module = track / "src" / "object_pose.rs"
+    source_track_module = assets / "vendor" / "effectcraft" / "crates" / "track" / "src" / "object_pose.rs"
 
-    for required in (cargo, lib, source_module, cmd_root, source_cmd_module):
+    for required in (cargo, lib, source_module, cmd_root, source_cmd_module, track_lib, source_track_module):
         if not required.is_file():
             raise SystemExit(f"Required Newton integration input is missing: {required}")
 
@@ -56,6 +60,14 @@ def main() -> None:
         cmd_root_text = cmd_root_text.replace(anchor, anchor + "\n        v.extend(newton::specs());", 1)
     cmd_root.write_text(cmd_root_text, encoding="utf-8")
     shutil.copyfile(source_cmd_module, cmd_module)
+    track_lib_text = track_lib.read_text(encoding="utf-8")
+    if "pub mod object_pose;" not in track_lib_text:
+        anchor = "pub mod mask;"
+        if track_lib_text.count(anchor) != 1:
+            raise SystemExit("Cannot locate the unique tracking module declaration anchor")
+        track_lib_text = track_lib_text.replace(anchor, anchor + "\npub mod object_pose;", 1)
+    track_lib.write_text(track_lib_text, encoding="utf-8")
+    shutil.copyfile(source_track_module, track_module)
 
     notice = root / "NOTICE"
     if notice.is_file():
@@ -70,7 +82,7 @@ def main() -> None:
                 encoding="utf-8",
             )
 
-    if dependency not in cargo.read_text(encoding="utf-8") or "pub mod physics2d;" not in lib.read_text(encoding="utf-8") or not module.is_file() or "mod newton;" not in cmd_root.read_text(encoding="utf-8") or "v.extend(newton::specs());" not in cmd_root.read_text(encoding="utf-8") or not cmd_module.is_file():
+    if dependency not in cargo.read_text(encoding="utf-8") or "pub mod physics2d;" not in lib.read_text(encoding="utf-8") or not module.is_file() or "mod newton;" not in cmd_root.read_text(encoding="utf-8") or "v.extend(newton::specs());" not in cmd_root.read_text(encoding="utf-8") or not cmd_module.is_file() or "pub mod object_pose;" not in track_lib.read_text(encoding="utf-8") or not track_module.is_file():
         raise SystemExit("Newton/Rapier integration verification failed")
     print("EFFECTCRAFT_NEWTON_RAPIER_2D_V1: solver source, engine module and dependency integrated")
 
