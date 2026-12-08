@@ -1551,6 +1551,7 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     if kind == "add" {
         let actions = [
             ("照片/视频", "media"),
+            ("免费素材包", "free_materials"),
             ("音频", "audio"),
             ("文字", "text"),
             ("形状", "shape"),
@@ -1576,6 +1577,24 @@ fn tool_drawer(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
             if response.clicked() {
                 match action {
                     "media" => invoke(app, ui.ctx(), "file.import", json!({"picturesAndVideos": true})),
+                    "free_materials" => {
+                        // The startup installer writes the original CC0 pack here. Import it
+                        // through the normal footage command so every PNG becomes a real project
+                        // item with thumbnails, relinking and ordinary timeline drag/drop.
+                        let root = "/storage/emulated/0/Pictures/Ae免费素材包";
+                        let names = [
+                            "light_leak.png",
+                            "film_burn.png",
+                            "anamorphic_flare.png",
+                            "halftone.png",
+                            "gradient_wipe.png",
+                            "bokeh.png",
+                            "dust_scratches.png",
+                            "film_grain.png",
+                        ];
+                        let paths: Vec<String> = names.iter().map(|name| format!("{root}/{name}")).collect();
+                        invoke(app, ui.ctx(), "file.import", json!({"paths": paths, "background": true}));
+                    }
                     "audio" => invoke(app, ui.ctx(), "file.import", json!({})),
                     "text" => invoke(app, ui.ctx(), "layer.newText", json!({"edit": true})),
                     "shape" => invoke(app, ui.ctx(), "layer.newShape", json!({"kind": "rect"})),
