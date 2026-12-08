@@ -1,5 +1,6 @@
 use super::*;
 use crate::{EffectEnv, run_fx};
+use super::engine::Particle;
 
 fn grey(w: u32, hh: u32) -> Image {
     Image::filled(w, hh, [0.2, 0.2, 0.2, 1.0])
