@@ -117,6 +117,8 @@ jobs:
           python3 .github/scripts/add_am_nv_project_import.py
           python3 .github/scripts/add_ae_dual_project_import.py
           python3 .github/scripts/add_five_project_import_buttons.py
+          python3 -m py_compile .github/scripts/add_qq_project_share.py
+          python3 .github/scripts/add_qq_project_share.py
 
       - name: Install the original AM portrait workspace bridge
         run: |
