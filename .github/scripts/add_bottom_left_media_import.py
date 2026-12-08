@@ -475,7 +475,8 @@ def patch_timeline_right_edge_extends_composition(root: Path) -> None:
     source = timing_path.read_text(encoding="utf-8")
     bounds_marker = "EFFECTCRAFT_ANDROID_EXTEND_COMP_BOUNDS_TESTS_V1"
     if bounds_marker not in source:
-        helper = '''\n// EFFECTCRAFT_ANDROID_EXTEND_COMP_BOUNDS_TESTS_V1
+        helper = '''
+// EFFECTCRAFT_ANDROID_EXTEND_COMP_BOUNDS_TESTS_V1
 fn extend_comp_bounds(duration: Tick, work_area_end: Tick, required_end: Tick) -> (Tick, Tick) {
     let next_duration = duration.max(required_end);
     let next_work_area_end = if work_area_end == duration {
@@ -519,7 +520,7 @@ mod android_extend_comp_bounds_tests {
     }
 }
 '''
-        move_anchor = "\\npub(super) fn move_frames"
+        move_anchor = "\npub(super) fn move_frames"
         if source.count(move_anchor) != 1:
             raise SystemExit("Could not locate the end of layer timing module for composition-bound regression tests")
         source = source.replace(move_anchor, helper + move_anchor, 1)
