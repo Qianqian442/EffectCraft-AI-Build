@@ -55,7 +55,15 @@ def main() -> None:
         ("pub turbulence_scale: f32", engine),
         ("pub turbulence_strength: f32", engine),
         ("pub turbulence_directional: bool", engine),
+        ("pub collision_mode: u32", engine),
+        ("pub collision_sub_emitters: u32", engine),
+        ("physics/collisionMode", registry),
+        ("physics/collisionY", registry),
+        ("physics/subEmitterCount", registry),
+        ("physics/subEmitterVelocity", registry),
         ("particular_turbulence_is_additive_and_keeps_the_selected_base_motion_model", tests),
+        ("particular_collision_plane_supports_bounce_slide_and_kill", tests),
+        ("particular_collision_sub_emitters_spawn_stable_children", tests),
         ("particular_controls_are_real_animatable_properties_for_the_timeline", tests),
         ("particular_box_emitter_stays_within_its_configured_volume", tests),
         ("particular_ring_emitter_stays_on_its_ring_at_birth", tests),
@@ -65,7 +73,7 @@ def main() -> None:
     if missing:
         raise SystemExit("Particular engine integration is incomplete: " + "; ".join(missing))
 
-    print("EFFECTCRAFT_TRAPCODE_PARTICULAR_V1: independent CPU particle state, emitter geometries, turbulence, 3D camera and mobile Chinese controls integrated")
+    print("EFFECTCRAFT_TRAPCODE_PARTICULAR_V2: deterministic CPU particle state, 3D emitters, additive turbulence, collision responses, impact sub-emitters and mobile Chinese controls integrated")
     print("Particular regression tests are present; Rust tests must pass before this effect is marked verified.")
 
 
