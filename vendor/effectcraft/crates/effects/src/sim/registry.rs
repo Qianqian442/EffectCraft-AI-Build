@@ -169,6 +169,7 @@ pub fn specs() -> Vec<EffectSpec> {
             ],
             particle_world,
         ),
+        // EFFECTCRAFT_TRAPCODE_PARTICULAR_SPEC_V1
         spec(
             "ec.sim.trapcodeparticular",
             "Particular 三维粒子系统",
