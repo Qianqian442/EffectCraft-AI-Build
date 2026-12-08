@@ -46,6 +46,7 @@ pub mod mask_interp;
 pub(crate) mod model3d;
 mod nav_more;
 mod newton;
+mod geotracker;
 pub mod paint;
 pub mod panels_cmds;
 pub(crate) mod path_nulls;
@@ -233,6 +234,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(mask_interp::specs());
         v.extend(warp_cmds::specs());
         v.extend(newton::specs());
+        v.extend(geotracker::specs());
         v.extend(camera_cmds::specs());
         v.extend(roto_cmds::specs());
         v.extend(paint::specs());
