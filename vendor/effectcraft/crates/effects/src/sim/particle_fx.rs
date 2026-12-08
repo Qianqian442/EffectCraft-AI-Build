@@ -36,6 +36,12 @@ pub(super) fn pw_phys(ctx: &EffectCtx) -> Phys {
         turbulence_scale: 5.0,
         turbulence_strength: 0.0,
         turbulence_directional: false,
+        collision_mode: 0,
+        collision_y: f32::MAX,
+        collision_restitution: 0.65,
+        collision_friction: 0.15,
+        collision_sub_emitters: 0,
+        collision_sub_emitter_inherit: 0.5,
         seed: (pr.f("extras/randomSeed") as u32).wrapping_mul(0x9e3779b9) ^ ctx.seed,
         max: 40_000,
         flat: false,
@@ -219,6 +225,12 @@ pub(super) fn particular_phys(ctx: &EffectCtx) -> Phys {
     phys.turbulence_scale = (pr.f("physics/turbulenceScale") as f32).clamp(0.01, 100.0);
     phys.turbulence_strength = (pr.f("physics/turbulenceStrength") as f32).clamp(0.0, 20.0);
     phys.turbulence_directional = pr.e("physics/turbulenceMode") == 1;
+    phys.collision_mode = pr.e("physics/collisionMode").min(3);
+    phys.collision_y = pr.f("physics/collisionY") as f32;
+    phys.collision_restitution = (pr.f("physics/collisionRestitution") as f32).clamp(0.0, 1.5);
+    phys.collision_friction = (pr.f("physics/collisionFriction") as f32).clamp(0.0, 1.0);
+    phys.collision_sub_emitters = pr.f("physics/subEmitterCount").round().clamp(0.0, 16.0) as u32;
+    phys.collision_sub_emitter_inherit = (pr.f("physics/subEmitterVelocity") as f32).clamp(0.0, 2.0);
     phys.max = 80_000;
     phys
 }
@@ -291,6 +303,12 @@ pub(super) fn ps2_phys(ctx: &EffectCtx) -> Phys {
         turbulence_scale: 5.0,
         turbulence_strength: 0.0,
         turbulence_directional: false,
+        collision_mode: 0,
+        collision_y: f32::MAX,
+        collision_restitution: 0.65,
+        collision_friction: 0.15,
+        collision_sub_emitters: 0,
+        collision_sub_emitter_inherit: 0.5,
         seed: (pr.f("randomSeed") as u32).wrapping_mul(0x85ebca6b) ^ ctx.seed,
         max: 40_000,
         flat: true,
@@ -364,6 +382,12 @@ pub(super) fn mercury_phys(ctx: &EffectCtx) -> Phys {
         turbulence_scale: 5.0,
         turbulence_strength: 0.0,
         turbulence_directional: false,
+        collision_mode: 0,
+        collision_y: f32::MAX,
+        collision_restitution: 0.65,
+        collision_friction: 0.15,
+        collision_sub_emitters: 0,
+        collision_sub_emitter_inherit: 0.5,
         seed: ctx.seed.wrapping_mul(0xc2b2ae35),
         max: 4_000,
         flat: true,
