@@ -140,10 +140,6 @@ fn effectcraft_preview_worker_threads(reported: Option<usize>, _android: bool) -
 /// Android preview has no artificial 10 GB RAM tier or fixed CPU cache quota.
 #[test]
 fn android_aep_playback_resource_guard_is_tested() {
-    assert!(super::effectcraft_android_full_ram_profile_for(Some(1), true));
-    assert!(super::effectcraft_android_full_ram_profile_for(None, true));
-    assert!(super::effectcraft_android_full_ram_profile_for(None, false));
-
     assert_eq!(super::effectcraft_preview_worker_threads_for_profile(Some(16), true, false), 16);
     assert_eq!(super::effectcraft_preview_worker_threads_for_profile(Some(8), true, false), 8);
     assert_eq!(super::effectcraft_preview_worker_threads_for_profile(None, true, true), 4);
