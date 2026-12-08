@@ -184,6 +184,14 @@ pub fn solve(spec: &NewtonSimulationSpec, frame_count: u32) -> Result<NewtonSimu
         .sensor(body.sensor);
 
         let (handle, _) = world.insert(builder, collider);
+        if let Some(rigid_body) = world.bodies.get_mut(handle) {
+            if body.force != [0.0, 0.0] {
+                rigid_body.add_force(Vector::new(body.force[0], body.force[1]), true);
+            }
+            if body.torque != 0.0 {
+                rigid_body.add_torque(body.torque, true);
+            }
+        }
         handles.push((body.id.clone(), handle));
     }
 
@@ -192,16 +200,6 @@ pub fn solve(spec: &NewtonSimulationSpec, frame_count: u32) -> Result<NewtonSimu
         .collect();
 
     for frame in 0..frame_count {
-        for (spec_body, (_, handle)) in spec.bodies.iter().zip(handles.iter()) {
-            if let Some(body) = world.bodies.get_mut(*handle) {
-                if spec_body.force != [0.0, 0.0] {
-                    body.add_force(Vector::new(spec_body.force[0], spec_body.force[1]), true);
-                }
-                if spec_body.torque != 0.0 {
-                    body.add_torque(spec_body.torque, true);
-                }
-            }
-        }
         world.step();
         for (index, (_, handle)) in handles.iter().enumerate() {
             let body = world.bodies.get(*handle)
