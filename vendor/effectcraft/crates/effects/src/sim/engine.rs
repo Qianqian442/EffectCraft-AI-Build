@@ -192,10 +192,11 @@ impl Phys {
                 }
                 8 | 9 => {
                     let f = 6.0 * self.extra;
-                    a[0] += (value_noise(q.p[0] * 5.0, q.p[1] * 5.0, q.p[2] * 5.0 + t, seed) - 0.5) * f;
-                    a[1] += (value_noise(q.p[0] * 5.0 + 17.0, q.p[1] * 5.0, q.p[2] * 5.0 + t, seed) - 0.5) * f;
+                    let scale = self.turbulence_scale.max(0.001);
+                    a[0] += (value_noise(q.p[0] * scale, q.p[1] * scale, q.p[2] * scale + t, seed) - 0.5) * f;
+                    a[1] += (value_noise(q.p[0] * scale + 17.0, q.p[1] * scale, q.p[2] * scale + t, seed) - 0.5) * f;
                     if !self.flat {
-                        a[2] += (value_noise(q.p[0] * 5.0, q.p[1] * 5.0 + 31.0, q.p[2] * 5.0 + t, seed) - 0.5) * f;
+                        a[2] += (value_noise(q.p[0] * scale, q.p[1] * scale + 31.0, q.p[2] * scale + t, seed) - 0.5) * f;
                     }
                 }
                 _ => {}
