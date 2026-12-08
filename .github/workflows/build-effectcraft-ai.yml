@@ -1310,7 +1310,7 @@ jobs:
 
 
 
-      - name: Generate the original CC0 Ae free cinema materials pack
+      - name: Generate all 17 original CC0 Ae free cinema materials
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: |
@@ -1319,10 +1319,10 @@ jobs:
           python3 build-assets/.github/scripts/build_free_materials_pack.py
           test -s "$EFFECTCRAFT_DIR/assets/free-materials/manifest.json"
           test -s "$EFFECTCRAFT_DIR/assets/free-materials/LICENSE.txt"
-          for MATERIAL in light_leak film_burn anamorphic_flare halftone gradient_wipe bokeh dust_scratches film_grain; do
+          for MATERIAL in light_leak film_burn anamorphic_flare halftone gradient_wipe bokeh dust_scratches film_grain fog_overlay light_rays rain_streaks vhs_scanlines paper_grain star_glints dust_motes chromatic_bloom prism_rainbow; do
             test -s "$EFFECTCRAFT_DIR/assets/free-materials/${MATERIAL}.png"
           done
-          echo "Generated eight original CC0 overlays and transition mattes for offline use."
+          echo "Generated seventeen original CC0 overlays, textures and transition mattes for offline use."
 
       - name: Restore original EffectCraft WASM plug-in auto-loading on Android
         env:
@@ -2340,7 +2340,7 @@ jobs:
           grep -Fq 'Ae免费素材包' "$LAUNCHER_SRC"
           test -s "source/effectcraft/assets/free-materials/manifest.json"
           test -s "source/effectcraft/assets/free-materials/LICENSE.txt"
-          for MATERIAL in light_leak film_burn anamorphic_flare halftone gradient_wipe bokeh dust_scratches film_grain; do
+          for MATERIAL in light_leak film_burn anamorphic_flare halftone gradient_wipe bokeh dust_scratches film_grain fog_overlay light_rays rain_streaks vhs_scanlines paper_grain star_glints dust_motes chromatic_bloom prism_rainbow; do
             test -s "source/effectcraft/assets/free-materials/${MATERIAL}.png"
             grep -Fq "free-materials/${MATERIAL}.png" "$LAUNCHER_SRC" || {
               echo "Free CC0 material missing from Android embedded assets: ${MATERIAL}" >&2
