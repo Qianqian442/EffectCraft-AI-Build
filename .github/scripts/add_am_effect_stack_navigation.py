@@ -175,24 +175,31 @@ def main() -> None:
         let section = ctx.data(|d| d.get_temp::<String>(egui::Id::new("EFFECTCRAFT_AM_LOOKS_SECTION")))
             .unwrap_or_else(|| "preset".to_string());
         if let Some(group) = fx.first_mut() {
-            group.children.retain(|node| {
-                let Some(prop) = node.as_prop() else { return node.as_group().is_some() };
-                let id = prop.match_id.as_str();
-                match section.as_str() {
-                    "preset" => matches!(id, "preset" | "strength"),
-                    "base" => matches!(id, "exposure" | "contrast" | "pivot" | "black_point" | "white_point" | "gamma"),
-                    "tone" => matches!(id, "shadows" | "midtones" | "highlights" | "whites" | "blacks"),
-                    "color" => matches!(id, "temperature" | "tint" | "saturation" | "vibrance" | "hue_shift"),
-                    "wheels" => matches!(id, "shadow_color" | "midtone_color" | "highlight_color" | "shadow_wheel_strength" | "midtone_wheel_strength" | "highlight_wheel_strength"),
-                    "curves" => id.starts_with("curve_"),
-                    "hsl" => id.starts_with("hsl_"),
-                    "film" => matches!(id, "fade" | "grain" | "grain_size"),
-                    "lens" => matches!(id, "vignette" | "vignette_midpoint" | "vignette_feather" | "halation" | "bloom" | "bloom_threshold"),
-                    "detail" => matches!(id, "dehaze" | "clarity" | "sharpen"),
-                    "chain" => id.starts_with("enable_") || id == "curve_position",
-                    _ => matches!(id, "preset" | "strength"),
+            fn keep_looks_section_node(node: &mut super::Node, section: &str) -> bool {
+                if let Some(prop) = node.as_prop() {
+                    let id = prop.match_id.as_str();
+                    match section {
+                        "preset" => matches!(id, "preset" | "strength"),
+                        "base" => matches!(id, "exposure" | "contrast" | "pivot" | "black_point" | "white_point" | "gamma"),
+                        "tone" => matches!(id, "shadows" | "midtones" | "highlights" | "whites" | "blacks"),
+                        "color" => matches!(id, "temperature" | "tint" | "saturation" | "vibrance" | "hue_shift"),
+                        "wheels" => matches!(id, "shadow_color" | "midtone_color" | "highlight_color" | "shadow_wheel_strength" | "midtone_wheel_strength" | "highlight_wheel_strength"),
+                        "curves" => id.starts_with("curve_"),
+                        "hsl" => id.starts_with("hsl_"),
+                        "film" => matches!(id, "fade" | "grain" | "grain_size"),
+                        "lens" => matches!(id, "vignette" | "vignette_midpoint" | "vignette_feather" | "halation" | "bloom" | "bloom_threshold"),
+                        "detail" => matches!(id, "dehaze" | "clarity" | "sharpen"),
+                        "chain" => id.starts_with("enable_") || id == "curve_position",
+                        _ => matches!(id, "preset" | "strength"),
+                    }
+                } else if let Some(nested) = node.as_group_mut() {
+                    nested.children.retain_mut(|child| keep_looks_section_node(child, section));
+                    !nested.children.is_empty()
+                } else {
+                    false
                 }
-            });
+            }
+            group.children.retain_mut(|node| keep_looks_section_node(node, &section));
         }
     }'''
     if new_fx not in panel:
@@ -207,6 +214,9 @@ def main() -> None:
         'id.starts_with("curve_")',
         '"shadow_wheel_strength"',
         'id.starts_with("enable_")',
+        "keep_looks_section_node",
+        "nested.children.retain_mut",
+        "group.children.retain_mut",
     )
     missing = [token for token in required if token not in panel]
     if missing:
