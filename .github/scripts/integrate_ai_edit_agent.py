@@ -57,6 +57,7 @@ impl AgentCheckpoint {
 const AGENT_ALLOWED_COMMANDS: &[&str] = &[
     "comp.settings",
     "comp.addMarker",
+    "layer.addItem",
     "layer.newText",
     "layer.newSolid",
     "layer.newShape",
@@ -65,7 +66,6 @@ const AGENT_ALLOWED_COMMANDS: &[&str] = &[
     "layer.timing",
     "layer.arrange",
     "layer.transform",
-    "layer.delete",
     "prop.set",
     "prop.toggleAnimation",
     "prop.addKey",
@@ -73,13 +73,9 @@ const AGENT_ALLOWED_COMMANDS: &[&str] = &[
     "keys.set",
     "keys.setEase",
     "keys.easyEase",
-    "keys.easyEaseIn",
-    "keys.easyEaseOut",
     "effect.apply",
     "effect.toggle",
-    "effect.reorder",
     "effect.duplicate",
-    "effect.remove",
 ];
 
 fn agent_context(session: &mut effectcraft_engine::Session) -> String {
@@ -94,20 +90,68 @@ fn agent_context(session: &mut effectcraft_engine::Session) -> String {
         session.execute("comp.info", json!({"comp": active_comp}))
             .unwrap_or_else(|error| json!({"readError": error.to_string()}))
     };
-    let effects = session.execute("effect.list", json!({}))
-        .unwrap_or_else(|error| json!({"readError": error.to_string()}));
+
+    let items = summary.get("items").and_then(serde_json::Value::as_array)
+        .map(|rows| rows.iter().take(18).map(|item| json!({
+            "id": item.get("id"), "name": item.get("name"), "type": item.get("type"),
+            "duration": item.get("duration"), "size": item.get("size")
+        })).collect::<Vec<_>>()).unwrap_or_default();
+
+    let layers = comp.get("layers").and_then(serde_json::Value::as_array);
+    let mut layer_briefs = Vec::new();
+    let mut layer_trees = Vec::new();
+    if let Some(rows) = layers {
+        for layer in rows.iter().take(8) {
+            layer_briefs.push(json!({
+                "id": layer.get("id"), "name": layer.get("name"), "type": layer.get("type"),
+                "in": layer.get("in"), "out": layer.get("out"), "start": layer.get("start")
+            }));
+        }
+        for layer in rows.iter().take(3) {
+            if let Some(id) = layer.get("id").cloned() {
+                if let Ok(tree) = session.execute("layer.tree", json!({"layer": id, "depth": 3})) {
+                    layer_trees.push(tree);
+                }
+            }
+        }
+    }
+
+    let effect_rows = session.execute("effect.list", json!({})).unwrap_or_else(|_| json!([]));
+    let effects = effect_rows.as_array()
+        .map(|rows| rows.iter().take(40).map(|effect| json!({
+            "id": effect.get("id"), "name": effect.get("name"), "category": effect.get("category")
+        })).collect::<Vec<_>>())
+        .unwrap_or_default();
 
     let mut schemas = Vec::new();
     for command in AGENT_ALLOWED_COMMANDS {
         if let Ok(description) = session.execute("command.describe", json!({"command": command})) {
-            schemas.push(description);
+            schemas.push(json!({
+                "id": description.get("id"),
+                "params": description.get("params"),
+                "schema": description.get("schema")
+            }));
         }
     }
+
     serde_json::to_string(&json!({
-        "project": summary,
-        "activeComposition": comp,
+        "project": {
+            "dirty": summary.get("dirty"),
+            "bitDepth": summary.get("bitDepth"),
+            "renderer": summary.get("renderer"),
+            "items": items,
+            "activeComp": summary.get("activeComp"),
+            "time": summary.get("time"),
+            "selectedLayers": summary.get("selectedLayers")
+        },
+        "activeComposition": {
+            "id": comp.get("id"), "name": comp.get("name"),
+            "width": comp.get("width"), "height": comp.get("height"),
+            "frameRate": comp.get("frameRate"), "duration": comp.get("duration"),
+            "layers": layer_briefs, "layerProperties": layer_trees
+        },
         "availableEffects": effects,
-        "allowedCommandSchemas": schemas,
+        "allowedCommandSchemas": schemas
     })).unwrap_or_else(|_| "{}".to_string())
 }
 
