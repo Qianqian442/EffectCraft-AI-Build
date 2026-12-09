@@ -120,15 +120,18 @@ void TimelineModel::refreshVisibleExtentLocked() noexcept {
     visible_extent_frames_ = visibleExtentLocked();
 }
 
-bool TimelineModel::removeClip(std::uint64_t clip_id) {
+TimelineResult TimelineModel::removeClip(std::uint64_t clip_id) {
     std::lock_guard lock(mutex_);
     const auto clip = findClip(clip_id);
     if (clip == clips_.end()) {
-        return false;
+        return {TimelineStatus::NotFound, 0};
+    }
+    if (clip->locked) {
+        return {TimelineStatus::Locked, static_cast<std::int64_t>(clip_id)};
     }
     clips_.erase(clip);
     refreshVisibleExtentLocked();
-    return true;
+    return {TimelineStatus::Applied, static_cast<std::int64_t>(clip_id)};
 }
 
 bool TimelineModel::addClip(TimelineClip clip) {
