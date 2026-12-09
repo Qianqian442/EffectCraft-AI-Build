@@ -123,12 +123,12 @@ def main() -> None:
         anchor = "mod misc;"
         if effects_lib_text.count(anchor) != 1:
             raise SystemExit("Cannot locate the unique effects module declaration anchor for LoopFlow/Lockdown")
-        effects_lib_text = effects_lib_text.replace(anchor, anchor + "\\nmod motion_plugins;", 1)
+        effects_lib_text = effects_lib_text.replace(anchor, anchor + "\nmod motion_plugins;", 1)
     if "v.extend(motion_plugins::specs());" not in effects_lib_text:
         anchor = "v.extend(misc::specs());"
         if effects_lib_text.count(anchor) != 1:
             raise SystemExit("Cannot locate the unique effects registry insertion anchor for LoopFlow/Lockdown")
-        effects_lib_text = effects_lib_text.replace(anchor, anchor + "\\n        v.extend(motion_plugins::specs());", 1)
+        effects_lib_text = effects_lib_text.replace(anchor, anchor + "\n        v.extend(motion_plugins::specs());", 1)
     effects_lib.write_text(effects_lib_text, encoding="utf-8")
     shutil.copyfile(source_motion_plugins_module, motion_plugins_module)
 

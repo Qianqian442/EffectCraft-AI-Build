@@ -1079,7 +1079,10 @@ jobs:
           test -s "$EFFECTCRAFT_DIR/crates/track/src/loopflow.rs"
           grep -Fq 'pub mod surface_lock;' "$EFFECTCRAFT_DIR/crates/track/src/lib.rs"
           test -s "$EFFECTCRAFT_DIR/crates/track/src/surface_lock.rs"
-          echo "Newton 2D solver source is integrated; the Rust/Android build below is the compile gate."
+          grep -Fq 'mod motion_plugins;' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
+          grep -Fq 'v.extend(motion_plugins::specs());' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
+          test -s "$EFFECTCRAFT_DIR/crates/effects/src/motion_plugins.rs"
+          echo "Newton, GeoTracker, LoopFlow and Lockdown solver/effect sources are integrated; Rust tests are the compile gate."
 
       - name: Integrate native Trapcode-Particular-style particle engine
         env:
@@ -1931,6 +1934,12 @@ jobs:
         run: |
           set -euo pipefail
           cargo test -p effectcraft-track surface_lock::tests --lib
+
+      - name: Test LoopFlow and Lockdown registered effect rendering
+        working-directory: artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          cargo test -p effectcraft-effects motion_plugins::tests --lib
 
       - name: Build built-in Sapphire-compatible WASM effects
         env:
