@@ -25,16 +25,14 @@ struct CurveKeyframe {
 
 class CurveModel final {
 public:
-    // Return a snapshot, not an exposed reference into mutable shared state.
     [[nodiscard]] std::vector<CurveKeyframe> keys() const;
     [[nodiscard]] bool empty() const;
-    [[nodiscard]] bool valid() const noexcept;
+    [[nodiscard]] bool valid() const;
 
     [[nodiscard]] bool upsert(CurveKeyframe key);
     [[nodiscard]] bool erase(std::int64_t time);
-    // Move is atomic: invalid or colliding destination times leave the curve untouched.
     [[nodiscard]] bool move(std::int64_t from_time, std::int64_t to_time);
-    [[nodiscard]] std::optional<double> evaluate(std::int64_t time) const noexcept;
+    [[nodiscard]] std::optional<double> evaluate(std::int64_t time) const;
 
 private:
     [[nodiscard]] bool validLocked() const noexcept;
