@@ -148,15 +148,15 @@ jobs:
           from pathlib import Path
 
           patch_manifest = runpy.run_path(".github/scripts/integrate_cpp_parameter_ui.py")["patch_manifest"]
-          android_table = '[target.\\'cfg(target_os = "android")\\'.dependencies]'
+          android_table = """[target.'cfg(target_os = "android")'.dependencies]"""
           dependency = 'ae-cpp-parameter-bridge = { path = "../../native-cpp/rust-bridge" }'
           with tempfile.TemporaryDirectory() as temp:
               root = Path(temp)
               manifest = root / "crates/ui-egui/Cargo.toml"
               manifest.parent.mkdir(parents=True)
               manifest.write_text(
-                  '[package]\\nname = "ui-egui"\\nversion = "0.1.0"\\n'
-                  + android_table + '\\njni = "0.22"\\n',
+                  '[package]\nname = "ui-egui"\nversion = "0.1.0"\n'
+                  + android_table + '\njni = "0.22"\n',
                   encoding="utf-8",
               )
               patch_manifest(root)
@@ -166,7 +166,7 @@ jobs:
               assert result.count(dependency) == 1, result
               assert 'jni = "0.22"' in result, result
 
-              manifest.write_text('[package]\\nname = "ui-egui"\\n', encoding="utf-8")
+              manifest.write_text('[package]\nname = "ui-egui"\n', encoding="utf-8")
               patch_manifest(root)
               result = manifest.read_text(encoding="utf-8")
               assert result.count(android_table) == 1, result
