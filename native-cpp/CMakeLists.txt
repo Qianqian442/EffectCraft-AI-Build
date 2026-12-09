@@ -7,6 +7,7 @@ add_library(ae_native_core STATIC
     src/parameter_controller.cpp
     src/curve_model.cpp
     src/timeline_model.cpp
+    src/animation_model.cpp
 )
 add_library(Ae::NativeCore ALIAS ae_native_core)
 
@@ -38,4 +39,12 @@ if(AE_NATIVE_CORE_BUILD_TESTS)
         $<$<CXX_COMPILER_ID:Clang,GNU>:-Wall;-Wextra;-Wpedantic;-Werror>
     )
     add_test(NAME ae_timeline_curve_tests COMMAND ae_timeline_curve_tests)
+
+    add_executable(ae_animation_model_tests tests/animation_model_test.cpp)
+    target_link_libraries(ae_animation_model_tests PRIVATE Ae::NativeCore)
+    target_compile_features(ae_animation_model_tests PRIVATE cxx_std_20)
+    target_compile_options(ae_animation_model_tests PRIVATE
+        $<$<CXX_COMPILER_ID:Clang,GNU>:-Wall;-Wextra;-Wpedantic;-Werror>
+    )
+    add_test(NAME ae_animation_model_tests COMMAND ae_animation_model_tests)
 endif()
