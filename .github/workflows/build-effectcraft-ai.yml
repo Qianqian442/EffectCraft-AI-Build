@@ -104,6 +104,10 @@ on:
       - '.github/scripts/add_mobile_touch_scroll.py'
       - '.github/scripts/add_mobile_rsmb_controls.py'
       - '.github/scripts/add_effect_controls_crash_guard.py'
+      - '.github/scripts/integrate_cpp_parameter_ui.py'
+      - 'native-cpp/**'
+      - 'docs/CPP_MOBILE_MIGRATION.md'
+      - '.github/workflows/test-ae-cpp-native-core.yml'
       - '.github/scripts/add_am_style_undo_redo.py'
       - '.github/scripts/add_am_mobile_layout.py'
       - '.github/scripts/build_am_mobile_editing_page.py'
@@ -789,6 +793,7 @@ jobs:
             .github/scripts/fix_android_curve_playhead.py \
             .github/scripts/add_ai_assistant_fullscreen_drag.py \
             .github/scripts/add_effect_controls_crash_guard.py \
+            .github/scripts/integrate_cpp_parameter_ui.py \
             .github/scripts/add_am_style_undo_redo.py \
             .github/scripts/add_am_mobile_layout.py \
             .github/scripts/build_am_mobile_editing_page.py \
@@ -1659,6 +1664,20 @@ jobs:
         run: |
           python3 -m py_compile build-assets/.github/scripts/add_effect_controls_crash_guard.py
           python3 build-assets/.github/scripts/add_effect_controls_crash_guard.py
+
+      - name: Route Android hot-number and slider controls through the C++ parameter core
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          BUILD_ASSETS_DIR: ${{ github.workspace }}/build-assets
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/integrate_cpp_parameter_ui.py
+          python3 build-assets/.github/scripts/integrate_cpp_parameter_ui.py
+          grep -Fq 'EFFECTCRAFT_ANDROID_CPP_PARAMETER_DRAG_V1' "$EFFECTCRAFT_DIR/crates/ui-egui/src/widgets.rs"
+          grep -Fq 'EFFECTCRAFT_ANDROID_CPP_PARAMETER_TYPED_V1' "$EFFECTCRAFT_DIR/crates/ui-egui/src/widgets.rs"
+          grep -Fq 'EFFECTCRAFT_ANDROID_CPP_PARAMETER_SLIDER_V1' "$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/effect_controls/rows.rs"
+          grep -Fq 'ae-cpp-parameter-bridge' "$EFFECTCRAFT_DIR/crates/ui-egui/Cargo.toml"
+          echo "Android hot-number, text entry and slider use the shared C++ parameter model; visible widget layout is unchanged."
 
       - name: Add AM-style touch Undo and Redo controls
         env:
