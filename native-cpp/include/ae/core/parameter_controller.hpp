@@ -61,6 +61,13 @@ struct Snapshot {
     bool gesture_dirty{false};
 };
 
+struct NumericSnapshot {
+    double value{0.0};
+    std::uint64_t revision{0};
+    std::uint64_t generation{0};
+    bool gesture_active{false};
+};
+
 struct ApplyResult {
     Status status{Status::InvalidSpecification};
     double value{0.0};
@@ -96,6 +103,8 @@ public:
 
     [[nodiscard]] bool valid() const noexcept;
     [[nodiscard]] Snapshot snapshot() const;
+    // Allocation-free numeric snapshot for per-frame UI/render hot paths.
+    [[nodiscard]] NumericSnapshot numericSnapshot() const noexcept;
     [[nodiscard]] const ParameterSpec& spec() const noexcept { return spec_; }
 
     // Starting a new gesture cancels any unfinished gesture and returns a fresh token.
