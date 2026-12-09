@@ -2,11 +2,9 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <cctype>
 #include <limits>
-#include <system_error>
 #include <utility>
 
 namespace ae::core {
@@ -117,14 +115,74 @@ std::optional<double> ParameterController::parseText(std::string_view text) cons
         buffer[index] = ch;
     }
 
-    double parsed = 0.0;
-    const char* begin = buffer.data();
-    const char* end = begin + text.size();
-    const auto parsed_result = std::from_chars(begin, end, parsed, std::chars_format::general);
-    if (parsed_result.ec != std::errc{} || parsed_result.ptr != end || !finite(parsed)) {
+    // Strict decimal/scientific parser: floating-point std::from_chars is absent from
+    // some supported Android NDK libc++ releases. Do not rely on the process locale.
+    std::size_t cursor = 0;
+    bool negative = false;
+    if (buffer[cursor] == '+' || buffer[cursor] == '-') {
+        negative = buffer[cursor] == '-';
+        ++cursor;
+    }
+
+    long double mantissa = 0.0L;
+    std::size_t digit_count = 0;
+    std::size_t fractional_digits = 0;
+    bool fractional = false;
+    for (; cursor < text.size(); ++cursor) {
+        const char ch = buffer[cursor];
+        if (ch >= '0' && ch <= '9') {
+            mantissa = mantissa * 10.0L + static_cast<long double>(ch - '0');
+            if (!std::isfinite(mantissa)) {
+                return std::nullopt;
+            }
+            ++digit_count;
+            if (fractional) {
+                ++fractional_digits;
+            }
+        } else if (ch == '.' && !fractional) {
+            fractional = true;
+        } else {
+            break;
+        }
+    }
+    if (digit_count == 0) {
         return std::nullopt;
     }
-    return parsed;
+
+    int explicit_exponent = 0;
+    if (cursor < text.size() && (buffer[cursor] == 'e' || buffer[cursor] == 'E')) {
+        ++cursor;
+        bool exponent_negative = false;
+        if (cursor < text.size() && (buffer[cursor] == '+' || buffer[cursor] == '-')) {
+            exponent_negative = buffer[cursor] == '-';
+            ++cursor;
+        }
+        if (cursor >= text.size() || buffer[cursor] < '0' || buffer[cursor] > '9') {
+            return std::nullopt;
+        }
+        for (; cursor < text.size() && buffer[cursor] >= '0' && buffer[cursor] <= '9'; ++cursor) {
+            explicit_exponent = std::min(10000, explicit_exponent * 10 + (buffer[cursor] - '0'));
+        }
+        if (exponent_negative) {
+            explicit_exponent = -explicit_exponent;
+        }
+    }
+    if (cursor != text.size()) {
+        return std::nullopt;
+    }
+
+    const auto fractional_scale = static_cast<int>(std::min<std::size_t>(fractional_digits, 10000));
+    const int scale = std::clamp(explicit_exponent - fractional_scale, -10000, 10000);
+    long double parsed = mantissa * std::pow(10.0L, static_cast<long double>(scale));
+    if (negative) {
+        parsed = -parsed;
+    }
+    if (!std::isfinite(parsed) ||
+        std::abs(parsed) > static_cast<long double>(std::numeric_limits<double>::max())) {
+        return std::nullopt;
+    }
+    const double result = static_cast<double>(parsed);
+    return finite(result) ? std::optional<double>{result} : std::nullopt;
 }
 
 std::optional<double> ParameterController::normalized(double candidate) const noexcept {
