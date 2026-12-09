@@ -39,6 +39,7 @@ def main() -> None:
         llama / "examples/llama.android/lib/src/main/cpp/ai_chat.cpp",
         plugin_src / "InferenceService.kt",
         plugin_src / "PluginManagerActivity.kt",
+        plugin_src / "SourceSearchService.kt",
         catalog_src,
         legacy_bridge,
     ):
@@ -49,7 +50,7 @@ def main() -> None:
     # cleans the source bundle before Gradle generates the project.
     embedded_ai_dir = builder / "effectcraft-ai-source"
     embedded_ai_dir.mkdir(parents=True, exist_ok=True)
-    for ai_file in ("InferenceService.kt", "PluginManagerActivity.kt"):
+    for ai_file in ("InferenceService.kt", "PluginManagerActivity.kt", "SourceSearchService.kt"):
         (embedded_ai_dir / ai_file).write_bytes((plugin_src / ai_file).read_bytes())
     embedded_catalog = builder / "effectcraft-ai-libs.versions.toml"
     embedded_catalog.write_bytes(catalog_src.read_bytes())
@@ -68,7 +69,7 @@ def main() -> None:
     sys.argv = [str(legacy_bridge)]
     runpy.run_path(str(legacy_bridge), run_name="__main__")
 
-    # Stage the Kotlin model manager and inference service beside the generated NativeActivity.
+    # Stage the model manager, inference service and optional background public-search adapter beside the generated NativeActivity.
     common = builder / "lib/build-common.sh"
     c = common.read_text(encoding="utf-8")
     import_anchor = "from pathlib import Path\nimport re, shutil, sys, tomllib"
@@ -77,7 +78,7 @@ def main() -> None:
                  "build-common Python environment import")
         java_anchor = """        (java_dir / f"{saf['activity']}.java").write_text(java_src)
 """
-        java_add = java_anchor + """        # EFFECTCRAFT_DEEPSEEK_SINGLE_APK_V1: both Kotlin components live in the host APK.
+        java_add = java_anchor + """        # EFFECTCRAFT_DEEPSEEK_SINGLE_APK_V1: model manager, inference and public-search components live in the host APK.
         ai_source = Path(os.environ["EFFECTCRAFT_AI_SOURCE"])
         ai_dir = java_dir / "aiassistant"
         ai_dir.mkdir(parents=True, exist_ok=True)
