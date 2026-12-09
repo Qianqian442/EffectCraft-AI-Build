@@ -11,7 +11,7 @@ name: Build Ae Android APK with shared compatibility validation
 
 on:
   push:
-    branches: [main, ae/cpp-mobile-core-20261209]
+    branches: [main, ae/cpp-mobile-core-20261209, ae/ai-edit-agent-20261209]
     paths:
       - '.github/workflows/build-effectcraft-ai.yml'
       - '.github/workflows/validate-desktop-plugin-adapter.yml'
@@ -34,6 +34,7 @@ on:
       - '.github/scripts/add_unified_project_import_toolbar_button.py'
       - '.github/scripts/brand_ae_visible_names.py'
       - '.github/scripts/add_ai_assistant_fullscreen_drag.py'
+      - '.github/scripts/integrate_ai_edit_agent.py'
       - '.github/scripts/ai_assistant_local.rs'
       - 'assets/ae-avatar.png'
       - 'vendor/effectcraft/**'
@@ -921,7 +922,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Comett1225/AbsentMotion
-          ref: f350576485c42ff7aefa5c2f205b9f1b8ad873f7
+          ref: 5aee7e24310a9448f308659513c266f9a87d6fd1
           path: absentmotion
 
       - name: Patch and audit native AM external navigation
@@ -1267,6 +1268,14 @@ jobs:
         run: |
           python3 -m py_compile build-assets/.github/scripts/add_ai_assistant_fullscreen_drag.py
           python3 build-assets/.github/scripts/add_ai_assistant_fullscreen_drag.py
+
+      - name: Integrate guarded AI edit agent into the existing Ae assistant
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/integrate_ai_edit_agent.py
+          python3 build-assets/.github/scripts/integrate_ai_edit_agent.py
 
       - name: Preserve project import and configure centered export dialog
         env:
