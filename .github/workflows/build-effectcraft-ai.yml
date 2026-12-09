@@ -1834,7 +1834,7 @@ jobs:
       - name: Re-apply C++ parameter bridge after all Android UI patches
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
-          BUILD_ASSETS_DIR: ${{ github.workspace }}
+          BUILD_ASSETS_DIR: ${{ github.workspace }}/build-assets
         run: |
           python3 -m py_compile build-assets/.github/scripts/integrate_cpp_parameter_ui.py
           python3 build-assets/.github/scripts/integrate_cpp_parameter_ui.py
