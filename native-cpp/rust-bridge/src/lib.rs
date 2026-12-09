@@ -45,7 +45,7 @@ pub enum Error {
     Native(Status),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ParameterConfig {
     pub stable_id: String,
     pub minimum: f64,
@@ -55,6 +55,18 @@ pub struct ParameterConfig {
     pub horizontal_units_per_pixel: f64,
     pub wheel_units_per_tick: f64,
     pub fallback_steps_per_range: f64,
+}
+
+impl ParameterConfig {
+    pub fn same_schema(&self, other: &Self) -> bool {
+        self.stable_id == other.stable_id
+            && self.minimum == other.minimum
+            && self.maximum == other.maximum
+            && self.step == other.step
+            && self.horizontal_units_per_pixel == other.horizontal_units_per_pixel
+            && self.wheel_units_per_tick == other.wheel_units_per_tick
+            && self.fallback_steps_per_range == other.fallback_steps_per_range
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -113,6 +125,7 @@ unsafe extern "C" {
     ) -> i32;
     fn ae_parameter_cancel_gesture(handle: *mut AeParameterHandle, token: GestureToken) -> i32;
     fn ae_parameter_invalidate_gestures(handle: *mut AeParameterHandle);
+    fn ae_parameter_set_external_value(handle: *mut AeParameterHandle, value: f64) -> i32;
     fn ae_parameter_get_value(
         handle: *mut AeParameterHandle,
         out_value: *mut f64,
@@ -142,7 +155,13 @@ fn status(code: i32) -> Result<Status, Error> {
 /// session and reused for every frame of a touch gesture.
 pub struct Parameter {
     handle: NonNull<AeParameterHandle>,
+    config: ParameterConfig,
 }
+
+// The handle owns a C++ ParameterController whose mutable state is protected by std::mutex.
+// All mutation requires &mut self, and any shared ownership in the UI is placed behind a
+// Rust Mutex. Drop therefore cannot race an FFI call through this safe wrapper.
+unsafe impl Send for Parameter {}
 
 impl Parameter {
     pub fn new(config: &ParameterConfig) -> Result<Self, Error> {
@@ -163,7 +182,14 @@ impl Parameter {
             )
         };
         let handle = NonNull::new(raw).ok_or(Error::InvalidConfiguration)?;
-        Ok(Self { handle })
+        Ok(Self {
+            handle,
+            config: config.clone(),
+        })
+    }
+
+    pub fn matches_config(&self, config: &ParameterConfig) -> bool {
+        self.config.same_schema(config)
     }
 
     pub fn begin_gesture(&mut self) -> Result<GestureToken, Error> {
@@ -223,6 +249,12 @@ impl Parameter {
         // SAFETY: handle is owned by self; native function accepts null and does not retain
         // pointers from this call.
         unsafe { ae_parameter_invalidate_gestures(self.handle.as_ptr()) };
+    }
+
+    /// Synchronize a project/undo/redo value when no live pointer gesture owns the parameter.
+    pub fn set_external_value(&mut self, value: f64) -> Result<Status, Error> {
+        // SAFETY: the handle is owned by self and the value is passed by copy.
+        status(unsafe { ae_parameter_set_external_value(self.handle.as_ptr(), value) })
     }
 
     pub fn snapshot(&self) -> Result<Snapshot, Error> {
@@ -297,6 +329,29 @@ mod tests {
             Err(Error::Native(Status::StaleGesture))
         ));
         assert_eq!(parameter.snapshot().unwrap().value, 10.0);
+    }
+
+    #[test]
+    fn external_undo_values_invalidate_old_gestures() {
+        let mut parameter = Parameter::new(&config()).unwrap();
+        let first = parameter.begin_gesture().unwrap();
+        parameter.adjust(first, &Adjustment::Step { steps: 2.0, multiplier: 1.0 }).unwrap();
+        assert_eq!(parameter.set_external_value(42.0).unwrap(), Status::Applied);
+        assert!(matches!(
+            parameter.adjust(first, &Adjustment::Step { steps: 1.0, multiplier: 1.0 }),
+            Err(Error::Native(Status::StaleGesture))
+        ));
+        assert_eq!(parameter.snapshot().unwrap().value, 42.0);
+    }
+
+    #[test]
+    fn schema_comparison_ignores_initial_project_value() {
+        let first = config();
+        let mut second = first.clone();
+        second.initial = 70.0;
+        assert!(first.same_schema(&second));
+        second.maximum = 50.0;
+        assert!(!first.same_schema(&second));
     }
 
     #[test]
