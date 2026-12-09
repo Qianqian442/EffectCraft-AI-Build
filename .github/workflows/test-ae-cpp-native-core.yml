@@ -84,7 +84,13 @@ jobs:
           set -euo pipefail
           cp -a vendor/effectcraft "$EFFECTCRAFT_DIR"
           python3 -m py_compile .github/scripts/build_am_mobile_editing_page.py
-          python3 .github/scripts/build_am_mobile_editing_page.py
+          python3 - <<'PY'
+          import os
+          import runpy
+          from pathlib import Path
+          patcher = runpy.run_path(".github/scripts/build_am_mobile_editing_page.py")
+          patcher["patch_module"](Path(os.environ["EFFECTCRAFT_DIR"]))
+          PY
           AM_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/am_editor.rs"
           grep -Fq 'EFFECTCRAFT_AM_PREVIEW_ASPECT_RATIO_V1' "$AM_RS"
           grep -Fq 'button(ui, aspect_rect, "比例", "am-preview-aspect")' "$AM_RS"
