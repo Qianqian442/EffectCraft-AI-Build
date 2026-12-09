@@ -111,7 +111,7 @@ fn agent_context(session: &mut effectcraft_engine::Session) -> String {
     })).unwrap_or_else(|_| "{}".to_string())
 }
 
-fn agent_prompt(context: &str, request: &str, supplements: &[String], prior_summary: &str) -> String {
+fn agent_prompt(context: &str, request: &str, supplements: &[String], prior_summary: &str, source_results: &str) -> String {
     let extra = supplements.iter()
         .enumerate()
         .map(|(index, item)| format!("{}、{}", index + 1, item))
@@ -123,19 +123,20 @@ fn agent_prompt(context: &str, request: &str, supplements: &[String], prior_summ
          补充要求：\n{}\n\
          已完成批次摘要：\n{}\n\
          当前工程与可用命令/参数 JSON Schema：\n{}\n\
+         后台联网检索结果（可能为空或受平台限制）：\n{}\n\
+         只有 available=true 的结果才可作为参考；必须保留来源名称和原始链接，不得编造素材。\n\
          约束：只允许使用提供的 allowedCommandSchemas 中出现的命令 ID；每项参数必须严格符合其 schema；\
          只引用当前工程中真实存在的素材、合成、图层和属性；不臆造素材 ID、图层 ID、属性 UID 或效果 ID；\
-         不调用脚本、文件、项目打开/保存、网络、导出、系统权限或外部应用命令；\
+         不调用脚本、文件、项目打开/保存、导出、系统权限或外部应用命令；\
          不删除原始素材或工程文件；只有当用户明确要求删除某个图层时才可使用 layer.delete；\
          尽可能用非破坏性图层、关键帧、裁剪和效果来完成要求；不支持的要求放在 summary 里说明，不能伪造完成。\
          每批最多 16 个操作。对于剪辑，请优先复用现有素材与图层，保持用户原工程可编辑。\n\
          只输出一个 JSON 对象，禁止 Markdown 代码围栏、解释性前后缀，格式：\
          {\"summary\":\"中文概述\",\"operations\":[{\"command\":\"允许的命令ID\",\"params\":{}}]}。\n\
          如果无需修改，operations 返回空数组，并在 summary 解释原因。",
-        request, extra, prior_summary, context
+        request, extra, prior_summary, context, source_results
     )
 }
-
 fn submit_agent_prompt(state: &mut State, prompt: &str) -> Result<(), String> {
     let id = REQUEST_ID.fetch_add(1, Ordering::Relaxed).to_string();
     match ai_plugin_submit(&id, prompt) {
@@ -168,12 +169,61 @@ fn start_agent_request(session: &mut effectcraft_engine::Session, state: &mut St
     state.agent_supplements.clear();
     state.agent_replans = 0;
     state.agent_summary.clear();
+    state.agent_request_text = request.clone();
+    state.agent_search_result.clear();
+    if needs_source_search(&request) {
+        let id = REQUEST_ID.fetch_add(1, Ordering::Relaxed).to_string();
+        match ai_search_submit(&id, &request) {
+            Ok(true) => {
+                state.agent_search_pending = Some(id);
+                state.agent_waiting_search = true;
+                state.notice = "正在后台搜索公开素材来源，不会跳转页面…".into();
+            }
+            Ok(false) => {
+                state.agent_search_result = "搜索服务暂不可用；继续使用当前工程素材。".into();
+                submit_agent_model(session, state, &request);
+            }
+            Err(error) => {
+                state.agent_search_result = format!("后台搜索不可用：{error}；继续使用当前工程素材。");
+                submit_agent_model(session, state, &request);
+            }
+        }
+    } else {
+        submit_agent_model(session, state, &request);
+    }
+}
+
+fn submit_agent_model(session: &mut effectcraft_engine::Session, state: &mut State, request: &str) {
+    state.agent_waiting_search = false;
     let context = agent_context(session);
-    let prompt = agent_prompt(&context, &request, &[], "");
+    let prompt = agent_prompt(&context, request, &[], "", &state.agent_search_result);
     if let Err(error) = submit_agent_prompt(state, &prompt) {
         fail_agent(session, state, error);
     } else {
         state.notice = "正在分析工程与剪辑要求…".into();
+    }
+}
+
+fn needs_source_search(request: &str) -> bool {
+    let lower = request.to_lowercase();
+    ["搜索", "快手", "抖音", "哔哩哔哩", "b站", "百度", "找素材", "参考视频", "参考教程"]
+        .iter().any(|term| lower.contains(term))
+}
+
+fn poll_agent_search(state: &mut State, ctx: &egui::Context) {
+    let Some(id) = state.agent_search_pending.clone() else { return; };
+    match ai_search_poll(&id) {
+        Ok(Some(result)) => {
+            state.agent_search_result = result;
+            state.agent_search_pending = None;
+            ctx.request_repaint();
+        }
+        Ok(None) => ctx.request_repaint_after(Duration::from_millis(250)),
+        Err(error) => {
+            state.agent_search_result = format!("后台搜索未完成：{error}");
+            state.agent_search_pending = None;
+            ctx.request_repaint();
+        }
     }
 }
 
@@ -252,7 +302,7 @@ fn finish_agent_batch(session: &mut effectcraft_engine::Session, state: &mut Sta
         }
         let supplements = std::mem::take(&mut state.agent_supplements);
         let context = agent_context(session);
-        let prompt = agent_prompt(&context, "请根据当前工程状态继续完成尚未满足的剪辑要求。不要重复执行已经完成的操作。", &supplements, &state.agent_summary);
+        let prompt = agent_prompt(&context, "请根据当前工程状态继续完成尚未满足的剪辑要求。不要重复执行已经完成的操作。", &supplements, &state.agent_summary, &state.agent_search_result);
         state.agent_replans += 1;
         if let Err(error) = submit_agent_prompt(state, &prompt) {
             fail_agent(session, state, error);
@@ -303,6 +353,8 @@ fn fail_agent(session: &mut effectcraft_engine::Session, state: &mut State, reas
     state.pending = None;
     state.agent_active = false;
     state.agent_waiting_plan = false;
+    state.agent_waiting_search = false;
+    state.agent_search_pending = None;
     state.agent_plan.clear();
     state.agent_supplements.clear();
     state.agent_step = 0;
@@ -311,6 +363,52 @@ fn fail_agent(session: &mut effectcraft_engine::Session, state: &mut State, reas
         role: "assistant",
         text: state.notice.clone(),
     });
+}
+
+#[cfg(target_os = "android")]
+fn ai_search_submit(request_id: &str, query: &str) -> Result<bool, String> {
+    with_android_vm(|vm| {
+        vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
+            let class = env.load_class(jni::jni_str!("com.artcraft.effectcraft.aiassistant.SourceSearchService"))?;
+            let id = env.new_string(request_id)?;
+            let query = env.new_string(query)?;
+            Ok(env.call_static_method(
+                &class,
+                jni::jni_str!("submitAiSearch"),
+                jni::jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Z"),
+                &[jni::objects::JValue::Object(&id), jni::objects::JValue::Object(&query)],
+            )?.z()?)
+        }).map_err(|error| error.to_string())
+    })
+}
+
+#[cfg(not(target_os = "android"))]
+fn ai_search_submit(_request_id: &str, _query: &str) -> Result<bool, String> {
+    Err("后台素材检索仅在 Android 版本中启用。".into())
+}
+
+#[cfg(target_os = "android")]
+fn ai_search_poll(request_id: &str) -> Result<Option<String>, String> {
+    with_android_vm(|vm| {
+        vm.attach_current_thread(|env| -> jni::errors::Result<Option<String>> {
+            let class = env.load_class(jni::jni_str!("com.artcraft.effectcraft.aiassistant.SourceSearchService"))?;
+            let id = env.new_string(request_id)?;
+            let object = env.call_static_method(
+                &class,
+                jni::jni_str!("pollAiSearch"),
+                jni::jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
+                &[jni::objects::JValue::Object(&id)],
+            )?.l()?;
+            if object.is_null() { return Ok(None); }
+            let result = env.as_cast::<jni::objects::JString>(&object)?;
+            Ok(Some(result.to_string()))
+        }).map_err(|error| error.to_string())
+    })
+}
+
+#[cfg(not(target_os = "android"))]
+fn ai_search_poll(_request_id: &str) -> Result<Option<String>, String> {
+    Err("后台素材检索仅在 Android 版本中启用。".into())
 }
 
 fn cancel_agent(session: &mut effectcraft_engine::Session, state: &mut State) {
@@ -343,7 +441,11 @@ def main() -> None:
         "    agent_step: usize,\n"
         "    agent_supplements: Vec<String>,\n"
         "    agent_summary: String,\n"
-        "    agent_replans: u8,\n",
+        "    agent_replans: u8,\n"
+        "    agent_waiting_search: bool,\n"
+        "    agent_search_pending: Option<String>,\n"
+        "    agent_search_result: String,\n"
+        "    agent_request_text: String,\n",
         "AI edit agent state",
     )
     source = once(
@@ -358,7 +460,11 @@ def main() -> None:
         "            agent_step: 0,\n"
         "            agent_supplements: Vec::new(),\n"
         "            agent_summary: String::new(),\n"
-        "            agent_replans: 0,\n",
+        "            agent_replans: 0,\n"
+        "            agent_waiting_search: false,\n"
+        "            agent_search_pending: None,\n"
+        "            agent_search_result: String::new(),\n"
+        "            agent_request_text: String::new(),\n",
         "AI edit agent defaults",
     )
     source = once(
@@ -371,6 +477,11 @@ def main() -> None:
         source,
         "    poll_result(state, &ctx);\n",
         "    poll_result(state, &ctx);\n"
+        "    poll_agent_search(state, &ctx);\n"
+        "    if state.agent_active && state.agent_waiting_search && state.agent_search_pending.is_none() {\n"
+        "        let request = state.agent_request_text.clone();\n"
+        "        submit_agent_model(&mut app.session, state, &request);\n"
+        "    }\n"
         "    if state.agent_active && state.agent_waiting_plan && state.pending.is_none() {\n"
         "        process_agent_plan(&mut app.session, state);\n"
         "    }\n"
