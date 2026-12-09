@@ -51,6 +51,43 @@ void test_curve_linear_hold_bezier() {
            "linear cubic handles should evaluate to the midpoint");
 }
 
+void test_absentmotion_easing_families_are_reused_and_validated() {
+    const auto evaluate = [](const std::string& spec, std::int64_t time) {
+        CurveModel curve;
+        expect(curve.upsert({.time=0, .value=0.0}), "add AM-eased segment start");
+        expect(curve.upsert({.time=100, .value=1.0}), "add AM-eased segment end");
+        expect(curve.setSegmentEasing(0, spec), "accept a supported AbsentMotion easing");
+        const auto value = curve.evaluate(time);
+        expect(value.has_value() && std::isfinite(*value),
+               "AbsentMotion easing output should be finite");
+        return value.value_or(0.0);
+    };
+
+    const double ease_out = evaluate("cubicBezier 0.25 0.1 0.25 1", 50);
+    expect(ease_out > 0.5, "AbsentMotion cubic Bezier must preserve its ease-out curve");
+
+    for (const std::string spec : {
+        "bounce 0.5 0.5",
+        "elastic 0.5 0.5 0.5 0.5",
+        "cyclic 0.5 0.5 0.5 0.5",
+        "random 0.5 0.2 1",
+        "step 0.25 0.2",
+        "elasticStep 0.25 0.2",
+        "reverse cubicBezier 0.25 0.1 0.25 1"
+    }) {
+        for (std::int64_t t = 0; t <= 100; t += 5) {
+            (void)evaluate(spec, t);
+        }
+    }
+
+    CurveModel invalid;
+    expect(invalid.upsert({.time=0, .value=0.0}), "add invalid-test segment start");
+    expect(invalid.upsert({.time=100, .value=1.0}), "add invalid-test segment end");
+    expect(!invalid.setSegmentEasing(0, "not-a-curve 1 2"),
+           "unknown curve families must be rejected");
+    expect(invalid.evaluate(50).has_value(), "rejecting an invalid curve must leave the segment usable");
+}
+
 void test_curve_move_and_invalid_handles_are_atomic() {
     CurveModel curve;
     expect(curve.upsert({.time=0, .value=0.0, .outgoing=Interpolation::Bezier,
@@ -151,6 +188,7 @@ void test_viewport_can_reach_end_and_pan_beyond_ten_seconds() {
 
 int main() {
     test_curve_linear_hold_bezier();
+    test_absentmotion_easing_families_are_reused_and_validated();
     test_curve_move_and_invalid_handles_are_atomic();
     test_curve_rejects_non_finite();
     test_curve_erase_preserves_valid_bezier_topology();
