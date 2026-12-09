@@ -73,6 +73,7 @@ TimelineModel::TimelineModel(RationalFrameRate rate, std::int64_t composition_du
 }
 
 TimelineSnapshot TimelineModel::snapshot() const {
+    std::lock_guard lock(mutex_);
     return TimelineSnapshot{frame_rate_, composition_duration_frames_, visible_extent_frames_, clips_};
 }
 
@@ -102,6 +103,7 @@ void TimelineModel::refreshVisibleExtentLocked() noexcept {
 }
 
 bool TimelineModel::addClip(TimelineClip clip) {
+    std::lock_guard lock(mutex_);
     if (clip.id == 0 || clip.track_id == 0 || clip.start_frame < 0 ||
         !clip.durationFrames().has_value() || !clip.endFrame().has_value()) {
         return false;
@@ -119,6 +121,7 @@ bool TimelineModel::addClip(TimelineClip clip) {
 }
 
 TimelineResult TimelineModel::moveClip(std::uint64_t clip_id, std::int64_t delta_frames) {
+    std::lock_guard lock(mutex_);
     auto clip = findClip(clip_id);
     if (clip == clips_.end()) {
         return {TimelineStatus::NotFound, 0};
@@ -139,6 +142,11 @@ TimelineResult TimelineModel::moveClip(std::uint64_t clip_id, std::int64_t delta
 }
 
 TimelineResult TimelineModel::trimOutTo(std::uint64_t clip_id, std::int64_t source_out_frame) {
+    std::lock_guard lock(mutex_);
+    return trimOutToLocked(clip_id, source_out_frame);
+}
+
+TimelineResult TimelineModel::trimOutToLocked(std::uint64_t clip_id, std::int64_t source_out_frame) {
     auto clip = findClip(clip_id);
     if (clip == clips_.end()) {
         return {TimelineStatus::NotFound, 0};
@@ -169,6 +177,7 @@ TimelineResult TimelineModel::trimOutTo(std::uint64_t clip_id, std::int64_t sour
 }
 
 TimelineResult TimelineModel::trimOutBy(std::uint64_t clip_id, std::int64_t delta_frames) {
+    std::lock_guard lock(mutex_);
     const auto clip = findClip(clip_id);
     if (clip == clips_.end()) {
         return {TimelineStatus::NotFound, 0};
@@ -177,10 +186,11 @@ TimelineResult TimelineModel::trimOutBy(std::uint64_t clip_id, std::int64_t delt
     if (!safeAdd(clip->source_out_frame, delta_frames, new_out)) {
         return {TimelineStatus::OutOfRange, clip->source_out_frame};
     }
-    return trimOutTo(clip_id, new_out);
+    return trimOutToLocked(clip_id, new_out);
 }
 
 TimelineResult TimelineModel::setCompositionDuration(std::int64_t duration_frames) {
+    std::lock_guard lock(mutex_);
     if (duration_frames <= 0) {
         return {TimelineStatus::InvalidValue, composition_duration_frames_};
     }
@@ -193,6 +203,7 @@ TimelineResult TimelineModel::setCompositionDuration(std::int64_t duration_frame
 }
 
 TimelineResult TimelineModel::setStackingOrder(std::uint64_t clip_id, std::int32_t order) {
+    std::lock_guard lock(mutex_);
     auto clip = findClip(clip_id);
     if (clip == clips_.end()) {
         return {TimelineStatus::NotFound, 0};
