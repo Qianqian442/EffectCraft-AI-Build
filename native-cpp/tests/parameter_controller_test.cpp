@@ -53,10 +53,13 @@ void test_multiple_adjustment_modes_share_one_parameter() {
     expect(result.status == Status::Applied && result.value == 12.5, "text input should accept decimal comma");
     result = controller.adjust(token, {AdjustmentKind::Wheel, 2.0, 1.0, {}});
     expect(result.status == Status::Applied && result.value == 13.0, "wheel adjustment should be relative");
+    result = controller.adjust(token, {AdjustmentKind::AbsoluteValue, 44.0, 1.0, {}});
+    expect(result.status == Status::Applied && result.value == 44.0,
+           "absolute numeric edits should share the same validated parameter model");
 
     const auto committed = controller.commitGesture(token);
     expect(committed.status == Status::Applied && committed.change.has_value(), "gesture should commit");
-    expect(committed.change->before == 10.0 && committed.change->after == 13.0,
+    expect(committed.change->before == 10.0 && committed.change->after == 44.0,
            "all input modes should produce one before/after undo unit");
 }
 
