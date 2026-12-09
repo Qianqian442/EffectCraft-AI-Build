@@ -77,6 +77,11 @@ TimelineSnapshot TimelineModel::snapshot() const {
     return TimelineSnapshot{frame_rate_, composition_duration_frames_, visible_extent_frames_, clips_};
 }
 
+TimelineMetrics TimelineModel::metrics() const {
+    std::lock_guard lock(mutex_);
+    return TimelineMetrics{frame_rate_, composition_duration_frames_, visible_extent_frames_, clips_.size()};
+}
+
 std::size_t TimelineModel::clipCount() const {
     std::lock_guard lock(mutex_);
     return clips_.size();
