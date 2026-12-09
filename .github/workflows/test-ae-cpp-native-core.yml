@@ -48,6 +48,12 @@ jobs:
       - name: Run sanitizer tests
         run: ctest --test-dir build/native-cpp-asan --output-on-failure
 
+      - name: Set up stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test Rust calls into the C++ parameter core
+        run: cargo test --manifest-path native-cpp/rust-bridge/Cargo.toml
+
   android-ndk:
     name: Android NDK compile (ARM64 and x86_64)
     runs-on: ubuntu-24.04
@@ -80,3 +86,21 @@ jobs:
           -DANDROID_STL=c++_shared -DAE_NATIVE_CORE_BUILD_TESTS=OFF
           -DCMAKE_BUILD_TYPE=Release
           && cmake --build build/native-cpp-x86_64 --parallel 2
+
+      - name: Set up stable Rust toolchain and Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Configure Android C++ compilers for Rust build script
+        run: |
+          NDK_BIN="$ANDROID_HOME/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "CC_aarch64_linux_android=$NDK_BIN/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+          echo "CXX_aarch64_linux_android=$NDK_BIN/aarch64-linux-android26-clang++" >> "$GITHUB_ENV"
+          echo "CC_x86_64_linux_android=$NDK_BIN/x86_64-linux-android26-clang" >> "$GITHUB_ENV"
+          echo "CXX_x86_64_linux_android=$NDK_BIN/x86_64-linux-android26-clang++" >> "$GITHUB_ENV"
+
+      - name: Cross-check Rust-to-C++ bridge for Android
+        run: |
+          cargo check --manifest-path native-cpp/rust-bridge/Cargo.toml --target aarch64-linux-android
+          cargo check --manifest-path native-cpp/rust-bridge/Cargo.toml --target x86_64-linux-android
