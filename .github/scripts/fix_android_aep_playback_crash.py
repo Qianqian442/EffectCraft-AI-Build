@@ -32,6 +32,43 @@ def main() -> None:
     prefetch = prefetch_path.read_text(encoding="utf-8")
     cache_prefs = cache_prefs_path.read_text(encoding="utf-8")
 
+    # Android is a distinct Rust target_os value, not target_os="linux".
+    # The editor's existing background memory watcher reads /proc/meminfo,
+    # but the Linux-only cfg excluded Android and left cache budgets "unknown".
+    sysinfo_path = root / "crates/engine/src/system/sysinfo.rs"
+    sysinfo = sysinfo_path.read_text(encoding="utf-8")
+    android_mem_marker = "EFFECTCRAFT_ANDROID_PROC_MEMORY_V1"
+    if android_mem_marker not in sysinfo:
+        old_memory_cfg = '''    #[cfg(target_os = "linux")]
+    {
+        return parse_meminfo(&std::fs::read_to_string("/proc/meminfo").ok()?);
+    }'''
+        new_memory_cfg = '''    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        // EFFECTCRAFT_ANDROID_PROC_MEMORY_V1
+        // Android uses a distinct Rust target_os value but exposes Linux procfs memory data.
+        return parse_meminfo(&std::fs::read_to_string("/proc/meminfo").ok()?);
+    }'''
+        sysinfo = replace_once(sysinfo, old_memory_cfg, new_memory_cfg, "enable Android /proc/meminfo memory discovery")
+    elif '#[cfg(any(target_os = "linux", target_os = "android"))]' not in sysinfo:
+        raise SystemExit("Android memory marker exists without the Android target_os cfg.")
+
+    android_mem_test = '''    #[test]
+    fn android_proc_meminfo_uses_the_linux_memory_parser() {
+        let m = parse_meminfo("MemTotal:  8000000 kB\\nMemAvailable:  5000000 kB\\n").expect("Android procfs memory parses");
+        assert_eq!(m.total, 8_000_000 * 1024);
+        assert_eq!(m.available, 5_000_000 * 1024);
+        assert!(!m.is_low());
+    }
+
+'''
+    if "fn android_proc_meminfo_uses_the_linux_memory_parser()" not in sysinfo:
+        test_anchor = "    #[test]\\n    fn parses_proc_meminfo_and_vm_stat() {"
+        if sysinfo.count(test_anchor) != 1:
+            raise SystemExit("Could not uniquely locate the procfs memory parser regression tests.")
+        sysinfo = sysinfo.replace(test_anchor, android_mem_test + test_anchor, 1)
+    sysinfo_path.write_text(sysinfo, encoding="utf-8")
+
     marker = "EFFECTCRAFT_ANDROID_AEP_PLAYBACK_RESOURCE_GUARD_V2"
     if marker not in frames:
         budget_old = "const GPU_BUDGET: usize = 1 << 30;"
