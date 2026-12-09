@@ -14,10 +14,6 @@ namespace {
     return std::isfinite(value);
 }
 
-[[nodiscard]] double seconds(std::int64_t tick) noexcept {
-    return static_cast<double>(tick) / static_cast<double>(kAnimationTicksPerSecond);
-}
-
 [[nodiscard]] double cubic(double p0, double p1, double p2, double p3, double t) noexcept {
     const double v = 1.0 - t;
     return v*v*v*p0 + 3.0*v*v*t*p1 + 3.0*v*t*t*p2 + t*t*t*p3;
@@ -287,66 +283,6 @@ struct SpatialCurve {
     return list.empty() ? AnimationEase{} : list.front();
 }
 
-[[nodiscard]] std::optional<double> evaluateSpatial(
-    const std::vector<AnimationKeyframe>& keys, std::size_t index, double progress,
-    double duration) noexcept {
-    const auto& left = keys[index];
-    const auto& right = keys[index+1];
-    const auto p0 = toVec3(left.value);
-    const auto p3 = toVec3(right.value);
-    const auto [left_in, left_out] = spatialTangents(keys, index);
-    const auto [right_in, right_out] = spatialTangents(keys, index+1);
-    (void)left_in;
-    (void)right_out;
-    const auto p1 = add(p0, left_out);
-    const auto p2 = add(p3, right_in);
-    SpatialCurve curve({p0, p1, p2, p3});
-    const double length = curve.length();
-    if (!finite(length)) {
-        return std::nullopt;
-    }
-
-    double fraction = progress;
-    const bool linear_out = left.out_interpolation == AnimationInterpolation::Linear;
-    const bool linear_in = right.in_interpolation != AnimationInterpolation::Bezier;
-    if (!linear_out || !linear_in) {
-        if (length > 1e-12 && duration > 1e-12) {
-            const auto out_ease = linear_out
-                ? AnimationEase{length/duration, 1.0/3.0}
-                : effectiveEase(keys, index, 0, true, true);
-            const auto in_ease = linear_in
-                ? AnimationEase{length/duration, 1.0/3.0}
-                : effectiveEase(keys, index+1, 0, true, false);
-            fraction = easeProgress(out_ease.speed*duration/length, out_ease.influence,
-                                    in_ease.speed*duration/length, in_ease.influence, progress);
-        }
-    }
-    if (!finite(fraction)) {
-        return std::nullopt;
-    }
-
-    std::array<double, 3> result{};
-    if (length <= 1e-12 || (onChord(p0, p1, p3) && onChord(p0, p2, p3))) {
-        result = {
-            p0[0]+(p3[0]-p0[0])*fraction,
-            p0[1]+(p3[1]-p0[1])*fraction,
-            p0[2]+(p3[2]-p0[2])*fraction
-        };
-    } else {
-        result = curve.atLength(fraction*length);
-    }
-    if (!finiteVec(result)) {
-        return std::nullopt;
-    }
-    const auto& source = left.value;
-    if (source.kind == AnimationValueKind::Vector2) {
-        return result[0];
-    }
-    // A caller receives the first component from this helper only as a guard; the full
-    // spatial result is reconstructed in evaluateSegment below.
-    return result[0];
-}
-
 [[nodiscard]] AnimationValue evaluateSegment(const std::vector<AnimationKeyframe>& keys,
                                               std::size_t index, std::int64_t time,
                                               bool spatial) {
@@ -592,6 +528,9 @@ bool AnimationModel::upsert(AnimationKeyframe key) {
     const auto position = std::lower_bound(keys_.begin(), keys_.end(), key.time,
         [](const AnimationKeyframe& existing, std::int64_t time) { return existing.time < time; });
     if (position != keys_.end() && position->time == key.time) {
+        if (key.value.kind != position->value.kind) {
+            return false;
+        }
         const auto old = *position;
         key.in_interpolation = old.in_interpolation;
         key.out_interpolation = old.out_interpolation;
@@ -838,7 +777,16 @@ bool AnimationModel::retimeRoving(bool spatial) {
                 candidate = std::clamp(candidate,
                     static_cast<long double>(std::numeric_limits<std::int64_t>::min()),
                     static_cast<long double>(std::numeric_limits<std::int64_t>::max()));
-                const auto next_time = static_cast<std::int64_t>(std::llround(candidate));
+                std::int64_t next_time = 0;
+                const long double min_time = static_cast<long double>(std::numeric_limits<std::int64_t>::min());
+                const long double max_time = static_cast<long double>(std::numeric_limits<std::int64_t>::max());
+                if (candidate <= min_time) {
+                    next_time = std::numeric_limits<std::int64_t>::min();
+                } else if (candidate >= max_time) {
+                    next_time = std::numeric_limits<std::int64_t>::max();
+                } else {
+                    next_time = static_cast<std::int64_t>(std::round(candidate));
+                }
                 if (next_time != keys_[i].time) {
                     keys_[i].time = next_time;
                     changed = true;
