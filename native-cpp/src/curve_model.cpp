@@ -34,8 +34,6 @@ namespace {
         return std::nullopt;
     }
 
-    // Invert the monotonic time component with bounded bisection. This is stable
-    // for nearly-flat handles and repeated edits on touch devices.
     double low = 0.0;
     double high = 1.0;
     double parameter = progress;
@@ -77,7 +75,7 @@ bool CurveModel::empty() const {
     return keys_.empty();
 }
 
-bool CurveModel::valid() const noexcept {
+bool CurveModel::valid() const {
     std::lock_guard lock(mutex_);
     return validLocked();
 }
@@ -180,7 +178,7 @@ bool CurveModel::move(std::int64_t from_time, std::int64_t to_time) {
     return true;
 }
 
-std::optional<double> CurveModel::evaluate(std::int64_t time) const noexcept {
+std::optional<double> CurveModel::evaluate(std::int64_t time) const {
     std::lock_guard lock(mutex_);
     if (keys_.empty() || !validLocked()) {
         return std::nullopt;
@@ -198,11 +196,12 @@ std::optional<double> CurveModel::evaluate(std::int64_t time) const noexcept {
         return std::nullopt;
     }
     const auto left = std::prev(right);
-    const auto span = right->time - left->time;
-    if (span <= 0) {
+    const long double span = static_cast<long double>(right->time) - static_cast<long double>(left->time);
+    const long double offset = static_cast<long double>(time) - static_cast<long double>(left->time);
+    if (span <= 0.0L || offset < 0.0L || offset > span) {
         return std::nullopt;
     }
-    const double progress = static_cast<double>(time - left->time) / static_cast<double>(span);
+    const double progress = static_cast<double>(offset / span);
     if (!finite(progress)) {
         return std::nullopt;
     }
