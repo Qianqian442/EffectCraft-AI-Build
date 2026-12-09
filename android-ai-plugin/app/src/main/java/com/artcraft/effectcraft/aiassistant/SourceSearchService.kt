@@ -79,7 +79,15 @@ object SourceSearchService {
                 return FetchResult(status, "", "平台要求重定向，未跳转页面")
             }
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(500_000) } ?: ""
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                val out = StringBuilder()
+                val buffer = CharArray(8192)
+                var read: Int
+                while (out.length < 500_000 && reader.read(buffer).also { read = it } > 0) {
+                    out.append(buffer, 0, minOf(read, 500_000 - out.length))
+                }
+                out.toString()
+            } ?: ""
             FetchResult(status, body, null)
         } catch (error: Exception) {
             FetchResult(-1, "", error.javaClass.simpleName)
@@ -97,6 +105,7 @@ object SourceSearchService {
         }
         return try {
             val root = JSONObject(response.body)
+            if (root.optInt("code", -1) != 0) return out.put("available", false).put("message", "平台 API 要求额外验证或暂不可用")
             val data = root.optJSONObject("data")
             val rows = data?.optJSONArray("result") ?: JSONArray()
             val items = JSONArray()
