@@ -119,8 +119,9 @@ def main() -> None:
         }
     }"""
     new_scrub = """    if resp.dragged() {
-        // EFFECTCRAFT_POINTER_DELTA_SCRUB_V1: use only this frame's motion, not the
-        // cumulative distance since drag start. This keeps repeated touch updates linear.
+        // EFFECTCRAFT_POINTER_DELTA_SCRUB_V1: consume only this frame's pointer delta.
+        // The text value is updated after every frame, so total_drag_delta would be added
+        // repeatedly and accelerate/overshoot the value during a long touch drag.
         let dx = ui.input(|i| i.pointer.delta().x as f64);
         let mult = ui.input(|i| {
             if i.modifiers.shift {
@@ -131,13 +132,7 @@ def main() -> None:
                 1.0
             }
         });
-        let valid_range = range.0.is_finite() && range.1.is_finite() && range.0 <= range.1;
-        let delta = dx * speed * mult;
-        let candidate = value + delta;
-        if valid_range && dx.is_finite() && speed.is_finite() && value.is_finite()
-            && delta.is_finite() && candidate.is_finite()
-        {
-            let nv = candidate.clamp(range.0, range.1);
+        if let Some(nv) = scrub_candidate(value, dx, speed, mult, range) {
             if (nv - value).abs() > f64::EPSILON {
                 out = Some(nv);
             }
@@ -145,12 +140,93 @@ def main() -> None:
     }"""
     if scrub_marker not in widgets:
         widgets = replace_once(widgets, old_scrub, new_scrub, "parameter drag delta and finite-value guard")
-        widgets_path.write_text(widgets, encoding="utf-8")
-        print("Fixed cumulative parameter scrub deltas and rejected non-finite parameter updates.")
+        print("Fixed cumulative parameter scrub deltas with frame-local pointer motion.")
     elif "let dx = ui.input(|i| i.pointer.delta().x as f64);" not in widgets:
         raise SystemExit("Parameter scrub marker exists but its incremental pointer-delta implementation is missing.")
     else:
         print("Incremental parameter scrub handling is already installed.")
+
+    if "EFFECTCRAFT_SAFE_PARAMETER_SCRUB_V2" not in widgets:
+        widgets = replace_once(widgets, "pub fn hot_number_at(ui: &mut Ui, rect_min: egui::Pos2, id: egui::Id, value: f64, spec: &HotSpec, t: &Tokens) -> (Rect, Option<f64>, bool) {", "// EFFECTCRAFT_SAFE_PARAMETER_SCRUB_V2\n/// Validate the range before calling f64::clamp: reversed or non-finite bounds panic.\nfn valid_numeric_range(range: (f64, f64)) -> bool {\n    range.0.is_finite() && range.1.is_finite() && range.0 <= range.1\n}\n\n/// Convert one frame of horizontal pointer motion into a finite parameter value.\nfn scrub_candidate(\n    value: f64,\n    pointer_delta_x: f64,\n    speed: f64,\n    multiplier: f64,\n    range: (f64, f64),\n) -> Option<f64> {\n    if !valid_numeric_range(range)\n        || !value.is_finite()\n        || !pointer_delta_x.is_finite()\n        || !speed.is_finite()\n        || speed < 0.0\n        || !multiplier.is_finite()\n    {\n        return None;\n    }\n    let delta = pointer_delta_x * speed * multiplier;\n    let candidate = value + delta;\n    if !delta.is_finite() || !candidate.is_finite() {\n        return None;\n    }\n    Some(candidate.clamp(range.0, range.1))\n}\n\npub fn hot_number_at(ui: &mut Ui, rect_min: egui::Pos2, id: egui::Id, value: f64, spec: &HotSpec, t: &Tokens) -> (Rect, Option<f64>, bool) {", "finite scrub helper")
+    elif "fn scrub_candidate(" not in widgets:
+        raise SystemExit("Finite parameter scrub marker exists but the safe helper is missing.")
+
+    # Typed input follows the same range validation as a finger drag; f64::clamp panics
+    # when third-party effect metadata contains reversed or non-finite bounds.
+    typed_old = """                && v.is_finite()
+            {
+                out = Some(v.clamp(range.0, range.1));
+            }"""
+    typed_new = """                && let Some(safe_value) = scrub_candidate(v, 0.0, 0.0, 1.0, range)
+            {
+                out = Some(safe_value);
+            }"""
+    if "EFFECTCRAFT_SAFE_TYPED_PARAMETER_RANGE_V1" not in widgets:
+        widgets = replace_once(widgets, typed_old, typed_new, "typed parameter range guard")
+        widgets = widgets.replace(
+            "        let mut out = None;\n        if r.lost_focus() || tab.is_some() {",
+            "        let mut out = None;\n        // EFFECTCRAFT_SAFE_TYPED_PARAMETER_RANGE_V1\n        if r.lost_focus() || tab.is_some() {",
+            1,
+        )
+        widgets_path.write_text(widgets, encoding="utf-8")
+    elif "scrub_candidate(v, 0.0, 0.0, 1.0, range)" not in widgets:
+        raise SystemExit("Typed parameter range guard marker exists but its safe conversion is missing.")
+
+    speed_old = """        ParamUi::Slider { slider_min, slider_max, .. } => ((slider_max - slider_min) / 300.0).clamp(0.001, 50.0),
+        _ => 0.5,"""
+    speed_new = """        ParamUi::Slider { slider_min, slider_max, .. } => {
+            let span = slider_max - slider_min;
+            if slider_min.is_finite() && slider_max.is_finite() && span.is_finite() && span > 0.0 {
+                (span / 300.0).clamp(0.001, 50.0)
+            } else {
+                0.5
+            }
+        }
+        _ => 0.5,"""
+    if "EFFECTCRAFT_SAFE_SLIDER_SCRUB_SPEED_V1" not in widgets:
+        widgets = replace_once(widgets, speed_old, speed_new, "safe slider scrub speed")
+        widgets = replace_once(
+            widgets,
+            "pub fn slider_scrub_speed(ui: &ParamUi) -> f64 {",
+            "pub fn slider_scrub_speed(ui: &ParamUi) -> f64 {\n    // EFFECTCRAFT_SAFE_SLIDER_SCRUB_SPEED_V1",
+            "safe slider scrub speed marker",
+        )
+        widgets_path.write_text(widgets, encoding="utf-8")
+    elif "span.is_finite() && span > 0.0" not in widgets:
+        raise SystemExit("Safe slider speed marker exists but finite range validation is missing.")
+
+    # Pure regression tests cover incremental movement, invalid bounds and NaN input.
+    test_anchor = """    /// #488: an inline editor selects its whole text only as it opens."""
+    test_code = """    // EFFECTCRAFT_PARAMETER_SCRUB_REGRESSION_V1
+    #[test]
+    fn parameter_scrub_consumes_incremental_deltas_and_rejects_invalid_values() {
+        assert_eq!(scrub_candidate(10.0, 5.0, 1.0, 1.0, (0.0, 100.0)), Some(15.0));
+        assert_eq!(scrub_candidate(15.0, 5.0, 1.0, 1.0, (0.0, 100.0)), Some(20.0));
+        assert!(scrub_candidate(1.0, 1.0, 1.0, 1.0, (10.0, 0.0)).is_none());
+        assert!(scrub_candidate(f64::NAN, 1.0, 1.0, 1.0, (0.0, 10.0)).is_none());
+        assert!(scrub_candidate(1.0, f64::INFINITY, 1.0, 1.0, (0.0, 10.0)).is_none());
+        assert!(scrub_candidate(1.0, 1.0, 1.0, 1.0, (f64::NAN, 10.0)).is_none());
+    }
+
+"""
+    if "EFFECTCRAFT_PARAMETER_SCRUB_REGRESSION_V1" not in widgets:
+        widgets = replace_once(widgets, test_anchor, test_code + test_anchor, "parameter scrub regression tests")
+        widgets_path.write_text(widgets, encoding="utf-8")
+
+    required_safe_scrub = (
+        "EFFECTCRAFT_SAFE_PARAMETER_SCRUB_V2",
+        "fn valid_numeric_range(",
+        "fn scrub_candidate(",
+        "let dx = ui.input(|i| i.pointer.delta().x as f64);",
+        "scrub_candidate(value, dx, speed, mult, range)",
+        "EFFECTCRAFT_SAFE_TYPED_PARAMETER_RANGE_V1",
+        "scrub_candidate(v, 0.0, 0.0, 1.0, range)",
+        "EFFECTCRAFT_SAFE_SLIDER_SCRUB_SPEED_V1",
+        "EFFECTCRAFT_PARAMETER_SCRUB_REGRESSION_V1",
+    )
+    missing_safe_scrub = [token for token in required_safe_scrub if token not in widgets]
+    if missing_safe_scrub:
+        raise SystemExit("Safe parameter scrubbing is incomplete: " + "; ".join(missing_safe_scrub))
 
     # Mobile parameter editors use the same native properties, keyframes and undo history,
     # but expose the correct touch control for each parameter type without requiring a tiny twirl.
@@ -262,6 +338,82 @@ fn value_scalar""",
     missing_touch_controls = [token for token in required_touch_controls if token not in rows]
     if missing_touch_controls:
         raise SystemExit("Android touch parameter controls are incomplete: " + "; ".join(missing_touch_controls))
+
+    # Guard the painted slider itself: NaN, infinity, reversed bounds, and a zero-width
+    # range must never reach geometry or a prop.set action (malformed migrated plug-ins can
+    # contain these values even if their normal UI schema is well formed).
+    slider_guard_marker = "EFFECTCRAFT_ANDROID_FINITE_SLIDER_RANGE_GUARD_V1"
+    if slider_guard_marker not in rows:
+        old_slider_head = """    let ParamUi::Slider { slider_min, slider_max, decimals, .. } = prop.ui else { return };
+    let Value::Scalar(v) = ectx.value(layer, prop) else { return };
+    let uid = prop.uid;"""
+        new_slider_head = """    let ParamUi::Slider { slider_min, slider_max, decimals, .. } = prop.ui else { return };
+    let Value::Scalar(v) = ectx.value(layer, prop) else { return };
+    // EFFECTCRAFT_ANDROID_FINITE_SLIDER_RANGE_GUARD_V1
+    let slider_span = slider_max - slider_min;
+    if !slider_min.is_finite() || !slider_max.is_finite() || !slider_span.is_finite() || slider_span <= 0.0 {
+        p.text(r.center(), Align2::CENTER_CENTER, "参数范围无效", Tokens::ui(10.5), t.text_dim);
+        return;
+    }
+    if !v.is_finite() {
+        p.text(r.center(), Align2::CENTER_CENTER, "参数值无效", Tokens::ui(10.5), t.text_dim);
+        return;
+    }
+    let uid = prop.uid;"""
+        rows = replace_once(rows, old_slider_head, new_slider_head, "finite slider range/value guard")
+        old_fraction = "    let f = ((v - slider_min) / (slider_max - slider_min)).clamp(0.0, 1.0) as f32;"
+        new_fraction = "    let safe_value = v.clamp(slider_min, slider_max);\n    let f = ((safe_value - slider_min) / slider_span).clamp(0.0, 1.0) as f32;"
+        rows = replace_once(rows, old_fraction, new_fraction, "safe slider knob position")
+        old_pointer = """    if (sresp.dragged() || sresp.clicked())
+        && let Some(pt) = sresp.interact_pointer_pos()
+    {
+        let f = ((pt.x - tr.min.x) / tr.width()).clamp(0.0, 1.0) as f64;
+        // A complete finger drag is one undo step; a later drag starts a new step.
+        let merge = gesture_key(ui, sresp.id, sresp.drag_started() || sresp.clicked());
+        actions.push((
+            "prop.set".into(),
+            json!({"layer": layer.id.0, "prop": uid, "value": slider_min + (slider_max - slider_min) * f, "merge": merge}),
+        ));
+    }"""
+        new_pointer = """    if (sresp.dragged() || sresp.clicked())
+        && let Some(pt) = sresp.interact_pointer_pos()
+        && pt.x.is_finite()
+        && tr.width().is_finite()
+        && tr.width() > 0.0
+    {
+        let f = ((pt.x - tr.min.x) / tr.width()).clamp(0.0, 1.0) as f64;
+        let candidate = slider_min + slider_span * f;
+        if candidate.is_finite() {
+            // A complete finger drag is one undo step; a later drag starts a new step.
+            let merge = gesture_key(ui, sresp.id, sresp.drag_started() || sresp.clicked());
+            actions.push((
+                "prop.set".into(),
+                json!({"layer": layer.id.0, "prop": uid, "value": candidate, "merge": merge}),
+            ));
+        }
+    }"""
+        rows = replace_once(rows, old_pointer, new_pointer, "finite slider pointer update guard")
+        rows_path.write_text(rows, encoding="utf-8")
+    elif "let slider_span = slider_max - slider_min;" not in rows or "candidate.is_finite()" not in rows:
+        raise SystemExit("Finite slider guard marker exists but its checks are incomplete.")
+
+    dial_guard_marker = "EFFECTCRAFT_ANDROID_FINITE_ANGLE_GUARD_V1"
+    if dial_guard_marker not in rows:
+        dial_old = """    let Value::Scalar(v) = ectx.value(layer, prop) else { return };
+    let uid = prop.uid;
+    let d = (r.height() - 12.0).min(52.0);"""
+        dial_new = """    let Value::Scalar(v) = ectx.value(layer, prop) else { return };
+    // EFFECTCRAFT_ANDROID_FINITE_ANGLE_GUARD_V1
+    if !v.is_finite() {
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, "角度值无效", Tokens::ui(10.5), app.tokens.text_dim);
+        return;
+    }
+    let uid = prop.uid;
+    let d = (r.height() - 12.0).min(52.0);"""
+        rows = replace_once(rows, dial_old, dial_new, "finite angle dial value guard")
+        rows_path.write_text(rows, encoding="utf-8")
+    elif "if !v.is_finite()" not in rows:
+        raise SystemExit("Finite angle dial guard marker exists but the value check is missing.")
 
     # The viewer also has an independent frame-level panic guard that retries on CPU.
     # Verify it remains present so effect renderer failures do not unwind through the UI.

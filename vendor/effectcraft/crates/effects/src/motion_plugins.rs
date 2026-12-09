@@ -185,8 +185,7 @@ fn render_lockdown(ctx: &EffectCtx<'_>, buffer: Buf) -> Buf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
-    use crate::{EffectEnv, Params};
+    use crate::Params;
 
     fn mask(points: Vec<[f64; 2]>, name: &str) -> MaskShape {
         MaskShape { name: name.to_string(), points, closed: true, inverted: false }

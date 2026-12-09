@@ -30,6 +30,21 @@ def main() -> None:
     effectcraft = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
     source_root = build_assets / "vendor/effectcraft/crates/effects/src"
     target_root = effectcraft / "crates/effects/src"
+    effects_cargo = effectcraft / "crates/effects/Cargo.toml"
+    if not effects_cargo.is_file():
+        raise SystemExit(f"Particular effects Cargo manifest is missing: {effects_cargo}")
+    effects_cargo_text = effects_cargo.read_text(encoding="utf-8")
+    dev_dependency = 'effectcraft-time = { workspace = true }'
+    if dev_dependency not in effects_cargo_text:
+        if "[dev-dependencies]" in effects_cargo_text:
+            effects_cargo_text = effects_cargo_text.replace(
+                "[dev-dependencies]",
+                "[dev-dependencies]\n" + dev_dependency,
+                1,
+            )
+        else:
+            effects_cargo_text = effects_cargo_text.rstrip() + "\n\n[dev-dependencies]\n" + dev_dependency + "\n"
+        effects_cargo.write_text(effects_cargo_text, encoding="utf-8")
 
     for relative in FILES:
         source = source_root / relative
