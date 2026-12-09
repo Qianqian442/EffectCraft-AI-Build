@@ -1831,6 +1831,22 @@ jobs:
           grep -Fq "EFFECTCRAFT_PURPLE_THEME_CHOICE_V1" "$EFFECTCRAFT_DIR/crates/engine/src/settings/prefs/choices.rs"
           echo "Verified optional purple palette changes colour tokens only; control geometry and actions are unchanged."
 
+      - name: Re-apply C++ parameter bridge after all Android UI patches
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          BUILD_ASSETS_DIR: ${{ github.workspace }}
+        run: |
+          python3 -m py_compile build-assets/.github/scripts/integrate_cpp_parameter_ui.py
+          python3 build-assets/.github/scripts/integrate_cpp_parameter_ui.py
+          WIDGETS="$EFFECTCRAFT_DIR/crates/ui-egui/src/widgets.rs"
+          grep -Fq 'EFFECTCRAFT_SAFE_PARAMETER_SCRUB_V2' "$WIDGETS"
+          grep -Fq 'fn scrub_candidate(' "$WIDGETS"
+          grep -Fq 'let dx = ui.input(|i| i.pointer.delta().x as f64);' "$WIDGETS"
+          grep -Fq 'scrub_candidate(value, dx, speed, mult, range)' "$WIDGETS"
+          grep -Fq 'EFFECTCRAFT_SAFE_TYPED_PARAMETER_RANGE_V1' "$WIDGETS"
+          grep -Fq 'EFFECTCRAFT_PARAMETER_SCRUB_REGRESSION_V1' "$WIDGETS"
+          echo "Re-applied and verified the C++ parameter bridge after later mobile UI transformations."
+
       - name: Verify final Android source patches and repair missing export helper
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
