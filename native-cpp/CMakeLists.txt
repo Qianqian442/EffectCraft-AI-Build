@@ -8,6 +8,7 @@ add_library(ae_native_core STATIC
     src/parameter_c_api.cpp
     src/curve_model.cpp
     src/timeline_model.cpp
+    src/timeline_c_api.cpp
     src/animation_model.cpp
 )
 add_library(Ae::NativeCore ALIAS ae_native_core)
