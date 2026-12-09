@@ -134,28 +134,32 @@ fn cpp_parameter_state(
     }
 
     let state_id = id.with("ae-cpp-parameter-controller");
-    let stable_id = format!("ae-hot-parameter-{id:?}");
-    let config = CppParameterConfig {
-        stable_id,
-        minimum: spec.range.0,
-        maximum: spec.range.1,
-        initial: value,
-        step: 0.0,
-        horizontal_units_per_pixel: spec.speed,
-        wheel_units_per_tick: spec.speed,
-        fallback_steps_per_range: 100.0,
-    };
-
     let existing = ui.data(|data| data.get_temp::<CppParameterWidgetHandle>(state_id));
     let state = match existing {
         Some(existing) => {
-            let matches = existing
-                .lock()
-                .ok()
-                .is_some_and(|state| state.parameter.matches_config(&config));
+            let matches = existing.lock().ok().is_some_and(|state| {
+                state.parameter.matches_schema(
+                    spec.range.0,
+                    spec.range.1,
+                    0.0,
+                    spec.speed,
+                    spec.speed,
+                    100.0,
+                )
+            });
             if matches {
                 existing
             } else {
+                let config = CppParameterConfig {
+                    stable_id: format!("ae-hot-parameter-{id:?}"),
+                    minimum: spec.range.0,
+                    maximum: spec.range.1,
+                    initial: value,
+                    step: 0.0,
+                    horizontal_units_per_pixel: spec.speed,
+                    wheel_units_per_tick: spec.speed,
+                    fallback_steps_per_range: 100.0,
+                };
                 let parameter = CppParameter::new(&config).ok()?;
                 Arc::new(Mutex::new(CppParameterWidgetState {
                     parameter,
@@ -164,6 +168,16 @@ fn cpp_parameter_state(
             }
         }
         None => {
+            let config = CppParameterConfig {
+                stable_id: format!("ae-hot-parameter-{id:?}"),
+                minimum: spec.range.0,
+                maximum: spec.range.1,
+                initial: value,
+                step: 0.0,
+                horizontal_units_per_pixel: spec.speed,
+                wheel_units_per_tick: spec.speed,
+                fallback_steps_per_range: 100.0,
+            };
             let parameter = CppParameter::new(&config).ok()?;
             Arc::new(Mutex::new(CppParameterWidgetState {
                 parameter,
