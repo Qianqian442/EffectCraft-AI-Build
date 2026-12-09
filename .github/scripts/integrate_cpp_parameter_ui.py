@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""Stage and wire Ae's C++ parameter controller into the existing Android hot-number widget.
+
+The painted control geometry and visible UI are intentionally unchanged. Desktop and web
+frontends retain their existing implementation while Android delegates numeric state and
+gesture handling to the C++ core.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+from pathlib import Path
+
+
+IMPORT_MARKER = "EFFECTCRAFT_ANDROID_CPP_PARAMETER_IMPORT_V1"
+STATE_MARKER = "EFFECTCRAFT_ANDROID_CPP_PARAMETER_STATE_V1"
+TYPED_MARKER = "EFFECTCRAFT_ANDROID_CPP_PARAMETER_TYPED_V1"
+DRAG_MARKER = "EFFECTCRAFT_ANDROID_CPP_PARAMETER_DRAG_V1"
+DEPENDENCY = 'ae-cpp-parameter-bridge = { path = "../../native-cpp/rust-bridge" }'
+
+
+def replace_once(source: str, old: str, new: str, label: str) -> str:
+    if new in source:
+        return source
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected exactly one source anchor, found {count}")
+    return source.replace(old, new, 1)
+
+
+def stage_native_sources(build_assets: Path, effectcraft: Path) -> None:
+    source = build_assets / "native-cpp"
+    target = effectcraft / "native-cpp"
+    if not (source / "rust-bridge/Cargo.toml").is_file():
+        raise SystemExit(f"C++ parameter bridge source is missing: {source}")
+    shutil.copytree(
+        source,
+        target,
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns("build", "build-*", "*.o", "*.a", "*.so", "*.dylib"),
+    )
+
+
+def patch_manifest(effectcraft: Path) -> None:
+    manifest = effectcraft / "crates/ui-egui/Cargo.toml"
+    source = manifest.read_text(encoding="utf-8")
+    if DEPENDENCY not in source:
+        source += (
+            "\n\n# EFFECTCRAFT_ANDROID_CPP_PARAMETER_BRIDGE_V1\n"
+            "[target.'cfg(target_os = \"android\")'.dependencies]\n"
+            f"{DEPENDENCY}\n"
+        )
+        manifest.write_text(source, encoding="utf-8")
+
+
+def patch_widgets(effectcraft: Path) -> None:
+    widgets_path = effectcraft / "crates/ui-egui/src/widgets.rs"
+    source = widgets_path.read_text(encoding="utf-8")
+
+    if IMPORT_MARKER not in source:
+        anchor = "use effectcraft_project::ParamUi;\n"
+        imports = """use effectcraft_project::ParamUi;
+
+// EFFECTCRAFT_ANDROID_CPP_PARAMETER_IMPORT_V1
+#[cfg(target_os = "android")]
+use ae_cpp_parameter_bridge::{
+    Adjustment as CppParameterAdjustment,
+    GestureToken as CppGestureToken,
+    Parameter as CppParameter,
+    ParameterConfig as CppParameterConfig,
+};
+#[cfg(target_os = "android")]
+use std::sync::{Arc, Mutex};
+"""
+        source = replace_once(source, anchor, imports, "Android C++ parameter imports")
+
+    helper_anchor = """pub struct HotSpec<'a> {
+    pub speed: f64,
+    pub range: (f64, f64),
+    pub decimals: usize,
+    pub suffix: &'a str,
+}
+"""
+    helper_code = helper_anchor + r"""
+
+// EFFECTCRAFT_ANDROID_CPP_PARAMETER_STATE_V1
+#[cfg(target_os = "android")]
+struct CppParameterWidgetState {
+    parameter: CppParameter,
+    gesture: Option<CppGestureToken>,
+}
+
+#[cfg(target_os = "android")]
+type CppParameterWidgetHandle = Arc<Mutex<CppParameterWidgetState>>;
+
+#[cfg(target_os = "android")]
+fn cpp_parameter_state(
+    ui: &mut Ui,
+    id: egui::Id,
+    value: f64,
+    spec: &HotSpec<'_>,
+) -> Option<CppParameterWidgetHandle> {
+    if !value.is_finite()
+        || !valid_numeric_range(spec.range)
+        || !spec.speed.is_finite()
+        || spec.speed < 0.0
+    {
+        return None;
+    }
+
+    let state_id = id.with("ae-cpp-parameter-controller");
+    let stable_id = format!("ae-hot-parameter-{id:?}");
+    let config = CppParameterConfig {
+        stable_id,
+        minimum: spec.range.0,
+        maximum: spec.range.1,
+        initial: value,
+        step: 0.0,
+        horizontal_units_per_pixel: spec.speed,
+        wheel_units_per_tick: spec.speed,
+        fallback_steps_per_range: 100.0,
+    };
+
+    let existing = ui.data(|data| data.get_temp::<CppParameterWidgetHandle>(state_id));
+    let state = match existing {
+        Some(existing) => {
+            let matches = existing
+                .lock()
+                .ok()
+                .is_some_and(|state| state.parameter.matches_config(&config));
+            if matches {
+                existing
+            } else {
+                let parameter = CppParameter::new(&config).ok()?;
+                Arc::new(Mutex::new(CppParameterWidgetState {
+                    parameter,
+                    gesture: None,
+                }))
+            }
+        }
+        None => {
+            let parameter = CppParameter::new(&config).ok()?;
+            Arc::new(Mutex::new(CppParameterWidgetState {
+                parameter,
+                gesture: None,
+            }))
+        }
+    };
+
+    // Undo/redo, preset loading and project changes can update the value from outside the
+    // widget. Synchronize those changes only when no live pointer gesture owns the value.
+    {
+        let mut guard = state.lock().ok()?;
+        if guard.gesture.is_none() {
+            let snapshot = guard.parameter.snapshot().ok()?;
+            if snapshot.value != value {
+                guard.parameter.set_external_value(value).ok()?;
+            }
+        }
+    }
+    ui.data_mut(|data| data.insert_temp(state_id, state.clone()));
+    Some(state)
+}
+
+#[cfg(target_os = "android")]
+fn cpp_parameter_text_value(
+    state: &CppParameterWidgetHandle,
+    text: &str,
+) -> Option<f64> {
+    let mut guard = state.lock().ok()?;
+    if let Some(token) = guard.gesture.take() {
+        let _ = guard.parameter.cancel_gesture(token);
+    }
+    let token = guard.parameter.begin_gesture().ok()?;
+    guard.gesture = Some(token);
+    if guard.parameter.adjust(
+        token,
+        &CppParameterAdjustment::TextInput(text.to_owned()),
+    ).is_err() {
+        let _ = guard.parameter.cancel_gesture(token);
+        guard.gesture = None;
+        return None;
+    }
+    if guard.parameter.commit_gesture(token).is_err() {
+        let _ = guard.parameter.cancel_gesture(token);
+        guard.gesture = None;
+        return None;
+    }
+    guard.gesture = None;
+    guard.parameter.snapshot().ok().map(|snapshot| snapshot.value)
+}
+
+#[cfg(target_os = "android")]
+fn cpp_parameter_drag_value(
+    state: &CppParameterWidgetHandle,
+    pointer_delta_x: f64,
+    multiplier: f64,
+    drag_started: bool,
+    dragging: bool,
+    drag_stopped: bool,
+) -> Option<f64> {
+    let mut guard = state.lock().ok()?;
+
+    // A panel/effect/layer can be replaced while a finger is down. If this widget is
+    // no longer receiving an active drag, cancel the stale gesture before syncing state.
+    if !dragging && !drag_started && !drag_stopped {
+        if let Some(token) = guard.gesture.take() {
+            let _ = guard.parameter.cancel_gesture(token);
+        }
+    }
+
+    if drag_started || (dragging && guard.gesture.is_none()) {
+        guard.gesture = guard.parameter.begin_gesture().ok();
+    }
+
+    let mut changed = None;
+    if dragging {
+        if let Some(token) = guard.gesture {
+            let before = guard.parameter.snapshot().ok()?.value;
+            if guard.parameter.adjust(
+                token,
+                &CppParameterAdjustment::HorizontalDrag {
+                    delta_pixels: pointer_delta_x,
+                    multiplier,
+                },
+            ).is_ok() {
+                let after = guard.parameter.snapshot().ok()?.value;
+                if after != before {
+                    changed = Some(after);
+                }
+            }
+        }
+    }
+
+    if drag_stopped {
+        if let Some(token) = guard.gesture.take() {
+            let _ = guard.parameter.commit_gesture(token);
+        }
+    }
+    changed
+}
+"""
+    if STATE_MARKER not in source:
+        source = replace_once(source, helper_anchor, helper_code, "Android C++ parameter state helpers")
+
+    typed_old = """            if !ui.input(|i| i.key_pressed(egui::Key::Escape))
+                && let Ok(v) = txt.parse::<f64>()
+                && let Some(safe_value) = scrub_candidate(v, 0.0, 0.0, 1.0, range)
+            {
+                out = Some(safe_value);
+            }"""
+    typed_new = """            // EFFECTCRAFT_ANDROID_CPP_PARAMETER_TYPED_V1
+            if !ui.input(|i| i.key_pressed(egui::Key::Escape))
+                && let Ok(v) = txt.parse::<f64>()
+                && v.is_finite()
+            {
+                #[cfg(target_os = "android")]
+                {
+                    out = match cpp_state.as_ref() {
+                        Some(state) => cpp_parameter_text_value(state, &txt),
+                        None => scrub_candidate(v, 0.0, 0.0, 1.0, range),
+                    };
+                }
+                #[cfg(not(target_os = "android"))]
+                {
+                    out = scrub_candidate(v, 0.0, 0.0, 1.0, range);
+                }
+            }"""
+    if TYPED_MARKER not in source:
+        source = replace_once(source, typed_old, typed_new, "C++ typed parameter bridge")
+
+    function_anchor = """    let HotSpec { speed, range, decimals, suffix } = *spec;
+    let editing_id = id.with("editing");"""
+    function_new = """    let HotSpec { speed, range, decimals, suffix } = *spec;
+    #[cfg(target_os = "android")]
+    let cpp_state = cpp_parameter_state(ui, id, value, spec);
+    let editing_id = id.with("editing");"""
+    if "let cpp_state = cpp_parameter_state(ui, id, value, spec);" not in source:
+        source = replace_once(source, function_anchor, function_new, "C++ parameter state lookup")
+
+    drag_old = """    if resp.dragged() {
+        // EFFECTCRAFT_POINTER_DELTA_SCRUB_V1: consume only this frame's pointer delta.
+        // The text value is updated after every frame, so total_drag_delta would be added
+        // repeatedly and accelerate/overshoot the value during a long touch drag.
+        let dx = ui.input(|i| i.pointer.delta().x as f64);
+        let mult = ui.input(|i| {
+            if i.modifiers.shift {
+                10.0
+            } else if i.modifiers.command && !proportional_scrub(i.modifiers) {
+                0.1
+            } else {
+                1.0
+            }
+        });
+        if let Some(nv) = scrub_candidate(value, dx, speed, mult, range) {
+            if (nv - value).abs() > f64::EPSILON {
+                out = Some(nv);
+            }
+        }
+    }"""
+    drag_new = """    // EFFECTCRAFT_ANDROID_CPP_PARAMETER_DRAG_V1
+    let dx = ui.input(|i| i.pointer.delta().x as f64);
+    let mult = ui.input(|i| {
+        if i.modifiers.shift {
+            10.0
+        } else if i.modifiers.command && !proportional_scrub(i.modifiers) {
+            0.1
+        } else {
+            1.0
+        }
+    });
+    #[cfg(target_os = "android")]
+    {
+        if let Some(state) = cpp_state.as_ref() {
+            out = cpp_parameter_drag_value(
+                state, dx, mult, resp.drag_started(), resp.dragged(), resp.drag_stopped(),
+            );
+        } else if resp.dragged() {
+            out = scrub_candidate(value, dx, speed, mult, range)
+                .filter(|candidate| (candidate - value).abs() > f64::EPSILON);
+        }
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        if resp.dragged() {
+            out = scrub_candidate(value, dx, speed, mult, range)
+                .filter(|candidate| (candidate - value).abs() > f64::EPSILON);
+        }
+    }"""
+    if DRAG_MARKER not in source:
+        source = replace_once(source, drag_old, drag_new, "C++ incremental parameter drag")
+
+    required = (
+        IMPORT_MARKER,
+        STATE_MARKER,
+        TYPED_MARKER,
+        DRAG_MARKER,
+        "cpp_parameter_state(ui, id, value, spec)",
+        "cpp_parameter_text_value(state, &txt)",
+        "resp.drag_started(), resp.dragged(), resp.drag_stopped()",
+    )
+    missing = [marker for marker in required if marker not in source]
+    if missing:
+        raise SystemExit("C++ parameter UI integration incomplete: " + "; ".join(missing))
+
+    widgets_path.write_text(source, encoding="utf-8")
+
+
+def main() -> None:
+    effectcraft = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
+    build_assets = Path(os.environ["BUILD_ASSETS_DIR"]).resolve()
+    stage_native_sources(build_assets, effectcraft)
+    patch_manifest(effectcraft)
+    patch_widgets(effectcraft)
+
+    manifest = (effectcraft / "crates/ui-egui/Cargo.toml").read_text(encoding="utf-8")
+    widgets = (effectcraft / "crates/ui-egui/src/widgets.rs").read_text(encoding="utf-8")
+    if DEPENDENCY not in manifest:
+        raise SystemExit("Android UI Cargo dependency on the C++ parameter controller is missing.")
+    if DRAG_MARKER not in widgets or TYPED_MARKER not in widgets:
+        raise SystemExit("Android hot-number editor is not connected to the C++ parameter controller.")
+    if not (effectcraft / "native-cpp/rust-bridge/src/lib.rs").is_file():
+        raise SystemExit("Staged Rust-to-C++ bridge is missing.")
+    print("Android hot-number control is wired to the C++ parameter controller; desktop layout/controls remain unchanged.")
+
+
+if __name__ == "__main__":
+    main()
