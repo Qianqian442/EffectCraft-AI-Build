@@ -140,6 +140,26 @@ jobs:
           python3 .github/scripts/add_effect_controls_crash_guard.py
           python3 -m py_compile .github/scripts/integrate_cpp_parameter_ui.py
           python3 .github/scripts/integrate_cpp_parameter_ui.py
+
+          # Regression: an old source can carry the C++ drag marker while still using
+          # egui's cumulative drag_delta. Re-running integration must repair the body,
+          # not trust the marker as proof that the implementation is current.
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          path = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/ui-egui/src/widgets.rs"
+          source = path.read_text(encoding="utf-8")
+          good = "let dx = ui.input(|i| i.pointer.delta().x as f64);"
+          stale = "let dx = resp.drag_delta().x as f64;"
+          if source.count(good) != 1:
+              raise SystemExit("Expected one incremental hot-number drag line before stale-marker regression.")
+          path.write_text(source.replace(good, stale, 1), encoding="utf-8")
+          PY
+          python3 .github/scripts/integrate_cpp_parameter_ui.py
+          grep -Fq 'let dx = ui.input(|i| i.pointer.delta().x as f64);' "$EFFECTCRAFT_DIR/crates/ui-egui/src/widgets.rs"
+          grep -Fq 'resp.drag_started(), resp.dragged(), resp.drag_stopped()' "$EFFECTCRAFT_DIR/crates/ui-egui/src/widgets.rs"
+          echo "Verified stale drag markers are repaired to frame-local pointer deltas."
+
           cargo metadata --manifest-path "$EFFECTCRAFT_DIR/Cargo.toml" --no-deps --format-version 1 > "$RUNNER_TEMP/effectcraft-metadata.json"
           grep -Fq "ae-cpp-parameter-bridge" "$EFFECTCRAFT_DIR/crates/ui-egui/Cargo.toml"
           grep -Fq "EFFECTCRAFT_ANDROID_CPP_PARAMETER_DRAG_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/widgets.rs"
