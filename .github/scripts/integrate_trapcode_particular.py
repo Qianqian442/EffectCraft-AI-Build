@@ -73,12 +73,12 @@ def main() -> None:
     fallback_marker = "EFFECTCRAFT_TRAPCODE_SPHERELIT_CPU_FALLBACK_V1"
     sprite_loop = "    for (i, s) in plan.sprites.iter().enumerate() {"
     fallback = (
-        "    for (i, s) in plan.sprites.iter().enumerate() {\\n"
-        "        // EFFECTCRAFT_TRAPCODE_SPHERELIT_CPU_FALLBACK_V1\\n"
-        "        // The CPU renderer implements the full per-particle light rig.\\n"
-        "        // Returning None asks the GPU effect chain to fall back without losing it.\\n"
-        "        if matches!(s.shape, Shape::SphereLit { .. }) {\\n"
-        "            return None;\\n"
+        "    for (i, s) in plan.sprites.iter().enumerate() {\n"
+        "        // EFFECTCRAFT_TRAPCODE_SPHERELIT_CPU_FALLBACK_V1\n"
+        "        // The CPU renderer implements the full per-particle light rig.\n"
+        "        // Returning None asks the GPU effect chain to fall back without losing it.\n"
+        "        if matches!(s.shape, Shape::SphereLit { .. }) {\n"
+        "            return None;\n"
         "        }"
     )
     if fallback_marker not in gpu_source:
