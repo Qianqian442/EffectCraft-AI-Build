@@ -263,10 +263,10 @@ AeAnimationStatus ae_animation_metrics(
         return AE_ANIMATION_INVALID_ARGUMENT;
     }
     try {
-        const auto snapshot = handle->model.snapshot();
-        out_metrics->key_count = static_cast<std::uint64_t>(snapshot.keys.size());
-        out_metrics->revision = snapshot.revision;
-        out_metrics->generation = snapshot.generation;
+        const auto metrics = handle->model.metrics();
+        out_metrics->key_count = metrics.key_count;
+        out_metrics->revision = metrics.revision;
+        out_metrics->generation = metrics.generation;
         return AE_ANIMATION_APPLIED;
     } catch (...) {
         return AE_ANIMATION_INTERNAL_ERROR;
@@ -281,11 +281,11 @@ AeAnimationStatus ae_animation_get_key(
         return AE_ANIMATION_INVALID_ARGUMENT;
     }
     try {
-        const auto snapshot = handle->model.snapshot();
-        if (index >= snapshot.keys.size()) {
+        const auto key = handle->model.keyAt(static_cast<std::size_t>(index));
+        if (!key.has_value()) {
             return AE_ANIMATION_NOT_FOUND;
         }
-        *out_key = toC(snapshot.keys[static_cast<std::size_t>(index)]);
+        *out_key = toC(*key);
         return AE_ANIMATION_APPLIED;
     } catch (...) {
         return AE_ANIMATION_INTERNAL_ERROR;
