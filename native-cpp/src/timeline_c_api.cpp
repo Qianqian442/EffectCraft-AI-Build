@@ -90,8 +90,7 @@ AeTimelineStatus ae_timeline_remove_clip(
         return AE_TIMELINE_INVALID_ARGUMENT;
     }
     try {
-        return handle->model.removeClip(clip_id)
-            ? AE_TIMELINE_APPLIED : AE_TIMELINE_NOT_FOUND;
+        return fromCpp(handle->model.removeClip(clip_id).status);
     } catch (...) {
         return AE_TIMELINE_INTERNAL_ERROR;
     }
