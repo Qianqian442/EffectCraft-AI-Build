@@ -157,6 +157,16 @@ fn android_aep_playback_resource_guard_is_tested() {
 }
 """
 
+    # Cover the lowest reported CPU parallelism: the Android preview worker pool
+    # intentionally keeps a two-worker minimum, but this boundary was missing from
+    # the generated regression test and the final-source validator.
+    worker_floor_assertion = "    assert_eq!(super::effectcraft_preview_worker_threads_for_profile(Some(1), true, false), 2);"
+    if worker_floor_assertion not in tests:
+        worker_anchor = "    assert_eq!(super::effectcraft_preview_worker_threads_for_profile(Some(8), true, false), 8);"
+        if tests.count(worker_anchor) != 1:
+            raise SystemExit("Could not uniquely locate Android preview worker-floor regression test anchor.")
+        tests = tests.replace(worker_anchor, worker_anchor + "\n" + worker_floor_assertion, 1)
+
     tests_path.write_text(tests, encoding="utf-8")
     final_frames = frames_path.read_text(encoding="utf-8")
     final_tests = tests_path.read_text(encoding="utf-8")
