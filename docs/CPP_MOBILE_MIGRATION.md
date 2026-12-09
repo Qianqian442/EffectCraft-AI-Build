@@ -101,7 +101,7 @@ Every adapter must preserve unknown metadata where possible, collect/relink medi
 
 ## Current branch evidence
 
-- C++ modules currently include a validated multi-input parameter controller, rational-frame timeline/viewport model, basic 1D curve utility, and an AE-style numeric/vector/colour animation model with speed/influence easing, auto-Bezier spatial handles, 96-cell Gaussian arc-length path evaluation, muted keys, roving retiming, velocity sampling and time reversal. Opaque path/gradient/text payloads can be retained as shared immutable payloads but their specialized interpolation is not yet ported.
+- C++ modules currently include a validated multi-input parameter controller, rational-frame timeline/viewport model with C ABI and safe Rust wrapper, basic 1D curve utility, and an AE-style numeric/vector/colour animation model with speed/influence easing, auto-Bezier spatial handles, 96-cell Gaussian arc-length path evaluation, muted keys, roving retiming, velocity sampling and time reversal. Opaque path/gradient/text payloads can be retained as shared immutable payloads but their specialized interpolation is not yet ported.
 - Preview evaluation uses cached active-key indices; it does not allocate and copy the full keyframe/ease collection on every frame. Index rebuilds happen on edits such as key insert/remove/mute/reorder.
 - C++ tests use exact temporal-ease samples preserved from the existing keyframe crate's regression tests, including the 100%-influence midpoint case and custom spatial motion paths.
 
