@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -21,7 +22,7 @@ struct TimelineClip {
     std::int64_t start_frame{0};
     std::int64_t source_in_frame{0};
     std::int64_t source_out_frame{1}; // exclusive
-    std::optional<std::int64_t> source_length_frames; // absent for stills / unlimited sources
+    std::optional<std::int64_t> source_length_frames;
     std::int32_t stacking_order{0};
     bool locked{false};
 
@@ -51,8 +52,7 @@ struct TimelineSnapshot {
     std::vector<TimelineClip> clips;
 };
 
-// UI-independent timeline edit model. Frame indices are integral and all out-points are
-// exclusive, avoiding floating-point drift during touch scrubbing and repeated trims.
+// Thread-safe edit model. Frame indices are integral and out-points are exclusive.
 class TimelineModel final {
 public:
     explicit TimelineModel(RationalFrameRate rate, std::int64_t composition_duration_frames);
@@ -70,7 +70,9 @@ private:
     [[nodiscard]] std::vector<TimelineClip>::const_iterator findClip(std::uint64_t clip_id) const noexcept;
     [[nodiscard]] std::int64_t visibleExtentLocked() const noexcept;
     void refreshVisibleExtentLocked() noexcept;
+    [[nodiscard]] TimelineResult trimOutToLocked(std::uint64_t clip_id, std::int64_t source_out_frame);
 
+    mutable std::mutex mutex_;
     RationalFrameRate frame_rate_;
     std::int64_t composition_duration_frames_{1};
     std::int64_t visible_extent_frames_{1};
@@ -85,7 +87,6 @@ struct TimelineViewport {
     [[nodiscard]] std::int64_t lastVisibleFrame() const noexcept;
     void ensureVisible(std::int64_t playhead_frame, std::int64_t content_extent_frames) noexcept;
     void panBy(std::int64_t delta_frames, std::int64_t content_extent_frames) noexcept;
-    // Anchor frame remains under the same screen fraction while zooming.
     void zoomAt(std::int64_t anchor_frame, double zoom_factor,
                 double anchor_screen_fraction, std::int64_t content_extent_frames) noexcept;
 };
