@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - ae/cpp-mobile-core-20261209
+      - ae/ai-edit-agent-20261209
     paths:
       - native-cpp/**
       - docs/CPP_MOBILE_MIGRATION.md
