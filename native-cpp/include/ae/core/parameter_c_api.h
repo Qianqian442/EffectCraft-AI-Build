@@ -71,6 +71,11 @@ AeParameterStatus ae_parameter_cancel_gesture(
 
 void ae_parameter_invalidate_gestures(AeParameterHandle* handle) AE_C_NOEXCEPT;
 
+// Synchronizes undo/redo, preset loading or an external project change when no active
+// gesture owns the value. This increments the generation and invalidates delayed events.
+AeParameterStatus ae_parameter_set_external_value(
+    AeParameterHandle* handle, double value) AE_C_NOEXCEPT;
+
 AeParameterStatus ae_parameter_get_value(
     AeParameterHandle* handle,
     double* out_value,
