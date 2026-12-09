@@ -345,16 +345,27 @@ struct AmGeoTrackerChoice {
 }
 
 fn am_geo_face_points(face: u32, width: f64, height: f64, depth: f64, count: usize) -> Vec<[f64; 3]> {
+    // Generate exactly one 3D model-space point for every Motion Tracker point.
+    // Using an interior grid instead of only the four corners also supports custom
+    // trackers with more than four pins without silently failing the 2D/3D pairing check.
     let (w, h, d) = (width.max(1.0) * 0.5, height.max(1.0) * 0.5, depth.max(1.0) * 0.5);
-    let corners = match face.min(5) {
-        0 => [[-w,-h,d],[w,-h,d],[w,h,d],[-w,h,d]],
-        1 => [[w,-h,-d],[-w,-h,-d],[-w,h,-d],[w,h,-d]],
-        2 => [[-w,-h,-d],[-w,-h,d],[-w,h,d],[-w,h,-d]],
-        3 => [[w,-h,d],[w,-h,-d],[w,h,-d],[w,h,d]],
-        4 => [[-w,-h,-d],[w,-h,-d],[w,-h,d],[-w,-h,d]],
-        _ => [[-w,h,d],[w,h,d],[w,h,-d],[-w,h,-d]],
-    };
-    corners.into_iter().take(count.min(4)).collect()
+    let count = count.clamp(1, 256);
+    let columns = (count as f64).sqrt().ceil() as usize;
+    let rows = count.div_ceil(columns);
+    (0..count).map(|index| {
+        let column = index % columns;
+        let row = index / columns;
+        let u = ((column as f64 + 0.5) / columns as f64) * 2.0 - 1.0;
+        let v = ((row as f64 + 0.5) / rows as f64) * 2.0 - 1.0;
+        match face.min(5) {
+            0 => [w * u, h * v, d],
+            1 => [-w * u, h * v, -d],
+            2 => [-w, h * v, d * u],
+            3 => [w, h * v, -d * u],
+            4 => [w * u, -h, -d * v],
+            _ => [w * u, h, d * v],
+        }
+    }).collect()
 }
 
 fn am_geotracker_workspace(
@@ -456,9 +467,10 @@ fn am_geotracker_workspace(
                         ui.label("此图层尚无运动跟踪器。点击上方“创建透视跟踪器”，再放置控制点并分析视频。");
                     }
                     for (uid, name, point_count) in trackers {
+                        let default_face = (choices.len() as u32).min(5);
                         let choice = choices.entry(*uid).or_insert(AmGeoTrackerChoice {
                             enabled: false,
-                            face: 0,
+                            face: default_face,
                         });
                         ui.group(|ui| {
                             ui.horizontal(|ui| {
@@ -954,6 +966,7 @@ def main() -> None:
         'EFFECTCRAFT_AM_NEWTON_MOBILE_EDITOR_V1', 'newton.solve', 'am.motion.newton.open',
         '物理模拟', '连接相邻选中图层', '弹性 / 反弹', 'layerMap', 'framesPerSecond',
         'EFFECTCRAFT_AM_GEOTRACKER_MOBILE_EDITOR_V1', 'am_geotracker_workspace',
+        'am_geo_face_points', 'count.div_ceil(columns)', 'default_face',
         'geotracker.solveFromMotionTrackers', 'track.new', 'track.analyze',
         'cameraIntrinsics', 'modelPoints', '三维姿态解算', '3D 跟踪',
         '碰撞半高', '刚体密度 / 质量', '持续水平力', '持续垂直力', '初始角速度',
