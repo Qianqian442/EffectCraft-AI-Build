@@ -627,7 +627,10 @@ bool AnimationModel::setRoving(std::int64_t time, bool roving) {
         return false;
     }
     if (position == keys_.begin() || std::next(position) == keys_.end()) {
-        position->roving = false;
+        if (position->roving) {
+            position->roving = false;
+            ++revision_;
+        }
         return !roving;
     }
     if (position->roving != roving) {
