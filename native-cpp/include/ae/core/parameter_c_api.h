@@ -22,7 +22,8 @@ typedef enum AeParameterAdjustmentKind {
     AE_PARAMETER_TEXT_INPUT = 2,
     AE_PARAMETER_WHEEL = 3,
     AE_PARAMETER_STEP = 4,
-    AE_PARAMETER_RESET = 5
+    AE_PARAMETER_RESET = 5,
+    AE_PARAMETER_ABSOLUTE_VALUE = 6
 } AeParameterAdjustmentKind;
 
 typedef enum AeParameterStatus {
