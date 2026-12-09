@@ -462,7 +462,7 @@ pub fn cpp_parameter_slider_at(
         if source.count(marker_text) != 1:
             raise SystemExit("Expected exactly one Android C++ parameter drag block.")
         marker_at = source.find(marker_text)
-        block_start = source.rfind("\\n", 0, marker_at) + 1
+        block_start = source.rfind("\n", 0, marker_at) + 1
         click_anchor = "    if resp.clicked() {"
         block_end = source.find(click_anchor, marker_at)
         if block_end < 0:
@@ -473,7 +473,7 @@ pub fn cpp_parameter_slider_at(
             or "resp.drag_started(), resp.dragged(), resp.drag_stopped()" not in existing_drag
             or "scrub_candidate(value, dx, speed, mult, range)" not in existing_drag
         ):
-            source = source[:block_start] + drag_new + "\\n" + source[block_end:]
+            source = source[:block_start] + drag_new + "\n" + source[block_end:]
 
     required = (
         IMPORT_MARKER,
