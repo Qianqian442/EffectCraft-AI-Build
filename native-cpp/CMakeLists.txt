@@ -3,26 +3,39 @@ project(ae_native_core VERSION 0.1.0 LANGUAGES CXX)
 
 option(AE_NATIVE_CORE_BUILD_TESTS "Build portable native-core tests" ON)
 
-add_library(ae_parameter_core STATIC src/parameter_controller.cpp)
-add_library(Ae::ParameterCore ALIAS ae_parameter_core)
+add_library(ae_native_core STATIC
+    src/parameter_controller.cpp
+    src/curve_model.cpp
+    src/timeline_model.cpp
+)
+add_library(Ae::NativeCore ALIAS ae_native_core)
 
-target_include_directories(ae_parameter_core PUBLIC include)
-target_compile_features(ae_parameter_core PUBLIC cxx_std_20)
-target_compile_options(ae_parameter_core PRIVATE
+target_include_directories(ae_native_core PUBLIC include)
+target_compile_features(ae_native_core PUBLIC cxx_std_20)
+target_compile_options(ae_native_core PRIVATE
     $<$<CXX_COMPILER_ID:Clang,GNU>:-Wall;-Wextra;-Wpedantic;-Werror>
 )
-set_target_properties(ae_parameter_core PROPERTIES
+set_target_properties(ae_native_core PROPERTIES
     POSITION_INDEPENDENT_CODE ON
     CXX_EXTENSIONS OFF
 )
 
 if(AE_NATIVE_CORE_BUILD_TESTS)
     enable_testing()
+
     add_executable(ae_parameter_core_tests tests/parameter_controller_test.cpp)
-    target_link_libraries(ae_parameter_core_tests PRIVATE Ae::ParameterCore)
+    target_link_libraries(ae_parameter_core_tests PRIVATE Ae::NativeCore)
     target_compile_features(ae_parameter_core_tests PRIVATE cxx_std_20)
     target_compile_options(ae_parameter_core_tests PRIVATE
         $<$<CXX_COMPILER_ID:Clang,GNU>:-Wall;-Wextra;-Wpedantic;-Werror>
     )
     add_test(NAME ae_parameter_core_tests COMMAND ae_parameter_core_tests)
+
+    add_executable(ae_timeline_curve_tests tests/timeline_curve_test.cpp)
+    target_link_libraries(ae_timeline_curve_tests PRIVATE Ae::NativeCore)
+    target_compile_features(ae_timeline_curve_tests PRIVATE cxx_std_20)
+    target_compile_options(ae_timeline_curve_tests PRIVATE
+        $<$<CXX_COMPILER_ID:Clang,GNU>:-Wall;-Wextra;-Wpedantic;-Werror>
+    )
+    add_test(NAME ae_timeline_curve_tests COMMAND ae_timeline_curve_tests)
 endif()
