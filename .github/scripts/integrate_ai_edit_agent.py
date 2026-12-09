@@ -56,18 +56,15 @@ impl AgentCheckpoint {
 
 const AGENT_ALLOWED_COMMANDS: &[&str] = &[
     "comp.settings",
-    "comp.addMarker",
     "layer.addItem",
     "layer.newText",
     "layer.newSolid",
     "layer.newShape",
-    "layer.setText",
     "layer.timing",
     "layer.arrange",
     "layer.transform",
     "prop.set",
     "prop.addKey",
-    "prop.toggleAnimation",
     "keys.set",
     "keys.setEase",
     "keys.easyEase",
@@ -88,7 +85,7 @@ fn agent_context(session: &mut effectcraft_engine::Session) -> String {
     };
 
     let items = summary.get("items").and_then(serde_json::Value::as_array)
-        .map(|rows| rows.iter().take(12).map(|item| json!({
+        .map(|rows| rows.iter().take(10).map(|item| json!({
             "id": item.get("id"), "name": item.get("name"), "type": item.get("type"),
             "duration": item.get("duration"), "size": item.get("size")
         })).collect::<Vec<_>>()).unwrap_or_default();
@@ -97,13 +94,13 @@ fn agent_context(session: &mut effectcraft_engine::Session) -> String {
     let mut layer_briefs = Vec::new();
     let mut layer_trees = Vec::new();
     if let Some(rows) = layers {
-        for layer in rows.iter().take(6) {
+        for layer in rows.iter().take(5) {
             layer_briefs.push(json!({
                 "id": layer.get("id"), "name": layer.get("name"), "type": layer.get("type"),
                 "in": layer.get("in"), "out": layer.get("out"), "start": layer.get("start")
             }));
         }
-        for layer in rows.iter().take(2) {
+        for layer in rows.iter().take(1) {
             if let Some(id) = layer.get("id").cloned() {
                 if let Ok(tree) = session.execute("layer.tree", json!({"layer": id, "depth": 3})) {
                     layer_trees.push(tree);
@@ -114,7 +111,7 @@ fn agent_context(session: &mut effectcraft_engine::Session) -> String {
 
     let effect_rows = session.execute("effect.list", json!({})).unwrap_or_else(|_| json!([]));
     let effects = effect_rows.as_array()
-        .map(|rows| rows.iter().take(24).map(|effect| json!({
+        .map(|rows| rows.iter().take(14).map(|effect| json!({
             "id": effect.get("id"), "name": effect.get("name"), "category": effect.get("category")
         })).collect::<Vec<_>>())
         .unwrap_or_default();
@@ -253,7 +250,7 @@ fn poll_agent_search(state: &mut State, ctx: &egui::Context) {
     let Some(id) = state.agent_search_pending.clone() else { return; };
     match ai_search_poll(&id) {
         Ok(Some(result)) => {
-            state.agent_search_result = result.chars().take(2500).collect();
+            state.agent_search_result = result.chars().take(1300).collect();
             state.agent_search_pending = None;
             ctx.request_repaint();
         }
