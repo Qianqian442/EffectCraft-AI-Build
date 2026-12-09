@@ -101,6 +101,10 @@ Every adapter must preserve unknown metadata where possible, collect/relink medi
 
 ## Current branch evidence
 
+- C++ modules currently include a validated multi-input parameter controller, rational-frame timeline/viewport model, basic 1D curve utility, and an AE-style numeric/vector/colour animation model with speed/influence easing, auto-Bezier spatial handles, 96-cell Gaussian arc-length path evaluation, muted keys, roving retiming, velocity sampling and time reversal. Opaque path/gradient/text payloads can be retained as shared immutable payloads but their specialized interpolation is not yet ported.
+- Preview evaluation uses cached active-key indices; it does not allocate and copy the full keyframe/ease collection on every frame. Index rebuilds happen on edits such as key insert/remove/mute/reorder.
+- C++ tests use exact temporal-ease samples preserved from the existing keyframe crate's regression tests, including the 100%-influence midpoint case and custom spatial motion paths.
+
 - Baseline is the repository's main branch at commit 7dcdd7643001d40b5bcd08e010954cb035b809bf (2026-12-09).
 - The current vendor/effectcraft source declares a Rust 2024 workspace and the UI crate is Rust/egui/eframe. The existing Android pipeline also applies source patch scripts; those scripts are not proof that the engine is already native C++.
 - The existing Effect Controls patch adds Rust catch_unwind boundaries and finite scrub checks. Keep those protections during transition, but add native memory diagnostics and isolation rather than treating panic catching as complete crash protection.
