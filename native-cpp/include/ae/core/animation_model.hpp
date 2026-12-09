@@ -93,12 +93,17 @@ private:
     [[nodiscard]] static bool validKey(const AnimationKeyframe& key) noexcept;
     [[nodiscard]] static bool validKeys(const std::vector<AnimationKeyframe>& keys) noexcept;
     [[nodiscard]] static std::optional<AnimationValue> evaluateKeys(
-        const std::vector<AnimationKeyframe>& keys, std::int64_t time, bool spatial);
+        const std::vector<AnimationKeyframe>& keys,
+        const std::vector<std::size_t>& active_indices,
+        std::int64_t time, bool spatial);
+    void rebuildActiveIndicesLocked();
     [[nodiscard]] static double spatialSegmentLength(
         const std::vector<AnimationKeyframe>& keys, std::size_t index) noexcept;
 
     mutable std::mutex mutex_;
     std::vector<AnimationKeyframe> keys_;
+    // Rebuilt only on edits; per-frame evaluation dereferences these indices without copying keys.
+    std::vector<std::size_t> active_indices_;
     std::uint64_t revision_{0};
     std::uint64_t generation_{1};
 };
