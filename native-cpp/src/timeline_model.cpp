@@ -77,6 +77,19 @@ TimelineSnapshot TimelineModel::snapshot() const {
     return TimelineSnapshot{frame_rate_, composition_duration_frames_, visible_extent_frames_, clips_};
 }
 
+std::size_t TimelineModel::clipCount() const {
+    std::lock_guard lock(mutex_);
+    return clips_.size();
+}
+
+std::optional<TimelineClip> TimelineModel::clipAt(std::size_t index) const {
+    std::lock_guard lock(mutex_);
+    if (index >= clips_.size()) {
+        return std::nullopt;
+    }
+    return clips_[index];
+}
+
 std::vector<TimelineClip>::iterator TimelineModel::findClip(std::uint64_t clip_id) noexcept {
     return std::find_if(clips_.begin(), clips_.end(),
         [clip_id](const TimelineClip& clip) { return clip.id == clip_id; });
@@ -100,6 +113,17 @@ std::int64_t TimelineModel::visibleExtentLocked() const noexcept {
 
 void TimelineModel::refreshVisibleExtentLocked() noexcept {
     visible_extent_frames_ = visibleExtentLocked();
+}
+
+bool TimelineModel::removeClip(std::uint64_t clip_id) {
+    std::lock_guard lock(mutex_);
+    const auto clip = findClip(clip_id);
+    if (clip == clips_.end()) {
+        return false;
+    }
+    clips_.erase(clip);
+    refreshVisibleExtentLocked();
+    return true;
 }
 
 bool TimelineModel::addClip(TimelineClip clip) {
