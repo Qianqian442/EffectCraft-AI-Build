@@ -104,7 +104,7 @@ public:
     [[nodiscard]] bool valid() const noexcept;
     [[nodiscard]] Snapshot snapshot() const;
     // Allocation-free numeric snapshot for per-frame UI/render hot paths.
-    [[nodiscard]] NumericSnapshot numericSnapshot() const noexcept;
+    [[nodiscard]] NumericSnapshot numericSnapshot() const;
     [[nodiscard]] const ParameterSpec& spec() const noexcept { return spec_; }
 
     // Starting a new gesture cancels any unfinished gesture and returns a fresh token.
