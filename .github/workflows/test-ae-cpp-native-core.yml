@@ -99,6 +99,8 @@ jobs:
           echo "CXX_aarch64_linux_android=$NDK_BIN/aarch64-linux-android26-clang++" >> "$GITHUB_ENV"
           echo "CC_x86_64_linux_android=$NDK_BIN/x86_64-linux-android26-clang" >> "$GITHUB_ENV"
           echo "CXX_x86_64_linux_android=$NDK_BIN/x86_64-linux-android26-clang++" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$NDK_BIN/llvm-ar" >> "$GITHUB_ENV"
+          echo "AR_x86_64_linux_android=$NDK_BIN/llvm-ar" >> "$GITHUB_ENV"
 
       - name: Cross-check Rust-to-C++ bridge for Android
         run: |
