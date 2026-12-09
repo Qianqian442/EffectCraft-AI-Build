@@ -82,26 +82,26 @@ def patch_manifest(effectcraft: Path) -> None:
             # Several Android integration patches share this target table (JNI,
             # SAF and the C++ bridge). Add the bridge dependency to the existing
             # table rather than appending a duplicate TOML table header.
-            anchor = android_table + "\\n"
+            anchor = android_table + "\n"
             if source.count(anchor) != 1:
                 raise SystemExit("Could not locate the single existing Android target dependency table.")
             source = source.replace(
                 anchor,
-                anchor + bridge_marker + "\\n" + DEPENDENCY + "\\n",
+                anchor + bridge_marker + "\n" + DEPENDENCY + "\n",
                 1,
             )
         else:
             source = source.rstrip() + (
-                "\\n\\n" + bridge_marker + "\\n"
-                + android_table + "\\n"
-                + DEPENDENCY + "\\n"
+                "\n\n" + bridge_marker + "\n"
+                + android_table + "\n"
+                + DEPENDENCY + "\n"
             )
 
     if source.count(android_table) != 1:
         raise SystemExit("Expected exactly one Android target dependencies table after C++ integration.")
     if source.count(DEPENDENCY) != 1:
         raise SystemExit("Expected exactly one C++ parameter bridge dependency after integration.")
-    manifest.write_text(source.rstrip() + "\\n", encoding="utf-8")
+    manifest.write_text(source.rstrip() + "\n", encoding="utf-8")
 
 
 def patch_widgets(effectcraft: Path) -> None:
