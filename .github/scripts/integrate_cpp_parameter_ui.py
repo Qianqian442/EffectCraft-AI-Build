@@ -69,13 +69,39 @@ def patch_workspace(effectcraft: Path) -> None:
 def patch_manifest(effectcraft: Path) -> None:
     manifest = effectcraft / "crates/ui-egui/Cargo.toml"
     source = manifest.read_text(encoding="utf-8")
+    android_table = '[target.\'cfg(target_os = "android")\'.dependencies]'
+    bridge_marker = "# EFFECTCRAFT_ANDROID_CPP_PARAMETER_BRIDGE_V1"
+
     if DEPENDENCY not in source:
-        source += (
-            "\n\n# EFFECTCRAFT_ANDROID_CPP_PARAMETER_BRIDGE_V1\n"
-            "[target.'cfg(target_os = \"android\")'.dependencies]\n"
-            f"{DEPENDENCY}\n"
-        )
-        manifest.write_text(source, encoding="utf-8")
+        if source.count(android_table) > 1:
+            raise SystemExit(
+                "The Android target dependencies table already appears more than once; "
+                "refusing to create or preserve an ambiguous Cargo manifest."
+            )
+        if android_table in source:
+            # Several Android integration patches share this target table (JNI,
+            # SAF and the C++ bridge). Add the bridge dependency to the existing
+            # table rather than appending a duplicate TOML table header.
+            anchor = android_table + "\\n"
+            if source.count(anchor) != 1:
+                raise SystemExit("Could not locate the single existing Android target dependency table.")
+            source = source.replace(
+                anchor,
+                anchor + bridge_marker + "\\n" + DEPENDENCY + "\\n",
+                1,
+            )
+        else:
+            source = source.rstrip() + (
+                "\\n\\n" + bridge_marker + "\\n"
+                + android_table + "\\n"
+                + DEPENDENCY + "\\n"
+            )
+
+    if source.count(android_table) != 1:
+        raise SystemExit("Expected exactly one Android target dependencies table after C++ integration.")
+    if source.count(DEPENDENCY) != 1:
+        raise SystemExit("Expected exactly one C++ parameter bridge dependency after integration.")
+    manifest.write_text(source.rstrip() + "\\n", encoding="utf-8")
 
 
 def patch_widgets(effectcraft: Path) -> None:
