@@ -16,6 +16,7 @@ IMPORT_MARKER = "EFFECTCRAFT_ANDROID_CPP_PARAMETER_IMPORT_V1"
 STATE_MARKER = "EFFECTCRAFT_ANDROID_CPP_PARAMETER_STATE_V1"
 TYPED_MARKER = "EFFECTCRAFT_ANDROID_CPP_PARAMETER_TYPED_V1"
 DRAG_MARKER = "EFFECTCRAFT_ANDROID_CPP_PARAMETER_DRAG_V1"
+SLIDER_MARKER = "EFFECTCRAFT_ANDROID_CPP_PARAMETER_SLIDER_V1"
 DEPENDENCY = 'ae-cpp-parameter-bridge = { path = "../../native-cpp/rust-bridge" }'
 
 
@@ -239,6 +240,92 @@ fn cpp_parameter_drag_value(
     }
     changed
 }
+
+#[cfg(target_os = "android")]
+fn cpp_parameter_slider_value(
+    state: &CppParameterWidgetHandle,
+    candidate: f64,
+    gesture_started: bool,
+    dragging: bool,
+    gesture_stopped: bool,
+) -> Option<f64> {
+    if !candidate.is_finite() {
+        return None;
+    }
+    let mut guard = state.lock().ok()?;
+
+    if !dragging && !gesture_started && !gesture_stopped {
+        if let Some(token) = guard.gesture.take() {
+            let _ = guard.parameter.cancel_gesture(token);
+        }
+        return None;
+    }
+
+    if gesture_started || (dragging && guard.gesture.is_none()) {
+        guard.gesture = guard.parameter.begin_gesture().ok();
+    }
+
+    let mut changed = None;
+    if dragging {
+        if let Some(token) = guard.gesture {
+            let before = guard.parameter.snapshot().ok()?.value;
+            if guard.parameter.adjust(
+                token,
+                &CppParameterAdjustment::AbsoluteValue { value: candidate },
+            ).is_ok() {
+                let after = guard.parameter.snapshot().ok()?.value;
+                if after != before {
+                    changed = Some(after);
+                }
+            }
+        }
+    }
+
+    if gesture_stopped {
+        if let Some(token) = guard.gesture.take() {
+            let _ = guard.parameter.commit_gesture(token);
+        }
+    }
+    changed
+}
+
+#[cfg(target_os = "android")]
+pub fn cpp_parameter_slider_at(
+    ui: &mut Ui,
+    parameter_id: egui::Id,
+    current_value: f64,
+    parameter_range: (f64, f64),
+    slider_range: (f64, f64),
+    speed: f64,
+    fraction: f64,
+    gesture_started: bool,
+    dragging: bool,
+    gesture_stopped: bool,
+) -> Option<f64> {
+    if !valid_numeric_range(parameter_range)
+        || !valid_numeric_range(slider_range)
+        || slider_range.0 == slider_range.1
+        || !fraction.is_finite()
+    {
+        return None;
+    }
+    let spec = HotSpec {
+        speed,
+        range: parameter_range,
+        decimals: 0,
+        suffix: "",
+    };
+    let state = cpp_parameter_state(ui, parameter_id, current_value, &spec)?;
+    let fraction = fraction.clamp(0.0, 1.0);
+    let candidate = slider_range.0 + (slider_range.1 - slider_range.0) * fraction;
+    cpp_parameter_slider_value(
+        &state,
+        candidate,
+        gesture_started,
+        dragging,
+        gesture_stopped,
+    )
+}
 """
     if STATE_MARKER not in source:
         source = replace_once(source, helper_anchor, helper_code, "Android C++ parameter state helpers")
@@ -338,6 +425,9 @@ fn cpp_parameter_drag_value(
         "cpp_parameter_state(ui, id, value, spec)",
         "cpp_parameter_text_value(state, &txt)",
         "resp.drag_started(), resp.dragged(), resp.drag_stopped()",
+        SLIDER_MARKER,
+        "pub fn cpp_parameter_slider_at(",
+        "CppParameterAdjustment::AbsoluteValue { value: candidate }",
     )
     missing = [marker for marker in required if marker not in source]
     if missing:
@@ -346,19 +436,119 @@ fn cpp_parameter_drag_value(
     widgets_path.write_text(source, encoding="utf-8")
 
 
+def patch_slider_rows(effectcraft: Path) -> None:
+    rows_path = effectcraft / "crates/ui-egui/src/panels/effect_controls/rows.rs"
+    source = rows_path.read_text(encoding="utf-8")
+    if SLIDER_MARKER in source:
+        required = (
+            "widgets::cpp_parameter_slider_at(",
+            "egui::Id::unique((\"ec-v\", uid))",
+            "slider_range",
+        )
+        missing = [item for item in required if item not in source]
+        if missing:
+            raise SystemExit("C++ parameter slider marker exists but integration is incomplete: " + "; ".join(missing))
+        return
+
+    old_head = """    let ParamUi::Slider { slider_min, slider_max, decimals, .. } = prop.ui else { return };
+    let Value::Scalar(v) = ectx.value(layer, prop) else { return };
+    let uid = prop.uid;"""
+    new_head = """    // EFFECTCRAFT_ANDROID_CPP_PARAMETER_SLIDER_V1
+    let ParamUi::Slider { min, max, slider_min, slider_max, decimals, .. } = prop.ui else { return };
+    let Value::Scalar(v) = ectx.value(layer, prop) else { return };
+    let uid = prop.uid;"""
+    source = replace_once(source, old_head, new_head, "C++ shared parameter slider schema")
+
+    old_pointer = """    if (sresp.dragged() || sresp.clicked())
+        && let Some(pt) = sresp.interact_pointer_pos()
+        && pt.x.is_finite()
+        && tr.width().is_finite()
+        && tr.width() > 0.0
+    {
+        let f = ((pt.x - tr.min.x) / tr.width()).clamp(0.0, 1.0) as f64;
+        let candidate = slider_min + slider_span * f;
+        if candidate.is_finite() {
+            // A complete finger drag is one undo step; a later drag starts a new step.
+            let merge = gesture_key(ui, sresp.id, sresp.drag_started() || sresp.clicked());
+            actions.push((
+                "prop.set".into(),
+                json!({"layer": layer.id.0, "prop": uid, "value": candidate, "merge": merge}),
+            ));
+        }
+    }"""
+    new_pointer = """    if (sresp.dragged() || sresp.clicked())
+        && let Some(pt) = sresp.interact_pointer_pos()
+        && pt.x.is_finite()
+        && tr.width().is_finite()
+        && tr.width() > 0.0
+    {
+        let f = ((pt.x - tr.min.x) / tr.width()).clamp(0.0, 1.0) as f64;
+        let slider_candidate = slider_min + slider_span * f;
+        #[cfg(target_os = "android")]
+        let candidate = widgets::cpp_parameter_slider_at(
+            ui,
+            egui::Id::unique(("ec-v", uid)),
+            v,
+            (min, max),
+            (slider_min, slider_max),
+            widgets::slider_scrub_speed(&prop.ui),
+            f,
+            sresp.drag_started() || sresp.clicked(),
+            sresp.dragged() || sresp.clicked(),
+            sresp.drag_stopped() || sresp.clicked(),
+        ).unwrap_or_else(|| {
+            if min.is_finite() && max.is_finite() && min <= max && slider_candidate.is_finite() {
+                slider_candidate.clamp(min, max)
+            } else {
+                v
+            }
+        });
+        #[cfg(not(target_os = "android"))]
+        let candidate = slider_candidate;
+        if candidate.is_finite() {
+            // Preserve the existing command and undo merge semantics; the C++ state machine
+            // validates the parameter value before this command is sent to the project engine.
+            let merge = gesture_key(ui, sresp.id, sresp.drag_started() || sresp.clicked());
+            actions.push((
+                "prop.set".into(),
+                json!({"layer": layer.id.0, "prop": uid, "value": candidate, "merge": merge}),
+            ));
+        }
+    }"""
+    source = replace_once(source, old_pointer, new_pointer, "C++ shared parameter slider adjustment")
+
+    required = (
+        SLIDER_MARKER,
+        "ParamUi::Slider { min, max, slider_min, slider_max, decimals, .. }",
+        "widgets::cpp_parameter_slider_at(",
+        "egui::Id::unique((\"ec-v\", uid))",
+        "sresp.drag_started() || sresp.clicked()",
+        "sresp.dragged() || sresp.clicked()",
+        "sresp.drag_stopped() || sresp.clicked()",
+    )
+    missing = [item for item in required if item not in source]
+    if missing:
+        raise SystemExit("Android C++ slider integration incomplete: " + "; ".join(missing))
+    rows_path.write_text(source, encoding="utf-8")
+
+
 def main() -> None:
     effectcraft = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
     build_assets = Path(os.environ["BUILD_ASSETS_DIR"]).resolve()
     stage_native_sources(build_assets, effectcraft)
     patch_manifest(effectcraft)
     patch_widgets(effectcraft)
+    patch_slider_rows(effectcraft)
 
     manifest = (effectcraft / "crates/ui-egui/Cargo.toml").read_text(encoding="utf-8")
     widgets = (effectcraft / "crates/ui-egui/src/widgets.rs").read_text(encoding="utf-8")
     if DEPENDENCY not in manifest:
         raise SystemExit("Android UI Cargo dependency on the C++ parameter controller is missing.")
-    if DRAG_MARKER not in widgets or TYPED_MARKER not in widgets:
+    if DRAG_MARKER not in widgets or TYPED_MARKER not in widgets or SLIDER_MARKER not in widgets:
         raise SystemExit("Android hot-number editor is not connected to the C++ parameter controller.")
+    rows = (effectcraft / "crates/ui-egui/src/panels/effect_controls/rows.rs").read_text(encoding="utf-8")
+    if SLIDER_MARKER not in rows or "widgets::cpp_parameter_slider_at(" not in rows:
+        raise SystemExit("Android effect slider is not connected to the shared C++ parameter controller.")
     if not (effectcraft / "native-cpp/rust-bridge/src/lib.rs").is_file():
         raise SystemExit("Staged Rust-to-C++ bridge is missing.")
     print("Android hot-number control is wired to the C++ parameter controller; desktop layout/controls remain unchanged.")
