@@ -1,10 +1,11 @@
 cmake_minimum_required(VERSION 3.22)
-project(ae_native_core VERSION 0.1.0 LANGUAGES CXX)
+project(ae_native_core VERSION 0.1.0 LANGUAGES C CXX)
 
 option(AE_NATIVE_CORE_BUILD_TESTS "Build portable native-core tests" ON)
 
 add_library(ae_native_core STATIC
     src/parameter_controller.cpp
+    src/parameter_c_api.cpp
     src/curve_model.cpp
     src/timeline_model.cpp
     src/animation_model.cpp
@@ -31,6 +32,15 @@ if(AE_NATIVE_CORE_BUILD_TESTS)
         $<$<CXX_COMPILER_ID:Clang,GNU>:-Wall;-Wextra;-Wpedantic;-Werror>
     )
     add_test(NAME ae_parameter_core_tests COMMAND ae_parameter_core_tests)
+
+    add_executable(ae_parameter_c_api_tests tests/parameter_c_api_test.c)
+    target_link_libraries(ae_parameter_c_api_tests PRIVATE Ae::NativeCore)
+    set_target_properties(ae_parameter_c_api_tests PROPERTIES
+        C_STANDARD 11
+        C_STANDARD_REQUIRED ON
+        LINKER_LANGUAGE CXX
+    )
+    add_test(NAME ae_parameter_c_api_tests COMMAND ae_parameter_c_api_tests)
 
     add_executable(ae_timeline_curve_tests tests/timeline_curve_test.cpp)
     target_link_libraries(ae_timeline_curve_tests PRIVATE Ae::NativeCore)
