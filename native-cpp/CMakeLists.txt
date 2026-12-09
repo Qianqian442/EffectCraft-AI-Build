@@ -10,10 +10,11 @@ add_library(ae_native_core STATIC
     src/timeline_model.cpp
     src/timeline_c_api.cpp
     src/animation_model.cpp
+    third_party/absentmotion/easing.cpp
 )
 add_library(Ae::NativeCore ALIAS ae_native_core)
 
-target_include_directories(ae_native_core PUBLIC include)
+target_include_directories(ae_native_core PUBLIC include PRIVATE third_party/absentmotion)
 target_compile_features(ae_native_core PUBLIC cxx_std_20)
 target_compile_options(ae_native_core PRIVATE
     $<$<CXX_COMPILER_ID:Clang,GNU>:-Wall;-Wextra;-Wpedantic;-Werror>
