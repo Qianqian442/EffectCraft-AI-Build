@@ -364,7 +364,7 @@ fn particular_collision_plane_bounces_and_emits_secondary_particles() {
 fn particular_controls_are_real_animatable_properties_for_the_timeline() {
     use effectcraft_keyframe::{Keyframe, Value as KeyValue, set_key};
     use effectcraft_project::{ParamUi, build::Ids};
-    use effectcraft_time::Tick;
+    use effectcraft_geom::Tick;
 
     let spec = crate::find("ec.sim.trapcodeparticular").expect("Particular spec is registered");
     let mut next_uid = 1u64;

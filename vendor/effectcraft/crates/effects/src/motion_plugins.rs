@@ -49,7 +49,7 @@ pub fn specs() -> Vec<EffectSpec> {
     ]
 }
 
-fn selected_mask(ctx: &EffectCtx<'_>, index: u32) -> Option<&MaskShape> {
+fn selected_mask<'a>(ctx: &EffectCtx<'a>, index: u32) -> Option<&'a MaskShape> {
     if index == 0 { return None; }
     ctx.env.masks.get((index - 1) as usize)
         .filter(|mask| mask.closed && !mask.inverted && mask.points.len() >= 3)

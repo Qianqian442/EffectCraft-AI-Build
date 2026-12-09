@@ -17,6 +17,9 @@ on:
       - 'vendor/effectcraft/crates/track/src/loopflow.rs'
       - 'vendor/effectcraft/crates/track/src/surface_lock.rs'
       - 'vendor/effectcraft/crates/track/src/lib.rs'
+      - 'vendor/effectcraft/crates/effects/src/lib.rs'
+      - 'vendor/effectcraft/crates/effects/src/motion_plugins.rs'
+      - 'vendor/effectcraft/crates/effects/src/sim/tests.rs'
       - '.github/scripts/integrate_trapcode_particular.py'
       - 'vendor/effectcraft/crates/effects/src/sim/**'
   workflow_dispatch:
@@ -77,6 +80,10 @@ jobs:
       - name: Test Lockdown deformable surface lock mesh
         working-directory: artcraft/source/effectcraft
         run: cargo test -p effectcraft-track surface_lock::tests --lib
+
+      - name: Test LoopFlow and Lockdown registered effect rendering
+        working-directory: artcraft/source/effectcraft
+        run: cargo test -p effectcraft-effects motion_plugins::tests --lib
 
       - name: Test Trapcode Particular simulation and rendering
         working-directory: artcraft/source/effectcraft
