@@ -202,7 +202,7 @@ AeParameterStatus ae_parameter_get_value(
         return AE_PARAMETER_INVALID_ARGUMENT;
     }
     try {
-        const auto snapshot = handle->controller.snapshot();
+        const auto snapshot = handle->controller.numericSnapshot();
         *out_value = snapshot.value;
         *out_revision = snapshot.revision;
         *out_generation = snapshot.generation;
