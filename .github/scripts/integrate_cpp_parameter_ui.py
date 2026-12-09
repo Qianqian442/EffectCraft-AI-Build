@@ -48,7 +48,7 @@ def patch_workspace(effectcraft: Path) -> None:
     member = "native-cpp/rust-bridge"
     if member not in source:
         import re
-        match = re.search(r"(?m)^members\\s*=\\s*\\[([^\\]]*)\\]", source)
+        match = re.search(r"(?m)^members\s*=\s*\[([^\]]*)\]", source)
         if match is None:
             raise SystemExit("Could not locate the EffectCraft Cargo workspace members list.")
         body = match.group(1).rstrip()
@@ -60,7 +60,7 @@ def patch_workspace(effectcraft: Path) -> None:
     bridge_manifest = effectcraft / "native-cpp/rust-bridge/Cargo.toml"
     bridge_source = bridge_manifest.read_text(encoding="utf-8")
     if "[workspace]" in bridge_source:
-        bridge_source = bridge_source.replace("[workspace]\\n\\n", "", 1)
+        bridge_source = bridge_source.replace("[workspace]\n\n", "", 1)
         if "[workspace]" in bridge_source:
             raise SystemExit("The C++ bridge crate still declares a nested Cargo workspace.")
         bridge_manifest.write_text(bridge_source, encoding="utf-8")
