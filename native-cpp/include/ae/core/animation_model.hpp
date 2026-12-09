@@ -3,6 +3,8 @@
 #include <array>
 #include <cstdint>
 #include <mutex>
+#include <memory>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
@@ -35,7 +37,7 @@ struct AnimationEase {
 struct AnimationValue {
     AnimationValueKind kind{AnimationValueKind::Scalar};
     std::array<double, 4> components{};
-    std::string opaque_payload;
+    std::shared_ptr<const std::string> opaque_payload;
 
     [[nodiscard]] std::size_t dimensions() const noexcept;
     [[nodiscard]] bool interpolates() const noexcept;
