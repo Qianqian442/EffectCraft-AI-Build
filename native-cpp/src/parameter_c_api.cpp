@@ -181,6 +181,18 @@ void ae_parameter_invalidate_gestures(AeParameterHandle* handle) noexcept {
     }
 }
 
+AeParameterStatus ae_parameter_set_external_value(
+    AeParameterHandle* handle, double value) noexcept {
+    if (handle == nullptr) {
+        return AE_PARAMETER_INVALID_ARGUMENT;
+    }
+    try {
+        return fromCpp(handle->controller.setExternalValue(value).status);
+    } catch (...) {
+        return AE_PARAMETER_INTERNAL_ERROR;
+    }
+}
+
 AeParameterStatus ae_parameter_get_value(
     AeParameterHandle* handle,
     double* out_value,
