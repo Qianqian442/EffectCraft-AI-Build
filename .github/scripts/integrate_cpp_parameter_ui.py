@@ -451,13 +451,9 @@ def patch_slider_rows(effectcraft: Path) -> None:
             raise SystemExit("C++ parameter slider marker exists but integration is incomplete: " + "; ".join(missing))
         return
 
-    old_head = """    let ParamUi::Slider { slider_min, slider_max, decimals, .. } = prop.ui else { return };
-    let Value::Scalar(v) = ectx.value(layer, prop) else { return };
-    let uid = prop.uid;"""
+    old_head = """    let ParamUi::Slider { slider_min, slider_max, decimals, .. } = prop.ui else { return };"""
     new_head = """    // EFFECTCRAFT_ANDROID_CPP_PARAMETER_SLIDER_V1
-    let ParamUi::Slider { min: _min, max: _max, slider_min, slider_max, decimals, .. } = prop.ui else { return };
-    let Value::Scalar(v) = ectx.value(layer, prop) else { return };
-    let uid = prop.uid;"""
+    let ParamUi::Slider { min: _min, max: _max, slider_min, slider_max, decimals, .. } = prop.ui else { return };"""
     source = replace_once(source, old_head, new_head, "C++ shared parameter slider schema")
 
     old_pointer = """    if (sresp.dragged() || sresp.clicked())
