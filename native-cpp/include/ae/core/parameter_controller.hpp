@@ -14,7 +14,8 @@ enum class AdjustmentKind : std::uint8_t {
     TextInput,      // Absolute numeric text input.
     Wheel,          // Relative wheel/touch-wheel ticks.
     Step,           // Relative step count, normally -1 or +1.
-    Reset            // Return to the parameter's declared default.
+    Reset,           // Return to the parameter's declared default.
+    AbsoluteValue    // Absolute numeric value, validated against the parameter's own range.
 };
 
 enum class Status : std::uint8_t {
