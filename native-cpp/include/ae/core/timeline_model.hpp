@@ -45,6 +45,13 @@ struct TimelineResult {
     std::int64_t value{0};
 };
 
+struct TimelineMetrics {
+    RationalFrameRate frame_rate;
+    std::int64_t composition_duration_frames{1};
+    std::int64_t visible_extent_frames{1};
+    std::size_t clip_count{0};
+};
+
 struct TimelineSnapshot {
     RationalFrameRate frame_rate;
     std::int64_t composition_duration_frames{1};
@@ -58,6 +65,7 @@ public:
     explicit TimelineModel(RationalFrameRate rate, std::int64_t composition_duration_frames);
 
     [[nodiscard]] TimelineSnapshot snapshot() const;
+    [[nodiscard]] TimelineMetrics metrics() const;
     [[nodiscard]] std::size_t clipCount() const;
     [[nodiscard]] std::optional<TimelineClip> clipAt(std::size_t index) const;
     [[nodiscard]] bool addClip(TimelineClip clip);
