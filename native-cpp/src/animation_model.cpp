@@ -207,8 +207,9 @@ struct SpatialCurve {
     }
 };
 
+template <typename Keys>
 [[nodiscard]] std::pair<std::array<double, 3>, std::array<double, 3>> spatialTangents(
-    const std::vector<AnimationKeyframe>& keys, std::size_t index) noexcept {
+    const Keys& keys, std::size_t index) noexcept {
     if (index >= keys.size() || keys.size() < 2) {
         return {};
     }
@@ -248,7 +249,8 @@ struct SpatialCurve {
     return finite(error) && error*error <= denominator*1e-18;
 }
 
-[[nodiscard]] AnimationEase effectiveEase(const std::vector<AnimationKeyframe>& keys,
+template <typename Keys>
+[[nodiscard]] AnimationEase effectiveEase(const Keys& keys,
                                            std::size_t index, std::size_t dimension,
                                            bool spatial, bool outgoing) noexcept {
     if (index >= keys.size()) {
@@ -283,7 +285,8 @@ struct SpatialCurve {
     return list.empty() ? AnimationEase{} : list.front();
 }
 
-[[nodiscard]] AnimationValue evaluateSegment(const std::vector<AnimationKeyframe>& keys,
+template <typename Keys>
+[[nodiscard]] AnimationValue evaluateSegment(const Keys& keys,
                                               std::size_t index, std::int64_t time,
                                               bool spatial) {
     const auto& left = keys[index];
@@ -557,6 +560,7 @@ bool AnimationModel::upsert(AnimationKeyframe key) {
         keys_.erase(inserted);
         return false;
     }
+    rebuildActiveIndicesLocked();
     ++revision_;
     return true;
 }
@@ -569,6 +573,7 @@ bool AnimationModel::erase(std::int64_t time) {
         return false;
     }
     keys_.erase(position);
+    rebuildActiveIndicesLocked();
     ++revision_;
     return true;
 }
@@ -594,6 +599,7 @@ bool AnimationModel::move(std::int64_t from_time, std::int64_t to_time) {
     const auto destination = std::lower_bound(keys_.begin(), keys_.end(), to_time,
         [](const AnimationKeyframe& key, std::int64_t target) { return key.time < target; });
     keys_.insert(destination, std::move(moved));
+    rebuildActiveIndicesLocked();
     ++revision_;
     return true;
 }
@@ -607,6 +613,7 @@ bool AnimationModel::setMuted(std::int64_t time, bool muted) {
     }
     if (position->muted != muted) {
         position->muted = muted;
+        rebuildActiveIndicesLocked();
         ++revision_;
     }
     return true;
@@ -630,36 +637,55 @@ bool AnimationModel::setRoving(std::int64_t time, bool roving) {
     return true;
 }
 
-std::optional<AnimationValue> AnimationModel::evaluateKeys(
-    const std::vector<AnimationKeyframe>& keys, std::int64_t time, bool spatial) {
-    std::vector<AnimationKeyframe> active;
-    active.reserve(keys.size());
-    for (const auto& key : keys) {
-        if (!key.muted) {
-            active.push_back(key);
+void AnimationModel::rebuildActiveIndicesLocked() {
+    active_indices_.clear();
+    active_indices_.reserve(keys_.size());
+    for (std::size_t index=0; index<keys_.size(); ++index) {
+        if (!keys_[index].muted) {
+            active_indices_.push_back(index);
         }
     }
-    if (active.empty()) {
+}
+
+std::optional<AnimationValue> AnimationModel::evaluateKeys(
+    const std::vector<AnimationKeyframe>& keys,
+    const std::vector<std::size_t>& active_indices,
+    std::int64_t time, bool spatial) {
+    if (active_indices.empty()) {
         return std::nullopt;
     }
-    if (active.size() == 1 || time <= active.front().time) {
-        return active.front().value;
+    const auto& first = keys[active_indices.front()];
+    const auto& last = keys[active_indices.back()];
+    if (active_indices.size() == 1 || time <= first.time) {
+        return first.value;
     }
-    if (time >= active.back().time) {
-        return active.back().value;
+    if (time >= last.time) {
+        return last.value;
     }
-    const auto right = std::upper_bound(active.begin(), active.end(), time,
-        [](std::int64_t target, const AnimationKeyframe& key) { return target < key.time; });
-    if (right == active.begin() || right == active.end()) {
+    const auto right = std::upper_bound(active_indices.begin(), active_indices.end(), time,
+        [&keys](std::int64_t target, std::size_t index) { return target < keys[index].time; });
+    if (right == active_indices.begin() || right == active_indices.end()) {
         return std::nullopt;
     }
-    const auto index = static_cast<std::size_t>(std::distance(active.begin(), right)-1);
-    return evaluateSegment(active, index, time, spatial);
+
+    // This small read-only view dereferences stable indices into the owned key array. It avoids
+    // copying keyframe values/ease vectors or allocating a temporary list on each preview frame.
+    struct ActiveKeyView {
+        const std::vector<AnimationKeyframe>& source;
+        const std::vector<std::size_t>& indices;
+        [[nodiscard]] std::size_t size() const noexcept { return indices.size(); }
+        [[nodiscard]] const AnimationKeyframe& operator[](std::size_t index) const noexcept {
+            return source[indices[index]];
+        }
+    };
+    const ActiveKeyView view{keys, active_indices};
+    const auto index = static_cast<std::size_t>(std::distance(active_indices.begin(), right)-1);
+    return evaluateSegment(view, index, time, spatial);
 }
 
 std::optional<AnimationValue> AnimationModel::evaluate(std::int64_t time, bool spatial) const {
     std::lock_guard lock(mutex_);
-    return evaluateKeys(keys_, time, spatial);
+    return evaluateKeys(keys_, active_indices_, time, spatial);
 }
 
 std::vector<double> AnimationModel::velocity(std::int64_t time, bool spatial) const {
@@ -674,8 +700,8 @@ std::vector<double> AnimationModel::velocity(std::int64_t time, bool spatial) co
         return value+delta;
     };
     std::lock_guard lock(mutex_);
-    const auto before = evaluateKeys(keys_, add_saturated(time, -half_step), spatial);
-    const auto after = evaluateKeys(keys_, add_saturated(time, half_step), spatial);
+    const auto before = evaluateKeys(keys_, active_indices_, add_saturated(time, -half_step), spatial);
+    const auto after = evaluateKeys(keys_, active_indices_, add_saturated(time, half_step), spatial);
     if (!before || !after || before->dimensions() == 0 ||
         before->dimensions() != after->dimensions() || before->kind != after->kind) {
         return {};
@@ -821,6 +847,7 @@ void AnimationModel::timeReverse() {
         std::swap(key.spatial_in, key.spatial_out);
     }
     std::reverse(keys_.begin(), keys_.end());
+    rebuildActiveIndicesLocked();
     ++revision_;
 }
 
@@ -828,6 +855,7 @@ void AnimationModel::clear() {
     std::lock_guard lock(mutex_);
     if (!keys_.empty()) {
         keys_.clear();
+        active_indices_.clear();
         ++revision_;
         ++generation_;
     }
