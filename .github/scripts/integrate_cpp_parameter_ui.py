@@ -500,10 +500,17 @@ def patch_slider_rows(effectcraft: Path) -> None:
     rows_path = effectcraft / "crates/ui-egui/src/panels/effect_controls/rows.rs"
     source = rows_path.read_text(encoding="utf-8")
     if SLIDER_MARKER in source:
+        # Validate the exact fields emitted by new_pointer above. The bridge receives
+        # the hard parameter bounds and the softer slider bounds as a tuple; there is
+        # intentionally no local variable named "slider_range".
         required = (
             "widgets::cpp_parameter_slider_at(",
             "egui::Id::unique((\"ec-v\", uid))",
-            "slider_range",
+            "(_min, _max)",
+            "(slider_min, slider_max)",
+            "sresp.drag_started() || sresp.clicked()",
+            "sresp.dragged() || sresp.clicked()",
+            "sresp.drag_stopped() || sresp.clicked()",
         )
         missing = [item for item in required if item not in source]
         if missing:
