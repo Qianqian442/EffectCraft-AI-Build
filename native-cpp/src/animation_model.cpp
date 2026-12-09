@@ -491,6 +491,19 @@ AnimationSnapshot AnimationModel::snapshot() const {
     return {keys_, revision_, generation_};
 }
 
+AnimationMetrics AnimationModel::metrics() const {
+    std::lock_guard lock(mutex_);
+    return {static_cast<std::uint64_t>(keys_.size()), revision_, generation_};
+}
+
+std::optional<AnimationKeyframe> AnimationModel::keyAt(std::size_t index) const {
+    std::lock_guard lock(mutex_);
+    if (index >= keys_.size()) {
+        return std::nullopt;
+    }
+    return keys_[index];
+}
+
 std::size_t AnimationModel::size() const {
     std::lock_guard lock(mutex_);
     return keys_.size();
