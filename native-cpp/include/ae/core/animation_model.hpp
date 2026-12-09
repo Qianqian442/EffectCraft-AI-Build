@@ -66,6 +66,12 @@ struct AnimationKeyframe {
     bool muted{false};
 };
 
+struct AnimationMetrics {
+    std::uint64_t key_count{0};
+    std::uint64_t revision{0};
+    std::uint64_t generation{0};
+};
+
 struct AnimationSnapshot {
     std::vector<AnimationKeyframe> keys;
     std::uint64_t revision{0};
@@ -79,7 +85,9 @@ public:
     AnimationModel& operator=(const AnimationModel&) = delete;
 
     [[nodiscard]] AnimationSnapshot snapshot() const;
+    [[nodiscard]] AnimationMetrics metrics() const;
     [[nodiscard]] std::size_t size() const;
+    [[nodiscard]] std::optional<AnimationKeyframe> keyAt(std::size_t index) const;
     [[nodiscard]] bool upsert(AnimationKeyframe key);
     [[nodiscard]] bool erase(std::int64_t time);
     [[nodiscard]] bool move(std::int64_t from_time, std::int64_t to_time);
