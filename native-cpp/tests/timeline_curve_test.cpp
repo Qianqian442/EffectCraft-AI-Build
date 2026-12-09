@@ -81,6 +81,21 @@ void test_curve_rejects_non_finite() {
     expect(curve.keys().size() == 1, "invalid Bezier handles must not mutate curve");
 }
 
+void test_curve_erase_preserves_valid_bezier_topology() {
+    CurveModel curve;
+    expect(curve.upsert({.time=0, .value=0.0, .outgoing=Interpolation::Bezier,
+        .outgoing_time=0.8, .outgoing_value=0.25}), "add left Bezier key");
+    expect(curve.upsert({.time=10, .value=0.5, .incoming_time=0.9, .incoming_value=0.5}),
+        "add middle key with incoming handle");
+    expect(curve.upsert({.time=20, .value=1.0, .incoming_time=0.2, .incoming_value=0.75}),
+        "add right key after linear middle segment");
+    expect(curve.valid(), "all existing Bezier segments should be valid");
+    expect(!curve.erase(10), "removing the middle key must not create a non-monotone Bezier segment");
+    const auto keys = curve.keys();
+    expect(keys.size() == 3 && keys[1].time == 10,
+        "rejected key deletion must restore the original curve unchanged");
+}
+
 void test_rational_frame_rate() {
     const auto rate = RationalFrameRate::make(60000, 2002);
     expect(rate.has_value() && rate->numerator == 30000 && rate->denominator == 1001,
@@ -138,6 +153,7 @@ int main() {
     test_curve_linear_hold_bezier();
     test_curve_move_and_invalid_handles_are_atomic();
     test_curve_rejects_non_finite();
+    test_curve_erase_preserves_valid_bezier_topology();
     test_rational_frame_rate();
     test_timeline_out_point_can_extend_beyond_composition();
     test_timeline_clip_move_and_lock();
