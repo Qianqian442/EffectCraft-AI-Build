@@ -109,7 +109,7 @@ AeParameterStatus ae_parameter_adjust(
     double value,
     double multiplier,
     const char* text) noexcept {
-    if (handle == nullptr || kind < AE_PARAMETER_HORIZONTAL_DRAG || kind > AE_PARAMETER_RESET) {
+    if (handle == nullptr || kind < AE_PARAMETER_HORIZONTAL_DRAG || kind > AE_PARAMETER_ABSOLUTE_VALUE) {
         return AE_PARAMETER_INVALID_ARGUMENT;
     }
     try {
