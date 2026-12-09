@@ -1,0 +1,467 @@
+#!/usr/bin/env python3
+"""Add a guarded, undoable AI editing mode to the existing assistant window."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+MARKER = "EFFECTCRAFT_AI_EDIT_AGENT_V1"
+
+
+def once(source: str, old: str, new: str, label: str) -> str:
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected exactly one anchor, found {count}")
+    return source.replace(old, new, 1)
+
+
+RUST_AGENT = r'''
+// EFFECTCRAFT_AI_EDIT_AGENT_V1
+// AI actions are restricted to checked, undoable editor commands. No shell, file,
+// script, project-open/save, network, export or external-app command is exposed.
+#[derive(Clone)]
+struct AgentCheckpoint {
+    project: std::sync::Arc<effectcraft_engine::project::Project>,
+    history: effectcraft_engine::History,
+    revision: u64,
+    ime_revision: u64,
+    editor_state: effectcraft_engine::EditorState,
+    journal_len: usize,
+    event_len: usize,
+}
+
+impl AgentCheckpoint {
+    fn capture(session: &effectcraft_engine::Session) -> Self {
+        Self {
+            project: session.project.clone(),
+            history: session.history.clone(),
+            revision: session.revision,
+            ime_revision: session.ime_revision,
+            editor_state: session.state.clone(),
+            journal_len: session.journal.len(),
+            event_len: session.events.len(),
+        }
+    }
+
+    fn restore(self, session: &mut effectcraft_engine::Session) {
+        session.project = self.project;
+        session.history = self.history;
+        session.revision = self.revision;
+        session.ime_revision = self.ime_revision;
+        session.state = self.editor_state;
+        session.journal.truncate(self.journal_len);
+        session.events.truncate(self.event_len);
+    }
+}
+
+const AGENT_ALLOWED_COMMANDS: &[&str] = &[
+    "comp.settings",
+    "comp.addMarker",
+    "layer.newText",
+    "layer.newSolid",
+    "layer.newShape",
+    "layer.setText",
+    "layer.rename",
+    "layer.timing",
+    "layer.arrange",
+    "layer.transform",
+    "layer.delete",
+    "prop.set",
+    "prop.toggleAnimation",
+    "prop.addKey",
+    "prop.toggleKey",
+    "keys.set",
+    "keys.setEase",
+    "keys.easyEase",
+    "keys.easyEaseIn",
+    "keys.easyEaseOut",
+    "effect.apply",
+    "effect.toggle",
+    "effect.reorder",
+    "effect.duplicate",
+    "effect.remove",
+];
+
+fn agent_context(session: &mut effectcraft_engine::Session) -> String {
+    use serde_json::json;
+
+    let summary = session.execute("project.summary", json!({}))
+        .unwrap_or_else(|error| json!({"readError": error.to_string()}));
+    let active_comp = summary.get("activeComp").cloned().unwrap_or(serde_json::Value::Null);
+    let comp = if active_comp.is_null() {
+        json!({"notice": "No active composition"})
+    } else {
+        session.execute("comp.info", json!({"comp": active_comp}))
+            .unwrap_or_else(|error| json!({"readError": error.to_string()}))
+    };
+    let effects = session.execute("effect.list", json!({}))
+        .unwrap_or_else(|error| json!({"readError": error.to_string()}));
+
+    let mut schemas = Vec::new();
+    for command in AGENT_ALLOWED_COMMANDS {
+        if let Ok(description) = session.execute("command.describe", json!({"command": command})) {
+            schemas.push(description);
+        }
+    }
+    serde_json::to_string(&json!({
+        "project": summary,
+        "activeComposition": comp,
+        "availableEffects": effects,
+        "allowedCommandSchemas": schemas,
+    })).unwrap_or_else(|_| "{}".to_string())
+}
+
+fn agent_prompt(context: &str, request: &str, supplements: &[String], prior_summary: &str) -> String {
+    let extra = supplements.iter()
+        .enumerate()
+        .map(|(index, item)| format!("{}、{}", index + 1, item))
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!(
+        "你是 Ae 手机视频编辑器的代剪执行规划器。你必须依据提供的当前工程数据制定可执行编辑计划。\n\
+         用户本次要求：\n{}\n\
+         补充要求：\n{}\n\
+         已完成批次摘要：\n{}\n\
+         当前工程与可用命令/参数 JSON Schema：\n{}\n\
+         约束：只允许使用提供的 allowedCommandSchemas 中出现的命令 ID；每项参数必须严格符合其 schema；\
+         只引用当前工程中真实存在的素材、合成、图层和属性；不臆造素材 ID、图层 ID、属性 UID 或效果 ID；\
+         不调用脚本、文件、项目打开/保存、网络、导出、系统权限或外部应用命令；\
+         不删除原始素材或工程文件；只有当用户明确要求删除某个图层时才可使用 layer.delete；\
+         尽可能用非破坏性图层、关键帧、裁剪和效果来完成要求；不支持的要求放在 summary 里说明，不能伪造完成。\
+         每批最多 16 个操作。对于剪辑，请优先复用现有素材与图层，保持用户原工程可编辑。\n\
+         只输出一个 JSON 对象，禁止 Markdown 代码围栏、解释性前后缀，格式：\
+         {\"summary\":\"中文概述\",\"operations\":[{\"command\":\"允许的命令ID\",\"params\":{}}]}。\n\
+         如果无需修改，operations 返回空数组，并在 summary 解释原因。",
+        request, extra, prior_summary, context
+    )
+}
+
+fn submit_agent_prompt(state: &mut State, prompt: &str) -> Result<(), String> {
+    let id = REQUEST_ID.fetch_add(1, Ordering::Relaxed).to_string();
+    match ai_plugin_submit(&id, prompt) {
+        Ok(true) => {
+            state.pending = Some(id);
+            state.agent_waiting_plan = true;
+            Ok(())
+        }
+        Ok(false) => Err("本地 AI 推理服务没有接受代剪任务，请检查模型状态。".into()),
+        Err(error) => Err(format!("无法启动代剪规划：{error}")),
+    }
+}
+
+fn start_agent_request(session: &mut effectcraft_engine::Session, state: &mut State) {
+    let request = state.input.trim().to_string();
+    if request.is_empty() || state.pending.is_some() || state.agent_active {
+        return;
+    }
+    if state.plugin_installed != Some(true) {
+        state.notice = "请先准备本地 AI 模型，再使用代剪模式。".into();
+        return;
+    }
+    state.lines.push(ChatLine { role: "user", text: request.clone() });
+    state.input.clear();
+    state.agent_checkpoint = Some(AgentCheckpoint::capture(session));
+    state.agent_active = true;
+    state.agent_waiting_plan = false;
+    state.agent_plan.clear();
+    state.agent_step = 0;
+    state.agent_supplements.clear();
+    state.agent_replans = 0;
+    state.agent_summary.clear();
+    let context = agent_context(session);
+    let prompt = agent_prompt(&context, &request, &[], "");
+    if let Err(error) = submit_agent_prompt(state, &prompt) {
+        fail_agent(session, state, error);
+    } else {
+        state.notice = "正在分析工程与剪辑要求…".into();
+    }
+}
+
+fn add_agent_supplement(state: &mut State) {
+    let supplement = state.input.trim().to_string();
+    if supplement.is_empty() || !state.agent_active {
+        return;
+    }
+    state.lines.push(ChatLine { role: "user", text: format!("补充：{supplement}") });
+    state.agent_supplements.push(supplement);
+    state.input.clear();
+    state.notice = "补充要求已加入当前代剪任务。".into();
+}
+
+fn parse_agent_plan(text: &str) -> Result<(String, Vec<(String, serde_json::Value)>), String> {
+    let clean = text.trim();
+    let start = clean.find('{').ok_or_else(|| "AI 没有返回可执行的 JSON 计划。".to_string())?;
+    let end = clean.rfind('}').ok_or_else(|| "AI 的代剪计划 JSON 不完整。".to_string())?;
+    if end < start {
+        return Err("AI 的代剪计划 JSON 不完整。".into());
+    }
+    let root: serde_json::Value = serde_json::from_str(&clean[start..=end])
+        .map_err(|error| format!("代剪计划格式错误：{error}"))?;
+    let summary = root.get("summary").and_then(serde_json::Value::as_str)
+        .unwrap_or("已生成剪辑计划。").to_string();
+    let operations = root.get("operations").and_then(serde_json::Value::as_array)
+        .ok_or_else(|| "代剪计划缺少 operations 操作数组。".to_string())?;
+    if operations.len() > 16 {
+        return Err("本批代剪操作超过安全上限（16 项），已拒绝执行。".into());
+    }
+    let mut result = Vec::with_capacity(operations.len());
+    for operation in operations {
+        let command = operation.get("command").and_then(serde_json::Value::as_str)
+            .ok_or_else(|| "代剪操作缺少命令名称。".to_string())?;
+        if !AGENT_ALLOWED_COMMANDS.contains(&command) {
+            return Err(format!("代剪计划包含未授权的编辑命令：{command}"));
+        }
+        let params = operation.get("params").cloned().unwrap_or_else(|| serde_json::json!({}));
+        if !params.is_object() {
+            return Err(format!("代剪命令 {command} 的参数必须是 JSON 对象。"));
+        }
+        result.push((command.to_string(), params));
+    }
+    Ok((summary, result))
+}
+
+fn process_agent_plan(session: &mut effectcraft_engine::Session, state: &mut State) {
+    state.agent_waiting_plan = false;
+    let response = state.lines.iter().rev()
+        .find(|line| line.role == "assistant")
+        .map(|line| line.text.clone())
+        .unwrap_or_default();
+    match parse_agent_plan(&response) {
+        Ok((summary, operations)) => {
+            state.agent_summary = summary;
+            state.agent_plan = operations;
+            state.agent_step = 0;
+            state.notice = if state.agent_plan.is_empty() {
+                state.agent_summary.clone()
+            } else {
+                format!("剪辑计划已就绪，共 {} 项；开始逐项应用。", state.agent_plan.len())
+            };
+            if state.agent_plan.is_empty() {
+                finish_agent_batch(session, state);
+            }
+        }
+        Err(error) => fail_agent(session, state, error),
+    }
+}
+
+fn finish_agent_batch(session: &mut effectcraft_engine::Session, state: &mut State) {
+    if !state.agent_supplements.is_empty() {
+        if state.agent_replans >= 8 {
+            fail_agent(session, state, "补充要求次数达到安全上限，已回滚本次代剪。".into());
+            return;
+        }
+        let supplements = std::mem::take(&mut state.agent_supplements);
+        let context = agent_context(session);
+        let prompt = agent_prompt(&context, "请根据当前工程状态继续完成尚未满足的剪辑要求。不要重复执行已经完成的操作。", &supplements, &state.agent_summary);
+        state.agent_replans += 1;
+        if let Err(error) = submit_agent_prompt(state, &prompt) {
+            fail_agent(session, state, error);
+        } else {
+            state.agent_plan.clear();
+            state.agent_step = 0;
+            state.notice = "正在结合补充要求重新分析当前工程…".into();
+        }
+        return;
+    }
+
+    state.agent_active = false;
+    state.agent_waiting_plan = false;
+    state.agent_checkpoint = None;
+    state.agent_plan.clear();
+    state.agent_step = 0;
+    state.notice = format!("代剪已完成：{}", state.agent_summary);
+    state.lines.push(ChatLine {
+        role: "assistant",
+        text: format!("代剪批次完成。{}", state.agent_summary),
+    });
+}
+
+fn run_agent_tick(session: &mut effectcraft_engine::Session, state: &mut State, ctx: &egui::Context) {
+    if state.pending.is_some() || state.agent_waiting_plan || !state.agent_active {
+        return;
+    }
+    if state.agent_step >= state.agent_plan.len() {
+        finish_agent_batch(session, state);
+        ctx.request_repaint();
+        return;
+    }
+    let (command, params) = state.agent_plan[state.agent_step].clone();
+    match session.execute_checked(&command, params) {
+        Ok(_) => {
+            state.agent_step += 1;
+            state.notice = format!("代剪正在应用第 {}/{} 项…", state.agent_step, state.agent_plan.len());
+            ctx.request_repaint_after(Duration::from_millis(32));
+        }
+        Err(error) => fail_agent(session, state, format!("第 {} 项编辑未能应用：{error}", state.agent_step + 1)),
+    }
+}
+
+fn fail_agent(session: &mut effectcraft_engine::Session, state: &mut State, reason: String) {
+    if let Some(checkpoint) = state.agent_checkpoint.take() {
+        checkpoint.restore(session);
+    }
+    state.pending = None;
+    state.agent_active = false;
+    state.agent_waiting_plan = false;
+    state.agent_plan.clear();
+    state.agent_supplements.clear();
+    state.agent_step = 0;
+    state.notice = format!("代剪未完成，已恢复本次任务前的工程状态：{reason}");
+    state.lines.push(ChatLine {
+        role: "assistant",
+        text: state.notice.clone(),
+    });
+}
+
+fn cancel_agent(session: &mut effectcraft_engine::Session, state: &mut State) {
+    if state.agent_active {
+        fail_agent(session, state, "用户取消了代剪任务。".into());
+    }
+}
+'''
+
+
+def main() -> None:
+    root = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
+    path = root / "crates/ui-egui/src/ai_assistant.rs"
+    if not path.is_file():
+        raise SystemExit("Generated AI assistant source is missing")
+    source = path.read_text(encoding="utf-8")
+    if MARKER in source:
+        print("AI edit agent is already integrated.")
+        return
+
+    source = once(
+        source,
+        "    probe_frames: u16,\n",
+        "    probe_frames: u16,\n"
+        "    agent_mode: bool,\n"
+        "    agent_active: bool,\n"
+        "    agent_waiting_plan: bool,\n"
+        "    agent_checkpoint: Option<AgentCheckpoint>,\n"
+        "    agent_plan: Vec<(String, serde_json::Value)>,\n"
+        "    agent_step: usize,\n"
+        "    agent_supplements: Vec<String>,\n"
+        "    agent_summary: String,\n"
+        "    agent_replans: u8,\n",
+        "AI edit agent state",
+    )
+    source = once(
+        source,
+        "            probe_frames: 0,\n",
+        "            probe_frames: 0,\n"
+        "            agent_mode: false,\n"
+        "            agent_active: false,\n"
+        "            agent_waiting_plan: false,\n"
+        "            agent_checkpoint: None,\n"
+        "            agent_plan: Vec::new(),\n"
+        "            agent_step: 0,\n"
+        "            agent_supplements: Vec::new(),\n"
+        "            agent_summary: String::new(),\n"
+        "            agent_replans: 0,\n",
+        "AI edit agent defaults",
+    )
+    source = once(
+        source,
+        "pub(crate) fn show(app: &mut EffectcraftApp, root: &mut egui::Ui) {\n",
+        "pub(crate) fn show(app: &mut EffectcraftApp, root: &mut egui::Ui) {\n",
+        "AI edit agent show anchor",
+    )
+    source = once(
+        source,
+        "    poll_result(state, &ctx);\n",
+        "    poll_result(state, &ctx);\n"
+        "    if state.agent_active && state.agent_waiting_plan && state.pending.is_none() {\n"
+        "        process_agent_plan(&mut app.session, state);\n"
+        "    }\n"
+        "    if state.agent_active && !state.agent_waiting_plan && state.pending.is_none() {\n"
+        "        run_agent_tick(&mut app.session, state, &ctx);\n"
+        "    }\n",
+        "AI edit agent polling",
+    )
+    source = once(
+        source,
+        "    let mut send = false;\n",
+        "    let mut send = false;\n"
+        "    let mut start_agent = false;\n"
+        "    let mut supplement_agent = false;\n"
+        "    let mut cancel_agent_task = false;\n",
+        "AI edit agent button actions",
+    )
+    source = once(
+        source,
+        "            ui.label(\"DeepSeek 本地推理 · 插件通过 ZIP 导入\");\n",
+        "            ui.label(\"DeepSeek 本地推理 · 插件通过 ZIP 导入\");\n"
+        "            ui.horizontal(|ui| {\n"
+        "                ui.add_enabled_ui(!state.agent_active, |ui| {\n"
+        "                    ui.selectable_value(&mut state.agent_mode, false, \"普通对话\");\n"
+        "                    ui.selectable_value(&mut state.agent_mode, true, \"代剪模式\");\n"
+        "                });\n"
+        "            });\n",
+        "AI edit mode switch",
+    )
+    old_send = '''            ui.horizontal(|ui| {
+                if ui.add_enabled(
+                    state.pending.is_none() && !state.input.trim().is_empty(),
+                    egui::Button::new("发送"),
+                ).clicked() {
+                    send = true;
+                }
+                if ui.button("清空对话").clicked() {
+                    state.lines.clear();
+                }
+            });'''
+    new_send = '''            ui.horizontal(|ui| {
+                if state.agent_mode {
+                    let action_label = if state.agent_active { "补充信息" } else { "一键代剪" };
+                    if ui.add_enabled(
+                        !state.input.trim().is_empty() && (state.agent_active || state.pending.is_none()),
+                        egui::Button::new(action_label),
+                    ).clicked() {
+                        if state.agent_active {
+                            supplement_agent = true;
+                        } else {
+                            start_agent = true;
+                        }
+                    }
+                    if state.agent_active && ui.button("取消代剪").clicked() {
+                        cancel_agent_task = true;
+                    }
+                } else if ui.add_enabled(
+                    state.pending.is_none() && !state.input.trim().is_empty(),
+                    egui::Button::new("发送"),
+                ).clicked() {
+                    send = true;
+                }
+                if ui.button("清空对话").clicked() && !state.agent_active {
+                    state.lines.clear();
+                }
+            });'''
+    source = once(source, old_send, new_send, "AI send button mode switch")
+    source = once(
+        source,
+        "    state.open = window_open;\n",
+        "    state.open = window_open;\n"
+        "    if cancel_agent_task {\n"
+        "        cancel_agent(&mut app.session, state);\n"
+        "    }\n"
+        "    if supplement_agent {\n"
+        "        add_agent_supplement(state);\n"
+        "    }\n"
+        "    if start_agent {\n"
+        "        start_agent_request(&mut app.session, state);\n"
+        "    }\n",
+        "AI edit action dispatch",
+    )
+    source = once(
+        source,
+        "fn start_request(state: &mut State) {\n",
+        RUST_AGENT + "\nfn start_request(state: &mut State) {\n",
+        "AI edit agent implementation insertion",
+    )
+    path.write_text(source, encoding="utf-8")
+    print("Integrated a guarded, checkpointed AI edit agent into the existing assistant UI.")
+
+
+if __name__ == "__main__":
+    main()
