@@ -1,7 +1,3 @@
-# Keep this small FFI crate independently addressable when staged under the upstream
-# EffectCraft Cargo workspace during the Android build.
-[workspace]
-
 [package]
 name = "ae-cpp-parameter-bridge"
 version = "0.1.0"
