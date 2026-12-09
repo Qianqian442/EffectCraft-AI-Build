@@ -1197,6 +1197,14 @@ def verify_android_aep_playback_guard(root: Path) -> None:
     frames = (root / "crates/ui-egui/src/frames.rs").read_text(encoding="utf-8")
     prefetch = (root / "crates/ui-egui/src/app/prefetch.rs").read_text(encoding="utf-8")
     tests = (root / "crates/ui-egui/src/frames/tests.rs").read_text(encoding="utf-8")
+    sysinfo = (root / "crates/engine/src/system/sysinfo.rs").read_text(encoding="utf-8")
+    for token in (
+        "EFFECTCRAFT_ANDROID_PROC_MEMORY_V1",
+        '#[cfg(any(target_os = "linux", target_os = "android"))]',
+        "fn android_proc_meminfo_uses_the_linux_memory_parser()",
+    ):
+        if token not in sysinfo:
+            raise SystemExit("Android adaptive memory discovery is incomplete: " + token)
     required = (
         "EFFECTCRAFT_ANDROID_AEP_PLAYBACK_RESOURCE_GUARD_V2",
         "fn effectcraft_preview_frame_cache_budget_for_profile(requested: usize, _android: bool, _full: bool) -> usize {",
