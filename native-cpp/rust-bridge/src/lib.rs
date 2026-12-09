@@ -22,6 +22,7 @@ pub enum AdjustmentKind {
     Wheel = 3,
     Step = 4,
     Reset = 5,
+    AbsoluteValue = 6,
 }
 
 #[repr(i32)]
@@ -77,6 +78,7 @@ pub enum Adjustment {
     Wheel { ticks: f64, multiplier: f64 },
     Step { steps: f64, multiplier: f64 },
     Reset,
+    AbsoluteValue { value: f64 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -212,6 +214,8 @@ impl Parameter {
             Adjustment::Step { steps, multiplier } =>
                 (AdjustmentKind::Step, *steps, *multiplier, None),
             Adjustment::Reset => (AdjustmentKind::Reset, 0.0, 1.0, None),
+            Adjustment::AbsoluteValue { value } =>
+                (AdjustmentKind::AbsoluteValue, *value, 1.0, None),
         };
         let text_ptr = text.as_ref().map_or(std::ptr::null(), |value| value.as_ptr());
         // SAFETY: the token is a plain C-compatible value; text_ptr is null or points to a
