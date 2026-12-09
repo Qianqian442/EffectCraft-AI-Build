@@ -63,7 +63,7 @@ def main() -> None:
 
 '''
     if "fn android_proc_meminfo_uses_the_linux_memory_parser()" not in sysinfo:
-        test_anchor = "    #[test]\\n    fn parses_proc_meminfo_and_vm_stat() {"
+        test_anchor = "    #[test]\n    fn parses_proc_meminfo_and_vm_stat() {"
         if sysinfo.count(test_anchor) != 1:
             raise SystemExit("Could not uniquely locate the procfs memory parser regression tests.")
         sysinfo = sysinfo.replace(test_anchor, android_mem_test + test_anchor, 1)
