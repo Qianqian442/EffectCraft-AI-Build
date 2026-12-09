@@ -138,6 +138,42 @@ jobs:
           set -euo pipefail
           python3 -m py_compile .github/scripts/add_effect_controls_crash_guard.py
           python3 .github/scripts/add_effect_controls_crash_guard.py
+
+          # Regression: Android dependencies may already have been added by earlier
+          # integration patches. The C++ bridge must merge into that table and remain
+          # idempotent rather than appending a duplicate TOML table header.
+          python3 - <<'PY'
+          import runpy
+          import tempfile
+          from pathlib import Path
+
+          patch_manifest = runpy.run_path(".github/scripts/integrate_cpp_parameter_ui.py")["patch_manifest"]
+          android_table = '[target.\\'cfg(target_os = "android")\\'.dependencies]'
+          dependency = 'ae-cpp-parameter-bridge = { path = "../../native-cpp/rust-bridge" }'
+          with tempfile.TemporaryDirectory() as temp:
+              root = Path(temp)
+              manifest = root / "crates/ui-egui/Cargo.toml"
+              manifest.parent.mkdir(parents=True)
+              manifest.write_text(
+                  '[package]\\nname = "ui-egui"\\nversion = "0.1.0"\\n'
+                  + android_table + '\\njni = "0.22"\\n',
+                  encoding="utf-8",
+              )
+              patch_manifest(root)
+              patch_manifest(root)
+              result = manifest.read_text(encoding="utf-8")
+              assert result.count(android_table) == 1, result
+              assert result.count(dependency) == 1, result
+              assert 'jni = "0.22"' in result, result
+
+              manifest.write_text('[package]\\nname = "ui-egui"\\n', encoding="utf-8")
+              patch_manifest(root)
+              result = manifest.read_text(encoding="utf-8")
+              assert result.count(android_table) == 1, result
+              assert result.count(dependency) == 1, result
+          print("Verified C++ bridge dependency merges into an existing Android Cargo table and is idempotent.")
+          PY
+
           python3 -m py_compile .github/scripts/integrate_cpp_parameter_ui.py
           python3 .github/scripts/integrate_cpp_parameter_ui.py
 
