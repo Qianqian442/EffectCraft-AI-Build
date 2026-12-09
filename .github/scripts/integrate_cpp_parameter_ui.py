@@ -289,6 +289,7 @@ fn cpp_parameter_slider_value(
     changed
 }
 
+// EFFECTCRAFT_ANDROID_CPP_PARAMETER_SLIDER_V1
 #[cfg(target_os = "android")]
 pub fn cpp_parameter_slider_at(
     ui: &mut Ui,
@@ -454,7 +455,7 @@ def patch_slider_rows(effectcraft: Path) -> None:
     let Value::Scalar(v) = ectx.value(layer, prop) else { return };
     let uid = prop.uid;"""
     new_head = """    // EFFECTCRAFT_ANDROID_CPP_PARAMETER_SLIDER_V1
-    let ParamUi::Slider { min, max, slider_min, slider_max, decimals, .. } = prop.ui else { return };
+    let ParamUi::Slider { min: _min, max: _max, slider_min, slider_max, decimals, .. } = prop.ui else { return };
     let Value::Scalar(v) = ectx.value(layer, prop) else { return };
     let uid = prop.uid;"""
     source = replace_once(source, old_head, new_head, "C++ shared parameter slider schema")
@@ -489,7 +490,7 @@ def patch_slider_rows(effectcraft: Path) -> None:
             ui,
             egui::Id::unique(("ec-v", uid)),
             v,
-            (min, max),
+            (_min, _max),
             (slider_min, slider_max),
             widgets::slider_scrub_speed(&prop.ui),
             f,
@@ -497,8 +498,8 @@ def patch_slider_rows(effectcraft: Path) -> None:
             sresp.dragged() || sresp.clicked(),
             sresp.drag_stopped() || sresp.clicked(),
         ).unwrap_or_else(|| {
-            if min.is_finite() && max.is_finite() && min <= max && slider_candidate.is_finite() {
-                slider_candidate.clamp(min, max)
+            if _min.is_finite() && _max.is_finite() && _min <= _max && slider_candidate.is_finite() {
+                slider_candidate.clamp(_min, _max)
             } else {
                 v
             }
@@ -519,7 +520,7 @@ def patch_slider_rows(effectcraft: Path) -> None:
 
     required = (
         SLIDER_MARKER,
-        "ParamUi::Slider { min, max, slider_min, slider_max, decimals, .. }",
+        "ParamUi::Slider { min: _min, max: _max, slider_min, slider_max, decimals, .. }",
         "widgets::cpp_parameter_slider_at(",
         "egui::Id::unique((\"ec-v\", uid))",
         "sresp.drag_started() || sresp.clicked()",
