@@ -240,7 +240,7 @@ void test_muted_keys_roving_and_time_reverse() {
     const auto reversed = reverse.snapshot();
     expect(reversed.keys.front().time == 0 && reversed.keys.front().value.components[0] == 20.0,
            "time reverse should reverse key ordering and retain the interval");
-    expect(reversed.keys.front().out_interpolation == AnimationInterpolation::Bezier &&
+    expect(reversed.keys.front().out_interpolation == AnimationInterpolation::Hold &&
            reversed.keys.front().out_ease.size() == 1 &&
            reversed.keys.front().out_ease[0].speed == 3.0,
            "time reverse should swap incoming/outgoing interpolation and velocity metadata");
