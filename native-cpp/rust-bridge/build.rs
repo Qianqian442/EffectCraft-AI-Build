@@ -13,6 +13,7 @@ fn main() {
         native_root.join("src/parameter_controller.cpp"),
         native_root.join("src/parameter_c_api.cpp"),
         native_root.join("src/timeline_model.cpp"),
+        native_root.join("src/timeline_c_api.cpp"),
         native_root.join("src/curve_model.cpp"),
         native_root.join("src/animation_model.cpp"),
     ];
@@ -28,6 +29,7 @@ fn main() {
         "ae/core/parameter_c_api.h",
         "ae/core/parameter_controller.hpp",
         "ae/core/timeline_model.hpp",
+        "ae/core/timeline_c_api.h",
         "ae/core/curve_model.hpp",
         "ae/core/animation_model.hpp",
     ] {
