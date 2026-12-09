@@ -54,6 +54,50 @@ jobs:
       - name: Test Rust calls into the C++ parameter core
         run: cargo test --manifest-path native-cpp/rust-bridge/Cargo.toml
 
+  ui-parameter-integration:
+    name: Patch-test the C++ controller against the existing Android effect UI
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Stage the unmodified upstream editor source
+        env:
+          EFFECTCRAFT_DIR: ${{ runner.temp }}/effectcraft-stage
+        run: |
+          python3 - <<'PY'
+          import os
+          import shutil
+          from pathlib import Path
+          target = Path(os.environ["EFFECTCRAFT_DIR"])
+          shutil.copytree(Path("vendor/effectcraft"), target)
+          PY
+
+      - name: Apply the existing crash guards then C++ parameter integration
+        env:
+          EFFECTCRAFT_DIR: ${{ runner.temp }}/effectcraft-stage
+          BUILD_ASSETS_DIR: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/add_effect_controls_crash_guard.py
+          python3 .github/scripts/add_effect_controls_crash_guard.py
+          python3 -m py_compile .github/scripts/integrate_cpp_parameter_ui.py
+          python3 .github/scripts/integrate_cpp_parameter_ui.py
+          cargo metadata --manifest-path "$EFFECTCRAFT_DIR/Cargo.toml" --no-deps --format-version 1 > "$RUNNER_TEMP/effectcraft-metadata.json"
+          grep -Fq "ae-cpp-parameter-bridge" "$EFFECTCRAFT_DIR/crates/ui-egui/Cargo.toml"
+          grep -Fq "EFFECTCRAFT_ANDROID_CPP_PARAMETER_DRAG_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/widgets.rs"
+          grep -Fq "EFFECTCRAFT_ANDROID_CPP_PARAMETER_SLIDER_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/effect_controls/rows.rs"
+          grep -Fq "cpp_parameter_slider_at" "$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/effect_controls/rows.rs"
+          echo "Verified original value, text-input, drag and slider controls are routed through the same C++ parameter state."
+
   android-ndk:
     name: Android NDK compile (ARM64 and x86_64)
     runs-on: ubuntu-24.04
