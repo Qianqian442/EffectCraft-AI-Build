@@ -306,6 +306,10 @@ mod tests {
             timeline.move_clip(8, 5),
             Err(TimelineError::Native(TimelineStatus::Locked))
         ));
+        assert!(matches!(
+            timeline.remove_clip(8),
+            Err(TimelineError::Native(TimelineStatus::Locked))
+        ));
     }
 
     #[test]
