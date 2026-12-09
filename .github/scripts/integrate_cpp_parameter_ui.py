@@ -42,6 +42,30 @@ def stage_native_sources(build_assets: Path, effectcraft: Path) -> None:
     )
 
 
+def patch_workspace(effectcraft: Path) -> None:
+    root_manifest = effectcraft / "Cargo.toml"
+    source = root_manifest.read_text(encoding="utf-8")
+    member = "native-cpp/rust-bridge"
+    if member not in source:
+        import re
+        match = re.search(r"(?m)^members\\s*=\\s*\\[([^\\]]*)\\]", source)
+        if match is None:
+            raise SystemExit("Could not locate the EffectCraft Cargo workspace members list.")
+        body = match.group(1).rstrip()
+        separator = "" if not body or body.endswith(",") else ","
+        updated_body = body + separator + f' "{member}"'
+        source = source[:match.start(1)] + updated_body + source[match.end(1):]
+        root_manifest.write_text(source, encoding="utf-8")
+
+    bridge_manifest = effectcraft / "native-cpp/rust-bridge/Cargo.toml"
+    bridge_source = bridge_manifest.read_text(encoding="utf-8")
+    if "[workspace]" in bridge_source:
+        bridge_source = bridge_source.replace("[workspace]\\n\\n", "", 1)
+        if "[workspace]" in bridge_source:
+            raise SystemExit("The C++ bridge crate still declares a nested Cargo workspace.")
+        bridge_manifest.write_text(bridge_source, encoding="utf-8")
+
+
 def patch_manifest(effectcraft: Path) -> None:
     manifest = effectcraft / "crates/ui-egui/Cargo.toml"
     source = manifest.read_text(encoding="utf-8")
@@ -533,6 +557,7 @@ def main() -> None:
     effectcraft = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
     build_assets = Path(os.environ["BUILD_ASSETS_DIR"]).resolve()
     stage_native_sources(build_assets, effectcraft)
+    patch_workspace(effectcraft)
     patch_manifest(effectcraft)
     patch_widgets(effectcraft)
     patch_slider_rows(effectcraft)
