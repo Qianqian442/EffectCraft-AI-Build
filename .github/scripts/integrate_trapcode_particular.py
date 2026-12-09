@@ -65,6 +65,29 @@ def main() -> None:
     sprites = (target_root / "sim/sprites.rs").read_text(encoding="utf-8")
     engine = (target_root / "sim/engine.rs").read_text(encoding="utf-8")
     tests = (target_root / "sim/tests.rs").read_text(encoding="utf-8")
+
+    gpu_sprite_renderer = effectcraft / "crates/gpu/src/fx_sim.rs"
+    if not gpu_sprite_renderer.is_file():
+        raise SystemExit(f"Particular GPU sprite renderer is missing: {gpu_sprite_renderer}")
+    gpu_source = gpu_sprite_renderer.read_text(encoding="utf-8")
+    fallback_marker = "EFFECTCRAFT_TRAPCODE_SPHERELIT_CPU_FALLBACK_V1"
+    sprite_loop = "    for (i, s) in plan.sprites.iter().enumerate() {"
+    fallback = (
+        "    for (i, s) in plan.sprites.iter().enumerate() {\\n"
+        "        // EFFECTCRAFT_TRAPCODE_SPHERELIT_CPU_FALLBACK_V1\\n"
+        "        // The CPU renderer implements the full per-particle light rig.\\n"
+        "        // Returning None asks the GPU effect chain to fall back without losing it.\\n"
+        "        if matches!(s.shape, Shape::SphereLit { .. }) {\\n"
+        "            return None;\\n"
+        "        }"
+    )
+    if fallback_marker not in gpu_source:
+        if gpu_source.count(sprite_loop) != 1:
+            raise SystemExit("Cannot safely locate the GPU sprite loop for SphereLit fallback.")
+        gpu_source = gpu_source.replace(sprite_loop, fallback, 1)
+        gpu_sprite_renderer.write_text(gpu_source, encoding="utf-8")
+    if fallback_marker not in gpu_source or "if matches!(s.shape, Shape::SphereLit { .. })" not in gpu_source:
+        raise SystemExit("Particular GPU SphereLit CPU fallback was not installed.")
     required = (
         ('"ec.sim.trapcodeparticular"', registry),
         ("pub(super) fn particular_plan", renderer),
