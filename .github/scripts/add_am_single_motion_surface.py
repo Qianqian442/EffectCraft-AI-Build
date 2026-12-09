@@ -972,7 +972,7 @@ def main() -> None:
         'EFFECTCRAFT_AM_GEOTRACKER_MOBILE_EDITOR_V1', 'am_geotracker_workspace',
         'let selected_points: usize = candidates.iter()',
         '求解并写入 3D 关键帧',
-        'modelPoints:am_geo_face_points',
+        '"modelPoints":am_geo_face_points',
         'am_geo_face_points', 'count.div_ceil(columns)', 'default_face',
         'geotracker.solveFromMotionTrackers', 'track.new', 'track.analyze',
         'cameraIntrinsics', 'modelPoints', '三维姿态解算', '3D 跟踪',
