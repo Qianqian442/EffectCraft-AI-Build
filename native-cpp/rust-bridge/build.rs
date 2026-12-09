@@ -6,9 +6,15 @@ fn main() {
     let native_root = manifest_dir.parent().expect("native-cpp directory").to_path_buf();
     let include = native_root.join("include");
 
+    // Compile the actual C++ core into the Android application's native library. New engine
+    // modules belong here and in the matching CMake target; never leave a tested module out
+    // of the APK's linked archive.
     let sources = [
         native_root.join("src/parameter_controller.cpp"),
         native_root.join("src/parameter_c_api.cpp"),
+        native_root.join("src/timeline_model.cpp"),
+        native_root.join("src/curve_model.cpp"),
+        native_root.join("src/animation_model.cpp"),
     ];
 
     let mut build = cc::Build::new();
@@ -17,12 +23,20 @@ fn main() {
         println!("cargo:rerun-if-changed={}", source.display());
         build.file(source);
     }
-    println!("cargo:rerun-if-changed={}", include.join("ae/core/parameter_c_api.h").display());
-    println!("cargo:rerun-if-changed={}", include.join("ae/core/parameter_controller.hpp").display());
+
+    for header in [
+        "ae/core/parameter_c_api.h",
+        "ae/core/parameter_controller.hpp",
+        "ae/core/timeline_model.hpp",
+        "ae/core/curve_model.hpp",
+        "ae/core/animation_model.hpp",
+    ] {
+        println!("cargo:rerun-if-changed={}", include.join(header).display());
+    }
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
         build.cpp_link_stdlib("c++_shared");
     }
 
-    build.compile("ae_parameter_core");
+    build.compile("ae_native_core");
 }
