@@ -397,6 +397,31 @@ fn value_scalar""",
     elif "let slider_span = slider_max - slider_min;" not in rows or "candidate.is_finite()" not in rows:
         raise SystemExit("Finite slider guard marker exists but its checks are incomplete.")
 
+    # Guard the always-visible hot angle field as well as the expanded angle dial.
+    # Migrated projects can contain NaN/Inf before any user interaction reaches the dial.
+    angle_field_guard_marker = "EFFECTCRAFT_ANDROID_FINITE_ANGLE_FIELD_GUARD_V1"
+    if angle_field_guard_marker not in rows:
+        angle_field_old = """fn value_angle(app: &mut EffectcraftApp, ui: &mut egui::Ui, cx: &PropCx, value: &Value, actions: &mut Actions) {
+    let Value::Scalar(v) = value else {
+        return;
+    };
+    let PropCx { uid, cy, vx, prop, .. } = *cx;"""
+        angle_field_new = """fn value_angle(app: &mut EffectcraftApp, ui: &mut egui::Ui, cx: &PropCx, value: &Value, actions: &mut Actions) {
+    let Value::Scalar(v) = value else {
+        return;
+    };
+    // EFFECTCRAFT_ANDROID_FINITE_ANGLE_FIELD_GUARD_V1
+    if !v.is_finite() {
+        let invalid = Rect::from_min_size(pos2(cx.vx, cx.cy - 9.0), vec2(96.0, 18.0));
+        ui.painter().text(invalid.center(), Align2::CENTER_CENTER, "角度值无效", Tokens::ui(10.5), app.tokens.text_dim);
+        return;
+    }
+    let PropCx { uid, cy, vx, prop, .. } = *cx;"""
+        rows = replace_once(rows, angle_field_old, angle_field_new, "finite hot-angle field value guard")
+        rows_path.write_text(rows, encoding="utf-8")
+    elif "if !v.is_finite()" not in rows[rows.index(angle_field_guard_marker):]:
+        raise SystemExit("Finite hot-angle field marker exists but the value check is missing.")
+
     dial_guard_marker = "EFFECTCRAFT_ANDROID_FINITE_ANGLE_GUARD_V1"
     if dial_guard_marker not in rows:
         dial_old = """    let Value::Scalar(v) = ectx.value(layer, prop) else { return };
@@ -414,6 +439,9 @@ fn value_scalar""",
         rows_path.write_text(rows, encoding="utf-8")
     elif "if !v.is_finite()" not in rows:
         raise SystemExit("Finite angle dial guard marker exists but the value check is missing.")
+
+    if "EFFECTCRAFT_ANDROID_FINITE_ANGLE_FIELD_GUARD_V1" not in rows:
+        raise SystemExit("Always-visible angle parameter values are not protected against NaN/Inf.")
 
     # The viewer also has an independent frame-level panic guard that retries on CPU.
     # Verify it remains present so effect renderer failures do not unwind through the UI.

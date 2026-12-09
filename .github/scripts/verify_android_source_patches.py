@@ -819,6 +819,7 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
         "slider_span <= 0.0",
         "candidate.is_finite()",
         "EFFECTCRAFT_ANDROID_FINITE_ANGLE_GUARD_V1",
+        "EFFECTCRAFT_ANDROID_FINITE_ANGLE_FIELD_GUARD_V1",
     )
     missing_safe_rows = [token for token in safe_row_tokens if token not in effect_rows]
     if missing_safe_rows:
