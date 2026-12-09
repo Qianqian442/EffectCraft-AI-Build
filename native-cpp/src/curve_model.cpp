@@ -67,7 +67,22 @@ namespace {
 
 } // namespace
 
+std::vector<CurveKeyframe> CurveModel::keys() const {
+    std::lock_guard lock(mutex_);
+    return keys_;
+}
+
+bool CurveModel::empty() const {
+    std::lock_guard lock(mutex_);
+    return keys_.empty();
+}
+
 bool CurveModel::valid() const noexcept {
+    std::lock_guard lock(mutex_);
+    return validLocked();
+}
+
+bool CurveModel::validLocked() const noexcept {
     for (std::size_t index = 0; index < keys_.size(); ++index) {
         if (!validKey(keys_[index])) {
             return false;
@@ -87,6 +102,7 @@ bool CurveModel::valid() const noexcept {
 }
 
 bool CurveModel::upsert(CurveKeyframe key) {
+    std::lock_guard lock(mutex_);
     if (!validKey(key)) {
         return false;
     }
@@ -95,14 +111,14 @@ bool CurveModel::upsert(CurveKeyframe key) {
     if (position != keys_.end() && position->time == key.time) {
         const auto old = *position;
         *position = key;
-        if (!valid()) {
+        if (!validLocked()) {
             *position = old;
             return false;
         }
         return true;
     }
     const auto inserted = keys_.insert(position, key);
-    if (!valid()) {
+    if (!validLocked()) {
         keys_.erase(inserted);
         return false;
     }
@@ -110,16 +126,25 @@ bool CurveModel::upsert(CurveKeyframe key) {
 }
 
 bool CurveModel::erase(std::int64_t time) {
+    std::lock_guard lock(mutex_);
     const auto position = std::lower_bound(keys_.begin(), keys_.end(), time,
         [](const CurveKeyframe& key, std::int64_t target) { return key.time < target; });
     if (position == keys_.end() || position->time != time) {
         return false;
     }
+    const CurveKeyframe removed = *position;
     keys_.erase(position);
+    if (!validLocked()) {
+        const auto restore = std::lower_bound(keys_.begin(), keys_.end(), time,
+            [](const CurveKeyframe& key, std::int64_t target) { return key.time < target; });
+        keys_.insert(restore, removed);
+        return false;
+    }
     return true;
 }
 
 bool CurveModel::move(std::int64_t from_time, std::int64_t to_time) {
+    std::lock_guard lock(mutex_);
     if (from_time == to_time) {
         return true;
     }
@@ -141,7 +166,7 @@ bool CurveModel::move(std::int64_t from_time, std::int64_t to_time) {
     const auto destination = std::lower_bound(keys_.begin(), keys_.end(), to_time,
         [](const CurveKeyframe& key, std::int64_t target) { return key.time < target; });
     keys_.insert(destination, moved);
-    if (!valid()) {
+    if (!validLocked()) {
         const auto new_position = std::lower_bound(keys_.begin(), keys_.end(), to_time,
             [](const CurveKeyframe& key, std::int64_t target) { return key.time < target; });
         if (new_position != keys_.end() && new_position->time == to_time) {
@@ -156,7 +181,8 @@ bool CurveModel::move(std::int64_t from_time, std::int64_t to_time) {
 }
 
 std::optional<double> CurveModel::evaluate(std::int64_t time) const noexcept {
-    if (keys_.empty() || !valid()) {
+    std::lock_guard lock(mutex_);
+    if (keys_.empty() || !validLocked()) {
         return std::nullopt;
     }
     if (time <= keys_.front().time) {
