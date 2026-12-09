@@ -799,6 +799,41 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
     missing_touch_controls = [token for token in touch_parameter_controls if token not in effect_rows]
     if missing_touch_controls:
         raise SystemExit("Android touch parameter widgets are not fully connected or undo-grouped: " + "; ".join(missing_touch_controls))
+
+    widgets_source = (root / "crates/ui-egui/src/widgets.rs").read_text(encoding="utf-8")
+    safe_scrub_tokens = (
+        "EFFECTCRAFT_SAFE_PARAMETER_SCRUB_V2",
+        "fn valid_numeric_range(",
+        "fn scrub_candidate(",
+        "let dx = ui.input(|i| i.pointer.delta().x as f64);",
+        "scrub_candidate(value, dx, speed, mult, range)",
+        "EFFECTCRAFT_SAFE_TYPED_PARAMETER_RANGE_V1",
+        "EFFECTCRAFT_PARAMETER_SCRUB_REGRESSION_V1",
+    )
+    missing_safe_scrub = [token for token in safe_scrub_tokens if token not in widgets_source]
+    if missing_safe_scrub:
+        raise SystemExit("Hot-text parameter input is not protected against cumulative or invalid deltas: " + "; ".join(missing_safe_scrub))
+
+    safe_row_tokens = (
+        "EFFECTCRAFT_ANDROID_FINITE_SLIDER_RANGE_GUARD_V1",
+        "slider_span <= 0.0",
+        "candidate.is_finite()",
+        "EFFECTCRAFT_ANDROID_FINITE_ANGLE_GUARD_V1",
+    )
+    missing_safe_rows = [token for token in safe_row_tokens if token not in effect_rows]
+    if missing_safe_rows:
+        raise SystemExit("Effect slider/angle rows are not guarded against invalid plug-in metadata: " + "; ".join(missing_safe_rows))
+
+    panel_dispatch = (root / "crates/ui-egui/src/panels.rs").read_text(encoding="utf-8")
+    panel_guard_tokens = (
+        "EFFECTCRAFT_ANDROID_EFFECT_CONTROLS_GUARD_V1",
+        "EFFECTCRAFT_ANDROID_PANEL_DISPATCH_CRASH_GUARD_V1",
+        "catch_unwind(AssertUnwindSafe",
+        "show_panel(PanelKind::EffectsPresets)",
+    )
+    missing_panel_guards = [token for token in panel_guard_tokens if token not in panel_dispatch]
+    if missing_panel_guards:
+        raise SystemExit("Effect Controls panic isolation is missing: " + "; ".join(missing_panel_guards))
     for token in (
         "fn draw_timeline",
         "am-mobile-trim",
