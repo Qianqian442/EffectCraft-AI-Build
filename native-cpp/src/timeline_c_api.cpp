@@ -157,16 +157,13 @@ AeTimelineStatus ae_timeline_get_metrics(
         return AE_TIMELINE_INVALID_ARGUMENT;
     }
     try {
-        const auto snapshot = handle->model.snapshot();
-        if (snapshot.clips.size() > std::numeric_limits<std::uint64_t>::max()) {
-            return AE_TIMELINE_INTERNAL_ERROR;
-        }
+        const auto metrics = handle->model.metrics();
         *out_metrics = AeTimelineMetrics{
-            .frame_rate_numerator = snapshot.frame_rate.numerator,
-            .frame_rate_denominator = snapshot.frame_rate.denominator,
-            .composition_duration_frames = snapshot.composition_duration_frames,
-            .visible_extent_frames = snapshot.visible_extent_frames,
-            .clip_count = static_cast<std::uint64_t>(snapshot.clips.size())
+            .frame_rate_numerator = metrics.frame_rate.numerator,
+            .frame_rate_denominator = metrics.frame_rate.denominator,
+            .composition_duration_frames = metrics.composition_duration_frames,
+            .visible_extent_frames = metrics.visible_extent_frames,
+            .clip_count = static_cast<std::uint64_t>(metrics.clip_count)
         };
         return AE_TIMELINE_APPLIED;
     } catch (...) {
