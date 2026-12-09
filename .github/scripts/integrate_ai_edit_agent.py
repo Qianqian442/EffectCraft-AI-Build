@@ -176,7 +176,7 @@ fn agent_prompt(context: &str, request: &str, supplements: &[String], prior_summ
          尽可能用非破坏性图层、关键帧、裁剪和效果来完成要求；不支持的要求放在 summary 里说明，不能伪造完成。\
          每批最多 16 个操作。对于剪辑，请优先复用现有素材与图层，保持用户原工程可编辑。\n\
          只输出一个 JSON 对象，禁止 Markdown 代码围栏、解释性前后缀，格式：\
-         {\"summary\":\"中文概述\",\"operations\":[{\"command\":\"允许的命令ID\",\"params\":{}}]}。\n\
+         {{\"summary\":\"中文概述\",\"operations\":[{{\"command\":\"允许的命令ID\",\"params\":{{}}}}]}}。\n\
          如果无需修改，operations 返回空数组，并在 summary 解释原因。",
         request, extra, prior_summary, context, source_results
     )
