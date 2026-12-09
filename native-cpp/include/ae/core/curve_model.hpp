@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace ae::core {
@@ -10,7 +11,8 @@ namespace ae::core {
 enum class Interpolation : std::uint8_t {
     Linear,
     Hold,
-    Bezier
+    Bezier,
+    AbsentMotion
 };
 
 struct CurveKeyframe {
@@ -21,6 +23,8 @@ struct CurveKeyframe {
     double outgoing_value{1.0 / 3.0};
     double incoming_time{2.0 / 3.0};
     double incoming_value{2.0 / 3.0};
+    // Apache-2.0 AbsentMotion easing specification for the outgoing segment.
+    std::string easing{"linear"};
 };
 
 class CurveModel final {
@@ -32,6 +36,7 @@ public:
     [[nodiscard]] bool upsert(CurveKeyframe key);
     [[nodiscard]] bool erase(std::int64_t time);
     [[nodiscard]] bool move(std::int64_t from_time, std::int64_t to_time);
+    [[nodiscard]] bool setSegmentEasing(std::int64_t from_time, std::string easing);
     [[nodiscard]] std::optional<double> evaluate(std::int64_t time) const;
 
 private:
