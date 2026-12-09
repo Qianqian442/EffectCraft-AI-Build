@@ -65,6 +65,11 @@ Snapshot ParameterController::snapshot() const {
     };
 }
 
+NumericSnapshot ParameterController::numericSnapshot() const noexcept {
+    std::lock_guard lock(mutex_);
+    return NumericSnapshot{value_, revision_, generation_, active_gesture_.has_value()};
+}
+
 GestureToken ParameterController::beginGesture() {
     std::lock_guard lock(mutex_);
     if (!valid_) {
