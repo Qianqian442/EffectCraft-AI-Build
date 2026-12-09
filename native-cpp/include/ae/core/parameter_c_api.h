@@ -3,7 +3,10 @@
 #include <stdint.h>
 
 #ifdef __cplusplus
+#define AE_C_NOEXCEPT noexcept
 extern "C" {
+#else
+#define AE_C_NOEXCEPT
 #endif
 
 typedef struct AeParameterHandle AeParameterHandle;
@@ -33,8 +36,6 @@ typedef enum AeParameterStatus {
     AE_PARAMETER_INTERNAL_ERROR = 7
 } AeParameterStatus;
 
-// Creates an independent parameter model. The UTF-8 stable ID must remain meaningful for
-// the lifetime of the controller; ownership of the copied ID is internal.
 AeParameterHandle* ae_parameter_create(
     const char* stable_id,
     double minimum,
@@ -43,42 +44,41 @@ AeParameterHandle* ae_parameter_create(
     double step,
     double horizontal_units_per_pixel,
     double wheel_units_per_tick,
-    double fallback_steps_per_range) noexcept;
+    double fallback_steps_per_range) AE_C_NOEXCEPT;
 
-void ae_parameter_destroy(AeParameterHandle* handle) noexcept;
+void ae_parameter_destroy(AeParameterHandle* handle) AE_C_NOEXCEPT;
 
 AeParameterStatus ae_parameter_begin_gesture(
-    AeParameterHandle* handle, AeGestureToken* out_token) noexcept;
+    AeParameterHandle* handle, AeGestureToken* out_token) AE_C_NOEXCEPT;
 
-// For AE_PARAMETER_HORIZONTAL_DRAG, value is the incremental pointer delta for this update,
-// never cumulative displacement from the start of the pointer gesture. Text input accepts a
-// bounded UTF-8 numeric string; pass nullptr for all non-text adjustment kinds.
 AeParameterStatus ae_parameter_adjust(
     AeParameterHandle* handle,
     AeGestureToken token,
     AeParameterAdjustmentKind kind,
     double value,
     double multiplier,
-    const char* text) noexcept;
+    const char* text) AE_C_NOEXCEPT;
 
 AeParameterStatus ae_parameter_commit_gesture(
     AeParameterHandle* handle,
     AeGestureToken token,
     double* out_before,
     double* out_after,
-    int* out_has_change) noexcept;
+    int* out_has_change) AE_C_NOEXCEPT;
 
 AeParameterStatus ae_parameter_cancel_gesture(
-    AeParameterHandle* handle, AeGestureToken token) noexcept;
+    AeParameterHandle* handle, AeGestureToken token) AE_C_NOEXCEPT;
 
-void ae_parameter_invalidate_gestures(AeParameterHandle* handle) noexcept;
+void ae_parameter_invalidate_gestures(AeParameterHandle* handle) AE_C_NOEXCEPT;
 
 AeParameterStatus ae_parameter_get_value(
     AeParameterHandle* handle,
     double* out_value,
     uint64_t* out_revision,
-    uint64_t* out_generation) noexcept;
+    uint64_t* out_generation) AE_C_NOEXCEPT;
 
 #ifdef __cplusplus
 }
 #endif
+
+#undef AE_C_NOEXCEPT
