@@ -56,7 +56,9 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
 
       - name: Install pinned Android NDK r26b
         run: sdkmanager --install "ndk;26.1.10909125"
