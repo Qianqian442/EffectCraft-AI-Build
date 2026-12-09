@@ -70,7 +70,7 @@ public:
     [[nodiscard]] std::size_t clipCount() const;
     [[nodiscard]] std::optional<TimelineClip> clipAt(std::size_t index) const;
     [[nodiscard]] bool addClip(TimelineClip clip);
-    [[nodiscard]] bool removeClip(std::uint64_t clip_id);
+    [[nodiscard]] TimelineResult removeClip(std::uint64_t clip_id);
     [[nodiscard]] TimelineResult moveClip(std::uint64_t clip_id, std::int64_t delta_frames);
     [[nodiscard]] TimelineResult trimOutTo(std::uint64_t clip_id, std::int64_t source_out_frame);
     [[nodiscard]] TimelineResult trimOutBy(std::uint64_t clip_id, std::int64_t delta_frames);
