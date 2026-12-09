@@ -1,6 +1,9 @@
 use std::ffi::{CString, NulError};
 use std::ptr::NonNull;
 
+mod timeline;
+pub use timeline::{Clip as TimelineClip, Metrics as TimelineMetrics, Snapshot as TimelineSnapshot, Timeline, TimelineError, TimelineStatus};
+
 #[repr(C)]
 struct AeParameterHandle {
     _private: [u8; 0],
