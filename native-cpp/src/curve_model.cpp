@@ -1,7 +1,11 @@
 #include "ae/core/curve_model.hpp"
+#include "easing.h"
 
 #include <algorithm>
 #include <cmath>
+#include <sstream>
+#include <string>
+#include <string_view>
 
 namespace ae::core {
 namespace {
@@ -10,9 +14,46 @@ namespace {
     return std::isfinite(value);
 }
 
+[[nodiscard]] bool validAbsentMotionEasing(std::string_view text) noexcept {
+    if (text.empty() || text.size() > 128) {
+        return false;
+    }
+    std::istringstream input{std::string(text)};
+    std::string token;
+    while (input >> token) {
+        if (token != "local" && token != "reverse") {
+            break;
+        }
+    }
+    std::size_t minimum = 0;
+    std::size_t maximum = 0;
+    if (token == "linear") {
+        minimum = maximum = 0;
+    } else if (token == "cubicBezier" || token == "elastic" || token == "cyclic") {
+        minimum = maximum = 4;
+    } else if (token == "bounce" || token == "step" || token == "elasticStep") {
+        minimum = maximum = 2;
+    } else if (token == "random") {
+        minimum = 3;
+        maximum = 6;
+    } else {
+        return false;
+    }
+    std::size_t count = 0;
+    double value = 0.0;
+    while (input >> value) {
+        if (!finite(value) || ++count > maximum) {
+            return false;
+        }
+    }
+    return input.eof() && count >= minimum && count <= maximum;
+}
+
 [[nodiscard]] bool validKey(const CurveKeyframe& key) noexcept {
     return finite(key.value) && finite(key.outgoing_time) && finite(key.outgoing_value) &&
-        finite(key.incoming_time) && finite(key.incoming_value);
+        finite(key.incoming_time) && finite(key.incoming_value) &&
+        key.easing.find('\0') == std::string::npos && key.easing.size() <= 128 &&
+        (key.outgoing != Interpolation::AbsentMotion || validAbsentMotionEasing(key.easing));
 }
 
 [[nodiscard]] double cubic(double p0, double p1, double p2, double p3, double t) noexcept {
@@ -178,6 +219,26 @@ bool CurveModel::move(std::int64_t from_time, std::int64_t to_time) {
     return true;
 }
 
+bool CurveModel::setSegmentEasing(std::int64_t from_time, std::string easing) {
+    std::lock_guard lock(mutex_);
+    if (!validAbsentMotionEasing(easing)) {
+        return false;
+    }
+    const auto position = std::lower_bound(keys_.begin(), keys_.end(), from_time,
+        [](const CurveKeyframe& key, std::int64_t target) { return key.time < target; });
+    if (position == keys_.end() || position->time != from_time || std::next(position) == keys_.end()) {
+        return false;
+    }
+    const CurveKeyframe original = *position;
+    position->outgoing = Interpolation::AbsentMotion;
+    position->easing = std::move(easing);
+    if (!validLocked()) {
+        *position = original;
+        return false;
+    }
+    return true;
+}
+
 std::optional<double> CurveModel::evaluate(std::int64_t time) const {
     std::lock_guard lock(mutex_);
     if (keys_.empty() || !validLocked()) {
@@ -215,6 +276,15 @@ std::optional<double> CurveModel::evaluate(std::int64_t time) const {
     }
     case Interpolation::Bezier:
         return evaluateBezier(*left, *right, progress);
+    case Interpolation::AbsentMotion: {
+        const auto easing = am::ParseEasing(left->easing.c_str());
+        const double eased = static_cast<double>(am::Ease(easing, static_cast<float>(progress)));
+        if (!finite(eased)) {
+            return std::nullopt;
+        }
+        const double value = left->value + (right->value - left->value) * eased;
+        return finite(value) ? std::optional<double>{value} : std::nullopt;
+    }
     }
     return std::nullopt;
 }
