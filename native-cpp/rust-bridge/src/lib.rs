@@ -194,6 +194,24 @@ impl Parameter {
         self.config.same_schema(config)
     }
 
+    /// Compare the hot-control schema without allocating a temporary stable-ID string.
+    pub fn matches_schema(
+        &self,
+        minimum: f64,
+        maximum: f64,
+        step: f64,
+        horizontal_units_per_pixel: f64,
+        wheel_units_per_tick: f64,
+        fallback_steps_per_range: f64,
+    ) -> bool {
+        self.config.minimum == minimum
+            && self.config.maximum == maximum
+            && self.config.step == step
+            && self.config.horizontal_units_per_pixel == horizontal_units_per_pixel
+            && self.config.wheel_units_per_tick == wheel_units_per_tick
+            && self.config.fallback_steps_per_range == fallback_steps_per_range
+    }
+
     pub fn begin_gesture(&mut self) -> Result<GestureToken, Error> {
         let mut token = GestureToken::default();
         // SAFETY: handle is owned by self and out pointer targets a valid local value.
