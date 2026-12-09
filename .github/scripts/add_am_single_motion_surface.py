@@ -487,16 +487,6 @@ fn am_geotracker_workspace(
                     }
                 }
 
-                let selected_points: usize = candidates.iter()
-                    .find(|candidate| candidate.0 == source_id)
-                    .map(|candidate| candidate.2.iter().filter(|(uid,_,_)| choices.get(uid).is_some_and(|choice| choice.enabled))
-                        .map(|(_,_,count)| *count).sum())
-                    .unwrap_or(0);
-                ui.label(format!("已选 3D/2D 对应点：{selected_points}"));
-                if selected_points < 6 {
-                    ui.colored_label(Color32::YELLOW, "还需要至少 6 个对应点。可创建多个透视跟踪器并分别映射到不同表面。");
-                }
-
                 ui.separator();
                 ui.strong("三、模型尺寸与相机校准");
                 ui.add(egui::Slider::new(&mut model_width, 1.0..=5000.0).text("模型宽度"));
@@ -520,6 +510,20 @@ fn am_geotracker_workspace(
                 ui.add(egui::Slider::new(&mut end_seconds, 0.0..=comp_duration).text("结束时间（秒）"));
                 if end_seconds < start_seconds { std::mem::swap(&mut start_seconds, &mut end_seconds); }
             });
+
+            // Recompute after the mask/track selections have been edited inside ScrollArea.
+            // This value is consumed by the solve button below, outside the nested UI closure.
+            let selected_points: usize = candidates.iter()
+                .find(|candidate| candidate.0 == source_id)
+                .map(|candidate| candidate.2.iter()
+                    .filter(|(uid, _, _)| choices.get(uid).is_some_and(|choice| choice.enabled))
+                    .map(|(_, _, count)| *count)
+                    .sum())
+                .unwrap_or(0);
+            ui.label(format!("已选 3D/2D 对应点：{selected_points}"));
+            if selected_points < 6 {
+                ui.colored_label(Color32::YELLOW, "还需要至少 6 个对应点。可创建多个透视跟踪器并分别映射到不同表面。");
+            }
 
             ui.separator();
             ui.horizontal(|ui| {
@@ -966,6 +970,9 @@ def main() -> None:
         'EFFECTCRAFT_AM_NEWTON_MOBILE_EDITOR_V1', 'newton.solve', 'am.motion.newton.open',
         '物理模拟', '连接相邻选中图层', '弹性 / 反弹', 'layerMap', 'framesPerSecond',
         'EFFECTCRAFT_AM_GEOTRACKER_MOBILE_EDITOR_V1', 'am_geotracker_workspace',
+        'let selected_points: usize = candidates.iter()',
+        '求解并写入 3D 关键帧',
+        'modelPoints:am_geo_face_points',
         'am_geo_face_points', 'count.div_ceil(columns)', 'default_face',
         'geotracker.solveFromMotionTrackers', 'track.new', 'track.analyze',
         'cameraIntrinsics', 'modelPoints', '三维姿态解算', '3D 跟踪',
