@@ -280,6 +280,12 @@ ApplyResult ParameterController::adjust(GestureToken token, const AdjustmentEven
     case AdjustmentKind::Reset:
         candidate = spec_.initial;
         break;
+    case AdjustmentKind::AbsoluteValue:
+        if (!finite(event.value)) {
+            return result(Status::InvalidValue);
+        }
+        candidate = event.value;
+        break;
     }
 
     const auto safe_candidate = normalized(candidate);
