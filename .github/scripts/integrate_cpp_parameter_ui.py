@@ -455,6 +455,25 @@ pub fn cpp_parameter_slider_at(
     }"""
     if DRAG_MARKER not in source:
         source = replace_once(source, drag_old, drag_new, "C++ incremental parameter drag")
+    else:
+        # Some upstream revisions already contain this marker but retain an older
+        # cumulative-delta implementation. A marker alone is not proof of correctness.
+        marker_text = f"// {DRAG_MARKER}"
+        if source.count(marker_text) != 1:
+            raise SystemExit("Expected exactly one Android C++ parameter drag block.")
+        marker_at = source.find(marker_text)
+        block_start = source.rfind("\\n", 0, marker_at) + 1
+        click_anchor = "    if resp.clicked() {"
+        block_end = source.find(click_anchor, marker_at)
+        if block_end < 0:
+            raise SystemExit("Could not locate the end of the hot-number drag block.")
+        existing_drag = source[block_start:block_end]
+        if (
+            "let dx = ui.input(|i| i.pointer.delta().x as f64);" not in existing_drag
+            or "resp.drag_started(), resp.dragged(), resp.drag_stopped()" not in existing_drag
+            or "scrub_candidate(value, dx, speed, mult, range)" not in existing_drag
+        ):
+            source = source[:block_start] + drag_new + "\\n" + source[block_end:]
 
     required = (
         IMPORT_MARKER,
@@ -463,6 +482,8 @@ pub fn cpp_parameter_slider_at(
         DRAG_MARKER,
         "cpp_parameter_state(ui, id, value, spec)",
         "cpp_parameter_text_value(state, &txt)",
+        "let dx = ui.input(|i| i.pointer.delta().x as f64);",
+        "scrub_candidate(value, dx, speed, mult, range)",
         "resp.drag_started(), resp.dragged(), resp.drag_stopped()",
         SLIDER_MARKER,
         "pub fn cpp_parameter_slider_at(",
