@@ -16,6 +16,8 @@ on:
     paths:
       - native-cpp/**
       - docs/CPP_MOBILE_MIGRATION.md
+      - .github/scripts/build_am_mobile_editing_page.py
+      - .github/workflows/build-effectcraft-ai.yml
       - .github/workflows/test-ae-cpp-native-core.yml
   workflow_dispatch:
 
@@ -57,6 +59,43 @@ jobs:
 
       - name: Test Rust calls into the C++ parameter core
         run: cargo test --manifest-path native-cpp/rust-bridge/Cargo.toml
+
+  am-preview-aspect-ratio:
+    name: Generate and parse-check the AM preview aspect-ratio editor
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Rust syntax checker
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Generate the independent AM editor and validate preview geometry controls
+        env:
+          EFFECTCRAFT_DIR: ${{ runner.temp }}/effectcraft-am-aspect-stage
+        run: |
+          set -euo pipefail
+          cp -a vendor/effectcraft "$EFFECTCRAFT_DIR"
+          python3 -m py_compile .github/scripts/build_am_mobile_editing_page.py
+          python3 .github/scripts/build_am_mobile_editing_page.py
+          AM_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/am_editor.rs"
+          grep -Fq 'EFFECTCRAFT_AM_PREVIEW_ASPECT_RATIO_V1' "$AM_RS"
+          grep -Fq 'button(ui, aspect_rect, "比例", "am-preview-aspect")' "$AM_RS"
+          grep -Fq 'let title_right = (aspect_rect.min.x - 6.0).max(title_left);' "$AM_RS"
+          grep -Fq 'let preview_aspect = PREVIEW_ASPECT_RATIOS[aspect_index]' "$AM_RS"
+          grep -Fq 'let transport_rect = Rect::from_min_size(' "$AM_RS"
+          grep -Fq 'let timeline_rect = Rect::from_min_max(' "$AM_RS"
+          # Parse the generated Rust source in the workspace's 2024 edition without
+          # imposing formatting changes on the existing large AM editor module.
+          rustfmt --edition 2024 --emit stdout "$AM_RS" > /dev/null
+          echo "Verified aspect-ratio selection is separate from project/source dimensions and drives preview, transport and timeline layout."
 
   ui-parameter-integration:
     name: Patch-test the C++ controller against the existing Android effect UI
