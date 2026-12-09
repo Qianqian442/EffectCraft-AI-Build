@@ -65,7 +65,7 @@ Snapshot ParameterController::snapshot() const {
     };
 }
 
-NumericSnapshot ParameterController::numericSnapshot() const noexcept {
+NumericSnapshot ParameterController::numericSnapshot() const {
     std::lock_guard lock(mutex_);
     return NumericSnapshot{value_, revision_, generation_, active_gesture_.has_value()};
 }
