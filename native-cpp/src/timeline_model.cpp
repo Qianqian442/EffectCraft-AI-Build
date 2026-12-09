@@ -127,11 +127,11 @@ TimelineResult TimelineModel::removeClip(std::uint64_t clip_id) {
         return {TimelineStatus::NotFound, 0};
     }
     if (clip->locked) {
-        return {TimelineStatus::Locked, static_cast<std::int64_t>(clip_id)};
+        return {TimelineStatus::Locked, 0};
     }
     clips_.erase(clip);
     refreshVisibleExtentLocked();
-    return {TimelineStatus::Applied, static_cast<std::int64_t>(clip_id)};
+    return {TimelineStatus::Applied, 0};
 }
 
 bool TimelineModel::addClip(TimelineClip clip) {
