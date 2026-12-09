@@ -363,7 +363,7 @@ fn finish_agent_batch(session: &mut effectcraft_engine::Session, state: &mut Sta
 }
 
 fn run_agent_tick(session: &mut effectcraft_engine::Session, state: &mut State, ctx: &egui::Context) {
-    if state.pending.is_some() || state.agent_waiting_plan || !state.agent_active {
+    if state.pending.is_some() || state.agent_waiting_plan || state.agent_waiting_search || state.agent_search_pending.is_some() || !state.agent_active {
         return;
     }
     if state.agent_step >= state.agent_plan.len() {
@@ -605,6 +605,12 @@ def main() -> None:
         "fn start_request(state: &mut State) {\n",
         RUST_AGENT + "\nfn start_request(state: &mut State) {\n",
         "AI edit agent implementation insertion",
+    )
+    source = once(
+        source,
+        '.hint_text("输入你不懂的功能或操作…")',
+        '.hint_text(if state.agent_mode { "描述你希望 Ae 完成的剪辑要求…" } else { "输入你不懂的功能或操作…" })',
+        "AI edit mode input hint",
     )
     path.write_text(source, encoding="utf-8")
     print("Integrated a guarded, checkpointed AI edit agent into the existing assistant UI.")
