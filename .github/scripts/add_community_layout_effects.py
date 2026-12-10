@@ -175,6 +175,7 @@ fn run_slot(slot: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {''',
         "use std::collections::HashMap;\n// EFFECTCRAFT_CAPCRAFT_REELFX_PLUGIN_API_V1",
         1,
     )
+    source = expand_plugin_capacity(source)
     path.write_text(source, encoding="utf-8")
 
 
