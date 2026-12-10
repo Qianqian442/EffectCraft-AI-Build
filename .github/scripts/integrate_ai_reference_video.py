@@ -180,8 +180,8 @@ JAVA_REFERENCE_METHODS = r"""
 
                 org.json.JSONArray cuts = new org.json.JSONArray();
                 for (Long cut : sceneCuts) cuts.put(cut);
-                String safeName = new java.io.File(displayName).getName()
-                    .replaceAll("[^\\\\p{L}\\\\p{N}._-]", "_");
+                String safeName = new java.io.File(displayName == null ? "参考视频" : displayName).getName()
+                    .replaceAll("[^\\p{L}\\p{N}._-]", "_");
                 aiReferenceVideoResult = new org.json.JSONObject()
                     .put("status", "ready")
                     .put("name", safeName)
