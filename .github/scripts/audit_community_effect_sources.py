@@ -97,6 +97,8 @@ def audit_520_pack(root: Path) -> dict:
             fail("520 pack validation failed: " + "; ".join(bad[:12]))
         return {"pack_effects": len(effects), "effect_xml_files": xml_count,
                 "xmls_with_shader_source": shader_count, "zip_entries": len(infos),
+                "upstream_pack_importer_compatible": len(infos) <= 500,
+                "upstream_pack_importer_warning": ("Archive exceeds PackStore.MAX_ENTRIES=500 and is rejected by the current upstream importer" if len(infos) > 500 else None),
                 "uncompressed_bytes": total_uncompressed, "author": manifest.get("author"),
                 "license_status": "QUARANTINED: pack-level author/licence grant not verified",
                 "note": "Not eligible for Ae integration/counting until pack author rights are verified."}
