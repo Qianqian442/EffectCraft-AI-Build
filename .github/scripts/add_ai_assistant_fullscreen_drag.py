@@ -146,7 +146,7 @@ def main() -> None:
         .resizable(true)
         .open(&mut window_open)
         .show(&ctx, |ui| {
-            ui.label("DeepSeek 本地推理 · 已集成在当前 APK");
+            ui.label("Qwen3 4B 本地推理 · 已集成在当前 APK");
 """
     new_window = """    // Only the title bar moves the chat window. On touch screens this keeps buttons,
     // text input and scrolling inside the window from being interpreted as a window drag.
@@ -174,7 +174,7 @@ def main() -> None:
         .open(&mut window_open)
         .show(&ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label("DeepSeek 本地推理 · 已集成在当前 APK");
+                ui.label("Qwen3 4B 本地推理 · 已集成在当前 APK");
                 if ui.button(if state.full_screen { "还原窗口" } else { "全屏" }).clicked() {
                     toggle_full_screen = true;
                 }
