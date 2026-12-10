@@ -391,6 +391,65 @@ pub fn cpp_parameter_slider_at(
         gesture_stopped,
     )
 }
+
+#[cfg(target_os = "android")]
+fn cpp_parameter_step_value(
+    state: &CppParameterWidgetHandle,
+    direction: f64,
+) -> Option<f64> {
+    if !direction.is_finite() || direction == 0.0 {
+        return None;
+    }
+    let mut guard = state.lock().ok()?;
+    if let Some(previous) = guard.gesture.take() {
+        let _ = guard.parameter.cancel_gesture(previous);
+    }
+    let token = guard.parameter.begin_gesture().ok()?;
+    if guard.parameter.adjust(
+        token,
+        &CppParameterAdjustment::Step {
+            steps: direction,
+            multiplier: 1.0,
+        },
+    ).is_err() {
+        let _ = guard.parameter.cancel_gesture(token);
+        return None;
+    }
+    let before = guard.parameter.snapshot().ok()?.value;
+    if guard.parameter.commit_gesture(token).is_err() {
+        let _ = guard.parameter.cancel_gesture(token);
+        return None;
+    }
+    let after = guard.parameter.snapshot().ok()?.value;
+    (after != before).then_some(after)
+}
+
+// EFFECTCRAFT_ANDROID_CPP_PARAMETER_STEPPER_V1
+#[cfg(target_os = "android")]
+pub fn cpp_parameter_step_at(
+    ui: &mut Ui,
+    parameter_id: egui::Id,
+    current_value: f64,
+    parameter_range: (f64, f64),
+    speed: f64,
+    direction: f64,
+) -> Option<f64> {
+    if !valid_numeric_range(parameter_range)
+        || parameter_range.0 == parameter_range.1
+        || !direction.is_finite()
+        || direction == 0.0
+    {
+        return None;
+    }
+    let spec = HotSpec {
+        speed,
+        range: parameter_range,
+        decimals: 0,
+        suffix: "",
+    };
+    let state = cpp_parameter_state(ui, parameter_id, current_value, &spec)?;
+    cpp_parameter_step_value(&state, direction)
+}
 """
     if STATE_MARKER not in source:
         source = replace_once(source, helper_anchor, helper_code, "Android C++ parameter state helpers")
@@ -514,6 +573,9 @@ pub fn cpp_parameter_slider_at(
         SLIDER_MARKER,
         "pub fn cpp_parameter_slider_at(",
         "CppParameterAdjustment::AbsoluteValue { value: candidate }",
+        "cpp_parameter_step_value(",
+        "CppParameterAdjustment::Step",
+        "pub fn cpp_parameter_step_at(",
     )
     missing = [marker for marker in required if marker not in source]
     if missing:
@@ -621,6 +683,123 @@ def patch_slider_rows(effectcraft: Path) -> None:
     rows_path.write_text(source, encoding="utf-8")
 
 
+def patch_scalar_steppers(effectcraft: Path) -> None:
+    rows_path = effectcraft / "crates/ui-egui/src/panels/effect_controls/rows.rs"
+    source = rows_path.read_text(encoding="utf-8")
+    marker = "EFFECTCRAFT_ANDROID_CPP_PARAMETER_STEPPER_V1"
+    if marker in source:
+        required = (
+            "widgets::cpp_parameter_step_at(",
+            "effectControls.prop.{uid}.decrement",
+            "effectControls.prop.{uid}.increment",
+            'egui::Button::new("−")',
+            'egui::Button::new("+")',
+        )
+        missing = [item for item in required if item not in source]
+        if missing:
+            raise SystemExit("C++ parameter stepper marker exists but is incomplete: " + "; ".join(missing))
+        return
+
+    old_hot = """    let (vr, nv, _) = widgets::hot_number_at(
+        ui,
+        pos2(vx, cy - 9.0),
+        egui::Id::unique(("ec-v", uid)),
+        *v,
+        &widgets::HotSpec { speed, range: (min, max), decimals: dec.max(if dec == 0 { 0 } else { 1 }), suffix },
+        &cx.value_tokens(),
+    );"""
+    new_hot = """    let value_id = egui::Id::unique(("ec-v", uid));
+    let (vr, nv, _) = widgets::hot_number_at(
+        ui,
+        pos2(vx, cy - 9.0),
+        value_id,
+        *v,
+        &widgets::HotSpec { speed, range: (min, max), decimals: dec.max(if dec == 0 { 0 } else { 1 }), suffix },
+        &cx.value_tokens(),
+    );"""
+    if old_hot not in source:
+        raise SystemExit("Could not locate the scalar hot-number field for the increment/decrement controls.")
+    source = source.replace(old_hot, new_hot, 1)
+
+    value_anchor = """    app.auto.add(&format!("effectControls.prop.{uid}.value"), vr, &prop.name);
+    if let Some(nv) = nv {"""
+    stepper_code = """    app.auto.add(&format!("effectControls.prop.{uid}.value"), vr, &prop.name);
+    // EFFECTCRAFT_ANDROID_CPP_PARAMETER_STEPPER_V1
+    // Slider-backed effect values get explicit, accessible minus/plus controls. Both
+    // directions use the same validated C++ state machine as drag, slider and text input.
+    #[cfg(target_os = "android")]
+    if matches!(prop.ui, ParamUi::Slider { .. }) && min.is_finite() && max.is_finite() && min < max {
+        let button_width = 16.0;
+        let button_gap = 2.0;
+        let pair_width = button_width * 2.0 + button_gap;
+        let row_left = ui.max_rect().min.x;
+        let row_right = ui.max_rect().max.x;
+        let right_position = vr.max.x + button_gap;
+        let left_position = vr.min.x - button_gap - pair_width;
+        let (button_x, fits) = if right_position + pair_width <= row_right {
+            (right_position, true)
+        } else if left_position >= row_left {
+            (left_position, true)
+        } else {
+            (0.0, false)
+        };
+        if fits {
+            let button_y = cy - 8.0;
+            let minus_rect = Rect::from_min_size(pos2(button_x, button_y), vec2(button_width, 16.0));
+            let plus_rect = Rect::from_min_size(
+                pos2(button_x + button_width + button_gap, button_y),
+                vec2(button_width, 16.0),
+            );
+            let minus_response = ui.put(
+                minus_rect,
+                egui::Button::new("−").min_size(vec2(button_width, 16.0)),
+            ).on_hover_text("减少");
+            let plus_response = ui.put(
+                plus_rect,
+                egui::Button::new("+").min_size(vec2(button_width, 16.0)),
+            ).on_hover_text("增加");
+            app.auto.add(
+                &format!("effectControls.prop.{uid}.decrement"),
+                minus_rect,
+                &format!("减少{}", prop.name),
+            );
+            app.auto.add(
+                &format!("effectControls.prop.{uid}.increment"),
+                plus_rect,
+                &format!("增加{}", prop.name),
+            );
+            if minus_response.clicked()
+                && let Some(next) = widgets::cpp_parameter_step_at(ui, value_id, *v, (min, max), speed, -1.0)
+            {
+                cx.set(actions, json!(next));
+            }
+            if plus_response.clicked()
+                && let Some(next) = widgets::cpp_parameter_step_at(ui, value_id, *v, (min, max), speed, 1.0)
+            {
+                cx.set(actions, json!(next));
+            }
+        }
+    }
+    if let Some(nv) = nv {"""
+    if value_anchor not in source:
+        throw new Error("Could not locate scalar value row insertion point.");
+    source = source.replace(value_anchor, stepper_code, 1)
+
+    const required = (
+        marker,
+        "let value_id = egui::Id::unique((\"ec-v\", uid));",
+        "widgets::cpp_parameter_step_at(",
+        'egui::Button::new("−")',
+        'egui::Button::new("+")',
+        "minus_response.clicked()",
+        "plus_response.clicked()",
+    )
+    missing = [item for item in required if item not in source]
+    if missing:
+        raise SystemExit("Android C++ parameter increment/decrement controls incomplete: " + "; ".join(missing))
+    rows_path.write_text(source, encoding="utf-8")
+
+
 def main() -> None:
     effectcraft = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
     build_assets = Path(os.environ["BUILD_ASSETS_DIR"]).resolve()
@@ -629,6 +808,7 @@ def main() -> None:
     patch_manifest(effectcraft)
     patch_widgets(effectcraft)
     patch_slider_rows(effectcraft)
+    patch_scalar_steppers(effectcraft)
 
     manifest = (effectcraft / "crates/ui-egui/Cargo.toml").read_text(encoding="utf-8")
     widgets = (effectcraft / "crates/ui-egui/src/widgets.rs").read_text(encoding="utf-8")
