@@ -118,7 +118,7 @@ class PluginManagerActivity : Activity() {
             downloadButton.text = "增强模型已就绪"
             downloadButton.isEnabled = false
         } else {
-            statusText.text = "尚未准备 Qwen3 4B 增强模型。模型文件约 2.50 GB；低内存设备仍可继续使用已安装的旧版轻量模型。可导入模型包 ZIP 或下载增强模型。"
+            statusText.text = "尚未准备 Qwen3 4B 增强模型。模型文件约 3.31 GB；低内存设备仍可继续使用已安装的旧版轻量模型。可导入模型包 ZIP 或下载增强模型。"
             handler.post(pollDownload)
         }
     }
@@ -159,12 +159,12 @@ class PluginManagerActivity : Activity() {
         }
         root.addView(importButton, matchWidth())
         downloadButton = Button(this).apply {
-            text = "下载 Qwen3 4B 增强模型（约 2.50 GB）"
+            text = "下载 Qwen3 4B 增强模型（约 3.31 GB）"
             setOnClickListener { beginDownload() }
         }
         root.addView(downloadButton, matchWidth())
         root.addView(TextView(this).apply {
-            text = "Qwen3-4B-Instruct-2507 开源模型（Apache 2.0，Q4_K_M）。模型下载后保存在 Ae 私有目录；8 GB 及以上运行内存设备优先使用增强模型，低内存设备保留旧版轻量模型以降低闪退风险。"
+            text = "Qwen3-4B-Instruct-2507 开源模型（Apache 2.0，Q6_K）。模型下载后保存在 Ae 私有目录；10 GB 及以上运行内存设备优先使用增强模型，低内存设备保留旧版轻量模型以降低闪退风险。"
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, 0)
@@ -348,7 +348,7 @@ class PluginManagerActivity : Activity() {
         try {
             val request = DownloadManager.Request(Uri.parse(source))
                 .setTitle("Qwen3 4B 增强模型")
-                .setDescription(if (useMirror) "国内镜像优先 · Ae 离线模型（约 2.50 GB）" else "官方源备用 · Ae 离线模型（约 2.50 GB）")
+                .setDescription(if (useMirror) "国内镜像优先 · Ae 离线模型（约 3.31 GB）" else "官方源备用 · Ae 离线模型（约 3.31 GB）")
                 .setMimeType("application/octet-stream")
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
@@ -409,13 +409,13 @@ class PluginManagerActivity : Activity() {
         private const val MODEL_PACKAGE_FORMAT = "effectcraft-ai-model-plugin"
         private const val MODEL_PACKAGE_ID = "com.artcraft.effectcraft.qwen3.model"
         private const val MAX_MODEL_BYTES = 3_800_000_000L
-        private const val MODEL_FILE = "qwen3-4b-instruct-2507-q4_K_M.gguf"
-        private const val MODEL_SIZE_BYTES = 2_497_280_480L
-        private const val MODEL_SHA256 = "85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9"
+        private const val MODEL_FILE = "Qwen3-4B-Instruct-2507-Q6_K.gguf"
+        private const val MODEL_SIZE_BYTES = 3_306_261_216L
+        private const val MODEL_SHA256 = "324bcc583feabe9485df2521099bf913e2613048e7aa2bdcdbfe74f1acc7531e"
         private const val KEY_DOWNLOAD_ID = "model_download_id"
         private const val KEY_USE_MIRROR = "model_download_use_mirror"
-        private const val MIN_MODEL_BYTES = 2_400_000_000L
-        private const val MODEL_MIRROR_URL = "https://hf-mirror.com/fzhnk/qwen3-4b-instruct-2507-gguf/resolve/main/qwen3-4b-instruct-2507-q4_K_M.gguf?download=true"
-        private const val MODEL_URL = "https://huggingface.co/fzhnk/qwen3-4b-instruct-2507-gguf/resolve/main/qwen3-4b-instruct-2507-q4_K_M.gguf?download=true"
+        private const val MIN_MODEL_BYTES = 3_300_000_000L
+        private const val MODEL_MIRROR_URL = "https://hf-mirror.com/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q6_K.gguf?download=true"
+        private const val MODEL_URL = "https://huggingface.co/bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF/resolve/fff2115c14872de46d81fe9156ca48422c9398cb/Qwen3-4B-Instruct-2507-Q6_K.gguf?download=true"
     }
 }
