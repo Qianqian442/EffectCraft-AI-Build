@@ -35,6 +35,7 @@ on:
       - '.github/scripts/ai_assistant_plugin.rs'
       - '.github/scripts/upgrade_export_preflight.py'
       - '.github/scripts/verify_android_source_patches.py'
+      - '.github/assets/dog-effect-cover-pipeline.zip'
       - '.github/scripts/generate_effect_covers.py'
       - '.github/scripts/verify_effect_cover_manifest.py'
       - '.github/scripts/tests/test_generate_effect_covers.py'
@@ -2049,7 +2050,9 @@ jobs:
             echo "Private dog-photo secret is not configured; leaving cover thumbnails disabled rather than publishing or fabricating an image."
             exit 0
           fi
-          python3 -m py_compile build-assets/.github/scripts/generate_effect_covers.py build-assets/.github/scripts/verify_effect_cover_manifest.py
+          python3 -m zipfile -e build-assets/.github/assets/dog-effect-cover-pipeline.zip build-assets
+          python3 -m unittest discover -s build-assets/.github/scripts/tests -p test_generate_effect_covers.py -v
+          python3 -m py_compile build-assets/.github/scripts/generate_effect_covers.py build-assets/.github/scripts/verify_effect_cover_manifest.py build-assets/.github/scripts/verify_effect_cover_manifest.py
           python3 build-assets/.github/scripts/generate_effect_covers.py --prepare
           cargo run --release -p effectcraft-effects --example generate_effect_covers -- \
             "$EFFECTCRAFT_DIR/.build/effect-cover-reference/dog-reference.png" \
