@@ -21,10 +21,29 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
     return source.replace(old, new, 1)
 
 
+def expand_plugin_capacity(source: str, capacity: int = 1024) -> str:
+    """Keep 51 built-in adapters from consuming the old 64 third-party plug-in slots."""
+    source = source.replace("pub const MAX_PLUGINS: usize = 64;", f"pub const MAX_PLUGINS: usize = {capacity};")
+    start = source.find("const TRAMPOLINES: [RenderFn; MAX_PLUGINS] = trampolines!(")
+    end_marker = ");\n\n/// Flatten an instance's evaluated parameters"
+    end = source.find(end_marker, start)
+    if start < 0 or end < 0:
+        raise SystemExit("Cannot locate the fixed plug-in trampoline table.")
+    nums = " ".join(str(i) for i in range(capacity))
+    replacement = (
+        "const TRAMPOLINES: [RenderFn; MAX_PLUGINS] = trampolines!(\n"
+        + nums + "\n);"
+    )
+    return source[:start] + replacement + source[end + 2:]
+
+
 def patch_plugin_api(root: Path) -> None:
     path = root / "crates/effects/src/plugin.rs"
     source = path.read_text(encoding="utf-8")
-    if PLUGIN_MARKER in source:
+    already_patched = PLUGIN_MARKER in source
+    if already_patched:
+        source = expand_plugin_capacity(source)
+        path.write_text(source, encoding="utf-8")
         return
     source = replace_once(
         source,
