@@ -88,6 +88,10 @@ def main() -> None:
         if token not in plugin:
             fail(f"Ae's native plug-in API string parameter support is missing: {token}")
 
+    wasm_runtime = (root / "crates/plugin/src/wasm.rs").read_text(encoding="utf-8")
+    if "EFFECTCRAFT_WASM_TEXT_PARAM_GUARD_V1" not in wasm_runtime:
+        fail("The numeric-only WASM ABI does not reject native-only text settings.")
+
     effects_cargo = (root / "crates/effects/Cargo.toml").read_text(encoding="utf-8")
     dependency = re.search(r'capcraft-reelfx = \{ path = "([^"]+)" \}', effects_cargo)
     if not dependency:
