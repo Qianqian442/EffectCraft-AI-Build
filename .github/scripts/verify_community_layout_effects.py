@@ -43,8 +43,9 @@ def main() -> None:
     for item in [forge_license, effect_license, *font_licenses]:
         if not item.is_file() or item.stat().st_size == 0:
             fail(f"An upstream source or font licence is missing: {item}")
-    if "AGPL-3.0-or-later" not in crate_manifest:
-        fail("CapCraft ReelFX's AGPL licence declaration is missing.")
+    workspace_manifest = (forge / "src/Cargo.toml").read_text(encoding="utf-8")
+    if "license.workspace = true" not in crate_manifest or 'license = "AGPL-3.0-or-later"' not in workspace_manifest:
+        fail("CapCraft ReelFX's inherited AGPL licence declaration is missing.")
 
     module = (root / "crates/effects/src/community_capcraft_reelfx.rs").read_text(encoding="utf-8")
     required_module = (
