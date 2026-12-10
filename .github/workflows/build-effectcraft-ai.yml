@@ -4,7 +4,6 @@
 # [reuse-runtime-artifacts] Rebuild Ae with the expanded local Qwen3 model tiers and full timeline editing agent.
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for the Ae native-timeline touch fix.
 # [reuse-runtime-artifacts] Keep packaging retries on the pinned verified runtime bundle; avoid rebuilding Box64/FEXCore/QEMU/AEX.
-# AM portrait workspace is part of the Android validation/build path.
 # Rebuild request: publish a fresh signed APK against the current account-service backend.
 # [reuse-runtime-artifacts] Parameter-drag hotfix: reuse the pinned, previously verified compatibility runtime bundle and rebuild the Ae APK.
 # Manual reuse trigger: 2026-11-23 PR #59 validated; reuse runtime artifacts from run 47494206870.
@@ -40,7 +39,6 @@ on:
       - '.github/scripts/add_ai_assistant_fullscreen_drag.py'
       - '.github/scripts/integrate_ai_edit_agent.py'
       - '.github/scripts/integrate_ai_reference_video.py'
-      - '.github/scripts/patch_absentmotion_external_navigation.py'
       - '.github/scripts/ai_assistant_local.rs'
       - 'assets/ae-avatar.png'
       - 'vendor/effectcraft/**'
@@ -121,7 +119,6 @@ on:
       - 'native-cpp/**'
       - 'docs/CPP_MOBILE_MIGRATION.md'
       - '.github/workflows/test-ae-cpp-native-core.yml'
-      - '.github/scripts/fix_am_effect_stack_reverse_transition.py'
       - '.github/scripts/add_purple_theme.py'
       - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
