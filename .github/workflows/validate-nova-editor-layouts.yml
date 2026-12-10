@@ -17,6 +17,7 @@ on:
       - '.github/scripts/fix_android_curve_playhead.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
       - '.github/ABSENTMOTION_INTEGRATION.md'
+      - '.github/scripts/inventory_absentmotion_effects.py'
       - '.github/patches/community_capcraft_reelfx.rs'
       - '.github/workflows/validate-nova-editor-layouts.yml'
   pull_request:
@@ -84,6 +85,20 @@ jobs:
           grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt
           grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt
           ! grep -Fq 'links.openUri' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt
+      - name: Inventory every AbsentMotion effect definition
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          ABSENTMOTION_EFFECTS_INVENTORY_OUT: ${{ github.workspace }}/absentmotion-effects-inventory.json
+        run: |
+          python3 -m py_compile .github/scripts/inventory_absentmotion_effects.py
+          python3 .github/scripts/inventory_absentmotion_effects.py
+          test -s absentmotion-effects-inventory.json
+      - name: Upload AbsentMotion source effect inventory (not an integration claim)
+        uses: actions/upload-artifact@v4
+        with:
+          name: absentmotion-effects-source-inventory
+          path: absentmotion-effects-inventory.json
+          if-no-files-found: error
       - name: Apply persistent workspace switching
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
