@@ -28,8 +28,10 @@ def main() -> None:
         fail(f"Cannot read AbsentMotion effect index: {error}")
     if not isinstance(ids, list) or len(ids) != EXPECTED_EFFECTS:
         fail(f"Expected {EXPECTED_EFFECTS} indexed AbsentMotion effects, found {len(ids) if isinstance(ids, list) else 'invalid index'}.")
-    if len(set(ids)) != len(ids) or not all(isinstance(item, str) and item for item in ids):
-        fail("AbsentMotion effect index contains missing or duplicate identifiers.")
+    if not all(isinstance(item, str) and item for item in ids):
+        fail("AbsentMotion effect index contains a missing or malformed identifier.")
+    if len(set(ids)) != len(ids):
+        fail("AbsentMotion effect index contains duplicate identifiers.")
 
     entries: list[dict[str, object]] = []
     categories: Counter[str] = Counter()
