@@ -150,7 +150,24 @@ def main() -> None:
         if token not in module:
             fail(f"Mobile ReelFX memory-safety gate is missing: {token}")
 
+    native_effects = (
+        "EFFECTCRAFT_NATIVE_COLOR_EFFECTS_V1",
+        "NativeColorKind::ALL",
+        '"invert"',
+        '"monochrome"',
+        '"sepia"',
+        '"exposure"',
+        '"posterize"',
+        '"threshold"',
+        "six_native_color_effects_are_registered_and_change_pixels",
+        "assert_eq!(result.unwrap_or_default(), 57)",
+    )
+    for token in native_effects:
+        if token not in module:
+            fail(f"Additional native color effect implementation or regression test is missing: {token}")
+
     print("Verified 51 distinct CapCraft Forge ReelFX routines and native renderer calls.")
+    print("Verified six additional native color effects: invert, monochrome, sepia, exposure, posterize and threshold.")
     print("Verified typed Chinese plugin controls, duration/strength, and shared Ae property/keyframe pipeline.")
     print("Verified the effects browser exposes CapCraft Forge ReelFX only in CapCraft 布局.")
     print("Verified AGPL, MIT and both font OFL notices are copied into the Ae assets.")
