@@ -70,11 +70,11 @@ def main() -> None:
         fail(f"CapCraft ReelFX effects do not have Chinese display names: {sorted(missing_names)}")
 
     plugin = (root / "crates/effects/src/plugin.rs").read_text(encoding="utf-8")
-    capacity = re.search(r"pub const MAX_PLUGINS: usize = (\\d+);", plugin)
+    capacity = re.search(r"pub const MAX_PLUGINS: usize = (\d+);", plugin)
     if not capacity or int(capacity.group(1)) < 1024:
         fail("The native effects integration reduced user plug-in capacity; expected at least 1024 slots.")
     trampoline_block = plugin.split("const TRAMPOLINES:", 1)[-1].split("/// Flatten an instance", 1)[0]
-    if len(re.findall(r"\\btrampoline::<\\d+>", trampoline_block)) < 1024:
+    if len(re.findall(r"\btrampoline::<\d+>", trampoline_block)) < 1024:
         fail("The plug-in trampoline table was not expanded to match its declared capacity.")
     for token in (
         "EFFECTCRAFT_CAPCRAFT_REELFX_PLUGIN_API_V1",
