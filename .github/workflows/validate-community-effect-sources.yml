@@ -38,6 +38,11 @@ jobs:
           ABSENTMOTION_PRO_DIR: ${{ runner.temp }}/absentmotion-pro
           CAPCRAFT_ANDROID_DIR: ${{ runner.temp }}/capcraft-android
         run: python .github/scripts/audit_community_effect_sources.py
+      - name: Install CapCraft Android pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.93.1
+      - name: Compile and test CapCraft Android effect package engine
+        working-directory: ${{ runner.temp }}/capcraft-android/src
+        run: cargo test --locked -p concat-effects
       - name: Record that inventory is not renderer integration
         run: |
           echo "This job validates upstream source structure only."
