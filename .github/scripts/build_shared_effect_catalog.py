@@ -73,7 +73,7 @@ def main() -> None:
         if not source.is_file():
             raise SystemExit(f"Missing pinned CapCraft ReelFX source: {source}")
         reelfx_ids.update(re.findall(
-            r'pub\\(crate\\) const [A-Z0-9_]+: Effect = Effect\\s*\\{\\s*name: "([^"]+)"',
+            r'pub\(crate\) const [A-Z0-9_]+: Effect = Effect\s*\{\s*name: "([^"]+)"',
             source.read_text(encoding="utf-8"),
         ))
     if len(reelfx_ids) != 51:
