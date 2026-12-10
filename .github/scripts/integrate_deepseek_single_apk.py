@@ -148,6 +148,47 @@ def main() -> None:
             ai_text = ai_text.replace(old, new, 1)
         elif new not in ai_text:
             raise SystemExit(f"Could not safely tune llama.cpp mobile setting: {old}")
+
+    # Each quantization receives a memory-appropriate context window. Keep the
+    # 12K agent context for Q6, but do not force it onto the small 1.7B model
+    # or the legacy 1.5B fallback.
+    dynamic_context_marker = "// AE_DYNAMIC_MODEL_CONTEXT_V1"
+    if dynamic_context_marker not in ai_text:
+        context_anchor = "constexpr int   DEFAULT_CONTEXT_SIZE    = 12288;\\n"
+        context_add = context_anchor + (
+            "constexpr int   LOW_MEMORY_CONTEXT_SIZE = 8192;\\n"
+            "constexpr int   LEGACY_CONTEXT_SIZE = 4096;\\n"
+            "static int g_runtime_context_size = DEFAULT_CONTEXT_SIZE;\\n"
+            + dynamic_context_marker + "\\n"
+        )
+        ai_text = once(ai_text, context_anchor, context_add, "dynamic model context constants")
+
+        load_anchor = '''    LOGd("%s: Loading model from: \\n%s\\n", __func__, model_path);
+
+    auto *model = llama_model_load_from_file(model_path, model_params);'''
+        load_add = '''    LOGd("%s: Loading model from: \\n%s\\n", __func__, model_path);
+
+    const std::string selected_model_path(model_path);
+    if (selected_model_path.find("Qwen3-4B-Instruct-2507-Q6_K.gguf") != std::string::npos) {
+        g_runtime_context_size = DEFAULT_CONTEXT_SIZE;
+    } else if (selected_model_path.find("Qwen3-1.7B-Q4_K_M.gguf") != std::string::npos) {
+        g_runtime_context_size = LOW_MEMORY_CONTEXT_SIZE;
+    } else {
+        g_runtime_context_size = LEGACY_CONTEXT_SIZE;
+    }
+    LOGi("Selected model context window: %d", g_runtime_context_size);
+
+    auto *model = llama_model_load_from_file(model_path, model_params);'''
+        ai_text = once(ai_text, load_anchor, load_add, "per-model context selection")
+        marker_pos = ai_text.index(dynamic_context_marker) + len(dynamic_context_marker)
+        head, tail = ai_text[:marker_pos], ai_text[marker_pos:]
+        tail = tail.replace("DEFAULT_CONTEXT_SIZE", "g_runtime_context_size")
+        ai_text = head + tail
+        if "g_runtime_context_size = g_runtime_context_size" in ai_text:
+            raise SystemExit("Dynamic context initializer was unexpectedly rewritten.")
+
+    if ai_text.count("DEFAULT_CONTEXT_SIZE") != 2:
+        raise SystemExit("Unexpected static context references after per-model context patch.")
     ai_cpp.write_text(ai_text, encoding="utf-8")
 
     # Patch the generated Android Gradle project to compile Kotlin and the llama.cpp
