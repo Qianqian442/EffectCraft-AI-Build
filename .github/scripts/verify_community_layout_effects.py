@@ -33,6 +33,10 @@ def main() -> None:
     if total != 51 or len(effect_ids) != 51:
         fail(f"Expected 51 unique CapCraft ReelFX routines, found {total} definitions and {len(effect_ids)} unique ids.")
 
+    reelfx_source = (forge / "src/crates/capcraft-reelfx/src/lib.rs").read_text(encoding="utf-8")
+    if "EFFECTCRAFT_CAPCRAFT_SETTINGS_PROBE_V1" not in reelfx_source or "let (w, h) = (270, 480);" not in reelfx_source:
+        fail("CapCraft ReelFX parameter discovery must use the supported 270x480 preview canvas.")
+
     crate_manifest = (forge / "src/crates/capcraft-reelfx/Cargo.toml").read_text(encoding="utf-8")
     forge_license = forge / "LICENSE"
     effect_license = forge / "src/crates/capcraft-reelfx/LICENSE-claude-video-effects.txt"
