@@ -2,4 +2,6 @@ EffectCraft v0.21.1
 Android builder v0.5.0
 RIFE ncnn Vulkan a7532fc3f9f8f008cd6eecd6f2ffe2a9698e0cf7
 Real-ESRGAN ncnn Vulkan 37026f49824c5cf84062e7c6a5dd71445dcf610f
+AbsentMotion v5.5.4 5eac10104630ba40706b825e6ff6878e0e804a61 (Apache-2.0; Android Compose + C++/Skia; recursive upstream submodules)
+CapCraft Forge v0.0.9 6983266305cbbed8930a15f2e7502315504ad460 (AGPL-3.0-or-later; Compose + Concat/WGSL)
 Submodule SSH rewrite via HTTPS
