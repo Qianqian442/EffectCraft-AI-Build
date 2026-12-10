@@ -154,12 +154,12 @@ def main() -> None:
     # or the legacy 1.5B fallback.
     dynamic_context_marker = "// AE_DYNAMIC_MODEL_CONTEXT_V1"
     if dynamic_context_marker not in ai_text:
-        context_anchor = "constexpr int   DEFAULT_CONTEXT_SIZE    = 12288;\\n"
+        context_anchor = "constexpr int   DEFAULT_CONTEXT_SIZE    = 12288;\n"
         context_add = context_anchor + (
-            "constexpr int   LOW_MEMORY_CONTEXT_SIZE = 8192;\\n"
-            "constexpr int   LEGACY_CONTEXT_SIZE = 4096;\\n"
-            "static int g_runtime_context_size = DEFAULT_CONTEXT_SIZE;\\n"
-            + dynamic_context_marker + "\\n"
+            "constexpr int   LOW_MEMORY_CONTEXT_SIZE = 8192;\n"
+            "constexpr int   LEGACY_CONTEXT_SIZE = 4096;\n"
+            "static int g_runtime_context_size = DEFAULT_CONTEXT_SIZE;\n"
+            + dynamic_context_marker + "\n"
         )
         ai_text = once(ai_text, context_anchor, context_add, "dynamic model context constants")
         marker_pos = ai_text.index(dynamic_context_marker) + len(dynamic_context_marker)
