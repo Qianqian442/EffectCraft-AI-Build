@@ -162,6 +162,12 @@ def main() -> None:
             + dynamic_context_marker + "\\n"
         )
         ai_text = once(ai_text, context_anchor, context_add, "dynamic model context constants")
+        marker_pos = ai_text.index(dynamic_context_marker) + len(dynamic_context_marker)
+        head, tail = ai_text[:marker_pos], ai_text[marker_pos:]
+        tail = tail.replace("DEFAULT_CONTEXT_SIZE", "g_runtime_context_size")
+        ai_text = head + tail
+        if ai_text.count("DEFAULT_CONTEXT_SIZE") != 2:
+            raise SystemExit("Unexpected static context references after per-model context patch.")
 
         load_anchor = '''    LOGd("%s: Loading model from: \\n%s\\n", __func__, model_path);
 
@@ -180,15 +186,6 @@ def main() -> None:
 
     auto *model = llama_model_load_from_file(model_path, model_params);'''
         ai_text = once(ai_text, load_anchor, load_add, "per-model context selection")
-        marker_pos = ai_text.index(dynamic_context_marker) + len(dynamic_context_marker)
-        head, tail = ai_text[:marker_pos], ai_text[marker_pos:]
-        tail = tail.replace("DEFAULT_CONTEXT_SIZE", "g_runtime_context_size")
-        ai_text = head + tail
-        if "g_runtime_context_size = g_runtime_context_size" in ai_text:
-            raise SystemExit("Dynamic context initializer was unexpectedly rewritten.")
-
-    if ai_text.count("DEFAULT_CONTEXT_SIZE") != 2:
-        raise SystemExit("Unexpected static context references after per-model context patch.")
     ai_cpp.write_text(ai_text, encoding="utf-8")
 
     # Patch the generated Android Gradle project to compile Kotlin and the llama.cpp
