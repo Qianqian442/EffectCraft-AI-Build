@@ -97,6 +97,7 @@ def main() -> None:
             "backend": backend,
             "shader": shader_path,
             "parameter_count": len(params),
+            "parameters": params,
             "fixture_file": "fixtures.toml",
             "source_manifest": manifest_path.relative_to(forge).as_posix(),
         })
