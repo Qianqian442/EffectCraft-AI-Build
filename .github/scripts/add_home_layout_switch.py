@@ -43,11 +43,22 @@ def main() -> None:
     window_source = window_path.read_text(encoding="utf-8")
     persist_marker = "EFFECTCRAFT_ANDROID_PERSIST_WORKSPACE_IMMEDIATELY_V1"
     if persist_marker not in window_source:
-        old_workspace_end = "        self.ui.maximized = None;\n    }"
-        new_workspace_end = "        self.ui.maximized = None;\n        // EFFECTCRAFT_ANDROID_PERSIST_WORKSPACE_IMMEDIATELY_V1\n        self.save_workspace_state();\n    }"
-        if window_source.count(old_workspace_end) != 1:
-            raise SystemExit("Could not locate the single set_workspace completion point.")
-        window_source = window_source.replace(old_workspace_end, new_workspace_end, 1)
+        begin = window_source.find("    pub fn set_workspace(&mut self, name: &str) {")
+        end = window_source.find("    pub fn workspace_names(&self)", begin)
+        if begin < 0 or end < 0:
+            raise SystemExit("Could not locate the set_workspace function.")
+        workspace_method = window_source[begin:end]
+        if "self.save_workspace_state();" not in workspace_method:
+            old_end = "        self.ui.maximized = None;\n"
+            if workspace_method.count(old_end) != 1:
+                raise SystemExit("Could not locate the workspace persistence point.")
+            workspace_method = workspace_method.replace(old_end, old_end + "        self.save_workspace_state();\n", 1)
+        workspace_method = workspace_method.replace(
+            "        self.ui.maximized = None;\n",
+            "        self.ui.maximized = None;\n        // EFFECTCRAFT_ANDROID_PERSIST_WORKSPACE_IMMEDIATELY_V1\n",
+            1,
+        )
+        window_source = window_source[:begin] + workspace_method + window_source[end:]
         window_path.write_text(window_source, encoding="utf-8")
     print("Verified workspace changes are written synchronously on layout switch.")
     print("Verified no layout selector is drawn on the Home screen.")
