@@ -526,7 +526,7 @@ mod tests {
                                     initial[2] * 0.5,
                                     initial[3] * 0.5 + 0.5,
                                 ];
-                                assert!(middle.iter().zip(expected).all(|(a, b)| (*a - b).abs() < 1e-5), "RGBA interpolation failed for {} in {id}", parameter.id);
+                                assert!(middle.iter().zip(expected).all(|(a, b)| (*a - b as f32).abs() < 1e-5), "RGBA interpolation failed for {} in {id}", parameter.id);
                             }
                         }
                         _ => {}
