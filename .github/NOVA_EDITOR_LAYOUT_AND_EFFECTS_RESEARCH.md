@@ -1,0 +1,163 @@
+# Nova Editor layout family and multi-source effects research
+
+## Product identity and layout behavior
+
+The main application remains **Ae**. Nova Editor is a separate reference product, not the name of the Ae APK.
+
+The NovaVision app is identifiable as Android package com.novavision.editor. Its Google Play listing (updated 8 December 2026) explicitly advertises three switchable editor layouts:
+
+1. Classic layout.
+2. Phone layout with the timeline in the middle.
+3. Motion-graphics layout with control panels.
+
+The same listing describes 1,400+ effects, 3,170 presets, parameter keyframes/curves, masks, blending modes, animated text, speed curves, and import of effects/projects from other editors. The NovaVision Hub version page also records an evolving effects list and compatibility work, but it is a product/download page, not a source-code repository.
+
+No verifiable public source repository for com.novavision.editor, nor a source-bearing community fork of that application, was found in the repository searches performed for this work. Do not treat unrelated repositories named “Nova Editor” (text/code editors) as the video editor. Do not decompile or copy proprietary APK code or redistribute paid NovaVision assets. Recreate the visible layout behavior clean-room and implement effect algorithms from code whose licenses permit reuse.
+
+References:
+- https://play.google.com/store/apps/details?id=com.novavision.editor
+- https://www.novavisionhub.com/novaeditor
+- https://novavisionflow.com/ios
+
+## Implementation direction
+
+Ae gains a Nova Editor layout family in the existing workspace switcher. It has three choices matching the publicly described layout modes:
+
+- Nova Editor: classic composition-centred arrangement.
+- Nova Editor · 手机时间轴: portrait/mobile arrangement with preview above, timeline centred, and contextual controls below.
+- Nova Editor · 动效工作台: larger composition/timeline with a dedicated effect/property/tracker control column.
+
+They are presentations of the same Ae editing session, not separate apps or project formats. All three expose the existing shared Effects & Presets browser, Effect Controls, and native Timeline. The native timeline remains the source of truth for animated properties, keyframe navigation, value graph and speed graph. Project, clip, effect, keyframe and media data must not be copied into a second store when changing layouts.
+
+Layout changes are persisted by the existing workspace controller. A short 240 ms visual fade is applied only to the workspace surface; it does not intercept touch input, replace curves/keyframes, or modify project data.
+
+## Source and effect catalogue
+
+| Source | Public/open-source status checked | Candidate reuse and limits |
+|---|---|---|
+| CapCraft for Android | Source at https://github.com/bearcraft-studios/capcraft-android; README identifies it as an open-source CapCut reimplementation using Rust plus Kotlin/Jetpack Compose; AGPL-3.0-or-later | Strong source for CapCut-style mobile UI and its Concat effects/media/rendering crates. The upstream project is beta; its current README documents 80+ filters and still lists planned features. Preserve AGPL source and notices for any derivative work. |
+| Concat engine | Source at https://github.com/jub0t/Concat; AGPL-3.0-or-later | Rust effect packages and WGSL manifests are a candidate for effect-system integration. Requires an explicit adapter between Concat project/effect parameters and Ae's property/render graph; it is not a drop-in Ae plugin. |
+| AbsentMotion (AM-compatible alternative) | Pinned source at https://github.com/Comett1225/AbsentMotion/tree/f350576485c42ff7aefa5c2f205b9f1b8ad873f7; GPL-3.0 at that revision | Useful native Android editor, curves, keyframes, and effects implementation. Its own compatibility table distinguishes exact, close, approximate, untested and not-yet-converted Alight Motion effects; do not report all AM effects as exact. The pinned project has GPL source-distribution obligations. |
+| Node Video (NV) | Product/documentation material is public; no verified official source repository found | Use public effect descriptions and user-provided/authorized sample projects to create a clean-room effect inventory. Preserve its node/curve/parameter behavior conceptually; do not extract proprietary code or paid assets. |
+| NE | User-confirmed abbreviation for Nova Editor / NovaVision | Treat NE and Nova Editor as one source/product. Keep version/fork aliases for effect provenance, but do not double-count the catalogue. |
+| Nova Editor / NovaVision | Product listing and product changelog are public; no verifiable app source or source-bearing mod fork located | Build the three layout modes from public product behavior. Treat the advertised effect/preset totals as inventory targets, not proof that source algorithms or asset bundles are legally reusable. |
+| GPUPixel | https://github.com/pixpark/gpupixel, Apache-2.0 | Candidate C++ / OpenGL ES mobile effects backend. Integrate selectively after Android ABI, color format, threading and GPU lifecycle tests. |
+| OpenFX-Misc / OpenFX-Arena | https://github.com/NatronGitHub/openfx-misc and https://github.com/NatronGitHub/openfx-arena, GPL-2.0 | Useful algorithm references and effect candidates. Each plugin must be audited for dependencies and ported to the Android render contract; desktop binaries are not Android plugins. |
+| frei0r | https://github.com/dyne/frei0r, GPL-2.0 | Useful effect algorithm collection; requires a native host adapter and license-compatible distribution. |
+| libplacebo | https://github.com/haasn/libplacebo, LGPL-2.1-or-later | Candidate GPU/shader/color processing library, not a turnkey timeline editor. |
+
+## Effect migration acceptance gate
+
+“Added” means an effect has a stable unique ID, unique Chinese display name, typed parameters with documented range/unit/default, preview rendering, deterministic final export rendering, keyframe animation through the shared project property model, cancellation/memory safeguards, and a regression sample. A browser tile or preset name alone does not count.
+
+The effect inventory must deduplicate identical algorithms across sources while retaining source aliases and attribution. Similar-looking effects remain separate when their controls or output behavior differ. For each source, track: available source/license, source revision, parameter schema, preview/export implementation, curve/keyframe behavior, performance tier, test frame, and known fidelity gap.
+
+Do not claim all effects from any source are integrated until the inventory is exhaustively mapped and each row passes render and export tests. Do not bundle paid/proprietary presets, templates, LUTs, sounds, fonts, or model weights without redistribution permission.
+
+## Outstanding research
+
+- Resolve the exact product represented by the user abbreviation NE.
+- Audit all CapCraft/Concat crates and transitive crate licenses before vendoring.
+- Pin a reviewed GPUPixel revision and enumerate its Android filters.
+- Build a complete per-effect matrix for the NV and NovaVision catalogues from current public materials.
+- Map AM's remaining compatibility gaps rather than treating the AbsentMotion implementation as exact Alight Motion.
+
+
+## Implementation branch status
+
+The Nova workspace patch and verifier are integrated into the feature branch's Android build workflow after the existing persistent workspace selector is installed. A separate pull-request validation workflow applies the same patch sequence to the pinned upstream EffectCraft v0.21.1 source, then checks the workspace registrations, shared effects/timeline panels, graph-editor availability, and Rust formatting. This is source validation only; it is not an APK or a claim of device-tested interaction.
+
+
+## Expanded, source-backed effect inventory (10 December 2026)
+
+This is a research inventory, not an implementation-completion claim. The same effect can appear in more than one product; the migration register should deduplicate identical algorithms but retain each source alias and differences in parameterization.
+
+### Node Video (NV)
+
+Official NodeVideo documentation confirms the editing interaction contract: blue value-bar scrubbing plus precise numeric entry; clicking a property name opens its keyframe strip; the property's own menu opens a curve editor; timeline clip edges can be dragged to change duration; long-press-and-drag changes layer order. This gives a concrete reference for a second parameter-adjustment mode and curve/keyframe behavior.
+
+The published 9.0.3 release history (21 October 2026) lists Optical Flow X for frame interpolation and motion blur. The 9.0.1–8.8 release notes identify the following more recent effects:
+- Saber (New) glow; AI Depth Generator.
+- Tritone, 2-Strip Process and Film color correction.
+- Mercury, Glass, Plastic and Blobbylize asset-store effects.
+- Procedural Fractal Noise update; Liquid Glass; 8Bit; Minimax blur; Blob Tracer.
+- Fracture Pro, Page Turn, restored Shake, Spray Particles and 3D Glass material.
+- Posterize Time, Speed Ramp with reverse playback, time remapping, 3D camera tracking with mask support, Smart Matting and optical-flow motion blur.
+
+Older publicly documented property/effect names include Blend Mode, Layer Styles, Motion Blur, Luma Fade, Lens Flare, Perspective Transform, Fractal Noise, Time Remap, Exposure/Contrast/White Balance, Emboss, 4 Color Gradient, Shift Channels, Invert, Camera Lens Blur, Gaussian/Cross/Directional/Radial Blur, Glow, Motion Tile, Mosaic, Find Edges, Vignette, Displacement Map, Mirror, Lens Distortion, Polar Coordinates, Clipping Mask, Human Matting, Shape Mask, RGB Curve, HSL Curve, Color Wheel, Sketch, Old Movie, Manga, Cartoon, Chroma Key and Snow/Rain/Embers particles. Older third-party store descriptions should be used as historical discovery only; each entry must be checked against current official materials and samples.
+
+Official research references:
+- https://nodevideo.com/guide/quick-start
+- https://nodevideo.com/guide/frame-interpolation
+- https://nodevideo.com/guide/video-speed
+- https://nodevideo.com/guide/faq.html
+- https://apps.apple.com/us/app/node-video/id1467362169
+
+### Nova Editor / NovaVision
+
+The current NovaVision Hub v0.756.0 release record identifies concrete ports/updates:
+- YY_Ramp+ advanced gradient with AE blend modes.
+- BCC Magic Sharp, using per-channel bilateral sharpening.
+- Radial Rays and Linear Streaks.
+- Looks Lift-Gamma-Gain and Neg Bleach Bypass.
+- S_Shake, with fixed Y shake/tilt behavior on adjustment layers.
+- 28 Alight Motion blending modes, including Mask and Exclude.
+- AM-style Pen tool path touchpad and point ruler, with 4-button control column.
+- Group effect movement, 3D layer intersection option, and preview yielding to UI edits.
+
+The product's public description separately advertises Glow, Glitch, Distortion, Blur, Color, Particles, Transitions, up to 8 masks per layer, letter/word/line text animation, tracking, puppet, 3D camera/parallax, background removal, upscale and colorize.
+
+Public store/tutorial material also labels the product “NOVA EDITOR (NE)”. As the user lists “NE” and “Nova Editor” separately, keep a separate source alias for NE until it is known whether NE means a modded package/build of Nova Editor or a different app. Do not count the same original effect twice; preserve version/fork identity in the inventory.
+
+Research references:
+- https://www.novavisionhub.com/novaeditor
+- https://play.google.com/store/apps/details?id=com.novavision.editor
+- https://novavisionflow.com/ios
+- Public community tutorial example: https://www.youtube.com/watch?v=8pkYFpjJWW8
+
+### CapCraft / CapCut reimplementation
+
+The CapCraft Android repository's current README explicitly records the following as working in its beta build:
+- Multi-track clip editing, trim/move/split/delete/duplicate/replace, multi-select, undo/redo and pinch zoom.
+- Speed/curves, freeze frame, reverse, audio volume/fades, crop, masks and chroma key.
+- Overlays/layers, blend modes, opacity, transforms and animations.
+- Filters, HSL adjustments, curves, color wheels, video effects, body effects and transitions.
+- Text templates, fonts, styles, word art, bubbles, animations and text-to-speech.
+- Stickers, shapes, drawing, captions/subtitles, sound effects, voice-over, voice effects, noise reduction, voice isolation and on-device background removal.
+- 480p–4K export at 24–60 fps, GIF and photo output.
+
+The README marks a downloadable music library and downloadable effect/template library as not started; it also states that cloud storage/accounts are not planned. Do not treat these as existing CapCraft capabilities or imply the app contains a licensed online asset collection.
+
+Research reference:
+- https://github.com/bearcraft-studios/capcraft-android
+
+### AM-compatible effect conversion
+
+AbsentMotion's pinned Alight compatibility map remains a partial-compatibility register, not a complete official AM codebase. Exact/near/similar/unverified/unconverted statuses must remain separate, and import warnings for unconverted effects must not silently disappear.
+
+Research reference:
+- https://github.com/Comett1225/AbsentMotion/blob/f350576485c42ff7aefa5c2f205b9f1b8ad873f7/docs/ALIGHT_COMPATIBILITY.md
+
+## Effect registry fields to implement
+
+Every effect entry in the shared Ae registry must carry:
+- Stable unique effect ID and canonical algorithm name.
+- Source aliases (NV / NE / NovaVision / CapCraft / AM), source version or fork commit, and license/provenance.
+- Chinese name, category, short user-facing explanation and thumbnail/preview asset provenance.
+- Typed parameter schema: unique label, type, default, min/max, units, enum choices, dependencies and mobile adjustment control.
+- Preview renderer and final export renderer, with deterministic color-space/alpha behavior.
+- Keyframe eligibility and curve/interpolation metadata per parameter.
+- GPU/CPU fallback, memory estimate, cancellation behavior and tested device tier.
+- Reference project/frame plus pixel or perceptual comparison, and known deviations.
+
+No effect counts as migrated because a category tile exists or a preset name was copied. It counts only after parameters can be edited, keyed, previewed, saved, reopened and rendered/exported correctly.
+
+
+## User clarification recorded (10 December 2026)
+
+- **NE is the abbreviation for Nova Editor**, not a separate product/source. Do not duplicate its effect inventory under a second NE row.
+- The Nova Editor product's own layout switching is only an interaction reference. Ae should have **one** Nova-inspired layout, not three separate Nova sub-layouts.
+- All new visible workspace names and controls must be Chinese. Use **“Nova 编辑布局”** in the Ae interface.
+- The layout selector belongs at the existing AM header switcher's former position (left side of the AM editor top bar, immediately after Back). Do not add a new toolbar row or move other controls.
+- The Nova layout remains a view of the same Ae session and uses the common effects registry, project model, native timeline, keyframes and value/speed graph. Do not copy the Nova proprietary UI/source or claim that its public three-layout behavior is being transplanted wholesale.
+- CapCraft remains a separate planned layout and source-integration task; do not expose a fake selector option until its real mobile workspace is connected.
