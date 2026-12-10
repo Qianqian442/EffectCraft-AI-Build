@@ -61,3 +61,8 @@ Do not claim all effects from any source are integrated until the inventory is e
 - Pin a reviewed GPUPixel revision and enumerate its Android filters.
 - Build a complete per-effect matrix for the NV and NovaVision catalogues from current public materials.
 - Map AM's remaining compatibility gaps rather than treating the AbsentMotion implementation as exact Alight Motion.
+
+
+## Implementation branch status
+
+The Nova workspace patch and verifier are integrated into the feature branch's Android build workflow after the existing persistent workspace selector is installed. A separate pull-request validation workflow applies the same patch sequence to the pinned upstream EffectCraft v0.21.1 source, then checks the workspace registrations, shared effects/timeline panels, graph-editor availability, and Rust formatting. This is source validation only; it is not an APK or a claim of device-tested interaction.
