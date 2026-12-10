@@ -55,6 +55,8 @@ jobs:
           python3 .github/scripts/add_nova_editor_workspaces.py
           python3 .github/scripts/verify_nova_editor_workspaces.py
           git -C upstream/effectcraft diff --check
-      - name: Parse all Rust source after patching
+      - name: Format and parse all patched Rust source
         working-directory: upstream/effectcraft
-        run: cargo fmt --all -- --check
+        run: |
+          cargo fmt --all
+          cargo fmt --all -- --check
