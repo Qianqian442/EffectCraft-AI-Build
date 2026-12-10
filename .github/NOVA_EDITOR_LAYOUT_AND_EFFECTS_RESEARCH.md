@@ -205,3 +205,17 @@ The archive did not include a LICENSE, NOTICE or COPYING file, and no upstream r
 The audit utility at .github/scripts/audit_ne_effect_archive.py reads a supplied ZIP without extracting or executing its contents. Synthetic ZIP tests cover XML parsing, pass-through detection, script-only entries and ZIP path traversal. CI validates the tool, not the user archive itself.
 
 The existing Ae effect renderer uses its native EffectSpec/property path and a wgpu/WGSL GPU compositor. The archive documents GLSL ES 3.00 fragment shaders, texture uniforms, multi-pass and Java/script execution. These are not drop-in compatible. The 2,484 definitions with non-pass-through shaders remain source candidates only until legal reuse is verified, each shader/parameter contract is adapted, and preview/export plus Android arm64 tests pass. No entry from this archive is counted as a working Ae effect at this stage.
+
+
+## Independently licensed replacement effect sources (2026-12-11)
+
+The Portal Editor APK-extracted archive remains excluded pending a verifiable source grant. Replacement candidates with pinned source and licence records are documented in `.github/OPEN_SOURCE_EFFECT_SOURCES_2026-12-11.md` and validated by `.github/workflows/validate-open-source-effect-engines.yml`.
+
+Priority order:
+1. Android-GPUImage-Plus (MIT): general C++/OpenGL ES image and video filter backend, ARM64 Android build path and optional image-only build without FFmpeg. Requires a frame/context adapter to Ae's current renderer.
+2. GL Transitions (per-source MIT/BSD): typed, documented A/B transitions with WGSL and Android AGSL variants. Requires a real two-input timeline/compositor transition node.
+3. GPUPixel (Apache-2.0): supplemental beauty/face/image processing source. The upstream filter list documents 47 actual filters, but the pinned native factory currently enables only five; the rest are not counted as runnable until explicitly registered and tested.
+4. G'MIC (CeCILL-C/CeCILL-2.1): large C++ image-processing candidate, subject to licence compliance and Android NDK/per-frame performance validation.
+5. lostjared/shaders (MIT): additional GLSL source pool. Per-shader input uniforms, history/audio dependencies and OpenGL 4.3 compute compatibility must be audited before Android use.
+
+All five are candidates/source inventories only. The shared effect catalogue records zero newly integrated effects from these repositories until the same implementation passes Android ARM64, preview, export and save/reopen gates. Upstream covers are never imported.
