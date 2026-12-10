@@ -19,6 +19,10 @@ Why Forge instead of the older base snapshot:
 - The pinned tree currently has 293 `effect.toml` manifests and 244 WGSL files. These are source-package counts only; they are not a claim that every package is an individually verified, working CapCut effect.
 - Forge remains beta and its own README still lists unfinished items, including downloadable music/effect/template libraries, some portrait retouch/lighting tools and some voice/model features.
 
+## Current staging status — 2026-12-10
+
+The source has been researched and pinned, but it has **not yet been copied into Ae or integrated into the Android app**. The staging branch currently contains this design/integration plan and a source-only vendor script at `.github/scripts/vendor_capcraft_forge.py`. The script can fetch and validate the pinned source and retain its notices; it does not build the app. No CapCraft Compose screen, Concat engine crate, project adapter, or CapCraft workspace selector has been merged into the Ae application yet.
+
 ## User-visible layout switch
 
 The layout selector will expose three separate editor workspaces:
