@@ -28,7 +28,7 @@ def patch_am_editor(effectcraft: Path, repo: Path) -> None:
         raise SystemExit(f"AbsentMotion-derived AM editor source is missing: {source_path}")
     source = source_path.read_text(encoding="utf-8")
     required = (
-        "ABSENTMOTION",
+        "AbsentMotion-derived",
         "crate::panels::viewer::show",
         'exec(app, "prop.select"',
         'exec(app, "prop.addKey"',
