@@ -100,6 +100,23 @@ def main() -> None:
             "availability": "shared_catalogue_candidate_requires_preview_export_tests",
         })
 
+    # Reject lossy inventories: every imported source definition must retain its
+    # original typed parameter records, and the declared count must match the schema.
+    for effect in records.values():
+        params = effect.get("parameters", [])
+        if not isinstance(params, list):
+            raise SystemExit(f"{effect['id']}: parameter schema must be a list.")
+        declared = effect.get("parameter_count", len(params))
+        if declared != len(params):
+            raise SystemExit(
+                f"{effect['id']}: parameter_count={declared} but {len(params)} typed parameters were preserved."
+            )
+        parameter_ids = [item.get("id", item.get("key")) for item in params if isinstance(item, dict)]
+        if len(parameter_ids) != len(params) or any(not item for item in parameter_ids):
+            raise SystemExit(f"{effect['id']}: malformed or missing typed parameter identifiers.")
+        if len(set(parameter_ids)) != len(parameter_ids):
+            raise SystemExit(f"{effect['id']}: duplicate typed parameter identifiers.")
+
     ordered = [records[key] for key in sorted(records)]
     report = {
         "schema_version": 1,
