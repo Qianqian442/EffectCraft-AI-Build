@@ -14,6 +14,7 @@ on:
       - '.github/scripts/verify_community_layout_effects.py'
       - '.github/scripts/inventory_capcraft_concat_effects.py'
       - '.github/scripts/build_shared_effect_catalog.py'
+      - '.github/scripts/audit_native_editor_sources.py'
       - '.github/scripts/add_curve_quick_access.py'
       - '.github/scripts/fix_android_curve_playhead.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
@@ -58,6 +59,12 @@ jobs:
           repository: android-forge/capcraft-forge
           ref: 6983266305cbbed8930a15f2e7502315504ad460
           path: capcraft-forge
+      - name: Check out pinned CapCraft Android native editor
+        uses: actions/checkout@v4
+        with:
+          repository: bearcraft-studios/capcraft-android
+          ref: 31b4109dbee216612c5416eb400532e4d01a8a16
+          path: capcraft-android
       - name: Check out pinned AbsentMotion v5.5.4 source
         uses: actions/checkout@v4
         with:
@@ -74,6 +81,21 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Audit separate native AM and CapCraft editor sources
+        env:
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          CAPCRAFT_ANDROID_DIR: ${{ github.workspace }}/capcraft-android
+          NATIVE_EDITOR_AUDIT_OUT: ${{ github.workspace }}/native-editor-source-audit.json
+        run: |
+          python3 .github/scripts/audit_native_editor_sources.py
+          test -s native-editor-source-audit.json
+      - name: Upload native editor source audit (not an integration claim)
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-editor-source-audit
+          path: native-editor-source-audit.json
+          if-no-files-found: error
       - name: Build G'MIC native image-processing library
         working-directory: gmic/src
         run: |
