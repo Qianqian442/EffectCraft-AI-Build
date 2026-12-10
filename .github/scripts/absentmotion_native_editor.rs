@@ -229,7 +229,7 @@ fn show_home(app: &mut EffectcraftApp, ui: &mut Ui, full: Rect, state: &mut AmWo
         app.set_workspace("Default");
     }
     label(ui, Rect::from_min_size(Pos2::new(top.min.x + 55.0, top.min.y), Vec2::new((top.width()-165.0).max(90.0), top.height())),
-        "Ae×am", Color32::from_rgb(24, 31, 47), 21.0, Align2::CENTER_CENTER);
+        "Ae", Color32::from_rgb(24, 31, 47), 21.0, Align2::CENTER_CENTER);
     let back = Rect::from_min_size(Pos2::new(top.max.x - 105.0, top.min.y + 7.0), Vec2::new(96.0, 42.0));
     if click_button(ui, back, "切回 Ae", false).clicked() {
         app.set_workspace("Default");
@@ -387,17 +387,23 @@ fn show_editor(app: &mut EffectcraftApp, ui: &mut Ui, full: Rect, state: &mut Am
         if click_button(ui, back, "返回", false).clicked() { state.page = Page::Editor; }
         draw_effect_browser(app, ui, Rect::from_min_max(Pos2::new(content.min.x, content.min.y + 28.0), content.max), state);
     } else {
+        let keybar_h = 36.0;
+        let keybar = Rect::from_min_size(content.min, Vec2::new(content.width(), keybar_h));
+        draw_keyframe_toolbar(app, ui, keybar, state);
+        let work = Rect::from_min_max(Pos2::new(content.min.x, content.min.y + keybar_h + 3.0), content.max);
         match state.panel {
-            Panel::Move => draw_transform_panel(app, ui, content, state),
-            Panel::Effects => draw_effect_controls(app, ui, content, state),
-            Panel::Curve => draw_curve_panel(app, ui, content, state),
+            Panel::Move => draw_transform_panel(app, ui, work, state),
+            Panel::Effects => draw_effect_controls(app, ui, work, state),
+            Panel::Curve => draw_curve_panel(app, ui, work, state),
         }
     }
 }
 
 fn draw_panel_tabs(_app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
+    let browser_w = 94.0f32.min(rect.width() * 0.31);
+    let tabs_w = (rect.width() - browser_w - 8.0).max(120.0);
+    let w = tabs_w / 3.0;
     let labels = [(Panel::Move, "移动"), (Panel::Effects, "效果"), (Panel::Curve, "曲线")];
-    let w = rect.width() / 3.0;
     for (i, (panel, title)) in labels.into_iter().enumerate() {
         let r = Rect::from_min_size(Pos2::new(rect.min.x + i as f32 * w, rect.min.y), Vec2::new(w - 3.0, 30.0));
         if click_button(ui, r, title, state.panel == panel && state.page != Page::Browser).clicked() {
@@ -405,8 +411,8 @@ fn draw_panel_tabs(_app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &m
             state.page = Page::Editor;
         }
     }
-    let browser = Rect::from_min_size(Pos2::new(rect.max.x - 90.0, rect.min.y), Vec2::new(88.0, 30.0));
-    if click_button(ui, browser, "效果浏览", false).clicked() {
+    let browser = Rect::from_min_size(Pos2::new(rect.max.x - browser_w, rect.min.y), Vec2::new(browser_w, 30.0));
+    if click_button(ui, browser, "效果浏览", state.page == Page::Browser).clicked() {
         state.page = Page::Browser;
     }
 }
@@ -488,6 +494,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut 
                     state.selected_layer = Some(layer.id.0);
                     state.selected_prop = Some(prop_id);
                     let _ = exec(app, "prop.select", json!({"layer":layer.id.0,"prop":prop_id}));
+                    select_key_at(app, layer.id, prop_id, local_time);
                     state.panel = Panel::Curve;
                 }
             }
@@ -511,6 +518,74 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut 
     }
 }
 
+
+fn select_key_at(app: &mut EffectcraftApp, layer: LayerId, prop: u64, local_time: Tick) {
+    let _ = exec(app, "keys.select", json!({
+        "keys":[{"layer":layer.0,"prop":prop,"time":local_time.seconds()}],
+        "selectProperties":true
+    }));
+}
+
+fn draw_keyframe_toolbar(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
+    let Some(cid) = app.session.active_comp_id() else { return; };
+    let Some(lid) = selected_layer(app, state) else { return; };
+    let Some(layer) = app.session.project.comp(cid).and_then(|c| c.layer(lid)).cloned() else { return; };
+    let mode = if state.panel == Panel::Effects { Panel::Effects } else { Panel::Curve };
+    let rows = property_rows(&layer, mode);
+    let valid = |uid: u64| rows.iter().any(|row| row.uid == uid);
+    if !state.selected_prop.is_some_and(valid) {
+        state.selected_prop = rows.iter().find(|row| row.keys.len() >= 2)
+            .or_else(|| rows.iter().find(|row| !row.keys.is_empty()))
+            .or_else(|| rows.first())
+            .map(|row| row.uid);
+    }
+    let Some(uid) = state.selected_prop else {
+        label(ui, rect, "先选择一个可动画的参数", DIM, 10.0, Align2::LEFT_CENTER);
+        return;
+    };
+    let Some(prop) = layer.props.find(uid) else { return; };
+    let local_time = layer.layer_time(app.session.time());
+    let on_key = prop.keys.iter().any(|key| key.time == local_time);
+    let label_name = rows.iter().find(|row| row.uid == uid)
+        .map(|row| display_property_name(row))
+        .unwrap_or_else(|| prop.name.clone());
+    let left = Rect::from_min_size(rect.min + Vec2::new(4.0, 3.0), Vec2::new((rect.width() - 208.0).max(70.0), 28.0));
+    label(ui, left, &label_name, ACCENT, 10.0, Align2::LEFT_CENTER);
+    let add = Rect::from_min_size(Pos2::new(rect.max.x - 198.0, rect.min.y + 3.0), Vec2::new(96.0, 28.0));
+    let remove = Rect::from_min_size(Pos2::new(rect.max.x - 98.0, rect.min.y + 3.0), Vec2::new(94.0, 28.0));
+    if click_button(ui, add, "＋ 添加关键帧", false).clicked() {
+        let _ = exec(app, "prop.select", json!({"layer":lid.0,"prop":uid}));
+        match exec(app, "prop.addKey", json!({"layer":lid.0,"prop":uid})) {
+            Ok(_) => {
+                select_key_at(app, lid, uid, local_time);
+                state.status = "已在当前播放位置添加关键帧".into();
+            }
+            Err(error) => state.status = error,
+        }
+    }
+    if click_button(ui, remove, "－ 删除关键帧", on_key).clicked() && on_key {
+        let _ = exec(app, "prop.select", json!({"layer":lid.0,"prop":uid}));
+        match exec(app, "prop.toggleKey", json!({"layer":lid.0,"prop":uid})) {
+            Ok(_) => state.status = "已删除当前位置的关键帧".into(),
+            Err(error) => state.status = error,
+        }
+    }
+}
+
+fn display_property_name(row: &PropRow) -> String {
+    match row.path.rsplit('/').next().unwrap_or(row.path.as_str()) {
+        "position" | "positionX" | "positionY" | "positionZ" => "位置".into(),
+        "scale" => "大小".into(),
+        "rotationX" => "X 轴倾斜".into(),
+        "rotationY" => "Y 轴倾斜".into(),
+        "rotation" => "旋转".into(),
+        "orientation" => "方向".into(),
+        "anchor" => "锚点".into(),
+        "opacity" => "不透明度".into(),
+        other if other.eq_ignore_ascii_case("skew") => "倾斜".into(),
+        _ => row.name.clone(),
+    }
+}
 
 fn draw_transform_panel(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
     let Some(cid) = app.session.active_comp_id() else { return; };
@@ -619,7 +694,8 @@ fn draw_property_ruler(app: &mut EffectcraftApp, ui: &mut Ui, state: &mut AmWork
     let response = ui.interact(select_rect, Id::new(("am-prop-select", layer.id.0, row.uid)), Sense::click());
     ui.painter().rect_filled(h, 6.0, if selected { Color32::from_rgb(35, 66, 60) } else { PANEL });
     if response.hovered() { ui.painter().rect_stroke(h, 6.0, Stroke::new(1.0, BORDER), egui::StrokeKind::Inside); }
-    label(ui, Rect::from_min_size(h.min + Vec2::new(8.0, 0.0), Vec2::new(select_rect.width() - 8.0, 19.0)), &row.name, if selected { ACCENT } else { TEXT }, 11.0, Align2::LEFT_CENTER);
+    let property_label = display_property_name(&row);
+    label(ui, Rect::from_min_size(h.min + Vec2::new(8.0, 0.0), Vec2::new(select_rect.width() - 8.0, 19.0)), &property_label, if selected { ACCENT } else { TEXT }, 11.0, Align2::LEFT_CENTER);
     label(ui, Rect::from_min_size(Pos2::new(h.min.x + 8.0, h.min.y + 21.0), Vec2::new(select_rect.width() - 8.0, 22.0)), &format_value(&value), DIM, 11.0, Align2::LEFT_CENTER);
     if response.clicked() {
         state.selected_prop = Some(row.uid);
@@ -633,12 +709,21 @@ fn draw_property_ruler(app: &mut EffectcraftApp, ui: &mut Ui, state: &mut AmWork
     if add_resp.clicked() {
         state.selected_prop = Some(row.uid);
         let _ = exec(app, "prop.select", json!({"layer":layer.id.0,"prop":row.uid}));
-        let _ = exec(app, "prop.addKey", json!({"layer":layer.id.0,"prop":row.uid}));
+        match exec(app, "prop.addKey", json!({"layer":layer.id.0,"prop":row.uid})) {
+            Ok(_) => {
+                select_key_at(app, layer.id, row.uid, layer.layer_time(time));
+                state.status = "已在当前播放位置添加关键帧".into();
+            }
+            Err(error) => state.status = error,
+        }
     }
     if del_resp.clicked() && on_key {
         state.selected_prop = Some(row.uid);
         let _ = exec(app, "prop.select", json!({"layer":layer.id.0,"prop":row.uid}));
-        let _ = exec(app, "prop.toggleKey", json!({"layer":layer.id.0,"prop":row.uid}));
+        match exec(app, "prop.toggleKey", json!({"layer":layer.id.0,"prop":row.uid})) {
+            Ok(_) => state.status = "已删除当前位置的关键帧".into(),
+            Err(error) => state.status = error,
+        }
     }
     let numeric = matches!(value, KeyValue::Scalar(_) | KeyValue::Vec2(_) | KeyValue::Vec3(_) | KeyValue::Color(_));
     if numeric && !row.static_only {
@@ -723,49 +808,141 @@ fn format_value(value: &KeyValue) -> String {
 fn draw_curve_panel(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
     let Some(cid) = app.session.active_comp_id() else { return; };
     let Some(lid) = selected_layer(app, state) else { return; };
+    let Some(layer) = app.session.project.comp(cid).and_then(|c| c.layer(lid)).cloned() else { return; };
+    let rows = property_rows(&layer, Panel::Curve);
+    if !state.selected_prop.is_some_and(|uid| rows.iter().any(|row| row.uid == uid)) {
+        state.selected_prop = rows.iter().find(|row| row.keys.len() >= 2)
+            .or_else(|| rows.iter().find(|row| !row.keys.is_empty()))
+            .or_else(|| rows.first())
+            .map(|row| row.uid);
+    }
     let Some(uid) = state.selected_prop else {
-        label(ui, rect, "选择一个参数以编辑曲线", DIM, 13.0, Align2::CENTER_CENTER);
+        label(ui, rect, "当前图层没有可编辑的动画参数", DIM, 13.0, Align2::CENTER_CENTER);
         return;
     };
-    let Some(layer) = app.session.project.comp(cid).and_then(|c| c.layer(lid)).cloned() else { return; };
     let Some(prop) = layer.props.find(uid).cloned() else { return; };
-    if prop.keys.len() < 2 {
-        label(ui, Rect::from_min_size(rect.min, Vec2::new(rect.width(), 40.0)), "至少添加两个关键帧以显示曲线", DIM, 12.0, Align2::LEFT_CENTER);
-        interpolation_buttons(app, ui, rect, lid.0);
+    if prop.keys.is_empty() {
+        label(ui, Rect::from_min_size(rect.min, Vec2::new(rect.width(), 40.0)), "无需先修改数值；可在上方添加关键帧", DIM, 12.0, Align2::LEFT_CENTER);
+        interpolation_buttons(app, ui, rect, lid.0, uid);
         return;
     }
+
+    let current_local = layer.layer_time(app.session.time());
+    let selected_time = app.session.state.selected_keys.iter()
+        .find(|key| key.layer == lid && key.prop == uid)
+        .map(|key| key.time)
+        .unwrap_or_else(|| prop.keys.iter().min_by_key(|key| (key.time.0 - current_local.0).abs()).map(|key| key.time).unwrap_or(current_local));
+    if !app.session.state.selected_keys.iter().any(|key| key.layer == lid && key.prop == uid && key.time == selected_time) {
+        select_key_at(app, lid, uid, selected_time);
+    }
+    let active_index = prop.keys.iter().position(|key| key.time == selected_time)
+        .unwrap_or_else(|| prop.keys.iter().enumerate().min_by_key(|(_, key)| (key.time.0 - current_local.0).abs()).map(|(i, _)| i).unwrap_or(0));
+
     let graph = Rect::from_min_size(rect.min + Vec2::new(8.0, 8.0), Vec2::new(rect.width() - 16.0, (rect.height() * 0.62).max(90.0)));
     ui.painter().rect_filled(graph, 6.0, PANEL);
     for i in 0..5 {
         let y = graph.min.y + graph.height() * i as f32 / 4.0;
         ui.painter().line_segment([Pos2::new(graph.min.x, y), Pos2::new(graph.max.x, y)], Stroke::new(0.7, BORDER));
     }
-    let first = prop.keys.first().map(|k| k.time).unwrap_or(Tick::ZERO);
-    let last = prop.keys.last().map(|k| k.time).unwrap_or(first);
-    let values: Vec<f64> = prop.keys.iter().flat_map(|k| k.value.components()).collect();
+    let first = prop.keys.first().map(|key| key.time).unwrap_or(Tick::ZERO);
+    let last = prop.keys.last().map(|key| key.time).unwrap_or(first);
+    let values: Vec<f64> = prop.keys.iter().map(|key| key.value.components().first().copied().unwrap_or(0.0)).collect();
     let min_v = values.iter().copied().fold(f64::INFINITY, f64::min);
     let max_v = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let range = (max_v - min_v).abs().max(1.0);
+    let span = (last.0 - first.0).max(1) as f64;
+    let x_at = |time: Tick| graph.min.x + ((time.0 - first.0) as f64 / span) as f32 * graph.width();
+    let y_at = |value: f64| graph.max.y - ((value - min_v) / range) as f32 * graph.height();
     let mut points = Vec::new();
-    for i in 0..=80 {
-        let t = Tick(first.0 + ((last.0 - first.0) as f64 * i as f64 / 80.0) as i64);
+    for i in 0..=96 {
+        let t = Tick(first.0 + ((last.0 - first.0) as f64 * i as f64 / 96.0) as i64);
         let value = prop.value_at(t).components().first().copied().unwrap_or(0.0);
-        let x = graph.min.x + graph.width() * i as f32 / 80.0;
-        let y = graph.max.y - ((value - min_v) / range) as f32 * graph.height();
-        points.push(Pos2::new(x, y));
+        points.push(Pos2::new(graph.min.x + graph.width() * i as f32 / 96.0, y_at(value)));
     }
     ui.painter().add(Shape::line(points, Stroke::new(2.0, ACCENT)));
-    for key in &prop.keys {
-        let x = graph.min.x + ((key.time.0 - first.0) as f32 / (last.0 - first.0).max(1) as f32) * graph.width();
-        let value = key.value.components().first().copied().unwrap_or(0.0);
-        let y = graph.max.y - ((value - min_v) / range) as f32 * graph.height();
-        ui.painter().circle_filled(Pos2::new(x, y), 4.2, ACCENT);
-        ui.painter().circle_stroke(Pos2::new(x, y), 4.2, Stroke::new(1.0, Color32::BLACK));
+    for (index, key) in prop.keys.iter().enumerate() {
+        let point = Pos2::new(x_at(key.time), y_at(key.value.components().first().copied().unwrap_or(0.0)));
+        let active = index == active_index;
+        ui.painter().circle_filled(point, if active { 5.2 } else { 4.0 }, if active { ACCENT } else { KEY_INACTIVE });
+        ui.painter().circle_stroke(point, if active { 5.2 } else { 4.0 }, Stroke::new(1.0, Color32::BLACK));
     }
-    interpolation_buttons(app, ui, Rect::from_min_max(Pos2::new(rect.min.x, graph.max.y + 8.0), rect.max), lid.0);
+    if let Some(key) = prop.keys.get(active_index) {
+        let previous = active_index.checked_sub(1).and_then(|i| prop.keys.get(i));
+        let next = prop.keys.get(active_index + 1);
+        draw_curve_handle(app, ui, graph, lid.0, uid, key, previous, "in", min_v, range, first, last);
+        draw_curve_handle(app, ui, graph, lid.0, uid, key, next, "out", min_v, range, first, last);
+    }
+    interpolation_buttons(app, ui, Rect::from_min_max(Pos2::new(rect.min.x, graph.max.y + 8.0), rect.max), lid.0, uid);
 }
 
-fn interpolation_buttons(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, layer: u64) {
+fn draw_curve_handle(
+    app: &mut EffectcraftApp,
+    ui: &mut Ui,
+    graph: Rect,
+    layer: u64,
+    prop: u64,
+    key: &effectcraft_keyframe::Keyframe,
+    neighbour: Option<&effectcraft_keyframe::Keyframe>,
+    side: &str,
+    min_value: f64,
+    value_range: f64,
+    first: Tick,
+    last: Tick,
+) {
+    let outgoing = side == "out";
+    let Some(neighbour) = neighbour else { return; };
+    let ease = if outgoing { key.out_ease.get(0) } else { key.in_ease.get(0) };
+    let bezier = if outgoing { key.out_interp == effectcraft_keyframe::Interp::Bezier } else { key.in_interp == effectcraft_keyframe::Interp::Bezier };
+    if !bezier && ease.is_none() { return; }
+    let key_value = key.value.components().first().copied().unwrap_or(0.0);
+    let neighbour_value = neighbour.value.components().first().copied().unwrap_or(key_value);
+    let dt = if outgoing { Tick(neighbour.time.0 - key.time.0).seconds() } else { Tick(key.time.0 - neighbour.time.0).seconds() };
+    if !dt.is_finite() || dt <= 0.000001 { return; }
+    let default_speed = if outgoing { (neighbour_value - key_value) / dt } else { (key_value - neighbour_value) / dt };
+    let speed = ease.map(|value| value.speed).unwrap_or(default_speed);
+    let influence = ease.map(|value| value.influence * 100.0).unwrap_or(33.333).clamp(0.1, 100.0);
+    let fraction = influence / 100.0;
+    let handle_time = if outgoing { key.time.seconds() + dt * fraction } else { key.time.seconds() - dt * fraction };
+    let handle_value = if outgoing { key_value + speed * dt * fraction } else { key_value - speed * dt * fraction };
+    let span = (last.0 - first.0).max(1) as f64;
+    let key_pos = Pos2::new(
+        graph.min.x + ((key.time.0 - first.0) as f64 / span) as f32 * graph.width(),
+        graph.max.y - ((key_value - min_value) / value_range) as f32 * graph.height(),
+    );
+    let handle_pos = Pos2::new(
+        graph.min.x + ((handle_time - first.seconds()) / span) as f32 * graph.width() * effectcraft_time::TICKS_PER_SECOND as f32,
+        graph.max.y - ((handle_value - min_value) / value_range) as f32 * graph.height(),
+    );
+    let neighbour_x = graph.min.x + ((neighbour.time.0 - first.0) as f64 / span) as f32 * graph.width();
+    ui.painter().line_segment([key_pos, handle_pos], Stroke::new(1.2, ACCENT_BLUE));
+    ui.painter().circle_filled(handle_pos, 5.8, ACCENT_BLUE);
+    ui.painter().circle_stroke(handle_pos, 7.0, Stroke::new(1.0, Color32::BLACK));
+    let hit = Rect::from_center_size(handle_pos, Vec2::splat(22.0));
+    let response = ui.interact(hit, Id::new(("am-curve-handle", prop, key.time.0, side)), Sense::drag());
+    if response.dragged() {
+        let pointer = response.interact_pointer_pos().unwrap_or(handle_pos);
+        let segment_width = (neighbour_x - key_pos.x).abs().max(1.0);
+        let new_influence = ((pointer.x - key_pos.x).abs() / segment_width * 100.0).clamp(0.1, 100.0) as f64;
+        let fraction = new_influence / 100.0;
+        let pointer_value = min_value + ((graph.max.y - pointer.y) / graph.height().max(1.0)) as f64 * value_range;
+        let new_speed = if outgoing {
+            (pointer_value - key_value) / (dt * fraction.max(0.001))
+        } else {
+            (key_value - pointer_value) / (dt * fraction.max(0.001))
+        };
+        if new_speed.is_finite() {
+            if let Err(error) = exec(app, "keys.setEase", json!({
+                "layer":layer,"prop":prop,"time":key.time.seconds(),
+                "side":side,"speed":new_speed,"influence":new_influence,
+                "merge":format!("am-curve-{prop}-{}-{side}",key.time.0)
+            })) {
+                app.say(ui.ctx(), error);
+            }
+        }
+    }
+}
+
+fn interpolation_buttons(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, layer: u64, prop: u64) {
     let labels = [("线性", "linear"), ("贝塞尔", "bezier"), ("自动", "autoBezier"), ("保持", "hold")];
     let w = (rect.width() - 18.0) / 4.0;
     for (i, (text, mode)) in labels.into_iter().enumerate() {
@@ -778,7 +955,7 @@ fn interpolation_buttons(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, laye
     if click_button(ui, ease, "缓入缓出", false).clicked() {
         let _ = exec(app, "keys.easyEase", json!({}));
     }
-    if let Some(key) = app.session.state.selected_keys.first().copied() {
+    if let Some(key) = app.session.state.selected_keys.iter().find(|key| key.layer.0 == layer && key.prop == prop).copied() {
         let key_time = key.time.seconds();
         let info = exec(app, "keys.info", json!({"keys":[{"layer":layer,"prop":key.prop,"time":key_time}]})).ok()
             .and_then(|v| v.as_array().and_then(|a| a.first()).cloned());
