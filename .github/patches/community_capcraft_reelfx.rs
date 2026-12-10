@@ -505,7 +505,7 @@ mod tests {
                         PluginParamKind::Slider { default, .. } | PluginParamKind::Angle { default } => flat.push(*default),
                         PluginParamKind::Checkbox { default } => flat.push(if *default { 1.0 } else { 0.0 }),
                         PluginParamKind::Popup { default, .. } => flat.push(*default as f64),
-                        PluginParamKind::Point { default } => flat.extend([default[0] * 72.0, default[1] * 128.0]),
+                        PluginParamKind::Point { default } => flat.extend([default[0] * width as f64, default[1] * height as f64]),
                         PluginParamKind::Color { default } => flat.extend(default.iter().copied()),
                         PluginParamKind::Text { default } => {
                             texts.insert(param.id.clone(), default.clone());
@@ -515,8 +515,8 @@ mod tests {
                 let params = PluginParams { manifest, flat: &flat, texts: &texts };
                 let (width, height) = (270usize, 480usize);
                 let mut frame = PluginFrame {
-                    width,
-                    height,
+                    width: width as u32,
+                    height: height as u32,
                     pixels: &mut vec![[0.25, 0.32, 0.4, 1.0]; width * height],
                     scale: 1.0,
                 };
