@@ -464,6 +464,7 @@ mod tests {
         assert_eq!(result.unwrap_or_default(), 51);
 
         let all = crate::all();
+        let (test_width, test_height) = (270usize, 480usize);
         let mut ids = HashSet::new();
         for effect in capcraft_reelfx::effects() {
             let id = format!("org.capcraftforge.reelfx.{}", effect.name);
@@ -477,10 +478,9 @@ mod tests {
 
                 // Every imported effect's controls must instantiate as ordinary Ae properties.
                 // This is the contract that gives them saved values, undo and keyframe/curve UI.
-                let (width, height) = (270usize, 480usize);
                 let mut next_uid = 1u64;
                 let mut ids = effectcraft_project::build::Ids(&mut next_uid);
-                let mut group = crate::instantiate(spec, &mut ids, "ReelFX 参数", [width as f64, height as f64]);
+                let mut group = crate::instantiate(spec, &mut ids, "ReelFX 参数", [test_width as f64, test_height as f64]);
                 let strength = group.prop_mut("fx_strength");
                 assert!(strength.is_some(), "native project property fx_strength missing: {id}");
                 if let Some(strength) = strength {
@@ -545,7 +545,7 @@ mod tests {
                         PluginParamKind::Slider { default, .. } | PluginParamKind::Angle { default } => flat.push(*default),
                         PluginParamKind::Checkbox { default } => flat.push(if *default { 1.0 } else { 0.0 }),
                         PluginParamKind::Popup { default, .. } => flat.push(*default as f64),
-                        PluginParamKind::Point { default } => flat.extend([default[0] * width as f64, default[1] * height as f64]),
+                        PluginParamKind::Point { default } => flat.extend([default[0] * test_width as f64, default[1] * test_height as f64]),
                         PluginParamKind::Color { default } => flat.extend(default.iter().copied()),
                         PluginParamKind::Text { default } => {
                             texts.insert(param.id.clone(), default.clone());
@@ -553,7 +553,7 @@ mod tests {
                     }
                 }
                 let params = PluginParams { manifest, flat: &flat, texts: &texts };
-                let (width, height) = (270usize, 480usize);
+                let (width, height) = (test_width, test_height);
                 let mut frame = PluginFrame {
                     width: width as u32,
                     height: height as u32,
