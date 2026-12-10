@@ -416,24 +416,20 @@ impl EffectPlugin for CapCraftReelFx {
             return Ok(());
         }
 
+        let has_alpha_mask = frame.pixels.iter().any(|pixel| pixel[3] < 0.999);
+        let mut alpha_mask = if has_alpha_mask { Vec::with_capacity(frame.pixels.len()) } else { Vec::new() };
         let mut rgba = Vec::with_capacity(frame.pixels.len() * 4);
-        let mut alpha_mask = Vec::with_capacity(frame.pixels.len());
-        let mut card_rgba = Vec::with_capacity(frame.pixels.len() * 4);
-        let mut has_alpha_mask = false;
         for pixel in frame.pixels.iter() {
             let alpha = pixel[3].clamp(0.0, 1.0);
-            has_alpha_mask |= alpha < 0.999;
-            alpha_mask.push(alpha);
+            if has_alpha_mask {
+                alpha_mask.push(alpha);
+            }
             let inv = if alpha > 1e-6 { 1.0 / alpha } else { 0.0 };
             for channel in 0..3 {
                 let straight = (pixel[channel] * inv).clamp(0.0, 1.0);
-                let byte = (straight * 255.0 + 0.5) as u8;
-                rgba.push(byte);
-                card_rgba.push(byte);
+                rgba.push((straight * 255.0 + 0.5) as u8);
             }
-            let a = (alpha * 255.0 + 0.5) as u8;
-            rgba.push(a);
-            card_rgba.push(a);
+            rgba.push((alpha * 255.0 + 0.5) as u8);
         }
 
         let mut options = BTreeMap::<String, String>::new();
@@ -454,7 +450,7 @@ impl EffectPlugin for CapCraftReelFx {
         if self.source_effect.cards {
             let size = IntSize::from_wh(w as u32, h as u32)
                 .ok_or_else(|| "CapCraft ReelFX 画面尺寸无效".to_string())?;
-            if let Some(card) = Pixmap::from_vec(card_rgba, size) {
+            if let Some(card) = Pixmap::from_vec(rgba.clone(), size) {
                 run.cards = Arc::new(vec![card]);
             }
         }
