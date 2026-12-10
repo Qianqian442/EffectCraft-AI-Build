@@ -75,7 +75,7 @@ JAVA_REFERENCE_METHODS = r"""
             // Some document providers grant temporary read access only; copy immediately below.
         }
 
-        aiReferenceVideoResult = "{\"status\":\"processing\",\"message\":\"正在读取参考视频…\"}";
+        aiReferenceVideoResult = null;
 
         new Thread(() -> {
             java.io.File temporary = null;
@@ -106,13 +106,13 @@ JAVA_REFERENCE_METHODS = r"""
                 int sampledFrames = 0;
                 try {
                     retriever.setDataSource(this, uri);
-                    durationMs = parseLong(retriever.extractMetadata(
+                    durationMs = parseAiReferenceLong(retriever.extractMetadata(
                         android.media.MediaMetadataRetriever.METADATA_KEY_DURATION), 0L);
-                    width = (int) parseLong(retriever.extractMetadata(
+                    width = (int) parseAiReferenceLong(retriever.extractMetadata(
                         android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH), 0L);
-                    height = (int) parseLong(retriever.extractMetadata(
+                    height = (int) parseAiReferenceLong(retriever.extractMetadata(
                         android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT), 0L);
-                    rotation = (int) parseLong(retriever.extractMetadata(
+                    rotation = (int) parseAiReferenceLong(retriever.extractMetadata(
                         android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION), 0L);
 
                     // dHash-style sampling estimates shot rhythm; it does not identify people,
@@ -204,7 +204,7 @@ JAVA_REFERENCE_METHODS = r"""
         }, "Ae-ReferenceVideo").start();
     }
 
-    private static long parseLong(String value, long fallback) {
+    private static long parseAiReferenceLong(String value, long fallback) {
         if (value == null) return fallback;
         try { return Long.parseLong(value); } catch (NumberFormatException ignored) { return fallback; }
     }
@@ -418,7 +418,7 @@ def patch_rust(effectcraft: Path) -> None:
 """
     ui_add = """            });
             ui.horizontal(|ui| {
-                if ui.button("上传参考视频").clicked() {
+                if !state.reference_video_pending && ui.button("上传参考视频").clicked() {
                     open_reference_video = true;
                 }
                 if state.reference_video_pending {
