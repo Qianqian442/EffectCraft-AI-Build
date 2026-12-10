@@ -416,19 +416,31 @@ fn draw_transform_panel(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state
         Some(l) => l,
         None => return,
     };
+    let three_d = Rect::from_min_size(rect.min, Vec2::new(78.0, 28.0));
+    let is_3d = layer.is_3d();
+    if click_button(ui, three_d, if is_3d { "3D 已开" } else { "开启 3D" }, is_3d).clicked() {
+        if let Err(error) = exec(app, "layer.setSwitch", json!({"layers":[lid.0],"switch":"threeD","value":!is_3d})) {
+            state.status = error;
+        }
+    }
+    label(ui, Rect::from_min_size(Pos2::new(three_d.max.x + 8.0, three_d.min.y), Vec2::new((rect.width()-90.0).max(40.0), 28.0)),
+        if is_3d { "X / Y / Z 轴与倾斜可调" } else { "启用 3D 后显示 X / Y 轴倾斜" }, DIM, 10.0, Align2::LEFT_CENTER);
     let scroll_id = Id::new(("am-transform-scroll", lid.0));
-    egui::ScrollArea::vertical().id_salt(scroll_id).auto_shrink([false, false]).show(ui, |ui| {
-        let mut rows = property_rows(&layer, Panel::Move);
-        rows.sort_by_key(|p| {
-            if p.path.contains("position") { 0 } else if p.path.contains("scale") { 1 } else if p.path.contains("rotation") || p.path.contains("orientation") { 2 } else if p.path.contains("anchor") { 3 } else { 4 }
+    let area = Rect::from_min_max(Pos2::new(rect.min.x, rect.min.y + 32.0), rect.max);
+    run_layout(ui, area, |child| {
+        egui::ScrollArea::vertical().id_salt(scroll_id).auto_shrink([false, false]).show(child, |ui| {
+            let mut rows = property_rows(&layer, Panel::Move);
+            rows.sort_by_key(|p| {
+                if p.path.contains("position") { 0 } else if p.path.contains("scale") { 1 } else if p.path.contains("rotation") || p.path.contains("orientation") { 2 } else if p.path.contains("anchor") { 3 } else { 4 }
+            });
+            let no_rows = rows.is_empty();
+            for row in rows {
+                draw_property_ruler(app, ui, state, &layer, row, "am-move");
+            }
+            if no_rows {
+                ui.label(RichText::new("该图层没有可调的变换属性").color(DIM));
+            }
         });
-        let no_rows = rows.is_empty();
-        for row in rows {
-            draw_property_ruler(app, ui, state, &layer, row, "am-move");
-        }
-        if no_rows {
-            ui.label(RichText::new("该图层没有可调的变换属性").color(DIM));
-        }
     });
 }
 
@@ -564,7 +576,7 @@ fn draw_ruler(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmW
     }
     if resp.dragged() && state.dragging && state.drag_prop == Some(uid) && state.drag_layer == layer {
         let delta = -(resp.drag_delta().x as f64);
-        let step = value.abs().max(1.0) * (1.25f64.ln() / 100.0);
+        let step = state.drag_base.abs().max(1.0) * (1.25f64.ln() / 100.0);
         let next = (state.drag_base + delta * step).clamp(-1_000_000.0, 1_000_000.0);
         let comps = original.components();
         let new_value = if comps.len() <= 1 { json!(next) } else {
