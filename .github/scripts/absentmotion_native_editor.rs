@@ -103,7 +103,7 @@ fn selected_layer(app: &EffectcraftApp, state: &AmWorkspaceState) -> Option<Laye
     state.selected_layer
         .and_then(|id| comp.layers.iter().find(|layer| layer.id.0 == id).map(|l| l.id))
         .or_else(|| app.session.state.selected_layers.first().copied().filter(|id| comp.layer(*id).is_some()))
-        .or_else(|| comp.layers.first().map(|l| l.id))
+        .or_else(|| comp.layers.iter().next().map(|l| l.id))
 }
 
 fn collect_props(group: &effectcraft_project::PropGroup, prefix: &str, output: &mut Vec<PropRow>) {
@@ -422,10 +422,11 @@ fn draw_transform_panel(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state
         rows.sort_by_key(|p| {
             if p.path.contains("position") { 0 } else if p.path.contains("scale") { 1 } else if p.path.contains("rotation") || p.path.contains("orientation") { 2 } else if p.path.contains("anchor") { 3 } else { 4 }
         });
+        let no_rows = rows.is_empty();
         for row in rows {
             draw_property_ruler(app, ui, state, &layer, row, "am-move");
         }
-        if rows_empty(&layer, Panel::Move) {
+        if no_rows {
             ui.label(RichText::new("该图层没有可调的变换属性").color(DIM));
         }
     });
@@ -522,20 +523,18 @@ fn draw_property_ruler(app: &mut EffectcraftApp, ui: &mut Ui, state: &mut AmWork
     }
     let numeric = matches!(value, KeyValue::Scalar(_) | KeyValue::Vec2(_) | KeyValue::Vec3(_) | KeyValue::Color(_));
     if numeric && !row.static_only {
-        let component_count = values.len().min(4);
-        let row_count = component_count.max(1);
-        let mut bar_y = h.max.y - 7.0;
+        let component_count = values.len().min(4).max(1);
         let bar_width = (h.max.x - 96.0 - select_rect.min.x - 8.0).max(22.0);
-        let mut bars = Vec::new();
-        for component in 0..row_count {
+        for component in 0..component_count {
+            let y = h.max.y - 7.0 - component as f32 * 12.0;
             let bar = Rect::from_min_max(
-                Pos2::new(select_rect.min.x + 8.0, bar_y - 7.0),
-                Pos2::new(select_rect.min.x + 8.0 + bar_width, bar_y + 4.0),
+                Pos2::new(select_rect.min.x + 8.0, y - 7.0),
+                Pos2::new(select_rect.min.x + 8.0 + bar_width, y + 4.0),
             );
-            bars.push((component, bar));
-            bar_y -= if row_count == 1 { 0.0 } else { 12.0 };
-        }
-        for (component, bar) in bars {
+            if component_count > 1 {
+                label(ui, Rect::from_min_size(Pos2::new(bar.min.x - 8.0, bar.min.y - 2.0), Vec2::new(8.0, 12.0)),
+                    match component { 0 => "X", 1 => "Y", 2 => "Z", _ => "W" }, DIM, 7.0, Align2::CENTER_CENTER);
+            }
             draw_ruler(app, ui, bar, state, layer.id.0, row.uid, component, values.get(component).copied().unwrap_or(0.0), selected, scope, value.clone());
         }
     } else {
