@@ -200,11 +200,12 @@ fn plugins_unload(s: &mut Session, p: &Value) -> Result<Value> {
 def patch_engine(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     list_anchor = "/// " + chr(96) + "effect.plugins.list" + chr(96) + ": the registered plug-in effects (WebAssembly or Rust).\n"
-    if MARKER in source:
-        # Older partial applications may contain the marker but miss the built-in
-        # protection table. Restore that table without duplicating the full helpers.
-        if "const BUILTIN_EFFECT_MODULES:" not in source:
-            builtin_table = r"""
+    if MARKER not in source:
+        source = replace_once(source, list_anchor, EFFECT_HELPERS + list_anchor, "plug-in uninstall helpers")
+    # Always assert an explicit built-in module table; a bare reference in
+    # managed_plugin_source() is not sufficient protection.
+    if "const BUILTIN_EFFECT_MODULES:" not in source:
+        builtin_table = r"""
 // Built-in modules are protected from user deletion.
 const BUILTIN_EFFECT_MODULES: &[&str] = &[
     "ec_sapphire_glow.wasm", "ec_sapphire_aura.wasm", "ec_sapphire_lensflare.wasm",
@@ -218,9 +219,8 @@ const BUILTIN_EFFECT_MODULES: &[&str] = &[
 ];
 
 """
-            source = replace_once(source, list_anchor, builtin_table + list_anchor, "restore built-in plug-in protection table")
-            path.write_text(source, encoding="utf-8")
-        return
+        anchor = "/// Only user WASM/WAT modules stored directly in Ae's app-owned Plug-ins folder can be deleted."
+        source = replace_once(source, anchor, builtin_table + anchor, "built-in plug-in protection declaration")
     source = replace_once(source, list_anchor, EFFECT_HELPERS + list_anchor, "plug-in uninstall helpers")
     old_list = '''        .map(|spec| {
             let p = plugin::plugin(spec.id);
@@ -318,7 +318,7 @@ def main() -> None:
         '"effect.plugins.unload"',
         '"can_delete": can_delete',
         "persist_plugin_module(s, f, &bytes)",
-        "BUILTIN_EFFECT_MODULES",
+        "const BUILTIN_EFFECT_MODULES:",
     ]
     missing = [token for token in required if token not in registry + engine]
     if missing:
