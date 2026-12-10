@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add Nova Editor's three mobile workspace layouts and a safe layout-switch fade."""
+"""Add three Nova workspaces while preserving Ae project, effect and timeline state."""
 from __future__ import annotations
 
 import os
