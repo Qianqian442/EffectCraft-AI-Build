@@ -11,7 +11,7 @@ name: Build Ae Android APK with shared compatibility validation
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/nova-editor-layout-family]
     paths:
       - '.github/workflows/build-effectcraft-ai.yml'
       - '.github/workflows/validate-nova-editor-layouts.yml'
@@ -35,6 +35,10 @@ on:
       - '.github/scripts/ai_assistant_plugin.rs'
       - '.github/scripts/upgrade_export_preflight.py'
       - '.github/scripts/verify_android_source_patches.py'
+      - '.github/scripts/generate_effect_covers.py'
+      - '.github/scripts/verify_effect_cover_manifest.py'
+      - '.github/scripts/tests/test_generate_effect_covers.py'
+      - 'assets/effect-cover-reference/**'
       - '.github/scripts/fix_am_effect_stack_reverse_transition.py'
       - '.github/scripts/add_unified_project_import_toolbar_button.py'
       - '.github/scripts/brand_ae_visible_names.py'
@@ -2033,6 +2037,22 @@ jobs:
           set -euo pipefail
           python3 -m py_compile build-assets/.github/scripts/build_advanced_mobile_effects_pack.py
           python3 build-assets/.github/scripts/build_advanced_mobile_effects_pack.py
+
+      - name: Generate the shared dog-photo effect covers from real Ae renderers
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          BUILD_ASSETS_DIR: ${{ github.workspace }}/build-assets
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/generate_effect_covers.py build-assets/.github/scripts/verify_effect_cover_manifest.py
+          python3 build-assets/.github/scripts/generate_effect_covers.py --prepare
+          cargo run --release -p effectcraft-effects --example generate_effect_covers -- \
+            "$EFFECTCRAFT_DIR/assets/effect-cover-reference/dog-reference.png" \
+            "$EFFECTCRAFT_DIR/assets/effect-covers/dog" \
+            "$EFFECTCRAFT_DIR/assets/effect-covers/manifest.json" \
+            "$EFFECTCRAFT_DIR/crates/ui-egui/src/generated_effect_covers.rs"
+          python3 build-assets/.github/scripts/verify_effect_cover_manifest.py
+          echo "Only dog-photo covers with validated EffectSpec pixel changes are embedded in Ae."
 
       - name: Configure preinstalled Android SDK
         shell: bash
