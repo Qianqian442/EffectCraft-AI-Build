@@ -20,7 +20,7 @@ on:
       - '.github/workflows/validate-adobe-ae-plugin-tools.yml'
       - 'docs/ADOBE_AFTER_EFFECTS_PLUGIN_COMPATIBILITY.md'
   push:
-    branches: [ae-adobe-plugin-compat]
+    branches: [ae-adobe-plugin-compat, ae/native-editor-source-vendor-20261210]
     paths:
       - '.github/scripts/inventory_adobe_ae_plugins.py'
       - '.github/scripts/test_inventory_adobe_ae_plugins.py'
