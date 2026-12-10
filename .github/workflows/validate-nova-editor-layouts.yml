@@ -62,10 +62,23 @@ jobs:
           repository: Comett1225/AbsentMotion
           ref: 5eac10104630ba40706b825e6ff6878e0e804a61
           path: absentmotion
+      - name: Check out pinned G'MIC core source
+        uses: actions/checkout@v4
+        with:
+          repository: GreycLab/gmic
+          ref: ab8edd0e6abc24ff98b4da80dae0416dec274617
+          path: gmic
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Build G'MIC native image-processing library
+        working-directory: gmic/src
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfftw3-dev libcurl4-openssl-dev libpng-dev libjpeg-dev libtiff-dev libopenexr-dev libwebp-dev
+          make -j2 lib
+          test -s libgmic.a
       - name: Compile workspace and effect patchers
         run: |
           python3 -m py_compile \
