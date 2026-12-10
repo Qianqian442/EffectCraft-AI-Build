@@ -74,8 +74,10 @@ def main() -> None:
     if not capacity or int(capacity.group(1)) < 1024:
         fail("The native effects integration reduced user plug-in capacity; expected at least 1024 slots.")
     trampoline_block = plugin.split("const TRAMPOLINES:", 1)[-1].split("/// Flatten an instance", 1)[0]
-    if len(re.findall(r"\btrampoline::<\d+>", trampoline_block)) < 1024:
-        fail("The plug-in trampoline table was not expanded to match its declared capacity.")
+    trampoline_values = re.search(r"trampolines!\((.*?)\);", trampoline_block, re.S)
+    slot_count = len(re.findall(r"\b\d+\b", trampoline_values.group(1))) if trampoline_values else 0
+    if slot_count < 1024:
+        fail(f"The plug-in trampoline table declares only {slot_count} slots, not the required 1024.")
     for token in (
         "EFFECTCRAFT_CAPCRAFT_REELFX_PLUGIN_API_V1",
         "PluginParamKind::Text",
