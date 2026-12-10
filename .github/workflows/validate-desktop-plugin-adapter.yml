@@ -2,6 +2,14 @@ name: Validate desktop plug-in compatibility adapter
 
 on:
   workflow_call:
+  push:
+    branches: [ae/native-editor-source-vendor-20261210]
+    paths:
+      - '.github/workflows/validate-desktop-plugin-adapter.yml'
+      - '.github/scripts/add_desktop_plugin_package_support.py'
+      - '.github/scripts/add_plugin_migration_progress.py'
+      - '.github/scripts/inventory_adobe_ae_plugins.py'
+      - '.github/scripts/verify_android_source_patches.py'
   workflow_dispatch:
   pull_request:
     branches: [main]
