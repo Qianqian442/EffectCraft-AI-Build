@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Apply the first native AbsentMotion external-navigation cleanup.
 
-Pinned input: Comett1225/AbsentMotion v5.1.1. Only browser/web jump actions are
+Pinned input: Comett1225/AbsentMotion v5.5.4 (Apache-2.0). Only browser/web jump actions are
 removed here. Local help WebView navigation, project/media URI handling, Android
 permission/settings flows, and the in-app APK download/install flow are retained.
 """
@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-PIN = "f350576485c42ff7aefa5c2f205b9f1b8ad873f7"
+PIN = "5eac10104630ba40706b825e6ff6878e0e804a61"
 MARKER = "AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1"
 
 
@@ -91,21 +91,13 @@ def patch_update_dialog(root: Path) -> None:
     )
     source = replace_exact(
         source,
-        "        if (available.external) Detail(stringResource(R.string.update_external))\n",
-        "",
-        "remove external-release browser prompt",
-    )
-    source = replace_exact(
-        source,
-        "            Secondary(stringResource(R.string.update_changelog)) { open(release.link) }\n",
-        "",
-        "remove external changelog link",
-    )
-    source = replace_exact(
-        source,
-        "            else if (!available.external) Primary(stringResource(R.string.update_download)) { close(); open(release.link) }\n",
-        "",
-        "remove external download-page fallback",
+        "            onChangelog = { open(release.link) }, onLater = close, onDownload = {\n"
+        "                if (release.apk != null) start(release) else { close(); open(release.link) }\n"
+        "            },\n",
+        "            onChangelog = {}, onLater = close, onDownload = {\n"
+        "                if (release.apk != null) start(release) else close()\n"
+        "            },\n",
+        "remove external changelog and download-page fallback while retaining in-app APK updater",
     )
     source = source.replace(
         "@Composable\ninternal fun UpdateDialog() {",
@@ -118,6 +110,34 @@ def patch_update_dialog(root: Path) -> None:
         raise SystemExit("The safe in-app APK update/download flow was accidentally removed.")
     path.write_text(source, encoding="utf-8")
     print("Patched UpdateDialog: external changelog/download-page jumps removed; in-app APK flow retained.")
+
+
+def patch_update_offer(root: Path) -> None:
+    path = root / "shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt"
+    source = path.read_text(encoding="utf-8")
+    if MARKER in source:
+        return
+    source = replace_exact(
+        source,
+        "    if (available.external) detail(stringResource(R.string.update_external))\n",
+        "",
+        "remove external release page notice",
+    )
+    source = replace_exact(
+        source,
+        "        DialogPill(stringResource(R.string.update_changelog), primary = false, onClick = onChangelog)\n",
+        "",
+        "remove external changelog action",
+    )
+    source = source.replace(
+        "internal fun UpdateOfferContent(",
+        "// " + MARKER + "\ninternal fun UpdateOfferContent(",
+        1,
+    )
+    if "R.string.update_external" in source or "R.string.update_changelog" in source:
+        raise SystemExit("UpdateOfferContent still exposes an external release/changelog link.")
+    path.write_text(source, encoding="utf-8")
+    print("Patched UpdateOfferContent: external release/changelog actions removed.")
 
 
 def audit(root: Path) -> None:
@@ -139,6 +159,7 @@ def audit(root: Path) -> None:
     for relative in (
         "android/src/main/kotlin/app/absentmotion/ui/home/HelpScreen.kt",
         "android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt",
+        "shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt",
     ):
         source = (root / relative).read_text(encoding="utf-8")
         if MARKER not in source:
@@ -154,6 +175,7 @@ def main() -> None:
         raise SystemExit("AbsentMotion checkout is incomplete or missing its license/Android source.")
     patch_help(root)
     patch_update_dialog(root)
+    patch_update_offer(root)
     audit(root)
 
 
