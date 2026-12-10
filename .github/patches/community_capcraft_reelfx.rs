@@ -1,0 +1,447 @@
+// EFFECTCRAFT_CAPCRAFT_FORGE_REELFX_V1
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 CapCraft Forge contributors
+// SPDX-FileCopyrightText: 2026 Vibha Ramprakash (claude-video-effects, MIT)
+//
+// Adapter: CapCraft Forge's 51 ReelFX routines become ordinary Ae effects.
+// Ae still owns project data, evaluated/keyframed parameters, undo, preview and export.
+
+use std::collections::{BTreeMap, HashSet};
+use std::sync::{Arc, OnceLock};
+
+use tiny_skia::{IntSize, Pixmap};
+
+use crate::plugin::{
+    self, EffectPlugin, PluginFrame, PluginManifest, PluginParam, PluginParamKind, PluginParams,
+};
+
+struct CapCraftReelFx {
+    source_effect: &'static capcraft_reelfx::Effect,
+    setting_ids: Vec<(capcraft_reelfx::Setting, String)>,
+    manifest: PluginManifest,
+}
+
+fn chinese_effect_name(id: &str, fallback: &str) -> String {
+    let name = match id {
+        "noise" => "短片叠影",
+        "lineup" => "卡片阵列",
+        "locked-on" => "人脸锁定",
+        "orbit" => "环绕卡片",
+        "lean-in" => "快速推近",
+        "backdrop-word" => "背景大字",
+        "spotlight" => "人物聚光",
+        "the-bill" => "清单票据",
+        "moody" => "电影氛围调色",
+        "swipe" => "前后对比滑动",
+        "todo" => "待办清单",
+        "tap" => "关注按钮",
+        "pause-point" => "定格指示",
+        "uninstall" => "故障卸载条",
+        "reel-frame" => "短片画框",
+        "shortcut-rain" => "快捷键雨",
+        "reject-stamp" => "红色拒绝印章",
+        "countdown-flip" => "翻页倒计时",
+        "rabbit-hole" => "旋转隧道",
+        "cover-star" => "杂志封面",
+        "scribble" => "手绘涂鸦",
+        "glass-widgets" => "玻璃浮窗",
+        "red-collage" => "红色拼贴",
+        "split-headline" => "分屏标题",
+        "pastel-word" => "粉彩文字",
+        "check-pills" => "清单胶囊",
+        "timeline" => "剪辑时间线",
+        "headline-box" => "双行标题框",
+        "profile-wall" => "作品墙",
+        "tier-list" => "等级榜单",
+        "broll-split" => "画中画分割",
+        "phone-fan" => "手机扇形展开",
+        "dot-reveal" => "点阵显影",
+        "headline-wall" => "标题墙",
+        "checklist" => "逐项核对",
+        "liquid-glass-graph" => "液态玻璃图表",
+        "comment-box" => "评论卡片",
+        "carousel-spin" => "三维旋转轮播",
+        "match-cut" => "匹配剪辑",
+        "apple-toggles" => "开关面板",
+        "led-sign" => "霓虹灯牌",
+        "slow-push" => "电影慢推",
+        "over-the-shoulder-zoom" => "双角放大图表",
+        "messages" => "消息通知",
+        "place-in-grid" => "九宫格排布",
+        "tape-label" => "胶带标签",
+        "select-resize" => "选框缩放",
+        "wave-trim" => "静音剪除",
+        "huge-strike" => "巨型划线文字",
+        "crayon-write" => "蜡笔书写",
+        "fan-build" => "扇形展开",
+        _ => return fallback.to_string(),
+    };
+    name.to_string()
+}
+
+fn chinese_description(id: &str, fallback: &str) -> String {
+    let description = match id {
+        "noise" => "多张短片画面依次叠加，形成动态卡片墙。",
+        "lineup" => "多张编号卡片按弧线展开。",
+        "locked-on" => "为主体添加取景框和锁定提示。",
+        "orbit" => "卡片围绕画面主体旋转排列。",
+        "lean-in" => "快速推近并突出重点文字。",
+        "backdrop-word" => "在主体后方显示醒目的大字。",
+        "spotlight" => "压暗环境并突出主体光照。",
+        "the-bill" => "生成逐行展开的票据式文字卡。",
+        "moody" => "应用偏暗、柔和的电影色调。",
+        "swipe" => "以滑动分界线展示前后画面对比。",
+        "todo" => "显示逐项勾选的任务卡片。",
+        "tap" => "弹出关注按钮并播放状态变化。",
+        "pause-point" => "定格画面并添加指示箭头。",
+        "uninstall" => "播放故障风格的卸载进度动画。",
+        "reel-frame" => "将画面收进竖屏短片卡片。",
+        "shortcut-rain" => "在背景中生成下落的快捷键。",
+        "reject-stamp" => "添加醒目的红色印章动画。",
+        "countdown-flip" => "显示翻页式倒计时。",
+        "rabbit-hole" => "生成旋转、缩放的隧道效果。",
+        "cover-star" => "将画面设计成杂志封面。",
+        "scribble" => "绘制环绕主体的手绘线条。",
+        "glass-widgets" => "生成半透明玻璃信息卡片。",
+        "red-collage" => "组合黑白画面、红色文字和拼贴层。",
+        "split-headline" => "以分屏版式显示标题卡片。",
+        "pastel-word" => "生成粉彩背景和醒目文字。",
+        "check-pills" => "生成网格背景和逐项点选胶囊。",
+        "timeline" => "叠加电影时间码、录制标记和播放头。",
+        "headline-box" => "以双行版式强调标题。",
+        "profile-wall" => "生成作品墙和动态计数。",
+        "tier-list" => "将选中内容放入等级列表。",
+        "broll-split" => "将辅助画面和主体分屏呈现。",
+        "phone-fan" => "以扇形方式展开多张手机画面。",
+        "dot-reveal" => "通过动态点阵显现画面。",
+        "headline-wall" => "堆叠多条标题并显示统计数字。",
+        "checklist" => "逐项旋转并勾选任务。",
+        "liquid-glass-graph" => "显示玻璃质感图表和动态数值。",
+        "comment-box" => "生成评论卡片、输入和回应动画。",
+        "carousel-spin" => "以三维轮播方式排列画面卡片。",
+        "match-cut" => "通过标题标记形成匹配剪辑视觉。",
+        "apple-toggles" => "生成逐项开启的设置开关卡片。",
+        "led-sign" => "生成逐字点亮的霓虹灯牌。",
+        "slow-push" => "缓慢推近主体并柔化背景。",
+        "over-the-shoulder-zoom" => "在主体两侧依次显示放大图表。",
+        "messages" => "依次弹出消息通知卡片。",
+        "place-in-grid" => "将画面缩小并布置在九宫格中。",
+        "tape-label" => "添加胶带质感的文字标签。",
+        "select-resize" => "显示选区并播放拖动缩放动画。",
+        "wave-trim" => "显示静音区段被剪除的过程。",
+        "huge-strike" => "以巨型文字和划线突出重点。",
+        "crayon-write" => "用蜡笔笔触绘制文字和下划线。",
+        "fan-build" => "将多张画面卡片逐一扇形展开。",
+        _ => fallback,
+    };
+    description.to_string()
+}
+
+fn chinese_param_label(key: &str, index: usize) -> String {
+    let known = match key {
+        "text" => "显示文字",
+        "images" => "图片素材",
+        "size" => "卡片大小",
+        "zoom" => "缩放倍率",
+        "look" => "视觉风格",
+        "color" | "colour" => "颜色",
+        "strength" => "效果强度",
+        "push" => "推近幅度",
+        "duration" => "持续时间",
+        "speed" => "动画速度",
+        "angle" => "旋转角度",
+        "position" => "位置",
+        "width" => "宽度",
+        "height" => "高度",
+        "count" => "数量",
+        "font" => "字体",
+        "headline" => "主标题",
+        "subtitle" => "副标题",
+        "label" => "标签文字",
+        "before" => "前景文字",
+        "after" => "后景文字",
+        "opacity" => "不透明度",
+        "blur" => "模糊程度",
+        "glow" => "发光强度",
+        "delay" => "延迟时间",
+        "gap" => "间距",
+        "rows" => "行数",
+        "columns" => "列数",
+        "color1" => "颜色一",
+        "color2" => "颜色二",
+        "color3" => "颜色三",
+        "background" => "背景颜色",
+        "accent" => "强调颜色",
+        "mode" => "显示模式",
+        "style" => "样式",
+        "seed" => "随机种子",
+        _ => "",
+    };
+    if !known.is_empty() {
+        return known.to_string();
+    }
+    let tokens = key
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .map(|s| match s.to_ascii_lowercase().as_str() {
+            "text" | "word" | "title" => "文字",
+            "image" | "images" | "photo" | "picture" => "图片",
+            "size" | "scale" => "大小",
+            "zoom" => "缩放",
+            "color" | "colour" => "颜色",
+            "look" | "style" => "风格",
+            "speed" => "速度",
+            "time" | "duration" => "时长",
+            "angle" | "rotation" => "角度",
+            "width" => "宽度",
+            "height" => "高度",
+            "count" | "number" => "数量",
+            "position" | "offset" => "位置",
+            "opacity" => "不透明度",
+            "strength" | "amount" => "强度",
+            "blur" => "模糊",
+            "glow" => "发光",
+            "line" => "线条",
+            "font" => "字体",
+            "background" | "backdrop" => "背景",
+            "foreground" => "前景",
+            "delay" => "延迟",
+            "gap" | "spacing" => "间距",
+            "rows" => "行数",
+            "columns" | "cols" => "列数",
+            "radius" => "半径",
+            "threshold" => "阈值",
+            "intensity" => "强度",
+            _ => "",
+        })
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>();
+    if tokens.is_empty() {
+        format!("自定义参数{}", index + 1)
+    } else {
+        tokens.join("")
+    }
+}
+
+fn parameter_id(key: &str, index: usize, used: &mut HashSet<String>) -> String {
+    let mut id = key
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '_' })
+        .collect::<String>();
+    while id.starts_with('_') {
+        id.remove(0);
+    }
+    while id.ends_with('_') {
+        id.pop();
+    }
+    if id.is_empty() {
+        id = format!("setting_{}", index + 1);
+    }
+    if !used.insert(id.clone()) {
+        id = format!("{id}_{}", index + 1);
+        used.insert(id.clone());
+    }
+    id
+}
+
+fn color_from_hex(value: &str) -> [f64; 4] {
+    let s = value.trim().trim_start_matches('#');
+    if s.len() == 6 {
+        if let Ok(n) = u32::from_str_radix(s, 16) {
+            return [
+                ((n >> 16) & 255) as f64 / 255.0,
+                ((n >> 8) & 255) as f64 / 255.0,
+                (n & 255) as f64 / 255.0,
+                1.0,
+            ];
+        }
+    }
+    [1.0, 1.0, 1.0, 1.0]
+}
+
+fn hex_from_color(c: [f64; 4]) -> String {
+    let r = (c[0].clamp(0.0, 1.0) * 255.0).round() as u8;
+    let g = (c[1].clamp(0.0, 1.0) * 255.0).round() as u8;
+    let b = (c[2].clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+fn slider_kind(default: f64, key: &str) -> PluginParamKind {
+    if key.to_ascii_lowercase().contains("angle") || key.to_ascii_lowercase().contains("rotation") {
+        return PluginParamKind::Angle { default };
+    }
+    let (min, max, slider_min, slider_max, decimals) = if default >= 0.0 && default <= 1.0 {
+        (0.0, 1.0, 0.0, 1.0, 2)
+    } else if default > 1.0 {
+        let max = (default * 3.0).max(default + 1.0).min(100_000.0);
+        (0.0, max, 0.0, max, 2)
+    } else {
+        let min = (default * 3.0).min(-1.0).max(-100_000.0);
+        (min, 0.0, min, 0.0, 2)
+    };
+    PluginParamKind::Slider {
+        default,
+        min,
+        max,
+        slider_min: Some(slider_min),
+        slider_max: Some(slider_max),
+        decimals,
+    }
+}
+
+impl CapCraftReelFx {
+    fn new(effect: &'static capcraft_reelfx::Effect) -> Self {
+        let mut used = HashSet::new();
+        used.insert("fx_duration".to_string());
+        used.insert("fx_strength".to_string());
+        let mut params = vec![
+            PluginParam {
+                id: "fx_duration".into(),
+                name: "持续时间".into(),
+                kind: PluginParamKind::Slider {
+                    default: 30.0,
+                    min: 0.25,
+                    max: 300.0,
+                    slider_min: Some(0.5),
+                    slider_max: Some(60.0),
+                    decimals: 2,
+                },
+            },
+            PluginParam {
+                id: "fx_strength".into(),
+                name: "效果强度".into(),
+                kind: PluginParamKind::Slider {
+                    default: 1.0,
+                    min: 0.0,
+                    max: 1.0,
+                    slider_min: Some(0.0),
+                    slider_max: Some(1.0),
+                    decimals: 2,
+                },
+            },
+        ];
+        let mut setting_ids = Vec::new();
+        for (index, setting) in capcraft_reelfx::settings(effect.name).into_iter().enumerate() {
+            let id = parameter_id(&setting.key, index, &mut used);
+            let name = chinese_param_label(&setting.key, index);
+            let kind = match setting.kind {
+                capcraft_reelfx::Kind::Text => PluginParamKind::Text {
+                    default: setting.default.clone(),
+                },
+                capcraft_reelfx::Kind::Color => PluginParamKind::Color {
+                    default: color_from_hex(&setting.default),
+                },
+                capcraft_reelfx::Kind::Number => {
+                    let default = setting.default.parse::<f64>().unwrap_or(0.0);
+                    slider_kind(default, &setting.key)
+                }
+            };
+            params.push(PluginParam { id: id.clone(), name, kind });
+            setting_ids.push((setting, id));
+        }
+        let manifest = PluginManifest {
+            api: plugin::PLUGIN_API_VERSION,
+            id: format!("org.capcraftforge.reelfx.{}", effect.name),
+            name: chinese_effect_name(effect.name, effect.title),
+            category: "Stylize".into(),
+            version: "0.0.9".into(),
+            author: "CapCraft Forge contributors; Vibha Ramprakash (claude-video-effects, MIT)".into(),
+            description: chinese_description(effect.name, effect.desc),
+            params,
+        };
+        Self { source_effect: effect, setting_ids, manifest }
+    }
+}
+
+impl EffectPlugin for CapCraftReelFx {
+    fn manifest(&self) -> &PluginManifest {
+        &self.manifest
+    }
+
+    fn source(&self) -> String {
+        "CapCraft Forge 0.0.9 · ReelFX · AGPL-3.0-or-later".into()
+    }
+
+    fn render(&self, frame: &mut PluginFrame, params: &PluginParams, time: f64) -> Result<(), String> {
+        let (w, h) = (frame.width as usize, frame.height as usize);
+        if w == 0 || h == 0 || frame.pixels.len() != w.saturating_mul(h) {
+            return Err("CapCraft ReelFX 收到无效画面尺寸".into());
+        }
+        let duration = params.f("fx_duration").clamp(0.25, 300.0) as f32;
+        let strength = params.f("fx_strength").clamp(0.0, 1.0) as f32;
+        if time < 0.0 || time as f32 >= duration || strength <= 0.0 {
+            return Ok(());
+        }
+
+        let mut rgba = Vec::with_capacity(frame.pixels.len() * 4);
+        let mut card_rgba = Vec::with_capacity(frame.pixels.len() * 4);
+        for pixel in frame.pixels.iter() {
+            let alpha = pixel[3].clamp(0.0, 1.0);
+            let inv = if alpha > 1e-6 { 1.0 / alpha } else { 0.0 };
+            for channel in 0..3 {
+                rgba.push((pixel[channel] * inv).clamp(0.0, 1.0).mul_add(255.0, 0.5) as u8);
+                card_rgba.push((pixel[channel].clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
+            }
+            let a = (alpha * 255.0 + 0.5) as u8;
+            rgba.push(a);
+            card_rgba.push(a);
+        }
+
+        let mut options = BTreeMap::<String, String>::new();
+        for (setting, id) in &self.setting_ids {
+            let value = match setting.kind {
+                capcraft_reelfx::Kind::Text => params.text(id).to_string(),
+                capcraft_reelfx::Kind::Color => hex_from_color(params.color(id)),
+                capcraft_reelfx::Kind::Number => format!("{:.6}", params.f(id)),
+            };
+            options.insert(setting.key.clone(), value);
+        }
+
+        let end = duration.max(0.25);
+        let mut run = capcraft_reelfx::Run::new(self.source_effect.name, 0.0, end, options)
+            .ok_or_else(|| format!("CapCraft ReelFX {} 不存在", self.source_effect.name))?;
+        run.strength = vec![(0.0, strength), (end, strength)];
+
+        if self.source_effect.cards {
+            let size = IntSize::from_wh(w as u32, h as u32)
+                .ok_or_else(|| "CapCraft ReelFX 画面尺寸无效".to_string())?;
+            if let Some(card) = Pixmap::from_vec(card_rgba, size) {
+                run.cards = Arc::new(vec![card]);
+            }
+        }
+
+        let mut runs = vec![run];
+        let drew = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            capcraft_reelfx::draw(&mut rgba, w, h, None, None, &mut runs, time as f32)
+        }))
+        .map_err(|_| format!("CapCraft ReelFX {} 处理失败", self.source_effect.name))?;
+
+        if drew {
+            for (pixel, bytes) in frame.pixels.iter_mut().zip(rgba.chunks_exact(4)) {
+                let alpha = (bytes[3] as f32 / 255.0).clamp(0.0, 1.0);
+                pixel[0] = (bytes[0] as f32 / 255.0) * alpha;
+                pixel[1] = (bytes[1] as f32 / 255.0) * alpha;
+                pixel[2] = (bytes[2] as f32 / 255.0) * alpha;
+                pixel[3] = alpha;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Register all CapCraft Forge ReelFX entries as ordinary Ae effect instances.
+pub fn register() -> Result<usize, String> {
+    static REGISTERED: OnceLock<Result<usize, String>> = OnceLock::new();
+    REGISTERED
+        .get_or_init(|| {
+            let mut count = 0usize;
+            for effect in capcraft_reelfx::effects() {
+                let plugin = CapCraftReelFx::new(effect);
+                plugin.manifest.validate()?;
+                plugin::register_plugin(Arc::new(plugin))?;
+                count += 1;
+            }
+            Ok(count)
+        })
+        .clone()
+}
