@@ -81,8 +81,12 @@ def main() -> None:
             fail(f"Ae's native plug-in API string parameter support is missing: {token}")
 
     effects_cargo = (root / "crates/effects/Cargo.toml").read_text(encoding="utf-8")
-    if 'capcraft-reelfx = { path = "../../../../../capcraft-forge/src/crates/capcraft-reelfx" }' not in effects_cargo:
+    dependency = re.search(r'capcraft-reelfx = \{ path = "([^"]+)" \}', effects_cargo)
+    if not dependency:
         fail("The pinned CapCraft ReelFX crate is not linked into Ae's effect engine.")
+    dependency_path = (root / "crates/effects" / dependency.group(1)).resolve()
+    if not (dependency_path / "Cargo.toml").is_file() or dependency_path.name != "capcraft-reelfx":
+        fail(f"The relative CapCraft ReelFX dependency does not resolve: {dependency_path}")
 
     effects_lib = (root / "crates/effects/src/lib.rs").read_text(encoding="utf-8")
     if "pub mod community_capcraft_reelfx;" not in effects_lib:
