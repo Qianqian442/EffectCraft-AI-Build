@@ -43,6 +43,19 @@ JAVA_REFERENCE_METHODS = r"""
         return result;
     }
 
+    public static void clearAiReferenceVideo() {
+        __CLASS__ activity = aiActivity.get();
+        if (activity == null) return;
+        activity.runOnUiThread(() -> {
+            java.io.File previous = activity.aiReferenceVideoFile;
+            activity.aiReferenceVideoFile = null;
+            activity.aiReferenceVideoResult = null;
+            if (previous != null && previous.exists() && !previous.delete()) {
+                Log.w(TAG, "Could not delete the cached AI reference video.");
+            }
+        });
+    }
+
 
     private String referenceVideoError(String message) {
         try {
@@ -301,6 +314,28 @@ fn open_reference_video_picker() -> Result<(), String> {
     Err("参考视频选择仅在 Android 版本中启用。".into())
 }
 
+
+#[cfg(target_os = "android")]
+fn clear_reference_video_file() -> Result<(), String> {
+    with_android_vm(|vm| {
+        vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+            let activity = env.load_class(jni::jni_str!("com.artcraft.effectcraft.EffectCraftActivity"))?;
+            env.call_static_method(
+                &activity,
+                jni::jni_str!("clearAiReferenceVideo"),
+                jni::jni_sig!("()V"),
+                &[],
+            )?;
+            Ok(())
+        }).map_err(|error| error.to_string())
+    })
+}
+
+#[cfg(not(target_os = "android"))]
+fn clear_reference_video_file() -> Result<(), String> {
+    Ok(())
+}
+
 #[cfg(target_os = "android")]
 fn ai_reference_video_poll() -> Result<Option<String>, String> {
     with_android_vm(|vm| {
@@ -441,8 +476,13 @@ def patch_rust(effectcraft: Path) -> None:
 """
     dispatch_add = """    state.open = window_open;
     if remove_reference_video {
-        state.reference_video = None;
-        state.notice = "已移除参考视频附件。".into();
+        match clear_reference_video_file() {
+            Ok(()) => {
+                state.reference_video = None;
+                state.notice = "已移除参考视频附件并清理本机缓存。".into();
+            }
+            Err(error) => state.notice = format!("清理参考视频缓存失败：{error}"),
+        }
     }
     if open_reference_video {
         match open_reference_video_picker() {
