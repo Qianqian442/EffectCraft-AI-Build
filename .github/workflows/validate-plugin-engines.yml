@@ -2,7 +2,7 @@ name: Validate Newton, GeoTracker, LoopFlow and Lockdown engines
 
 on:
   push:
-    branches: [main]
+    branches: [main, ae/native-editor-source-vendor-20261210]
     paths:
       - '.github/scripts/integrate_newton_rapier.py'
       - '.github/workflows/validate-plugin-engines.yml'
