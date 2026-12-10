@@ -68,6 +68,7 @@ def patch_help(root: Path) -> None:
     print("Patched HelpScreen: bundled/local help remains; external browser jumps are blocked.")
 
 
+
 def patch_update_dialog(root: Path) -> None:
     path = root / "android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt"
     source = path.read_text(encoding="utf-8")
@@ -80,35 +81,33 @@ def patch_update_dialog(root: Path) -> None:
         "",
         "remove external URI handler import from UpdateDialog",
     )
-    source = replace_exact(
-        source,
-        "    val links = LocalUriHandler.current\\n"
-        "    fun open(link: String) = runCatching { links.openUri(link) }.onFailure {\\n"
-        "        android.widget.Toast.makeText(context, context.getString(R.string.update_open_failed), android.widget.Toast.LENGTH_LONG).show()\\n"
-        "    }\\n",
-        "",
-        "remove browser opener from UpdateDialog",
-    )
+    old_opener = """    val links = LocalUriHandler.current
+    fun open(link: String) = runCatching { links.openUri(link) }.onFailure {
+        android.widget.Toast.makeText(context, context.getString(R.string.update_open_failed), android.widget.Toast.LENGTH_LONG).show()
+    }
+"""
+    source = replace_exact(source, old_opener, "", "remove browser opener from UpdateDialog")
 
-    # Keep the callback parameter required by this pinned UpdateOfferContent API,
-    # but turn changelog navigation into a no-op rather than opening an external page.
+    # This pinned UpdateOfferContent API requires an onChangelog callback. Keep the
+    # callback but make it inert; remove the external download-page fallback as well.
+    old_actions = """            onChangelog = { open(release.link) }, onLater = close, onDownload = {
+                if (release.apk != null) start(release) else { close(); open(release.link) }
+            },"""
+    new_actions = """            onChangelog = {}, onLater = close, onDownload = {
+                if (release.apk != null) start(release) else {
+                    close()
+                    android.widget.Toast.makeText(context, "该版本未提供应用内安装包。", android.widget.Toast.LENGTH_LONG).show()
+                }
+            },"""
     source = replace_exact(
-        source,
-        "            onChangelog = { open(release.link) }, onLater = close, onDownload = {\\n"
-        "                if (release.apk != null) start(release) else { close(); open(release.link) }\\n"
-        "            },",
-        "            onChangelog = {}, onLater = close, onDownload = {\\n"
-        "                if (release.apk != null) start(release) else {\\n"
-        "                    close()\\n"
-        "                    android.widget.Toast.makeText(context, \\\"该版本未提供应用内安装包。\\\", android.widget.Toast.LENGTH_LONG).show()\\n"
-        "                }\\n"
-        "            },",
+        source, old_actions, new_actions,
         "remove external changelog/download-page links while keeping in-app updater",
     )
-    source = source.replace(
+    source = replace_exact(
+        source,
         "@Composable\\ninternal fun UpdateDialog() {",
         "// " + MARKER + "\\n@Composable\\ninternal fun UpdateDialog() {",
-        1,
+        "mark UpdateDialog external-navigation cleanup",
     )
     if "LocalUriHandler" in source or "open(release.link)" in source or "links.openUri" in source:
         raise SystemExit("UpdateDialog still exposes an external browser jump.")
