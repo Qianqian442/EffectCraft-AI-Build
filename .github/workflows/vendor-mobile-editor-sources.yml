@@ -26,7 +26,7 @@ jobs:
       - name: Check out Ae source
         uses: actions/checkout@v4
         with:
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: true
 
       - name: Set up Python
@@ -73,4 +73,8 @@ jobs:
             exit 0
           fi
           git commit -m "Vendor native AbsentMotion and CapCraft Forge source trees"
+          # Keep the vendor commit based on the latest remote branch head. This avoids
+          # losing the import when a documentation/source commit lands during checkout.
+          git fetch origin "${BRANCH_NAME}"
+          git rebase "origin/${BRANCH_NAME}"
           git push origin "HEAD:${BRANCH_NAME}"
