@@ -308,13 +308,10 @@ def patch_effect_browser(root: Path) -> None:
         "    };\n"
     )
     new = (
-        "    // EFFECTCRAFT_LAYOUT_SCOPED_EFFECT_BROWSER_V1\n"
-        "    let capcraft_workspace = app.ui.workspace == \"CapCraft 布局\";\n"
+        "    // EFFECTCRAFT_SHARED_EFFECT_BROWSER_V2: all registered source effects are visible in every editor surface.\n"
         "    let keep = |e: &effectcraft_engine::effects::EffectSpec| {\n"
-        "        let capcraft_effect = e.id.starts_with(\"org.capcraftforge.reelfx.\");\n"
-        "        (capcraft_workspace == capcraft_effect)\n"
-        "            && depth_keeps(&view.depth, e)\n"
-        "            && (query.is_empty() || effectcraft_engine::effects::name_matches(e, &query) || crate::i18n::effects::matches(e.id, e.name, &query))\n"
+        "        depth_keeps(&view.depth, e)\n"
+        "            && (query.is_empty() || effectcraft_engine::effects::name_matches(e.id, &query) || effectcraft_engine::effects::name_matches(e.name, &query) || crate::i18n::effects::matches(e.id, e.name, &query))\n"
         "    };\n"
     )
     source = replace_once(source, old, new, "workspace-scoped effect browser")
