@@ -469,7 +469,9 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut 
             p.rect_stroke(clip, 4.0, Stroke::new(1.0, if selected { ACCENT } else { BORDER }), egui::StrokeKind::Inside);
             let mut props = Vec::new();
             layer.props.walk("", &mut |_, prop| {
-                for key in &prop.keys { props.push((prop.uid, key.time, prop.uid == selected_prop.unwrap_or(0))); }
+                for key in &prop.keys {
+                    props.push((prop.uid, key.time, selected_prop == Some(prop.uid) && state.selected_layer == Some(layer.id.0)));
+                }
             });
             let key_y = clip.center().y;
             for (prop_id, local_time, is_active) in props {
@@ -485,6 +487,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut 
                     let _ = exec(app, "time.set", json!({"time": comp_time}));
                     state.selected_layer = Some(layer.id.0);
                     state.selected_prop = Some(prop_id);
+                    let _ = exec(app, "prop.select", json!({"layer":layer.id.0,"prop":prop_id}));
                     state.panel = Panel::Curve;
                 }
             }
