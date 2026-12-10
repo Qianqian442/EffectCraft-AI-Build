@@ -150,6 +150,22 @@ jobs:
           name: capcraft-concat-effects-source-inventory
           path: capcraft-concat-effects-inventory.json
           if-no-files-found: error
+      - name: Build one namespaced effect catalogue for all editor surfaces
+        env:
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+          ABSENTMOTION_EFFECTS_INVENTORY: ${{ github.workspace }}/absentmotion-effects-inventory.json
+          CONCAT_EFFECTS_INVENTORY: ${{ github.workspace }}/capcraft-concat-effects-inventory.json
+          CAPCRAFT_FORGE_DIR: ${{ github.workspace }}/capcraft-forge
+          SHARED_EFFECT_CATALOG_OUT: ${{ github.workspace }}/shared-effect-catalog.json
+        run: |
+          python3 .github/scripts/build_shared_effect_catalog.py
+          test -s shared-effect-catalog.json
+      - name: Upload canonical shared effect catalogue
+        uses: actions/upload-artifact@v4
+        with:
+          name: ae-shared-effect-catalog
+          path: shared-effect-catalog.json
+          if-no-files-found: error
       - name: Compile and test every pinned Concat effect package
         working-directory: capcraft-forge/src
         run: |
