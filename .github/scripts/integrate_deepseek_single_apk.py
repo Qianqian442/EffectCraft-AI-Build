@@ -141,7 +141,7 @@ def main() -> None:
     ai_cpp = llama / "examples/llama.android/lib/src/main/cpp/ai_chat.cpp"
     ai_text = ai_cpp.read_text(encoding="utf-8")
     for old, new in (
-        ("constexpr int   DEFAULT_CONTEXT_SIZE    = 8192;", "constexpr int   DEFAULT_CONTEXT_SIZE    = 1536;"),
+        ("constexpr int   DEFAULT_CONTEXT_SIZE    = 8192;", "constexpr int   DEFAULT_CONTEXT_SIZE    = 12288;"),
         ("constexpr int   BATCH_SIZE              = 512;", "constexpr int   BATCH_SIZE              = 128;"),
     ):
         if old in ai_text:
@@ -159,7 +159,7 @@ def main() -> None:
 
     app_end = '    lines.append("    </application>")\n'
     app_add = """    # Local DeepSeek manager and inference service are private components inside this APK.
-    lines.append('        <activity android:name="com.artcraft.effectcraft.aiassistant.PluginManagerActivity" android:exported="false" android:label="EffectCraft DeepSeek 模型管理" />')
+    lines.append('        <activity android:name="com.artcraft.effectcraft.aiassistant.PluginManagerActivity" android:exported="false" android:label="Ae Qwen3 本地模型管理" />')
     lines.append('        <service android:name="com.artcraft.effectcraft.aiassistant.InferenceService" android:exported="false" />')
 """ + app_end
     if "com.artcraft.effectcraft.aiassistant.PluginManagerActivity" not in g:
@@ -308,25 +308,25 @@ project(':ai-runtime').projectDir = file('{ai_runtime_project_dir}')
         a = a[:import_start] + a[manager_start:]
     text_replacements = (
         ("你好！我是 EffectCraft AI 助手。导入 DeepSeek AI 插件 ZIP 并准备本地模型后，即可在这里离线对话。",
-         "你好！我是 EffectCraft 内置 DeepSeek AI 助手。首次使用时，在模型管理中下载本地模型后即可离线对话。"),
+         "你好！我是 Ae 本地 AI 助手。模型管理可下载 Qwen3 4B 增强模型；低内存设备将保留轻量模型。"),
         ('ui.label("DeepSeek 本地推理 · 插件通过 ZIP 导入");',
-         'ui.label("DeepSeek 本地推理 · 已集成在当前 APK");'),
+         'ui.label("Qwen3 4B 本地推理 · 已集成在当前 APK");'),
         ('ui.small("AI 插件已导入；首次使用请先准备模型。");',
-         'ui.small("内置 AI 引擎已就绪；首次使用请先下载模型。");'),
+         'ui.small("本地推理引擎已就绪；首次使用请下载 Qwen3 4B 模型。");'),
         ('ui.colored_label(Color32::from_rgb(210, 145, 35), "尚未导入 DeepSeek AI 插件 ZIP。");',
-         'ui.colored_label(Color32::from_rgb(210, 145, 35), "正在初始化内置 DeepSeek AI 引擎…");'),
+         'ui.colored_label(Color32::from_rgb(210, 145, 35), "正在初始化 Ae 本地 AI 引擎…");'),
         ('if ui.button("导入 AI 插件").clicked() {\n                    import_plugin = true;\n                }\n                ', ''),
         ('state.notice = "请选择 DeepSeek AI 插件 ZIP。随后 Android 会显示一次系统安装确认。".into();',
          'state.notice = "已打开 APK 内置的 DeepSeek 模型管理。".into();'),
         ('state.notice = "已请求打开 AI 插件的模型管理界面。".into()',
-         'state.notice = "已打开本地 DeepSeek 模型管理。".into()'),
+         'state.notice = "已打开 Ae 本地模型管理。".into()'),
         ('state.notice = "请先点击“导入 AI 插件”，选择 ZIP 并按 Android 系统提示完成安装后，即可使用本地 DeepSeek。".into();',
-         'state.notice = "请先打开“模型管理”下载约 1.02 GB 的本地 DeepSeek 模型。".into();'),
+         'state.notice = "请先打开“模型管理”下载约 3.31 GB 的 Qwen3 4B Q6 模型。".into();'),
         ('"无法连接 AI 插件服务，请确认插件已安装后重新打开助手。".into()',
-         '"无法连接 APK 内置的 DeepSeek 服务，请重新打开模型管理后重试。".into()'),
+         '"无法连接 APK 内置的本地 AI 服务，请重新打开模型管理后重试。".into()'),
         ('Err("独立 AI 插件连接仅在 Android 版本中启用。".into())',
-         'Err("APK 内置 DeepSeek 服务仅在 Android 版本中启用。".into())'),
-        ('Err("请在 Android 版 EffectCraft 中导入 AI 插件。".into())',
+         'Err("APK 内置本地 AI 服务仅在 Android 版本中启用。".into())'),
+        ('Err("请在 Ae Android 版中打开本地 AI 模型管理。".into())',
          'Err("请在 Android 版 EffectCraft 中打开本地模型管理。".into())'),
         ('Err("AI 插件模型管理仅在 Android 版本中启用。".into())',
          'Err("DeepSeek 本地模型管理仅在 Android 版本中启用。".into())'),
@@ -343,9 +343,9 @@ project(':ai-runtime').projectDir = file('{ai_runtime_project_dir}')
     assistant_target = effectcraft / "crates/ui-egui/src/ai_assistant.rs"
     assistant_target.write_text(a, encoding="utf-8")
 
-    print("DeepSeek llama.cpp runtime, manager and inference service are integrated into the main APK.")
+    print("Qwen3-compatible llama.cpp runtime, local model manager and inference service are integrated into the main APK.")
     print("The AI ZIP is a model-only package imported by the in-app manager; Android does not install another APK.")
-    print("The approximately 1.02 GB GGUF is imported into app-private storage and then used for local/offline inference.")
+    print("The Qwen3 4B Q6 GGUF (3.31 GB) is stored in app-private storage and used for on-device inference on supported memory tiers.")
 
 if __name__ == "__main__":
     main()
