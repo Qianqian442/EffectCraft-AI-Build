@@ -246,6 +246,7 @@ JAVA_REFERENCE_METHODS = r"""
 """
 
 RUST_REFERENCE_HELPERS = r'''
+// EFFECTCRAFT_AI_REFERENCE_VIDEO_V1
 fn reference_video_label(raw: &str) -> String {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else {
         return "已附加参考视频".into();
