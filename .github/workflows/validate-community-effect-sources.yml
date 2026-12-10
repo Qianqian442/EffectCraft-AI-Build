@@ -1,0 +1,44 @@
+name: Audit community editor effect sources
+
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/audit_community_effect_sources.py'
+      - '.github/workflows/validate-community-effect-sources.yml'
+      - '.github/FOUR_EDITOR_COMMUNITY_EFFECT_MIGRATION.md'
+  push:
+    branches:
+      - feature/nova-editor-layout-family
+    paths:
+      - '.github/scripts/audit_community_effect_sources.py'
+      - '.github/workflows/validate-community-effect-sources.yml'
+      - '.github/FOUR_EDITOR_COMMUNITY_EFFECT_MIGRATION.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out Ae source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check out AbsentMotion Pro community fork
+        run: git clone --depth 1 https://github.com/duplexspy/AbsentMotion-pro.git "$RUNNER_TEMP/absentmotion-pro"
+      - name: Check out CapCraft Android community source
+        run: git clone --depth 1 https://github.com/bearcraft-studios/capcraft-android.git "$RUNNER_TEMP/capcraft-android"
+      - name: Audit upstream effect definitions, shader packs, and licenses
+        env:
+          ABSENTMOTION_PRO_DIR: ${{ runner.temp }}/absentmotion-pro
+          CAPCRAFT_ANDROID_DIR: ${{ runner.temp }}/capcraft-android
+        run: python .github/scripts/audit_community_effect_sources.py
+      - name: Record that inventory is not renderer integration
+        run: |
+          echo "This job validates upstream source structure only."
+          echo "It does not count upstream definitions as effects integrated into Ae."
