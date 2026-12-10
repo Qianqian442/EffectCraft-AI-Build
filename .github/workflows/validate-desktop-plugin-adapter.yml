@@ -26,9 +26,6 @@ on:
       - '.github/scripts/add_ae_dual_project_import.py'
       - '.github/scripts/add_five_project_import_buttons.py'
       - '.github/scripts/verify_android_source_patches.py'
-      - '.github/scripts/add_am_single_motion_surface.py'
-      - '.github/scripts/add_am_effect_stack_navigation.py'
-      - '.github/scripts/fix_am_effect_stack_reverse_transition.py'
       - '.github/workflows/validate-desktop-plugin-adapter.yml'
       - '.github/workflows/build-effectcraft-ai.yml'
       - 'docs/android-arm64-desktop-plugin-compatibility.md'
@@ -98,14 +95,6 @@ jobs:
             .github/scripts/add_ae_dual_project_import.py \
             .github/scripts/add_chroma_key_effect.py \
             .github/scripts/configure_android_storage_fallback.py \
-            .github/scripts/add_am_mobile_layout.py \
-            .github/scripts/build_am_mobile_editing_page.py \
-            .github/scripts/add_mobile_camera_tracker_ui.py \
-            .github/scripts/add_am_motion_effect_editor.py \
-            .github/scripts/add_am_single_motion_surface.py \
-            .github/scripts/add_am_effect_stack_navigation.py \
-            .github/scripts/fix_am_effect_stack_reverse_transition.py \
-            .github/scripts/apply_ae_10gb_am_performance_profile.py \
             .github/scripts/add_windows_runtime_ui.py \
             .github/scripts/integrate_windows_compat_runtime.py \
             .github/scripts/integrate_binary_reconstruction.py \
