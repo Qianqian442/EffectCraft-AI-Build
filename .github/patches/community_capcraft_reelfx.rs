@@ -292,6 +292,22 @@ fn slider_kind(default: f64, key: &str) -> PluginParamKind {
     }
 }
 
+const REELFX_MAX_FRAME_PIXELS: usize = 8_294_400;
+const REELFX_MAX_FRAME_WIDTH: usize = 7_680;
+const REELFX_MAX_FRAME_HEIGHT: usize = 4_320;
+
+fn checked_reelfx_frame_pixels(width: u32, height: u32, buffer_len: usize) -> Result<usize, String> {
+    let (w, h) = (width as usize, height as usize);
+    let pixels = w.checked_mul(h)
+        .ok_or_else(|| "CapCraft ReelFX 画面尺寸溢出".to_string())?;
+    if w == 0 || h == 0 || w > REELFX_MAX_FRAME_WIDTH || h > REELFX_MAX_FRAME_HEIGHT
+        || pixels > REELFX_MAX_FRAME_PIXELS || buffer_len != pixels
+    {
+        return Err("画面超过此效果的移动端安全处理上限（最大 4K）".into());
+    }
+    Ok(pixels)
+}
+
 impl CapCraftReelFx {
     fn new(effect: &'static capcraft_reelfx::Effect) -> Self {
         let mut used = HashSet::new();
@@ -407,19 +423,9 @@ impl EffectPlugin for CapCraftReelFx {
 
     fn render(&self, frame: &mut PluginFrame, params: &PluginParams, time: f64) -> Result<(), String> {
         // EFFECTCRAFT_REELFX_MOBILE_FRAME_BUDGET_V1
-        // Bound transient CPU copies on Android. A 4K frame (8,294,400 pixels)
-        // is supported; larger inputs fail cleanly instead of risking process OOM.
-        const MAX_FRAME_PIXELS: usize = 8_294_400;
-        const MAX_FRAME_WIDTH: usize = 7_680;
-        const MAX_FRAME_HEIGHT: usize = 4_320;
+        // Bound transient CPU copies on Android; 4K UHD-equivalent pixel budget.
         let (w, h) = (frame.width as usize, frame.height as usize);
-        let pixel_count = w.checked_mul(h)
-            .ok_or_else(|| "CapCraft ReelFX 画面尺寸溢出".to_string())?;
-        if w == 0 || h == 0 || w > MAX_FRAME_WIDTH || h > MAX_FRAME_HEIGHT
-            || pixel_count > MAX_FRAME_PIXELS || frame.pixels.len() != pixel_count
-        {
-            return Err("画面超过此效果的移动端安全处理上限（最大 4K）".into());
-        }
+        let pixel_count = checked_reelfx_frame_pixels(frame.width, frame.height, frame.pixels.len())?;
         let duration = params.f("fx_duration").clamp(0.25, 300.0) as f32;
         let strength = params.f("fx_strength").clamp(0.0, 1.0) as f32;
         if time < 0.0 || time as f32 >= duration || strength <= 0.0 {
@@ -524,6 +530,20 @@ pub fn register() -> Result<usize, String> {
 mod tests {
     use super::*;
     use effectcraft_keyframe::Value;
+
+    #[test]
+    fn mobile_frame_budget_accepts_landscape_and_portrait_4k() {
+        assert_eq!(checked_reelfx_frame_pixels(3840, 2160, 3840 * 2160), Ok(3840 * 2160));
+        assert_eq!(checked_reelfx_frame_pixels(2160, 3840, 2160 * 3840), Ok(2160 * 3840));
+    }
+
+    #[test]
+    fn mobile_frame_budget_rejects_oversized_or_malformed_frames() {
+        assert!(checked_reelfx_frame_pixels(7680, 4320, 7680usize * 4320).is_err());
+        assert!(checked_reelfx_frame_pixels(0, 1080, 0).is_err());
+        assert!(checked_reelfx_frame_pixels(1920, 1080, 1920usize * 1080 - 1).is_err());
+        assert!(checked_reelfx_frame_pixels(8192, 1, 8192).is_err());
+    }
 
     #[test]
     fn all_capcraft_reelfx_effects_register_with_unique_ids_and_chinese_names() {
