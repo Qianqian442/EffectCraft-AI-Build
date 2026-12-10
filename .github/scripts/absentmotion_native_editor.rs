@@ -288,7 +288,7 @@ fn show_home(app: &mut EffectcraftApp, ui: &mut Ui, full: Rect, state: &mut AmWo
                     label(ui, thumb, "Ae", ACCENT, 23.0, Align2::CENTER_CENTER);
                     label(ui, Rect::from_min_size(Pos2::new(card.min.x + 96.0, card.min.y + 10.0), Vec2::new(card.width()-106.0, 24.0)),
                         &entry.name, Color32::from_rgb(32, 39, 55), 14.0, Align2::LEFT_CENTER);
-                    let meta = format!("{}    {}", entry.modified.as_deref().unwrap_or("时间未知"), entry.size.map(format_bytes).unwrap_or_else(|| "大小未知".into()));
+                    let meta = format!("{}    {}", entry.modified.as_deref().unwrap_or("时间未知"), entry.size.map(|bytes| format!("{:.1} MB", bytes as f64 / 1_048_576.0)).unwrap_or_else(|| "大小未知".into()));
                     label(ui, Rect::from_min_size(Pos2::new(card.min.x + 96.0, card.min.y + 39.0), Vec2::new(card.width()-106.0, 22.0)),
                         &meta, DIM, 10.0, Align2::LEFT_CENTER);
                     let state_label = if entry.exists { "点击打开" } else { "文件不存在" };
@@ -305,7 +305,7 @@ fn show_home(app: &mut EffectcraftApp, ui: &mut Ui, full: Rect, state: &mut AmWo
                 }
             } else {
                 let mut items: Vec<(String, String)> = app.session.project.items.values()
-                    .map(|item| (item.name.clone(), item.kind.to_string()))
+                    .map(|item| (item.name.clone(), item.type_name().to_string()))
                     .collect();
                 items.sort_by(|a,b| if state.home_sort_by_name { a.0.cmp(&b.0) } else { a.1.cmp(&b.1) });
                 items.retain(|item| query.is_empty() || item.0.to_lowercase().contains(&query));
