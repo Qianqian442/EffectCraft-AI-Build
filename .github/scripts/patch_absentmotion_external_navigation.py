@@ -77,7 +77,7 @@ def patch_update_dialog(root: Path) -> None:
 
     source = replace_exact(
         source,
-        "import androidx.compose.ui.platform.LocalUriHandler\\n",
+        "import androidx.compose.ui.platform.LocalUriHandler\n",
         "",
         "remove external URI handler import from UpdateDialog",
     )
@@ -105,8 +105,8 @@ def patch_update_dialog(root: Path) -> None:
     )
     source = replace_exact(
         source,
-        "@Composable\\ninternal fun UpdateDialog() {",
-        "// " + MARKER + "\\n@Composable\\ninternal fun UpdateDialog() {",
+        "@Composable\ninternal fun UpdateDialog() {",
+        "// " + MARKER + "\n@Composable\ninternal fun UpdateDialog() {",
         "mark UpdateDialog external-navigation cleanup",
     )
     if "LocalUriHandler" in source or "open(release.link)" in source or "links.openUri" in source:
