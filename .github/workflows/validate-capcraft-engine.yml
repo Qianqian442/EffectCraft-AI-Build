@@ -1,0 +1,82 @@
+name: Validate CapCraft Concat engine source
+
+on:
+  push:
+    branches:
+      - ae/native-editor-source-vendor-20261210
+    paths:
+      - 'vendor/capcraft-forge/src/**'
+      - '.github/workflows/validate-capcraft-engine.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: capcraft-concat-engine-validation
+  cancel-in-progress: false
+
+jobs:
+  test-concat-engine:
+    name: Test Concat timeline, project and WGSL effect engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out pinned CapCraft Forge source
+        uses: actions/checkout@v4
+
+      - name: Set up stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Concat Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            vendor/capcraft-forge/src -> target
+
+      - name: Verify the exact upstream workspace and lockfile
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT="vendor/capcraft-forge"
+          grep -Fq '6983266305cbbed8930a15f2e7502315504ad460' "$ROOT/AE_SOURCE_PIN.txt"
+          grep -Fq 'AGPL-3.0-or-later' "$ROOT/AE_SOURCE_PIN.txt"
+          test -s "$ROOT/LICENSE"
+          test -s "$ROOT/NOTICE"
+          test -s "$ROOT/CREDITS.md"
+          test -s "$ROOT/THIRD_PARTY_NOTICES.md"
+          test -s "$ROOT/src/Cargo.lock"
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("vendor/capcraft-forge/src/crates/concat-effects/packages")
+          manifests = list(root.glob("*/effect.toml"))
+          shaders = list(root.glob("*/effect.wgsl"))
+          assert len(manifests) == 293, f"expected 293 manifests, found {len(manifests)}"
+          assert len(shaders) == 244, f"expected 244 WGSL files, found {len(shaders)}"
+          print(f"Verified {len(manifests)} effect manifests and {len(shaders)} WGSL sources.")
+          PY
+
+      - name: Test Concat timebase and timeline project model
+        working-directory: vendor/capcraft-forge/src
+        run: |
+          cargo test --locked -p concat-core -p concat-project
+
+      - name: Test effect package schema and WGSL validation
+        working-directory: vendor/capcraft-forge/src
+        run: |
+          cargo test --locked -p concat-effects
+
+      - name: Test Reel FX timeline package
+        working-directory: vendor/capcraft-forge/src
+        run: |
+          cargo test --locked -p capcraft-reelfx
+
+      - name: Check formatting of the imported engine crates
+        working-directory: vendor/capcraft-forge/src
+        run: |
+          cargo fmt --all -- --check
+
+      - name: State the integration boundary
+        run: |
+          echo "Concat timeline, project, effect package and Reel FX source tests passed."
+          echo "This does not prove that the Concat Android cdylib, Compose app, or Ae workspace adapter has been integrated or tested on a phone."
