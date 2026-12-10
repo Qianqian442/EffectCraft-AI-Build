@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 
 NATIVE_AE = (
@@ -65,10 +66,19 @@ def main() -> None:
 
     # The 51 Forge ReelFX routines are wired to the Ae plugin renderer in this branch.
     # Their CI render smoke tests remain the acceptance gate.
-    reelfx_ids = os.environ.get("CAPCRAFT_REELFX_IDS", "").split(";")
-    if len([x for x in reelfx_ids if x]) != 51 or len(set(x for x in reelfx_ids if x)) != 51:
-        raise SystemExit("Expected 51 unique CapCraft ReelFX IDs from the pinned source.")
-    for effect_id in filter(None, reelfx_ids):
+    forge = Path(os.environ.get("CAPCRAFT_FORGE_DIR", root / "capcraft-forge")).resolve()
+    reelfx_ids: set[str] = set()
+    for pack in ("pack1.rs", "pack2.rs", "pack3.rs"):
+        source = forge / "src/crates/capcraft-reelfx/src/effects" / pack
+        if not source.is_file():
+            raise SystemExit(f"Missing pinned CapCraft ReelFX source: {source}")
+        reelfx_ids.update(re.findall(
+            r'pub\\(crate\\) const [A-Z0-9_]+: Effect = Effect\\s*\\{\\s*name: "([^"]+)"',
+            source.read_text(encoding="utf-8"),
+        ))
+    if len(reelfx_ids) != 51:
+        raise SystemExit(f"Expected 51 unique CapCraft ReelFX IDs, found {len(reelfx_ids)}.")
+    for effect_id in sorted(reelfx_ids):
         add({
             "id": f"capcraft-reelfx:{effect_id}", "source": "CapCraft Forge ReelFX",
             "source_name": effect_id, "category": "视频效果",
