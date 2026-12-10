@@ -139,6 +139,17 @@ def main() -> None:
     if "all_capcraft_reelfx_effects_register_with_unique_ids_and_chinese_names" not in module:
         fail("Native registry tests for the 51 effects are missing.")
 
+    for token in (
+        "EFFECTCRAFT_REELFX_MOBILE_FRAME_BUDGET_V1",
+        "REELFX_MAX_FRAME_PIXELS: usize = 8_294_400",
+        "try_reserve_exact(rgba_bytes)",
+        "try_reserve_exact(rgba.len())",
+        "mobile_frame_budget_accepts_landscape_and_portrait_4k",
+        "mobile_frame_budget_rejects_oversized_or_malformed_frames",
+    ):
+        if token not in module:
+            fail(f"Mobile ReelFX memory-safety gate is missing: {token}")
+
     print("Verified 51 distinct CapCraft Forge ReelFX routines and native renderer calls.")
     print("Verified typed Chinese plugin controls, duration/strength, and shared Ae property/keyframe pipeline.")
     print("Verified the effects browser exposes CapCraft Forge ReelFX only in CapCraft 布局.")
