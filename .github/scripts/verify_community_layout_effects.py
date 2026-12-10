@@ -63,6 +63,11 @@ def main() -> None:
         "PluginParamKind::Color",
         "fx_duration",
         "fx_strength",
+        "face_x",
+        "face_y",
+        "face_width",
+        "alpha_mask",
+        "Some(face)",
         "assert_eq!(capcraft_reelfx::effects().len(), 51)",
     )
     for token in required_module:
