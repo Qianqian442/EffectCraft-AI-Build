@@ -796,6 +796,8 @@ jobs:
             .github/scripts/add_am_motion_effect_editor.py \
             .github/scripts/add_am_brand_label.py \
             .github/scripts/add_home_layout_switch.py \
+            .github/scripts/add_nova_editor_workspaces.py \
+            .github/scripts/verify_nova_editor_workspaces.py \
             .github/scripts/pin_android_signing_certificate.py \
             .github/scripts/add_open_source_craft_plugins.py \
             .github/scripts/add_windows_runtime_ui.py \
@@ -1745,6 +1747,15 @@ jobs:
           ! grep -Fq "layout_switch_row(" "$HEADER_RS"
           ! grep -Fq 'Icon::Code, "EffectCraft on GitHub", "help.github"' "$HOME_RS"
           echo "Verified Ae/AM switching uses the existing workspace menu and Home has no extra layout row."
+
+      - name: Add Nova Editor's three switchable layouts and transition
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          python3 -m py_compile build-assets/.github/scripts/add_nova_editor_workspaces.py
+          python3 build-assets/.github/scripts/add_nova_editor_workspaces.py
+          python3 -m py_compile build-assets/.github/scripts/verify_nova_editor_workspaces.py
+          python3 build-assets/.github/scripts/verify_nova_editor_workspaces.py
 
       - name: Rename all visible application branding to Ae
         env:
