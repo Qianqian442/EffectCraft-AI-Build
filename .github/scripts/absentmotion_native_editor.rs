@@ -530,7 +530,7 @@ fn draw_keyframe_toolbar(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, stat
     let Some(cid) = app.session.active_comp_id() else { return; };
     let Some(lid) = selected_layer(app, state) else { return; };
     let Some(layer) = app.session.project.comp(cid).and_then(|c| c.layer(lid)).cloned() else { return; };
-    let mode = if state.panel == Panel::Effects { Panel::Effects } else { Panel::Curve };
+    let mode = match state.panel { Panel::Move => Panel::Move, Panel::Effects => Panel::Effects, Panel::Curve => Panel::Curve };
     let rows = property_rows(&layer, mode);
     let valid = |uid: u64| rows.iter().any(|row| row.uid == uid);
     if !state.selected_prop.is_some_and(valid) {
@@ -909,8 +909,9 @@ fn draw_curve_handle(
         graph.min.x + ((key.time.0 - first.0) as f64 / span) as f32 * graph.width(),
         graph.max.y - ((key_value - min_value) / value_range) as f32 * graph.height(),
     );
+    let handle_tick = Tick::from_seconds_f64(handle_time);
     let handle_pos = Pos2::new(
-        graph.min.x + ((handle_time - first.seconds()) / span) as f32 * graph.width() * effectcraft_time::TICKS_PER_SECOND as f32,
+        graph.min.x + ((handle_tick.0 - first.0) as f64 / span) as f32 * graph.width(),
         graph.max.y - ((handle_value - min_value) / value_range) as f32 * graph.height(),
     );
     let neighbour_x = graph.min.x + ((neighbour.time.0 - first.0) as f64 / span) as f32 * graph.width();
