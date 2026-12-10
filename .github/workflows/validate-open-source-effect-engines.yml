@@ -1,0 +1,149 @@
+name: Validate replacement open-source effect engines
+
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/audit_open_source_effect_sources.py'
+      - '.github/scripts/tests/test_audit_open_source_effect_sources.py'
+      - '.github/workflows/validate-open-source-effect-engines.yml'
+      - '.github/OPEN_SOURCE_EFFECT_SOURCES_2026-12-11.md'
+  push:
+    branches:
+      - feature/nova-editor-layout-family
+    paths:
+      - '.github/scripts/audit_open_source_effect_sources.py'
+      - '.github/scripts/tests/test_audit_open_source_effect_sources.py'
+      - '.github/workflows/validate-open-source-effect-engines.yml'
+      - '.github/OPEN_SOURCE_EFFECT_SOURCES_2026-12-11.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ae-open-source-effect-validation
+  cancel-in-progress: false
+
+jobs:
+  source-audit:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check out pinned open-source effect repositories
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/wysaid/android-GPUImage-plus.git "$RUNNER_TEMP/android-gpuimage-plus"
+          git -C "$RUNNER_TEMP/android-gpuimage-plus" checkout a10ad205fc7d698e2083c9c942333cb3b3bb6b21
+          git clone --depth 1 https://github.com/pixpark/gpupixel.git "$RUNNER_TEMP/gpupixel"
+          git -C "$RUNNER_TEMP/gpupixel" checkout ef552bf8ce2d0d41fa9b979bfb5c7cf79374ca88
+          git clone --depth 1 https://github.com/gl-transitions/gl-transitions.git "$RUNNER_TEMP/gl-transitions"
+          git -C "$RUNNER_TEMP/gl-transitions" checkout f95aa4a67716b2e05e25d480361a12d8571abdf8
+          git clone --depth 1 https://github.com/GreycLab/gmic.git "$RUNNER_TEMP/gmic"
+          git -C "$RUNNER_TEMP/gmic" checkout ab8edd0e6abc24ff98b4da80dae0416dec274617
+          git clone --depth 1 https://github.com/lostjared/shaders.git "$RUNNER_TEMP/glsl-shaders"
+          git -C "$RUNNER_TEMP/glsl-shaders" checkout 407b49861a3d005b4a5a6c89453fc2f1ca548c82
+      - name: Audit licence files, effect inventories and renderer entry points
+        shell: bash
+        run: |
+          export ANDROID_GPUIMAGE_PLUS_DIR="$RUNNER_TEMP/android-gpuimage-plus"
+          export GPUPIXEL_DIR="$RUNNER_TEMP/gpupixel"
+          export GL_TRANSITIONS_DIR="$RUNNER_TEMP/gl-transitions"
+          export GMIC_DIR="$RUNNER_TEMP/gmic"
+          export GLSL_SHADER_COLLECTION_DIR="$RUNNER_TEMP/glsl-shaders"
+          export OPEN_SOURCE_EFFECT_AUDIT_OUT="open-source-effect-source-audit.json"
+          python -m py_compile .github/scripts/audit_open_source_effect_sources.py
+          python .github/scripts/audit_open_source_effect_sources.py
+          test -s "$OPEN_SOURCE_EFFECT_AUDIT_OUT"
+      - name: Upload source audit only (not an integrated-effect claim)
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-source-effect-source-audit
+          path: open-source-effect-source-audit.json
+          if-no-files-found: error
+      - name: Unit-test inventory and active-registration separation
+        run: |
+          python -m py_compile .github/scripts/tests/test_audit_open_source_effect_sources.py
+          python -m unittest discover -s .github/scripts/tests -p 'test_audit_open_source_effect_sources.py' -v
+
+  build_android_gpuimage_plus:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: wysaid/android-GPUImage-plus
+          ref: a10ad205fc7d698e2083c9c942333cb3b3bb6b21
+          path: android-gpuimage-plus
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install pinned Android native toolchain
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;34.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Build ARM64 image-only native renderer with 16KB page alignment
+        working-directory: android-gpuimage-plus
+        run: |
+          printf 'sdk.dir=%s\nusingCMakeCompile=true\nusingCMakeCompileDebug=false\ndisableVideoModule=true\nenable16kPageSizes=true\n' "$ANDROID_HOME" > local.properties
+          chmod +x gradlew
+          ./gradlew --no-daemon :library:assembleRelease
+
+  build_gpupixel_android_arm64:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: pixpark/gpupixel
+          ref: ef552bf8ce2d0d41fa9b979bfb5c7cf79374ca88
+          submodules: recursive
+          path: gpupixel
+      - uses: android-actions/setup-android@v3
+      - name: Install pinned Android native toolchain
+        run: |
+          sdkmanager "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35"
+      - name: Compile the real ARM64 C++ filter engine
+        working-directory: gpupixel
+        run: |
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          cmake -S . -B build/android-arm64 -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
+            -DGPUPIXEL_BUILD_SHARED_LIBS=ON -DGPUPIXEL_BUILD_DESKTOP_DEMO=OFF \
+            -DGPUPIXEL_ENABLE_FACE_DETECTOR=OFF
+          cmake --build build/android-arm64 --parallel 2
+
+  validate_gl_transitions_wgsl:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: gl-transitions/gl-transitions
+          ref: f95aa4a67716b2e05e25d480361a12d8571abdf8
+          path: gl-transitions
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.11.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: gl-transitions/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Generate the pinned WGSL catalogue and validate it with upstream tooling
+        working-directory: gl-transitions
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+          pnpm run build:wgsl-msl --wgsl "$RUNNER_TEMP/gl-transitions-wgsl" --msl "$RUNNER_TEMP/gl-transitions-msl" --layouts "$RUNNER_TEMP/gl-transitions-layouts.json" --report "gl-transitions-compatibility.json"
+          pnpm run build:crate
+          cargo test --manifest-path crates/gl-transitions/Cargo.toml --all-features
+      - name: Upload the per-transition WGSL compatibility report
+        uses: actions/upload-artifact@v4
+        with:
+          name: gl-transitions-wgsl-compatibility
+          path: gl-transitions-compatibility.json
+          if-no-files-found: error
