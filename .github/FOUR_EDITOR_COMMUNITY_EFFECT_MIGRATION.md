@@ -15,6 +15,10 @@ This audit expands source discovery beyond official upstream repositories. It is
 |---|---|---|
 | CapCraft Forge (pinned v0.0.9) | Android-oriented CapCut community fork; 51 ReelFX routines adapted in the current branch; 293 Concat effect package manifests inventoried | Continue native renderer integration; inventory alone is not migrated effects |
 | AbsentMotion 5.5.4 (pinned commit `5eac10104630ba40706b825e6ff6878e0e804a61`) | Android motion editor with Kotlin/Compose UI, C++/Skia engine and effect sources; current audit inventories 242 definitions | Port renderer and parameter paths; do not count definitions as working Ae effects |
+| AbsentMotion-pro fork | Apache-2.0 fork with its own effect catalogue; `index.json` currently lists 209 IDs, while its README describes 176 effects (the discrepancy must be reconciled); includes an effect-pack parser and GLSL-to-SkSL translator | Audit all 209 indexed definitions and compare source changes to pinned upstream; do not assume all definitions have a working shader path |
+| AbsentMotion-pro `Ultimate 520 FX Suite` | Repository test asserts a 520-entry `.effectspack` manifest and shader XML files; manifest credits author `Gold Motion` | **Quarantined** until pack-level author permission/license is verified. It is not counted as 520 reusable effects or Ae integrations |
+| CapCraft Android (`bearcraft-studios/capcraft-android`) | Android editor with Kotlin/Compose UI, Rust engine and Concat effect package catalogue; README advertises 80+ filters; source packages include TOML manifests, WGSL and fixtures | Strong mobile reference/source candidate, but repository is AGPL-3.0-or-later. Resolve source-distribution obligations before copying/redistributing code; do not mix it into a closed binary without compliance |
+| XixoMotion-SourceCode | Alight Motion source-code fork containing 13 XML shader definitions (e.g. ripple, duotone, blur and warp) | No repository license file was found. Research-only; do not copy code or assets until the copyright holder grants a compatible license |
 | AbsentMotion-pro | Public fork of AbsentMotion with its own Android app tree; README describes 176 effects and notes some Alight Motion effects remain missing | Diff against pinned upstream; cherry-pick only independently validated improvements; preserve Apache-2.0/NOTICE obligations inherited from the applicable source |
 | Open-Motion | Public Alight Motion-inspired repository discovered on GitHub | Inspect source, commit activity, license, renderer and effect inventory before adoption; no count credited yet |
 | Concat / community forks | Cross-platform Rust editor source and effect packages; current branch already inventories 293 Concat packages | Adapt GPU/WGSL, transitions, audio and media runtime to Ae; desktop/runtime code is not an Android drop-in |
@@ -42,3 +46,13 @@ The name "Nova Editor" is ambiguous in public GitHub search. A project named Nov
 ## Completion rule
 
 The requested four-source effect coverage is not complete until each source has a documented inventory and every accepted effect passes the above gates. A large number of catalog entries or upstream definitions must never be reported as a matching number of usable Ae effects. Continue adding suitable community sources and original implementations where no reusable source exists.
+
+
+## Newly added source audit (2026-12-10)
+
+The workflow `.github/workflows/validate-community-effect-sources.yml` checks out AbsentMotion-pro and CapCraft Android and runs `.github/scripts/audit_community_effect_sources.py`. It verifies:
+- all 209 IDs in AbsentMotion-pro's current `effects/index.json` have corresponding parseable JSON definitions (the README's 176 count is inconsistent with the index and must be reconciled);
+- the 520 pack archive has a valid manifest, 520 unique effect IDs, safe ZIP paths, bounded uncompressed size, and XML shader sources;
+- CapCraft Android has effect package manifests, WGSL files and fixture files, and verifies its AGPL-3.0-or-later license marker.
+
+This workflow is a source-integrity audit only. The 520 pack remains quarantined because its manifest credits Gold Motion and the repository's Apache-2.0 license does not by itself prove the pack author's separate grant. The 13 XixoMotion XML files remain research-only because no license file was found. Neither source contributes to Ae's integrated-effect count.
