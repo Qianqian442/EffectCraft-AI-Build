@@ -26,6 +26,9 @@ on:
       - '.github/scripts/build_am_mobile_editing_page.py'
       - '.github/scripts/add_community_layout_effects.py'
       - '.github/scripts/verify_community_layout_effects.py'
+      - '.github/scripts/fix_android_curve_playhead.py'
+      - '.github/scripts/add_curve_quick_access.py'
+      - '.github/scripts/inventory_capcraft_concat_effects.py'
       - '.github/patches/community_capcraft_reelfx.rs'
       - '.github/workflows/validate-nova-editor-layouts.yml'
 
@@ -86,7 +89,7 @@ jobs:
           grep -Fq 'Math.pow(2,-10*t)' "$TIMELINE_RS"
           grep -Fq 'Math.floor(t*8)/8' "$TIMELINE_RS"
           grep -Fq 'seedRandom(' "$TIMELINE_RS"
-          grep -Fq 'loopOut("pingpong")' "$TIMELINE_RS"
+          grep -Fq 'loopOut(\\"pingpong\\")' "$TIMELINE_RS"
       - name: Inventory every CapCraft Concat effect package
         env:
           CAPCRAFT_FORGE_DIR: ${{ github.workspace }}/capcraft-forge
