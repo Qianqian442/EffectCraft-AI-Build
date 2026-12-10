@@ -59,4 +59,4 @@ Do not mark AM integration complete until all of these pass:
 
 ## Current status
 
-The native source vendor script and source-import workflow have been committed to the research branch. The workflow result has not yet been verified. No native AM source integration, project bridge, combined APK build or target-phone acceptance is claimed here.
+The source-only import workflow passed on `ae/native-editor-source-vendor-20261210`. The pinned full source tree is present under `vendor/absentmotion/`, and `vendor/absentmotion/AE_SOURCE_PIN.txt` records AbsentMotion 5.5.4, commit `5eac10104630ba40706b825e6ff6878e0e804a61`, Apache-2.0 and the imported source boundary. Validation confirmed the Android Compose app, C++/Skia renderer source, required native submodules, LICENSE, NOTICE, third-party notices and all 242 unique effect IDs resolve to JSON definitions. These are source/catalogue checks only. The Compose activity, renderer, effect runtime and project/media pipeline are **not yet connected to Ae's Android application**, and no APK or target-phone acceptance is claimed.
