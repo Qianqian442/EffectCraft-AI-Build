@@ -199,9 +199,28 @@ fn plugins_unload(s: &mut Session, p: &Value) -> Result<Value> {
 
 def patch_engine(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
-    if MARKER in source:
-        return
     list_anchor = "/// " + chr(96) + "effect.plugins.list" + chr(96) + ": the registered plug-in effects (WebAssembly or Rust).\n"
+    if MARKER in source:
+        # Older partial applications may contain the marker but miss the built-in
+        # protection table. Restore that table without duplicating the full helpers.
+        if "BUILTIN_EFFECT_MODULES" not in source:
+            builtin_table = r"""
+// Built-in modules are protected from user deletion.
+const BUILTIN_EFFECT_MODULES: &[&str] = &[
+    "ec_sapphire_glow.wasm", "ec_sapphire_aura.wasm", "ec_sapphire_lensflare.wasm",
+    "ec_sapphire_blur.wasm", "ec_sapphire_distort.wasm", "ec_sapphire_stylize.wasm",
+    "ec_sapphire_glint.wasm", "ec_sapphire_rays.wasm", "ec_sapphire_halftone.wasm",
+    "ec_sapphire_pixelsort.wasm", "ec_rsmb_motion_blur.wasm", "ec_looks_studio.wasm",
+    "ec_sapphire_textureflux.wasm", "craft_glow.wasm", "craft_chromatic.wasm",
+    "craft_camera_shake.wasm", "craft_displacer.wasm", "craft_halftone_dither.wasm",
+    "craft_vhs_glitch.wasm", "craft_pixel_sort.wasm", "craft_anamorphic_flare.wasm",
+    "craft_motion_blur_curves.wasm", "craft_reveal.wasm",
+];
+
+"""
+            source = replace_once(source, list_anchor, builtin_table + list_anchor, "restore built-in plug-in protection table")
+            path.write_text(source, encoding="utf-8")
+        return
     source = replace_once(source, list_anchor, EFFECT_HELPERS + list_anchor, "plug-in uninstall helpers")
     old_list = '''        .map(|spec| {
             let p = plugin::plugin(spec.id);
