@@ -105,19 +105,22 @@ fn top_bar(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let choices = vec![
         "Ae 原版布局".to_string(),
         "AM 竖屏布局".to_string(),
+        "CapCraft 布局".to_string(),
         "Nova 编辑布局".to_string(),
     ];
     let selected = match app.ui.workspace.as_str() {
         "Default" => Some(0),
         "AM 竖屏" => Some(1),
-        "Nova 编辑布局" => Some(2),
+        "CapCraft 布局" => Some(2),
+        "Nova 编辑布局" => Some(3),
         _ => Some(0),
     };
     if let Some(choice) = crate::widgets::popup_menu(ui, layout_id, layout_rect.left_bottom(), &choices, selected) {
         let target = match choice {
             0 => "Default",
             1 => "AM 竖屏",
-            2 => "Nova 编辑布局",
+            2 => "CapCraft 布局",
+            3 => "Nova 编辑布局",
             _ => "Default",
         };
         app.set_workspace(target);
