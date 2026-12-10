@@ -18,8 +18,6 @@ on:
     branches: [main, ae/cpp-mobile-core-20261209, ae/ai-edit-agent-20261209]
     paths:
       - '.github/workflows/build-effectcraft-ai.yml'
-      - '.github/scripts/install_absentmotion_native_workspace.py'
-      - '.github/scripts/absentmotion_native_editor.rs'
       - 'docs/ABSENTMOTION_AM_WORKSPACE_PORT.md'
       - '.github/workflows/validate-desktop-plugin-adapter.yml'
       - '.github/scripts/patch_export_dialog.py'
@@ -798,7 +796,6 @@ jobs:
             .github/scripts/add_ai_assistant_fullscreen_drag.py \
             .github/scripts/add_effect_controls_crash_guard.py \
             .github/scripts/integrate_cpp_parameter_ui.py \
-            .github/scripts/install_absentmotion_native_workspace.py \
             .github/scripts/add_home_layout_switch.py \
             .github/scripts/pin_android_signing_certificate.py \
             .github/scripts/add_open_source_craft_plugins.py \
@@ -910,24 +907,29 @@ jobs:
           run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '47494206870' || github.run_id) }}
           path: runtime-artifacts/aex-hosts
 
-      - name: Check out pinned native AbsentMotion source
-        uses: actions/checkout@v4
-        with:
-          repository: Comett1225/AbsentMotion
-          ref: 5aee7e24310a9448f308659513c266f9a87d6fd1
-          path: absentmotion
-
-      - name: Patch and audit native AM external navigation
-        env:
-          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+      - name: Verify pinned AbsentMotion source vendored in Ae
+        shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile build-assets/.github/scripts/patch_absentmotion_external_navigation.py
-          python3 build-assets/.github/scripts/patch_absentmotion_external_navigation.py
-          grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/HelpScreen.kt
-          grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt
-          test -s absentmotion/LICENSE
-          echo "Pinned native AM source checked out and external navigation patches applied."
+          AM_ROOT="build-assets/vendor/absentmotion"
+          test -s "$AM_ROOT/AE_SOURCE_PIN.txt"
+          test -s "$AM_ROOT/LICENSE"
+          test -s "$AM_ROOT/NOTICE"
+          test -s "$AM_ROOT/THIRD_PARTY_NOTICES.md"
+          test -s "$AM_ROOT/android/src/main/AndroidManifest.xml"
+          test -s "$AM_ROOT/android/src/main/kotlin/app/absentmotion/MainActivity.kt"
+          grep -Fq '5eac10104630ba40706b825e6ff6878e0e804a61' "$AM_ROOT/AE_SOURCE_PIN.txt"
+          grep -Fq 'Apache-2.0' "$AM_ROOT/AE_SOURCE_PIN.txt"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("build-assets/vendor/absentmotion/shared/assets/effects")
+          ids = json.loads((root / "index.json").read_text(encoding="utf-8"))
+          assert len(ids) == 242 and len(ids) == len(set(ids))
+          missing = [item for item in ids if not (root / f"{item}.json").is_file()]
+          assert not missing, f"AbsentMotion effect definitions missing: {missing[:20]}"
+          print(f"Verified the pinned upstream AM catalogue: {len(ids)} effect definitions.")
+          PY
 
       - name: Check out pinned CraftPlugins prebuilt WASM effects
         uses: actions/checkout@v4
@@ -1697,45 +1699,12 @@ jobs:
           grep -Fq 'ae-cpp-parameter-bridge' "$EFFECTCRAFT_DIR/crates/ui-egui/Cargo.toml"
           echo "Android hot-number, text entry and slider use the shared C++ parameter model; visible widget layout is unchanged."
 
-      - name: Replace legacy AM UI with the AbsentMotion-derived mobile workspace port
-        env:
-          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
-          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+      - name: Block APK until the native AbsentMotion Compose and Skia engine are integrated
+        shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile build-assets/.github/scripts/install_absentmotion_native_workspace.py
-          python3 build-assets/.github/scripts/install_absentmotion_native_workspace.py
-          HOME_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/home.rs"
-          FRAME_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/app/frame.rs"
-          DOCK_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/dock.rs"
-          LIB_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/lib.rs"
-          AM_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/am_editor.rs"
-          grep -Fq 'EFFECTCRAFT_ABSENTMOTION_FULL_WORKSPACE_V1' "$FRAME_RS"
-          grep -Fq 'if self.ui.workspace == "AM 竖屏" {' "$FRAME_RS"
-          grep -Fq 'crate::am_editor::show(self, ui, full);' "$FRAME_RS"
-          grep -Fq '"AM 竖屏"' "$DOCK_RS"
-          grep -Fq 'pub mod am_editor;' "$LIB_RS"
-          grep -Fq 'AbsentMotion-derived mobile editor surface' "$AM_RS"
-          grep -Fq 'crate::panels::viewer::show(app, ui, preview);' "$AM_RS"
-          grep -Fq 'exec(app, "prop.select"' "$AM_RS"
-          grep -Fq 'exec(app, "prop.addKey"' "$AM_RS"
-          grep -Fq 'exec(app, "prop.toggleKey"' "$AM_RS"
-          grep -Fq 'exec(app, "prop.set"' "$AM_RS"
-          grep -Fq 'KEY_INACTIVE' "$AM_RS"
-          grep -Fq 'effectcraft_engine::effects::all()' "$AM_RS"
-          grep -Fq 'effectcraft_engine::effects::categories()' "$AM_RS"
-          grep -Fq 'exec(app, "keys.setEase"' "$AM_RS"
-          grep -Fq 'exec(app, "keys.select"' "$AM_RS"
-          grep -Fq 'fn draw_keyframe_toolbar' "$AM_RS"
-          grep -Fq 'fn draw_curve_handle' "$AM_RS"
-          grep -Fq 'exec(app, "layer.setSwitch"' "$AM_RS"
-          ! grep -Fq 'EFFECTCRAFT_AM_PORTRAIT_HOME_V1' "$HOME_RS"
-          ! grep -Fq 'show_am_portrait_home' "$HOME_RS"
-          ! grep -Fq 'EFFECTCRAFT_AM_INDEPENDENT_EDITOR_SURFACE_V1' "$AM_RS"
-          ! grep -Fq 'EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1' "$AM_RS"
-          ! grep -Fq 'EFFECTCRAFT_AM_TEXT_VOICE_EDITOR_V1' "$AM_RS"
-          ! grep -Fq 'am.motion.effects.open' "$AM_RS"
-          echo "Verified that AM 竖屏 replaces the full former AM surface with the AbsentMotion-derived home, editor, keyframe/curve controls and complete live Ae effect catalogue."
+          echo "::error::Release is blocked: only the upstream AbsentMotion source tree has been vendored. Its Android Compose app and C++/Skia renderer are not yet wired into the generated Ae Gradle project, workspace lifecycle, permissions, project adapter and final APK. The old egui redraw is deliberately disabled and cannot be used as a substitute."
+          exit 1
       - name: Keep layout switching in the editing toolbar, not on Home
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
@@ -2362,8 +2331,6 @@ jobs:
           # not under apps/effectcraft-android. Verify the actual packaged .so below.
           echo "Verified the main EffectCraft Android launcher starts the native P2P transport."
           grep -Fq "EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1" "$LAUNCHER_SRC"
-          grep -Fq "EFFECTCRAFT_ANDROID_AM_PORTRAIT_WORKSPACE_V1" source/effectcraft/crates/ui-egui/src/app/window.rs
-          grep -Fq "AM 竖屏" source/effectcraft/crates/ui-egui/src/dock.rs
           grep -Fq "setWorkspacePortrait" "$P2P_ACTIVITY_DIR"/*.java
           grep -Eq 'EXPECTED_SIGNING_CERT_SHA256 = "[A-F0-9]{64}"' "$P2P_ACTIVITY_DIR"/*.java
           grep -Fq "EFFECTCRAFT_ANDROID_BUILTIN_EFFECTS_V1" "$LAUNCHER_SRC"
