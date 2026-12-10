@@ -58,9 +58,12 @@ def main() -> None:
         if token not in generator:
             fail(f"The Chinese unified layout selector at the original AM button position is missing: {token}")
 
-    timeline = (root / "crates/ui-egui/src/panels/timeline.rs").read_text(encoding="utf-8")
-    if "graph_editor" not in timeline or "graph_mode" not in timeline:
-        fail("The native Timeline value/speed curve editor is not available to the Nova layout.")
+    graph = (root / "crates/ui-egui/src/panels/graph.rs").read_text(encoding="utf-8")
+    state = (root / "crates/ui-egui/src/state.rs").read_text(encoding="utf-8")
+    if "Value Graph" not in graph or "Speed Graph" not in graph:
+        fail("The native value/speed graph editor implementation is not available to the Nova layout.")
+    if "graph_editor" not in state or "graph_mode" not in state:
+        fail("The native curve-editor visibility/mode state is not preserved.")
 
     state = (root / "crates/ui-egui/src/state.rs").read_text(encoding="utf-8")
     window = (root / "crates/ui-egui/src/app/window.rs").read_text(encoding="utf-8")
