@@ -607,18 +607,22 @@ def main() -> None:
         "    let mut cancel_agent_task = false;\n",
         "AI edit agent button actions",
     )
-    source = once(
-        source,
-        "            ui.label(\"DeepSeek 本地推理 · 插件通过 ZIP 导入\");\n",
-        "            ui.label(\"DeepSeek 本地推理 · 插件通过 ZIP 导入\");\n"
+    mode_switch = (
         "            ui.horizontal(|ui| {\n"
         "                ui.add_enabled_ui(!state.agent_active, |ui| {\n"
         "                    ui.selectable_value(&mut state.agent_mode, false, \"普通对话\");\n"
         "                    ui.selectable_value(&mut state.agent_mode, true, \"代剪模式\");\n"
         "                });\n"
-        "            });\n",
-        "AI edit mode switch",
+        "            });\n"
     )
+    mode_anchors = (
+        "            ui.label(\"Qwen3 4B 本地推理 · 已集成在当前 APK\");\n",
+        "            ui.label(\"DeepSeek 本地推理 · 插件通过 ZIP 导入\");\n",
+    )
+    mode_anchor = next((anchor for anchor in mode_anchors if anchor in source), None)
+    if mode_anchor is None:
+        raise SystemExit("AI edit mode switch: current Qwen3/legacy assistant heading was not found")
+    source = once(source, mode_anchor, mode_anchor + mode_switch, "AI edit mode switch")
     old_send = '''            ui.horizontal(|ui| {
                 if ui.add_enabled(
                     state.pending.is_none() && !state.input.trim().is_empty(),
