@@ -682,12 +682,22 @@ enum NativeColorKind {
     Exposure,
     Posterize,
     Threshold,
+    Brightness,
+    Contrast,
+    Saturation,
+    Gamma,
+    Vibrance,
+    Temperature,
+    Solarize,
+    HueShift,
 }
 
 impl NativeColorKind {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 14] = [
         Self::Invert, Self::Monochrome, Self::Sepia,
         Self::Exposure, Self::Posterize, Self::Threshold,
+        Self::Brightness, Self::Contrast, Self::Saturation, Self::Gamma,
+        Self::Vibrance, Self::Temperature, Self::Solarize, Self::HueShift,
     ];
 
     fn id(self) -> &'static str {
@@ -698,6 +708,14 @@ impl NativeColorKind {
             Self::Exposure => "exposure",
             Self::Posterize => "posterize",
             Self::Threshold => "threshold",
+            Self::Brightness => "brightness",
+            Self::Contrast => "contrast",
+            Self::Saturation => "saturation",
+            Self::Gamma => "gamma",
+            Self::Vibrance => "vibrance",
+            Self::Temperature => "temperature",
+            Self::Solarize => "solarize",
+            Self::HueShift => "hue_shift",
         }
     }
 
@@ -709,6 +727,14 @@ impl NativeColorKind {
             Self::Exposure => "曝光校正",
             Self::Posterize => "色阶压缩",
             Self::Threshold => "双色阈值",
+            Self::Brightness => "亮度调整",
+            Self::Contrast => "对比度",
+            Self::Saturation => "饱和度",
+            Self::Gamma => "伽马校正",
+            Self::Vibrance => "自然饱和度",
+            Self::Temperature => "色温",
+            Self::Solarize => "曝光反转",
+            Self::HueShift => "色相偏移",
         }
     }
 
@@ -720,6 +746,14 @@ impl NativeColorKind {
             Self::Exposure => "按曝光档位进行线性亮度补偿。",
             Self::Posterize => "将 RGB 通道量化为可调色阶数量。",
             Self::Threshold => "按亮度阈值生成黑白双色画面。",
+            Self::Brightness => "按亮度档位提升或压低 RGB 亮度。",
+            Self::Contrast => "以中灰为中心调整画面对比度。",
+            Self::Saturation => "围绕感知亮度调整整体色彩饱和度。",
+            Self::Gamma => "使用伽马曲线调整中间调亮度。",
+            Self::Vibrance => "优先提升低饱和区域，减少高饱和颜色过度增强。",
+            Self::Temperature => "在暖色与冷色之间调整白平衡倾向。",
+            Self::Solarize => "对超过阈值的色彩通道执行反相。",
+            Self::HueShift => "在 HSV 色彩空间旋转色相。",
         }
     }
 }
@@ -761,6 +795,38 @@ impl NativeColorEffect {
                     default: 0.5, min: 0.0, max: 1.0,
                     slider_min: Some(0.0), slider_max: Some(1.0), decimals: 2,
                 },
+            }),
+            NativeColorKind::Brightness => params.push(PluginParam {
+                id: "amount".into(), name: "亮度幅度".into(),
+                kind: PluginParamKind::Slider { default: 0.0, min: -1.0, max: 1.0, slider_min: Some(-1.0), slider_max: Some(1.0), decimals: 2 },
+            }),
+            NativeColorKind::Contrast => params.push(PluginParam {
+                id: "contrast".into(), name: "对比度倍率".into(),
+                kind: PluginParamKind::Slider { default: 1.0, min: 0.0, max: 3.0, slider_min: Some(0.0), slider_max: Some(3.0), decimals: 2 },
+            }),
+            NativeColorKind::Saturation => params.push(PluginParam {
+                id: "saturation".into(), name: "饱和度倍率".into(),
+                kind: PluginParamKind::Slider { default: 1.0, min: 0.0, max: 3.0, slider_min: Some(0.0), slider_max: Some(3.0), decimals: 2 },
+            }),
+            NativeColorKind::Gamma => params.push(PluginParam {
+                id: "gamma".into(), name: "伽马值".into(),
+                kind: PluginParamKind::Slider { default: 1.0, min: 0.1, max: 4.0, slider_min: Some(0.1), slider_max: Some(4.0), decimals: 2 },
+            }),
+            NativeColorKind::Vibrance => params.push(PluginParam {
+                id: "amount".into(), name: "自然饱和度幅度".into(),
+                kind: PluginParamKind::Slider { default: 0.8, min: 0.0, max: 2.0, slider_min: Some(0.0), slider_max: Some(2.0), decimals: 2 },
+            }),
+            NativeColorKind::Temperature => params.push(PluginParam {
+                id: "amount".into(), name: "冷暖偏移".into(),
+                kind: PluginParamKind::Slider { default: 0.0, min: -1.0, max: 1.0, slider_min: Some(-1.0), slider_max: Some(1.0), decimals: 2 },
+            }),
+            NativeColorKind::Solarize => params.push(PluginParam {
+                id: "threshold".into(), name: "反相阈值".into(),
+                kind: PluginParamKind::Slider { default: 0.5, min: 0.0, max: 1.0, slider_min: Some(0.0), slider_max: Some(1.0), decimals: 2 },
+            }),
+            NativeColorKind::HueShift => params.push(PluginParam {
+                id: "degrees".into(), name: "色相角度".into(),
+                kind: PluginParamKind::Slider { default: 90.0, min: -180.0, max: 180.0, slider_min: Some(-180.0), slider_max: Some(180.0), decimals: 1 },
             }),
             _ => {}
         }
@@ -820,6 +886,50 @@ impl EffectPlugin for NativeColorEffect {
                     let value = if luma >= params.f("threshold").clamp(0.0,1.0) as f32 { 1.0 } else { 0.0 };
                     [value,value,value]
                 },
+                NativeColorKind::Brightness => {
+                    let amount = params.f("amount").clamp(-1.0, 1.0) as f32;
+                    [(rgb[0]+amount).clamp(0.0,1.0),(rgb[1]+amount).clamp(0.0,1.0),(rgb[2]+amount).clamp(0.0,1.0)]
+                },
+                NativeColorKind::Contrast => {
+                    let contrast = params.f("contrast").clamp(0.0,3.0) as f32;
+                    [((rgb[0]-0.5)*contrast+0.5).clamp(0.0,1.0),((rgb[1]-0.5)*contrast+0.5).clamp(0.0,1.0),((rgb[2]-0.5)*contrast+0.5).clamp(0.0,1.0)]
+                },
+                NativeColorKind::Saturation => {
+                    let saturation = params.f("saturation").clamp(0.0,3.0) as f32;
+                    [(luma+(rgb[0]-luma)*saturation).clamp(0.0,1.0),(luma+(rgb[1]-luma)*saturation).clamp(0.0,1.0),(luma+(rgb[2]-luma)*saturation).clamp(0.0,1.0)]
+                },
+                NativeColorKind::Gamma => {
+                    let inv_gamma = 1.0 / params.f("gamma").clamp(0.1,4.0) as f32;
+                    [rgb[0].powf(inv_gamma),rgb[1].powf(inv_gamma),rgb[2].powf(inv_gamma)]
+                },
+                NativeColorKind::Vibrance => {
+                    let amount = params.f("amount").clamp(0.0,2.0) as f32;
+                    let max_channel = rgb[0].max(rgb[1]).max(rgb[2]);
+                    let boost = 1.0 + (1.0-max_channel)*amount;
+                    [(luma+(rgb[0]-luma)*boost).clamp(0.0,1.0),(luma+(rgb[1]-luma)*boost).clamp(0.0,1.0),(luma+(rgb[2]-luma)*boost).clamp(0.0,1.0)]
+                },
+                NativeColorKind::Temperature => {
+                    let amount = params.f("amount").clamp(-1.0,1.0) as f32;
+                    [(rgb[0]+amount*0.18).clamp(0.0,1.0),(rgb[1]+amount*0.025).clamp(0.0,1.0),(rgb[2]-amount*0.18).clamp(0.0,1.0)]
+                },
+                NativeColorKind::Solarize => {
+                    let threshold = params.f("threshold").clamp(0.0,1.0) as f32;
+                    [if rgb[0] >= threshold {1.0-rgb[0]} else {rgb[0]},if rgb[1] >= threshold {1.0-rgb[1]} else {rgb[1]},if rgb[2] >= threshold {1.0-rgb[2]} else {rgb[2]}]
+                },
+                NativeColorKind::HueShift => {
+                    let degrees = params.f("degrees").clamp(-180.0,180.0) as f32;
+                    let max = rgb[0].max(rgb[1]).max(rgb[2]);
+                    let min = rgb[0].min(rgb[1]).min(rgb[2]);
+                    let delta = max-min;
+                    let mut hue = if delta <= 1e-6 { 0.0 } else if max == rgb[0] { 60.0 * (((rgb[1]-rgb[2])/delta).rem_euclid(6.0)) } else if max == rgb[1] { 60.0 * (((rgb[2]-rgb[0])/delta)+2.0) } else { 60.0 * (((rgb[0]-rgb[1])/delta)+4.0) };
+                    let saturation = if max <= 1e-6 { 0.0 } else { delta/max };
+                    hue = (hue+degrees).rem_euclid(360.0);
+                    let chroma = max*saturation;
+                    let x = chroma*(1.0-(((hue/60.0).rem_euclid(2.0))-1.0).abs());
+                    let (r1,g1,b1) = if hue < 60.0 {(chroma,x,0.0)} else if hue < 120.0 {(x,chroma,0.0)} else if hue < 180.0 {(0.0,chroma,x)} else if hue < 240.0 {(0.0,x,chroma)} else if hue < 300.0 {(x,0.0,chroma)} else {(chroma,0.0,x)};
+                    let m = max-chroma;
+                    [(r1+m).clamp(0.0,1.0),(g1+m).clamp(0.0,1.0),(b1+m).clamp(0.0,1.0)]
+                },
             };
             for channel in 0..3 {
                 let result = rgb[channel] * (1.0-mix) + changed[channel] * mix;
@@ -837,7 +947,7 @@ mod native_color_effect_tests {
     use super::*;
 
     #[test]
-    fn six_native_color_effects_are_registered_and_change_pixels() {
+    fn fourteen_native_color_effects_are_registered_and_change_pixels() {
         for kind in NativeColorKind::ALL {
             let effect = NativeColorEffect::new(kind);
             effect.manifest.validate().expect("native color manifest");
