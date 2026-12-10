@@ -1,0 +1,107 @@
+name: Validate native AbsentMotion Android engine
+
+on:
+  push:
+    branches:
+      - ae/native-editor-source-vendor-20261210
+    paths:
+      - 'vendor/absentmotion/**'
+      - '.github/workflows/validate-absentmotion-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: absentmotion-android-native-validation
+  cancel-in-progress: false
+
+jobs:
+  build-upstream-compose-and-skia:
+    name: Compile upstream AM Compose and C++/Skia (ARM64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      AM_ROOT: ${{ github.workspace }}/vendor/absentmotion
+      ANDROID_NDK: ${{ github.workspace }}/android-sdk/ndk/30.0.16248370
+      ANDROID_NDK_HOME: ${{ github.workspace }}/android-sdk/ndk/30.0.16248370
+      ANDROID_SDK_ROOT: ${{ github.workspace }}/android-sdk
+      ANDROID_HOME: ${{ github.workspace }}/android-sdk
+    steps:
+      - name: Check out pinned upstream source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android SDK / NDK / CMake
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager --install "platforms;android-37" "build-tools;37.0.0" "ndk;30.0.16248370" "cmake;3.31.6"
+          mkdir -p "$ANDROID_SDK_ROOT"
+          # setup-android installs SDK components under ANDROID_HOME. Keep both
+          # variables explicit for the upstream scripts and Gradle native build.
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Install host tools for the upstream Skia build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build git python3 clang lld pkg-config libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
+
+      - name: Cache pinned Skia and GN source
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor/absentmotion/third_party/skia
+            vendor/absentmotion/third_party/gn-src
+          key: absentmotion-skia-95ee33d7ec7791ab9c071675710a14fe6408ae4f-arm64-ndk30-v1
+
+      - name: Verify the exact upstream native build pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fq 'COMMIT=95ee33d7ec7791ab9c071675710a14fe6408ae4f' "$AM_ROOT/tools/build_skia.sh"
+          grep -Fq '30.0.16248370' "$AM_ROOT/android/build.gradle.kts"
+          grep -Fq '3.31.6' "$AM_ROOT/android/build.gradle.kts"
+          test -s "$AM_ROOT/shared/cpp/CMakeLists.txt"
+          test -d "$AM_ROOT/third_party/whisper.cpp"
+          test -d "$AM_ROOT/third_party/ncnn"
+          test -d "$AM_ROOT/third_party/FFamp"
+
+      - name: Build the upstream pinned Skia static libraries
+        working-directory: vendor/absentmotion
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370"
+          export ANDROID_NDK_HOME="$ANDROID_NDK"
+          export PATH="$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          tools/build_skia.sh
+          for LIB in libskia.a libpathops.a libskparagraph.a libskshaper.a libskunicode_core.a libskunicode_icu.a; do
+            test -s "third_party/skia/out/android-arm64/$LIB"
+          done
+
+      - name: Compile upstream Kotlin Compose and Android C++ engine
+        working-directory: vendor/absentmotion
+        run: |
+          set -euo pipefail
+          export ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370"
+          export ANDROID_NDK_HOME="$ANDROID_NDK"
+          ./gradlew :app:compileFossDebugKotlin :app:externalNativeBuildFossDebug -PamAbi=arm64-v8a -PtoolVerificationOff=true --no-daemon
+
+      - name: Verify the produced native engine libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          find "$AM_ROOT/android/build" -type f -name 'libamengine.so' -print -quit | grep -q .
+          echo "Upstream AbsentMotion Compose and ARM64 C++/Skia native engine compiled."
+          echo "This validates the upstream source only; it is not an Ae APK integration or release."
