@@ -21,7 +21,7 @@ Why Forge instead of the older base snapshot:
 
 ## Current staging status — 2026-12-10
 
-<escape>Source vendoring has passed its GitHub Actions checks on the branch `ae/native-editor-source-vendor-20261210`.</escape>
+Source vendoring has passed its GitHub Actions checks on the branch `ae/native-editor-source-vendor-20261210`.
 
 - Full pinned source tree is present under `vendor/capcraft-forge/`.
 - Provenance is recorded in `vendor/capcraft-forge/AE_SOURCE_PIN.txt`.
