@@ -159,7 +159,7 @@ fn run_slot(slot: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {''',
     path.write_text(source, encoding="utf-8")
 
 
-def patch_effects_crate(root: Path, build_assets: Path) -> None:
+def patch_effects_crate(root: Path, build_assets: Path, forge: Path) -> None:
     cargo = root / "crates/effects/Cargo.toml"
     source = cargo.read_text(encoding="utf-8")
     dep = (
@@ -260,7 +260,7 @@ def main() -> None:
     if not (forge / "src/crates/capcraft-reelfx/Cargo.toml").is_file():
         raise SystemExit("CAPCRAFT_FORGE_DIR must point to the pinned CapCraft Forge checkout.")
     patch_plugin_api(root)
-    patch_effects_crate(root, build_assets)
+    patch_effects_crate(root, build_assets, forge)
     patch_session_registration(root)
     patch_effect_browser(root)
     print("Registered CapCraft Forge ReelFX as native Ae effects with typed, keyframeable parameters.")
