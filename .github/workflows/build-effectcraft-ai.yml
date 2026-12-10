@@ -124,6 +124,7 @@ on:
       - '.github/scripts/add_am_brand_label.py'
       - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
+      - '.github/scripts/inventory_absentmotion_effects.py'
       - '.github/scripts/pin_android_signing_certificate.py'
       - '.github/scripts/ai_video_export.rs'
       - '.github/scripts/sapphire_compat_pack.rs'
@@ -929,6 +930,20 @@ jobs:
           ref: 5eac10104630ba40706b825e6ff6878e0e804a61
           path: absentmotion
 
+      - name: Inventory every AbsentMotion effect definition
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          ABSENTMOTION_EFFECTS_INVENTORY_OUT: ${{ runner.temp }}/absentmotion-effects-inventory.json
+        run: |
+          python3 -m py_compile build-assets/.github/scripts/inventory_absentmotion_effects.py
+          python3 build-assets/.github/scripts/inventory_absentmotion_effects.py
+          test -s "${ABSENTMOTION_EFFECTS_INVENTORY_OUT}"
+      - name: Preserve AbsentMotion source effect inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: absentmotion-effects-source-inventory
+          path: ${{ runner.temp }}/absentmotion-effects-inventory.json
+          if-no-files-found: error
       - name: Patch and audit native AM external navigation
         env:
           ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
