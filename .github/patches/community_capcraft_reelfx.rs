@@ -445,3 +445,30 @@ pub fn register() -> Result<usize, String> {
         })
         .clone()
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_capcraft_reelfx_effects_register_with_unique_ids_and_chinese_names() {
+        assert_eq!(capcraft_reelfx::effects().len(), 51);
+        let result = register();
+        assert!(result.is_ok(), "CapCraft ReelFX registration failed: {result:?}");
+        assert_eq!(result.unwrap_or_default(), 51);
+
+        let all = crate::all();
+        let mut ids = HashSet::new();
+        for effect in capcraft_reelfx::effects() {
+            let id = format!("org.capcraftforge.reelfx.{}", effect.name);
+            assert!(ids.insert(id.clone()), "duplicate CapCraft effect id: {id}");
+            let Some(spec) = all.iter().find(|spec| spec.id == id) else {
+                panic!("CapCraft effect is missing from Ae's registry: {id}");
+            };
+            assert!(spec.name.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "effect name is not Chinese: {id}");
+            assert!(spec.params.iter().any(|p| p.id == "fx_duration"));
+            assert!(spec.params.iter().any(|p| p.id == "fx_strength"));
+        }
+    }
+}
