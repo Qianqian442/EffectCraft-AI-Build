@@ -962,7 +962,12 @@ mod native_color_effect_tests {
             for (index, param) in effect.manifest.params.iter().enumerate() {
                 if param.id == "mix" { flat[index] = 1.0; }
                 if param.id == "exposure" { flat[index] = 1.0; }
-                if param.id == "threshold" { flat[index] = 0.5; }
+                if param.id == "threshold" { flat[index] = if kind.id() == "solarize" { 0.25 } else { 0.5 }; }
+                if param.id == "amount" { flat[index] = if kind.id() == "brightness" { 0.25 } else if kind.id() == "temperature" { 0.5 } else { 1.5 }; }
+                if param.id == "contrast" { flat[index] = 1.5; }
+                if param.id == "saturation" { flat[index] = 1.5; }
+                if param.id == "gamma" { flat[index] = 0.7; }
+                if param.id == "degrees" { flat[index] = 90.0; }
             }
             let texts = std::collections::HashMap::new();
             let params = PluginParams { manifest: &effect.manifest, flat: &flat, texts: &texts };
