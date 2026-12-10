@@ -66,3 +66,8 @@ The same workflow now installs CapCraft Android's pinned Rust 1.93.1 toolchain a
 - `Piangpi1997/pp-video-editor` currently has an empty Git repository. It contributes no code or effects.
 - A public repository named `XixoMotion-SourceCode` contains 13 XML shader examples, but has no license file; keep it in research-only quarantine.
 - No verified Node Video engine/fork source has been located. Do not substitute unrelated Node.js video libraries or Node-RED graph editors.
+
+
+## Validation result
+
+GitHub Actions run [48549337779](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/48549337779) completed successfully. The source audit passed, and CapCraft Android's pinned Rust 1.93.1 `concat-effects` package test suite passed **72 tests, 0 failures**. This verifies the upstream package engine and source package test suite, not integration into Ae or Android APK behavior.
