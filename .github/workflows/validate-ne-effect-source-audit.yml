@@ -1,0 +1,40 @@
+name: Validate NE effect archive audit tooling
+
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/audit_ne_effect_archive.py'
+      - '.github/scripts/tests/test_audit_ne_effect_archive.py'
+      - '.github/workflows/validate-ne-effect-source-audit.yml'
+      - '.github/NE_PORTAL_EFFECT_SOURCE_AUDIT.md'
+  push:
+    branches:
+      - feature/nova-editor-layout-family
+    paths:
+      - '.github/scripts/audit_ne_effect_archive.py'
+      - '.github/scripts/tests/test_audit_ne_effect_archive.py'
+      - '.github/workflows/validate-ne-effect-source-audit.yml'
+      - '.github/NE_PORTAL_EFFECT_SOURCE_AUDIT.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit-tool:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile the audit tool and tests
+        run: |
+          python -m py_compile .github/scripts/audit_ne_effect_archive.py .github/scripts/tests/test_audit_ne_effect_archive.py
+      - name: Run archive parser, classification and path-safety tests
+        run: |
+          python -m unittest discover -s .github/scripts/tests -p 'test_audit_ne_effect_archive.py' -v
+      - name: Confirm no uploaded APK-derived source is bundled
+        run: |
+          git status --short
+          test ! -e PortalEditor_效果源码.zip
