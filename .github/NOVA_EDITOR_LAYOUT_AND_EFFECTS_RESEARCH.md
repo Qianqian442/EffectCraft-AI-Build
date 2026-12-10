@@ -66,3 +66,88 @@ Do not claim all effects from any source are integrated until the inventory is e
 ## Implementation branch status
 
 The Nova workspace patch and verifier are integrated into the feature branch's Android build workflow after the existing persistent workspace selector is installed. A separate pull-request validation workflow applies the same patch sequence to the pinned upstream EffectCraft v0.21.1 source, then checks the workspace registrations, shared effects/timeline panels, graph-editor availability, and Rust formatting. This is source validation only; it is not an APK or a claim of device-tested interaction.
+
+
+## Expanded, source-backed effect inventory (10 December 2026)
+
+This is a research inventory, not an implementation-completion claim. The same effect can appear in more than one product; the migration register should deduplicate identical algorithms but retain each source alias and differences in parameterization.
+
+### Node Video (NV)
+
+Official NodeVideo documentation confirms the editing interaction contract: blue value-bar scrubbing plus precise numeric entry; clicking a property name opens its keyframe strip; the property's own menu opens a curve editor; timeline clip edges can be dragged to change duration; long-press-and-drag changes layer order. This gives a concrete reference for a second parameter-adjustment mode and curve/keyframe behavior.
+
+The published 9.0.3 release history (21 October 2026) lists Optical Flow X for frame interpolation and motion blur. The 9.0.1–8.8 release notes identify the following more recent effects:
+- Saber (New) glow; AI Depth Generator.
+- Tritone, 2-Strip Process and Film color correction.
+- Mercury, Glass, Plastic and Blobbylize asset-store effects.
+- Procedural Fractal Noise update; Liquid Glass; 8Bit; Minimax blur; Blob Tracer.
+- Fracture Pro, Page Turn, restored Shake, Spray Particles and 3D Glass material.
+- Posterize Time, Speed Ramp with reverse playback, time remapping, 3D camera tracking with mask support, Smart Matting and optical-flow motion blur.
+
+Older publicly documented property/effect names include Blend Mode, Layer Styles, Motion Blur, Luma Fade, Lens Flare, Perspective Transform, Fractal Noise, Time Remap, Exposure/Contrast/White Balance, Emboss, 4 Color Gradient, Shift Channels, Invert, Camera Lens Blur, Gaussian/Cross/Directional/Radial Blur, Glow, Motion Tile, Mosaic, Find Edges, Vignette, Displacement Map, Mirror, Lens Distortion, Polar Coordinates, Clipping Mask, Human Matting, Shape Mask, RGB Curve, HSL Curve, Color Wheel, Sketch, Old Movie, Manga, Cartoon, Chroma Key and Snow/Rain/Embers particles. Older third-party store descriptions should be used as historical discovery only; each entry must be checked against current official materials and samples.
+
+Official research references:
+- https://nodevideo.com/guide/quick-start
+- https://nodevideo.com/guide/frame-interpolation
+- https://nodevideo.com/guide/video-speed
+- https://nodevideo.com/guide/faq.html
+- https://apps.apple.com/us/app/node-video/id1467362169
+
+### Nova Editor / NovaVision
+
+The current NovaVision Hub v0.756.0 release record identifies concrete ports/updates:
+- YY_Ramp+ advanced gradient with AE blend modes.
+- BCC Magic Sharp, using per-channel bilateral sharpening.
+- Radial Rays and Linear Streaks.
+- Looks Lift-Gamma-Gain and Neg Bleach Bypass.
+- S_Shake, with fixed Y shake/tilt behavior on adjustment layers.
+- 28 Alight Motion blending modes, including Mask and Exclude.
+- AM-style Pen tool path touchpad and point ruler, with 4-button control column.
+- Group effect movement, 3D layer intersection option, and preview yielding to UI edits.
+
+The product's public description separately advertises Glow, Glitch, Distortion, Blur, Color, Particles, Transitions, up to 8 masks per layer, letter/word/line text animation, tracking, puppet, 3D camera/parallax, background removal, upscale and colorize.
+
+Public store/tutorial material also labels the product “NOVA EDITOR (NE)”. As the user lists “NE” and “Nova Editor” separately, keep a separate source alias for NE until it is known whether NE means a modded package/build of Nova Editor or a different app. Do not count the same original effect twice; preserve version/fork identity in the inventory.
+
+Research references:
+- https://www.novavisionhub.com/novaeditor
+- https://play.google.com/store/apps/details?id=com.novavision.editor
+- https://novavisionflow.com/ios
+- Public community tutorial example: https://www.youtube.com/watch?v=8pkYFpjJWW8
+
+### CapCraft / CapCut reimplementation
+
+The CapCraft Android repository's current README explicitly records the following as working in its beta build:
+- Multi-track clip editing, trim/move/split/delete/duplicate/replace, multi-select, undo/redo and pinch zoom.
+- Speed/curves, freeze frame, reverse, audio volume/fades, crop, masks and chroma key.
+- Overlays/layers, blend modes, opacity, transforms and animations.
+- Filters, HSL adjustments, curves, color wheels, video effects, body effects and transitions.
+- Text templates, fonts, styles, word art, bubbles, animations and text-to-speech.
+- Stickers, shapes, drawing, captions/subtitles, sound effects, voice-over, voice effects, noise reduction, voice isolation and on-device background removal.
+- 480p–4K export at 24–60 fps, GIF and photo output.
+
+The README marks a downloadable music library and downloadable effect/template library as not started; it also states that cloud storage/accounts are not planned. Do not treat these as existing CapCraft capabilities or imply the app contains a licensed online asset collection.
+
+Research reference:
+- https://github.com/bearcraft-studios/capcraft-android
+
+### AM-compatible effect conversion
+
+AbsentMotion's pinned Alight compatibility map remains a partial-compatibility register, not a complete official AM codebase. Exact/near/similar/unverified/unconverted statuses must remain separate, and import warnings for unconverted effects must not silently disappear.
+
+Research reference:
+- https://github.com/Comett1225/AbsentMotion/blob/f350576485c42ff7aefa5c2f205b9f1b8ad873f7/docs/ALIGHT_COMPATIBILITY.md
+
+## Effect registry fields to implement
+
+Every effect entry in the shared Ae registry must carry:
+- Stable unique effect ID and canonical algorithm name.
+- Source aliases (NV / NE / NovaVision / CapCraft / AM), source version or fork commit, and license/provenance.
+- Chinese name, category, short user-facing explanation and thumbnail/preview asset provenance.
+- Typed parameter schema: unique label, type, default, min/max, units, enum choices, dependencies and mobile adjustment control.
+- Preview renderer and final export renderer, with deterministic color-space/alpha behavior.
+- Keyframe eligibility and curve/interpolation metadata per parameter.
+- GPU/CPU fallback, memory estimate, cancellation behavior and tested device tier.
+- Reference project/frame plus pixel or perceptual comparison, and known deviations.
+
+No effect counts as migrated because a category tile exists or a preset name was copied. It counts only after parameters can be edited, keyed, previewed, saved, reopened and rendered/exported correctly.
