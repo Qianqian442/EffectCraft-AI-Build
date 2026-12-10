@@ -782,10 +782,10 @@ def patch_scalar_steppers(effectcraft: Path) -> None:
     }
     if let Some(nv) = nv {"""
     if value_anchor not in source:
-        throw new Error("Could not locate scalar value row insertion point.");
+        raise SystemExit("Could not locate scalar value row insertion point.")
     source = source.replace(value_anchor, stepper_code, 1)
 
-    const required = (
+    required = (
         marker,
         "let value_id = egui::Id::unique((\"ec-v\", uid));",
         "widgets::cpp_parameter_step_at(",
