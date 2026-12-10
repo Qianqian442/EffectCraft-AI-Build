@@ -5,6 +5,7 @@
 //
 // Adapter: CapCraft Forge's 51 ReelFX routines become ordinary Ae effects.
 // Ae still owns project data, evaluated/keyframed parameters, undo, preview and export.
+// The shared effect registry makes these adapters discoverable from all editor surfaces.
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, OnceLock};
