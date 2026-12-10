@@ -71,25 +71,25 @@ def patch_dock(root: Path) -> None:
     source = path.read_text(encoding="utf-8")
 
     if DOCK_MARKER not in source:
-        workspace_anchor = '    "Small Screen",\\n'
+        workspace_anchor = '    "Small Screen",\n'
         source = replace_once(
             source,
             workspace_anchor,
-            workspace_anchor + f'    "{WORKSPACE}",\\n',
+            workspace_anchor + f'    "{WORKSPACE}",\n',
             "Nova workspace selector entry",
         )
-        root_anchor = '        "Small Screen" => vsplit(\\n'
+        root_anchor = '        "Small Screen" => vsplit(\n'
         source = replace_once(source, root_anchor, DOCK_ARM + root_anchor, "Nova workspace dock tree")
 
     if CAPCRAFT_DOCK_MARKER not in source:
-        nova_selector_anchor = f'    "{WORKSPACE}",\\n'
+        nova_selector_anchor = f'    "{WORKSPACE}",\n'
         source = replace_once(
             source,
             nova_selector_anchor,
-            f'    "{CAPCRAFT_WORKSPACE}",\\n' + nova_selector_anchor,
+            f'    "{CAPCRAFT_WORKSPACE}",\n' + nova_selector_anchor,
             "CapCraft workspace selector entry",
         )
-        nova_root_anchor = f'        "{WORKSPACE}" => vsplit(\\n'
+        nova_root_anchor = f'        "{WORKSPACE}" => vsplit(\n'
         source = replace_once(
             source,
             nova_root_anchor,
