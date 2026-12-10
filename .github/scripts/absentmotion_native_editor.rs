@@ -531,7 +531,9 @@ fn draw_keyframe_toolbar(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, stat
     let Some(lid) = selected_layer(app, state) else { return; };
     let Some(layer) = app.session.project.comp(cid).and_then(|c| c.layer(lid)).cloned() else { return; };
     let mode = match state.panel { Panel::Move => Panel::Move, Panel::Effects => Panel::Effects, Panel::Curve => Panel::Curve };
-    let rows = property_rows(&layer, mode);
+    let rows: Vec<PropRow> = property_rows(&layer, mode).into_iter()
+        .filter(|row| !row.static_only && !matches!(row.value, KeyValue::Path(_) | KeyValue::Layer(_) | KeyValue::Gradient(_)))
+        .collect();
     let valid = |uid: u64| rows.iter().any(|row| row.uid == uid);
     if !state.selected_prop.is_some_and(valid) {
         state.selected_prop = rows.iter().find(|row| row.keys.len() >= 2)
@@ -540,7 +542,7 @@ fn draw_keyframe_toolbar(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, stat
             .map(|row| row.uid);
     }
     let Some(uid) = state.selected_prop else {
-        label(ui, rect, "先选择一个可动画的参数", DIM, 10.0, Align2::LEFT_CENTER);
+        label(ui, rect, "当前工作区没有可动画的数值参数", DIM, 10.0, Align2::LEFT_CENTER);
         return;
     };
     let Some(prop) = layer.props.find(uid) else { return; };
@@ -809,7 +811,9 @@ fn draw_curve_panel(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &m
     let Some(cid) = app.session.active_comp_id() else { return; };
     let Some(lid) = selected_layer(app, state) else { return; };
     let Some(layer) = app.session.project.comp(cid).and_then(|c| c.layer(lid)).cloned() else { return; };
-    let rows = property_rows(&layer, Panel::Curve);
+    let rows: Vec<PropRow> = property_rows(&layer, Panel::Curve).into_iter()
+        .filter(|row| !row.static_only && !matches!(row.value, KeyValue::Path(_) | KeyValue::Layer(_) | KeyValue::Gradient(_)))
+        .collect();
     if !state.selected_prop.is_some_and(|uid| rows.iter().any(|row| row.uid == uid)) {
         state.selected_prop = rows.iter().find(|row| row.keys.len() >= 2)
             .or_else(|| rows.iter().find(|row| !row.keys.is_empty()))
