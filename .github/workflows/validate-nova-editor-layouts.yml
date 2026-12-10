@@ -1,4 +1,5 @@
-# Complete source catalogue audit: count every package before accepting the port.\nname: Validate four Ae workspaces and CapCraft community effects
+# Complete source catalogue audit: count every package before accepting the port.
+name: Validate four Ae workspaces and CapCraft community effects
 
 on:
   push:
