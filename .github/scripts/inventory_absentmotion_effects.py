@@ -83,6 +83,7 @@ def main() -> None:
             "name": effect["name"],
             "category": category,
             "parameter_count": len(params),
+            "parameters": params,
             "since": effect.get("since"),
             "source": path.relative_to(root).as_posix(),
         })
