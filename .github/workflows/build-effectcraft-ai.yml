@@ -2047,7 +2047,7 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/generate_effect_covers.py build-assets/.github/scripts/verify_effect_cover_manifest.py
           python3 build-assets/.github/scripts/generate_effect_covers.py --prepare
           cargo run --release -p effectcraft-effects --example generate_effect_covers -- \
-            "$EFFECTCRAFT_DIR/assets/effect-cover-reference/dog-reference.png" \
+            "$EFFECTCRAFT_DIR/.build/effect-cover-reference/dog-reference.png" \
             "$EFFECTCRAFT_DIR/assets/effect-covers/dog" \
             "$EFFECTCRAFT_DIR/assets/effect-covers/manifest.json" \
             "$EFFECTCRAFT_DIR/crates/ui-egui/src/generated_effect_covers.rs"
