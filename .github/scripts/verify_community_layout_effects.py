@@ -159,7 +159,7 @@ def main() -> None:
         '"exposure"',
         '"posterize"',
         '"threshold"',
-        "six_native_color_effects_are_registered_and_change_pixels",
+        "fourteen_native_color_effects_are_registered_and_change_pixels",
         "assert_eq!(result.unwrap_or_default(), 57)",
     )
     for token in native_effects:
@@ -167,7 +167,7 @@ def main() -> None:
             fail(f"Additional native color effect implementation or regression test is missing: {token}")
 
     print("Verified 51 distinct CapCraft Forge ReelFX routines and native renderer calls.")
-    print("Verified six additional native color effects: invert, monochrome, sepia, exposure, posterize and threshold.")
+    print("Verified fourteen native color effects, including brightness, contrast, saturation, gamma, vibrance, temperature, solarize and hue shift.")
     print("Verified typed Chinese plugin controls, duration/strength, and shared Ae property/keyframe pipeline.")
     print("Verified the effects browser exposes CapCraft Forge ReelFX only in CapCraft 布局.")
     print("Verified AGPL, MIT and both font OFL notices are copied into the Ae assets.")
