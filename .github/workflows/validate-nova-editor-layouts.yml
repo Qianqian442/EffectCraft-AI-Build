@@ -137,6 +137,10 @@ jobs:
           name: capcraft-concat-effects-source-inventory
           path: capcraft-concat-effects-inventory.json
           if-no-files-found: error
+      - name: Compile and test every pinned Concat effect package
+        working-directory: capcraft-forge/src
+        run: |
+          cargo test --locked -p concat-effects
       - name: Add CapCraft Forge native effects and verify workspace isolation
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
