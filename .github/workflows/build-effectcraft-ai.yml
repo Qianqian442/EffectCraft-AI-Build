@@ -1771,6 +1771,20 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/verify_nova_editor_workspaces.py
           python3 build-assets/.github/scripts/verify_nova_editor_workspaces.py
 
+      - name: Inventory every CapCraft Concat effect package
+        env:
+          CAPCRAFT_FORGE_DIR: ${{ github.workspace }}/capcraft-forge
+          CONCAT_EFFECTS_INVENTORY_OUT: ${{ runner.temp }}/capcraft-concat-effects-inventory.json
+        run: |
+          python3 -m py_compile build-assets/.github/scripts/inventory_capcraft_concat_effects.py
+          python3 build-assets/.github/scripts/inventory_capcraft_concat_effects.py
+          test -s "${CONCAT_EFFECTS_INVENTORY_OUT}"
+      - name: Preserve CapCraft Concat source inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: capcraft-concat-effects-source-inventory
+          path: ${{ runner.temp }}/capcraft-concat-effects-inventory.json
+          if-no-files-found: error
       - name: Add CapCraft Forge native ReelFX and scoped effect browser
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
