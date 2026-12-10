@@ -454,6 +454,7 @@ pub fn register() -> Result<usize, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use effectcraft_keyframe::Value;
 
     #[test]
     fn all_capcraft_reelfx_effects_register_with_unique_ids_and_chinese_names() {
