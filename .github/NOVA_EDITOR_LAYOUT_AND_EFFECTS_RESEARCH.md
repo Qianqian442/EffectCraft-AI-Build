@@ -151,3 +151,13 @@ Every effect entry in the shared Ae registry must carry:
 - Reference project/frame plus pixel or perceptual comparison, and known deviations.
 
 No effect counts as migrated because a category tile exists or a preset name was copied. It counts only after parameters can be edited, keyed, previewed, saved, reopened and rendered/exported correctly.
+
+
+## User clarification recorded (10 December 2026)
+
+- **NE is the abbreviation for Nova Editor**, not a separate product/source. Do not duplicate its effect inventory under a second NE row.
+- The Nova Editor product's own layout switching is only an interaction reference. Ae should have **one** Nova-inspired layout, not three separate Nova sub-layouts.
+- All new visible workspace names and controls must be Chinese. Use **“Nova 编辑布局”** in the Ae interface.
+- The layout selector belongs at the existing AM header switcher's former position (left side of the AM editor top bar, immediately after Back). Do not add a new toolbar row or move other controls.
+- The Nova layout remains a view of the same Ae session and uses the common effects registry, project model, native timeline, keyframes and value/speed graph. Do not copy the Nova proprietary UI/source or claim that its public three-layout behavior is being transplanted wholesale.
+- CapCraft remains a separate planned layout and source-integration task; do not expose a fake selector option until its real mobile workspace is connected.
