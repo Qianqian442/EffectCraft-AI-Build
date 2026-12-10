@@ -1,6 +1,6 @@
 # Ae plugin implementation and acceptance status
 
-Updated: 2026-12-08
+Updated: 2026-12-10
 
 This document separates source-level implementations from features that are actually wired into the mobile editor and verified on a device. A module is not considered complete merely because it has a browser entry, compiles, or renders a standalone test frame.
 
@@ -20,7 +20,7 @@ This document separates source-level implementations from features that are actu
 
 ## Build validation
 
-The independent plugin-engine workflow integrates the Newton, GeoTracker, LoopFlow, Lockdown and Trapcode source overlays into the pinned EffectCraft source tree before running crate tests. The Android workflow also applies the AM UI, free-material, Looks, export and plugin integration scripts before packaging.
+The independent plugin-engine workflow integrates the Newton, GeoTracker, LoopFlow, Lockdown and Trapcode source overlays into the pinned EffectCraft source tree before running crate tests. On 2026-12-10, the Newton, GeoTracker, LoopFlow, Lockdown and Particular engine regression jobs passed; the advanced mobile WASM effect render suite, Sapphire/Looks/RSMB compatibility source checks, Adobe plugin intake/parser checks, and desktop adapter checks also passed. These are source/test results, not full original-plugin compatibility or Android device acceptance. The packaging workflow now fails closed until the real AbsentMotion Compose application and C++/Skia renderer are integrated; it no longer accepts the old Ae/egui AM imitation as an AM implementation.
 
 Useful test commands run by CI:
 
@@ -32,6 +32,7 @@ Useful test commands run by CI:
 - `cargo test -p effectcraft-export android_ --lib`
 - `cargo test -p effectcraft-export --test it movie_bytes::h264_movie_bytes_are_pinned`
 - `cargo test -p effectcraft-ui-egui effectcraft_export_ --lib`
+- `python3 .github/scripts/integrate_cpp_parameter_ui.py` (patch-test verifies scalar slider +/- controls, typed input, horizontal scrub, slider interaction, shared C++ state and generated Rust syntax)
 
 Passing these tests is necessary but does not replace Android installation, touch workflow, gallery export, and long-duration device verification.
 
@@ -48,3 +49,9 @@ Use the actual effect implementation to create its cover, not a hand-drawn imita
 For an animated cover, use an ordinary short video asset (prefer MP4/H.264 with broadly supported Android decoding), not a GIF, Lottie animation, shader animation, or live effect rendering while the browser scrolls. Keep clips short and modest in resolution/frame rate/bitrate, muted, and looped. Show the video's poster frame immediately while the clip is loading.
 
 Playback must be performance-safe on the target Android phones: create decoders lazily only for visible cards; strictly limit simultaneous video decoders (prefer one active preview at a time); pause when a card leaves the visible area, the browser closes, the app goes to the background, or another screen opens; release decoder/surface/buffer resources promptly; avoid decoding or uploading full-resolution frames; and provide a static poster fallback if decoding fails or the device is under memory/performance pressure. Scrolling the effects browser must remain responsive and must never wait for video decoding. These videos are passive cover media only and must not affect effect application, the timeline, project data, or export.
+
+## Additional native-control validation — 2026-12-10
+
+The shared C++ parameter controller is now wired to Android scalar effect values for horizontal drag, typed entry and slider updates. Scalar slider-backed values also receive minus and plus tap controls; both call the same C++ AdjustmentKind::Step state, commit one parameter gesture, and dispatch the resulting value through the existing project prop.set command. Accessibility IDs/labels are unique per effect property.
+
+The CI patch-test passed for Python integration, generated Rust syntax, and the Android C++ parameter bridge integration. Separate native-core CI passed C++20 unit tests, ASan/UBSan tests, Rust bridge tests, and Android NDK static compilation for arm64-v8a and x86_64. This is not yet a full Android UI APK compile or device touch test. Plus/minus controls are currently added to scalar ParamUi::Slider values; vector, color, angle, enum, file and text parameters retain their semantic controls and do not receive generic steppers.
