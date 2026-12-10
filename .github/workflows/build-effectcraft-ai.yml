@@ -35,6 +35,7 @@ on:
       - '.github/scripts/brand_ae_visible_names.py'
       - '.github/scripts/add_ai_assistant_fullscreen_drag.py'
       - '.github/scripts/integrate_ai_edit_agent.py'
+      - '.github/scripts/integrate_ai_reference_video.py'
       - '.github/scripts/ai_assistant_local.rs'
       - 'assets/ae-avatar.png'
       - 'vendor/effectcraft/**'
@@ -1276,6 +1277,17 @@ jobs:
           set -euo pipefail
           python3 -m py_compile build-assets/.github/scripts/integrate_ai_edit_agent.py
           python3 build-assets/.github/scripts/integrate_ai_edit_agent.py
+
+      - name: Add Android reference-video attachment to the Ae AI assistant
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/integrate_ai_reference_video.py
+          python3 build-assets/.github/scripts/integrate_ai_reference_video.py
+          grep -Fq 'EFFECTCRAFT_AI_REFERENCE_VIDEO_V1' "$ARTCRAFT_DIR/templates/android/SafActivity.java"
+          grep -Fq 'EFFECTCRAFT_AI_REFERENCE_VIDEO_V1' "$EFFECTCRAFT_DIR/crates/ui-egui/src/ai_assistant.rs"
 
       - name: Preserve project import and configure centered export dialog
         env:
