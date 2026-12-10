@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Apply the first native AbsentMotion external-navigation cleanup.
+"""Block outbound browser jumps in the pinned AbsentMotion Android UI.
 
-Pinned input: Comett1225/AbsentMotion v5.1.1. Only browser/web jump actions are
-removed here. Local help WebView navigation, project/media URI handling, Android
-permission/settings flows, and the in-app APK download/install flow are retained.
+The bundled help WebView remains local-only. The updater keeps its in-app APK download
+when an APK asset exists, but does not send users to external changelog/download pages.
 """
 from __future__ import annotations
 
 import os
 from pathlib import Path
 
-PIN = "f350576485c42ff7aefa5c2f205b9f1b8ad873f7"
+PIN = "5aee7e24310a9448f308659513c266f9a87d6fd1"
 MARKER = "AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1"
 
 
@@ -74,42 +73,41 @@ def patch_update_dialog(root: Path) -> None:
     source = path.read_text(encoding="utf-8")
     if MARKER in source:
         return
+
     source = replace_exact(
         source,
-        "import androidx.compose.ui.platform.LocalUriHandler\n",
+        "import androidx.compose.ui.platform.LocalUriHandler\\n",
         "",
         "remove external URI handler import from UpdateDialog",
     )
     source = replace_exact(
         source,
-        "    val links = LocalUriHandler.current\n"
-        "    fun open(link: String) = runCatching { links.openUri(link) }.onFailure {\n"
-        "        android.widget.Toast.makeText(context, context.getString(R.string.update_open_failed), android.widget.Toast.LENGTH_LONG).show()\n"
-        "    }\n",
+        "    val links = LocalUriHandler.current\\n"
+        "    fun open(link: String) = runCatching { links.openUri(link) }.onFailure {\\n"
+        "        android.widget.Toast.makeText(context, context.getString(R.string.update_open_failed), android.widget.Toast.LENGTH_LONG).show()\\n"
+        "    }\\n",
         "",
         "remove browser opener from UpdateDialog",
     )
+
+    # Keep the callback parameter required by this pinned UpdateOfferContent API,
+    # but turn changelog navigation into a no-op rather than opening an external page.
     source = replace_exact(
         source,
-        "        if (available.external) Detail(stringResource(R.string.update_external))\n",
-        "",
-        "remove external-release browser prompt",
-    )
-    source = replace_exact(
-        source,
-        "            Secondary(stringResource(R.string.update_changelog)) { open(release.link) }\n",
-        "",
-        "remove external changelog link",
-    )
-    source = replace_exact(
-        source,
-        "            else if (!available.external) Primary(stringResource(R.string.update_download)) { close(); open(release.link) }\n",
-        "",
-        "remove external download-page fallback",
+        "            onChangelog = { open(release.link) }, onLater = close, onDownload = {\\n"
+        "                if (release.apk != null) start(release) else { close(); open(release.link) }\\n"
+        "            },",
+        "            onChangelog = {}, onLater = close, onDownload = {\\n"
+        "                if (release.apk != null) start(release) else {\\n"
+        "                    close()\\n"
+        "                    android.widget.Toast.makeText(context, \\\"该版本未提供应用内安装包。\\\", android.widget.Toast.LENGTH_LONG).show()\\n"
+        "                }\\n"
+        "            },",
+        "remove external changelog/download-page links while keeping in-app updater",
     )
     source = source.replace(
-        "@Composable\ninternal fun UpdateDialog() {",
-        "// " + MARKER + "\n@Composable\ninternal fun UpdateDialog() {",
+        "@Composable\\ninternal fun UpdateDialog() {",
+        "// " + MARKER + "\\n@Composable\\ninternal fun UpdateDialog() {",
         1,
     )
     if "LocalUriHandler" in source or "open(release.link)" in source or "links.openUri" in source:
@@ -117,7 +115,7 @@ def patch_update_dialog(root: Path) -> None:
     if "Updater.start(context, release)" not in source:
         raise SystemExit("The safe in-app APK update/download flow was accidentally removed.")
     path.write_text(source, encoding="utf-8")
-    print("Patched UpdateDialog: external changelog/download-page jumps removed; in-app APK flow retained.")
+    print("Patched UpdateDialog: browser jumps removed; the in-app APK updater remains available.")
 
 
 def audit(root: Path) -> None:
