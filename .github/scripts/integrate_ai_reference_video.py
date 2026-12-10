@@ -559,6 +559,23 @@ def patch_rust(effectcraft: Path) -> None:
                             "submit_agent_model(session, state, &request_for_agent);")
     source = source[:agent_start] + region + source[agent_end:]
 
+    # Keep the selected reference video available when the user adds follow-up instructions.
+    old_followup = """        let context = agent_context(session);
+        let prompt = agent_prompt(&context, "请根据当前工程状态继续完成尚未满足的剪辑要求。不要重复执行已经完成的操作。", &supplements, &state.agent_summary, &state.agent_search_result);"""
+    new_followup = """        let context = agent_context(session);
+        let prior_summary = if let Some(reference) = state.reference_video.as_ref() {
+            format!("{}\\n参考视频分析数据：{}\\n当前本地文本模型不能识别画面语义。", state.agent_summary, reference)
+        } else {
+            state.agent_summary.clone()
+        };
+        let prompt = agent_prompt(&context, "请根据当前工程状态继续完成尚未满足的剪辑要求。不要重复执行已经完成的操作。", &supplements, &prior_summary, &state.agent_search_result);"""
+    source = once(source, old_followup, new_followup, "agent follow-up reference-video context")
+
+    # Pause operation execution while a newly attached reference video is being analyzed.
+    old_agent_gate = "    if state.pending.is_some() || state.agent_waiting_plan || state.agent_waiting_search || state.agent_search_pending.is_some() || !state.agent_active {"
+    new_agent_gate = "    if state.pending.is_some() || state.agent_waiting_plan || state.agent_waiting_search || state.agent_search_pending.is_some() || state.reference_video_pending || !state.agent_active {"
+    source = once(source, old_agent_gate, new_agent_gate, "pause agent while reference video is pending")
+
     path.write_text(source, encoding="utf-8")
     print("Added reference-video attachments to ordinary AI chat and the AI editing agent.")
 
