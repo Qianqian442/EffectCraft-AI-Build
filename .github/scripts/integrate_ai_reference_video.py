@@ -29,10 +29,8 @@ JAVA_REFERENCE_METHODS = r"""
                               Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
                 activity.startActivityForResult(pick, REQ_AI_REFERENCE_VIDEO);
             } catch (Exception error) {
-                activity.aiReferenceVideoResult = new org.json.JSONObject()
-                    .put("status", "error")
-                    .put("message", "无法打开系统视频选择器：" + error.getClass().getSimpleName())
-                    .toString();
+                activity.aiReferenceVideoResult = activity.referenceVideoError(
+                    "无法打开系统视频选择器：" + error.getClass().getSimpleName());
             }
         });
     }
@@ -45,18 +43,26 @@ JAVA_REFERENCE_METHODS = r"""
         return result;
     }
 
+
+    private String referenceVideoError(String message) {
+        try {
+            return new org.json.JSONObject().put("status", "error")
+                .put("message", message == null ? "参考视频处理失败。" : message).toString();
+        } catch (Exception ignored) {
+            return "{\"status\":\"error\"}";
+        }
+    }
+
     private void handleAiReferenceVideoResult(int resultCode, Intent data) {
         if (resultCode != RESULT_OK || data == null || data.getData() == null) {
-            aiReferenceVideoResult = new org.json.JSONObject()
-                .put("status", "cancelled").toString();
+            aiReferenceVideoResult = "{\"status\":\"cancelled\"}";
             return;
         }
 
         final Uri uri = data.getData();
         final String mime = getContentResolver().getType(uri);
         if (mime == null || !mime.toLowerCase(java.util.Locale.ROOT).startsWith("video/")) {
-            aiReferenceVideoResult = new org.json.JSONObject()
-                .put("status", "error").put("message", "所选文件不是受支持的视频。").toString();
+            aiReferenceVideoResult = referenceVideoError("所选文件不是受支持的视频。");
             return;
         }
         try {
@@ -69,8 +75,7 @@ JAVA_REFERENCE_METHODS = r"""
             // Some document providers grant temporary read access only; copy immediately below.
         }
 
-        aiReferenceVideoResult = new org.json.JSONObject()
-            .put("status", "processing").put("message", "正在读取参考视频…").toString();
+        aiReferenceVideoResult = "{\"status\":\"processing\",\"message\":\"正在读取参考视频…\"}";
 
         new Thread(() -> {
             java.io.File temporary = null;
@@ -193,11 +198,8 @@ JAVA_REFERENCE_METHODS = r"""
                     .toString();
             } catch (Exception error) {
                 if (temporary != null) temporary.delete();
-                aiReferenceVideoResult = new org.json.JSONObject()
-                    .put("status", "error")
-                    .put("message", error.getMessage() == null ?
-                        error.getClass().getSimpleName() : error.getMessage())
-                    .toString();
+                aiReferenceVideoResult = referenceVideoError(error.getMessage() == null ?
+                    error.getClass().getSimpleName() : error.getMessage());
             }
         }, "Ae-ReferenceVideo").start();
     }
@@ -228,8 +230,6 @@ JAVA_REFERENCE_METHODS = r"""
         return hash;
     }
 
-    private volatile String aiReferenceVideoResult;
-    private volatile java.io.File aiReferenceVideoFile;
 """
 
 RUST_REFERENCE_HELPERS = r'''
