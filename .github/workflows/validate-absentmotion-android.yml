@@ -48,7 +48,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --install "platforms;android-37" "build-tools;37.0.0" "ndk;30.0.16248370" "cmake;3.31.6"
+          # API 37 / build-tools 37 are in the preview channel for this runner image.
+          sdkmanager --channel=3 --install "platforms;android-37" "build-tools;37.0.0" "ndk;30.0.16248370" "cmake;3.31.6"
           mkdir -p "$ANDROID_SDK_ROOT"
           # setup-android installs SDK components under ANDROID_HOME. Keep both
           # variables explicit for the upstream scripts and Gradle native build.
