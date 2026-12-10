@@ -1,0 +1,58 @@
+name: Validate Nova Editor workspace integration
+
+on:
+  push:
+    branches:
+      - feature/nova-editor-layout-family
+    paths:
+      - '.github/scripts/add_home_layout_switch.py'
+      - '.github/scripts/add_nova_editor_workspaces.py'
+      - '.github/scripts/verify_nova_editor_workspaces.py'
+      - '.github/workflows/validate-nova-editor-layouts.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/scripts/add_home_layout_switch.py'
+      - '.github/scripts/add_nova_editor_workspaces.py'
+      - '.github/scripts/verify_nova_editor_workspaces.py'
+      - '.github/workflows/validate-nova-editor-layouts.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out Ae build repository
+        uses: actions/checkout@v4
+      - name: Check out pinned EffectCraft source
+        uses: actions/checkout@v4
+        with:
+          repository: storytold/effectcraft
+          ref: v0.21.1
+          path: upstream/effectcraft
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile workspace patchers
+        run: |
+          python3 -m py_compile \
+            .github/scripts/add_home_layout_switch.py \
+            .github/scripts/add_nova_editor_workspaces.py \
+            .github/scripts/verify_nova_editor_workspaces.py
+      - name: Apply the same persistent workspace switch used by the APK workflow
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
+        run: python3 .github/scripts/add_home_layout_switch.py
+      - name: Apply Nova layouts and validate the resulting source
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
+        run: |
+          python3 .github/scripts/add_nova_editor_workspaces.py
+          python3 .github/scripts/verify_nova_editor_workspaces.py
+          git -C upstream/effectcraft diff --check
+      - name: Parse all Rust source after patching
+        working-directory: upstream/effectcraft
+        run: cargo fmt --all -- --check
