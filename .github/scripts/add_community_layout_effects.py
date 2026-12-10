@@ -238,7 +238,7 @@ def patch_effects_crate(root: Path, build_assets: Path, forge: Path) -> None:
     if "effectcraft-time = { workspace = true }" not in cargo_source:
         cargo_source += (
             "\n[dev-dependencies]\n"
-            "effectcraft-time = { workspace = true }\\n"
+            "effectcraft-time = { workspace = true }\n"
         )
         cargo.write_text(cargo_source, encoding="utf-8")
     path = root / "crates/effects/src/lib.rs"
