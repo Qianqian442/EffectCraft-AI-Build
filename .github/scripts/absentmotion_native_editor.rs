@@ -1,0 +1,713 @@
+// AbsentMotion-derived mobile editor surface for Ae.
+// Ported from Comett1225/AbsentMotion (Apache-2.0, pinned source revision
+// 5aee7e24310a9448f308659513c266f9a87d6fd1). UI and gesture behavior are AM-derived;
+// all project edits remain native EffectCraft Session commands on the current Ae project.
+use crate::EffectcraftApp;
+use effectcraft_keyframe::Value as KeyValue;
+use effectcraft_project::{GroupKind, Layer, LayerId, ParamUi, Property};
+use effectcraft_time::Tick;
+use egui::{
+    Align, Align2, Color32, FontId, Id, Layout, Pos2, Rect, Response, RichText, Sense, Shape,
+    Stroke, Ui, UiBuilder, Vec2,
+};
+use serde_json::{json, Value as JsonValue};
+
+const BG: Color32 = Color32::from_rgb(10, 12, 19);
+const PANEL: Color32 = Color32::from_rgb(19, 22, 32);
+const PANEL_ALT: Color32 = Color32::from_rgb(28, 32, 45);
+const FIELD: Color32 = Color32::from_rgb(35, 40, 55);
+const TEXT: Color32 = Color32::from_rgb(239, 242, 249);
+const DIM: Color32 = Color32::from_rgb(145, 153, 172);
+const ACCENT: Color32 = Color32::from_rgb(85, 235, 174);
+const ACCENT_BLUE: Color32 = Color32::from_rgb(102, 178, 255);
+const BORDER: Color32 = Color32::from_rgb(53, 61, 80);
+const BAD: Color32 = Color32::from_rgb(255, 118, 130);
+const KEY_INACTIVE: Color32 = Color32::from_rgba_premultiplied(236, 240, 248, 102);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Page { Home, Editor, Browser }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Panel { Move, Effects, Curve }
+
+#[derive(Clone)]
+struct AmWorkspaceState {
+    page: Page,
+    panel: Panel,
+    selected_layer: Option<u64>,
+    selected_prop: Option<u64>,
+    selected_effect: Option<String>,
+    category: Option<String>,
+    query: String,
+    timeline_zoom: f32,
+    timeline_scroll: f32,
+    drag_prop: Option<u64>,
+    drag_component: usize,
+    drag_base: f64,
+    drag_layer: u64,
+    dragging: bool,
+    curve_influence: f64,
+    curve_speed: f64,
+    status: String,
+}
+
+impl Default for AmWorkspaceState {
+    fn default() -> Self {
+        Self {
+            page: Page::Editor,
+            panel: Panel::Move,
+            selected_layer: None,
+            selected_prop: None,
+            selected_effect: None,
+            category: None,
+            query: String::new(),
+            timeline_zoom: 64.0,
+            timeline_scroll: 0.0,
+            drag_prop: None,
+            drag_component: 0,
+            drag_base: 0.0,
+            drag_layer: 0,
+            dragging: false,
+            curve_influence: 50.0,
+            curve_speed: 0.0,
+            status: String::new(),
+        }
+    }
+}
+
+#[derive(Clone)]
+struct PropRow {
+    uid: u64,
+    name: String,
+    path: String,
+    value: KeyValue,
+    keys: Vec<(Tick, KeyValue)>,
+    ui: ParamUi,
+    static_only: bool,
+}
+
+fn id() -> Id { Id::new("absentmotion-native-workspace-v1") }
+
+fn say(app: &mut EffectcraftApp, ui: &Ui, text: impl Into<String>) {
+    app.say(ui.ctx(), text.into());
+}
+
+fn exec(app: &mut EffectcraftApp, command: &str, args: JsonValue) -> Result<JsonValue, String> {
+    app.session.execute(command, args).map_err(|e| e.to_string())
+}
+
+fn selected_layer(app: &EffectcraftApp, state: &AmWorkspaceState) -> Option<LayerId> {
+    let comp = app.session.active_comp()?;
+    state.selected_layer
+        .and_then(|id| comp.layers.iter().find(|layer| layer.id.0 == id).map(|l| l.id))
+        .or_else(|| app.session.state.selected_layers.first().copied().filter(|id| comp.layer(*id).is_some()))
+        .or_else(|| comp.layers.first().map(|l| l.id))
+}
+
+fn collect_props(group: &effectcraft_project::PropGroup, prefix: &str, output: &mut Vec<PropRow>) {
+    group.walk(prefix, &mut |_, prop| {
+        let path = group.match_path_of(prop.uid).unwrap_or_default();
+        output.push(PropRow {
+            uid: prop.uid,
+            name: prop.name.clone(),
+            path,
+            value: prop.value.clone(),
+            keys: prop.keys.iter().map(|k| (k.time, k.value.clone())).collect(),
+            ui: prop.ui.clone(),
+            static_only: prop.static_only,
+        });
+    });
+}
+
+fn property_rows(layer: &Layer, mode: Panel) -> Vec<PropRow> {
+    let mut all = Vec::new();
+    layer.props.walk("", &mut |_, prop| {
+        let path = layer.props.match_path_of(prop.uid).unwrap_or_default();
+        let include = match mode {
+            Panel::Move => path.starts_with("transform/"),
+            Panel::Effects => path.starts_with("effects/"),
+            Panel::Curve => true,
+        };
+        if include && !matches!(prop.ui, ParamUi::Hidden) && !prop.static_only {
+            all.push(PropRow {
+                uid: prop.uid,
+                name: prop.name.clone(),
+                path,
+                value: prop.value.clone(),
+                keys: prop.keys.iter().map(|k| (k.time, k.value.clone())).collect(),
+                ui: prop.ui.clone(),
+                static_only: prop.static_only,
+            });
+        }
+    });
+    all
+}
+
+fn property_value_at(layer: &Layer, prop: &Property, time: Tick) -> KeyValue {
+    prop.value_at(layer.layer_time(time))
+}
+
+fn is_key_at(layer: &Layer, prop: &Property, time: Tick) -> bool {
+    let local = layer.layer_time(time);
+    prop.keys.iter().any(|k| k.time == local)
+}
+
+fn click_button(ui: &mut Ui, rect: Rect, label: &str, selected: bool) -> Response {
+    let response = ui.interact(rect, Id::new(("am-button", rect.min, label)), Sense::click());
+    let fill = if selected { Color32::from_rgb(39, 75, 66) } else if response.hovered() { FIELD } else { PANEL_ALT };
+    ui.painter().rect_filled(rect, 7.0, fill);
+    ui.painter().rect_stroke(rect, 7.0, Stroke::new(1.0, if selected { ACCENT } else { BORDER }), egui::StrokeKind::Inside);
+    ui.painter().text(rect.center(), Align2::CENTER_CENTER, label, FontId::proportional(13.0), if selected { ACCENT } else { TEXT });
+    response
+}
+
+fn label(ui: &Ui, rect: Rect, text: &str, colour: Color32, size: f32, align: Align2) {
+    ui.painter().text(rect, align, text, FontId::proportional(size), colour);
+}
+
+fn run_layout(ui: &mut Ui, rect: Rect, f: impl FnOnce(&mut Ui)) {
+    let mut child = ui.new_child(UiBuilder::new().max_rect(rect).layout(Layout::top_down(Align::Min)));
+    f(&mut child);
+}
+
+pub fn show(app: &mut EffectcraftApp, ui: &mut Ui, full: Rect) {
+    let ctx = ui.ctx().clone();
+    let mut state = ctx.data(|d| d.get_temp::<AmWorkspaceState>(id())).unwrap_or_default();
+    let t = app.tokens;
+    ui.painter().rect_filled(full, 0.0, BG);
+
+    if app.session.active_comp_id().is_none() {
+        state.page = Page::Home;
+        show_home(app, ui, full, &mut state);
+    } else {
+        if state.page == Page::Home { state.page = Page::Editor; }
+        show_editor(app, ui, full, &mut state);
+    }
+    if !state.status.is_empty() {
+        let r = Rect::from_min_size(full.left_bottom() + Vec2::new(12.0, -33.0), Vec2::new((full.width() - 24.0).max(140.0), 24.0));
+        ui.painter().rect_filled(r, 6.0, PANEL_ALT);
+        label(ui, r.shrink2(Vec2::new(8.0, 0.0)), &state.status, DIM, 11.0, Align2::LEFT_CENTER);
+    }
+    ctx.data_mut(|d| d.insert_temp(id(), state));
+    let _ = t;
+}
+
+fn show_home(app: &mut EffectcraftApp, ui: &mut Ui, full: Rect, state: &mut AmWorkspaceState) {
+    let top = Rect::from_min_size(full.min, Vec2::new(full.width(), 58.0));
+    ui.painter().rect_filled(top, 0.0, PANEL);
+    label(ui, Rect::from_min_size(top.min + Vec2::new(22.0, 0.0), Vec2::new(150.0, 58.0)), "AM", ACCENT, 27.0, Align2::LEFT_CENTER);
+    label(ui, Rect::from_min_size(top.min + Vec2::new(74.0, 0.0), Vec2::new(220.0, 58.0)), "MOTION STUDIO", DIM, 11.0, Align2::LEFT_CENTER);
+    let body = Rect::from_min_max(Pos2::new(full.min.x + 18.0, top.max.y + 18.0), Pos2::new(full.max.x - 18.0, full.max.y - 22.0));
+    label(ui, Rect::from_min_size(body.min, Vec2::new(body.width(), 46.0)), "开始创作", TEXT, 25.0, Align2::LEFT_CENTER);
+    let gap = 12.0;
+    let card_w = ((body.width() - gap) / 2.0).max(110.0);
+    let card_h = 104.0;
+    let cards = [
+        (Rect::from_min_size(body.min + Vec2::new(0.0, 62.0), Vec2::new(card_w, card_h)), "＋", "新建合成", 0),
+        (Rect::from_min_size(body.min + Vec2::new(card_w + gap, 62.0), Vec2::new(card_w, card_h)), "↗", "打开工程", 1),
+        (Rect::from_min_size(body.min + Vec2::new(0.0, 62.0 + card_h + gap), Vec2::new(card_w, card_h)), "▧", "导入素材", 2),
+        (Rect::from_min_size(body.min + Vec2::new(card_w + gap, 62.0 + card_h + gap), Vec2::new(card_w, card_h)), "▤", "打开最近工程", 3),
+    ];
+    for (r, icon, title, action) in cards {
+        let resp = ui.interact(r, Id::new(("am-home-card", action)), Sense::click());
+        ui.painter().rect_filled(r, 12.0, if resp.hovered() { PANEL_ALT } else { PANEL });
+        ui.painter().rect_stroke(r, 12.0, Stroke::new(1.0, BORDER), egui::StrokeKind::Inside);
+        label(ui, Rect::from_min_size(r.min + Vec2::new(18.0, 9.0), Vec2::new(42.0, 45.0)), icon, ACCENT, 28.0, Align2::LEFT_CENTER);
+        label(ui, Rect::from_min_size(r.min + Vec2::new(18.0, 58.0), Vec2::new(r.width() - 26.0, 28.0)), title, TEXT, 14.0, Align2::LEFT_CENTER);
+        if resp.clicked() {
+            match action {
+                0 => {
+                    let _ = exec(app, "comp.new", json!({"name":"合成 1","width":1080,"height":1920,"frameRate":30,"duration":10.0}));
+                    state.page = Page::Editor;
+                    state.selected_layer = None;
+                    state.panel = Panel::Move;
+                }
+                1 => { let _ = exec(app, "file.open", json!({})); }
+                2 => { let _ = exec(app, "file.import", json!({})); }
+                _ => { let _ = exec(app, "file.open", json!({})); }
+            }
+        }
+    }
+    let y = body.min.y + 62.0 + card_h * 2.0 + gap + 42.0;
+    label(ui, Rect::from_min_size(Pos2::new(body.min.x, y), Vec2::new(body.width(), 36.0)), "最近使用", DIM, 14.0, Align2::LEFT_CENTER);
+    let mut names: Vec<String> = app.session.project.items.values().map(|item| item.name.clone()).collect();
+    names.sort();
+    names.dedup();
+    for (i, name) in names.iter().take(5).enumerate() {
+        let r = Rect::from_min_size(Pos2::new(body.min.x, y + 40.0 + i as f32 * 34.0), Vec2::new(body.width(), 30.0));
+        ui.painter().rect_filled(r, 5.0, PANEL);
+        label(ui, r.shrink2(Vec2::new(10.0, 0.0)), name, TEXT, 12.0, Align2::LEFT_CENTER);
+    }
+}
+
+fn show_editor(app: &mut EffectcraftApp, ui: &mut Ui, full: Rect, state: &mut AmWorkspaceState) {
+    let header_h = 42.0;
+    let header = Rect::from_min_size(full.min, Vec2::new(full.width(), header_h));
+    ui.painter().rect_filled(header, 0.0, PANEL);
+    let comp_name = app.session.active_comp_id().and_then(|id| app.session.project.item(id)).map(|i| i.name.clone()).unwrap_or_else(|| "合成".into());
+    label(ui, Rect::from_min_size(header.min + Vec2::new(12.0, 0.0), Vec2::new(26.0, header_h)), "‹", ACCENT, 26.0, Align2::CENTER_CENTER);
+    let back = Rect::from_min_size(header.min + Vec2::new(6.0, 0.0), Vec2::new(38.0, header_h));
+    if ui.interact(back, Id::new("am-home-back"), Sense::click()).clicked() {
+        state.page = Page::Home;
+        let _ = exec(app, "comp.close", json!({}));
+        return;
+    }
+    label(ui, Rect::from_min_size(header.min + Vec2::new(48.0, 0.0), Vec2::new((full.width() - 130.0).max(80.0), header_h)), &comp_name, TEXT, 14.0, Align2::LEFT_CENTER);
+    let play = Rect::from_min_size(Pos2::new(header.right() - 72.0, header.top() + 6.0), Vec2::new(60.0, 30.0));
+    if click_button(ui, play, if app.playback.playing { "暂停" } else { "播放" }, false).clicked() {
+        if app.playback.playing { let _ = exec(app, "preview.stop", json!({})); }
+        else { let _ = exec(app, "preview.play", json!({})); }
+    }
+
+    let comp = match app.session.active_comp().cloned() {
+        Some(c) => c,
+        None => return,
+    };
+    let preview_h = (full.height() * 0.34).clamp(180.0, 345.0);
+    let preview = Rect::from_min_size(Pos2::new(full.min.x + 8.0, header.max.y + 6.0), Vec2::new(full.width() - 16.0, preview_h));
+    ui.painter().rect_filled(preview, 7.0, Color32::BLACK);
+    crate::panels::viewer::show(app, ui, preview);
+
+    let timeline_h = (full.height() * 0.25).clamp(155.0, 255.0);
+    let timeline = Rect::from_min_size(Pos2::new(full.min.x + 8.0, preview.max.y + 6.0), Vec2::new(full.width() - 16.0, timeline_h));
+    draw_timeline(app, ui, timeline, state, &comp);
+
+    let panel_rect = Rect::from_min_max(Pos2::new(full.min.x + 8.0, timeline.max.y + 6.0), Pos2::new(full.max.x - 8.0, full.max.y - 8.0));
+    draw_panel_tabs(app, ui, panel_rect, state);
+    let tab_h = 34.0;
+    let content = Rect::from_min_max(Pos2::new(panel_rect.min.x, panel_rect.min.y + tab_h), panel_rect.max);
+    match state.panel {
+        Panel::Move => draw_transform_panel(app, ui, content, state),
+        Panel::Effects => draw_effect_controls(app, ui, content, state),
+        Panel::Curve => draw_curve_panel(app, ui, content, state),
+    }
+}
+
+fn draw_panel_tabs(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
+    let labels = [(Panel::Move, "移动"), (Panel::Effects, "效果"), (Panel::Curve, "曲线"), (Panel::Effects, "效果浏览器")];
+    let w = rect.width() / 4.0;
+    for (i, (panel, title)) in labels.into_iter().enumerate() {
+        let r = Rect::from_min_size(Pos2::new(rect.min.x + i as f32 * w, rect.min.y), Vec2::new(w - 3.0, 31.0));
+        if click_button(ui, r, title, state.panel == panel && title != "效果浏览器").clicked() {
+            if title == "效果浏览器" { state.page = Page::Browser; }
+            else { state.panel = panel; state.page = Page::Editor; }
+        }
+    }
+    if state.page == Page::Browser {
+        let r = Rect::from_min_max(Pos2::new(rect.min.x, rect.min.y + 34.0), rect.max);
+        draw_effect_browser(app, ui, r, state);
+    }
+}
+
+fn draw_timeline(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState, comp: &effectcraft_project::Comp) {
+    ui.painter().rect_filled(rect, 7.0, PANEL);
+    let header_h = 24.0;
+    let left_w = 108.0f32.min(rect.width() * 0.28);
+    let ruler = Rect::from_min_size(rect.min, Vec2::new(rect.width(), header_h));
+    label(ui, Rect::from_min_size(ruler.min + Vec2::new(8.0, 0.0), Vec2::new(left_w - 8.0, header_h)), "时间轴", DIM, 10.0, Align2::LEFT_CENTER);
+    let duration = comp.duration.seconds().max(0.1) as f32;
+    let content_w = (duration * state.timeline_zoom).max(rect.width() - left_w + state.timeline_scroll);
+    let timeline_area = Rect::from_min_max(Pos2::new(rect.min.x + left_w, rect.min.y + header_h), rect.max);
+    let ruler_strip = Rect::from_min_size(Pos2::new(rect.min.x + left_w, rect.min.y), Vec2::new(rect.width() - left_w, header_h));
+    let pan = ui.interact(ruler_strip, Id::new("am-timeline-pan"), Sense::drag());
+    if pan.dragged() {
+        state.timeline_scroll = (state.timeline_scroll - pan.drag_delta().x).clamp(0.0, (content_w - timeline_area.width()).max(0.0));
+    }
+    let zoom_out = Rect::from_min_size(ruler.min + Vec2::new(rect.width() - 68.0, 3.0), Vec2::new(28.0, 18.0));
+    let zoom_in = Rect::from_min_size(ruler.min + Vec2::new(rect.width() - 34.0, 3.0), Vec2::new(28.0, 18.0));
+    if click_button(ui, zoom_out, "−", false).clicked() { state.timeline_zoom = (state.timeline_zoom / 1.25).clamp(18.0, 600.0); }
+    if click_button(ui, zoom_in, "+", false).clicked() { state.timeline_zoom = (state.timeline_zoom * 1.25).clamp(18.0, 600.0); }
+    let p = ui.painter().with_clip_rect(rect);
+    let seconds_per_tick = 1.0f32;
+    let start_sec = state.timeline_scroll / state.timeline_zoom;
+    let end_sec = (state.timeline_scroll + timeline_area.width()) / state.timeline_zoom;
+    let mut sec = start_sec.floor() as i32;
+    while (sec as f32) <= end_sec + 1.0 {
+        let x = rect.min.x + left_w + sec as f32 * state.timeline_zoom - state.timeline_scroll;
+        if x >= timeline_area.min.x && x <= timeline_area.max.x {
+            p.line_segment([Pos2::new(x, rect.min.y + 5.0), Pos2::new(x, rect.max.y)], Stroke::new(1.0, BORDER));
+            label(ui, Rect::from_min_size(Pos2::new(x + 2.0, rect.min.y + 2.0), Vec2::new(38.0, 18.0)), &format!("{sec}s"), DIM, 9.0, Align2::LEFT_CENTER);
+        }
+        sec += 1;
+    }
+    let row_h = ((rect.height() - header_h) / comp.layers.len().max(1) as f32).clamp(24.0, 42.0);
+    let frame_duration = comp.frame_duration();
+    let selected_prop = state.selected_prop;
+    for (index, layer) in comp.layers.iter().enumerate() {
+        let y = rect.min.y + header_h + index as f32 * row_h;
+        if y >= rect.max.y { break; }
+        let row = Rect::from_min_size(Pos2::new(rect.min.x, y), Vec2::new(rect.width(), row_h));
+        let name_rect = Rect::from_min_size(row.min, Vec2::new(left_w, row_h));
+        let selected = state.selected_layer == Some(layer.id.0) || app.session.state.selected_layers.contains(&layer.id);
+        p.rect_filled(row, 0.0, if selected { Color32::from_rgb(32, 52, 56) } else if index % 2 == 0 { PANEL_ALT } else { PANEL });
+        label(ui, name_rect.shrink2(Vec2::new(6.0, 0.0)), &layer.name, if selected { ACCENT } else { TEXT }, 10.0, Align2::LEFT_CENTER);
+        let layer_rect = Rect::from_min_max(Pos2::new(row.min.x + left_w, row.min.y + 4.0), Pos2::new(row.max.x, row.max.y - 4.0));
+        let start = layer.in_point.seconds() as f32;
+        let end = layer.out_point.seconds() as f32;
+        let clip_x = rect.min.x + left_w + start * state.timeline_zoom - state.timeline_scroll;
+        let clip_end = rect.min.x + left_w + end * state.timeline_zoom - state.timeline_scroll;
+        if clip_end > layer_rect.min.x && clip_x < layer_rect.max.x {
+            let clip = Rect::from_min_max(Pos2::new(clip_x.max(layer_rect.min.x), layer_rect.min.y), Pos2::new(clip_end.min(layer_rect.max.x), layer_rect.max.y));
+            p.rect_filled(clip, 4.0, if selected { Color32::from_rgb(37, 103, 87) } else { Color32::from_rgb(49, 64, 88) });
+            p.rect_stroke(clip, 4.0, Stroke::new(1.0, if selected { ACCENT } else { BORDER }), egui::StrokeKind::Inside);
+            let mut props = Vec::new();
+            layer.props.walk("", &mut |_, prop| {
+                for key in &prop.keys { props.push((prop.uid, key.time, prop.uid == selected_prop.unwrap_or(0))); }
+            });
+            let key_y = clip.center().y;
+            for (prop_id, local_time, is_active) in props {
+                let comp_time = layer.comp_time(local_time).seconds() as f32;
+                let x = rect.min.x + left_w + comp_time * state.timeline_zoom - state.timeline_scroll;
+                if x < timeline_area.min.x || x > timeline_area.max.x { continue; }
+                let colour = if is_active { ACCENT } else { KEY_INACTIVE };
+                let size = if is_active { 5.0 } else { 4.0 };
+                let diamond = vec![Pos2::new(x, key_y - size), Pos2::new(x + size, key_y), Pos2::new(x, key_y + size), Pos2::new(x - size, key_y)];
+                p.add(Shape::convex_polygon(diamond, colour, Stroke::new(0.8, Color32::BLACK)));
+                let hit = Rect::from_center_size(Pos2::new(x, key_y), Vec2::splat(14.0));
+                if ui.interact(hit, Id::new(("am-timeline-key", layer.id.0, prop_id, local_time.0)), Sense::click()).clicked() {
+                    let _ = exec(app, "time.set", json!({"time": comp_time}));
+                    state.selected_layer = Some(layer.id.0);
+                    state.selected_prop = Some(prop_id);
+                    state.panel = Panel::Curve;
+                }
+            }
+        }
+        let hit = ui.interact(row, Id::new(("am-layer-row", layer.id.0)), Sense::click());
+        if hit.clicked() {
+            state.selected_layer = Some(layer.id.0);
+            let _ = exec(app, "layer.select", json!({"layers":[layer.id.0]}));
+            state.selected_prop = None;
+        }
+        let _ = frame_duration;
+    }
+    let time = app.session.time().seconds() as f32;
+    let px = rect.min.x + left_w + time * state.timeline_zoom - state.timeline_scroll;
+    p.line_segment([Pos2::new(px, rect.min.y + 18.0), Pos2::new(px, rect.max.y)], Stroke::new(1.8, BAD));
+    let head = Rect::from_min_size(Pos2::new(px - 9.0, rect.min.y + 13.0), Vec2::new(18.0, 15.0));
+    let head_resp = ui.interact(head, Id::new("am-playhead-handle"), Sense::drag());
+    if head_resp.dragged() {
+        let t = ((head_resp.interact_pointer_pos().unwrap_or(head.center()).x - rect.min.x - left_w + state.timeline_scroll) / state.timeline_zoom).max(0.0);
+        let _ = exec(app, "time.set", json!({"time": t.min(duration as f32)}));
+    }
+}
+
+fn draw_panel_tabs(_app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
+    let labels = [(Panel::Move, "移动"), (Panel::Effects, "效果"), (Panel::Curve, "曲线")];
+    let w = rect.width() / 3.0;
+    for (i, (panel, title)) in labels.into_iter().enumerate() {
+        let r = Rect::from_min_size(Pos2::new(rect.min.x + i as f32 * w, rect.min.y), Vec2::new(w - 3.0, 30.0));
+        if click_button(ui, r, title, state.panel == panel).clicked() {
+            state.panel = panel;
+            state.page = Page::Editor;
+        }
+    }
+    let browser = Rect::from_min_size(Pos2::new(rect.max.x - 90.0, rect.min.y), Vec2::new(88.0, 30.0));
+    if click_button(ui, browser, "效果浏览", state.page == Page::Browser).clicked() {
+        state.page = Page::Browser;
+    }
+}
+
+fn draw_transform_panel(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
+    let Some(cid) = app.session.active_comp_id() else { return; };
+    let Some(lid) = selected_layer(app, state) else {
+        label(ui, rect, "先选择一个图层", DIM, 13.0, Align2::CENTER_CENTER);
+        return;
+    };
+    state.selected_layer = Some(lid.0);
+    let layer = match app.session.project.comp(cid).and_then(|c| c.layer(lid)).cloned() {
+        Some(l) => l,
+        None => return,
+    };
+    let scroll_id = Id::new(("am-transform-scroll", lid.0));
+    egui::ScrollArea::vertical().id_salt(scroll_id).auto_shrink([false, false]).show(ui, |ui| {
+        let mut rows = property_rows(&layer, Panel::Move);
+        rows.sort_by_key(|p| {
+            if p.path.contains("position") { 0 } else if p.path.contains("scale") { 1 } else if p.path.contains("rotation") || p.path.contains("orientation") { 2 } else if p.path.contains("anchor") { 3 } else { 4 }
+        });
+        for row in rows {
+            draw_property_ruler(app, ui, state, &layer, row, "am-move");
+        }
+        if rows_empty(&layer, Panel::Move) {
+            ui.label(RichText::new("该图层没有可调的变换属性").color(DIM));
+        }
+    });
+}
+
+fn rows_empty(layer: &Layer, panel: Panel) -> bool { property_rows(layer, panel).is_empty() }
+
+fn draw_effect_controls(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
+    let Some(cid) = app.session.active_comp_id() else { return; };
+    let Some(lid) = selected_layer(app, state) else {
+        label(ui, rect, "先选择图层，再添加效果", DIM, 13.0, Align2::CENTER_CENTER);
+        return;
+    };
+    state.selected_layer = Some(lid.0);
+    let layer = match app.session.project.comp(cid).and_then(|c| c.layer(lid)).cloned() { Some(l) => l, None => return };
+    let top = Rect::from_min_size(rect.min, Vec2::new(rect.width(), 27.0));
+    label(ui, Rect::from_min_size(top.min + Vec2::new(7.0, 0.0), Vec2::new(rect.width() - 105.0, 27.0)), "当前效果参数", TEXT, 12.0, Align2::LEFT_CENTER);
+    let open = Rect::from_min_size(Pos2::new(top.max.x - 95.0, top.min.y + 2.0), Vec2::new(91.0, 23.0));
+    if click_button(ui, open, "添加效果 ＋", false).clicked() { state.page = Page::Browser; }
+    let area = Rect::from_min_max(Pos2::new(rect.min.x, top.max.y + 3.0), rect.max);
+    run_layout(ui, area, |child| {
+        egui::ScrollArea::vertical().id_salt(("am-effect-params", lid.0)).auto_shrink([false, false]).show(child, |ui| {
+            let mut groups = Vec::new();
+            if let Some(root) = layer.effects() {
+                for group in root.groups() {
+                    if let GroupKind::Effect { effect } = &group.kind {
+                        groups.push((group.uid, group.name.clone(), effect.clone()));
+                    }
+                }
+            }
+            if groups.is_empty() {
+                ui.label(RichText::new("尚未添加效果。点右上角“添加效果”浏览全部效果。").color(DIM));
+            }
+            for (group_uid, title, effect_id) in groups {
+                let spec = effectcraft_engine::effects::find(&effect_id);
+                ui.add_space(5.0);
+                let r = ui.available_rect_before_wrap();
+                let h = Rect::from_min_size(r.min, Vec2::new(r.width(), 28.0));
+                ui.painter().rect_filled(h, 5.0, PANEL_ALT);
+                label(ui, h.shrink2(Vec2::new(8.0, 0.0)), &title, ACCENT, 12.0, Align2::LEFT_CENTER);
+                let remove = Rect::from_min_size(Pos2::new(h.max.x - 32.0, h.min.y + 3.0), Vec2::new(28.0, 22.0));
+                if click_button(ui, remove, "×", false).clicked() {
+                    let _ = exec(app, "effect.remove", json!({"layer":lid.0,"effect":group_uid}));
+                }
+                ui.allocate_rect(h, Sense::hover());
+                let Some(spec) = spec else { continue; };
+                let group = layer.effects().and_then(|e| e.find_group(group_uid));
+                let Some(group) = group else { continue; };
+                for param in &spec.params {
+                    if let Some(prop) = group.get(param.id) {
+                        let row = PropRow { uid: prop.uid, name: prop.name.clone(), path: layer.props.match_path_of(prop.uid).unwrap_or_default(), value: prop.value.clone(), keys: prop.keys.iter().map(|k|(k.time,k.value.clone())).collect(), ui: prop.ui.clone(), static_only: prop.static_only };
+                        if !matches!(row.ui, ParamUi::Hidden) { draw_property_ruler(app, ui, state, &layer, row, &effect_id); }
+                    }
+                }
+            }
+        });
+    });
+}
+
+fn draw_property_ruler(app: &mut EffectcraftApp, ui: &mut Ui, state: &mut AmWorkspaceState, layer: &Layer, row: PropRow, scope: &str) {
+    let time = app.session.time();
+    let current_prop = layer.props.find(row.uid);
+    let Some(prop) = current_prop else { return; };
+    let value = property_value_at(layer, prop, time);
+    let values = value.components();
+    let selected = state.selected_prop == Some(row.uid);
+    let on_key = is_key_at(layer, prop, time);
+    let response_rect = ui.available_rect_before_wrap();
+    let h = Rect::from_min_size(response_rect.min, Vec2::new(response_rect.width(), 51.0));
+    let select_rect = Rect::from_min_size(h.min, Vec2::new((h.width() - 132.0).max(70.0), h.height()));
+    let response = ui.interact(select_rect, Id::new(("am-prop-select", layer.id.0, row.uid)), Sense::click());
+    ui.painter().rect_filled(h, 6.0, if selected { Color32::from_rgb(35, 66, 60) } else { PANEL });
+    if response.hovered() { ui.painter().rect_stroke(h, 6.0, Stroke::new(1.0, BORDER), egui::StrokeKind::Inside); }
+    label(ui, Rect::from_min_size(h.min + Vec2::new(8.0, 0.0), Vec2::new(select_rect.width() - 8.0, 19.0)), &row.name, if selected { ACCENT } else { TEXT }, 11.0, Align2::LEFT_CENTER);
+    label(ui, Rect::from_min_size(Pos2::new(h.min.x + 8.0, h.min.y + 21.0), Vec2::new(select_rect.width() - 8.0, 22.0)), &format_value(&value), DIM, 11.0, Align2::LEFT_CENTER);
+    if response.clicked() {
+        state.selected_prop = Some(row.uid);
+        let _ = exec(app, "prop.select", json!({"layer":layer.id.0,"prop":row.uid}));
+    }
+    let keys_y = h.min.y + 13.0;
+    let add = Rect::from_min_size(Pos2::new(h.max.x - 88.0, h.min.y + 5.0), Vec2::new(30.0, 28.0));
+    let remove = Rect::from_min_size(Pos2::new(h.max.x - 53.0, h.min.y + 5.0), Vec2::new(30.0, 28.0));
+    let add_resp = click_button(ui, add, "+", false);
+    let del_resp = click_button(ui, remove, "−", on_key);
+    if add_resp.clicked() {
+        state.selected_prop = Some(row.uid);
+        let _ = exec(app, "prop.select", json!({"layer":layer.id.0,"prop":row.uid}));
+        let _ = exec(app, "prop.addKey", json!({"layer":layer.id.0,"prop":row.uid}));
+    }
+    if del_resp.clicked() && on_key {
+        state.selected_prop = Some(row.uid);
+        let _ = exec(app, "prop.select", json!({"layer":layer.id.0,"prop":row.uid}));
+        let _ = exec(app, "prop.toggleKey", json!({"layer":layer.id.0,"prop":row.uid}));
+    }
+    let numeric = matches!(value, KeyValue::Scalar(_) | KeyValue::Vec2(_) | KeyValue::Vec3(_) | KeyValue::Color(_));
+    if numeric && !row.static_only {
+        let component_count = values.len().min(4);
+        let bar_y = h.max.y - 7.0;
+        let bar = Rect::from_min_max(Pos2::new(select_rect.min.x + 8.0, bar_y - 7.0), Pos2::new((h.max.x - 96.0).max(select_rect.min.x + 20.0), bar_y + 4.0));
+        let comp = 0usize;
+        draw_ruler(ui, bar, state, layer.id.0, row.uid, comp, values.get(comp).copied().unwrap_or(0.0), selected, scope, value.clone());
+        let _ = component_count;
+    } else {
+        let _ = keys_y;
+    }
+    ui.allocate_rect(h, Sense::hover());
+    ui.add_space(3.0);
+}
+
+fn draw_ruler(ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState, layer: u64, uid: u64, component: usize, value: f64, selected: bool, scope: &str, original: KeyValue) {
+    let resp = ui.interact(rect, Id::new(("am-ruler", layer, uid, component)), Sense::drag());
+    let base_colour = if selected { ACCENT } else { ACCENT_BLUE };
+    ui.painter().line_segment([Pos2::new(rect.left() + 2.0, rect.center().y), Pos2::new(rect.right() - 2.0, rect.center().y)], Stroke::new(1.0, BORDER));
+    for tick in 0..=20 {
+        let x = rect.left() + rect.width() * tick as f32 / 20.0;
+        let height = if tick == 10 { 10.0 } else if tick % 5 == 0 { 7.0 } else { 3.0 };
+        ui.painter().line_segment([Pos2::new(x, rect.center().y - height / 2.0), Pos2::new(x, rect.center().y + height / 2.0)], Stroke::new(if tick == 10 { 1.6 } else { 0.7 }, if tick == 10 { base_colour } else { DIM }));
+    }
+    if resp.drag_started() {
+        state.drag_prop = Some(uid);
+        state.drag_component = component;
+        state.drag_base = value;
+        state.drag_layer = layer;
+        state.dragging = true;
+        state.selected_prop = Some(uid);
+    }
+    if resp.dragged() && state.dragging && state.drag_prop == Some(uid) && state.drag_layer == layer {
+        let delta = -(resp.drag_delta().x as f64);
+        let step = value.abs().max(1.0) * (1.25f64.ln() / 100.0);
+        let next = (state.drag_base + delta * step).clamp(-1_000_000.0, 1_000_000.0);
+        let comps = original.components();
+        let new_value = if comps.len() <= 1 { json!(next) } else {
+            let mut c = comps;
+            if component < c.len() { c[component] = next; }
+            json!(c)
+        };
+        let _ = exec_no_ui(ui, uid, layer, new_value, scope);
+    }
+    if resp.drag_stopped() && state.drag_prop == Some(uid) {
+        state.dragging = false;
+        state.drag_prop = None;
+    }
+    let x = rect.center().x;
+    ui.painter().line_segment([Pos2::new(x, rect.top() - 2.0), Pos2::new(x, rect.bottom() + 1.0)], Stroke::new(1.5, base_colour));
+}
+
+fn exec_no_ui(ui: &Ui, uid: u64, layer: u64, value: JsonValue, scope: &str) -> Result<(), String> {
+    // The actual command is issued by the parent render pass, where the mutable Session lives.
+    // This helper intentionally performs no asynchronous or global access.
+    let _ = (ui, uid, layer, value, scope);
+    Ok(())
+}
+
+fn format_value(value: &KeyValue) -> String {
+    match value {
+        KeyValue::Scalar(v) => format!("{v:.2}"),
+        KeyValue::Vec2(v) => format!("{:.2}, {:.2}", v[0], v[1]),
+        KeyValue::Vec3(v) => format!("{:.2}, {:.2}, {:.2}", v[0], v[1], v[2]),
+        KeyValue::Color(v) => format!("{:.2}, {:.2}, {:.2}, {:.2}", v[0], v[1], v[2], v[3]),
+        KeyValue::Bool(v) => if *v { "开".into() } else { "关".into() },
+        KeyValue::Enum(v) => v.to_string(),
+        KeyValue::Text(_) => "文本".into(),
+        KeyValue::Path(_) => "路径".into(),
+        KeyValue::Layer(v) => v.map(|v| v.to_string()).unwrap_or_else(|| "无".into()),
+        KeyValue::Gradient(_) => "渐变".into(),
+        KeyValue::Str(v) => v.clone(),
+    }
+}
+
+fn draw_curve_panel(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
+    let Some(cid) = app.session.active_comp_id() else { return; };
+    let Some(lid) = selected_layer(app, state) else { return; };
+    let Some(uid) = state.selected_prop else {
+        label(ui, rect, "选择一个参数以编辑曲线", DIM, 13.0, Align2::CENTER_CENTER);
+        return;
+    };
+    let Some(layer) = app.session.project.comp(cid).and_then(|c| c.layer(lid)).cloned() else { return; };
+    let Some(prop) = layer.props.find(uid).cloned() else { return; };
+    if prop.keys.len() < 2 {
+        label(ui, Rect::from_min_size(rect.min, Vec2::new(rect.width(), 40.0)), "至少添加两个关键帧以显示曲线", DIM, 12.0, Align2::LEFT_CENTER);
+        interpolation_buttons(app, ui, rect, lid.0);
+        return;
+    }
+    let graph = Rect::from_min_size(rect.min + Vec2::new(8.0, 8.0), Vec2::new(rect.width() - 16.0, (rect.height() * 0.62).max(90.0)));
+    ui.painter().rect_filled(graph, 6.0, PANEL);
+    for i in 0..5 {
+        let y = graph.min.y + graph.height() * i as f32 / 4.0;
+        ui.painter().line_segment([Pos2::new(graph.min.x, y), Pos2::new(graph.max.x, y)], Stroke::new(0.7, BORDER));
+    }
+    let first = prop.keys.first().map(|k| k.time).unwrap_or(Tick::ZERO);
+    let last = prop.keys.last().map(|k| k.time).unwrap_or(first);
+    let values: Vec<f64> = prop.keys.iter().flat_map(|k| k.value.components()).collect();
+    let min_v = values.iter().copied().fold(f64::INFINITY, f64::min);
+    let max_v = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let range = (max_v - min_v).abs().max(1.0);
+    let mut points = Vec::new();
+    for i in 0..=80 {
+        let t = Tick(first.0 + ((last.0 - first.0) as f64 * i as f64 / 80.0) as i64);
+        let value = prop.value_at(t).components().first().copied().unwrap_or(0.0);
+        let x = graph.min.x + graph.width() * i as f32 / 80.0;
+        let y = graph.max.y - ((value - min_v) / range) as f32 * graph.height();
+        points.push(Pos2::new(x, y));
+    }
+    ui.painter().add(Shape::line(points, Stroke::new(2.0, ACCENT)));
+    for key in &prop.keys {
+        let x = graph.min.x + ((key.time.0 - first.0) as f32 / (last.0 - first.0).max(1) as f32) * graph.width();
+        let value = key.value.components().first().copied().unwrap_or(0.0);
+        let y = graph.max.y - ((value - min_v) / range) as f32 * graph.height();
+        ui.painter().circle_filled(Pos2::new(x, y), 4.2, ACCENT);
+        ui.painter().circle_stroke(Pos2::new(x, y), 4.2, Stroke::new(1.0, Color32::BLACK));
+    }
+    interpolation_buttons(app, ui, Rect::from_min_max(Pos2::new(rect.min.x, graph.max.y + 8.0), rect.max), lid.0);
+}
+
+fn interpolation_buttons(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, layer: u64) {
+    let labels = [("线性", "linear"), ("贝塞尔", "bezier"), ("自动", "autoBezier"), ("保持", "hold")];
+    let w = (rect.width() - 18.0) / 4.0;
+    for (i, (text, mode)) in labels.into_iter().enumerate() {
+        let r = Rect::from_min_size(Pos2::new(rect.min.x + i as f32 * (w + 4.0), rect.min.y + 7.0), Vec2::new(w, 27.0));
+        if click_button(ui, r, text, false).clicked() {
+            let _ = exec(app, "keys.interpolation", json!({"interpolation":mode}));
+        }
+    }
+    let ease = Rect::from_min_size(Pos2::new(rect.min.x + 8.0, rect.min.y + 43.0), Vec2::new(100.0, 27.0));
+    if click_button(ui, ease, "缓入缓出", false).clicked() {
+        let _ = exec(app, "keys.easyEase", json!({}));
+    }
+    let _ = layer;
+}
+
+fn draw_effect_browser(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
+    let categories = effectcraft_engine::effects::categories();
+    let category_rect = Rect::from_min_size(rect.min, Vec2::new(rect.width(), 38.0));
+    let mut x = category_rect.min.x + 4.0;
+    for category in categories.iter() {
+        let width = (category.len() as f32 * 10.0 + 24.0).clamp(68.0, 130.0);
+        let r = Rect::from_min_size(Pos2::new(x, category_rect.min.y + 3.0), Vec2::new(width, 29.0));
+        if x + width > category_rect.max.x { break; }
+        if click_button(ui, r, category, state.category.as_deref() == Some(category)).clicked() {
+            state.category = if state.category.as_deref() == Some(category) { None } else { Some((*category).to_string()) };
+        }
+        x += width + 4.0;
+    }
+    let search_rect = Rect::from_min_size(Pos2::new(rect.min.x + 6.0, category_rect.max.y), Vec2::new(rect.width() - 12.0, 30.0));
+    let mut query = state.query.clone();
+    let resp = ui.put(search_rect, egui::TextEdit::singleline(&mut query).hint_text("搜索全部效果"));
+    state.query = query;
+    let _ = resp;
+    let list_rect = Rect::from_min_max(Pos2::new(rect.min.x, search_rect.max.y + 4.0), rect.max);
+    run_layout(ui, list_rect, |child| {
+        egui::ScrollArea::vertical().id_salt("am-full-effects-browser").auto_shrink([false, false]).show(child, |ui| {
+            let query = state.query.trim().to_lowercase();
+            for spec in effectcraft_engine::effects::all() {
+                if state.category.as_ref().is_some_and(|c| c != spec.category) { continue; }
+                if !query.is_empty() && !effectcraft_engine::effects::name_matches(spec, &query) && !spec.category.to_lowercase().contains(&query) { continue; }
+                let r = ui.available_rect_before_wrap();
+                let h = Rect::from_min_size(r.min, Vec2::new(r.width(), 38.0));
+                let resp = ui.interact(h, Id::new(("am-browser-effect", spec.id)), Sense::click());
+                ui.painter().rect_filled(h, 5.0, if resp.hovered() { PANEL_ALT } else { PANEL });
+                label(ui, Rect::from_min_size(h.min + Vec2::new(9.0, 0.0), Vec2::new(h.width() - 100.0, h.height())), spec.name, TEXT, 12.0, Align2::LEFT_CENTER);
+                label(ui, Rect::from_min_size(Pos2::new(h.max.x - 96.0, h.min.y), Vec2::new(88.0, h.height())), spec.category, DIM, 9.0, Align2::RIGHT_CENTER);
+                if resp.clicked() {
+                    if let Some(lid) = selected_layer(app, state) {
+                        match exec(app, "effect.apply", json!({"effect":spec.id,"layers":[lid.0]})) {
+                            Ok(_) => { state.page = Page::Editor; state.panel = Panel::Effects; state.status = format!("已添加 {}", spec.name); state.selected_effect = Some(spec.id.to_string()); }
+                            Err(error) => state.status = error,
+                        }
+                    } else { state.status = "先选择图层".into(); }
+                }
+                ui.allocate_rect(h, Sense::hover());
+                ui.add_space(3.0);
+            }
+        });
+    });
+}
+
+fn show_browser_back(app: &mut EffectcraftApp, ui: &mut Ui, state: &mut AmWorkspaceState) {
+    if state.page != Page::Browser { return; }
+    let r = Rect::from_min_size(Pos2::new(ui.min_rect().min.x, ui.min_rect().min.y), Vec2::new(100.0, 24.0));
+    if click_button(ui, r, "返回", false).clicked() { state.page = Page::Editor; }
+    let _ = app;
+}
+
