@@ -5,6 +5,7 @@ on:
     branches:
       - ae/cpp-mobile-core-20261209
       - ae/ai-edit-agent-20261209
+      - ae/native-editor-source-vendor-20261210
     paths:
       - native-cpp/**
       - docs/CPP_MOBILE_MIGRATION.md
