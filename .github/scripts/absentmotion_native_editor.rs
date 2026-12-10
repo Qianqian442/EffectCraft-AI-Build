@@ -659,22 +659,58 @@ fn interpolation_buttons(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, laye
     if click_button(ui, ease, "缓入缓出", false).clicked() {
         let _ = exec(app, "keys.easyEase", json!({}));
     }
-    let _ = layer;
+    if let Some(key) = app.session.state.selected_keys.first().copied() {
+        let key_time = key.time.seconds();
+        let info = exec(app, "keys.info", json!({"keys":[{"layer":layer,"prop":key.prop,"time":key_time}]})).ok()
+            .and_then(|v| v.as_array().and_then(|a| a.first()).cloned());
+        if let Some(info) = info {
+            let in_ease = info.get("inEase").and_then(|v| v.get(0));
+            let out_ease = info.get("outEase").and_then(|v| v.get(0));
+            let mut in_speed = in_ease.and_then(|v| v.get("speed")).and_then(JsonValue::as_f64).unwrap_or(0.0);
+            let mut in_inf = in_ease.and_then(|v| v.get("influence")).and_then(JsonValue::as_f64).unwrap_or(33.333);
+            let mut out_speed = out_ease.and_then(|v| v.get("speed")).and_then(JsonValue::as_f64).unwrap_or(0.0);
+            let mut out_inf = out_ease.and_then(|v| v.get("influence")).and_then(JsonValue::as_f64).unwrap_or(33.333);
+            ui.add_space(6.0);
+            ui.label(RichText::new("曲线控制点").color(ACCENT).size(11.0));
+            let change_in = ui.add(egui::Slider::new(&mut in_inf, 0.1..=100.0).text("入点影响"));
+            let change_out = ui.add(egui::Slider::new(&mut out_inf, 0.1..=100.0).text("出点影响"));
+            if change_in.changed() {
+                let _ = exec(app, "keys.setEase", json!({"layer":layer,"prop":key.prop,"time":key_time,"side":"in","influence":in_inf}));
+            }
+            if change_out.changed() {
+                let _ = exec(app, "keys.setEase", json!({"layer":layer,"prop":key.prop,"time":key_time,"side":"out","influence":out_inf}));
+            }
+            let speed_in = ui.add(egui::DragValue::new(&mut in_speed).speed(0.1).prefix("入点速度 "));
+            let speed_out = ui.add(egui::DragValue::new(&mut out_speed).speed(0.1).prefix("出点速度 "));
+            if speed_in.changed() {
+                let _ = exec(app, "keys.setEase", json!({"layer":layer,"prop":key.prop,"time":key_time,"side":"in","speed":in_speed}));
+            }
+            if speed_out.changed() {
+                let _ = exec(app, "keys.setEase", json!({"layer":layer,"prop":key.prop,"time":key_time,"side":"out","speed":out_speed}));
+            }
+        }
+    }
 }
 
 fn draw_effect_browser(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
     let categories = effectcraft_engine::effects::categories();
     let category_rect = Rect::from_min_size(rect.min, Vec2::new(rect.width(), 38.0));
-    let mut x = category_rect.min.x + 4.0;
-    for category in categories.iter() {
-        let width = (category.len() as f32 * 10.0 + 24.0).clamp(68.0, 130.0);
-        let r = Rect::from_min_size(Pos2::new(x, category_rect.min.y + 3.0), Vec2::new(width, 29.0));
-        if x + width > category_rect.max.x { break; }
-        if click_button(ui, r, category, state.category.as_deref() == Some(category)).clicked() {
-            state.category = if state.category.as_deref() == Some(category) { None } else { Some((*category).to_string()) };
-        }
-        x += width + 4.0;
-    }
+    run_layout(ui, category_rect, |category_ui| {
+        egui::ScrollArea::horizontal().id_salt("am-effect-categories").auto_shrink([false, false]).show(category_ui, |ui| {
+            ui.horizontal(|ui| {
+                if ui.add_sized([58.0, 27.0], egui::Button::new("全部").fill(if state.category.is_none() { Color32::from_rgb(39,75,66) } else { PANEL_ALT })).clicked() {
+                    state.category = None;
+                }
+                for category in &categories {
+                    let text = format!("{category}");
+                    let width = ((text.chars().count() as f32 * 9.0) + 24.0).clamp(70.0, 128.0);
+                    if ui.add_sized([width, 27.0], egui::Button::new(text).fill(if state.category.as_deref() == Some(*category) { Color32::from_rgb(39,75,66) } else { PANEL_ALT })).clicked() {
+                        state.category = if state.category.as_deref() == Some(*category) { None } else { Some((*category).to_string()) };
+                    }
+                }
+            });
+        });
+    });
     let search_rect = Rect::from_min_size(Pos2::new(rect.min.x + 6.0, category_rect.max.y), Vec2::new(rect.width() - 12.0, 30.0));
     let mut query = state.query.clone();
     let resp = ui.put(search_rect, egui::TextEdit::singleline(&mut query).hint_text("搜索全部效果"));
