@@ -58,3 +58,11 @@ The workflow `.github/workflows/validate-community-effect-sources.yml` checks ou
 This workflow is a source-integrity audit only. The 520 pack remains quarantined because its manifest credits Gold Motion and the repository's Apache-2.0 license does not by itself prove the pack author's separate grant. The audit also found 521 ZIP entries (520 effect XML files plus the manifest), while AbsentMotion-pro's current `PackStore.MAX_ENTRIES` is 500; the pack therefore exceeds the fork's own import limit unless that limit is deliberately and safely raised. The 13 XixoMotion XML files remain research-only because no license file was found. Neither source contributes to Ae's integrated-effect count.
 
 The same workflow now installs CapCraft Android's pinned Rust 1.93.1 toolchain and runs `cargo test --locked -p concat-effects` against its own source tree. This tests that source's effect package engine and WGSL catalogue; it does not yet adapt those packages to Ae's renderer.
+
+
+## Search results explicitly excluded
+
+- `rosamariafelipe758-bit/novavision-studio` is a very small Compose starter/demo with a placeholder home screen, no effect engine and no verifiable license. It is not the Nova Editor video editor and is not an effect source.
+- `Piangpi1997/pp-video-editor` currently has an empty Git repository. It contributes no code or effects.
+- A public repository named `XixoMotion-SourceCode` contains 13 XML shader examples, but has no license file; keep it in research-only quarantine.
+- No verified Node Video engine/fork source has been located. Do not substitute unrelated Node.js video libraries or Node-RED graph editors.
