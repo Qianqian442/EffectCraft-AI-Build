@@ -1,6 +1,14 @@
 name: Validate Ae core stability, export and plug-in changes
 
 on:
+  push:
+    branches: [ae/native-editor-source-vendor-20261210]
+    paths:
+      - 'vendor/effectcraft/crates/plugin/**'
+      - 'vendor/effectcraft/crates/export/**'
+      - 'vendor/effectcraft/crates/render/**'
+      - 'vendor/effectcraft/crates/engine/**'
+      - '.github/workflows/validate-core-stability.yml'
   pull_request:
     branches: [main]
     paths:
