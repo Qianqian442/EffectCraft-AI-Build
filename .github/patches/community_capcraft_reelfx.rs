@@ -476,9 +476,10 @@ mod tests {
 
                 // Every imported effect's controls must instantiate as ordinary Ae properties.
                 // This is the contract that gives them saved values, undo and keyframe/curve UI.
+                let (width, height) = (270usize, 480usize);
                 let mut next_uid = 1u64;
                 let mut ids = effectcraft_project::build::Ids(&mut next_uid);
-                let mut group = crate::instantiate(spec, &mut ids, "ReelFX 参数", [270.0, 480.0]);
+                let mut group = crate::instantiate(spec, &mut ids, "ReelFX 参数", [width as f64, height as f64]);
                 let strength = group.prop_mut("fx_strength");
                 assert!(strength.is_some(), "native project property fx_strength missing: {id}");
                 if let Some(strength) = strength {
