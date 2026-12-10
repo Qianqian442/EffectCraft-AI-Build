@@ -30,10 +30,27 @@ serialization. AM uses its own preview placement and touch-oriented clip timelin
 the shared composition renderer. The native Pen and Puppet tools remain selectable from its
 Add Layer drawer.
 
-The restored in-tree `am_editor.rs` page recreates the earlier AM-style mobile editing layout.
-It is a first-pass AM-inspired editor, not the official Alight Motion application and not a claim
-of complete feature parity. The selected AbsentMotion v5.1.1 source remains a separate future
-integration candidate; it has not been compiled into the current Ae APK.
+The old bespoke AM Home/editor/effect-browser surface is bypassed by the active
+`EFFECTCRAFT_ABSENTMOTION_FULL_WORKSPACE_V1` route. The replacement is an Ae/Rust-egui
+port of AbsentMotion's mobile interaction patterns; the upstream Kotlin/Compose/Skia application
+is not linked as a separate Gradle module. Ae keeps its own project/session model, command engine,
+renderer and effect registry. Do not call this an upstream native AbsentMotion application or
+claim exact Alight Motion parity.
+
+The upstream source selected for the port is
+[Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion), pinned at
+`5aee7e24310a9448f308659513c266f9a87d6fd1`. The pinned `LICENSE` file is Apache-2.0.
+The repository's latest published release checked during this integration is
+[v5.5.4 (2026-12-07)](https://github.com/Comett1225/AbsentMotion/releases/tag/v5.5.4).
+Do not use the older v5.1.1 GPL-3.0 tag as the licence reference for this pinned source.
+The standalone AbsentMotion Android project has its own Compose/NDK build, manifest and app
+identity; wholesale Gradle-module substitution is not equivalent to transplanting its UI into Ae.
+
+The current working branch adds always-visible add/remove-keyframe actions, selects keyframes
+through Ae's `keys.select` command, and connects draggable Bezier handles to the real
+`keys.setEase` engine command. These are source changes awaiting Android build and device
+verification. They do not yet implement all AbsentMotion easing families or import its full
+213-effect catalogue and thumbnail assets.
 
 ## Package size policy
 
@@ -66,13 +83,13 @@ source when distributing modified binaries.
 
 | AM capability | Acceptance requirement | Current status |
 |---|---|---|
-| Mobile editing surface | Independent AM top bar, preview, transport, layer timeline and bottom tools; no Ae DockArea or Ae timeline renderer | In progress |
+| Mobile editing surface | Old bespoke AM surface bypassed by a separate AbsentMotion-derived Rust/egui port; not the upstream Compose app | Build pending; device check pending |
 | Multi-layer media | Graphics, image, video and audio layers; reorder, select, hide, lock, solo and mute | Partial |
-| Unified Move & Transform workspace | One AM layer-action entry opens one bottom-up sheet: left keyframe/curve rail, centre touch pad and numeric controls, right transform-mode rail; a bottom-right Effects button opens the effect browser and effect parameters scroll vertically | In progress |
+| Unified Move & Transform workspace | Current port provides scrollable transform/effect property panels with horizontal drag rulers; it is not yet a full port of the upstream one-sheet MoveTransformPanel | Partial; X/Y tilt and scale need device acceptance |
 | Vector editing | Shapes, custom vector/freehand paths, Bézier handles, fills, strokes and multi-border | Not complete |
-| Effect catalogue | AM effect IDs, every parameter, defaults, ranges, units, enums and presets; no silent drops | Not complete |
-| Keyframes | AM-style per-property keyframe tracks with touch selection, add/move/duplicate/delete and interpolation editing; do not reuse the Ae Timeline UI as the AM interface | Not complete |
-| Easing and curves | AM-style easing presets plus touch-editable Bézier/step curves and value graph; import/export round-trip | Not complete |
+| Effect catalogue | Effect browser enumerates the complete Ae effect registry; AbsentMotion's full effect catalogue, thumbnails and parameter parity are not yet imported | Partial; no 213-effect parity claim |
+| Keyframes | Current port has persistent add/remove controls, selects keyframes via keys.select and retains inactive-key alpha; drag/move/duplicate and complete AM track parity still need tests | Source updated; build/device verification pending |
+| Easing and curves | Curve graph has new draggable incoming/outgoing Bezier handles routed through keys.setEase; AbsentMotion bounce/elastic/cyclic/random/step families and complete import/export parity remain outstanding | Source updated; build/device verification pending |
 | Parent/child and rigging | Parenting, nested groups, joint links and transform inheritance | Not complete |
 | Camera | Camera pan/zoom, focus blur, fog, animated camera parameters | Not complete |
 | Groups and masks | Nested group editing, clipping, mask paths/modes and animated masks | Not complete |
