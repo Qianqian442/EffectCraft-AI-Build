@@ -463,12 +463,13 @@ mod tests {
         for effect in capcraft_reelfx::effects() {
             let id = format!("org.capcraftforge.reelfx.{}", effect.name);
             assert!(ids.insert(id.clone()), "duplicate CapCraft effect id: {id}");
-            let Some(spec) = all.iter().find(|spec| spec.id == id) else {
-                panic!("CapCraft effect is missing from Ae's registry: {id}");
-            };
-            assert!(spec.name.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "effect name is not Chinese: {id}");
-            assert!(spec.params.iter().any(|p| p.id == "fx_duration"));
-            assert!(spec.params.iter().any(|p| p.id == "fx_strength"));
+            let spec = all.iter().find(|spec| spec.id == id);
+            assert!(spec.is_some(), "CapCraft effect is missing from Ae's registry: {id}");
+            if let Some(spec) = spec {
+                assert!(spec.name.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "effect name is not Chinese: {id}");
+                assert!(spec.params.iter().any(|p| p.id == "fx_duration"));
+                assert!(spec.params.iter().any(|p| p.id == "fx_strength"));
+            }
         }
     }
 }
