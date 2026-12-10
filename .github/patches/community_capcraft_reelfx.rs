@@ -557,7 +557,7 @@ mod tests {
         assert_eq!(capcraft_reelfx::effects().len(), 51);
         let result = register();
         assert!(result.is_ok(), "CapCraft ReelFX registration failed: {result:?}");
-        assert_eq!(result.unwrap_or_default(), 51);
+        assert_eq!(result.unwrap_or_default(), 57);
 
         let all = crate::all();
         let (test_width, test_height) = (270usize, 480usize);
@@ -828,5 +828,40 @@ impl EffectPlugin for NativeColorEffect {
             pixel[3] = original[3];
         }
         Ok(())
+    }
+}
+
+
+#[cfg(test)]
+mod native_color_effect_tests {
+    use super::*;
+
+    #[test]
+    fn six_native_color_effects_are_registered_and_change_pixels() {
+        for kind in NativeColorKind::ALL {
+            let effect = NativeColorEffect::new(kind);
+            effect.manifest.validate().expect("native color manifest");
+            let mut flat = effect.manifest.params.iter().map(|param| match &param.kind {
+                PluginParamKind::Slider { default, .. } | PluginParamKind::Angle { default } => *default,
+                PluginParamKind::Checkbox { default } => if *default { 1.0 } else { 0.0 },
+                PluginParamKind::Popup { default, .. } => *default as f64,
+                PluginParamKind::Point { default } => default[0],
+                PluginParamKind::Color { default } => default[0],
+                PluginParamKind::Text { .. } => 0.0,
+            }).collect::<Vec<_>>();
+            for (index, param) in effect.manifest.params.iter().enumerate() {
+                if param.id == "mix" { flat[index] = 1.0; }
+                if param.id == "exposure" { flat[index] = 1.0; }
+                if param.id == "threshold" { flat[index] = 0.5; }
+            }
+            let texts = std::collections::HashMap::new();
+            let params = PluginParams { manifest: &effect.manifest, flat: &flat, texts: &texts };
+            let mut pixels = vec![[0.2, 0.3, 0.4, 1.0]; 4];
+            let before = pixels[0];
+            let mut frame = PluginFrame { width: 2, height: 2, pixels: &mut pixels, scale: 1.0 };
+            effect.render(&mut frame, &params, 0.0).expect("native color render");
+            assert!(frame.pixels.iter().flatten().all(|value| value.is_finite()));
+            assert_ne!(frame.pixels[0], before, "{} must alter pixels", kind.id());
+        }
     }
 }
