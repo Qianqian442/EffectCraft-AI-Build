@@ -45,7 +45,8 @@ permissions:
 # Keep one validation build per branch; newer commits supersede older snapshots.
 concurrency:
   group: ae-native-editor-validation-${{ github.ref }}
-  cancel-in-progress: true
+  # Let the full source compile/render test finish; rapid metadata commits must not cancel it.
+  cancel-in-progress: false
 
 jobs:
   validate:
