@@ -211,8 +211,20 @@ jobs:
           grep -Fq "ae-cpp-parameter-bridge" "$EFFECTCRAFT_DIR/crates/ui-egui/Cargo.toml"
           grep -Fq "EFFECTCRAFT_ANDROID_CPP_PARAMETER_DRAG_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/widgets.rs"
           grep -Fq "EFFECTCRAFT_ANDROID_CPP_PARAMETER_SLIDER_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/effect_controls/rows.rs"
-          grep -Fq "cpp_parameter_slider_at" "$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/effect_controls/rows.rs"
-          echo "Verified original value, text-input, drag and slider controls are routed through the same C++ parameter state."
+          ROWS="$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/effect_controls/rows.rs"
+          WIDGETS="$EFFECTCRAFT_DIR/crates/ui-egui/src/widgets.rs"
+          grep -Fq "cpp_parameter_slider_at" "$ROWS"
+          grep -Fq "EFFECTCRAFT_ANDROID_CPP_PARAMETER_STEPPER_V1" "$ROWS"
+          grep -Fq 'egui::Button::new("−")' "$ROWS"
+          grep -Fq 'egui::Button::new("+")' "$ROWS"
+          grep -Fq "widgets::cpp_parameter_step_at(" "$ROWS"
+          grep -Fq "minus_response.clicked()" "$ROWS"
+          grep -Fq "plus_response.clicked()" "$ROWS"
+          grep -Fq "EFFECTCRAFT_ANDROID_CPP_PARAMETER_STEPPER_V1" "$WIDGETS"
+          grep -Fq "CppParameterAdjustment::Step" "$WIDGETS"
+          rustfmt --edition 2024 --emit stdout "$ROWS" > /dev/null
+          rustfmt --edition 2024 --emit stdout "$WIDGETS" > /dev/null
+          echo "Verified plus/minus, typed edits, drag and slider controls use the shared C++ parameter state."
 
   android-ndk:
     name: Android NDK compile (ARM64 and x86_64)
