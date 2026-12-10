@@ -295,9 +295,48 @@ fn slider_kind(default: f64, key: &str) -> PluginParamKind {
 impl CapCraftReelFx {
     fn new(effect: &'static capcraft_reelfx::Effect) -> Self {
         let mut used = HashSet::new();
+        used.insert("face_x".to_string());
+        used.insert("face_y".to_string());
+        used.insert("face_width".to_string());
         used.insert("fx_duration".to_string());
         used.insert("fx_strength".to_string());
         let mut params = vec![
+            PluginParam {
+                id: "face_x".into(),
+                name: "主体水平位置".into(),
+                kind: PluginParamKind::Slider {
+                    default: 0.5,
+                    min: 0.0,
+                    max: 1.0,
+                    slider_min: Some(0.0),
+                    slider_max: Some(1.0),
+                    decimals: 3,
+                },
+            },
+            PluginParam {
+                id: "face_y".into(),
+                name: "主体垂直位置".into(),
+                kind: PluginParamKind::Slider {
+                    default: 0.33,
+                    min: 0.0,
+                    max: 1.0,
+                    slider_min: Some(0.0),
+                    slider_max: Some(1.0),
+                    decimals: 3,
+                },
+            },
+            PluginParam {
+                id: "face_width".into(),
+                name: "主体宽度".into(),
+                kind: PluginParamKind::Slider {
+                    default: 0.15,
+                    min: 0.01,
+                    max: 0.8,
+                    slider_min: Some(0.01),
+                    slider_max: Some(0.8),
+                    decimals: 3,
+                },
+            },
             PluginParam {
                 id: "fx_duration".into(),
                 name: "持续时间".into(),
@@ -378,13 +417,19 @@ impl EffectPlugin for CapCraftReelFx {
         }
 
         let mut rgba = Vec::with_capacity(frame.pixels.len() * 4);
+        let mut alpha_mask = Vec::with_capacity(frame.pixels.len());
         let mut card_rgba = Vec::with_capacity(frame.pixels.len() * 4);
+        let mut has_alpha_mask = false;
         for pixel in frame.pixels.iter() {
             let alpha = pixel[3].clamp(0.0, 1.0);
+            has_alpha_mask |= alpha < 0.999;
+            alpha_mask.push(alpha);
             let inv = if alpha > 1e-6 { 1.0 / alpha } else { 0.0 };
             for channel in 0..3 {
-                rgba.push((pixel[channel] * inv).clamp(0.0, 1.0).mul_add(255.0, 0.5) as u8);
-                card_rgba.push((pixel[channel].clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
+                let straight = (pixel[channel] * inv).clamp(0.0, 1.0);
+                let byte = (straight * 255.0 + 0.5) as u8;
+                rgba.push(byte);
+                card_rgba.push(byte);
             }
             let a = (alpha * 255.0 + 0.5) as u8;
             rgba.push(a);
@@ -415,8 +460,14 @@ impl EffectPlugin for CapCraftReelFx {
         }
 
         let mut runs = vec![run];
+        let face = capcraft_reelfx::Face {
+            x: params.f("face_x") as f32,
+            y: params.f("face_y") as f32,
+            w: params.f("face_width").clamp(0.01, 0.8) as f32,
+        };
+        let mask = has_alpha_mask.then_some(alpha_mask.as_slice());
         let drew = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            capcraft_reelfx::draw(&mut rgba, w, h, None, None, &mut runs, time as f32)
+            capcraft_reelfx::draw(&mut rgba, w, h, mask, Some(face), &mut runs, time as f32)
         }))
         .map_err(|_| format!("CapCraft ReelFX {} 处理失败", self.source_effect.name))?;
 
