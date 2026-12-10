@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Build a deterministic, namespaced cross-editor effect catalogue.
+
+This is the single source inventory shared by the four editor surfaces. Source-only
+records remain explicitly unavailable until a native preview/export adapter passes.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+NATIVE_AE = (
+    ("invert", "颜色反相"), ("monochrome", "黑白影调"),
+    ("sepia", "复古棕褐"), ("exposure", "曝光校正"),
+    ("posterize", "色阶压缩"), ("threshold", "双色阈值"),
+    ("brightness", "亮度调整"), ("contrast", "对比度"),
+    ("saturation", "饱和度"), ("gamma", "伽马校正"),
+    ("vibrance", "自然饱和度"), ("temperature", "色温"),
+    ("solarize", "曝光反转"), ("hue_shift", "色相偏移"),
+)
+
+
+def read_json(path: Path) -> dict:
+    if not path.is_file():
+        raise SystemExit(f"Required source inventory is missing: {path}")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise SystemExit(f"Inventory must be a JSON object: {path}")
+    return data
+
+
+def main() -> None:
+    root = Path(os.environ.get("GITHUB_WORKSPACE", ".")).resolve()
+    out = Path(os.environ.get("SHARED_EFFECT_CATALOG_OUT", root / "shared-effect-catalog.json")).resolve()
+    am = read_json(Path(os.environ.get("ABSENTMOTION_EFFECTS_INVENTORY", root / "absentmotion-effects-inventory.json")))
+    cap = read_json(Path(os.environ.get("CONCAT_EFFECTS_INVENTORY", root / "concat-effects-inventory.json")))
+
+    records: dict[str, dict] = {}
+
+    def add(record: dict) -> None:
+        key = record["id"]
+        if key in records:
+            raise SystemExit(f"Duplicate namespaced effect ID: {key}")
+        records[key] = record
+
+    for item in am.get("effects", []):
+        add({
+            "id": f"am:{item['id']}", "source": "AbsentMotion",
+            "source_name": item["name"], "category": item["category"],
+            "parameter_count": item["parameter_count"],
+            "integration": "source_only",
+            "availability": "not_yet_renderable_in_shared_catalogue",
+        })
+
+    for item in cap.get("packages", []):
+        add({
+            "id": f"capcraft:{item['id']}", "source": "CapCraft Concat",
+            "source_name": item["name"], "category": item["category"],
+            "kind": item["kind"], "backend": item["backend"],
+            "parameter_count": item["parameter_count"],
+            "integration": "source_only",
+            "availability": "not_yet_renderable_in_shared_catalogue",
+        })
+
+    # The 51 Forge ReelFX routines are wired to the Ae plugin renderer in this branch.
+    # Their CI render smoke tests remain the acceptance gate.
+    reelfx_ids = os.environ.get("CAPCRAFT_REELFX_IDS", "").split(";")
+    if len([x for x in reelfx_ids if x]) != 51 or len(set(x for x in reelfx_ids if x)) != 51:
+        raise SystemExit("Expected 51 unique CapCraft ReelFX IDs from the pinned source.")
+    for effect_id in filter(None, reelfx_ids):
+        add({
+            "id": f"capcraft-reelfx:{effect_id}", "source": "CapCraft Forge ReelFX",
+            "source_name": effect_id, "category": "视频效果",
+            "integration": "ae_adapter_registered",
+            "availability": "shared_catalogue_candidate_requires_preview_export_tests",
+        })
+
+    for effect_id, name in NATIVE_AE:
+        add({
+            "id": f"ae:{effect_id}", "source": "Ae native",
+            "source_name": name, "category": "颜色与影调",
+            "integration": "native_renderer_registered",
+            "availability": "shared_catalogue_candidate_requires_preview_export_tests",
+        })
+
+    ordered = [records[key] for key in sorted(records)]
+    report = {
+        "schema_version": 1,
+        "catalogue": "Ae Shared Effects",
+        "policy": "one namespaced catalogue queried by all four native editor surfaces",
+        "editor_surfaces": ["ae", "am", "capcraft", "nova"],
+        "effect_count": len(ordered),
+        "counts_by_source": {
+            source: sum(1 for item in ordered if item["source"] == source)
+            for source in sorted({item["source"] for item in ordered})
+        },
+        "counts_by_integration": {
+            status: sum(1 for item in ordered if item["integration"] == status)
+            for status in sorted({item["integration"] for item in ordered})
+        },
+        "effects": ordered,
+        "important": "Catalogue inventory is not proof of runtime availability. Only effects marked renderer-validated after Android preview, export and save/reopen tests may be shown as usable.",
+    }
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Built namespaced shared catalogue: {len(ordered)} unique records.")
+    for source, count in report["counts_by_source"].items():
+        print(f"  {source}: {count}")
+    print("Source-only entries remain explicitly unavailable; no inventory-only effect is counted as working.")
+
+
+if __name__ == "__main__":
+    main()
