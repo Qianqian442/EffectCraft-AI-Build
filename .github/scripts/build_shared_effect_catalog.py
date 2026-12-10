@@ -51,6 +51,7 @@ def main() -> None:
             "source_commit": "5eac10104630ba40706b825e6ff6878e0e804a61", "license": "Apache-2.0",
             "source_name": item["name"], "category": item["category"],
             "parameter_count": item["parameter_count"],
+            "parameters": item.get("parameters", []),
             "integration": "source_only",
             "availability": "not_yet_renderable_in_shared_catalogue",
         })
@@ -62,6 +63,7 @@ def main() -> None:
             "source_name": item["name"], "category": item["category"],
             "kind": item["kind"], "backend": item["backend"],
             "parameter_count": item["parameter_count"],
+            "parameters": item.get("parameters", []),
             "integration": "source_only",
             "availability": "not_yet_renderable_in_shared_catalogue",
         })
