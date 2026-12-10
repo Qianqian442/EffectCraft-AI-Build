@@ -316,51 +316,41 @@ jobs:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/effectcraft
         run: python3 .github/scripts/add_chroma_key_effect.py
 
-      - name: Apply and verify Ae×am native portrait workspace
-        env:
-          EFFECTCRAFT_DIR: ${{ github.workspace }}/effectcraft
-          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+      - name: Validate pinned AbsentMotion and CapCraft source bundles
+        shell: bash
         run: |
-          python3 .github/scripts/add_am_mobile_layout.py
-          python3 .github/scripts/build_am_mobile_editing_page.py
-          python3 .github/scripts/add_mobile_camera_tracker_ui.py
-          python3 .github/scripts/apply_ae_10gb_am_performance_profile.py
-          python3 .github/scripts/add_am_motion_effect_editor.py
-          python3 .github/scripts/add_am_single_motion_surface.py
-          python3 .github/scripts/add_am_effect_stack_navigation.py
-          python3 .github/scripts/fix_am_effect_stack_reverse_transition.py
-          # Ae×am uses its own portrait editing shell while retaining the original Ae DockArea.
-          grep -Fq "crate::am_editor::show(self, ui, full);" effectcraft/crates/ui-egui/src/app/frame.rs
-          grep -Fq "pub mod am_editor;" effectcraft/crates/ui-egui/src/lib.rs
-          test -s effectcraft/crates/ui-egui/src/am_editor.rs
-          grep -Fq "EFFECTCRAFT_AM_MOTION_EFFECT_EDITOR_V1" effectcraft/crates/ui-egui/src/am_editor.rs
-          grep -Fq "EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1" effectcraft/crates/ui-egui/src/am_editor.rs
-          grep -Fq '("移动与效果", "motion")' effectcraft/crates/ui-egui/src/am_editor.rs
-          grep -Fq "fn am_motion_editor" effectcraft/crates/ui-egui/src/am_editor.rs
-          grep -Fq "PanelKind::EffectControls" effectcraft/crates/ui-egui/src/am_editor.rs
-          grep -Fq "EFFECTCRAFT_AM_EFFECT_STACK_REVERSE_SLIDE_V1" effectcraft/crates/ui-egui/src/am_editor.rs
-          grep -Fq "EFFECTCRAFT_AM_EFFECT_VALUE_VERTICAL_SCRUB_V1" effectcraft/crates/ui-egui/src/widgets.rs
-          grep -Fq "滑动此处以移动图层" effectcraft/crates/ui-egui/src/am_editor.rs
-          grep -Fq "am.motion.effects.open" effectcraft/crates/ui-egui/src/am_editor.rs
-          grep -Fq "keys.setSegmentCurve" effectcraft/crates/ui-egui/src/am_editor.rs
-          grep -Fq "keys.velocity" effectcraft/crates/ui-egui/src/am_editor.rs
-          ! grep -Fq '("关键帧 / 曲线", "keyframes")' effectcraft/crates/ui-egui/src/am_editor.rs
-          grep -Fq "Tool::Pen" effectcraft/crates/ui-egui/src/am_editor.rs
-          grep -Fq "Tool::Puppet" effectcraft/crates/ui-egui/src/am_editor.rs
-          grep -Fq "EFFECTCRAFT_AM_PORTRAIT_HOME_V1" effectcraft/crates/ui-egui/src/panels/home.rs
-          ! grep -Fq "EFFECTCRAFT_ANDROID_TAP_TO_APPLY_EFFECT_V1" effectcraft/crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq "EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1" effectcraft/crates/ui-egui/src/widgets.rs
-          grep -Fq "file.importProject" effectcraft/crates/ui-egui/src/panels/home.rs
-          ! grep -Fq "EFFECTCRAFT_LAYOUT_SWITCH_RESERVED_ROW_V1" effectcraft/crates/ui-egui/src/header.rs
-          ! grep -Fq "layout_switch_row(" effectcraft/crates/ui-egui/src/header.rs
-          grep -Fq 'let rx = workspace_menu(app, ui, p, rx, cy);' effectcraft/crates/ui-egui/src/header.rs
-          grep -Fq 'workspace_tabs(app, ui, p, rx, left, cy);' effectcraft/crates/ui-egui/src/header.rs
-          grep -Fq 'let header_h = if self.ui.workspace == "AM 竖屏" { 0.0 } else { 40.0 };' effectcraft/crates/ui-egui/src/app/frame.rs
-          grep -Fq "FixedSecond(300.0)" effectcraft/crates/ui-egui/src/dock.rs
-          grep -Fq "FixedFirst(300.0)" effectcraft/crates/ui-egui/src/dock.rs
-          grep -Fq "EFFECTCRAFT_ANDROID_AM_PORTRAIT_WORKSPACE_V1" effectcraft/crates/ui-egui/src/app/window.rs
-          echo "Verified Ae×am portrait Home and native Ae effects, scrollable parameters, keyframes, curves, puppet, vector and timeline tools."
-
+          set -euo pipefail
+          AM_ROOT="vendor/absentmotion"
+          CAP_ROOT="vendor/capcraft-forge"
+          test -s "$AM_ROOT/AE_SOURCE_PIN.txt"
+          test -s "$AM_ROOT/LICENSE"
+          test -s "$AM_ROOT/NOTICE"
+          test -s "$AM_ROOT/THIRD_PARTY_NOTICES.md"
+          test -s "$AM_ROOT/android/src/main/AndroidManifest.xml"
+          test -s "$AM_ROOT/android/src/main/kotlin/app/absentmotion/MainActivity.kt"
+          test -s "$CAP_ROOT/AE_SOURCE_PIN.txt"
+          test -s "$CAP_ROOT/LICENSE"
+          test -s "$CAP_ROOT/NOTICE"
+          test -s "$CAP_ROOT/CREDITS.md"
+          test -s "$CAP_ROOT/THIRD_PARTY_NOTICES.md"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          am = Path("vendor/absentmotion/shared/assets/effects")
+          ids = json.loads((am / "index.json").read_text(encoding="utf-8"))
+          assert len(ids) == 242 and len(ids) == len(set(ids))
+          assert all((am / f"{effect_id}.json").is_file() for effect_id in ids)
+          cap = Path("vendor/capcraft-forge")
+          manifests = list(cap.glob("src/crates/concat-effects/packages/*/effect.toml"))
+          shaders = list(cap.glob("src/crates/concat-effects/packages/*/effect.wgsl"))
+          assert len(manifests) == 293, f"expected 293 effect manifests, got {len(manifests)}"
+          assert len(shaders) == 244, f"expected 244 WGSL shaders, got {len(shaders)}"
+          print("Verified 242 AbsentMotion effect-definition IDs, 293 CapCraft manifests and 244 WGSL files.")
+          PY
+          # Never run the legacy custom egui AM imitation as an upstream AM port.
+          ! grep -Fq 'install_absentmotion_native_workspace.py' .github/workflows/build-effectcraft-ai.yml
+          echo "Verified source/licence integrity only; neither upstream workspace is claimed to be integrated into the APK."
+ 
       - name: Validate Home plug-in management and remove About Ae
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/effectcraft
