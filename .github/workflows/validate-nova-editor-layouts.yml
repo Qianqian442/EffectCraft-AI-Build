@@ -107,7 +107,7 @@ jobs:
           grep -Fq 'Math.pow(2,-10*t)' "$TIMELINE_RS"
           grep -Fq 'Math.floor(t*8)/8' "$TIMELINE_RS"
           grep -Fq 'seedRandom(' "$TIMELINE_RS"
-          grep -Fq 'loopOut(\"pingpong\")' "$TIMELINE_RS"
+          grep -Fq 'loop_pingpong' "$TIMELINE_RS"
       - name: Inventory every CapCraft Concat effect package
         env:
           CAPCRAFT_FORGE_DIR: ${{ github.workspace }}/capcraft-forge
