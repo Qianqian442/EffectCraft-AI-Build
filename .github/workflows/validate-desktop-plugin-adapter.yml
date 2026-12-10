@@ -132,6 +132,9 @@ jobs:
           python3 .github/scripts/integrate_windows_compat_runtime.py
           python3 .github/scripts/integrate_binary_reconstruction.py
           python3 .github/scripts/add_qq_plugin_import_support.py
+          # Re-run the idempotent guard after all UI integration patches so the engine-side
+          # built-in plug-in protection table is present in the final file being validated.
+          python3 .github/scripts/add_effect_plugin_uninstall.py
           grep -Fq 'pub mod plugin_migration;' effectcraft/crates/ui-egui/src/lib.rs
           grep -Fq 'looks_like_plugin_archive' effectcraft/crates/ui-egui/src/plugin_migration.rs
           grep -Fq 'safRequestPluginOpen' artcraft/templates/android/SafActivity.java
