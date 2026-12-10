@@ -31,10 +31,10 @@ def main() -> None:
     for name in WORKSPACES:
         if f'"{name}"' not in selector:
             fail(f"The Chinese {name} entry is missing from the workspace selector.")
-        arm = re.search(r'^\\s*"' + re.escape(name) + r'"\\s*=>', root_source, re.MULTILINE)
+        arm = re.search(r'^\s*"' + re.escape(name) + r'"\s*=>', root_source, re.MULTILINE)
         if not arm:
             fail(f"{name} has no native dock tree.")
-        following = re.search(r'^\\s*"(?:[^"\\\\]|\\\\.)*"\\s*=>', root_source[arm.end():], re.MULTILINE)
+        following = re.search(r'^\s*"(?:[^"\\]|\\.)*"\s*=>', root_source[arm.end():], re.MULTILINE)
         body_end = arm.end() + following.start() if following else len(root_source)
         body = root_source[arm.start():body_end]
         for panel in REQUIRED_PANELS:
