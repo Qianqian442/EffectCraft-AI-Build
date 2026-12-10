@@ -2042,8 +2042,13 @@ jobs:
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
           BUILD_ASSETS_DIR: ${{ github.workspace }}/build-assets
+          AE_DOG_REFERENCE_IMAGE_B64: ${{ secrets.AE_DOG_REFERENCE_IMAGE_B64 }}
         run: |
           set -euo pipefail
+          if [[ -z "${AE_DOG_REFERENCE_IMAGE_B64}" ]]; then
+            echo "Private dog-photo secret is not configured; leaving cover thumbnails disabled rather than publishing or fabricating an image."
+            exit 0
+          fi
           python3 -m py_compile build-assets/.github/scripts/generate_effect_covers.py build-assets/.github/scripts/verify_effect_cover_manifest.py
           python3 build-assets/.github/scripts/generate_effect_covers.py --prepare
           cargo run --release -p effectcraft-effects --example generate_effect_covers -- \
