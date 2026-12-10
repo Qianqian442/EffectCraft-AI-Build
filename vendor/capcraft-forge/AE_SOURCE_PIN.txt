@@ -1,0 +1,7 @@
+Repository: https://github.com/android-forge/capcraft-forge.git
+Tag: v0.0.9
+Commit: 6983266305cbbed8930a15f2e7502315504ad460
+License: AGPL-3.0-or-later
+Effect manifests: 293
+WGSL shaders: 244
+LICENSE, NOTICE, CREDITS.md and THIRD_PARTY_NOTICES.md retained.

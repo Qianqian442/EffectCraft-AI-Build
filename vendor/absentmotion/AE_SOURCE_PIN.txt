@@ -1,0 +1,8 @@
+Repository: https://github.com/Comett1225/AbsentMotion.git
+Tag: v5.5.4
+Commit: 5eac10104630ba40706b825e6ff6878e0e804a61
+License: Apache-2.0 (retain LICENSE and NOTICE)
+Effect index entries: 242
+Android Compose UI and C++/Skia renderer retained.
+Recursive native submodules populated from the upstream gitlinks.
+Source vendor only; not yet integrated into the Ae APK.
