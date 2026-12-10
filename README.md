@@ -12,6 +12,16 @@ Private, reproducible Android build workspace for **EffectCraft 0.21.1**.
 - `vendor/android-builder/`: upstream Android builder v0.5.0 source (populated by the vendor workflow).
 - `vendor/native-deps/rife/`: pinned RIFE ncnn Vulkan source and initialized submodules.
 - `vendor/native-deps/realesrgan/`: pinned Real-ESRGAN ncnn Vulkan source and initialized submodules.
+- `vendor/absentmotion/`: pinned AbsentMotion v5.5.4 Android Compose and C++/Skia source, imported with recursive upstream submodules and Apache-2.0 notices.
+- `vendor/capcraft-forge/`: pinned CapCraft Forge v0.0.9 Compose UI, Concat Rust engine, WGSL effects and AGPL-3.0-or-later notices.
+
+## Additional mobile editor source pins
+
+The research integration branch `ae/native-editor-source-vendor-20261210` now vendors the full source trees for:
+- AbsentMotion v5.5.4 at `5eac10104630ba40706b825e6ff6878e0e804a61` (Apache-2.0).
+- CapCraft Forge v0.0.9 at `6983266305cbbed8930a15f2e7502315504ad460` (AGPL-3.0-or-later).
+
+The source-only import workflow validates and preserves upstream notices. The imported source trees are **not yet integrated into the single Ae APK**. AM's Android Compose/C++ engine still requires a library/lifecycle integration and project bridge; CapCraft still requires its isolated Compose/Concat runtime, workspace selector and project/media adapter. Nova Editor and Node Video are reference targets only because no public source SDK was established; their proprietary source/assets are not bundled. Do not report the vendor import as a finished feature migration.
 
 ## Complete source import
 
