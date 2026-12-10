@@ -68,18 +68,12 @@
 4. 示波器支持波形图、矢量示波器、直方图；色彩管理区分素材输入、工作空间和输出。
 5. 参数支持关键帧、项目保存、预设另存和工程重新打开。
 
-### 0.22.1 移动效果参数面板的源码集成约束
+### AbsentMotion 原生工作区要求
 
-AM 效果编辑器的紧凑/展开双态在构建时由以下补丁按顺序接入：
+AM 的主页、效果浏览器、编辑页、图层时间轴、关键帧和曲线必须直接使用固定版本 AbsentMotion Android Compose 源码及其 C++/Skia 渲染器。旧的 Ae/egui AM 页面、手势和效果栈补丁已从集成分支移除，不再作为构建输入。
 
-- `.github/scripts/build_am_mobile_editing_page.py`：新添加效果后记录效果实例 UID，并将抽屉切换为 `effect-compact`；紧凑面板显示“展开调整”入口，展开态使用独立覆盖面板和右上角关闭控件。
-- `.github/scripts/add_am_motion_effect_editor.py` 与 `.github/scripts/add_am_single_motion_surface.py`：在新增双态之后继续接入 AM 动画工作区，避免旧版脚本依赖固定插入位置或旧面板高度分支。
-- `.github/scripts/verify_android_source_patches.py`：验证紧凑面板不超过时间轴、展开态覆盖层、同一效果 UID 过滤和关闭时仅清理临时面板状态。
-- `.github/scripts/add_am_text_voice_tts.py`：文字/配音面板只在原有展开效果分支之前插入一个 `text_voice` 分支，不重复创建 `effect-expanded` 条件，避免 AM 编辑页 Rust 源码括号未闭合。
-- 两种面板必须调用同一原生 Effect Controls 数据；关闭面板不得删除效果、清空参数或更改项目关键帧。
+在 AbsentMotion 模块转换为 Android library、Activity 生命周期、项目/媒体 URI、权限和 JNI/Skia 依赖接入 Ae 单 APK 前，不得显示 AM 工作区已可用，不得打包旧页面充数。上游紧凑/展开参数面板和曲线操作应优先保留其原始行为，不要二次绘制或重写。
 
-这些是源码集成约束，不替代主 APK 构建、真实渲染、项目保存重开及 Android 实机验收。
- 
 ## 3. 引擎层必须补齐的能力
 
 ### 时序与图层求值
