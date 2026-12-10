@@ -38,6 +38,9 @@ def patch_am_editor(effectcraft: Path, repo: Path) -> None:
         "effectcraft_engine::effects::all()",
         "effectcraft_engine::effects::categories()",
         'exec(app, "keys.setEase"',
+        'exec(app, "keys.select"',
+        "draw_keyframe_toolbar",
+        "draw_curve_handle",
         'exec(app, "layer.setSwitch"',
     )
     missing = [token for token in required if token not in source]
