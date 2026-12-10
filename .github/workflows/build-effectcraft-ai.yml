@@ -1697,7 +1697,7 @@ jobs:
           grep -Fq 'ae-cpp-parameter-bridge' "$EFFECTCRAFT_DIR/crates/ui-egui/Cargo.toml"
           echo "Android hot-number, text entry and slider use the shared C++ parameter model; visible widget layout is unchanged."
 
-      - name: Replace all bespoke AM UI with the AbsentMotion-native workspace
+      - name: Replace legacy AM UI with the AbsentMotion-derived mobile workspace port
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
@@ -1725,6 +1725,9 @@ jobs:
           grep -Fq 'effectcraft_engine::effects::all()' "$AM_RS"
           grep -Fq 'effectcraft_engine::effects::categories()' "$AM_RS"
           grep -Fq 'exec(app, "keys.setEase"' "$AM_RS"
+          grep -Fq 'exec(app, "keys.select"' "$AM_RS"
+          grep -Fq 'fn draw_keyframe_toolbar' "$AM_RS"
+          grep -Fq 'fn draw_curve_handle' "$AM_RS"
           grep -Fq 'exec(app, "layer.setSwitch"' "$AM_RS"
           ! grep -Fq 'EFFECTCRAFT_AM_PORTRAIT_HOME_V1' "$HOME_RS"
           ! grep -Fq 'show_am_portrait_home' "$HOME_RS"
