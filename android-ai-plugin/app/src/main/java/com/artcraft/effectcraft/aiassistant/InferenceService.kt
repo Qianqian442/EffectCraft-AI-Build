@@ -24,6 +24,7 @@ import java.util.concurrent.Executors
 class InferenceService : Service() {
     private val inferenceExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private lateinit var messenger: Messenger
+    @Volatile private var loadedModelPath: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -52,7 +53,7 @@ class InferenceService : Service() {
                 val result = try {
                     runBlocking(Dispatchers.IO) { infer(prompt) }
                 } catch (error: Exception) {
-                    "ERROR: 本地 DeepSeek 推理失败：" + (error.message ?: error.javaClass.simpleName)
+                    "ERROR: Ae 本地 AI 推理失败：" + (error.message ?: error.javaClass.simpleName)
                 }
                 val response = Message.obtain(null, AI_RESPONSE)
                 response.data = Bundle().apply {
@@ -72,6 +73,7 @@ class InferenceService : Service() {
         val modelDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
             ?: throw IllegalStateException("无法访问 Ae 私有模型目录。")
         val enhancedModel = File(modelDir, MODEL_FILE)
+        val liteModel = File(modelDir, LITE_MODEL_FILE)
         val legacyModel = File(modelDir, LEGACY_MODEL_FILE)
         val memory = ActivityManager.MemoryInfo().also {
             getSystemService(ActivityManager::class.java).getMemoryInfo(it)
@@ -80,33 +82,48 @@ class InferenceService : Service() {
         val model = when {
             canRunEnhanced && enhancedModel.isFile &&
                 enhancedModel.length() == ENHANCED_MODEL_SIZE_BYTES -> enhancedModel
+            liteModel.isFile && liteModel.length() == LITE_MODEL_SIZE_BYTES -> liteModel
             legacyModel.isFile && legacyModel.length() >= LEGACY_MIN_MODEL_BYTES -> legacyModel
             enhancedModel.isFile && !canRunEnhanced ->
-                throw IllegalStateException("检测到 Qwen3 4B 增强模型，但本机运行内存不足以稳定加载；请保留或导入轻量版模型。")
-            else -> throw IllegalStateException("请在 Ae AI 模型管理中准备本地模型。增强版 Qwen3 4B 文件约 2.5 GB，建议 8 GB 及以上运行内存；低内存设备可继续使用旧版轻量模型。")
+                throw IllegalStateException("检测到 Qwen3 4B Q6 增强模型，但设备运行内存未达到 10 GB；请在模型管理中下载 Qwen3 1.7B 轻量版。")
+            else -> throw IllegalStateException("请打开 Ae 模型管理，下载 Qwen3 1.7B 轻量版（约 1.28 GB），或 Qwen3 4B Q6 增强版（约 3.31 GB）。")
         }
 
         val engine = AiChat.getInferenceEngine(applicationContext)
-        val initialized = withTimeout(180_000L) {
+        var engineState = withTimeout(180_000L) {
             engine.state.first {
                 it is InferenceEngine.State.Initialized ||
                     it is InferenceEngine.State.ModelReady ||
                     it is InferenceEngine.State.Error
             }
         }
-        if (initialized is InferenceEngine.State.Error) {
-            throw initialized.exception
+        // llama.cpp exposes a process-wide inference engine. Switch model files safely
+        // when a user installs the enhanced model later; also recover from native errors.
+        if (engineState is InferenceEngine.State.Error) {
+            engine.cleanUp()
+            engineState = withTimeout(30_000L) {
+                engine.state.first { it is InferenceEngine.State.Initialized }
+            }
+            loadedModelPath = null
         }
-        if (initialized is InferenceEngine.State.Initialized) {
+        if (engineState is InferenceEngine.State.ModelReady &&
+            loadedModelPath != model.absolutePath) {
+            engine.cleanUp()
+            engineState = withTimeout(30_000L) {
+                engine.state.first { it is InferenceEngine.State.Initialized }
+            }
+            loadedModelPath = null
+        }
+        if (engineState is InferenceEngine.State.Initialized) {
             engine.loadModel(model.absolutePath)
             engine.setSystemPrompt(
                 "你是 Ae 手机视频编辑器的中文助手。用简体中文回答；代剪任务必须严格输出所给 JSON 命令结构，只能引用工程上下文中真实存在的素材、图层、效果和属性，不得编造 ID 或宣称未执行的修改已完成。优先复用时间轴已有素材与已注册效果，保持工程可编辑。"
             )
+            loadedModelPath = model.absolutePath
         }
         return engine.sendUserPrompt(prompt, predictLength = 2048).toList().joinToString("").trim()
             .ifEmpty { "模型没有生成可显示的回答，请换一种问法。" }
     }
-
     companion object {
         private const val AI_GENERATE = 1
         private const val AI_RESPONSE = 2
@@ -114,6 +131,8 @@ class InferenceService : Service() {
         private const val LEGACY_MODEL_FILE = "DeepSeek-R1-Distill-Qwen-1.5B-IQ4_XS.gguf"
         private const val ENHANCED_MODEL_SIZE_BYTES = 3_306_261_216L
         private const val ENHANCED_MIN_RAM_BYTES = 10L * 1024L * 1024L * 1024L
+        private const val LITE_MODEL_FILE = "Qwen3-1.7B-Q4_K_M.gguf"
+        private const val LITE_MODEL_SIZE_BYTES = 1_282_439_264L
         private const val LEGACY_MIN_MODEL_BYTES = 500L * 1024L * 1024L
     }
 }
