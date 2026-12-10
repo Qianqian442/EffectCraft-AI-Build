@@ -520,7 +520,7 @@ pub fn register() -> Result<usize, String> {
                 plugin::register_plugin(Arc::new(plugin))?;
                 count += 1;
             }
-            // EFFECTCRAFT_NATIVE_COLOR_EFFECTS_V1: six additional real pixel-processing effects.
+            // EFFECTCRAFT_NATIVE_COLOR_EFFECTS_V1: fourteen additional real pixel-processing effects.
             for kind in NativeColorKind::ALL {
                 let effect = NativeColorEffect::new(kind);
                 effect.manifest.validate()?;
@@ -557,7 +557,7 @@ mod tests {
         assert_eq!(capcraft_reelfx::effects().len(), 51);
         let result = register();
         assert!(result.is_ok(), "CapCraft ReelFX registration failed: {result:?}");
-        assert_eq!(result.unwrap_or_default(), 57);
+        assert_eq!(result.unwrap_or_default(), 65);
 
         let all = crate::all();
         let (test_width, test_height) = (270usize, 480usize);
