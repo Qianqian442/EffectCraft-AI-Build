@@ -15,6 +15,8 @@ on:
       - '.github/scripts/inventory_capcraft_concat_effects.py'
       - '.github/scripts/add_curve_quick_access.py'
       - '.github/scripts/fix_android_curve_playhead.py'
+      - '.github/scripts/patch_absentmotion_external_navigation.py'
+      - '.github/ABSENTMOTION_INTEGRATION.md'
       - '.github/patches/community_capcraft_reelfx.rs'
       - '.github/workflows/validate-nova-editor-layouts.yml'
   pull_request:
@@ -53,6 +55,12 @@ jobs:
           repository: android-forge/capcraft-forge
           ref: 6983266305cbbed8930a15f2e7502315504ad460
           path: capcraft-forge
+      - name: Check out pinned AbsentMotion v5.5.4 source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -66,6 +74,16 @@ jobs:
             .github/scripts/build_am_mobile_editing_page.py \
             .github/scripts/add_community_layout_effects.py \
             .github/scripts/verify_community_layout_effects.py
+      - name: Patch and verify native AM external navigation
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+        run: |
+          python3 -m py_compile .github/scripts/patch_absentmotion_external_navigation.py
+          python3 .github/scripts/patch_absentmotion_external_navigation.py
+          grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/HelpScreen.kt
+          grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt
+          grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt
+          ! grep -Fq 'links.openUri' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt
       - name: Apply persistent workspace switching
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
