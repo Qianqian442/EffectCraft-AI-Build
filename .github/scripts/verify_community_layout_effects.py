@@ -159,8 +159,16 @@ def main() -> None:
         '"exposure"',
         '"posterize"',
         '"threshold"',
+        '"brightness"',
+        '"contrast"',
+        '"saturation"',
+        '"gamma"',
+        '"vibrance"',
+        '"temperature"',
+        '"solarize"',
+        '"hue_shift"',
         "fourteen_native_color_effects_are_registered_and_change_pixels",
-        "assert_eq!(result.unwrap_or_default(), 57)",
+        "assert_eq!(result.unwrap_or_default(), 65)",
     )
     for token in native_effects:
         if token not in module:
