@@ -21,6 +21,23 @@ NATIVE_AE = (
     ("solarize", "曝光反转"), ("hue_shift", "色相偏移"),
 )
 
+NATIVE_PARAMETER_SCHEMAS = {
+    "invert": [{"id": "mix", "label": "混合强度", "type": "slider", "default": 1.0, "min": 0.0, "max": 1.0}],
+    "monochrome": [{"id": "mix", "label": "混合强度", "type": "slider", "default": 1.0, "min": 0.0, "max": 1.0}],
+    "sepia": [{"id": "mix", "label": "混合强度", "type": "slider", "default": 1.0, "min": 0.0, "max": 1.0}],
+    "exposure": [{"id": "mix", "label": "混合强度", "type": "slider", "default": 1.0, "min": 0.0, "max": 1.0}, {"id": "exposure", "label": "曝光档位", "type": "slider", "default": 0.0, "min": -4.0, "max": 4.0}],
+    "posterize": [{"id": "mix", "label": "混合强度", "type": "slider", "default": 1.0, "min": 0.0, "max": 1.0}, {"id": "levels", "label": "色阶数量", "type": "slider", "default": 6.0, "min": 2.0, "max": 32.0}],
+    "threshold": [{"id": "mix", "label": "混合强度", "type": "slider", "default": 1.0, "min": 0.0, "max": 1.0}, {"id": "threshold", "label": "亮度阈值", "type": "slider", "default": 0.5, "min": 0.0, "max": 1.0}],
+    "brightness": [{"id": "mix", "label": "混合强度", "type": "slider", "default": 1.0, "min": 0.0, "max": 1.0}, {"id": "amount", "label": "亮度幅度", "type": "slider", "default": 0.0, "min": -1.0, "max": 1.0}],
+    "contrast": [{"id": "mix", "label": "混合强度", "type": "slider", "default": 1.0, "min": 0.0, "max": 1.0}, {"id": "contrast", "label": "对比度倍率", "type": "slider", "default": 1.0, "min": 0.0, "max": 3.0}],
+    "saturation": [{"id": "mix", "label": "混合强度", "type": "slider", "default": 1.0, "min": 0.0, "max": 1.0}, {"id": "saturation", "label": "饱和度倍率", "type": "slider", "default": 1.0, "min": 0.0, "max": 3.0}],
+    "gamma": [{"id": "mix", "label": "混合强度", "type": "slider", "default": 1.0, "min": 0.0, "max": 1.0}, {"id": "gamma", "label": "伽马值", "type": "slider", "default": 1.0, "min": 0.1, "max": 4.0}],
+    "vibrance": [{"id": "mix", "label": "混合强度", "type": "slider", "default": 1.0, "min": 0.0, "max": 1.0}, {"id": "amount", "label": "自然饱和度幅度", "type": "slider", "default": 0.8, "min": 0.0, "max": 2.0}],
+    "temperature": [{"id": "mix", "label": "混合强度", "type": "slider", "default": 1.0, "min": 0.0, "max": 1.0}, {"id": "amount", "label": "冷暖偏移", "type": "slider", "default": 0.0, "min": -1.0, "max": 1.0}],
+    "solarize": [{"id": "mix", "label": "混合强度", "type": "slider", "default": 1.0, "min": 0.0, "max": 1.0}, {"id": "threshold", "label": "反相阈值", "type": "slider", "default": 0.5, "min": 0.0, "max": 1.0}],
+    "hue_shift": [{"id": "mix", "label": "混合强度", "type": "slider", "default": 1.0, "min": 0.0, "max": 1.0}, {"id": "degrees", "label": "色相角度", "type": "slider", "default": 90.0, "min": -180.0, "max": 180.0}],
+}
+
 
 def read_json(path: Path) -> dict:
     if not path.is_file():
@@ -96,6 +113,8 @@ def main() -> None:
             "id": f"ae:{effect_id}", "source": "Ae native",
             "source_commit": "EffectCraft adapter branch", "license": "EffectCraft repository terms",
             "source_name": name, "category": "颜色与影调",
+            "parameter_count": len(NATIVE_PARAMETER_SCHEMAS[effect_id]),
+            "parameters": NATIVE_PARAMETER_SCHEMAS[effect_id],
             "integration": "native_renderer_registered",
             "availability": "shared_catalogue_candidate_requires_preview_export_tests",
         })
