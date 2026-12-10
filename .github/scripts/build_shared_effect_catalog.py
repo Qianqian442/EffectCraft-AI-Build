@@ -48,6 +48,7 @@ def main() -> None:
     for item in am.get("effects", []):
         add({
             "id": f"am:{item['id']}", "source": "AbsentMotion",
+            "source_commit": "5eac10104630ba40706b825e6ff6878e0e804a61", "license": "Apache-2.0",
             "source_name": item["name"], "category": item["category"],
             "parameter_count": item["parameter_count"],
             "integration": "source_only",
@@ -57,6 +58,7 @@ def main() -> None:
     for item in cap.get("packages", []):
         add({
             "id": f"capcraft:{item['id']}", "source": "CapCraft Concat",
+            "source_commit": "6983266305cbbed8930a15f2e7502315504ad460", "license": "AGPL-3.0-or-later",
             "source_name": item["name"], "category": item["category"],
             "kind": item["kind"], "backend": item["backend"],
             "parameter_count": item["parameter_count"],
@@ -81,6 +83,7 @@ def main() -> None:
     for effect_id in sorted(reelfx_ids):
         add({
             "id": f"capcraft-reelfx:{effect_id}", "source": "CapCraft Forge ReelFX",
+            "source_commit": "6983266305cbbed8930a15f2e7502315504ad460", "license": "AGPL-3.0-or-later",
             "source_name": effect_id, "category": "视频效果",
             "integration": "ae_adapter_registered",
             "availability": "shared_catalogue_candidate_requires_preview_export_tests",
@@ -89,6 +92,7 @@ def main() -> None:
     for effect_id, name in NATIVE_AE:
         add({
             "id": f"ae:{effect_id}", "source": "Ae native",
+            "source_commit": "EffectCraft adapter branch", "license": "EffectCraft repository terms",
             "source_name": name, "category": "颜色与影调",
             "integration": "native_renderer_registered",
             "availability": "shared_catalogue_candidate_requires_preview_export_tests",
@@ -100,6 +104,7 @@ def main() -> None:
         "catalogue": "Ae Shared Effects",
         "policy": "one namespaced catalogue queried by all four native editor surfaces",
         "editor_surfaces": ["ae", "am", "capcraft", "nova"],
+        "pending_sources": {"nova": "Exact Nova video-editor source repository not yet verified; no Nova effects are claimed."},
         "effect_count": len(ordered),
         "counts_by_source": {
             source: sum(1 for item in ordered if item["source"] == source)
