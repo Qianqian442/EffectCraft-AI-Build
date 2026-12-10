@@ -71,7 +71,7 @@ def patch_capcraft_settings_probe(forge: Path) -> None:
     source = replace_once(
         source,
         "    let (w, h) = (72, 128);",
-        "    // EFFECTCRAFT_CAPCRAFT_SETTINGS_PROBE_V1: some layouts need a minimum 270 px canvas.\\n"
+        "    // EFFECTCRAFT_CAPCRAFT_SETTINGS_PROBE_V1: some layouts need a minimum 270 px canvas.\n"
         "    let (w, h) = (270, 480);",
         "CapCraft settings discovery preview dimensions",
     )
