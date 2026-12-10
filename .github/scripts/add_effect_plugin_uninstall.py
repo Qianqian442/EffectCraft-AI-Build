@@ -203,7 +203,7 @@ def patch_engine(path: Path) -> None:
     if MARKER in source:
         # Older partial applications may contain the marker but miss the built-in
         # protection table. Restore that table without duplicating the full helpers.
-        if "BUILTIN_EFFECT_MODULES" not in source:
+        if "const BUILTIN_EFFECT_MODULES:" not in source:
             builtin_table = r"""
 // Built-in modules are protected from user deletion.
 const BUILTIN_EFFECT_MODULES: &[&str] = &[
