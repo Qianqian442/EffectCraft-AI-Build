@@ -2,6 +2,14 @@ name: Validate Sapphire-compatible APK sources
 
 on:
   workflow_call:
+  push:
+    branches: [ae/native-editor-source-vendor-20261210]
+    paths:
+      - '.github/workflows/validate-sapphire-compat.yml'
+      - '.github/scripts/build_sapphire_compat_pack.py'
+      - '.github/scripts/build_rsmb_compat.py'
+      - '.github/scripts/build_looks_compat_pack.py'
+      - '.github/scripts/advanced_mobile_effects_pack.rs'
   workflow_dispatch:
 
 permissions:
