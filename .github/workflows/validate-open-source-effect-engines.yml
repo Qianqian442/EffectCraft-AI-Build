@@ -36,16 +36,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git clone --depth 1 https://github.com/wysaid/android-GPUImage-plus.git "$RUNNER_TEMP/android-gpuimage-plus"
-          git -C "$RUNNER_TEMP/android-gpuimage-plus" checkout a10ad205fc7d698e2083c9c942333cb3b3bb6b21
-          git clone --depth 1 https://github.com/pixpark/gpupixel.git "$RUNNER_TEMP/gpupixel"
-          git -C "$RUNNER_TEMP/gpupixel" checkout ef552bf8ce2d0d41fa9b979bfb5c7cf79374ca88
-          git clone --depth 1 https://github.com/gl-transitions/gl-transitions.git "$RUNNER_TEMP/gl-transitions"
-          git -C "$RUNNER_TEMP/gl-transitions" checkout f95aa4a67716b2e05e25d480361a12d8571abdf8
-          git clone --depth 1 https://github.com/GreycLab/gmic.git "$RUNNER_TEMP/gmic"
-          git -C "$RUNNER_TEMP/gmic" checkout ab8edd0e6abc24ff98b4da80dae0416dec274617
-          git clone --depth 1 https://github.com/lostjared/shaders.git "$RUNNER_TEMP/glsl-shaders"
-          git -C "$RUNNER_TEMP/glsl-shaders" checkout 407b49861a3d005b4a5a6c89453fc2f1ca548c82
+          checkout_pinned() {
+            local repo="$1" sha="$2" dest="$3"
+            git init "$dest"
+            git -C "$dest" remote add origin "https://github.com/${repo}.git"
+            git -C "$dest" fetch --depth 1 origin "$sha"
+            git -C "$dest" checkout --detach FETCH_HEAD
+          }
+          checkout_pinned wysaid/android-GPUImage-plus a10ad205fc7d698e2083c9c942333cb3b3bb6b21 "$RUNNER_TEMP/android-gpuimage-plus"
+          checkout_pinned pixpark/gpupixel ef552bf8ce2d0d41fa9b979bfb5c7cf79374ca88 "$RUNNER_TEMP/gpupixel"
+          checkout_pinned gl-transitions/gl-transitions f95aa4a67716b2e05e25d480361a12d8571abdf8 "$RUNNER_TEMP/gl-transitions"
+          checkout_pinned GreycLab/gmic ab8edd0e6abc24ff98b4da80dae0416dec274617 "$RUNNER_TEMP/gmic"
+          checkout_pinned lostjared/shaders 407b49861a3d005b4a5a6c89453fc2f1ca548c82 "$RUNNER_TEMP/glsl-shaders"
       - name: Audit licence files, effect inventories and renderer entry points
         shell: bash
         run: |
@@ -141,6 +143,14 @@ jobs:
           pnpm run build:wgsl-msl --wgsl "$RUNNER_TEMP/gl-transitions-wgsl" --msl "$RUNNER_TEMP/gl-transitions-msl" --layouts "$RUNNER_TEMP/gl-transitions-layouts.json" --report "gl-transitions-compatibility.json"
           pnpm run build:crate
           cargo test --manifest-path crates/gl-transitions/Cargo.toml --all-features
+          python - <<'PY'
+          import json, sys
+          report = json.load(open('gl-transitions-compatibility.json', encoding='utf-8'))
+          wgsl = report['wgsl']
+          compiled = wgsl['counts'].get('compiled', 0)
+          print('WGSL compiled:', compiled, '/', wgsl['total'])
+          sys.exit(0 if compiled > 0 else 1)
+          PY
       - name: Upload the per-transition WGSL compatibility report
         uses: actions/upload-artifact@v4
         with:
