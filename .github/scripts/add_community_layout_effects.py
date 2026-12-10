@@ -62,6 +62,22 @@ def patch_wasm_text_guard(root: Path) -> None:
     path.write_text(source, encoding="utf-8")
 
 
+def patch_capcraft_settings_probe(forge: Path) -> None:
+    path = forge / "src/crates/capcraft-reelfx/src/lib.rs"
+    source = path.read_text(encoding="utf-8")
+    marker = "EFFECTCRAFT_CAPCRAFT_SETTINGS_PROBE_V1"
+    if marker in source:
+        return
+    source = replace_once(
+        source,
+        "    let (w, h) = (72, 128);",
+        "    // EFFECTCRAFT_CAPCRAFT_SETTINGS_PROBE_V1: some layouts need a minimum 270 px canvas.\\n"
+        "    let (w, h) = (270, 480);",
+        "CapCraft settings discovery preview dimensions",
+    )
+    path.write_text(source, encoding="utf-8")
+
+
 def patch_plugin_api(root: Path) -> None:
     path = root / "crates/effects/src/plugin.rs"
     source = path.read_text(encoding="utf-8")
@@ -308,6 +324,7 @@ def main() -> None:
         raise SystemExit("BUILD_ASSETS_DIR must point to this repository checkout.")
     if not (forge / "src/crates/capcraft-reelfx/Cargo.toml").is_file():
         raise SystemExit("CAPCRAFT_FORGE_DIR must point to the pinned CapCraft Forge checkout.")
+    patch_capcraft_settings_probe(forge)
     patch_plugin_api(root)
     patch_wasm_text_guard(root)
     patch_effects_crate(root, build_assets, forge)
