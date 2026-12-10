@@ -492,6 +492,46 @@ mod tests {
                     assert!(eased.as_f64().is_finite());
                     assert!((eased.as_f64() - 0.25).abs() > 0.01, "Bezier easing is not evaluated for {id}");
                 }
+
+                // Text values must persist as hold keys; colours must interpolate as animatable RGBA values.
+                for parameter in &spec.params {
+                    match &parameter.default {
+                        Value::Str(initial) => {
+                            let property = group.prop_mut(parameter.id);
+                            assert!(property.is_some(), "text property {} missing from {id}", parameter.id);
+                            if let Some(property) = property {
+                                assert!(property.hold_only, "text parameter {} must be hold-keyframed", parameter.id);
+                                property.set_animated(true, effectcraft_time::Tick::ZERO);
+                                property.set_value_at(
+                                    effectcraft_time::Tick::from_seconds_f64(1.0),
+                                    Value::Str("Ae changed".into()),
+                                );
+                                assert_eq!(property.value_at(effectcraft_time::Tick::from_seconds_f64(0.5)), Value::Str(initial.clone()));
+                                assert_eq!(property.value_at(effectcraft_time::Tick::from_seconds_f64(1.0)), Value::Str("Ae changed".into()));
+                            }
+                        }
+                        Value::Color(initial) => {
+                            let property = group.prop_mut(parameter.id);
+                            assert!(property.is_some(), "colour property {} missing from {id}", parameter.id);
+                            if let Some(property) = property {
+                                property.set_animated(true, effectcraft_time::Tick::ZERO);
+                                property.set_value_at(
+                                    effectcraft_time::Tick::from_seconds_f64(1.0),
+                                    Value::Color([0.0, 1.0, 0.0, 1.0]),
+                                );
+                                let middle = property.value_at(effectcraft_time::Tick::from_seconds_f64(0.5)).as_color();
+                                let expected = [
+                                    initial[0] * 0.5,
+                                    initial[1] * 0.5 + 0.5,
+                                    initial[2] * 0.5,
+                                    initial[3] * 0.5 + 0.5,
+                                ];
+                                assert!(middle.iter().zip(expected).all(|(a, b)| (*a - b).abs() < 1e-5), "RGBA interpolation failed for {} in {id}", parameter.id);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
             }
 
             let instance = plugin::plugin(&id);
