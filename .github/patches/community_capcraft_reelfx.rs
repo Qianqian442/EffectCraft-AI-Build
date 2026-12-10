@@ -406,9 +406,19 @@ impl EffectPlugin for CapCraftReelFx {
     }
 
     fn render(&self, frame: &mut PluginFrame, params: &PluginParams, time: f64) -> Result<(), String> {
+        // EFFECTCRAFT_REELFX_MOBILE_FRAME_BUDGET_V1
+        // Bound transient CPU copies on Android. A 4K frame (8,294,400 pixels)
+        // is supported; larger inputs fail cleanly instead of risking process OOM.
+        const MAX_FRAME_PIXELS: usize = 8_294_400;
+        const MAX_FRAME_WIDTH: usize = 7_680;
+        const MAX_FRAME_HEIGHT: usize = 4_320;
         let (w, h) = (frame.width as usize, frame.height as usize);
-        if w == 0 || h == 0 || frame.pixels.len() != w.saturating_mul(h) {
-            return Err("CapCraft ReelFX 收到无效画面尺寸".into());
+        let pixel_count = w.checked_mul(h)
+            .ok_or_else(|| "CapCraft ReelFX 画面尺寸溢出".to_string())?;
+        if w == 0 || h == 0 || w > MAX_FRAME_WIDTH || h > MAX_FRAME_HEIGHT
+            || pixel_count > MAX_FRAME_PIXELS || frame.pixels.len() != pixel_count
+        {
+            return Err("画面超过此效果的移动端安全处理上限（最大 4K）".into());
         }
         let duration = params.f("fx_duration").clamp(0.25, 300.0) as f32;
         let strength = params.f("fx_strength").clamp(0.0, 1.0) as f32;
@@ -417,8 +427,16 @@ impl EffectPlugin for CapCraftReelFx {
         }
 
         let has_alpha_mask = frame.pixels.iter().any(|pixel| pixel[3] < 0.999);
-        let mut alpha_mask = if has_alpha_mask { Vec::with_capacity(frame.pixels.len()) } else { Vec::new() };
-        let mut rgba = Vec::with_capacity(frame.pixels.len() * 4);
+        let mut alpha_mask = Vec::new();
+        if has_alpha_mask {
+            alpha_mask.try_reserve_exact(pixel_count)
+                .map_err(|_| "CapCraft ReelFX 无法为透明度蒙版分配安全内存".to_string())?;
+        }
+        let rgba_bytes = pixel_count.checked_mul(4)
+            .ok_or_else(|| "CapCraft ReelFX 图像缓冲区尺寸溢出".to_string())?;
+        let mut rgba = Vec::new();
+        rgba.try_reserve_exact(rgba_bytes)
+            .map_err(|_| "CapCraft ReelFX 无法分配图像缓冲区，请降低预览分辨率".to_string())?;
         for pixel in frame.pixels.iter() {
             let alpha = pixel[3].clamp(0.0, 1.0);
             if has_alpha_mask {
@@ -450,7 +468,11 @@ impl EffectPlugin for CapCraftReelFx {
         if self.source_effect.cards {
             let size = IntSize::from_wh(w as u32, h as u32)
                 .ok_or_else(|| "CapCraft ReelFX 画面尺寸无效".to_string())?;
-            if let Some(card) = Pixmap::from_vec(rgba.clone(), size) {
+            let mut card_rgba = Vec::new();
+            card_rgba.try_reserve_exact(rgba.len())
+                .map_err(|_| "CapCraft ReelFX 无法为卡片素材分配安全内存".to_string())?;
+            card_rgba.extend_from_slice(&rgba);
+            if let Some(card) = Pixmap::from_vec(card_rgba, size) {
                 run.cards = Arc::new(vec![card]);
             }
         }
