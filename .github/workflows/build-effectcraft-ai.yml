@@ -2051,6 +2051,18 @@ jobs:
             exit 0
           fi
           tar -xJf build-assets/.github/assets/dog-effect-cover-pipeline.tar.xz -C build-assets
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("build-assets/.github/scripts/generate_effect_covers.py")
+          source = p.read_text(encoding="utf-8")
+          source = source.replace("const EFFECT_ROW_H: f32 = 38.0;", "const EFFECT_ROW_H: f32 = 21.0;", 1)
+          source = source.replace(
+              "pos2(row.min.x + 28.0 + indent, row.center().y), vec2(42.0, 30.0)",
+              "pos2(row.min.x + 44.0 + indent, row.center().y), vec2(26.0, 18.0)",
+              1,
+          )
+          p.write_text(source, encoding="utf-8")
+          PY
           python3 -m unittest discover -s build-assets/.github/scripts/tests -p test_generate_effect_covers.py -v
           python3 -m py_compile build-assets/.github/scripts/generate_effect_covers.py build-assets/.github/scripts/verify_effect_cover_manifest.py
           python3 build-assets/.github/scripts/generate_effect_covers.py --prepare
