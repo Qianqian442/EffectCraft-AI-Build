@@ -39,6 +39,10 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # Current command-line tools no longer provide the legacy "tools"
+          # package; install platform-tools here and request API/NDK/CMake below.
+          packages: platform-tools
 
       - name: Install pinned Android SDK / NDK / CMake
         shell: bash
