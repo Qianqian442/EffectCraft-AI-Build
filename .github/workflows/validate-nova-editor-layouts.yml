@@ -13,11 +13,13 @@ on:
       - '.github/scripts/add_community_layout_effects.py'
       - '.github/scripts/verify_community_layout_effects.py'
       - '.github/scripts/inventory_capcraft_concat_effects.py'
+      - '.github/scripts/build_shared_effect_catalog.py'
       - '.github/scripts/add_curve_quick_access.py'
       - '.github/scripts/fix_android_curve_playhead.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
       - '.github/ABSENTMOTION_INTEGRATION.md'
       - '.github/scripts/inventory_absentmotion_effects.py'
+      - '.github/scripts/build_shared_effect_catalog.py'
       - '.github/patches/community_capcraft_reelfx.rs'
       - '.github/workflows/validate-nova-editor-layouts.yml'
   pull_request:
@@ -87,7 +89,8 @@ jobs:
             .github/scripts/verify_nova_editor_workspaces.py \
             .github/scripts/build_am_mobile_editing_page.py \
             .github/scripts/add_community_layout_effects.py \
-            .github/scripts/verify_community_layout_effects.py
+            .github/scripts/verify_community_layout_effects.py \
+            .github/scripts/build_shared_effect_catalog.py
       - name: Patch and verify native AM external navigation
         env:
           ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
