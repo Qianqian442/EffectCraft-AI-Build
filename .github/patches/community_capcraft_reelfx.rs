@@ -520,6 +520,13 @@ pub fn register() -> Result<usize, String> {
                 plugin::register_plugin(Arc::new(plugin))?;
                 count += 1;
             }
+            // EFFECTCRAFT_NATIVE_COLOR_EFFECTS_V1: six additional real pixel-processing effects.
+            for kind in NativeColorKind::ALL {
+                let effect = NativeColorEffect::new(kind);
+                effect.manifest.validate()?;
+                plugin::register_plugin(Arc::new(effect))?;
+                count += 1;
+            }
             Ok(count)
         })
         .clone()
@@ -661,5 +668,165 @@ mod tests {
                 assert!(render_result.is_ok(), "CapCraft effect {id} failed its render smoke test: {render_result:?}");
             }
         }
+    }
+}
+
+
+// EFFECTCRAFT_NATIVE_COLOR_EFFECTS_V1
+// Small, deterministic CPU effects that use Ae's ordinary plugin/property pipeline.
+#[derive(Clone, Copy)]
+enum NativeColorKind {
+    Invert,
+    Monochrome,
+    Sepia,
+    Exposure,
+    Posterize,
+    Threshold,
+}
+
+impl NativeColorKind {
+    const ALL: [Self; 6] = [
+        Self::Invert, Self::Monochrome, Self::Sepia,
+        Self::Exposure, Self::Posterize, Self::Threshold,
+    ];
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Invert => "invert",
+            Self::Monochrome => "monochrome",
+            Self::Sepia => "sepia",
+            Self::Exposure => "exposure",
+            Self::Posterize => "posterize",
+            Self::Threshold => "threshold",
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Invert => "颜色反相",
+            Self::Monochrome => "黑白影调",
+            Self::Sepia => "复古棕褐",
+            Self::Exposure => "曝光校正",
+            Self::Posterize => "色阶压缩",
+            Self::Threshold => "双色阈值",
+        }
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Invert => "反转画面 RGB 色彩，保留原始透明度。",
+            Self::Monochrome => "按感知亮度转换为黑白画面，可调混合强度。",
+            Self::Sepia => "使用棕褐色矩阵生成复古照片色调。",
+            Self::Exposure => "按曝光档位进行线性亮度补偿。",
+            Self::Posterize => "将 RGB 通道量化为可调色阶数量。",
+            Self::Threshold => "按亮度阈值生成黑白双色画面。",
+        }
+    }
+}
+
+struct NativeColorEffect {
+    kind: NativeColorKind,
+    manifest: PluginManifest,
+}
+
+impl NativeColorEffect {
+    fn new(kind: NativeColorKind) -> Self {
+        let mix = PluginParam {
+            id: "mix".into(),
+            name: "混合强度".into(),
+            kind: PluginParamKind::Slider {
+                default: 1.0, min: 0.0, max: 1.0,
+                slider_min: Some(0.0), slider_max: Some(1.0), decimals: 2,
+            },
+        };
+        let mut params = vec![mix];
+        match kind {
+            NativeColorKind::Exposure => params.push(PluginParam {
+                id: "exposure".into(), name: "曝光档位".into(),
+                kind: PluginParamKind::Slider {
+                    default: 0.0, min: -4.0, max: 4.0,
+                    slider_min: Some(-4.0), slider_max: Some(4.0), decimals: 2,
+                },
+            }),
+            NativeColorKind::Posterize => params.push(PluginParam {
+                id: "levels".into(), name: "色阶数量".into(),
+                kind: PluginParamKind::Slider {
+                    default: 6.0, min: 2.0, max: 32.0,
+                    slider_min: Some(2.0), slider_max: Some(32.0), decimals: 0,
+                },
+            }),
+            NativeColorKind::Threshold => params.push(PluginParam {
+                id: "threshold".into(), name: "亮度阈值".into(),
+                kind: PluginParamKind::Slider {
+                    default: 0.5, min: 0.0, max: 1.0,
+                    slider_min: Some(0.0), slider_max: Some(1.0), decimals: 2,
+                },
+            }),
+            _ => {}
+        }
+        let manifest = PluginManifest {
+            api: plugin::PLUGIN_API_VERSION,
+            id: format!("org.effectcraft.native.color.{}", kind.id()),
+            name: kind.name().into(),
+            category: "颜色".into(),
+            version: "1.0.0".into(),
+            author: "Ae 效果工坊".into(),
+            description: kind.description().into(),
+            params,
+        };
+        Self { kind, manifest }
+    }
+}
+
+impl EffectPlugin for NativeColorEffect {
+    fn manifest(&self) -> &PluginManifest { &self.manifest }
+
+    fn source(&self) -> String { "Ae 原生 CPU 色彩效果".into() }
+
+    fn render(&self, frame: &mut PluginFrame, params: &PluginParams, _time: f64) -> Result<(), String> {
+        let mix = params.f("mix").clamp(0.0, 1.0) as f32;
+        if !mix.is_finite() { return Err("混合强度无效".into()); }
+        for pixel in frame.pixels.iter_mut() {
+            let original = *pixel;
+            let alpha = original[3].clamp(0.0, 1.0);
+            if alpha <= 0.0 { continue; }
+            let rgb = [
+                (original[0] / alpha).clamp(0.0, 1.0),
+                (original[1] / alpha).clamp(0.0, 1.0),
+                (original[2] / alpha).clamp(0.0, 1.0),
+            ];
+            let luma = rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+            let changed = match self.kind {
+                NativeColorKind::Invert => [1.0-rgb[0], 1.0-rgb[1], 1.0-rgb[2]],
+                NativeColorKind::Monochrome => [luma, luma, luma],
+                NativeColorKind::Sepia => [
+                    (rgb[0]*0.393 + rgb[1]*0.769 + rgb[2]*0.189).clamp(0.0,1.0),
+                    (rgb[0]*0.349 + rgb[1]*0.686 + rgb[2]*0.168).clamp(0.0,1.0),
+                    (rgb[0]*0.272 + rgb[1]*0.534 + rgb[2]*0.131).clamp(0.0,1.0),
+                ],
+                NativeColorKind::Exposure => {
+                    let gain = 2.0_f32.powf(params.f("exposure").clamp(-4.0,4.0) as f32);
+                    [(rgb[0]*gain).clamp(0.0,1.0),(rgb[1]*gain).clamp(0.0,1.0),(rgb[2]*gain).clamp(0.0,1.0)]
+                },
+                NativeColorKind::Posterize => {
+                    let levels = params.f("levels").round().clamp(2.0,32.0) as f32 - 1.0;
+                    [
+                        (rgb[0]*levels).round()/levels,
+                        (rgb[1]*levels).round()/levels,
+                        (rgb[2]*levels).round()/levels,
+                    ]
+                },
+                NativeColorKind::Threshold => {
+                    let value = if luma >= params.f("threshold").clamp(0.0,1.0) as f32 { 1.0 } else { 0.0 };
+                    [value,value,value]
+                },
+            };
+            for channel in 0..3 {
+                let result = rgb[channel] * (1.0-mix) + changed[channel] * mix;
+                pixel[channel] = result.clamp(0.0,1.0) * alpha;
+            }
+            pixel[3] = original[3];
+        }
+        Ok(())
     }
 }
