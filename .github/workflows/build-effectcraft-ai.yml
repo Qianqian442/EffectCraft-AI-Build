@@ -258,7 +258,7 @@ jobs:
           from pathlib import Path
           p = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/ui-egui/src/panels/effects_presets.rs"
           source = p.read_text(encoding="utf-8")
-          pattern = re.compile(r"(?ms)^    let keep = \\|e:.*?^    \\};")
+          pattern = re.compile(r"(?ms)^    let keep = .*?^    \\};")
           match = pattern.search(source)
           if not match or source.count("let keep = |e:") != 1:
               raise SystemExit("Cannot find unique Effects & Presets registry filter; refusing to leave unvalidated entries visible.")
