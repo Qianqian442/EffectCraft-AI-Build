@@ -32,30 +32,40 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Check out pinned open-source effect repositories
-        shell: bash
-        run: |
-          set -euo pipefail
-          checkout_pinned() {
-            local repo="$1" sha="$2" dest="$3"
-            git init "$dest"
-            git -C "$dest" remote add origin "https://github.com/${repo}.git"
-            git -C "$dest" fetch --depth 1 origin "$sha"
-            git -C "$dest" checkout --detach FETCH_HEAD
-          }
-          checkout_pinned wysaid/android-GPUImage-plus a10ad205fc7d698e2083c9c942333cb3b3bb6b21 "$RUNNER_TEMP/android-gpuimage-plus"
-          checkout_pinned pixpark/gpupixel ef552bf8ce2d0d41fa9b979bfb5c7cf79374ca88 "$RUNNER_TEMP/gpupixel"
-          checkout_pinned gl-transitions/gl-transitions f95aa4a67716b2e05e25d480361a12d8571abdf8 "$RUNNER_TEMP/gl-transitions"
-          checkout_pinned GreycLab/gmic ab8edd0e6abc24ff98b4da80dae0416dec274617 "$RUNNER_TEMP/gmic"
-          checkout_pinned lostjared/shaders 407b49861a3d005b4a5a6c89453fc2f1ca548c82 "$RUNNER_TEMP/glsl-shaders"
+      - uses: actions/checkout@v4
+        with:
+          repository: wysaid/android-GPUImage-plus
+          ref: a10ad205fc7d698e2083c9c942333cb3b3bb6b21
+          path: _audit/android-gpuimage-plus
+      - uses: actions/checkout@v4
+        with:
+          repository: pixpark/gpupixel
+          ref: ef552bf8ce2d0d41fa9b979bfb5c7cf79374ca88
+          submodules: recursive
+          path: _audit/gpupixel
+      - uses: actions/checkout@v4
+        with:
+          repository: gl-transitions/gl-transitions
+          ref: f95aa4a67716b2e05e25d480361a12d8571abdf8
+          path: _audit/gl-transitions
+      - uses: actions/checkout@v4
+        with:
+          repository: GreycLab/gmic
+          ref: ab8edd0e6abc24ff98b4da80dae0416dec274617
+          path: _audit/gmic
+      - uses: actions/checkout@v4
+        with:
+          repository: lostjared/shaders
+          ref: 407b49861a3d005b4a5a6c89453fc2f1ca548c82
+          path: _audit/glsl-shaders
       - name: Audit licence files, effect inventories and renderer entry points
         shell: bash
         run: |
-          export ANDROID_GPUIMAGE_PLUS_DIR="$RUNNER_TEMP/android-gpuimage-plus"
-          export GPUPIXEL_DIR="$RUNNER_TEMP/gpupixel"
-          export GL_TRANSITIONS_DIR="$RUNNER_TEMP/gl-transitions"
-          export GMIC_DIR="$RUNNER_TEMP/gmic"
-          export GLSL_SHADER_COLLECTION_DIR="$RUNNER_TEMP/glsl-shaders"
+          export ANDROID_GPUIMAGE_PLUS_DIR="$GITHUB_WORKSPACE/_audit/android-gpuimage-plus"
+          export GPUPIXEL_DIR="$GITHUB_WORKSPACE/_audit/gpupixel"
+          export GL_TRANSITIONS_DIR="$GITHUB_WORKSPACE/_audit/gl-transitions"
+          export GMIC_DIR="$GITHUB_WORKSPACE/_audit/gmic"
+          export GLSL_SHADER_COLLECTION_DIR="$GITHUB_WORKSPACE/_audit/glsl-shaders"
           export OPEN_SOURCE_EFFECT_AUDIT_OUT="open-source-effect-source-audit.json"
           python -m py_compile .github/scripts/audit_open_source_effect_sources.py
           python .github/scripts/audit_open_source_effect_sources.py
