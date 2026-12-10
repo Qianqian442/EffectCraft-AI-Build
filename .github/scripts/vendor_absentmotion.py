@@ -78,6 +78,15 @@ def validate_source(source: Path) -> int:
             f"Effect index changed: expected {EXPECTED_EFFECT_IDS} unique IDs, "
             f"got {len(effect_ids)} entries / {len(set(effect_ids))} unique."
         )
+    missing_effect_definitions = [
+        effect_id for effect_id in effect_ids
+        if not (source / "shared/assets/effects" / f"{effect_id}.json").is_file()
+    ]
+    if missing_effect_definitions:
+        raise RuntimeError(
+            "Effect index references missing definitions: "
+            + ", ".join(missing_effect_definitions[:20])
+        )
 
     for relative in REQUIRED_SUBMODULES:
         path = source / relative
