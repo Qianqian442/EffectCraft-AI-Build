@@ -63,13 +63,26 @@ class PluginManagerActivity : Activity() {
                 when (status) {
                     DownloadManager.STATUS_SUCCESSFUL -> {
                         preferences.edit().remove(KEY_DOWNLOAD_ID).apply()
-                        if (modelFile.isFile && modelFile.length() > MIN_MODEL_BYTES) {
-                            progressBar.progress = 100
-                            statusText.text = "Qwen3 4B 增强模型已准备完成。Ae 将根据设备运行内存选择合适模型。"
-                            downloadButton.text = "模型已就绪"
-                            downloadButton.isEnabled = false
+                        if (modelFile.isFile && modelFile.length() == MODEL_SIZE_BYTES) {
+                            statusText.text = "下载完成，正在校验模型 SHA-256…"
+                            modelVerifier.execute {
+                                val actual = try { sha256(modelFile) } catch (_: Exception) { "" }
+                                handler.post {
+                                    if (actual.equals(MODEL_SHA256, ignoreCase = true)) {
+                                        progressBar.progress = 100
+                                        statusText.text = "Qwen3 4B 增强模型校验成功。Ae 将按设备内存选择增强版或轻量版。"
+                                        downloadButton.text = "增强模型已就绪"
+                                        downloadButton.isEnabled = false
+                                    } else {
+                                        modelFile.delete()
+                                        statusText.text = "模型校验失败，文件已删除。请更换网络后重新下载。"
+                                        progressBar.progress = 0
+                                        downloadButton.isEnabled = true
+                                    }
+                                }
+                            }
                         } else {
-                            statusText.text = "下载文件大小不正确，请删除后重新下载。"
+                            statusText.text = "模型文件大小不正确，下载文件已删除。"
                             modelFile.delete()
                             downloadButton.isEnabled = true
                         }
@@ -99,10 +112,10 @@ class PluginManagerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen()
-        if (modelFile.isFile && modelFile.length() > MIN_MODEL_BYTES) {
+        if (isModelReady()) {
             progressBar.progress = 100
-            statusText.text = "DeepSeek 模型已准备完成。现在可以断网，在 Ae 中使用本地 AI 助手。"
-            downloadButton.text = "模型已就绪"
+            statusText.text = "Qwen3 4B 增强模型已存在。"
+            downloadButton.text = "增强模型已就绪"
             downloadButton.isEnabled = false
         } else {
             statusText.text = "尚未准备 Qwen3 4B 增强模型。模型文件约 2.50 GB；低内存设备仍可继续使用已安装的旧版轻量模型。可导入模型包 ZIP 或下载增强模型。"
@@ -236,9 +249,9 @@ class PluginManagerActivity : Activity() {
                                 }
                                 expectedSize = parsed.optLong("model_size_bytes", 0L)
                                 expectedSha256 = parsed.optString("model_sha256", "")
-                                if (expectedSize < MIN_MODEL_BYTES ||
+                                if (expectedSize != MODEL_SIZE_BYTES ||
                                     expectedSize > MAX_MODEL_BYTES ||
-                                    !expectedSha256.matches(Regex("^[0-9a-fA-F]{64}$"))) {
+                                    !expectedSha256.equals(MODEL_SHA256, ignoreCase = true)) {
                                     throw IllegalStateException("AI 插件包模型大小或校验信息不正确。")
                                 }
                                 manifest = parsed
@@ -261,7 +274,7 @@ class PluginManagerActivity : Activity() {
                                             val percent = ((copied * 100L) / expectedSize).toInt().coerceIn(0, 99)
                                             handler.post {
                                                 progressBar.progress = percent
-                                                statusText.text = "正在导入 DeepSeek 本地模型：$percent%（" +
+                                                statusText.text = "正在导入 Qwen3 4B 增强模型：$percent%（" +
                                                     formatBytes(copied) + " / " + formatBytes(expectedSize) + "）"
                                             }
                                         }
@@ -280,7 +293,7 @@ class PluginManagerActivity : Activity() {
                 }
             }
             if (manifest == null || !foundModel || copied < MIN_MODEL_BYTES) {
-                throw IllegalStateException("插件包中没有完整的 DeepSeek 模型文件。")
+                throw IllegalStateException("插件包中没有完整的 Qwen3 4B 增强模型文件。")
             }
             if (copied != expectedSize) {
                 throw IllegalStateException("模型文件大小与插件清单不一致。")
@@ -301,7 +314,7 @@ class PluginManagerActivity : Activity() {
             completed = true
             handler.post {
                 progressBar.progress = 100
-                statusText.text = "DeepSeek 本地模型导入成功。现在可以断网使用 AI 助手。"
+                statusText.text = "Qwen3 4B 增强模型导入成功。Ae 将根据设备内存选择合适模型。"
                 downloadButton.text = "模型已就绪"
                 downloadButton.isEnabled = false
                 importButton.isEnabled = true
@@ -319,7 +332,7 @@ class PluginManagerActivity : Activity() {
     }
 
     private fun beginDownload() {
-        if (modelFile.isFile && modelFile.length() > MIN_MODEL_BYTES) {
+        if (isModelReady()) {
             statusText.text = "模型已存在，可以离线使用。"
             downloadButton.isEnabled = false
             return
@@ -334,7 +347,7 @@ class PluginManagerActivity : Activity() {
         val source = if (useMirror) MODEL_MIRROR_URL else MODEL_URL
         try {
             val request = DownloadManager.Request(Uri.parse(source))
-                .setTitle("DeepSeek 本地模型")
+                .setTitle("Qwen3 4B 增强模型")
                 .setDescription(if (useMirror) "国内镜像优先 · Ae 离线模型（约 2.50 GB）" else "官方源备用 · Ae 离线模型（约 2.50 GB）")
                 .setMimeType("application/octet-stream")
                 .setAllowedOverMetered(true)
@@ -365,10 +378,24 @@ class PluginManagerActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(pollDownload)
+        modelVerifier.shutdown()
         super.onDestroy()
     }
 
-    private fun isModelReady() = modelFile.isFile && modelFile.length() > MIN_MODEL_BYTES
+    private fun isModelReady() = modelFile.isFile && modelFile.length() == MODEL_SIZE_BYTES
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered(1024 * 1024).use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
     private fun matchWidth() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     private fun formatBytes(value: Long): String = if (value >= 1024L * 1024L * 1024L) {
