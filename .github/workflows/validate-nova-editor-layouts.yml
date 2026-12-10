@@ -113,7 +113,7 @@ jobs:
             .github/scripts/build_am_mobile_editing_page.py \
             .github/scripts/add_community_layout_effects.py \
             .github/scripts/verify_community_layout_effects.py \
-            .github/scripts/build_shared_effect_catalog.py \\
+            .github/scripts/build_shared_effect_catalog.py \
             .github/scripts/audit_native_editor_sources.py
       - name: Patch and verify native AM external navigation
         env:
