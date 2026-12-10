@@ -21,15 +21,11 @@ References:
 
 ## Implementation direction
 
-Ae gains a Nova Editor layout family in the existing workspace switcher. It has three choices matching the publicly described layout modes:
+Ae gains **one** Nova-inspired workspace named `Nova 编辑布局`. Nova Editor's own three-layout switching is only a reference for the switch interaction and transition; Ae does not get three extra Nova sub-layouts.
 
-- Nova Editor: classic composition-centred arrangement.
-- Nova Editor · 手机时间轴: portrait/mobile arrangement with preview above, timeline centred, and contextual controls below.
-- Nova Editor · 动效工作台: larger composition/timeline with a dedicated effect/property/tracker control column.
+The Nova-inspired workspace is one presentation of the same Ae editing session, not a separate app or project format. It exposes the existing shared `Effects & Presets` browser, `Effect Controls`, and native `Timeline`. The native timeline remains the source of truth for animated properties, keyframe navigation, value graph and speed graph. Project, clip, effect, keyframe and media data must not be copied into a second store when changing layouts.
 
-They are presentations of the same Ae editing session, not separate apps or project formats. All three expose the existing shared Effects & Presets browser, Effect Controls, and native Timeline. The native timeline remains the source of truth for animated properties, keyframe navigation, value graph and speed graph. Project, clip, effect, keyframe and media data must not be copied into a second store when changing layouts.
-
-Layout changes are persisted by the existing workspace controller. A short 240 ms visual fade is applied only to the workspace surface; it does not intercept touch input, replace curves/keyframes, or modify project data.
+The Chinese layout switcher is placed at the former Ae/AM switch button position in the AM editor top bar. The choices implemented in this stage are `Ae 原版布局`, `AM 竖屏布局`, and `Nova 编辑布局`. CapCraft must only be added to this selector after its real open-source mobile workspace is integrated; do not expose a non-working placeholder. Layout changes are persisted by the existing workspace controller. A short 240 ms visual fade is applied only to the workspace surface; it does not intercept touch input, replace curves/keyframes, or modify project data.
 
 ## Source and effect catalogue
 
@@ -39,8 +35,7 @@ Layout changes are persisted by the existing workspace controller. A short 240 m
 | Concat engine | Source at https://github.com/jub0t/Concat; AGPL-3.0-or-later | Rust effect packages and WGSL manifests are a candidate for effect-system integration. Requires an explicit adapter between Concat project/effect parameters and Ae's property/render graph; it is not a drop-in Ae plugin. |
 | AbsentMotion (AM-compatible alternative) | Pinned source at https://github.com/Comett1225/AbsentMotion/tree/f350576485c42ff7aefa5c2f205b9f1b8ad873f7; GPL-3.0 at that revision | Useful native Android editor, curves, keyframes, and effects implementation. Its own compatibility table distinguishes exact, close, approximate, untested and not-yet-converted Alight Motion effects; do not report all AM effects as exact. The pinned project has GPL source-distribution obligations. |
 | Node Video (NV) | Product/documentation material is public; no verified official source repository found | Use public effect descriptions and user-provided/authorized sample projects to create a clean-room effect inventory. Preserve its node/curve/parameter behavior conceptually; do not extract proprietary code or paid assets. |
-| NE | User-confirmed abbreviation for Nova Editor / NovaVision | Treat NE and Nova Editor as one source/product. Keep version/fork aliases for effect provenance, but do not double-count the catalogue. |
-| Nova Editor / NovaVision | Product listing and product changelog are public; no verifiable app source or source-bearing mod fork located | Build the three layout modes from public product behavior. Treat the advertised effect/preset totals as inventory targets, not proof that source algorithms or asset bundles are legally reusable. |
+| Nova Editor / NovaVision | Product listing and product changelog are public; no verifiable app source or source-bearing mod fork located | Build one Nova-inspired Ae layout; use the product's public layout switching only as interaction reference. Treat the advertised effect/preset totals as inventory targets, not proof that source algorithms or asset bundles are legally reusable. |
 | GPUPixel | https://github.com/pixpark/gpupixel, Apache-2.0 | Candidate C++ / OpenGL ES mobile effects backend. Integrate selectively after Android ABI, color format, threading and GPU lifecycle tests. |
 | OpenFX-Misc / OpenFX-Arena | https://github.com/NatronGitHub/openfx-misc and https://github.com/NatronGitHub/openfx-arena, GPL-2.0 | Useful algorithm references and effect candidates. Each plugin must be audited for dependencies and ported to the Android render contract; desktop binaries are not Android plugins. |
 | frei0r | https://github.com/dyne/frei0r, GPL-2.0 | Useful effect algorithm collection; requires a native host adapter and license-compatible distribution. |
@@ -56,7 +51,7 @@ Do not claim all effects from any source are integrated until the inventory is e
 
 ## Outstanding research
 
-- Resolve the exact product represented by the user abbreviation NE.
+- Keep one deduplicated Nova Editor/NE inventory while preserving source-version and community-fork aliases.
 - Audit all CapCraft/Concat crates and transitive crate licenses before vendoring.
 - Pin a reviewed GPUPixel revision and enumerate its Android filters.
 - Build a complete per-effect matrix for the NV and NovaVision catalogues from current public materials.
@@ -107,7 +102,7 @@ The current NovaVision Hub v0.756.0 release record identifies concrete ports/upd
 
 The product's public description separately advertises Glow, Glitch, Distortion, Blur, Color, Particles, Transitions, up to 8 masks per layer, letter/word/line text animation, tracking, puppet, 3D camera/parallax, background removal, upscale and colorize.
 
-Public store/tutorial material also labels the product “NOVA EDITOR (NE)”. As the user lists “NE” and “Nova Editor” separately, keep a separate source alias for NE until it is known whether NE means a modded package/build of Nova Editor or a different app. Do not count the same original effect twice; preserve version/fork identity in the inventory.
+Public store/tutorial material also labels Nova Editor as “NOVA EDITOR (NE)”. NE is the abbreviation for Nova Editor, not a separate product or effect source. Preserve version/fork identity as provenance aliases, but count the shared effect catalogue only once.
 
 Research references:
 - https://www.novavisionhub.com/novaeditor
