@@ -162,9 +162,13 @@ fn run_slot(slot: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {''',
 def patch_effects_crate(root: Path, build_assets: Path, forge: Path) -> None:
     cargo = root / "crates/effects/Cargo.toml"
     source = cargo.read_text(encoding="utf-8")
+    forge_dependency = os.path.relpath(
+        forge / "src/crates/capcraft-reelfx",
+        cargo.parent,
+    ).replace(os.sep, "/")
     dep = (
         "\n# Community CapCraft Forge ReelFX adapter (AGPL-3.0-or-later).\n"
-        'capcraft-reelfx = { path = "../../../../../capcraft-forge/src/crates/capcraft-reelfx" }\n'
+        f'capcraft-reelfx = {{ path = "{forge_dependency}" }}\n'
         'tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }\n'
     )
     if "capcraft-reelfx =" not in source:
