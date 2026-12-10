@@ -50,6 +50,9 @@ struct AmWorkspaceState {
     curve_influence: f64,
     curve_speed: f64,
     status: String,
+    home_tab: usize,
+    home_query: String,
+    home_sort_by_name: bool,
 }
 
 impl Default for AmWorkspaceState {
@@ -73,6 +76,9 @@ impl Default for AmWorkspaceState {
             curve_influence: 50.0,
             curve_speed: 0.0,
             status: String::new(),
+            home_tab: 0,
+            home_query: String::new(),
+            home_sort_by_name: false,
         }
     }
 }
@@ -214,50 +220,129 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut Ui, full: Rect) {
 }
 
 fn show_home(app: &mut EffectcraftApp, ui: &mut Ui, full: Rect, state: &mut AmWorkspaceState) {
-    let top = Rect::from_min_size(full.min, Vec2::new(full.width(), 58.0));
-    ui.painter().rect_filled(top, 0.0, PANEL);
-    label(ui, Rect::from_min_size(top.min + Vec2::new(22.0, 0.0), Vec2::new(150.0, 58.0)), "AM", ACCENT, 27.0, Align2::LEFT_CENTER);
-    label(ui, Rect::from_min_size(top.min + Vec2::new(74.0, 0.0), Vec2::new(220.0, 58.0)), "MOTION STUDIO", DIM, 11.0, Align2::LEFT_CENTER);
-    let body = Rect::from_min_max(Pos2::new(full.min.x + 18.0, top.max.y + 18.0), Pos2::new(full.max.x - 18.0, full.max.y - 22.0));
-    label(ui, Rect::from_min_size(body.min, Vec2::new(body.width(), 46.0)), "开始创作", TEXT, 25.0, Align2::LEFT_CENTER);
-    let gap = 12.0;
-    let card_w = ((body.width() - gap) / 2.0).max(110.0);
-    let card_h = 104.0;
-    let cards = [
-        (Rect::from_min_size(body.min + Vec2::new(0.0, 62.0), Vec2::new(card_w, card_h)), "＋", "新建合成", 0),
-        (Rect::from_min_size(body.min + Vec2::new(card_w + gap, 62.0), Vec2::new(card_w, card_h)), "↗", "打开工程", 1),
-        (Rect::from_min_size(body.min + Vec2::new(0.0, 62.0 + card_h + gap), Vec2::new(card_w, card_h)), "▧", "导入素材", 2),
-        (Rect::from_min_size(body.min + Vec2::new(card_w + gap, 62.0 + card_h + gap), Vec2::new(card_w, card_h)), "▤", "打开最近工程", 3),
-    ];
-    for (r, icon, title, action) in cards {
-        let resp = ui.interact(r, Id::new(("am-home-card", action)), Sense::click());
-        ui.painter().rect_filled(r, 12.0, if resp.hovered() { PANEL_ALT } else { PANEL });
-        ui.painter().rect_stroke(r, 12.0, Stroke::new(1.0, BORDER), egui::StrokeKind::Inside);
-        label(ui, Rect::from_min_size(r.min + Vec2::new(18.0, 9.0), Vec2::new(42.0, 45.0)), icon, ACCENT, 28.0, Align2::LEFT_CENTER);
-        label(ui, Rect::from_min_size(r.min + Vec2::new(18.0, 58.0), Vec2::new(r.width() - 26.0, 28.0)), title, TEXT, 14.0, Align2::LEFT_CENTER);
-        if resp.clicked() {
-            match action {
-                0 => {
-                    let _ = exec(app, "comp.new", json!({"name":"合成 1","width":1080,"height":1920,"frameRate":30,"duration":10.0}));
-                    state.page = Page::Editor;
-                    state.selected_layer = None;
-                    state.panel = Panel::Move;
-                }
-                1 => { let _ = exec(app, "file.open", json!({})); }
-                2 => { let _ = exec(app, "file.import", json!({})); }
-                _ => { let _ = exec(app, "file.open", json!({})); }
-            }
+    // AbsentMotion HomeScreen port: fixed top bar, project/assets chips, search,
+    // recent-project rows and the raised center New button.
+    let top = Rect::from_min_size(full.min, Vec2::new(full.width(), 57.0));
+    ui.painter().rect_filled(top, 0.0, Color32::from_rgb(241, 243, 248));
+    let menu = Rect::from_min_size(top.min + Vec2::new(6.0, 4.0), Vec2::new(46.0, 48.0));
+    if click_button(ui, menu, "☰", false).clicked() {
+        app.set_workspace("Default");
+    }
+    label(ui, Rect::from_min_size(Pos2::new(top.min.x + 55.0, top.min.y), Vec2::new((top.width()-165.0).max(90.0), top.height())),
+        "Ae×am", Color32::from_rgb(24, 31, 47), 21.0, Align2::CENTER_CENTER);
+    let back = Rect::from_min_size(Pos2::new(top.max.x - 105.0, top.min.y + 7.0), Vec2::new(96.0, 42.0));
+    if click_button(ui, back, "切回 Ae", false).clicked() {
+        app.set_workspace("Default");
+    }
+
+    let body = Rect::from_min_max(
+        Pos2::new(full.min.x + 14.0, top.max.y + 6.0),
+        Pos2::new(full.max.x - 14.0, full.max.y - 78.0),
+    );
+    let chips_y = body.min.y + 4.0;
+    let chip_w = (body.width() * 0.34).clamp(96.0, 142.0);
+    for (i, title) in ["项目", "素材"].iter().enumerate() {
+        let rect = Rect::from_min_size(Pos2::new(body.min.x + i as f32 * (chip_w + 8.0), chips_y), Vec2::new(chip_w, 34.0));
+        if click_button(ui, rect, title, state.home_tab == i).clicked() {
+            state.home_tab = i;
         }
     }
-    let y = body.min.y + 62.0 + card_h * 2.0 + gap + 42.0;
-    label(ui, Rect::from_min_size(Pos2::new(body.min.x, y), Vec2::new(body.width(), 36.0)), "最近使用", DIM, 14.0, Align2::LEFT_CENTER);
-    let mut names: Vec<String> = app.session.project.items.values().map(|item| item.name.clone()).collect();
-    names.sort();
-    names.dedup();
-    for (i, name) in names.iter().take(5).enumerate() {
-        let r = Rect::from_min_size(Pos2::new(body.min.x, y + 40.0 + i as f32 * 34.0), Vec2::new(body.width(), 30.0));
-        ui.painter().rect_filled(r, 5.0, PANEL);
-        label(ui, r.shrink2(Vec2::new(10.0, 0.0)), name, TEXT, 12.0, Align2::LEFT_CENTER);
+
+    let search = Rect::from_min_size(Pos2::new(body.min.x, chips_y + 42.0), Vec2::new(body.width(), 34.0));
+    ui.put(search, egui::TextEdit::singleline(&mut state.home_query).hint_text(
+        if state.home_tab == 0 { "搜索项目" } else { "搜索素材" }
+    ));
+    let heading_y = search.max.y + 8.0;
+    let heading = if state.home_tab == 0 { "最近项目" } else { "项目素材" };
+    label(ui, Rect::from_min_size(Pos2::new(body.min.x, heading_y), Vec2::new(body.width() - 116.0, 34.0)),
+        heading, TEXT, 17.0, Align2::LEFT_CENTER);
+    let sort = Rect::from_min_size(Pos2::new(body.max.x - 112.0, heading_y + 4.0), Vec2::new(108.0, 26.0));
+    if click_button(ui, sort, if state.home_sort_by_name { "按名称⌄" } else { "按日期⌄" }, false).clicked() {
+        state.home_sort_by_name = !state.home_sort_by_name;
+    }
+
+    let list_top = heading_y + 39.0;
+    let list_rect = Rect::from_min_max(Pos2::new(body.min.x, list_top), body.max);
+    let query = state.home_query.trim().to_lowercase();
+    run_layout(ui, list_rect, |child| {
+        egui::ScrollArea::vertical().id_salt("absentmotion-home-projects").auto_shrink([false, false]).show(child, |ui| {
+            if state.home_tab == 0 {
+                let mut recent = crate::panels::home::recent_entries(&app.session.prefs);
+                recent.retain(|entry| query.is_empty() || entry.name.to_lowercase().contains(&query));
+                if state.home_sort_by_name {
+                    recent.sort_by(|a,b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+                }
+                if recent.is_empty() {
+                    let r = ui.available_rect_before_wrap();
+                    let text = if query.is_empty() { "还没有项目，点击下方 + 开始创作" } else { "没有找到匹配的项目" };
+                    label(ui, Rect::from_min_size(r.min + Vec2::new(0.0, 50.0), Vec2::new(r.width(), 68.0)), text, DIM, 14.0, Align2::CENTER_CENTER);
+                }
+                for entry in recent {
+                    let r = ui.available_rect_before_wrap();
+                    let card = Rect::from_min_size(r.min, Vec2::new(r.width(), 92.0));
+                    let response = ui.interact(card, Id::new(("am-home-project", entry.path.clone())), Sense::click());
+                    ui.painter().rect_filled(card, 10.0, if response.hovered() { Color32::from_rgb(239, 242, 248) } else { Color32::from_rgb(249, 250, 252) });
+                    ui.painter().rect_stroke(card, 10.0, Stroke::new(1.0, Color32::from_rgb(224, 228, 236)), egui::StrokeKind::Inside);
+                    let thumb = Rect::from_min_size(card.min + Vec2::new(9.0, 9.0), Vec2::new(76.0, 72.0));
+                    ui.painter().rect_filled(thumb, 7.0, Color32::from_rgb(31, 38, 52));
+                    label(ui, thumb, "Ae", ACCENT, 23.0, Align2::CENTER_CENTER);
+                    label(ui, Rect::from_min_size(Pos2::new(card.min.x + 96.0, card.min.y + 10.0), Vec2::new(card.width()-106.0, 24.0)),
+                        &entry.name, Color32::from_rgb(32, 39, 55), 14.0, Align2::LEFT_CENTER);
+                    let meta = format!("{}    {}", entry.modified.as_deref().unwrap_or("时间未知"), entry.size.map(format_bytes).unwrap_or_else(|| "大小未知".into()));
+                    label(ui, Rect::from_min_size(Pos2::new(card.min.x + 96.0, card.min.y + 39.0), Vec2::new(card.width()-106.0, 22.0)),
+                        &meta, DIM, 10.0, Align2::LEFT_CENTER);
+                    let state_label = if entry.exists { "点击打开" } else { "文件不存在" };
+                    label(ui, Rect::from_min_size(Pos2::new(card.min.x + 96.0, card.min.y + 63.0), Vec2::new(card.width()-106.0, 18.0)),
+                        state_label, if entry.exists { ACCENT_BLUE } else { BAD }, 9.0, Align2::LEFT_CENTER);
+                    if response.clicked() && entry.exists {
+                        match exec(app, "file.open", json!({"path":entry.path})) {
+                            Ok(_) => state.page = Page::Editor,
+                            Err(error) => state.status = error,
+                        }
+                    }
+                    ui.allocate_rect(card, Sense::hover());
+                    ui.add_space(9.0);
+                }
+            } else {
+                let mut items: Vec<(String, String)> = app.session.project.items.values()
+                    .map(|item| (item.name.clone(), item.kind.to_string()))
+                    .collect();
+                items.sort_by(|a,b| if state.home_sort_by_name { a.0.cmp(&b.0) } else { a.1.cmp(&b.1) });
+                items.retain(|item| query.is_empty() || item.0.to_lowercase().contains(&query));
+                if items.is_empty() {
+                    let r = ui.available_rect_before_wrap();
+                    label(ui, Rect::from_min_size(r.min + Vec2::new(0.0, 50.0), Vec2::new(r.width(), 68.0)), "当前没有可显示的素材", DIM, 14.0, Align2::CENTER_CENTER);
+                }
+                for (name, kind) in items {
+                    let r = ui.available_rect_before_wrap();
+                    let row = Rect::from_min_size(r.min, Vec2::new(r.width(), 60.0));
+                    ui.painter().rect_filled(row, 8.0, Color32::from_rgb(249, 250, 252));
+                    label(ui, Rect::from_min_size(row.min + Vec2::new(12.0, 0.0), Vec2::new(row.width()-24.0, 30.0)), &name, Color32::from_rgb(32,39,55), 13.0, Align2::LEFT_CENTER);
+                    label(ui, Rect::from_min_size(row.min + Vec2::new(12.0, 29.0), Vec2::new(row.width()-24.0, 22.0)), &kind, DIM, 10.0, Align2::LEFT_CENTER);
+                    ui.allocate_rect(row, Sense::hover());
+                    ui.add_space(6.0);
+                }
+            }
+        });
+    });
+
+    // AM's bottom navigation keeps the new-project action raised in the centre.
+    let bar_h = 64.0;
+    let bar = Rect::from_min_size(Pos2::new(full.min.x, full.max.y-bar_h), Vec2::new(full.width(), bar_h));
+    ui.painter().rect_filled(bar, 0.0, Color32::from_rgb(249, 250, 252));
+    let nav_w = (full.width()-94.0)/2.0;
+    let project_nav = Rect::from_min_size(Pos2::new(bar.min.x+8.0,bar.min.y+8.0),Vec2::new(nav_w-8.0,46.0));
+    let import_nav = Rect::from_min_size(Pos2::new(bar.max.x-nav_w,bar.min.y+8.0),Vec2::new(nav_w-8.0,46.0));
+    if click_button(ui, project_nav, "项目", state.home_tab == 0).clicked() { state.home_tab = 0; }
+    if click_button(ui, import_nav, "导入", false).clicked() {
+        match exec(app, "file.import", json!({})) { Ok(_) => state.status = "已打开系统导入选择器".into(), Err(error) => state.status = error }
+    }
+    let new = Rect::from_min_size(Pos2::new(full.center().x-27.0,bar.min.y-17.0),Vec2::new(54.0,54.0));
+    if click_button(ui, new, "+", true).clicked() {
+        match exec(app, "comp.new", json!({"name":"合成 1","width":1080,"height":1920,"frameRate":30,"duration":10.0})) {
+            Ok(_) => { state.page = Page::Editor; state.selected_layer = None; state.panel = Panel::Move; }
+            Err(error) => state.status = error,
+        }
     }
 }
 
