@@ -19,6 +19,14 @@ def find_one(root: Path, pattern: str, label: str) -> Path:
     return matches[0]
 
 
+def find_any(root: Path, patterns: tuple[str, ...], label: str) -> Path:
+    for pattern in patterns:
+        matches = sorted(root.rglob(pattern))
+        if matches:
+            return matches[0]
+    raise SystemExit(f"{label} was not found under {root}")
+
+
 def main() -> None:
     workspace = Path(os.environ.get("GITHUB_WORKSPACE", ".")).resolve()
     am = Path(os.environ.get("ABSENTMOTION_DIR", workspace / "absentmotion")).resolve()
@@ -36,7 +44,7 @@ def main() -> None:
         am_native = list((am / "android").rglob("*.cpp")) + list((am / "android").rglob("*.cc"))
     if not am_native:
         raise SystemExit("AbsentMotion native renderer source was not found; do not substitute the Ae renderer.")
-    am_settings = find_one(am, "settings.gradle.kts", "AbsentMotion Gradle settings")
+    am_settings = find_any(am, ("settings.gradle.kts", "settings.gradle"), "AbsentMotion Gradle settings")
 
     # CapCraft Android: independent Compose Activity plus its own Rust engine and Gradle app.
     require(cap / "LICENSE", "CapCraft Android AGPL license")
