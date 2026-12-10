@@ -57,7 +57,7 @@ impl AgentCheckpoint {
 const AGENT_ALLOWED_COMMANDS: &[&str] = &[
     // Composition and timeline operations.
     "comp.settings", "comp.workArea", "comp.trimToWorkArea", "comp.addMarker",
-    "layer.addItem", "layer.replaceSource", "layer.newText", "layer.newSolid",
+    "layer.addItem", "layer.replaceSource", "layer.select", "layer.newText", "layer.newSolid",
     "layer.newShape", "layer.newNull", "layer.newAdjustment", "layer.rename",
     "layer.setSwitch", "layer.setBlendMode", "layer.setParent", "layer.setTrackMatte",
     "layer.timing", "layer.slip", "layer.arrange", "layer.precompose",
@@ -91,9 +91,7 @@ fn agent_context(session: &mut effectcraft_engine::Session) -> String {
             .unwrap_or_else(|error| json!({"readError": error.to_string()}))
     };
 
-    // Pass every Project-panel item and every active timeline layer. Do not truncate
-    // to the first ten assets or five layers: the agent must be able to reuse late
-    // timeline footage and clips already placed far down the stack.
+    // Every Project-panel asset and every layer in the active composition is included.
     let items = summary.get("items").and_then(serde_json::Value::as_array)
         .map(|rows| rows.iter().map(|item| json!({
             "id": item.get("id"), "name": item.get("name"), "type": item.get("type"),
@@ -103,9 +101,8 @@ fn agent_context(session: &mut effectcraft_engine::Session) -> String {
 
     let layers = comp.get("layers").and_then(serde_json::Value::as_array);
     let mut layer_briefs = Vec::new();
-    let mut layer_trees = Vec::new();
     if let Some(rows) = layers {
-        for layer in rows.iter() {
+        for layer in rows {
             layer_briefs.push(json!({
                 "id": layer.get("id"), "index": layer.get("index"),
                 "name": layer.get("name"), "type": layer.get("type"),
@@ -114,40 +111,50 @@ fn agent_context(session: &mut effectcraft_engine::Session) -> String {
                 "blendMode": layer.get("blendMode"), "parent": layer.get("parent"),
                 "trackMatte": layer.get("trackMatte"), "switches": layer.get("switches")
             }));
-            // Include each layer's current property/effect stack so the model can
-            // target real effect instances and existing keyframe properties.
-            if let Some(id) = layer.get("id").cloned() {
-                if let Ok(tree) = session.execute(
-                    "layer.tree",
-                    json!({"comp": active_comp, "layer": id, "depth": 3})
-                ) {
-                    layer_trees.push(tree);
-                }
-            }
         }
     }
 
-    // effect.list is the authoritative live registry; preserve the complete catalog
-    // rather than a small preview slice. Parameter names are included for planning,
-    // while current per-layer parameter values are supplied by layer.tree above.
+    // Property trees are fetched for selected layers after each applied batch. This
+    // enables a follow-up pass to configure newly added effect parameters without
+    // stuffing every unselected layer's entire tree into the limited mobile context.
+    let mut layer_trees = Vec::new();
+    let mut detail_ids: Vec<u64> = session.state.selected_layers.iter()
+        .map(|id| id.0).collect();
+    if detail_ids.is_empty() {
+        if let Some(id) = layers.and_then(|rows| rows.first())
+            .and_then(|layer| layer.get("id")).and_then(serde_json::Value::as_u64) {
+            detail_ids.push(id);
+        }
+    }
+    for id in detail_ids.into_iter().take(8) {
+        if let Ok(tree) = session.execute(
+            "layer.tree",
+            json!({"comp": active_comp, "layer": id, "depth": 3})
+        ) {
+            layer_trees.push(tree);
+        }
+    }
+
+    // Present every available built-in and already-loaded plug-in effect. Effect
+    // parameter values are fetched for the selected layer in the next planning pass.
     let effect_rows = session.execute("effect.list", json!({})).unwrap_or_else(|_| json!([]));
     let effects = effect_rows.as_array()
-        .map(|rows| rows.iter().map(|effect| {
-            let params = effect.get("params").and_then(serde_json::Value::as_array)
-                .map(|values| values.iter().map(|param| json!({
-                    "id": param.get("id"), "name": param.get("name"), "type": param.get("type")
-                })).collect::<Vec<_>>()).unwrap_or_default();
-            json!({
-                "id": effect.get("id"), "name": effect.get("name"),
-                "category": effect.get("category"), "params": params
-            })
-        }).collect::<Vec<_>>())
+        .map(|rows| rows.iter().map(|effect| json!({
+            "id": effect.get("id"), "name": effect.get("name"),
+            "category": effect.get("category"), "gpu": effect.get("gpu"),
+            "float": effect.get("float")
+        })).collect::<Vec<_>>())
         .unwrap_or_default();
 
     let capabilities = session.execute("app.capabilities", json!({}))
         .unwrap_or_else(|_| json!({}));
-    let plugin_effects = session.execute("effect.plugins.list", json!({}))
+    let plugin_rows = session.execute("effect.plugins.list", json!({}))
         .unwrap_or_else(|_| json!({"plugins": []}));
+    let plugins = plugin_rows.get("plugins").and_then(serde_json::Value::as_array)
+        .map(|rows| rows.iter().map(|plugin| json!({
+            "id": plugin.get("id"), "name": plugin.get("name"),
+            "category": plugin.get("category"), "version": plugin.get("version")
+        })).collect::<Vec<_>>()).unwrap_or_default();
 
     let mut schemas = Vec::new();
     for command in AGENT_ALLOWED_COMMANDS {
@@ -156,7 +163,6 @@ fn agent_context(session: &mut effectcraft_engine::Session) -> String {
                 "id": description.get("id"),
                 "label": description.get("label"),
                 "params": description.get("params"),
-                "schema": description.get("schema"),
                 "enabled": description.get("enabled"),
                 "undoable": description.get("undoable")
             }));
@@ -178,11 +184,12 @@ fn agent_context(session: &mut effectcraft_engine::Session) -> String {
             "width": comp.get("width"), "height": comp.get("height"),
             "frameRate": comp.get("frameRate"), "duration": comp.get("duration"),
             "workArea": comp.get("workArea"),
-            "layers": layer_briefs, "layerPropertiesAndEffects": layer_trees
+            "layers": layer_briefs,
+            "selectedLayerPropertyAndEffectTrees": layer_trees
         },
         "effectCapabilities": capabilities.get("effects"),
         "availableEffects": effects,
-        "loadedEffectPlugins": plugin_effects,
+        "loadedEffectPlugins": plugins,
         "allowedCommandSchemas": schemas
     })).unwrap_or_else(|_| "{}".to_string())
 }
@@ -207,6 +214,9 @@ fn agent_prompt(context: &str, request: &str, supplements: &[String], prior_summ
          不删除图层、素材或工程文件；\
          尽可能用非破坏性图层、关键帧、裁剪和效果来完成要求；不支持的要求放在 summary 里说明，不能伪造完成。\
          每批最多 32 个操作。对于剪辑，请优先复用现有素材与图层，保持用户原工程可编辑。\n\
+         允许分多轮执行：例如先添加效果/选择图层，再在下一轮读取更新后的选中图层属性树并设置参数；\
+         每轮必须只做当前状态下可确认的操作，完成一轮后重新检查工程，禁止重复已经完成的操作；\
+         只有确认所有可执行要求均已满足，或剩余要求确实不受支持时，才返回空 operations。\n\
          只输出一个 JSON 对象，禁止 Markdown 代码围栏、解释性前后缀，格式：\
          {{\"summary\":\"中文概述\",\"operations\":[{{\"command\":\"允许的命令ID\",\"params\":{{}}}}]}}。\n\
          如果无需修改，operations 返回空数组，并在 summary 解释原因。",
@@ -371,21 +381,31 @@ fn process_agent_plan(session: &mut effectcraft_engine::Session, state: &mut Sta
 }
 
 fn finish_agent_batch(session: &mut effectcraft_engine::Session, state: &mut State) {
-    if !state.agent_supplements.is_empty() {
-        if state.agent_replans >= 8 {
-            fail_agent(session, state, "补充要求次数达到安全上限，已回滚本次代剪。".into());
+    // An executed non-empty batch always triggers a fresh project read and another
+    // planning pass. This is how the agent discovers UIDs/schema for effects it just
+    // inserted, then safely configures their properties in a separate undoable pass.
+    let has_unapplied_followup = !state.agent_plan.is_empty();
+    let has_supplements = !state.agent_supplements.is_empty();
+    if has_unapplied_followup || has_supplements {
+        if state.agent_replans >= 12 {
+            fail_agent(session, state, "代剪分阶段执行达到安全上限，已回滚本次任务。".into());
             return;
         }
         let supplements = std::mem::take(&mut state.agent_supplements);
+        let request = if supplements.is_empty() {
+            "请重新读取当前工程，继续完成最初的剪辑要求；不要重复已经应用的操作。"
+        } else {
+            "请结合补充要求和当前工程状态继续完成剪辑。不要重复已经完成的操作。"
+        };
         let context = agent_context(session);
-        let prompt = agent_prompt(&context, "请根据当前工程状态继续完成尚未满足的剪辑要求。不要重复执行已经完成的操作。", &supplements, &state.agent_summary, &state.agent_search_result);
+        let prompt = agent_prompt(&context, request, &supplements, &state.agent_summary, &state.agent_search_result);
         state.agent_replans += 1;
         if let Err(error) = submit_agent_prompt(state, &prompt) {
             fail_agent(session, state, error);
         } else {
             state.agent_plan.clear();
             state.agent_step = 0;
-            state.notice = "正在结合补充要求重新分析当前工程…".into();
+            state.notice = "已更新工程状态，正在继续下一轮编辑…".into();
         }
         return;
     }
