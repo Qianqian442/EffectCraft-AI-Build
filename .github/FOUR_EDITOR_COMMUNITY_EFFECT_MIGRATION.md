@@ -1,0 +1,44 @@
+# Four-editor community-source effect migration audit
+
+This audit expands source discovery beyond official upstream repositories. It is a source-selection and acceptance document, not a claim that every listed effect is already integrated.
+
+## Required scope
+
+- NV = Node Video (user's abbreviation): seek independently authored, legally reusable implementations of comparable algorithms. Do not copy Node Video APK code, decompile proprietary binaries, reuse paid assets, or claim feature parity from names alone.
+- CapCut / CapCraft: inspect CapCraft Forge and community forks, Concat-derived projects, and independent CapCut-style editors. Reuse algorithms only under their actual licenses and only after Android adaptation.
+- AM = Alight Motion: inspect AbsentMotion and its community forks, including AbsentMotion-pro, plus Open-Motion. Prefer the pinned Apache-2.0 AbsentMotion 5.5+ source; verify each fork's own changes and notices.
+- Nova Editor: keep the current Nova workspace/layout implementation separate from any similarly named code editor. The public project `useNova/nova-editor` is a code editor, not a video editor, and is not an effect source. Continue searching for the exact Nova video-editor project/forks before selecting code.
+
+## Verified candidates and limits
+
+| Source | What is evidenced | Migration decision |
+|---|---|---|
+| CapCraft Forge (pinned v0.0.9) | Android-oriented CapCut community fork; 51 ReelFX routines adapted in the current branch; 293 Concat effect package manifests inventoried | Continue native renderer integration; inventory alone is not migrated effects |
+| AbsentMotion 5.5.4 (pinned commit `5eac10104630ba40706b825e6ff6878e0e804a61`) | Android motion editor with Kotlin/Compose UI, C++/Skia engine and effect sources; current audit inventories 242 definitions | Port renderer and parameter paths; do not count definitions as working Ae effects |
+| AbsentMotion-pro | Public fork of AbsentMotion with its own Android app tree; README describes 176 effects and notes some Alight Motion effects remain missing | Diff against pinned upstream; cherry-pick only independently validated improvements; preserve Apache-2.0/NOTICE obligations inherited from the applicable source |
+| Open-Motion | Public Alight Motion-inspired repository discovered on GitHub | Inspect source, commit activity, license, renderer and effect inventory before adoption; no count credited yet |
+| Concat / community forks | Cross-platform Rust editor source and effect packages; current branch already inventories 293 Concat packages | Adapt GPU/WGSL, transitions, audio and media runtime to Ae; desktop/runtime code is not an Android drop-in |
+| CapRocket | Independent MIT CapCut-style desktop editor; README describes 41 GPU filters, animated effects/transitions and 881 animated stickers | Use as an algorithm/workflow reference; review every dependency and asset license; not an Android-ready runtime |
+| G'MIC | C++ image-processing library and 640+ G'MIC-Qt filters; current workflow checks out and builds the Linux host library | Candidate image-effect backend; Linux build does not prove Android NDK/JNI integration |
+
+## NV / Node Video source boundary
+
+The public Node Video app listing describes proprietary product features, but the current search did not identify an official open-source engine or a verifiable community source repository containing its effect implementations. Keep searching GitHub for independent Node Video-like implementations, shader packs and algorithms. Do not treat unofficial APK MODs, decompiled code, copied proprietary presets or effect-name lists as source code that can be legally integrated.
+
+## Nova Editor source boundary
+
+The name "Nova Editor" is ambiguous in public GitHub search. A project named Nova Editor found in search is a code/website editor, not a video editor. Do not substitute NovaCut, a code editor, or another unrelated project and call it Nova Editor's effects. The exact video editor source/fork must be identified before its effects can be inventoried.
+
+## Required acceptance gate for every migrated effect
+
+1. Stable unique Ae effect ID, Chinese display name, category, source URL, exact commit and license/notice record.
+2. Actual render implementation, not just a menu entry, preset, thumbnail, JSON definition or copied name.
+3. Typed parameters wired to Ae's parameter model, keyframes, interpolation and curve editor.
+4. Supported frame formats, color spaces, alpha, HDR policy, resolution limits and safe memory behavior.
+5. Identical effect semantics in preview and export; deterministic fixtures and parameter-boundary tests.
+6. Android arm64 build and device runtime tests; avoid desktop-only UI/framework dependencies.
+7. Deduplicate algorithmically equivalent effects and aliases. Report source inventory, ported, compiled, runtime-tested and export-tested counts separately.
+
+## Completion rule
+
+The requested four-source effect coverage is not complete until each source has a documented inventory and every accepted effect passes the above gates. A large number of catalog entries or upstream definitions must never be reported as a matching number of usable Ae effects. Continue adding suitable community sources and original implementations where no reusable source exists.
