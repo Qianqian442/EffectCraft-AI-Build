@@ -37,6 +37,31 @@ def expand_plugin_capacity(source: str, capacity: int = 1024) -> str:
     return source[:start] + replacement + source[end + 2:]
 
 
+def patch_wasm_text_guard(root: Path) -> None:
+    path = root / "crates/plugin/src/wasm.rs"
+    source = path.read_text(encoding="utf-8")
+    marker = "EFFECTCRAFT_WASM_TEXT_PARAM_GUARD_V1"
+    if marker in source:
+        return
+    source = replace_once(
+        source,
+        "use crate::{EffectPlugin, PLUGIN_API_VERSION, PluginFrame, PluginManifest, PluginParams};",
+        "use crate::{EffectPlugin, PLUGIN_API_VERSION, PluginFrame, PluginManifest, PluginParamKind, PluginParams};",
+        "WASM native-text guard import",
+    )
+    source = replace_once(
+        source,
+        "        manifest.validate()?;\n",
+        "        manifest.validate()?;\n"
+        "        // EFFECTCRAFT_WASM_TEXT_PARAM_GUARD_V1\n"
+        "        if let Some(param) = manifest.params.iter().find(|p| matches!(p.kind, PluginParamKind::Text { .. })) {\n"
+        "            return Err(format!(\"WebAssembly plug-ins cannot declare native text parameter {}\", param.id));\n"
+        "        }\n",
+        "WASM numeric-only ABI text guard",
+    )
+    path.write_text(source, encoding="utf-8")
+
+
 def patch_plugin_api(root: Path) -> None:
     path = root / "crates/effects/src/plugin.rs"
     source = path.read_text(encoding="utf-8")
@@ -284,6 +309,7 @@ def main() -> None:
     if not (forge / "src/crates/capcraft-reelfx/Cargo.toml").is_file():
         raise SystemExit("CAPCRAFT_FORGE_DIR must point to the pinned CapCraft Forge checkout.")
     patch_plugin_api(root)
+    patch_wasm_text_guard(root)
     patch_effects_crate(root, build_assets, forge)
     patch_session_registration(root)
     patch_effect_browser(root)
