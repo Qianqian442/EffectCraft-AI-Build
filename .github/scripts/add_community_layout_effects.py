@@ -335,7 +335,7 @@ def main() -> None:
     patch_session_registration(root)
     patch_effect_browser(root)
     print("Registered CapCraft Forge ReelFX as native Ae effects with typed, keyframeable parameters.")
-    print("The 51 CapCraft effects appear in CapCraft 布局 only; all other workspaces keep their own browser catalogue.")
+    print("The 51 CapCraft effects are registered in the shared effect registry and are discoverable from every editor surface.")
 
 
 if __name__ == "__main__":
