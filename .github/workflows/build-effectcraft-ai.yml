@@ -797,6 +797,8 @@ jobs:
             .github/scripts/add_am_brand_label.py \
             .github/scripts/add_home_layout_switch.py \
             .github/scripts/add_nova_editor_workspaces.py \
+            .github/scripts/add_community_layout_effects.py \
+            .github/scripts/verify_community_layout_effects.py \
             .github/scripts/verify_nova_editor_workspaces.py \
             .github/scripts/pin_android_signing_certificate.py \
             .github/scripts/add_open_source_craft_plugins.py \
@@ -858,6 +860,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: build-assets
+
+      - name: Check out pinned CapCraft Forge v0.0.9 source
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 6983266305cbbed8930a15f2e7502315504ad460
+          path: capcraft-forge
 
       - name: Download Box64 BOX32 Android ARM64 runtime
         uses: actions/download-artifact@v4
@@ -1756,6 +1765,17 @@ jobs:
           python3 build-assets/.github/scripts/add_nova_editor_workspaces.py
           python3 -m py_compile build-assets/.github/scripts/verify_nova_editor_workspaces.py
           python3 build-assets/.github/scripts/verify_nova_editor_workspaces.py
+
+      - name: Add CapCraft Forge native ReelFX and scoped effect browser
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          BUILD_ASSETS_DIR: ${{ github.workspace }}/build-assets
+          CAPCRAFT_FORGE_DIR: ${{ github.workspace }}/capcraft-forge
+        run: |
+          python3 -m py_compile build-assets/.github/scripts/add_community_layout_effects.py
+          python3 build-assets/.github/scripts/add_community_layout_effects.py
+          python3 -m py_compile build-assets/.github/scripts/verify_community_layout_effects.py
+          python3 build-assets/.github/scripts/verify_community_layout_effects.py
 
       - name: Rename all visible application branding to Ae
         env:
