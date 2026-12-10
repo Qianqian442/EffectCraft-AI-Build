@@ -55,27 +55,39 @@ impl AgentCheckpoint {
 }
 
 const AGENT_ALLOWED_COMMANDS: &[&str] = &[
-    // Composition and timeline operations.
+    // Composition and complete project/timeline asset access.
     "comp.settings", "comp.workArea", "comp.trimToWorkArea", "comp.addMarker",
-    "layer.addItem", "layer.replaceSource", "layer.select", "layer.newText", "layer.newSolid",
-    "layer.newShape", "layer.newNull", "layer.newAdjustment", "layer.rename",
-    "layer.setSwitch", "layer.setBlendMode", "layer.setParent", "layer.setTrackMatte",
-    "layer.timing", "layer.slip", "layer.arrange", "layer.precompose",
-    "layer.transform", "layer.setText", "layer.addShapeItem", "layer.addMask",
-    "layer.setMask", "layer.timeStretch", "layer.timeReverse",
-    "layer.enableTimeRemap", "layer.freezeFrame", "layer.freezeOnLastFrame",
-    // Existing layer properties, keyframes and animation.
-    "prop.set", "prop.toggleAnimation", "prop.addKey", "prop.toggleKey", "prop.reset",
-    "keys.set", "keys.setEase", "keys.easyEase", "keys.easyEaseIn",
-    "keys.easyEaseOut", "keys.move", "keys.nudge",
-    // Every registered built-in or loaded plug-in effect can be selected by effect ID.
-    "effect.apply", "effect.applyLast", "effect.remove", "effect.toggle",
-    "effect.reorder", "effect.duplicate", "effect.copy", "effect.paste",
-    "effect.reset", "effect.setLabel",
-    // Editable masks and matte geometry; no project/file/script commands.
+    "comp.setPosterTime", "comp.setSwitch", "comp.deleteAllMarkers",
+    "project.select", "project.rename", "project.move", "project.setLabel",
+    "project.setComment", "project.duplicate", "project.usage", "project.usedIn",
+    // Existing media and all editable timeline layers.
+    "layer.addItem", "layer.replaceSource", "layer.select", "layer.selectNext",
+    "layer.selectPrevious", "layer.extendSelectionNext", "layer.extendSelectionPrevious",
+    "layer.newText", "layer.newSolid", "layer.newNull", "layer.newShape",
+    "layer.newAdjustment", "layer.rename", "layer.setComment", "layer.setSwitch",
+    "layer.setBlendMode", "layer.setParent", "layer.setTrackMatte",
+    "layer.timing", "layer.moveInToStart", "layer.moveOutToEnd",
+    "layer.moveEarlier", "layer.moveLater", "layer.moveEarlier10", "layer.moveLater10",
+    "layer.slip", "layer.slipBack", "layer.slipForward", "layer.arrange",
+    "layer.precompose", "layer.addMask", "layer.setMask", "layer.addShapeItem",
+    "layer.setText", "layer.transform", "layer.delete",
+    // Properties, keyframes, easing, spatial handles and animation.
+    "prop.get", "prop.set", "prop.toggleAnimation", "prop.addKey", "prop.toggleKey",
+    "prop.reset", "prop.select", "prop.deselect",
+    "keys.select", "keys.move", "keys.delete", "keys.easyEase",
+    "keys.easyEaseIn", "keys.easyEaseOut", "keys.toggleHold", "keys.setMuted",
+    "keys.interpolation", "keys.velocity", "keys.transform",
+    "keys.setSpatialTangents", "keys.exponentialScale",
+    // All effects returned by effect.list can be applied; existing effect stacks stay editable.
+    "effect.apply", "effect.applyLast", "effect.removeAll", "effect.remove",
+    "effect.toggle", "effect.setLabel", "effect.reorder", "effect.duplicate",
+    "effect.copy", "effect.paste", "effect.reset", "effect.swapTintColors",
+    // Masks and editable mask vertices.
     "mask.new", "mask.addVertex", "mask.setVertex", "mask.setClosed",
+    "mask.selectVertices", "mask.moveVertices", "mask.deleteVertices",
     "mask.convertVertex", "mask.insertVertex", "mask.featherPoint.add",
-    "mask.featherPoint.set",
+    "mask.featherPoint.set", "mask.featherPoint.remove", "mask.featherPoint.list",
+    "mask.remove", "mask.removeAll",
 ];
 
 fn agent_context(session: &mut effectcraft_engine::Session) -> String {
