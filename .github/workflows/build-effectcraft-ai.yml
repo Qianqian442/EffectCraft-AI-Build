@@ -1,3 +1,4 @@
+# [reuse-runtime-artifacts] Rebuild after aligning AI model validation with Qwen3 model tiers.
 # [reuse-runtime-artifacts] Revalidate the final local-model and AI edit-agent integration.
 # [reuse-runtime-artifacts] Rebuild Ae with the expanded local Qwen3 model tiers and full timeline editing agent.
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for the Ae native-timeline touch fix.
