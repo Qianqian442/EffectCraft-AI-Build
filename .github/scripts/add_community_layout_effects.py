@@ -311,7 +311,7 @@ def patch_effect_browser(root: Path) -> None:
         "    // EFFECTCRAFT_SHARED_EFFECT_BROWSER_V2: all registered source effects are visible in every editor surface.\n"
         "    let keep = |e: &effectcraft_engine::effects::EffectSpec| {\n"
         "        depth_keeps(&view.depth, e)\n"
-        "            && (query.is_empty() || effectcraft_engine::effects::name_matches(e.id, &query) || effectcraft_engine::effects::name_matches(e.name, &query) || crate::i18n::effects::matches(e.id, e.name, &query))\n"
+        "            && (query.is_empty() || effectcraft_engine::effects::name_matches(e, &query) || crate::i18n::effects::matches(e.id, e.name, &query))\n"
         "    };\n"
     )
     source = replace_once(source, old, new, "workspace-scoped effect browser")
