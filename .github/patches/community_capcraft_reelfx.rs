@@ -299,11 +299,11 @@ impl CapCraftReelFx {
                 id: "fx_duration".into(),
                 name: "持续时间".into(),
                 kind: PluginParamKind::Slider {
-                    default: 30.0,
+                    default: 3.0,
                     min: 0.25,
                     max: 300.0,
                     slider_min: Some(0.5),
-                    slider_max: Some(60.0),
+                    slider_max: Some(30.0),
                     decimals: 2,
                 },
             },
@@ -469,6 +469,35 @@ mod tests {
                 assert!(spec.name.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "effect name is not Chinese: {id}");
                 assert!(spec.params.iter().any(|p| p.id == "fx_duration"));
                 assert!(spec.params.iter().any(|p| p.id == "fx_strength"));
+            }
+
+            let instance = plugin::plugin(&id);
+            assert!(instance.is_some(), "CapCraft plug-in instance is missing: {id}");
+            if let Some(instance) = instance {
+                let manifest = instance.manifest();
+                let mut flat = Vec::new();
+                let mut texts = std::collections::HashMap::new();
+                for param in &manifest.params {
+                    match &param.kind {
+                        PluginParamKind::Slider { default, .. } | PluginParamKind::Angle { default } => flat.push(*default),
+                        PluginParamKind::Checkbox { default } => flat.push(if *default { 1.0 } else { 0.0 }),
+                        PluginParamKind::Popup { default, .. } => flat.push(*default as f64),
+                        PluginParamKind::Point { default } => flat.extend([default[0] * 72.0, default[1] * 128.0]),
+                        PluginParamKind::Color { default } => flat.extend(default.iter().copied()),
+                        PluginParamKind::Text { default } => {
+                            texts.insert(param.id.clone(), default.clone());
+                        }
+                    }
+                }
+                let params = PluginParams { manifest, flat: &flat, texts: &texts };
+                let mut frame = PluginFrame {
+                    width: 72,
+                    height: 128,
+                    pixels: &mut vec![[0.25, 0.32, 0.4, 1.0]; 72 * 128],
+                    scale: 1.0,
+                };
+                let render_result = instance.render(&mut frame, &params, 0.35);
+                assert!(render_result.is_ok(), "CapCraft effect {id} failed its render smoke test: {render_result:?}");
             }
         }
     }
