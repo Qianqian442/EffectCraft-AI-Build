@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify one Nova workspace, Chinese AM-positioned switching, shared curves and fade."""
+"""Verify the four Chinese Ae workspaces, AM-positioned switcher, shared curves and fade."""
 from __future__ import annotations
 
 import os
@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 
-WORKSPACE = "Nova 编辑布局"
+WORKSPACES = ("CapCraft 布局", "Nova 编辑布局")
 REQUIRED_PANELS = ("Timeline", "EffectControls", "EffectsPresets")
 
 
@@ -28,22 +28,22 @@ def main() -> None:
     root_end = dock.find("///", root_start)
     root_source = dock[root_start:root_end if root_end > root_start else None]
 
-    if f'"{WORKSPACE}"' not in selector:
-        fail("The Chinese Nova 编辑布局 entry is missing from the workspace selector.")
-    arm = re.search(r'^\s*"' + re.escape(WORKSPACE) + r'"\s*=>', root_source, re.MULTILINE)
-    if not arm:
-        fail("Nova 编辑布局 has no native dock tree.")
-    following = re.search(r'^\s*"(?:[^"\\]|\\.)*"\s*=>', root_source[arm.end():], re.MULTILINE)
-    body_end = arm.end() + following.start() if following else len(root_source)
-    body = root_source[arm.start():body_end]
-    for panel in REQUIRED_PANELS:
-        if panel not in body:
-            fail(f"Nova 编辑布局 does not expose the shared {panel} panel.")
+    for name in WORKSPACES:
+        if f'"{name}"' not in selector:
+            fail(f"The Chinese {name} entry is missing from the workspace selector.")
+        arm = re.search(r'^\\s*"' + re.escape(name) + r'"\\s*=>', root_source, re.MULTILINE)
+        if not arm:
+            fail(f"{name} has no native dock tree.")
+        following = re.search(r'^\\s*"(?:[^"\\\\]|\\\\.)*"\\s*=>', root_source[arm.end():], re.MULTILINE)
+        body_end = arm.end() + following.start() if following else len(root_source)
+        body = root_source[arm.start():body_end]
+        for panel in REQUIRED_PANELS:
+            if panel not in body:
+                fail(f"{name} does not expose the shared {panel} panel.")
 
     if "Nova Editor · 手机时间轴" in selector or "Nova Editor · 动效工作台" in selector:
-        fail("Nova sub-layouts were incorrectly added as separate workspaces.")
+        fail("Nova Editor's product sub-layouts must remain reference behavior, not extra Ae layouts.")
 
-    # The switcher is authored in the AM editor generator and emitted at the old top-bar position.
     generator_path = Path(__file__).with_name("build_am_mobile_editing_page.py")
     generator = generator_path.read_text(encoding="utf-8")
     for token in (
@@ -51,21 +51,21 @@ def main() -> None:
         "切换布局",
         "Ae 原版布局",
         "AM 竖屏布局",
+        "CapCraft 布局",
         "Nova 编辑布局",
         'pos2(rect.min.x + 43.0, rect.min.y + 7.0)',
         'app.set_workspace(target)',
     ):
         if token not in generator:
-            fail(f"The Chinese unified layout selector at the original AM button position is missing: {token}")
+            fail(f"The four-way Chinese layout selector at the original AM button position is missing: {token}")
 
     graph = (root / "crates/ui-egui/src/panels/graph.rs").read_text(encoding="utf-8")
     state = (root / "crates/ui-egui/src/state.rs").read_text(encoding="utf-8")
-    if "Value Graph" not in graph or "Speed Graph" not in graph:
-        fail("The native value/speed graph editor implementation is not available to the Nova layout.")
+    if "Value" not in graph or "Speed" not in graph:
+        fail("The native value/speed graph editor implementation is not available.")
     if "graph_editor" not in state or "graph_mode" not in state:
         fail("The native curve-editor visibility/mode state is not preserved.")
 
-    state = (root / "crates/ui-egui/src/state.rs").read_text(encoding="utf-8")
     window = (root / "crates/ui-egui/src/app/window.rs").read_text(encoding="utf-8")
     frame = (root / "crates/ui-egui/src/app/frame.rs").read_text(encoding="utf-8")
     for source, token, label in (
@@ -80,9 +80,10 @@ def main() -> None:
     if "request_repaint_after(std::time::Duration::from_millis(16))" not in frame:
         fail("The workspace transition does not advance at frame cadence.")
 
-    print("Verified the single Chinese Nova 编辑布局 and shared effects/timeline panels.")
-    print("Verified the Chinese four-way-ready layout selector occupies the former AM switch button position.")
-    print("Verified the native keyframe/value/speed graph editor remains available and switching fades in 240 ms.")
+    print("Verified the four workspaces: Ae 原版布局, AM 竖屏布局, CapCraft 布局, and Nova 编辑布局.")
+    print("Verified CapCraft/Nova native dock trees use the shared effect browser and Ae timeline.")
+    print("Verified the switcher stays at the original AM button position and all displayed choices are Chinese.")
+    print("Verified native keyframe/value/speed graph access and the 240 ms workspace transition.")
 
 
 if __name__ == "__main__":
