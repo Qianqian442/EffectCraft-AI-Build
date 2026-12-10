@@ -1,7 +1,7 @@
 name: Validate Ae advanced mobile effects
 on:
   push:
-    branches: [main]
+    branches: [main, ae/native-editor-source-vendor-20261210]
     paths:
       - '.github/scripts/advanced_mobile_effects_pack.rs'
       - '.github/scripts/build_advanced_mobile_effects_pack.py'
