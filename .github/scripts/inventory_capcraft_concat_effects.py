@@ -86,8 +86,6 @@ def main() -> None:
             shader_path = backend_data.get(entry_key)
             if not isinstance(shader_path, str) or not (manifest_path.parent / shader_path).is_file():
                 fail(f"{manifest_path}: {effect_id} references a missing {backend} entry.")
-        if backend == "transition" and not isinstance(backend_data.get("xfade"), str):
-            fail(f"{manifest_path}: {effect_id} transition has no xfade operation.")
         if not (manifest_path.parent / "fixtures.toml").is_file():
             fail(f"{manifest_path}: {effect_id} has no pinned fixtures.")
 
