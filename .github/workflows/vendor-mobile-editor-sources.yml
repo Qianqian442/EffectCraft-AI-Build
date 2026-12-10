@@ -1,0 +1,76 @@
+name: Vendor pinned mobile editor source trees
+
+on:
+  push:
+    branches:
+      - ae/native-editor-source-vendor-20261210
+    paths:
+      - .github/scripts/vendor_absentmotion.py
+      - .github/scripts/vendor_capcraft_forge.py
+      - .github/workflows/vendor-mobile-editor-sources.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vendor-mobile-editor-sources
+  cancel-in-progress: false
+
+jobs:
+  vendor:
+    name: Import licensed upstream source trees (no APK build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out Ae source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify and vendor native AbsentMotion source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/vendor_absentmotion.py
+          python3 .github/scripts/vendor_absentmotion.py --destination vendor/absentmotion --force
+
+      - name: Verify and vendor CapCraft Forge source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/vendor_capcraft_forge.py
+          python3 .github/scripts/vendor_capcraft_forge.py --destination vendor/capcraft-forge --force
+
+      - name: Check retained source licences and provenance
+        run: |
+          set -euo pipefail
+          test -s vendor/absentmotion/LICENSE
+          test -s vendor/absentmotion/NOTICE
+          test -s vendor/absentmotion/THIRD_PARTY_NOTICES.md
+          test -s vendor/absentmotion/AE_SOURCE_PIN.txt
+          test -s vendor/capcraft-forge/LICENSE
+          test -s vendor/capcraft-forge/NOTICE
+          test -s vendor/capcraft-forge/CREDITS.md
+          test -s vendor/capcraft-forge/THIRD_PARTY_NOTICES.md
+          test -s vendor/capcraft-forge/AE_SOURCE_PIN.txt
+          git diff --check
+
+      - name: Commit vendored sources to the research branch
+        env:
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/absentmotion vendor/capcraft-forge
+          if git diff --cached --quiet; then
+            echo "Pinned upstream source trees are already current."
+            exit 0
+          fi
+          git commit -m "Vendor native AbsentMotion and CapCraft Forge source trees"
+          git push origin "HEAD:${BRANCH_NAME}"
