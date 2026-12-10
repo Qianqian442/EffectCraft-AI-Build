@@ -10,6 +10,7 @@ on:
       - '.github/scripts/add_plugin_migration_progress.py'
       - '.github/scripts/inventory_adobe_ae_plugins.py'
       - '.github/scripts/verify_android_source_patches.py'
+      - '.github/workflows/validate-desktop-plugin-adapter.yml'
   workflow_dispatch:
   pull_request:
     branches: [main]
