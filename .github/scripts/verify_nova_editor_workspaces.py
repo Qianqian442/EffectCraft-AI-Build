@@ -8,7 +8,6 @@ from pathlib import Path
 
 
 WORKSPACE = "Nova 编辑布局"
-SWITCH_MARKER = "EFFECTCRAFT_UNIFIED_LAYOUT_SWITCHER_V2"
 REQUIRED_PANELS = ("Timeline", "EffectControls", "EffectsPresets")
 
 
@@ -44,9 +43,11 @@ def main() -> None:
     if "Nova Editor · 手机时间轴" in selector or "Nova Editor · 动效工作台" in selector:
         fail("Nova sub-layouts were incorrectly added as separate workspaces.")
 
-    am_editor = (root / "crates/ui-egui/src/am_editor.rs").read_text(encoding="utf-8")
+    # The switcher is authored in the AM editor generator and emitted at the old top-bar position.
+    generator_path = Path(__file__).with_name("build_am_mobile_editing_page.py")
+    generator = generator_path.read_text(encoding="utf-8")
     for token in (
-        SWITCH_MARKER,
+        "EFFECTCRAFT_UNIFIED_LAYOUT_SWITCHER_V2",
         "切换布局",
         "Ae 原版布局",
         "AM 竖屏布局",
@@ -54,8 +55,8 @@ def main() -> None:
         'pos2(rect.min.x + 43.0, rect.min.y + 7.0)',
         'app.set_workspace(target)',
     ):
-        if token not in am_editor:
-            fail(f"The unified Chinese selector at the original AM button position is missing: {token}")
+        if token not in generator:
+            fail(f"The Chinese unified layout selector at the original AM button position is missing: {token}")
 
     timeline = (root / "crates/ui-egui/src/panels/timeline.rs").read_text(encoding="utf-8")
     if "graph_editor" not in timeline or "graph_mode" not in timeline:
