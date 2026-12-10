@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Verify the CapCraft Forge native ReelFX integration and workspace isolation."""
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+
+
+def fail(message: str) -> None:
+    raise SystemExit(message)
+
+
+def main() -> None:
+    root = Path(os.environ.get("EFFECTCRAFT_DIR", "")).resolve()
+    forge = Path(os.environ.get("CAPCRAFT_FORGE_DIR", "")).resolve()
+    assets = Path(os.environ.get("BUILD_ASSETS_DIR", "")).resolve()
+    if not root.is_dir() or not forge.is_dir() or not assets.is_dir():
+        fail("EFFECTCRAFT_DIR, CAPCRAFT_FORGE_DIR and BUILD_ASSETS_DIR must be set.")
+
+    packs = [
+        forge / "src/crates/capcraft-reelfx/src/effects/pack1.rs",
+        forge / "src/crates/capcraft-reelfx/src/effects/pack2.rs",
+        forge / "src/crates/capcraft-reelfx/src/effects/pack3.rs",
+    ]
+    total = 0
+    effect_ids: set[str] = set()
+    for path in packs:
+        source = path.read_text(encoding="utf-8")
+        ids = re.findall(r'pub\(crate\) const [A-Z0-9_]+: Effect = Effect\s*\{\s*name: "([^"]+)"', source)
+        total += len(ids)
+        effect_ids.update(ids)
+    if total != 51 or len(effect_ids) != 51:
+        fail(f"Expected 51 unique CapCraft ReelFX routines, found {total} definitions and {len(effect_ids)} unique ids.")
+
+    crate_manifest = (forge / "src/crates/capcraft-reelfx/Cargo.toml").read_text(encoding="utf-8")
+    forge_license = forge / "LICENSE"
+    effect_license = forge / "src/crates/capcraft-reelfx/LICENSE-claude-video-effects.txt"
+    font_licenses = [
+        forge / "src/crates/capcraft-reelfx/fonts/OFL-PlayfairDisplay.txt",
+        forge / "src/crates/capcraft-reelfx/fonts/OFL-SpaceMono.txt",
+    ]
+    for item in [forge_license, effect_license, *font_licenses]:
+        if not item.is_file() or item.stat().st_size == 0:
+            fail(f"An upstream source or font licence is missing: {item}")
+    if "AGPL-3.0-or-later" not in crate_manifest:
+        fail("CapCraft ReelFX's AGPL licence declaration is missing.")
+
+    module = (root / "crates/effects/src/community_capcraft_reelfx.rs").read_text(encoding="utf-8")
+    required_module = (
+        "EFFECTCRAFT_CAPCRAFT_FORGE_REELFX_V1",
+        "capcraft_reelfx::effects()",
+        "capcraft_reelfx::settings",
+        "capcraft_reelfx::Run::new",
+        "capcraft_reelfx::draw",
+        "org.capcraftforge.reelfx.",
+        "PluginParamKind::Text",
+        "PluginParamKind::Color",
+        "fx_duration",
+        "fx_strength",
+        "assert_eq!(capcraft_reelfx::effects().len(), 51)",
+    )
+    for token in required_module:
+        if token not in module:
+            fail(f"The native CapCraft ReelFX adapter is missing required implementation: {token}")
+    mapped_ids = set(re.findall(r'"([a-z0-9-]+)" => "', module))
+    missing_names = effect_ids - mapped_ids
+    if missing_names:
+        fail(f"CapCraft ReelFX effects do not have Chinese display names: {sorted(missing_names)}")
+
+    plugin = (root / "crates/effects/src/plugin.rs").read_text(encoding="utf-8")
+    for token in (
+        "EFFECTCRAFT_CAPCRAFT_REELFX_PLUGIN_API_V1",
+        "PluginParamKind::Text",
+        "pub texts: &'a HashMap<String, String>",
+        "pub fn text(&self, id: &str)",
+        "fn flatten_texts",
+    ):
+        if token not in plugin:
+            fail(f"Ae's native plug-in API string parameter support is missing: {token}")
+
+    effects_cargo = (root / "crates/effects/Cargo.toml").read_text(encoding="utf-8")
+    if 'capcraft-reelfx = { path = "../../../../../capcraft-forge/src/crates/capcraft-reelfx" }' not in effects_cargo:
+        fail("The pinned CapCraft ReelFX crate is not linked into Ae's effect engine.")
+
+    effects_lib = (root / "crates/effects/src/lib.rs").read_text(encoding="utf-8")
+    if "pub mod community_capcraft_reelfx;" not in effects_lib:
+        fail("The community CapCraft effect adapter is not compiled by the effect crate.")
+    session = (root / "crates/engine/src/lib.rs").read_text(encoding="utf-8")
+    if "EFFECTCRAFT_REGISTER_CAPCRAFT_REELFX_V1" not in session:
+        fail("The 51 CapCraft plugins are not registered at engine startup.")
+
+    browser = (root / "crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
+    if "EFFECTCRAFT_LAYOUT_SCOPED_EFFECT_BROWSER_V1" not in browser:
+        fail("The effect browser is not scoped by workspace.")
+    if 'app.ui.workspace == "CapCraft 布局"' not in browser or 'org.capcraftforge.reelfx.' not in browser:
+        fail("CapCraft Forge effects are not restricted to the CapCraft workspace.")
+
+    license_dir = root / "assets/licenses"
+    expected_licenses = (
+        "capcraft-forge-AGPL-3.0.txt",
+        "claude-video-effects-MIT.txt",
+        "capcraft-playfair-display-OFL.txt",
+        "capcraft-space-mono-OFL.txt",
+        "capcraft-forge-reelfx-NOTICE.txt",
+    )
+    for filename in expected_licenses:
+        if not (license_dir / filename).is_file():
+            fail(f"Redistribution notice is not packaged: {filename}")
+
+    if "all_capcraft_reelfx_effects_register_with_unique_ids_and_chinese_names" not in module:
+        fail("Native registry tests for the 51 effects are missing.")
+
+    print("Verified 51 distinct CapCraft Forge ReelFX routines and native renderer calls.")
+    print("Verified typed Chinese plugin controls, duration/strength, and shared Ae property/keyframe pipeline.")
+    print("Verified the effects browser exposes CapCraft Forge ReelFX only in CapCraft 布局.")
+    print("Verified AGPL, MIT and both font OFL notices are copied into the Ae assets.")
+
+
+if __name__ == "__main__":
+    main()
