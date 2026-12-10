@@ -267,17 +267,20 @@ fn hex_from_color(c: [f64; 4]) -> String {
 }
 
 fn slider_kind(default: f64, key: &str) -> PluginParamKind {
+    let default = if default.is_finite() { default.clamp(-1.0e9, 1.0e9) } else { 0.0 };
     if key.to_ascii_lowercase().contains("angle") || key.to_ascii_lowercase().contains("rotation") {
         return PluginParamKind::Angle { default };
     }
-    let (min, max, slider_min, slider_max, decimals) = if default >= 0.0 && default <= 1.0 {
+    let (min, max, slider_min, slider_max, decimals) = if (0.0..=1.0).contains(&default) {
         (0.0, 1.0, 0.0, 1.0, 2)
     } else if default > 1.0 {
-        let max = (default * 3.0).max(default + 1.0).min(100_000.0);
-        (0.0, max, 0.0, max, 2)
+        let suggested = (default * 3.0).max(default + 1.0).min(100_000.0);
+        let max = suggested.max(default);
+        (0.0, max, 0.0, suggested.min(max), 2)
     } else {
-        let min = (default * 3.0).min(-1.0).max(-100_000.0);
-        (min, 0.0, min, 0.0, 2)
+        let suggested = (default * 3.0).min(-1.0).max(-100_000.0);
+        let min = suggested.min(default);
+        (min, 0.0, suggested.max(min), 0.0, 2)
     };
     PluginParamKind::Slider {
         default,
@@ -332,7 +335,8 @@ impl CapCraftReelFx {
                     default: color_from_hex(&setting.default),
                 },
                 capcraft_reelfx::Kind::Number => {
-                    let default = setting.default.parse::<f64>().unwrap_or(0.0);
+                    let parsed = setting.default.parse::<f64>().unwrap_or(0.0);
+                    let default = if parsed.is_finite() { parsed.clamp(-1.0e9, 1.0e9) } else { 0.0 };
                     slider_kind(default, &setting.key)
                 }
             };
