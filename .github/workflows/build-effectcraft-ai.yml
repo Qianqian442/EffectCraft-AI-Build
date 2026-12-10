@@ -121,7 +121,6 @@ on:
       - '.github/workflows/test-ae-cpp-native-core.yml'
       - '.github/scripts/add_purple_theme.py'
       - '.github/scripts/add_home_layout_switch.py'
-      - '.github/scripts/patch_absentmotion_external_navigation.py'
       - '.github/scripts/pin_android_signing_certificate.py'
       - '.github/scripts/ai_video_export.rs'
       - '.github/scripts/sapphire_compat_pack.rs'
