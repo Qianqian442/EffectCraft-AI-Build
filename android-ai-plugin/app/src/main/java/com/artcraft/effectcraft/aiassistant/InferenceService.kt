@@ -110,10 +110,10 @@ class InferenceService : Service() {
     companion object {
         private const val AI_GENERATE = 1
         private const val AI_RESPONSE = 2
-        private const val MODEL_FILE = "qwen3-4b-instruct-2507-q4_K_M.gguf"
+        private const val MODEL_FILE = "Qwen3-4B-Instruct-2507-Q6_K.gguf"
         private const val LEGACY_MODEL_FILE = "DeepSeek-R1-Distill-Qwen-1.5B-IQ4_XS.gguf"
-        private const val ENHANCED_MODEL_SIZE_BYTES = 2_497_280_480L
-        private const val ENHANCED_MIN_RAM_BYTES = 8L * 1024L * 1024L * 1024L
+        private const val ENHANCED_MODEL_SIZE_BYTES = 3_306_261_216L
+        private const val ENHANCED_MIN_RAM_BYTES = 10L * 1024L * 1024L * 1024L
         private const val LEGACY_MIN_MODEL_BYTES = 500L * 1024L * 1024L
     }
 }
