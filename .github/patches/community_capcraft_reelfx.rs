@@ -478,7 +478,7 @@ mod tests {
                 // This is the contract that gives them saved values, undo and keyframe/curve UI.
                 let mut next_uid = 1u64;
                 let mut ids = effectcraft_project::build::Ids(&mut next_uid);
-                let mut group = crate::instantiate(spec, &mut ids, "ReelFX 参数", [72.0, 128.0]);
+                let mut group = crate::instantiate(spec, &mut ids, "ReelFX 参数", [270.0, 480.0]);
                 let strength = group.prop_mut("fx_strength");
                 assert!(strength.is_some(), "native project property fx_strength missing: {id}");
                 if let Some(strength) = strength {
@@ -511,10 +511,11 @@ mod tests {
                     }
                 }
                 let params = PluginParams { manifest, flat: &flat, texts: &texts };
+                let (width, height) = (270usize, 480usize);
                 let mut frame = PluginFrame {
-                    width: 72,
-                    height: 128,
-                    pixels: &mut vec![[0.25, 0.32, 0.4, 1.0]; 72 * 128],
+                    width,
+                    height,
+                    pixels: &mut vec![[0.25, 0.32, 0.4, 1.0]; width * height],
                     scale: 1.0,
                 };
                 let render_result = instance.render(&mut frame, &params, 0.35);
