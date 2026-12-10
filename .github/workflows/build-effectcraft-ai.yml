@@ -807,12 +807,7 @@ jobs:
             .github/scripts/add_ai_assistant_fullscreen_drag.py \
             .github/scripts/add_effect_controls_crash_guard.py \
             .github/scripts/integrate_cpp_parameter_ui.py \
-            .github/scripts/add_am_style_undo_redo.py \
-            .github/scripts/add_am_mobile_layout.py \
-            .github/scripts/build_am_mobile_editing_page.py \
-            .github/scripts/add_mobile_camera_tracker_ui.py \
-            .github/scripts/add_am_motion_effect_editor.py \
-            .github/scripts/add_am_brand_label.py \
+            .github/scripts/install_absentmotion_native_workspace.py \
             .github/scripts/add_home_layout_switch.py \
             .github/scripts/pin_android_signing_certificate.py \
             .github/scripts/add_open_source_craft_plugins.py \
@@ -1711,79 +1706,42 @@ jobs:
           grep -Fq 'ae-cpp-parameter-bridge' "$EFFECTCRAFT_DIR/crates/ui-egui/Cargo.toml"
           echo "Android hot-number, text entry and slider use the shared C++ parameter model; visible widget layout is unchanged."
 
-      - name: Add AM-style touch Undo and Redo controls
-        env:
-          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
-        run: |
-          python3 -m py_compile build-assets/.github/scripts/add_am_style_undo_redo.py
-          python3 build-assets/.github/scripts/add_am_style_undo_redo.py
-
-      - name: Add independent AM portrait editor while preserving native Ae editor
+      - name: Replace all bespoke AM UI with the AbsentMotion-native workspace
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
         run: |
-          python3 -m py_compile build-assets/.github/scripts/add_am_mobile_layout.py
-          python3 build-assets/.github/scripts/add_am_mobile_layout.py
-          # The main APK must install the same independent AM editor already compiled
-          # by the dedicated integration validation workflow; rotating the Ae DockArea
-          # is not an AM editing page.
-          python3 -m py_compile build-assets/.github/scripts/build_am_mobile_editing_page.py
-          python3 build-assets/.github/scripts/build_am_mobile_editing_page.py
-          python3 -m py_compile build-assets/.github/scripts/add_mobile_camera_tracker_ui.py
-          python3 build-assets/.github/scripts/add_mobile_camera_tracker_ui.py
-          python3 -m py_compile build-assets/.github/scripts/apply_ae_10gb_am_performance_profile.py
-          python3 build-assets/.github/scripts/apply_ae_10gb_am_performance_profile.py
-          python3 -m py_compile build-assets/.github/scripts/add_am_motion_effect_editor.py
-          python3 build-assets/.github/scripts/add_am_motion_effect_editor.py
-          python3 -m py_compile build-assets/.github/scripts/add_am_single_motion_surface.py
-          python3 build-assets/.github/scripts/add_am_single_motion_surface.py
-          python3 -m py_compile build-assets/.github/scripts/add_am_effect_stack_navigation.py
-          python3 build-assets/.github/scripts/add_am_effect_stack_navigation.py
-          python3 -m py_compile build-assets/.github/scripts/fix_am_effect_stack_reverse_transition.py
-          python3 build-assets/.github/scripts/fix_am_effect_stack_reverse_transition.py
-          python3 -m py_compile build-assets/.github/scripts/add_am_text_voice_tts.py
-          python3 build-assets/.github/scripts/add_am_text_voice_tts.py
-          # Bundle the pinned Sherpa-ONNX native AAR, matching JVM API JAR,
-          # Chinese VITS model and ARM64 SoundTouch DSP before Gradle/Cargo build.
-          # Synthesis remains on-device; validate the exact split dependency layout.
-          python3 -m py_compile build-assets/.github/scripts/install_sherpa_offline_tts.py
-          python3 build-assets/.github/scripts/install_sherpa_offline_tts.py
-          test -s "$ARTCRAFT_DIR/templates/gradle/libs/sherpa-onnx-2.0.3-native.aar"
-          test -s "$ARTCRAFT_DIR/templates/gradle/libs/sherpa-onnx-jvm-2.0.3.jar"
-          test -s "$ARTCRAFT_DIR/source/effectcraft/assets/ae-tts/sherpa-onnx-vits-zh-ll/model.onnx"
-          test -s "$ARTCRAFT_DIR/templates/android-extra-jniLibs/arm64-v8a/libAePitchShifter.so"
-          grep -Fq "AE_SHERPA_OFFLINE_TTS_JVM_API_V2" "$ARTCRAFT_DIR/lib/android_project.py"
-          grep -Fq "AE_SOUNDTOUCH_PITCH_DSP_V1" "$ARTCRAFT_DIR/lib/build-common.sh"
-          grep -Fq "EFFECTCRAFT_ANDROID_AM_TEXT_TO_SPEECH_V1" "$ARTCRAFT_DIR/templates/android/SafActivity.java"
-          grep -Fq "EFFECTCRAFT_AM_TEXT_VOICE_EDITOR_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/am_editor.rs"
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/install_absentmotion_native_workspace.py
+          python3 build-assets/.github/scripts/install_absentmotion_native_workspace.py
           HOME_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/home.rs"
           FRAME_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/app/frame.rs"
-          HEADER_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
           DOCK_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/dock.rs"
           LIB_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/lib.rs"
           AM_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/am_editor.rs"
-          grep -Fq "EFFECTCRAFT_AM_PORTRAIT_HOME_V1" "$HOME_RS"
-          grep -Fq 'let header_h = if self.ui.workspace == "AM 竖屏" { 0.0 } else { 40.0 };' "$FRAME_RS"
-          ! grep -Fq 'let header_h = 64.0;' "$FRAME_RS"
-          grep -Fq 'let rx = workspace_menu(app, ui, p, rx, cy);' "$HEADER_RS"
-          grep -Fq 'workspace_tabs(app, ui, p, rx, left, cy);' "$HEADER_RS"
-          ! grep -Fq 'EFFECTCRAFT_LAYOUT_SWITCH_RESERVED_ROW_V1' "$HEADER_RS"
-          grep -Fq 'FixedSecond(300.0)' "$DOCK_RS"
-          grep -Fq 'FixedFirst(300.0)' "$DOCK_RS"
-          grep -Fq 'if self.ui.workspace == "AM 竖屏" && !self.ui.start_screen {' "$FRAME_RS"
+          grep -Fq 'EFFECTCRAFT_ABSENTMOTION_FULL_WORKSPACE_V1' "$FRAME_RS"
+          grep -Fq 'if self.ui.workspace == "AM 竖屏" {' "$FRAME_RS"
           grep -Fq 'crate::am_editor::show(self, ui, full);' "$FRAME_RS"
+          grep -Fq '"AM 竖屏"' "$DOCK_RS"
           grep -Fq 'pub mod am_editor;' "$LIB_RS"
-          grep -Fq 'EFFECTCRAFT_AM_INDEPENDENT_EDITOR_SURFACE_V1' "$AM_RS"
-          grep -Fq 'EFFECTCRAFT_AM_PREVIEW_ASPECT_RATIO_V1' "$AM_RS"
-          grep -Fq 'let title_right = (aspect_rect.min.x - 6.0).max(title_left);' "$AM_RS"
-          grep -Fq 'let preview_aspect = PREVIEW_ASPECT_RATIOS[aspect_index]' "$AM_RS"
-          grep -Fq 'EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1' "$AM_RS"
-          grep -Fq '滑动此处以移动图层' "$AM_RS"
-          grep -Fq 'am.motion.effects.open' "$AM_RS"
-          grep -Fq 'EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1' "$AM_RS"
-          echo "Verified AM routes to its own portrait editor while the original Ae DockArea remains intact."
-
+          grep -Fq 'AbsentMotion-derived mobile editor surface' "$AM_RS"
+          grep -Fq 'crate::panels::viewer::show(app, ui, preview);' "$AM_RS"
+          grep -Fq 'exec(app, "prop.select"' "$AM_RS"
+          grep -Fq 'exec(app, "prop.addKey"' "$AM_RS"
+          grep -Fq 'exec(app, "prop.toggleKey"' "$AM_RS"
+          grep -Fq 'exec(app, "prop.set"' "$AM_RS"
+          grep -Fq 'KEY_INACTIVE' "$AM_RS"
+          grep -Fq 'effectcraft_engine::effects::all()' "$AM_RS"
+          grep -Fq 'effectcraft_engine::effects::categories()' "$AM_RS"
+          grep -Fq 'exec(app, "keys.setEase"' "$AM_RS"
+          grep -Fq 'exec(app, "layer.setSwitch"' "$AM_RS"
+          ! grep -Fq 'EFFECTCRAFT_AM_PORTRAIT_HOME_V1' "$HOME_RS"
+          ! grep -Fq 'show_am_portrait_home' "$HOME_RS"
+          ! grep -Fq 'EFFECTCRAFT_AM_INDEPENDENT_EDITOR_SURFACE_V1' "$AM_RS"
+          ! grep -Fq 'EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1' "$AM_RS"
+          ! grep -Fq 'EFFECTCRAFT_AM_TEXT_VOICE_EDITOR_V1' "$AM_RS"
+          ! grep -Fq 'am.motion.effects.open' "$AM_RS"
+          echo "Verified that AM 竖屏 replaces the full former AM surface with the AbsentMotion-derived home, editor, keyframe/curve controls and complete live Ae effect catalogue."
       - name: Keep layout switching in the editing toolbar, not on Home
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
