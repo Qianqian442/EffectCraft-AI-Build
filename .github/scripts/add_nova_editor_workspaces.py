@@ -9,7 +9,6 @@ DOCK_MARKER = "EFFECTCRAFT_NOVA_EDITOR_LAYOUT_V2"
 STATE_MARKER = "EFFECTCRAFT_NOVA_WORKSPACE_TRANSITION_STATE_V1"
 WINDOW_MARKER = "EFFECTCRAFT_NOVA_WORKSPACE_TRANSITION_SET_V1"
 FRAME_MARKER = "EFFECTCRAFT_NOVA_WORKSPACE_TRANSITION_V1"
-SWITCH_MARKER = "EFFECTCRAFT_UNIFIED_LAYOUT_SWITCHER_V2"
 
 WORKSPACE = "Nova 编辑布局"
 
@@ -32,51 +31,6 @@ DOCK_ARM = r'''
             ),
             tabs(&[Timeline, RenderQueue, Markers], 0),
         ),
-'''
-
-OLD_SWITCH = r'''    let layout_rect = Rect::from_min_size(pos2(rect.min.x + 43.0, rect.min.y + 7.0), vec2(78.0, 30.0));
-    let layout_id = Id::new("am-independent-layout-menu");
-    let layout_response = button(ui, layout_rect, "Ae×am ▾", "am-layout");
-    app.auto.add_response("am.header.layout", &layout_response, "切换 Ae / AM 布局");
-    if layout_response.clicked() {
-        crate::widgets::open_popup(ui, layout_id);
-    }
-    let choices = vec!["Ae 原布局".to_string(), "AM 竖屏布局".to_string()];
-    if let Some(choice) = crate::widgets::popup_menu(ui, layout_id, layout_rect.left_bottom(), &choices, Some(1)) {
-        app.set_workspace(if choice == 0 { "Default" } else { WORKSPACE });
-    }
-'''
-
-NEW_SWITCH = r'''    // EFFECTCRAFT_UNIFIED_LAYOUT_SWITCHER_V2
-    // Keep this control at the original Ae/AM switcher's exact top-left position.
-    // The Nova Editor name is localized in the UI; NE is only its abbreviation.
-    let layout_rect = Rect::from_min_size(pos2(rect.min.x + 43.0, rect.min.y + 7.0), vec2(78.0, 30.0));
-    let layout_id = Id::new("ae-unified-layout-menu");
-    let layout_response = button(ui, layout_rect, "切换布局 ▾", "am-layout");
-    app.auto.add_response("am.header.layout", &layout_response, "切换编辑布局");
-    if layout_response.clicked() {
-        crate::widgets::open_popup(ui, layout_id);
-    }
-    let choices = vec![
-        "Ae 原版布局".to_string(),
-        "AM 竖屏布局".to_string(),
-        "Nova 编辑布局".to_string(),
-    ];
-    let selected = match app.ui.workspace.as_str() {
-        "Default" => Some(0),
-        "AM 竖屏" => Some(1),
-        "Nova 编辑布局" => Some(2),
-        _ => Some(0),
-    };
-    if let Some(choice) = crate::widgets::popup_menu(ui, layout_id, layout_rect.left_bottom(), &choices, selected) {
-        let target = match choice {
-            0 => "Default",
-            1 => "AM 竖屏",
-            2 => "Nova 编辑布局",
-            _ => "Default",
-        };
-        app.set_workspace(target);
-    }
 '''
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:
@@ -107,25 +61,6 @@ def patch_dock(root: Path) -> None:
         raise SystemExit("Nova 编辑布局 was not registered.")
     path.write_text(source, encoding="utf-8")
     print("Registered one Nova 编辑布局 workspace; no extra Nova sub-layouts were added.")
-
-
-def patch_am_switcher(root: Path) -> None:
-    path = root / "crates/ui-egui/src/am_editor.rs"
-    if not path.is_file():
-        raise SystemExit(f"Generated AM editor source is missing: {path}")
-    source = path.read_text(encoding="utf-8")
-    if SWITCH_MARKER not in source:
-        source = replace_once(source, OLD_SWITCH, NEW_SWITCH, "original AM layout-switch button")
-        path.write_text(source, encoding="utf-8")
-    source = path.read_text(encoding="utf-8")
-    for token in (SWITCH_MARKER, "切换布局", "Ae 原版布局", "AM 竖屏布局", "Nova 编辑布局"):
-        if token not in source:
-            raise SystemExit(f"Chinese unified workspace selector is missing: {token}")
-    if 'pos2(rect.min.x + 43.0, rect.min.y + 7.0)' not in source:
-        raise SystemExit("The unified workspace selector moved away from the previous AM switch position.")
-    if "Nova Editor · 手机时间轴" in source or "Nova Editor · 动效工作台" in source:
-        raise SystemExit("Nova's reference sub-layouts must not become separate Ae workspaces.")
-    print("Moved the unified Chinese layout selector to the original AM switch button position.")
 
 
 def patch_state(root: Path) -> None:
@@ -218,7 +153,6 @@ def main() -> None:
     if not root.is_dir():
         raise SystemExit("EFFECTCRAFT_DIR must point to the checked-out EffectCraft source.")
     patch_dock(root)
-    patch_am_switcher(root)
     patch_state(root)
     patch_workspace_controller(root)
     patch_frame(root)
