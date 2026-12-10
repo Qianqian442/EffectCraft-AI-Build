@@ -182,6 +182,30 @@ def patch_effects_crate(root: Path, build_assets: Path) -> None:
     if not module.is_file() or MODULE_MARKER not in module.read_text(encoding="utf-8"):
         shutil.copyfile(template, module)
 
+    # Keep every licence needed by the adapter and its embedded font assets with the app.
+    licence_dir = root / "assets/licenses"
+    licence_dir.mkdir(parents=True, exist_ok=True)
+    licence_files = {
+        forge / "LICENSE": licence_dir / "capcraft-forge-AGPL-3.0.txt",
+        forge / "src/crates/capcraft-reelfx/LICENSE-claude-video-effects.txt": licence_dir / "claude-video-effects-MIT.txt",
+        forge / "src/crates/capcraft-reelfx/fonts/OFL-PlayfairDisplay.txt": licence_dir / "capcraft-playfair-display-OFL.txt",
+        forge / "src/crates/capcraft-reelfx/fonts/OFL-SpaceMono.txt": licence_dir / "capcraft-space-mono-OFL.txt",
+    }
+    for source, target in licence_files.items():
+        if not source.is_file():
+            raise SystemExit(f"Required CapCraft ReelFX licence file is missing: {source}")
+        shutil.copyfile(source, target)
+    notice = licence_dir / "capcraft-forge-reelfx-NOTICE.txt"
+    notice.write_text(
+        "CapCraft Forge ReelFX adapter for Ae\n"
+        "Source: android-forge/capcraft-forge v0.0.9 (commit 6983266305cbbed8930a15f2e7502315504ad460)\n"
+        "CapCraft Forge: AGPL-3.0-or-later. ReelFX source attribution: CapCraft Forge contributors.\n"
+        "The original claude-video-effects drawing algorithms are credited to Vibha Ramprakash and licensed MIT.\n"
+        "Embedded Playfair Display and Space Mono fonts retain their OFL terms. See the adjacent licence files.\n"
+        "Ae integrates the rendering routines through its native effect plug-in API; effect instances are stored in Ae projects.\n",
+        encoding="utf-8",
+    )
+
 
 def patch_session_registration(root: Path) -> None:
     path = root / "crates/engine/src/lib.rs"
