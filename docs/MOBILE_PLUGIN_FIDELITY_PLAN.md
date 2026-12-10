@@ -106,7 +106,7 @@ AM 的主页、效果浏览器、编辑页、图层时间轴、关键帧和曲�
 - **Warp Stabilizer 原生能力**：逐帧跟踪背景特征、位置/缩放/旋转/透视/子空间网格稳定、自动裁切/缩放、边缘合成。它可作为 Lockdown 的稳定化和网格技术参考，但不等于 Lockdown 的任意可变形表面跟踪、稳定画布绘制和贴图回投。
 - **Mocha Shape 数据渲染**：当前形状蒙版可读取带逐帧顶点的 JSON，并支持羽化与多种遮罩混合；但这只是“已跟踪形状的渲染/回放”，不是 Mocha/Lockdown 的追踪求解器。
 - **原生粒子模拟**：引擎已有 CC Particle World、CC Particle Systems II、Particle Playground Cannon 等步进模拟，支持固定时间步、按播放头随机访问和 CPU/GPU 粒子数据交换；它是 Trapcode 移植的底层参考，不等于 Particular 的全部发射器、子系统、群集、碰撞和物理特性。
-- **AM 触控操作改造**：新增 add_mobile_camera_tracker_ui.py，在 AM 预览中开启专用触控上下文，使跟踪点可以逐个点按累积选择、点空白清空；在 AM 效果控制抽屉中提供“跟踪点操作”菜单，复用原生 camera.* 命令完成设地面、创建对象、删除点和导出场景。桌面 Ae 的 Shift 多选和右键菜单保留原样。该改动等待主 APK 构建/运行验证。
+- **AM 触控与跟踪操作**：不再使用 Ae 的 egui 页面模拟 AM。跟踪点、画布、曲线和效果操作应随固定版本 AbsentMotion 的原生 Compose/C++ 源码一起集成；其 Activity、Engine/JNI 和媒体/项目接口尚未接入 Ae 单 APK，不能标记为完成。GeoTracker 类触控模型点、对象姿态及相机校准仍按独立插件工作台需求实现。
 
 ## 6. 当前源码验收基线
 
