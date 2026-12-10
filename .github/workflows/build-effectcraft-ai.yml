@@ -2066,6 +2066,22 @@ jobs:
           python3 -m unittest discover -s build-assets/.github/scripts/tests -p test_generate_effect_covers.py -v
           python3 -m py_compile build-assets/.github/scripts/generate_effect_covers.py build-assets/.github/scripts/verify_effect_cover_manifest.py
           python3 build-assets/.github/scripts/generate_effect_covers.py --prepare
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/effects_presets.rs")
+          source = p.read_text(encoding="utf-8")
+          old = """        depth_keeps(&view.depth, e)
+              && (query.is_empty() || effectcraft_engine::effects::name_matches(e, &query) || crate::i18n::effects::matches(e.id, e.name, &query))
+          };"""
+          new = """        crate::generated_effect_covers::cover(e.id).is_some()
+              && depth_keeps(&view.depth, e)
+              && (query.is_empty() || effectcraft_engine::effects::name_matches(e, &query) || crate::i18n::effects::matches(e.id, e.name, &query))
+          };"""
+          if source.count(old) != 1:
+              raise SystemExit("Cannot find unique Effects & Presets registry filter; refusing to leave unvalidated entries visible.")
+          p.write_text(source.replace(old, new, 1), encoding="utf-8")
+          PY
+          grep -Fq 'crate::generated_effect_covers::cover(e.id).is_some()' "$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/effects_presets.rs"
           cargo run --release -p effectcraft-effects --example generate_effect_covers -- \
             "$EFFECTCRAFT_DIR/.build/effect-cover-reference/dog-reference.png" \
             "$EFFECTCRAFT_DIR/assets/effect-covers/dog" \
