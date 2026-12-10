@@ -136,7 +136,19 @@ def main() -> None:
         if len(set(parameter_ids)) != len(parameter_ids):
             raise SystemExit(f"{effect['id']}: duplicate typed parameter identifiers.")
 
+    # Source metadata is not a user-visible effect. A record is exposed only after
+    # an actual shared renderer has passed the explicit renderer-validation gate.
+    for effect in records.values():
+        effect["source_cover_imported"] = False
+        effect["cover_policy"] = "generate_from_actual_ae_renderer_using_shared_reference_image"
+        effect["cover_status"] = "pending_actual_renderer_validation"
+        effect["user_visible"] = (
+            effect.get("integration") == "renderer_validated"
+            and effect.get("availability") == "renderer_validated"
+        )
+
     ordered = [records[key] for key in sorted(records)]
+    visible_count = sum(1 for item in ordered if item["user_visible"])
     report = {
         "schema_version": 1,
         "catalogue": "Ae Shared Effects",
@@ -144,6 +156,8 @@ def main() -> None:
         "editor_surfaces": ["ae", "am", "capcraft", "nova"],
         "pending_sources": {"nova": "Exact Nova video-editor source repository not yet verified; no Nova effects are claimed."},
         "effect_count": len(ordered),
+        "user_visible_effect_count": visible_count,
+        "cover_policy": "Never import source-pack covers; generate each cover from actual Ae renderer output. Source-only records are not visible in the effect browser.",
         "counts_by_source": {
             source: sum(1 for item in ordered if item["source"] == source)
             for source in sorted({item["source"] for item in ordered})
@@ -153,7 +167,7 @@ def main() -> None:
             for status in sorted({item["integration"] for item in ordered})
         },
         "effects": ordered,
-        "important": "Catalogue inventory is not proof of runtime availability. Only effects marked renderer-validated after Android preview, export and save/reopen tests may be shown as usable.",
+        "important": "Catalogue inventory is not proof of runtime availability. Only effects with integration=renderer_validated and availability=renderer_validated may be shown as usable; all other source-only records are audit-only and must be omitted from the user-facing effect browser.",
     }
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
