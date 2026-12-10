@@ -522,6 +522,9 @@ mod tests {
                 assert!(spec.name.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "effect name is not Chinese: {id}");
                 assert!(spec.params.iter().any(|p| p.id == "fx_duration"));
                 assert!(spec.params.iter().any(|p| p.id == "fx_strength"));
+                assert!(spec.params.iter().any(|p| p.id == "face_x"));
+                assert!(spec.params.iter().any(|p| p.id == "face_y"));
+                assert!(spec.params.iter().any(|p| p.id == "face_width"));
 
                 // Every imported effect's controls must instantiate as ordinary Ae properties.
                 // This is the contract that gives them saved values, undo and keyframe/curve UI.
@@ -601,10 +604,15 @@ mod tests {
                 }
                 let params = PluginParams { manifest, flat: &flat, texts: &texts };
                 let (width, height) = (test_width, test_height);
+                let mut pixels = vec![[0.25, 0.32, 0.4, 1.0]; width * height];
+                // A transparent cut-out region exercises the optional alpha-mask bridge.
+                for pixel in pixels.iter_mut().take(width * height / 4) {
+                    *pixel = [0.0, 0.0, 0.0, 0.0];
+                }
                 let mut frame = PluginFrame {
                     width: width as u32,
                     height: height as u32,
-                    pixels: &mut vec![[0.25, 0.32, 0.4, 1.0]; width * height],
+                    pixels: &mut pixels,
                     scale: 1.0,
                 };
                 let render_result = instance.render(&mut frame, &params, 0.35);
