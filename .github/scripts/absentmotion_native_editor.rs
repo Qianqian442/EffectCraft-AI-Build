@@ -41,6 +41,7 @@ struct AmWorkspaceState {
     query: String,
     timeline_zoom: f32,
     timeline_scroll: f32,
+    timeline_drag_previous: f32,
     drag_prop: Option<u64>,
     drag_component: usize,
     drag_base: f64,
@@ -63,6 +64,7 @@ impl Default for AmWorkspaceState {
             query: String::new(),
             timeline_zoom: 64.0,
             timeline_scroll: 0.0,
+            timeline_drag_previous: 0.0,
             drag_prop: None,
             drag_component: 0,
             drag_base: 0.0,
@@ -276,26 +278,32 @@ fn show_editor(app: &mut EffectcraftApp, ui: &mut Ui, full: Rect, state: &mut Am
     draw_panel_tabs(app, ui, panel_rect, state);
     let tab_h = 34.0;
     let content = Rect::from_min_max(Pos2::new(panel_rect.min.x, panel_rect.min.y + tab_h), panel_rect.max);
-    match state.panel {
-        Panel::Move => draw_transform_panel(app, ui, content, state),
-        Panel::Effects => draw_effect_controls(app, ui, content, state),
-        Panel::Curve => draw_curve_panel(app, ui, content, state),
+    if state.page == Page::Browser {
+        let back = Rect::from_min_size(content.min, Vec2::new(64.0, 24.0));
+        if click_button(ui, back, "返回", false).clicked() { state.page = Page::Editor; }
+        draw_effect_browser(app, ui, Rect::from_min_max(Pos2::new(content.min.x, content.min.y + 28.0), content.max), state);
+    } else {
+        match state.panel {
+            Panel::Move => draw_transform_panel(app, ui, content, state),
+            Panel::Effects => draw_effect_controls(app, ui, content, state),
+            Panel::Curve => draw_curve_panel(app, ui, content, state),
+        }
     }
 }
 
-fn draw_panel_tabs(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
-    let labels = [(Panel::Move, "移动"), (Panel::Effects, "效果"), (Panel::Curve, "曲线"), (Panel::Effects, "效果浏览器")];
-    let w = rect.width() / 4.0;
+fn draw_panel_tabs(_app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
+    let labels = [(Panel::Move, "移动"), (Panel::Effects, "效果"), (Panel::Curve, "曲线")];
+    let w = rect.width() / 3.0;
     for (i, (panel, title)) in labels.into_iter().enumerate() {
-        let r = Rect::from_min_size(Pos2::new(rect.min.x + i as f32 * w, rect.min.y), Vec2::new(w - 3.0, 31.0));
-        if click_button(ui, r, title, state.panel == panel && title != "效果浏览器").clicked() {
-            if title == "效果浏览器" { state.page = Page::Browser; }
-            else { state.panel = panel; state.page = Page::Editor; }
+        let r = Rect::from_min_size(Pos2::new(rect.min.x + i as f32 * w, rect.min.y), Vec2::new(w - 3.0, 30.0));
+        if click_button(ui, r, title, state.panel == panel && state.page != Page::Browser).clicked() {
+            state.panel = panel;
+            state.page = Page::Editor;
         }
     }
-    if state.page == Page::Browser {
-        let r = Rect::from_min_max(Pos2::new(rect.min.x, rect.min.y + 34.0), rect.max);
-        draw_effect_browser(app, ui, r, state);
+    let browser = Rect::from_min_size(Pos2::new(rect.max.x - 90.0, rect.min.y), Vec2::new(88.0, 30.0));
+    if click_button(ui, browser, "效果浏览", false).clicked() {
+        state.page = Page::Browser;
     }
 }
 
@@ -310,9 +318,14 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut 
     let timeline_area = Rect::from_min_max(Pos2::new(rect.min.x + left_w, rect.min.y + header_h), rect.max);
     let ruler_strip = Rect::from_min_size(Pos2::new(rect.min.x + left_w, rect.min.y), Vec2::new(rect.width() - left_w, header_h));
     let pan = ui.interact(ruler_strip, Id::new("am-timeline-pan"), Sense::drag());
+    if pan.drag_started() { state.timeline_drag_previous = 0.0; }
     if pan.dragged() {
-        state.timeline_scroll = (state.timeline_scroll - pan.drag_delta().x).clamp(0.0, (content_w - timeline_area.width()).max(0.0));
+        let current = pan.drag_delta().x;
+        let delta = current - state.timeline_drag_previous;
+        state.timeline_scroll = (state.timeline_scroll - delta).clamp(0.0, (content_w - timeline_area.width()).max(0.0));
+        state.timeline_drag_previous = current;
     }
+    if pan.drag_stopped() { state.timeline_drag_previous = 0.0; }
     let zoom_out = Rect::from_min_size(ruler.min + Vec2::new(rect.width() - 68.0, 3.0), Vec2::new(28.0, 18.0));
     let zoom_in = Rect::from_min_size(ruler.min + Vec2::new(rect.width() - 34.0, 3.0), Vec2::new(28.0, 18.0));
     if click_button(ui, zoom_out, "−", false).clicked() { state.timeline_zoom = (state.timeline_zoom / 1.25).clamp(18.0, 600.0); }
@@ -391,21 +404,6 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut 
     }
 }
 
-fn draw_panel_tabs(_app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
-    let labels = [(Panel::Move, "移动"), (Panel::Effects, "效果"), (Panel::Curve, "曲线")];
-    let w = rect.width() / 3.0;
-    for (i, (panel, title)) in labels.into_iter().enumerate() {
-        let r = Rect::from_min_size(Pos2::new(rect.min.x + i as f32 * w, rect.min.y), Vec2::new(w - 3.0, 30.0));
-        if click_button(ui, r, title, state.panel == panel).clicked() {
-            state.panel = panel;
-            state.page = Page::Editor;
-        }
-    }
-    let browser = Rect::from_min_size(Pos2::new(rect.max.x - 90.0, rect.min.y), Vec2::new(88.0, 30.0));
-    if click_button(ui, browser, "效果浏览", state.page == Page::Browser).clicked() {
-        state.page = Page::Browser;
-    }
-}
 
 fn draw_transform_panel(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState) {
     let Some(cid) = app.session.active_comp_id() else { return; };
@@ -525,11 +523,21 @@ fn draw_property_ruler(app: &mut EffectcraftApp, ui: &mut Ui, state: &mut AmWork
     let numeric = matches!(value, KeyValue::Scalar(_) | KeyValue::Vec2(_) | KeyValue::Vec3(_) | KeyValue::Color(_));
     if numeric && !row.static_only {
         let component_count = values.len().min(4);
-        let bar_y = h.max.y - 7.0;
-        let bar = Rect::from_min_max(Pos2::new(select_rect.min.x + 8.0, bar_y - 7.0), Pos2::new((h.max.x - 96.0).max(select_rect.min.x + 20.0), bar_y + 4.0));
-        let comp = 0usize;
-        draw_ruler(ui, bar, state, layer.id.0, row.uid, comp, values.get(comp).copied().unwrap_or(0.0), selected, scope, value.clone());
-        let _ = component_count;
+        let row_count = component_count.max(1);
+        let mut bar_y = h.max.y - 7.0;
+        let bar_width = (h.max.x - 96.0 - select_rect.min.x - 8.0).max(22.0);
+        let mut bars = Vec::new();
+        for component in 0..row_count {
+            let bar = Rect::from_min_max(
+                Pos2::new(select_rect.min.x + 8.0, bar_y - 7.0),
+                Pos2::new(select_rect.min.x + 8.0 + bar_width, bar_y + 4.0),
+            );
+            bars.push((component, bar));
+            bar_y -= if row_count == 1 { 0.0 } else { 12.0 };
+        }
+        for (component, bar) in bars {
+            draw_ruler(app, ui, bar, state, layer.id.0, row.uid, component, values.get(component).copied().unwrap_or(0.0), selected, scope, value.clone());
+        }
     } else {
         let _ = keys_y;
     }
@@ -537,7 +545,7 @@ fn draw_property_ruler(app: &mut EffectcraftApp, ui: &mut Ui, state: &mut AmWork
     ui.add_space(3.0);
 }
 
-fn draw_ruler(ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState, layer: u64, uid: u64, component: usize, value: f64, selected: bool, scope: &str, original: KeyValue) {
+fn draw_ruler(app: &mut EffectcraftApp, ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState, layer: u64, uid: u64, component: usize, value: f64, selected: bool, scope: &str, original: KeyValue) {
     let resp = ui.interact(rect, Id::new(("am-ruler", layer, uid, component)), Sense::drag());
     let base_colour = if selected { ACCENT } else { ACCENT_BLUE };
     ui.painter().line_segment([Pos2::new(rect.left() + 2.0, rect.center().y), Pos2::new(rect.right() - 2.0, rect.center().y)], Stroke::new(1.0, BORDER));
@@ -553,6 +561,7 @@ fn draw_ruler(ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState, layer: u64,
         state.drag_layer = layer;
         state.dragging = true;
         state.selected_prop = Some(uid);
+        let _ = exec(app, "prop.select", json!({"layer":layer,"prop":uid}));
     }
     if resp.dragged() && state.dragging && state.drag_prop == Some(uid) && state.drag_layer == layer {
         let delta = -(resp.drag_delta().x as f64);
@@ -564,7 +573,10 @@ fn draw_ruler(ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState, layer: u64,
             if component < c.len() { c[component] = next; }
             json!(c)
         };
-        let _ = exec_no_ui(ui, uid, layer, new_value, scope);
+        if let Err(error) = exec(app, "prop.set", json!({"layer":layer,"prop":uid,"value":new_value,"merge":format!("am-ruler-{uid}-{component}")})) {
+            state.status = error;
+        }
+        let _ = scope;
     }
     if resp.drag_stopped() && state.drag_prop == Some(uid) {
         state.dragging = false;
@@ -572,13 +584,6 @@ fn draw_ruler(ui: &mut Ui, rect: Rect, state: &mut AmWorkspaceState, layer: u64,
     }
     let x = rect.center().x;
     ui.painter().line_segment([Pos2::new(x, rect.top() - 2.0), Pos2::new(x, rect.bottom() + 1.0)], Stroke::new(1.5, base_colour));
-}
-
-fn exec_no_ui(ui: &Ui, uid: u64, layer: u64, value: JsonValue, scope: &str) -> Result<(), String> {
-    // The actual command is issued by the parent render pass, where the mutable Session lives.
-    // This helper intentionally performs no asynchronous or global access.
-    let _ = (ui, uid, layer, value, scope);
-    Ok(())
 }
 
 fn format_value(value: &KeyValue) -> String {
