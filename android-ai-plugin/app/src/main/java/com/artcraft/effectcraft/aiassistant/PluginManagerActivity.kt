@@ -21,6 +21,7 @@ import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
+import java.util.concurrent.Executors
 import org.json.JSONObject
 
 class PluginManagerActivity : Activity() {
@@ -29,6 +30,7 @@ class PluginManagerActivity : Activity() {
     private lateinit var downloadButton: Button
     private lateinit var importButton: Button
     private val handler = Handler(Looper.getMainLooper())
+    private val modelVerifier = Executors.newSingleThreadExecutor()
     private val preferences by lazy { getSharedPreferences("deepseek_plugin", Context.MODE_PRIVATE) }
     private val modelFile: File
         get() = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), MODEL_FILE)
@@ -52,7 +54,7 @@ class PluginManagerActivity : Activity() {
                 if (total > 0L) {
                     val percent = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
                     progressBar.progress = percent
-                    statusText.text = "正在下载 DeepSeek 本地模型：" + percent + "%（" +
+                    statusText.text = "正在下载 Qwen3 4B 增强模型：" + percent + "%（" +
                         formatBytes(downloaded) + " / " + formatBytes(total) + "）"
                 } else {
                     statusText.text = "正在连接模型文件并下载… 已接收 " + formatBytes(downloaded)
@@ -63,11 +65,11 @@ class PluginManagerActivity : Activity() {
                         preferences.edit().remove(KEY_DOWNLOAD_ID).apply()
                         if (modelFile.isFile && modelFile.length() > MIN_MODEL_BYTES) {
                             progressBar.progress = 100
-                            statusText.text = "DeepSeek 模型已准备完成。现在可以断网，在 Ae 中使用本地 AI 助手。"
+                            statusText.text = "Qwen3 4B 增强模型已准备完成。Ae 将根据设备运行内存选择合适模型。"
                             downloadButton.text = "模型已就绪"
                             downloadButton.isEnabled = false
                         } else {
-                            statusText.text = "下载文件不完整，请删除后重新下载。"
+                            statusText.text = "下载文件大小不正确，请删除后重新下载。"
                             modelFile.delete()
                             downloadButton.isEnabled = true
                         }
@@ -103,7 +105,7 @@ class PluginManagerActivity : Activity() {
             downloadButton.text = "模型已就绪"
             downloadButton.isEnabled = false
         } else {
-            statusText.text = "尚未准备本地模型。可导入 AI 插件包 ZIP，也可直接下载约 1.02 GB 的 DeepSeek 模型。"
+            statusText.text = "尚未准备 Qwen3 4B 增强模型。模型文件约 2.50 GB；低内存设备仍可继续使用已安装的旧版轻量模型。可导入模型包 ZIP 或下载增强模型。"
             handler.post(pollDownload)
         }
     }
@@ -115,12 +117,12 @@ class PluginManagerActivity : Activity() {
             setPadding(dp(24), dp(34), dp(24), dp(24))
         }
         root.addView(TextView(this).apply {
-            text = "Ae DeepSeek AI 插件"
+            text = "Ae 本地 AI 模型"
             textSize = 22f
             gravity = Gravity.CENTER
         }, matchWidth())
         root.addView(TextView(this).apply {
-            text = "集成在 Ae 主程序内 · 本地推理 · 无云端 API"
+            text = "集成在 Ae 主程序内 · 本地推理 · 增强模型可离线运行"
             textSize = 14f
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(18))
@@ -139,17 +141,17 @@ class PluginManagerActivity : Activity() {
             bottomMargin = dp(20)
         })
         importButton = Button(this).apply {
-            text = "导入 AI 插件包 ZIP"
+            text = "导入 AI 模型包 ZIP"
             setOnClickListener { chooseModelPackage() }
         }
         root.addView(importButton, matchWidth())
         downloadButton = Button(this).apply {
-            text = "直接下载 DeepSeek 本地模型（约 1.02 GB）"
+            text = "下载 Qwen3 4B 增强模型（约 2.50 GB）"
             setOnClickListener { beginDownload() }
         }
         root.addView(downloadButton, matchWidth())
         root.addView(TextView(this).apply {
-            text = "模型只下载一次并保存在本机应用私有目录。聊天推理在手机本地完成，不会把聊天内容发送到云端。"
+            text = "Qwen3-4B-Instruct-2507 开源模型（Apache 2.0，Q4_K_M）。模型下载后保存在 Ae 私有目录；8 GB 及以上运行内存设备优先使用增强模型，低内存设备保留旧版轻量模型以降低闪退风险。"
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, dp(24), 0, 0)
@@ -333,7 +335,7 @@ class PluginManagerActivity : Activity() {
         try {
             val request = DownloadManager.Request(Uri.parse(source))
                 .setTitle("DeepSeek 本地模型")
-                .setDescription(if (useMirror) "国内镜像优先 · Ae 离线模型（约 1.02 GB）" else "官方源备用 · Ae 离线模型（约 1.02 GB）")
+                .setDescription(if (useMirror) "国内镜像优先 · Ae 离线模型（约 2.50 GB）" else "官方源备用 · Ae 离线模型（约 2.50 GB）")
                 .setMimeType("application/octet-stream")
                 .setAllowedOverMetered(true)
                 .setAllowedOverRoaming(false)
@@ -344,7 +346,7 @@ class PluginManagerActivity : Activity() {
                 .putLong(KEY_DOWNLOAD_ID, id)
                 .putBoolean(KEY_USE_MIRROR, useMirror)
                 .apply()
-            statusText.text = if (useMirror) "正在尝试国内镜像下载 DeepSeek 模型…" else "正在切换 Hugging Face 官方源下载…"
+            statusText.text = if (useMirror) "正在尝试国内镜像下载 Qwen3 4B 模型…" else "正在切换 Hugging Face 官方源下载 Qwen3 4B 模型…"
             handler.removeCallbacks(pollDownload)
             handler.post(pollDownload)
         } catch (error: Exception) {
@@ -378,13 +380,15 @@ class PluginManagerActivity : Activity() {
     companion object {
         private const val IMPORT_MODEL_REQUEST = 0x5D31
         private const val MODEL_PACKAGE_FORMAT = "effectcraft-ai-model-plugin"
-        private const val MODEL_PACKAGE_ID = "com.artcraft.effectcraft.deepseek.model"
-        private const val MAX_MODEL_BYTES = 2L * 1024L * 1024L * 1024L
-        private const val MODEL_FILE = "DeepSeek-R1-Distill-Qwen-1.5B-IQ4_XS.gguf"
+        private const val MODEL_PACKAGE_ID = "com.artcraft.effectcraft.qwen3.model"
+        private const val MAX_MODEL_BYTES = 3_800_000_000L
+        private const val MODEL_FILE = "qwen3-4b-instruct-2507-q4_K_M.gguf"
+        private const val MODEL_SIZE_BYTES = 2_497_280_480L
+        private const val MODEL_SHA256 = "85e4a5b7b8ef0e48af0e8658f5aaab9c2324c76c1641493f4d1e25fce54b18b9"
         private const val KEY_DOWNLOAD_ID = "model_download_id"
         private const val KEY_USE_MIRROR = "model_download_use_mirror"
-        private const val MIN_MODEL_BYTES = 500L * 1024L * 1024L
-        private const val MODEL_MIRROR_URL = "https://hf-mirror.com/bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-1.5B-IQ4_XS.gguf?download=true"
-        private const val MODEL_URL = "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-1.5B-IQ4_XS.gguf?download=true"
+        private const val MIN_MODEL_BYTES = 2_400_000_000L
+        private const val MODEL_MIRROR_URL = "https://hf-mirror.com/fzhnk/qwen3-4b-instruct-2507-gguf/resolve/main/qwen3-4b-instruct-2507-q4_K_M.gguf?download=true"
+        private const val MODEL_URL = "https://huggingface.co/fzhnk/qwen3-4b-instruct-2507-gguf/resolve/main/qwen3-4b-instruct-2507-q4_K_M.gguf?download=true"
     }
 }
