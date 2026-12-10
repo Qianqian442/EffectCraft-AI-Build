@@ -405,6 +405,7 @@ fn cpp_parameter_step_value(
         let _ = guard.parameter.cancel_gesture(previous);
     }
     let token = guard.parameter.begin_gesture().ok()?;
+    let before = guard.parameter.snapshot().ok()?.value;
     if guard.parameter.adjust(
         token,
         &CppParameterAdjustment::Step {
@@ -415,7 +416,6 @@ fn cpp_parameter_step_value(
         let _ = guard.parameter.cancel_gesture(token);
         return None;
     }
-    let before = guard.parameter.snapshot().ok()?.value;
     if guard.parameter.commit_gesture(token).is_err() {
         let _ = guard.parameter.cancel_gesture(token);
         return None;
