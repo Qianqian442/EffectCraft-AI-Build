@@ -4,6 +4,23 @@
 
 Desktop plug-ins are NOT all ported. This inventory distinguishes source-level algorithms and compatibility recreations from plugins genuinely integrated into the Android editor and verified on a device. Recognizing/importing a package, listing an effect in the browser, compiling a WASM module, or passing one isolated host test does not equal a full port.
 
+## Required complete-port scope (all previously requested targets)
+
+The following named desktop plug-ins/effect families are mandatory targets for this Ae project; none may be silently dropped from the roadmap. The word "complete" means the actual mobile workflow, not merely a browser entry, compatibility label, source file, one-frame renderer or imported archive.
+
+1. **Red Giant / Trapcode:** Particular, Form and the requested Universe/VFX effect families. Particular must cover emitters, shape/particle modes, forces, turbulence, collision, auxiliary systems, lighting, deterministic time sampling and presets. Form must cover 3D particle grids/objects, shape controls, audio-reactive modulation and editable depth.
+2. **Magic Bullet Looks:** full editable tool-chain, stage reorder/enable, curves, HSL, LUTs, scopes, colour-management and presets.
+3. **GeoTracker:** model-pin assignment, camera calibration, 6-DoF object solve, masks/occlusion correction, confidence review, model pose preview and editable baked transforms.
+4. **LoopFlow:** two editable masks, correspondence points, mesh flow, forward/reverse/ping-pong, loop continuity, speed/easing controls and timeline/render/export linkage.
+5. **Lockdown:** tracked deformable surface, touch correction, stabilize/paint/reproject, texture mapping and timeline/export linkage.
+6. **Newton:** 2D rigid-body system, collision shapes, forces, joints, sensors, solver controls, saved simulation recipes and editable transform-key baking.
+7. **Sapphire-style effects:** every requested effect family is to be implemented as a lawful compatible recreation or through a redistributable open module; the 11 current WASM modules do not satisfy the whole scope.
+8. **RSMB-style motion blur:** motion-vector/optical-flow estimation, shutter controls and temporal sampling; directional blur by itself does not satisfy the scope.
+9. **BIGFILMS packs/materials:** implement a complete user-authorized pack import, preview, timeline placement and management route. Do not redistribute paid pack binaries or presets without a separate licence.
+10. **Desktop plug-in host formats:** separately implement and validate AEX, OFX, ExtendScript, JSXBIN, CEP, UXP and FFX routes as applicable; one format's host does not imply support for another.
+
+Commercial products are not necessarily open source. For products whose official implementation cannot legally be redistributed, the delivery target is a function-complete clean-room compatibility implementation based on documented behaviour and lawful test assets, not copying protected binaries, bypassing licence/activation checks, or claiming the vendor's official code was ported. An item remains "incomplete" until the product-specific tests below pass.
+
 ## Product status
 
 | Product | Source work present | Gaps before full acceptance | Status |
