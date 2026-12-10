@@ -97,6 +97,8 @@ def main() -> None:
         fail("The numeric-only WASM ABI does not reject native-only text settings.")
 
     effects_cargo = (root / "crates/effects/Cargo.toml").read_text(encoding="utf-8")
+    if "effectcraft-time = { workspace = true }" not in effects_cargo:
+        fail("The effect test suite is missing its direct effectcraft-time dev dependency.")
     dependency = re.search(r'capcraft-reelfx = \{ path = "([^"]+)" \}', effects_cargo)
     if not dependency:
         fail("The pinned CapCraft ReelFX crate is not linked into Ae's effect engine.")
