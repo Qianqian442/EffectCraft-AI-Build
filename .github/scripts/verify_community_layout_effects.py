@@ -119,10 +119,10 @@ def main() -> None:
         fail("The 51 CapCraft plugins are not registered at engine startup.")
 
     browser = (root / "crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
-    if "EFFECTCRAFT_LAYOUT_SCOPED_EFFECT_BROWSER_V1" not in browser:
-        fail("The effect browser is not scoped by workspace.")
-    if 'app.ui.workspace == "CapCraft 布局"' not in browser or 'org.capcraftforge.reelfx.' not in browser:
-        fail("CapCraft Forge effects are not restricted to the CapCraft workspace.")
+    if "EFFECTCRAFT_SHARED_EFFECT_BROWSER_V2" not in browser:
+        fail("The effect browser does not expose the shared registry in every editor surface.")
+    if 'app.ui.workspace == "CapCraft 布局"' in browser:
+        fail("Shared effects must not be hidden from non-CapCraft editor surfaces.")
 
     license_dir = root / "assets/licenses"
     expected_licenses = (
