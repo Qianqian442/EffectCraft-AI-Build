@@ -356,7 +356,7 @@ def patch_java(artcraft: Path) -> None:
 """
     if poll_anchor not in source:
         raise SystemExit("Could not find the existing AI response bridge in SafActivity.java")
-    class_match = __import__("re").search(r"\bclass\s+([A-Za-z_][A-Za-z0-9_]*)\s+extends\s+Activity", source)
+    class_match = __import__("re").search(r"\bclass\s+([A-Za-z_][A-Za-z0-9_]*)\s+extends\s+(?:NativeActivity|Activity)", source)
     if not class_match:
         raise SystemExit("Could not identify the Android Activity class name")
     methods = JAVA_REFERENCE_METHODS.replace("__CLASS__", class_match.group(1))
