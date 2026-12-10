@@ -33,9 +33,9 @@ NE is the abbreviation for Nova Editor, not a separate effect source. The Nova E
 
 | Source | Public/open-source status checked | Candidate reuse and limits |
 |---|---|---|
-| CapCraft for Android | Source at https://github.com/bearcraft-studios/capcraft-android; README identifies it as an open-source CapCut reimplementation using Rust plus Kotlin/Jetpack Compose; AGPL-3.0-or-later | Strong source for CapCut-style mobile UI and its Concat effects/media/rendering crates. The upstream project is beta; its current README documents 80+ filters and still lists planned features. Preserve AGPL source and notices for any derivative work. |
-| Concat engine | Source at https://github.com/jub0t/Concat; AGPL-3.0-or-later | Rust effect packages and WGSL manifests are a candidate for effect-system integration. Requires an explicit adapter between Concat project/effect parameters and Ae's property/render graph; it is not a drop-in Ae plugin. |
-| AbsentMotion (AM-compatible alternative) | Pinned source at https://github.com/Comett1225/AbsentMotion/tree/f350576485c42ff7aefa5c2f205b9f1b8ad873f7; GPL-3.0 at that revision | Useful native Android editor, curves, keyframes, and effects implementation. Its own compatibility table distinguishes exact, close, approximate, untested and not-yet-converted Alight Motion effects; do not report all AM effects as exact. The pinned project has GPL source-distribution obligations. |
+| CapCraft Forge (community-modified CapCraft) | https://github.com/android-forge/capcraft-forge; latest inspected release v0.0.9 (2026-11-28); self-described community modification based on CapCraft 0.0.4-beta at upstream commit 31b4109 (2026-11-04), built on Concat; AGPL-3.0-or-later | Best mobile CapCraft workspace/effects reference found so far. The changelog records Android playback/export fixes, graph/keyframe fixes, compound/group clips, per-item Reel FX, film looks, 22 additional looks/transitions and 51 Reel FX effects. Treat it as a beta source candidate, not an already-tested Ae integration. Check source and assets separately and preserve AGPL notices. |
+| Original CapCraft Android | Source at https://github.com/bearcraft-studios/capcraft-android; Rust engine plus Kotlin/Jetpack Compose UI; AGPL-3.0-or-later | Clean upstream baseline and canonical Android app structure. Its README lists multi-track editing, curves/keyframes, filters, HSL/color wheels, masks, chroma key, captions, transitions and 4K export. It is beta and not every proposed library is implemented. |\n| Concat engine | Source at https://github.com/jub0t/Concat; AGPL-3.0-or-later | Rust effect packages and WGSL manifests are a candidate for effect-system integration. Requires an explicit adapter between Concat project/effect parameters and Ae's property/render graph; it is not a drop-in Ae plugin. |\n| dwicao CapCraft fork | https://github.com/dwicao/capcraft-android; fork of the original CapCraft; AGPL-3.0-or-later; inspected latest custom commits 2026-11-22 | Useful targeted timeline/performance patches: gapless timeline rows, edge-zone drops that grow rows, cached timeline thumbnails/in-app updater, concurrent MediaCodec readers, fewer redraws and thread scaling. Older than CapCraft Forge; cherry-pick only after comparing its diffs with the selected base. |
+| AbsentMotion (AM-compatible alternative) | https://github.com/Comett1225/AbsentMotion; latest inspected release v5.5.4 (2026-12-07); Apache-2.0 from v5.5 onward. The older pinned revision f350576485c42ff7aefa5c2f205b9f1b8ad873f7 is GPL-3.0. | Strong current Android source for curves, keyframes, 3D and effect algorithms: current README lists 213 effects and cubic-Bezier/bounce/elastic/cyclic/random/stepped easing, as well as .amproj import/export. Pin the Apache-licensed v5.5+ tree; do not assume the newer licence applies retroactively to the older GPL commit. Its Alight compatibility map still distinguishes exact/close/similar/unverified/unconverted effects. |
 | Node Video (NV) | Product/documentation material is public; no verified official source repository found | Use public effect descriptions and user-provided/authorized sample projects to create a clean-room effect inventory. Preserve its node/curve/parameter behavior conceptually; do not extract proprietary code or paid assets. |
 | Nova Editor / NovaVision | Product listing and product changelog are public; no verifiable app source or source-bearing mod fork located | Build one Nova-inspired Ae layout; use the product's public layout switching only as interaction reference. Treat the advertised effect/preset totals as inventory targets, not proof that source algorithms or asset bundles are legally reusable. |
 | GPUPixel | https://github.com/pixpark/gpupixel, Apache-2.0 | Candidate C++ / OpenGL ES mobile effects backend. Integrate selectively after Android ABI, color format, threading and GPU lifecycle tests. |
@@ -112,6 +112,39 @@ Research references:
 - https://novavisionflow.com/ios
 - Public community tutorial example: https://www.youtube.com/watch?v=8pkYFpjJWW8
 
+### Community-modified CapCraft and Concat forks
+
+#### CapCraft Forge — first choice for the CapCraft mobile workspace
+
+Repository: https://github.com/android-forge/capcraft-forge  
+Latest inspected release: \`v0.0.9\`, published 2026-11-28. The repository states it is an unofficial community-modified build of CapCraft for Android 0.0.4-beta, based at upstream commit \`31b4109\` (2026-11-04), and built on Concat. Its \`CHANGELOG.md\` and \`CREDITS.md\` provide source provenance rather than presenting it as an official upstream release.
+
+Useful changes recorded in the source:
+- Playback: proxy-backed 4K/10-bit playback, frames generated ahead, steadier playback clock, less copying, preview quality tiers, lower packaged app size.
+- Editing: opacity/masks/volume follow keyframes; graph editor shapes mask keys; group clips and compound clips; editable per-clip effect rows; effect settings are typed by effect rather than a generic parameter box.
+- Effects: 13 film stocks/grades, 22 additional looks/transitions in the 0.0.9 change record, and a 51-effect Reel FX set with parameter panels, on-screen positioning and subject/person masking.
+- Additional phone-focused tools: color match, exposure, retouch, captions, reel templates, sound FX, local graphics catalogue and accessibility fixes with 48 dp touch targets.
+- Export: 10-bit HEVC HDR and photo/live-photo export are listed as implemented; some advanced light, stock-media and voice-recording items are marked as awaiting phone testing.
+
+Build notes: Android 10+, 64-bit ARM, Kotlin/Jetpack Compose frontend plus Rust engine, Android NDK/cargo-ndk toolchain. The README says the app is about 45 MB and downloads some models on first use. Its release page has APK assets. The release page's owner path redirects to the current \`android-forge\` repository; use the canonical repository/release URL rather than copying the old badge target.
+
+Integration boundary: this is the best reference for the requested CapCraft mobile editing arrangement and effect workflow, but do not transplant its entire Kotlin Compose UI into Ae's egui shell. Rebuild the interaction in Ae's own UI. Rust Concat crates (especially \`concat-effects\`, \`concat-render\`, \`capcraft-reelfx\`, timeline/project code) must be audited and adapted to Ae's project/property/render contracts. A visible selector/tree is not evidence that these engines or all 51 Reel FX have been integrated.
+
+License: AGPL-3.0-or-later. Preserve authorship, notices, source-availability obligations and the licence of every bundled third-party asset/module. Treat the repository as a beta and perform a source/security/build review before vendoring.
+
+#### Other CapCraft forks
+
+- \`dwicao/capcraft-android\` is an actual fork of the original Android repo. Its inspected custom commits (latest 2026-11-22) add gapless timeline rows, edge-zone drops that grow rows, thumbnail caching, an in-app updater, concurrent MediaCodec readers and thread/redraw tuning. This is a useful focused source for timeline and decoder improvements, but the branch is older and should be diffed against the Forge base before any cherry-pick.
+- \`ProjectMIKA/PurrCut\` is a rebranded CapCraft fork, but its inspected tree is essentially the same size as upstream and no distinct implementation advantage was established. Do not select it over Forge without new evidence.
+- \`ElAntiCristo616/NovnaEditor\` currently has an empty repository snapshot; it is not a usable source at this inspection.
+- Most other \`capcraft-android\` name matches are near-identical forks of the same upstream snapshot; repository name alone is not evidence of a maintained variant.
+
+#### Related Concat-derived projects
+
+- \`coreselfmastery/FUNCUT\` is a Concat fork with a reported 327 effect/filter/transition/audio packages, 33+ motion presets and a native CPU 3D layer. It explicitly targets Linux x86_64/aarch64, not Android. Use it as a catalogue/algorithm discovery source only; every effect needs an Android backend and performance test.
+- \`tulcoturo/clovercut\` is a desktop-only Concat fork with typed timeline lanes, workspace presets, CapCut Desktop draft import and a 123-transition GL library. The repository says mobile releases are out of scope. Use its lane organization and content-browser ideas as references, not as the Android CapCraft base.
+- \`underoot-iota/iotaCut\` is an older Concat fork (README identifies a 0.2.3-era base); no stronger current Android/mobile advantage was established.
+
 ### CapCraft / CapCut reimplementation
 
 The CapCraft Android repository's current README explicitly records the following as working in its beta build:
@@ -125,12 +158,14 @@ The CapCraft Android repository's current README explicitly records the followin
 
 The README marks a downloadable music library and downloadable effect/template library as not started; it also states that cloud storage/accounts are not planned. Do not treat these as existing CapCraft capabilities or imply the app contains a licensed online asset collection.
 
-Research reference:
+Research references:
+- https://github.com/android-forge/capcraft-forge
 - https://github.com/bearcraft-studios/capcraft-android
+- https://github.com/dwicao/capcraft-android
 
 ### AM-compatible effect conversion
 
-AbsentMotion's pinned Alight compatibility map remains a partial-compatibility register, not a complete official AM codebase. Exact/near/similar/unverified/unconverted statuses must remain separate, and import warnings for unconverted effects must not silently disappear.
+AbsentMotion's compatibility map remains a partial-compatibility register, not a complete official AM codebase. The previously pinned commit f350576 is GPL-3.0; the project README states that v5.5 and later switched to Apache-2.0. Pin and audit the selected revision explicitly. Exact/near/similar/unverified/unconverted statuses must remain separate, and import warnings for unconverted effects must not silently disappear.
 
 Research reference:
 - https://github.com/Comett1225/AbsentMotion/blob/f350576485c42ff7aefa5c2f205b9f1b8ad873f7/docs/ALIGHT_COMPATIBILITY.md
