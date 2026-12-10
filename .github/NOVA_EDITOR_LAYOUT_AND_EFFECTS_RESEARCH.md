@@ -21,11 +21,13 @@ References:
 
 ## Implementation direction
 
-Ae gains **one** Nova-inspired workspace named `Nova 编辑布局`. Nova Editor's own three-layout switching is only a reference for the switch interaction and transition; Ae does not get three extra Nova sub-layouts.
+Ae has exactly four switchable editing workspaces: **Ae 原版布局**, **AM 竖屏布局**, **CapCraft 布局**, and **Nova 编辑布局**. All four are views of the same Ae editing session and project, not separate apps. The layout selector is placed at the former Ae/AM switch button position in the AM editor top bar; its button geometry is unchanged and the visible labels are Chinese.
 
-The Nova-inspired workspace is one presentation of the same Ae editing session, not a separate app or project format. It exposes the existing shared `Effects & Presets` browser, `Effect Controls`, and native `Timeline`. The native timeline remains the source of truth for animated properties, keyframe navigation, value graph and speed graph. Project, clip, effect, keyframe and media data must not be copied into a second store when changing layouts.
+The CapCraft workspace uses a mobile multi-track editing arrangement informed by the open-source CapCraft Android project. The Nova workspace is a single Nova-inspired editor arrangement. Nova Editor's own three-layout switching is only a reference for the switch interaction and short transition; Ae does not get three additional Nova sub-layouts.
 
-The Chinese layout switcher is placed at the former Ae/AM switch button position in the AM editor top bar. The choices implemented in this stage are `Ae 原版布局`, `AM 竖屏布局`, and `Nova 编辑布局`. CapCraft must only be added to this selector after its real open-source mobile workspace is integrated; do not expose a non-working placeholder. Layout changes are persisted by the existing workspace controller. A short 240 ms visual fade is applied only to the workspace surface; it does not intercept touch input, replace curves/keyframes, or modify project data.
+All four layouts use Ae's shared Effects & Presets registry, Effect Controls, project/media model, preview/export pipeline and native animated-property timeline. The native timeline remains the source of truth for keyframes, value graph and speed graph. Each layout can present its own editing surface and touch interaction, but changing layouts must not duplicate or discard project, clip, effect, keyframe or media data. The 240 ms transition is visual only and must not intercept touch input.
+
+NE is the abbreviation for Nova Editor, not a separate effect source. The Nova Editor effect catalogue must be counted once; community forks and modified builds may be tracked as provenance aliases.
 
 ## Source and effect catalogue
 
@@ -137,7 +139,7 @@ Research reference:
 
 Every effect entry in the shared Ae registry must carry:
 - Stable unique effect ID and canonical algorithm name.
-- Source aliases (NV / NE / NovaVision / CapCraft / AM), source version or fork commit, and license/provenance.
+- Source aliases (NV / Nova Editor (NE) / NovaVision / CapCraft / AM), source version or fork commit, and license/provenance.
 - Chinese name, category, short user-facing explanation and thumbnail/preview asset provenance.
 - Typed parameter schema: unique label, type, default, min/max, units, enum choices, dependencies and mobile adjustment control.
 - Preview renderer and final export renderer, with deterministic color-space/alpha behavior.
@@ -151,8 +153,8 @@ No effect counts as migrated because a category tile exists or a preset name was
 ## User clarification recorded (10 December 2026)
 
 - **NE is the abbreviation for Nova Editor**, not a separate product/source. Do not duplicate its effect inventory under a second NE row.
-- The Nova Editor product's own layout switching is only an interaction reference. Ae should have **one** Nova-inspired layout, not three separate Nova sub-layouts.
-- All new visible workspace names and controls must be Chinese. Use **“Nova 编辑布局”** in the Ae interface.
+- The Nova Editor product's own layout switching is only an interaction reference. Ae has one Nova 编辑布局, alongside the separate CapCraft 布局, AM 竖屏布局 and Ae 原版布局.
+- All new visible workspace names and controls must be Chinese: **Ae 原版布局**, **AM 竖屏布局**, **CapCraft 布局**, **Nova 编辑布局**.
 - The layout selector belongs at the existing AM header switcher's former position (left side of the AM editor top bar, immediately after Back). Do not add a new toolbar row or move other controls.
 - The Nova layout remains a view of the same Ae session and uses the common effects registry, project model, native timeline, keyframes and value/speed graph. Do not copy the Nova proprietary UI/source or claim that its public three-layout behavior is being transplanted wholesale.
-- CapCraft remains a separate planned layout and source-integration task; do not expose a fake selector option until its real mobile workspace is connected.
+- CapCraft is one of the four required workspaces. Its workspace tree and selector entry are wired; full CapCraft Kotlin/Compose and Rust/Concat runtime/source integration remains a separate completion and validation task, not something to claim complete from the layout tree alone.
