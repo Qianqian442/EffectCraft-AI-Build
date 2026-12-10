@@ -473,6 +473,23 @@ mod tests {
                 assert!(spec.name.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "effect name is not Chinese: {id}");
                 assert!(spec.params.iter().any(|p| p.id == "fx_duration"));
                 assert!(spec.params.iter().any(|p| p.id == "fx_strength"));
+
+                // Every imported effect's controls must instantiate as ordinary Ae properties.
+                // This is the contract that gives them saved values, undo and keyframe/curve UI.
+                let mut next_uid = 1u64;
+                let mut ids = effectcraft_project::build::Ids(&mut next_uid);
+                let mut group = crate::instantiate(spec, &mut ids, "ReelFX 参数", [72.0, 128.0]);
+                let strength = group.prop_mut("fx_strength");
+                assert!(strength.is_some(), "native project property fx_strength missing: {id}");
+                if let Some(strength) = strength {
+                    strength.set_animated(true, effectcraft_time::Tick::ZERO);
+                    strength.set_value_at(effectcraft_time::Tick::from_seconds_f64(1.0), Value::Scalar(0.0));
+                    assert_eq!(strength.keys.len(), 2, "strength needs two saved keyframes: {id}");
+                    strength.keys[0] = strength.keys[0].clone().eased();
+                    let eased = strength.value_at(effectcraft_time::Tick::from_seconds_f64(0.25));
+                    assert!(eased.as_f64().is_finite());
+                    assert!((eased.as_f64() - 0.25).abs() > 0.01, "Bezier easing is not evaluated for {id}");
+                }
             }
 
             let instance = plugin::plugin(&id);
