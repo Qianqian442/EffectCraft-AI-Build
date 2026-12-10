@@ -71,3 +71,10 @@ The same workflow now installs CapCraft Android's pinned Rust 1.93.1 toolchain a
 ## Validation result
 
 GitHub Actions run [48549337779](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/48549337779) completed successfully. The source audit passed, and CapCraft Android's pinned Rust 1.93.1 `concat-effects` package test suite passed **72 tests, 0 failures**. This verifies the upstream package engine and source package test suite, not integration into Ae or Android APK behavior.
+
+
+## Replacement open-source frame and transition backends (2026-12-11)
+
+The audited replacements for the unlicensed APK-extracted Portal Editor bundle are now recorded in `.github/OPEN_SOURCE_EFFECT_SOURCES_2026-12-11.md`. Android-GPUImage-Plus is the first general-filter backend candidate; GL Transitions is the first A/B clip-transition source. GPUPixel, G'MIC and lostjared/shaders are supplementary candidates with their distinct registration, licence and shader compatibility limits.
+
+These repositories do not establish that the exact proprietary NE/NovaVision effect catalogue has been reproduced. They provide independently licensed implementations of comparable image/video operations. Do not copy NovaVision/Portal assets or claim NE parity from these sources alone. Keep each source's original licence and author metadata. Until an adapter is built and preview/export/device tested, the accepted Ae effect count remains unchanged.
