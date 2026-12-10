@@ -177,7 +177,7 @@ def main() -> None:
     print("Verified 51 distinct CapCraft Forge ReelFX routines and native renderer calls.")
     print("Verified fourteen native color effects, including brightness, contrast, saturation, gamma, vibrance, temperature, solarize and hue shift.")
     print("Verified typed Chinese plugin controls, duration/strength, and shared Ae property/keyframe pipeline.")
-    print("Verified the effects browser exposes CapCraft Forge ReelFX only in CapCraft 布局.")
+    print("Verified the shared effects browser exposes registered CapCraft Forge ReelFX effects in every editor surface.")
     print("Verified AGPL, MIT and both font OFL notices are copied into the Ae assets.")
 
 
