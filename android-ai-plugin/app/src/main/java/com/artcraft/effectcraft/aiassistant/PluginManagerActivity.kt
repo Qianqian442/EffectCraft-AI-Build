@@ -29,7 +29,7 @@ class PluginManagerActivity : Activity() {
     private lateinit var progressBar: ProgressBar
     private lateinit var downloadButton: Button
     private lateinit var liteDownloadButton: Button
-    private lateinit var importButton
+    private lateinit var importButton: Button
     private val handler = Handler(Looper.getMainLooper())
     private val modelVerifier = Executors.newSingleThreadExecutor()
     private val preferences by lazy { getSharedPreferences("deepseek_plugin", Context.MODE_PRIVATE) }
