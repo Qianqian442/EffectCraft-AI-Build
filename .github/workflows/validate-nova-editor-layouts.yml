@@ -171,7 +171,8 @@ jobs:
       - name: Compile the edited engine and egui timeline
         working-directory: upstream/effectcraft
         run: cargo check -p effectcraft-engine -p effectcraft-ui-egui
-      - name: Test all 51 CapCraft Forge ReelFX registrations
+      - name: Test all 51 CapCraft Forge ReelFX and 14 native color effect registrations
         working-directory: upstream/effectcraft
         run: |
           cargo test -p effectcraft-effects community_capcraft_reelfx::tests::all_capcraft_reelfx_effects_register_with_unique_ids_and_chinese_names -- --exact
+          cargo test -p effectcraft-effects community_capcraft_reelfx::native_color_effect_tests::fourteen_native_color_effects_are_registered_and_change_pixels -- --exact
