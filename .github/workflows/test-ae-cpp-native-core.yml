@@ -62,49 +62,50 @@ jobs:
       - name: Test Rust calls into the C++ parameter core
         run: cargo test --manifest-path native-cpp/rust-bridge/Cargo.toml
 
-  am-preview-aspect-ratio:
-    name: Generate and parse-check the AM preview aspect-ratio editor
+  native-absentmotion-source:
+    name: Validate real AbsentMotion source tree (not egui imitation)
     runs-on: ubuntu-24.04
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Set up Rust syntax checker
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
-
-      - name: Generate the independent AM editor and validate preview geometry controls
-        env:
-          EFFECTCRAFT_DIR: ${{ runner.temp }}/effectcraft-am-aspect-stage
+      - name: Verify pinned upstream Compose, C++/Skia and effect catalogue
+        shell: bash
         run: |
           set -euo pipefail
-          cp -a vendor/effectcraft "$EFFECTCRAFT_DIR"
-          python3 -m py_compile .github/scripts/build_am_mobile_editing_page.py
+          ROOT="vendor/absentmotion"
+          test -s "$ROOT/AE_SOURCE_PIN.txt"
+          test -s "$ROOT/LICENSE"
+          test -s "$ROOT/NOTICE"
+          test -s "$ROOT/THIRD_PARTY_NOTICES.md"
+          test -s "$ROOT/android/src/main/AndroidManifest.xml"
+          test -s "$ROOT/android/src/main/kotlin/app/absentmotion/MainActivity.kt"
+          test -s "$ROOT/android/build.gradle.kts"
+          test -s "$ROOT/shared/cpp/CMakeLists.txt"
+          grep -Fq '5eac10104630ba40706b825e6ff6878e0e804a61' "$ROOT/AE_SOURCE_PIN.txt"
+          grep -Fq 'Apache-2.0' "$ROOT/AE_SOURCE_PIN.txt"
           python3 - <<'PY'
-          import os
-          import runpy
+          import json
           from pathlib import Path
-          patcher = runpy.run_path(".github/scripts/build_am_mobile_editing_page.py")
-          patcher["patch_module"](Path(os.environ["EFFECTCRAFT_DIR"]))
+          root = Path("vendor/absentmotion/shared/assets/effects")
+          ids = json.loads((root / "index.json").read_text(encoding="utf-8"))
+          assert len(ids) == 242 and len(ids) == len(set(ids)), (
+              f"expected 242 unique upstream catalogue IDs, got {len(ids)}"
+          )
+          missing = [item for item in ids if not (root / f"{item}.json").is_file()]
+          assert not missing, f"missing upstream effect definitions: {missing[:20]}"
+          print(f"Verified {len(ids)} unique AbsentMotion effect definition IDs.")
           PY
-          AM_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/am_editor.rs"
-          grep -Fq 'EFFECTCRAFT_AM_PREVIEW_ASPECT_RATIO_V1' "$AM_RS"
-          grep -Fq 'button(ui, aspect_rect, "比例", "am-preview-aspect")' "$AM_RS"
-          grep -Fq 'let title_right = (aspect_rect.min.x - 6.0).max(title_left);' "$AM_RS"
-          grep -Fq 'let preview_aspect = PREVIEW_ASPECT_RATIOS[aspect_index]' "$AM_RS"
-          grep -Fq 'let transport_rect = Rect::from_min_size(' "$AM_RS"
-          grep -Fq 'let timeline_rect = Rect::from_min_max(' "$AM_RS"
-          # Parse the generated Rust source in the workspace's 2024 edition without
-          # imposing formatting changes on the existing large AM editor module.
-          rustfmt --edition 2024 --emit stdout "$AM_RS" > /dev/null
-          echo "Verified aspect-ratio selection is separate from project/source dimensions and drives preview, transport and timeline layout."
-
+          for SUBMODULE in whisper.cpp ncnn FFamp; do
+            test -d "$ROOT/third_party/$SUBMODULE"
+            test -n "$(find "$ROOT/third_party/$SUBMODULE" -mindepth 1 -maxdepth 1 -print -quit)"
+          done
+          # The old egui AM prototype is not a native AbsentMotion port. This job
+          # validates the upstream source only and must not run its generator.
+          ! grep -Fq 'install_absentmotion_native_workspace.py' .github/workflows/build-effectcraft-ai.yml
+          echo "Verified native AbsentMotion source, C++/Skia engine, submodules, effect definitions and notices."
+          echo "This is a source-integrity check, not a completed Ae APK/Activity integration."
+ 
   ui-parameter-integration:
     name: Patch-test the C++ controller against the existing Android effect UI
     runs-on: ubuntu-24.04
