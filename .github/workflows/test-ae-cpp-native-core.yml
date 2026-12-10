@@ -18,7 +18,6 @@ on:
     paths:
       - native-cpp/**
       - docs/CPP_MOBILE_MIGRATION.md
-      - .github/scripts/build_am_mobile_editing_page.py
       - .github/workflows/build-effectcraft-ai.yml
       - .github/workflows/test-ae-cpp-native-core.yml
   workflow_dispatch:
