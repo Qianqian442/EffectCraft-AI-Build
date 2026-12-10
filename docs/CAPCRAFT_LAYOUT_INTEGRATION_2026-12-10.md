@@ -21,7 +21,14 @@ Why Forge instead of the older base snapshot:
 
 ## Current staging status — 2026-12-10
 
-The source has been researched and pinned, but it has **not yet been copied into Ae or integrated into the Android app**. The staging branch currently contains this design/integration plan and a source-only vendor script at `.github/scripts/vendor_capcraft_forge.py`. The script can fetch and validate the pinned source and retain its notices; it does not build the app. No CapCraft Compose screen, Concat engine crate, project adapter, or CapCraft workspace selector has been merged into the Ae application yet.
+<escape>Source vendoring has passed its GitHub Actions checks on the branch `ae/native-editor-source-vendor-20261210`.</escape>
+
+- Full pinned source tree is present under `vendor/capcraft-forge/`.
+- Provenance is recorded in `vendor/capcraft-forge/AE_SOURCE_PIN.txt`.
+- The source import verified 293 effect manifests and 244 WGSL shader files, plus the required AGPL licence, NOTICE, CREDITS and third-party notices.
+- The vendor workflow is source-only. It does **not** compile Concat, adapt its Gradle module, connect JNI/session interfaces to Ae, or produce an APK.
+
+The CapCraft Compose screens and Concat engine have now been copied into the Ae repository as source, but are **not yet integrated into the running Ae Android application**. No CapCraft layout selector, session bridge, project/media adapter, isolated native renderer package, or Android device validation is claimed.
 
 ## User-visible layout switch
 
