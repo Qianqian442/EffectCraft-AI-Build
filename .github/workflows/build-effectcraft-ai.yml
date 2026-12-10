@@ -2052,8 +2052,9 @@ jobs:
           fi
           tar -xJf "$BUILD_ASSETS_DIR/.github/assets/dog-effect-cover-pipeline.tar.xz" -C "$BUILD_ASSETS_DIR"
           python3 - <<'PY'
+          import os
           from pathlib import Path
-          p = Path("build-assets/.github/scripts/generate_effect_covers.py")
+          p = Path(os.environ["BUILD_ASSETS_DIR"]) / ".github/scripts/generate_effect_covers.py"
           source = p.read_text(encoding="utf-8")
           source = source.replace("const EFFECT_ROW_H: f32 = 38.0;", "const EFFECT_ROW_H: f32 = 21.0;", 1)
           source = source.replace(
@@ -2067,19 +2068,23 @@ jobs:
           python3 -m py_compile "$BUILD_ASSETS_DIR/.github/scripts/generate_effect_covers.py" "$BUILD_ASSETS_DIR/.github/scripts/verify_effect_cover_manifest.py"
           python3 "$BUILD_ASSETS_DIR/.github/scripts/generate_effect_covers.py" --prepare
           python3 - <<'PY'
-          from pathlib import Path
           import os
+          from pathlib import Path
           p = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/ui-egui/src/panels/effects_presets.rs"
           source = p.read_text(encoding="utf-8")
-          old = """    let keep = |e: &effectcraft_engine::effects::EffectSpec| {
-        depth_keeps(&view.depth, e)
-            && (query.is_empty() || effectcraft_engine::effects::name_matches(e, &query) || crate::i18n::effects::matches(e.id, e.name, &query))
-    };"""
-          new = """    let keep = |e: &effectcraft_engine::effects::EffectSpec| {
-        crate::generated_effect_covers::cover(e.id).is_some()
-            && depth_keeps(&view.depth, e)
-            && (query.is_empty() || effectcraft_engine::effects::name_matches(e, &query) || crate::i18n::effects::matches(e.id, e.name, &query))
-    };"""
+          old = "\n".join([
+          "    let keep = |e: &effectcraft_engine::effects::EffectSpec| {",
+          "        depth_keeps(&view.depth, e)",
+          "            && (query.is_empty() || effectcraft_engine::effects::name_matches(e, &query) || crate::i18n::effects::matches(e.id, e.name, &query))",
+          "    };",
+          ])
+          new = "\n".join([
+          "    let keep = |e: &effectcraft_engine::effects::EffectSpec| {",
+          "        crate::generated_effect_covers::cover(e.id).is_some()",
+          "            && depth_keeps(&view.depth, e)",
+          "            && (query.is_empty() || effectcraft_engine::effects::name_matches(e, &query) || crate::i18n::effects::matches(e.id, e.name, &query))",
+          "    };",
+          ])
           if source.count(old) != 1:
               raise SystemExit("Cannot find unique Effects & Presets registry filter; refusing to leave unvalidated entries visible.")
           p.write_text(source.replace(old, new, 1), encoding="utf-8")
