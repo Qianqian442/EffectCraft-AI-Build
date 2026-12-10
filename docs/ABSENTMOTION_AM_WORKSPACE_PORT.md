@@ -6,7 +6,7 @@ Updated: 2026-12-10
 
 The AM workspace must use the **real AbsentMotion Android source**, not an Ae/egui redraw or a gesture-inspired imitation. Remove the former custom AM home, editor and effect browser from the AM route. The standard Ae workspace remains separate. Switching layouts must not delete project data or rewrite the standard Ae editor.
 
-The previously authored files `.github/scripts/absentmotion_native_editor.rs` and `.github/scripts/install_absentmotion_native_workspace.py` implement an Ae/egui-derived interface. They are legacy prototypes, **not the AbsentMotion upstream application**, and must not be used as evidence of native AM integration or as the final AM build path.
+The previous `.github/scripts/absentmotion_native_editor.rs`, `.github/scripts/install_absentmotion_native_workspace.py`, and related custom AM home/editor/effect-stack gesture patches were Ae/egui-derived imitations, **not the AbsentMotion upstream application**. They have been deleted from this staging branch. The build workflows must not regenerate or treat those interfaces as AM.
 
 ## Pinned upstream source
 
