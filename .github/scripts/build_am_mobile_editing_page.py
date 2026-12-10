@@ -93,16 +93,34 @@ fn top_bar(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         app.ui.start_screen = true;
     }
 
+    // EFFECTCRAFT_UNIFIED_LAYOUT_SWITCHER_V2
+    // Keep this control at the original Ae/AM switcher's exact position.
     let layout_rect = Rect::from_min_size(pos2(rect.min.x + 43.0, rect.min.y + 7.0), vec2(78.0, 30.0));
-    let layout_id = Id::new("am-independent-layout-menu");
-    let layout_response = button(ui, layout_rect, "Ae×am ▾", "am-layout");
-    app.auto.add_response("am.header.layout", &layout_response, "切换 Ae / AM 布局");
+    let layout_id = Id::new("ae-unified-layout-menu");
+    let layout_response = button(ui, layout_rect, "切换布局 ▾", "am-layout");
+    app.auto.add_response("am.header.layout", &layout_response, "切换编辑布局");
     if layout_response.clicked() {
         crate::widgets::open_popup(ui, layout_id);
     }
-    let choices = vec!["Ae 原布局".to_string(), "AM 竖屏布局".to_string()];
-    if let Some(choice) = crate::widgets::popup_menu(ui, layout_id, layout_rect.left_bottom(), &choices, Some(1)) {
-        app.set_workspace(if choice == 0 { "Default" } else { WORKSPACE });
+    let choices = vec![
+        "Ae 原版布局".to_string(),
+        "AM 竖屏布局".to_string(),
+        "Nova 编辑布局".to_string(),
+    ];
+    let selected = match app.ui.workspace.as_str() {
+        "Default" => Some(0),
+        "AM 竖屏" => Some(1),
+        "Nova 编辑布局" => Some(2),
+        _ => Some(0),
+    };
+    if let Some(choice) = crate::widgets::popup_menu(ui, layout_id, layout_rect.left_bottom(), &choices, selected) {
+        let target = match choice {
+            0 => "Default",
+            1 => "AM 竖屏",
+            2 => "Nova 编辑布局",
+            _ => "Default",
+        };
+        app.set_workspace(target);
     }
 
     let export_rect = Rect::from_min_size(pos2(rect.max.x - 68.0, rect.min.y + 7.0), vec2(62.0, 30.0));
