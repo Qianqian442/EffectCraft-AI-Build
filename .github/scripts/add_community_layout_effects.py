@@ -153,7 +153,7 @@ fn run_slot(slot: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {''',
     )
     source = source.replace(
         "use std::collections::HashMap;",
-        "use std::collections::HashMap;\\n// EFFECTCRAFT_CAPCRAFT_REELFX_PLUGIN_API_V1",
+        "use std::collections::HashMap;\n// EFFECTCRAFT_CAPCRAFT_REELFX_PLUGIN_API_V1",
         1,
     )
     path.write_text(source, encoding="utf-8")
@@ -163,9 +163,9 @@ def patch_effects_crate(root: Path, build_assets: Path) -> None:
     cargo = root / "crates/effects/Cargo.toml"
     source = cargo.read_text(encoding="utf-8")
     dep = (
-        "\\n# Community CapCraft Forge ReelFX adapter (AGPL-3.0-or-later).\\n"
-        'capcraft-reelfx = { path = "../../../../../capcraft-forge/src/crates/capcraft-reelfx" }\\n'
-        'tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }\\n'
+        "\n# Community CapCraft Forge ReelFX adapter (AGPL-3.0-or-later).\n"
+        'capcraft-reelfx = { path = "../../../../../capcraft-forge/src/crates/capcraft-reelfx" }\n'
+        'tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }\n'
     )
     if "capcraft-reelfx =" not in source:
         cargo.write_text(source + dep, encoding="utf-8")
@@ -173,7 +173,7 @@ def patch_effects_crate(root: Path, build_assets: Path) -> None:
     source = path.read_text(encoding="utf-8")
     marker = "pub mod community_capcraft_reelfx;"
     if marker not in source:
-        source = replace_once(source, "pub mod plugin;\\n", "pub mod plugin;\\n" + marker + "\\n", "CapCraft module")
+        source = replace_once(source, "pub mod plugin;\n", "pub mod plugin;\n" + marker + "\n", "CapCraft module")
         path.write_text(source, encoding="utf-8")
     template = build_assets / ".github/patches/community_capcraft_reelfx.rs"
     module = root / "crates/effects/src/community_capcraft_reelfx.rs"
@@ -188,13 +188,13 @@ def patch_session_registration(root: Path) -> None:
     source = path.read_text(encoding="utf-8")
     if SESSION_MARKER in source:
         return
-    anchor = "    fn default() -> Self {\\n"
+    anchor = "    fn default() -> Self {\n"
     insertion = (
         anchor
-        + "        // EFFECTCRAFT_REGISTER_CAPCRAFT_REELFX_V1\\n"
-        + "        if let Err(error) = effectcraft_effects::community_capcraft_reelfx::register() {\\n"
-        + "            log::error!(\\\"CapCraft Forge ReelFX registration failed: {error}\\\");\\n"
-        + "        }\\n"
+        + "        // EFFECTCRAFT_REGISTER_CAPCRAFT_REELFX_V1\n"
+        + "        if let Err(error) = effectcraft_effects::community_capcraft_reelfx::register() {\n"
+        + "            log::error!(\"CapCraft Forge ReelFX registration failed: {error}\");\n"
+        + "        }\n"
     )
     source = replace_once(source, anchor, insertion, "session startup plugin registration")
     path.write_text(source, encoding="utf-8")
@@ -206,20 +206,20 @@ def patch_effect_browser(root: Path) -> None:
     if BROWSER_MARKER in source:
         return
     old = (
-        "    let keep = |e: &effectcraft_engine::effects::EffectSpec| {\\n"
-        "        depth_keeps(&view.depth, e)\\n"
-        "            && (query.is_empty() || effectcraft_engine::effects::name_matches(e, &query) || crate::i18n::effects::matches(e.id, e.name, &query))\\n"
-        "    };\\n"
+        "    let keep = |e: &effectcraft_engine::effects::EffectSpec| {\n"
+        "        depth_keeps(&view.depth, e)\n"
+        "            && (query.is_empty() || effectcraft_engine::effects::name_matches(e, &query) || crate::i18n::effects::matches(e.id, e.name, &query))\n"
+        "    };\n"
     )
     new = (
-        "    // EFFECTCRAFT_LAYOUT_SCOPED_EFFECT_BROWSER_V1\\n"
-        "    let capcraft_workspace = app.ui.workspace == \\\"CapCraft 布局\\\";\\n"
-        "    let keep = |e: &effectcraft_engine::effects::EffectSpec| {\\n"
-        "        let capcraft_effect = e.id.starts_with(\\\"org.capcraftforge.reelfx.\\\");\\n"
-        "        (capcraft_workspace == capcraft_effect)\\n"
-        "            && depth_keeps(&view.depth, e)\\n"
-        "            && (query.is_empty() || effectcraft_engine::effects::name_matches(e, &query) || crate::i18n::effects::matches(e.id, e.name, &query))\\n"
-        "    };\\n"
+        "    // EFFECTCRAFT_LAYOUT_SCOPED_EFFECT_BROWSER_V1\n"
+        "    let capcraft_workspace = app.ui.workspace == \"CapCraft 布局\";\n"
+        "    let keep = |e: &effectcraft_engine::effects::EffectSpec| {\n"
+        "        let capcraft_effect = e.id.starts_with(\"org.capcraftforge.reelfx.\");\n"
+        "        (capcraft_workspace == capcraft_effect)\n"
+        "            && depth_keeps(&view.depth, e)\n"
+        "            && (query.is_empty() || effectcraft_engine::effects::name_matches(e, &query) || crate::i18n::effects::matches(e.id, e.name, &query))\n"
+        "    };\n"
     )
     source = replace_once(source, old, new, "workspace-scoped effect browser")
     path.write_text(source, encoding="utf-8")
