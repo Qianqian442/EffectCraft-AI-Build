@@ -164,7 +164,26 @@ fn click_button(ui: &mut Ui, rect: Rect, label: &str, selected: bool) -> Respons
 }
 
 fn label(ui: &Ui, rect: Rect, text: &str, colour: Color32, size: f32, align: Align2) {
-    ui.painter().text(rect, align, text, FontId::proportional(size), colour);
+    let anchor = if align == Align2::LEFT_CENTER {
+        rect.left_center()
+    } else if align == Align2::RIGHT_CENTER {
+        rect.right_center()
+    } else if align == Align2::CENTER_CENTER {
+        rect.center()
+    } else if align == Align2::LEFT_TOP {
+        rect.left_top()
+    } else if align == Align2::RIGHT_TOP {
+        rect.right_top()
+    } else if align == Align2::CENTER_TOP {
+        rect.center_top()
+    } else if align == Align2::LEFT_BOTTOM {
+        rect.left_bottom()
+    } else if align == Align2::RIGHT_BOTTOM {
+        rect.right_bottom()
+    } else {
+        rect.center_bottom()
+    };
+    ui.painter().text(anchor, align, text, FontId::proportional(size), colour);
 }
 
 fn run_layout(ui: &mut Ui, rect: Rect, f: impl FnOnce(&mut Ui)) {
