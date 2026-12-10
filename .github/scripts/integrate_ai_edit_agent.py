@@ -55,20 +55,27 @@ impl AgentCheckpoint {
 }
 
 const AGENT_ALLOWED_COMMANDS: &[&str] = &[
-    "comp.settings",
-    "layer.addItem",
-    "layer.newText",
-    "layer.newSolid",
-    "layer.newShape",
-    "layer.timing",
-    "layer.arrange",
-    "layer.transform",
-    "prop.set",
-    "prop.addKey",
-    "keys.set",
-    "keys.setEase",
-    "keys.easyEase",
-    "effect.apply",
+    // Composition and timeline operations.
+    "comp.settings", "comp.workArea", "comp.trimToWorkArea", "comp.addMarker",
+    "layer.addItem", "layer.replaceSource", "layer.newText", "layer.newSolid",
+    "layer.newShape", "layer.newNull", "layer.newAdjustment", "layer.rename",
+    "layer.setSwitch", "layer.setBlendMode", "layer.setParent", "layer.setTrackMatte",
+    "layer.timing", "layer.slip", "layer.arrange", "layer.precompose",
+    "layer.transform", "layer.setText", "layer.addShapeItem", "layer.addMask",
+    "layer.setMask", "layer.timeStretch", "layer.timeReverse",
+    "layer.enableTimeRemap", "layer.freezeFrame", "layer.freezeOnLastFrame",
+    // Existing layer properties, keyframes and animation.
+    "prop.set", "prop.toggleAnimation", "prop.addKey", "prop.toggleKey", "prop.reset",
+    "keys.set", "keys.setEase", "keys.easyEase", "keys.easyEaseIn",
+    "keys.easyEaseOut", "keys.move", "keys.nudge",
+    // Every registered built-in or loaded plug-in effect can be selected by effect ID.
+    "effect.apply", "effect.applyLast", "effect.remove", "effect.toggle",
+    "effect.reorder", "effect.duplicate", "effect.copy", "effect.paste",
+    "effect.reset", "effect.setLabel",
+    // Editable masks and matte geometry; no project/file/script commands.
+    "mask.new", "mask.addVertex", "mask.setVertex", "mask.setClosed",
+    "mask.convertVertex", "mask.insertVertex", "mask.featherPoint.add",
+    "mask.featherPoint.set",
 ];
 
 fn agent_context(session: &mut effectcraft_engine::Session) -> String {
@@ -84,44 +91,74 @@ fn agent_context(session: &mut effectcraft_engine::Session) -> String {
             .unwrap_or_else(|error| json!({"readError": error.to_string()}))
     };
 
+    // Pass every Project-panel item and every active timeline layer. Do not truncate
+    // to the first ten assets or five layers: the agent must be able to reuse late
+    // timeline footage and clips already placed far down the stack.
     let items = summary.get("items").and_then(serde_json::Value::as_array)
-        .map(|rows| rows.iter().take(10).map(|item| json!({
+        .map(|rows| rows.iter().map(|item| json!({
             "id": item.get("id"), "name": item.get("name"), "type": item.get("type"),
-            "duration": item.get("duration"), "size": item.get("size")
+            "duration": item.get("duration"), "size": item.get("size"),
+            "problem": item.get("problem"), "parent": item.get("parent")
         })).collect::<Vec<_>>()).unwrap_or_default();
 
     let layers = comp.get("layers").and_then(serde_json::Value::as_array);
     let mut layer_briefs = Vec::new();
     let mut layer_trees = Vec::new();
     if let Some(rows) = layers {
-        for layer in rows.iter().take(5) {
+        for layer in rows.iter() {
             layer_briefs.push(json!({
-                "id": layer.get("id"), "name": layer.get("name"), "type": layer.get("type"),
-                "in": layer.get("in"), "out": layer.get("out"), "start": layer.get("start")
+                "id": layer.get("id"), "index": layer.get("index"),
+                "name": layer.get("name"), "type": layer.get("type"),
+                "in": layer.get("in"), "out": layer.get("out"),
+                "start": layer.get("start"), "stretch": layer.get("stretch"),
+                "blendMode": layer.get("blendMode"), "parent": layer.get("parent"),
+                "trackMatte": layer.get("trackMatte"), "switches": layer.get("switches")
             }));
-        }
-        for layer in rows.iter().take(1) {
+            // Include each layer's current property/effect stack so the model can
+            // target real effect instances and existing keyframe properties.
             if let Some(id) = layer.get("id").cloned() {
-                if let Ok(tree) = session.execute("layer.tree", json!({"layer": id, "depth": 3})) {
+                if let Ok(tree) = session.execute(
+                    "layer.tree",
+                    json!({"comp": active_comp, "layer": id, "depth": 3})
+                ) {
                     layer_trees.push(tree);
                 }
             }
         }
     }
 
+    // effect.list is the authoritative live registry; preserve the complete catalog
+    // rather than a small preview slice. Parameter names are included for planning,
+    // while current per-layer parameter values are supplied by layer.tree above.
     let effect_rows = session.execute("effect.list", json!({})).unwrap_or_else(|_| json!([]));
     let effects = effect_rows.as_array()
-        .map(|rows| rows.iter().take(14).map(|effect| json!({
-            "id": effect.get("id"), "name": effect.get("name"), "category": effect.get("category")
-        })).collect::<Vec<_>>())
+        .map(|rows| rows.iter().map(|effect| {
+            let params = effect.get("params").and_then(serde_json::Value::as_array)
+                .map(|values| values.iter().map(|param| json!({
+                    "id": param.get("id"), "name": param.get("name"), "type": param.get("type")
+                })).collect::<Vec<_>>()).unwrap_or_default();
+            json!({
+                "id": effect.get("id"), "name": effect.get("name"),
+                "category": effect.get("category"), "params": params
+            })
+        }).collect::<Vec<_>>())
         .unwrap_or_default();
+
+    let capabilities = session.execute("app.capabilities", json!({}))
+        .unwrap_or_else(|_| json!({}));
+    let plugin_effects = session.execute("effect.plugins.list", json!({}))
+        .unwrap_or_else(|_| json!({"plugins": []}));
 
     let mut schemas = Vec::new();
     for command in AGENT_ALLOWED_COMMANDS {
         if let Ok(description) = session.execute("command.describe", json!({"command": command})) {
             schemas.push(json!({
                 "id": description.get("id"),
-                "schema": description.get("schema")
+                "label": description.get("label"),
+                "params": description.get("params"),
+                "schema": description.get("schema"),
+                "enabled": description.get("enabled"),
+                "undoable": description.get("undoable")
             }));
         }
     }
@@ -140,9 +177,12 @@ fn agent_context(session: &mut effectcraft_engine::Session) -> String {
             "id": comp.get("id"), "name": comp.get("name"),
             "width": comp.get("width"), "height": comp.get("height"),
             "frameRate": comp.get("frameRate"), "duration": comp.get("duration"),
-            "layers": layer_briefs, "layerProperties": layer_trees
+            "workArea": comp.get("workArea"),
+            "layers": layer_briefs, "layerPropertiesAndEffects": layer_trees
         },
+        "effectCapabilities": capabilities.get("effects"),
         "availableEffects": effects,
+        "loadedEffectPlugins": plugin_effects,
         "allowedCommandSchemas": schemas
     })).unwrap_or_else(|_| "{}".to_string())
 }
@@ -166,7 +206,7 @@ fn agent_prompt(context: &str, request: &str, supplements: &[String], prior_summ
          不调用脚本、文件、项目打开/保存、导出、系统权限或外部应用命令；\
          不删除图层、素材或工程文件；\
          尽可能用非破坏性图层、关键帧、裁剪和效果来完成要求；不支持的要求放在 summary 里说明，不能伪造完成。\
-         每批最多 16 个操作。对于剪辑，请优先复用现有素材与图层，保持用户原工程可编辑。\n\
+         每批最多 32 个操作。对于剪辑，请优先复用现有素材与图层，保持用户原工程可编辑。\n\
          只输出一个 JSON 对象，禁止 Markdown 代码围栏、解释性前后缀，格式：\
          {{\"summary\":\"中文概述\",\"operations\":[{{\"command\":\"允许的命令ID\",\"params\":{{}}}}]}}。\n\
          如果无需修改，operations 返回空数组，并在 summary 解释原因。",
@@ -287,8 +327,8 @@ fn parse_agent_plan(text: &str) -> Result<(String, Vec<(String, serde_json::Valu
         .unwrap_or("已生成剪辑计划。").to_string();
     let operations = root.get("operations").and_then(serde_json::Value::as_array)
         .ok_or_else(|| "代剪计划缺少 operations 操作数组。".to_string())?;
-    if operations.len() > 16 {
-        return Err("本批代剪操作超过安全上限（16 项），已拒绝执行。".into());
+    if operations.len() > 32 {
+        return Err("本批代剪操作超过安全上限（32 项），已拒绝执行。".into());
     }
     let mut result = Vec::with_capacity(operations.len());
     for operation in operations {
