@@ -36,6 +36,7 @@ on:
       - '.github/scripts/add_ai_assistant_fullscreen_drag.py'
       - '.github/scripts/integrate_ai_edit_agent.py'
       - '.github/scripts/integrate_ai_reference_video.py'
+      - '.github/scripts/patch_absentmotion_external_navigation.py'
       - '.github/scripts/ai_assistant_local.rs'
       - 'assets/ae-avatar.png'
       - 'vendor/effectcraft/**'
