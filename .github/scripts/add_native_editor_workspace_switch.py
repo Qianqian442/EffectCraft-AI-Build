@@ -212,19 +212,19 @@ def register_bridge(root: Path) -> None:
     if marker not in manifest:
         header = "[target.'cfg(target_os = \"android\")'.dependencies]"
         deps = (
-            "# " + marker + "\\n"
-            + 'jni = "0.22.4"\\n'
-            + 'ndk-context = "0.1.1"\\n'
+            "# " + marker + "\n"
+            + 'jni = "0.22.4"\n'
+            + 'ndk-context = "0.1.1"\n'
         )
         if header in manifest:
-            manifest = manifest.replace(header, header + "\\n" + deps, 1)
+            manifest = manifest.replace(header, header + "\n" + deps, 1)
         else:
-            manifest = manifest.rstrip() + "\\n\\n" + header + "\\n" + deps
+            manifest = manifest.rstrip() + "\n\n" + header + "\n" + deps
         cargo.write_text(manifest, encoding="utf-8")
     lib = root / "crates/ui-egui/src/lib.rs"
     source = lib.read_text(encoding="utf-8")
     if "pub(crate) mod native_editors;" not in source:
-        source = once(source, "mod pointer_wrap;\\n", "mod pointer_wrap;\\npub(crate) mod native_editors;\\n", "native editor Rust bridge module")
+        source = once(source, "mod pointer_wrap;\n", "mod pointer_wrap;\npub(crate) mod native_editors;\n", "native editor Rust bridge module")
         lib.write_text(source, encoding="utf-8")
     bridge = root / "crates/ui-egui/src/native_editors.rs"
     bridge.write_text(BRIDGE, encoding="utf-8")
