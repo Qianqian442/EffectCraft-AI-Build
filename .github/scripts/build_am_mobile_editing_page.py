@@ -32,6 +32,18 @@ const NAME_W: f32 = 88.0;
 const AM_TIMELINE_DEFAULT_SPAN_SECS: f64 = 10.0;
 const AM_TIMELINE_CLIP_MOVE_HOLD_SECS: f64 = 0.42;
 
+// EFFECTCRAFT_AM_PREVIEW_ASPECT_RATIO_V1
+// These ratios affect only the visible preview viewport; composition and source media
+// dimensions are intentionally never written back to the project.
+const PREVIEW_ASPECT_STATE_ID: &str = "am-preview-canvas-aspect-ratio";
+const PREVIEW_ASPECT_RATIOS: [f32; 5] = [
+    16.0 / 9.0, // landscape
+    9.0 / 16.0, // portrait
+    1.0,        // square
+    4.0 / 3.0,  // classic landscape
+    3.0 / 4.0,  // classic portrait
+];
+
 #[derive(Clone, Copy)]
 struct TimelineView {
     start: f64,
@@ -112,6 +124,34 @@ fn top_bar(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         ui.ctx().data_mut(|d| d.insert_temp(Id::new("effectcraft-export-dialog-open"), true));
     }
 
+    // EFFECTCRAFT_AM_PREVIEW_ASPECT_RATIO_V1
+    // Keep the new control immediately to the left of Undo without moving existing buttons.
+    let aspect_rect = Rect::from_min_size(pos2(rect.max.x - 190.0, rect.min.y + 7.0), vec2(34.0, 30.0));
+    let aspect_id = Id::new("am-preview-canvas-aspect-popup");
+    let aspect_state_id = Id::new(PREVIEW_ASPECT_STATE_ID);
+    let current_aspect = ui.ctx().data(|d| d.get_temp::<usize>(aspect_state_id))
+        .unwrap_or(0).min(PREVIEW_ASPECT_RATIOS.len() - 1);
+    let aspect_button = button(ui, aspect_rect, "比例", "am-preview-aspect")
+        .on_hover_text("调整独立预览画布比例");
+    app.auto.add_response("am.header.previewAspect", &aspect_button, "调整预览画布比例");
+    if aspect_button.clicked() {
+        crate::widgets::open_popup(ui, aspect_id);
+    }
+    let aspect_choices = vec![
+        "16:9 横屏".to_string(),
+        "9:16 竖屏".to_string(),
+        "1:1 方形".to_string(),
+        "4:3 横屏".to_string(),
+        "3:4 竖屏".to_string(),
+    ];
+    if let Some(choice) = crate::widgets::popup_menu(
+        ui, aspect_id, aspect_rect.left_bottom(), &aspect_choices, Some(current_aspect),
+    ) {
+        if choice < PREVIEW_ASPECT_RATIOS.len() {
+            ui.ctx().data_mut(|d| d.insert_temp(aspect_state_id, choice));
+        }
+    }
+
     let undo_rect = Rect::from_min_size(pos2(rect.max.x - 150.0, rect.min.y + 7.0), vec2(34.0, 30.0));
     let can_undo = !app.session.history.undo.is_empty();
     let undo = ui.add_enabled_ui(can_undo, |ui| {
@@ -133,7 +173,7 @@ fn top_bar(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     }
 
     let title_left = layout_rect.max.x + 7.0;
-    let title_right = (undo_rect.min.x - 6.0).max(title_left);
+    let title_right = (aspect_rect.min.x - 6.0).max(title_left);
     let title_rect = Rect::from_min_max(pos2(title_left, rect.min.y), pos2(title_right, rect.max.y));
     let title = app.session.active_comp_id()
         .and_then(|id| app.session.project.item(id))
@@ -1792,11 +1832,31 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
 
     let bottom_rect = Rect::from_min_size(pos2(rect.min.x, rect.max.y - BOTTOM_H), vec2(rect.width(), BOTTOM_H));
     let middle_bottom = bottom_rect.min.y;
-    let available = (middle_bottom - top_rect.max.y - TRANSPORT_H - 8.0).max(210.0);
-    let preview_h = (available * 0.28).clamp(112.0, 210.0).min((available - 190.0).max(92.0));
-    let preview_rect = Rect::from_min_size(pos2(rect.min.x, top_rect.max.y + 4.0), vec2(rect.width(), preview_h));
-    let transport_rect = Rect::from_min_size(pos2(rect.min.x, preview_rect.max.y), vec2(rect.width(), TRANSPORT_H));
-    let timeline_rect = Rect::from_min_max(pos2(rect.min.x, transport_rect.max.y), pos2(rect.max.x, middle_bottom));
+    // EFFECTCRAFT_AM_PREVIEW_ASPECT_RATIO_V1
+    // Reserve room for the transport and a usable timeline. The selected aspect ratio
+    // changes the preview canvas bounds only; it does not change comp, footage or export size.
+    let available = (middle_bottom - top_rect.max.y - TRANSPORT_H - 4.0).max(1.0);
+    let timeline_min_h = (available * 0.30).clamp(96.0, 180.0).min(available * 0.45);
+    let preview_max_h = (available - timeline_min_h).max(1.0);
+    let aspect_state_id = Id::new(PREVIEW_ASPECT_STATE_ID);
+    let aspect_index = ui.ctx().data(|d| d.get_temp::<usize>(aspect_state_id))
+        .unwrap_or(0).min(PREVIEW_ASPECT_RATIOS.len() - 1);
+    let preview_aspect = PREVIEW_ASPECT_RATIOS[aspect_index].max(0.01);
+    let preview_h = (rect.width() / preview_aspect).min(preview_max_h).max(1.0);
+    let preview_w = (preview_h * preview_aspect).min(rect.width()).max(1.0);
+    let preview_top = top_rect.max.y + 4.0;
+    let preview_rect = Rect::from_center_size(
+        pos2(rect.center().x, preview_top + preview_h * 0.5),
+        vec2(preview_w, preview_h),
+    );
+    let transport_rect = Rect::from_min_size(
+        pos2(rect.min.x, preview_rect.max.y),
+        vec2(rect.width(), TRANSPORT_H),
+    );
+    let timeline_rect = Rect::from_min_max(
+        pos2(rect.min.x, transport_rect.max.y),
+        pos2(rect.max.x, middle_bottom),
+    );
 
     let comp_id = app.session.active_comp_id();
     if comp_id.is_some() {
@@ -2052,6 +2112,12 @@ def verify(root: Path) -> None:
             raise SystemExit(f"AM independent frame route missing: {token}")
     for token in (
         "pub fn show(app:",
+        "EFFECTCRAFT_AM_PREVIEW_ASPECT_RATIO_V1",
+        "PREVIEW_ASPECT_RATIOS",
+        'button(ui, aspect_rect, "比例", "am-preview-aspect")',
+        "调整独立预览画布比例",
+        "let preview_aspect = PREVIEW_ASPECT_RATIOS[aspect_index]",
+        "let timeline_min_h",
         "crate::panels::viewers::show",
         "fn draw_timeline",
         "EFFECTCRAFT_AM_TIMELINE_AXIS_GESTURE_V1",
