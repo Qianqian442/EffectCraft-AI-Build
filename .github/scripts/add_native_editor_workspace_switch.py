@@ -188,7 +188,7 @@ def verify(root: Path) -> None:
     for path in ("crates/ui-egui/src/account.rs", "crates/ui-egui/src/panels/home.rs"):
         source = (root / path).read_text(encoding="utf-8")
         for editor_id in ('"am"', '"capcraft"', '"nv"'):
-            if f"launch({editor_id})" not in source:
+            if f'native_editor = Some({editor_id})' not in source or "crate::native_editors::launch(editor_id)" not in source:
                 raise SystemExit(f"{path}: missing native Activity launch for {editor_id}")
     account = (root / "crates/ui-egui/src/account.rs").read_text(encoding="utf-8")
     home = (root / "crates/ui-egui/src/panels/home.rs").read_text(encoding="utf-8")
