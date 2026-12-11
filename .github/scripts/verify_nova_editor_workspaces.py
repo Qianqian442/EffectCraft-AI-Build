@@ -31,14 +31,22 @@ def main() -> None:
     for token in (
         'native_editor = Some("am")',
         'native_editor = Some("capcraft")',
-        'native_editor = Some("nv")',
         "crate::native_editors::launch(editor_id)",
         "AM 原生编辑器",
         "CapCraft 原生编辑器",
-        "NV 原生编辑器",
+        'NV 布局（开发中）',
+        'add_enabled(false, egui::Button::new("NV 布局（开发中）"))',
     ):
         if token not in switcher:
             fail("Genuine upstream editor switching is missing: " + token)
+
+    if 'native_editor = Some("nv")' in switcher:
+        fail("The unfinished NV button must not launch an unverified substitute editor.")
+    if switcher.count('add_enabled(false, egui::Button::new("NV 布局（开发中）"))') < 2:
+        fail("Both Ae Home and AM Home must show the NV button disabled.")
+    for token in ('native_editor = Some("am")', 'native_editor = Some("capcraft")'):
+        if token not in switcher:
+            fail("AM and CapCraft must remain enabled.")
 
     graph = (root / "crates/ui-egui/src/panels/graph.rs").read_text(encoding="utf-8")
     state = (root / "crates/ui-egui/src/state.rs").read_text(encoding="utf-8")
@@ -73,7 +81,7 @@ def main() -> None:
         if token not in am_motion_generator:
             fail("The AM single-motion research surface is missing: " + token)
 
-    print("Verified Ae's original editor remains; AM, CapCraft and NV have explicit routes to separate upstream Activities.")
+    print("Verified Ae remains; AM and CapCraft route to independent upstream Activities; only NV is disabled.")
     print("Verified no CapCraft/NV Ae DockArea imitation or AM imitation layout is offered as a real editor.")
     print("Verified Ae keyframe/value/speed graph access and the existing workspace transition.")
     
