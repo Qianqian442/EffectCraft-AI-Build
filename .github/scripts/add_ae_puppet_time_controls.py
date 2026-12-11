@@ -103,7 +103,7 @@ fn puppet_pin_palette(
             "Puppet pin palette helper",
         )
         anchor = """            let scope = FxScope { effect: effect.as_str(), root: g, path: String::new() };"""
-        addition = """            if effect == effectcraft_effects::puppet::ID {
+        addition = """            if effect == "ec.distort.puppet" {
                 y = puppet_pin_palette(app, ui, &bp, g.uid, body, y);
             }
 """ + anchor
@@ -165,8 +165,8 @@ def patch_time_remap(effectcraft: Path) -> None:
             );
             if response.clicked() {
                 let params = match command {
-                    "layer.enableTimeRemap" => json!({"layers": target_ids, "value": !enabled}),
-                    _ => json!({"layers": target_ids}),
+                    "layer.enableTimeRemap" => json!({"layers": target_ids.clone(), "value": !enabled}),
+                    _ => json!({"layers": target_ids.clone()}),
                 };
                 actions.push((command.into(), params));
             }
