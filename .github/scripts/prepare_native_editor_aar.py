@@ -60,6 +60,11 @@ def strip_launcher_and_application_metadata(path: Path, activity_name: str, them
 def patch_am(root: Path) -> None:
     build = root / "android/build.gradle.kts"
     source = build.read_text(encoding="utf-8")
+    root_build = root / "build.gradle.kts"
+    root_source = root_build.read_text(encoding="utf-8")
+    root_source = replace_once(root_source, 'id("com.android.application") version "9.4.1" apply false', 'id("com.android.library") version "9.4.1" apply false', "AM root library plugin")
+    root_build.write_text(root_source, encoding="utf-8")
+
     source = replace_once(source, 'id("com.android.application")', 'id("com.android.library")', "AM Android Library plugin")
     source = replace_once(source, '        applicationId = if (testCopy) "app.absentmotion.test" else "app.absentmotion"\n', "", "AM applicationId")
     source = replace_once(source, '        targetSdk = 37\n', "", "AM targetSdk")
