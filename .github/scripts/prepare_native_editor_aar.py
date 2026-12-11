@@ -64,6 +64,13 @@ def strip_launcher_and_application_metadata(path: Path, activity_name: str, them
     attrs = re.sub(r'\s+android:theme="[^"]*"', "", attrs)
     attrs += f' android:exported="{str(exported).lower()}" android:theme="{theme}"'
     text = text[:found.start()] + attrs + found.group(2) + text[found.end():]
+    # The former application-level theme is applied explicitly to every Activity in the AAR.
+    def ensure_theme(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        if "android:theme=" not in tag:
+            tag = tag[:-1] + f' android:theme="{theme}">'
+        return tag
+    text = re.sub(r"<activity\\b[^>]*>", ensure_theme, text)
     path.write_text(text, encoding="utf-8")
 
 
@@ -98,7 +105,10 @@ def patch_am(root: Path) -> None:
         manifest, ".MainActivity", "@android:style/Theme.DeviceDefault.NoActionBar", False
     )
     manifest_text = manifest.read_text(encoding="utf-8").replace('${applicationId}.files', '${applicationId}.am.files')
+    manifest_text = manifest_text.replace('@xml/file_paths', '@xml/am_file_paths')
     manifest.write_text(manifest_text, encoding="utf-8")
+    xml_dir = root / "android/src/main/res/xml"
+    (xml_dir / "am_file_paths.xml").write_text((xml_dir / "file_paths.xml").read_text(encoding="utf-8"), encoding="utf-8")
     for folder in (root / "android", root / "shared"):
         for code in folder.rglob("*"):
             if code.suffix in (".kt", ".java"):
@@ -141,7 +151,10 @@ def patch_capcraft(root: Path) -> None:
     )
     text = manifest.read_text(encoding="utf-8")
     text = text.replace('android:authorities="${applicationId}.files"', 'android:authorities="${applicationId}.capcraft.files"')
+    text = text.replace('@xml/file_paths', '@xml/capcraft_file_paths')
     manifest.write_text(text, encoding="utf-8")
+    xml_dir = android / "app/src/main/res/xml"
+    (xml_dir / "capcraft_file_paths.xml").write_text((xml_dir / "file_paths.xml").read_text(encoding="utf-8"), encoding="utf-8")
     for folder in (root / "src/crates/capcraft-android/android/app/src/main/java",):
         for code in folder.rglob("*"):
             if code.suffix in (".kt", ".java"):
