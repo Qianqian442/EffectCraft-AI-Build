@@ -1772,6 +1772,8 @@ jobs:
           ! grep -Fq "EFFECTCRAFT_HOME_LAYOUT_SURFACE_MENU_V4" "$HOME_RS"
           grep -Fq 'let rx = workspace_menu(app, ui, p, rx, cy);' "$HEADER_RS"
           grep -Fq 'workspace_tabs(app, ui, p, rx, left, cy);' "$HEADER_RS"
+          grep -Fq 'EFFECTCRAFT_NE_LAYOUT_DISABLED_V1' "$HEADER_RS"
+          grep -Fq 'let _ = ui.add_enabled(false, egui::Button::new("NE布局（尚未完成）"));' "$HEADER_RS"
           ! grep -Fq "EFFECTCRAFT_LAYOUT_SWITCH_RESERVED_ROW_V1" "$HEADER_RS"
           ! grep -Fq "layout_switch_row(" "$HEADER_RS"
           ! grep -Fq 'Icon::Code, "EffectCraft on GitHub", "help.github"' "$HOME_RS"
