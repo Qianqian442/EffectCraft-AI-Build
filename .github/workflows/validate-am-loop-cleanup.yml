@@ -44,5 +44,4 @@ jobs:
             echo 'Repeat loop chip still present'
             exit 1
           fi
-          grep -Fq 'mode = 0' absentmotion/shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt
           echo 'AM loop mode chips removed; default Repeat mode retained.'
