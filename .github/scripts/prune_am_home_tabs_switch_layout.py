@@ -152,23 +152,23 @@ def patch_home_screen(root: Path) -> None:
     )
     s = replace_once(
         s,
-        "    onImportFile: (Uri) -> Unit = {},\\n",
+        "    onImportFile: (Uri) -> Unit = {},\n",
         "",
         "remove mobile-only community file callback after Community tab removal",
     )
     s = replace_once(
         s,
-        "    onTemplateProject: (app.absentmotion.model.Scene) -> Unit = {},\\n",
+        "    onTemplateProject: (app.absentmotion.model.Scene) -> Unit = {},\n",
         "",
         "remove template-project callback after Templates tab removal",
     )
     s = replace_once(
         s,
-        "    engine: (() -> app.absentmotion.engine.EngineThread)? = null,\\n",
+        "    engine: (() -> app.absentmotion.engine.EngineThread)? = null,\n",
         "",
         "remove engine callback used only by removed home modules",
     )
-    s = replace_once(s, "    var customizingTools by remember { mutableStateOf(false) }\\n", "", "remove tools customization state")
+    s = replace_once(s, "    var customizingTools by remember { mutableStateOf(false) }\n", "", "remove tools customization state")
     s = replace_once(
         s,
         "                ) else TopBar(onMenu = { scope.launch { drawer.open() } }, onSettings = { settingsOpen = true }, search, page, { search = it }, settings, onCustomizeTools = { customizingTools = true })",
@@ -189,7 +189,7 @@ def patch_home_screen(root: Path) -> None:
     )
     s = replace_once(
         s,
-        "        if (page < 2) SearchButton(search, onSearch, Modifier.align(Alignment.CenterEnd))\\n        else if (page == 2) ToolsCustomizeButton(onCustomizeTools, Modifier.align(Alignment.CenterEnd))",
+        "        if (page < 2) SearchButton(search, onSearch, Modifier.align(Alignment.CenterEnd))\n        else if (page == 2) ToolsCustomizeButton(onCustomizeTools, Modifier.align(Alignment.CenterEnd))",
         "        SearchButton(search, onSearch, Modifier.align(Alignment.CenterEnd))",
         "remove Tools customize button from mobile TopBar",
     )
