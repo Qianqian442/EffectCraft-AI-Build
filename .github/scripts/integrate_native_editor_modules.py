@@ -43,7 +43,7 @@ def main() -> None:
     anchor = 'python3 "$ROOT/lib/android_project.py" "$ROOT" "$ANDROID_DIR" "$APP" "$APP_VERSION"\n'
     helper = anchor + r'''
 # EFFECTCRAFT_GENUINE_NATIVE_EDITORS_AAR_V1
-# AM, CapCraft and NV were built as independent upstream Android Library modules.
+# AM and CapCraft were built as independent upstream Android Library modules.
 NATIVE_EDITOR_MODULES_DIR="$ROOT/../native-editor-modules"
 if [[ -d "$NATIVE_EDITOR_MODULES_DIR" ]]; then
     python3 "$ROOT/../build-assets/.github/scripts/configure_native_editor_host.py" \
@@ -57,7 +57,7 @@ fi
     common.write_text(source, encoding="utf-8")
 
     print("Configured ArtCraft's generated Android host for AGP 9.2.1 / Gradle 9.5.1.")
-    print("The main APK build will require the three independently compiled native editor AARs; it will not silently fall back to imitation screens.")
+    print("The main APK build requires the verified AM and CapCraft AARs; NV stays disabled rather than falling back to a substitute editor.")
 
 
 if __name__ == "__main__":
