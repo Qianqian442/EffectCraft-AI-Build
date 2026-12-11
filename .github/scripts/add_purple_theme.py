@@ -109,7 +109,7 @@ def main() -> None:
         raise SystemExit("Only 原版 and 紫色 may be selectable in Settings ▸ Appearance.")
     if '("原版", "light")' not in choices:
         raise SystemExit("Light appearance mode must use the original palette, not a third theme.")
-    theme_choice_lines = "\\n".join(
+    theme_choice_lines = "\n".join(
         line for line in choices.splitlines()
         if any(line.startswith(f"pub const {name}:") for name in ("DARK_THEMES", "LIGHT_THEMES", "THEMES"))
     )

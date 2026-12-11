@@ -1320,7 +1320,7 @@ def verify_home_theme_selector(root: Path) -> None:
         raise SystemExit("The Home theme menu exposes legacy theme options.")
     if '("原版", "dark")' not in choices or '("紫色", "purple")' not in choices:
         raise SystemExit("Settings ▸ Appearance must offer exactly 原版 and 紫色.")
-    theme_choice_lines = "\\n".join(
+    theme_choice_lines = "\n".join(
         line for line in choices.splitlines()
         if any(line.startswith(f"pub const {name}:") for name in ("DARK_THEMES", "LIGHT_THEMES", "THEMES"))
     )
