@@ -264,17 +264,7 @@ def patch_about(root: Path) -> None:
         """            Spacer(Modifier.height(24.dp))""",
         "remove external repository and website jumps from About page",
     )
-    # Remove dead link components. The bundled licence list and upstream source notices remain.
-    for marker, endmarker, label in [
-        ("@Composable\ninternal fun DiscordButton(", "@Composable\nprivate fun Link(", "remove unused Discord button implementation"),
-        ("@Composable\nprivate fun Link(", "@Composable\nprivate fun Body(", "remove unused web link implementation"),
-    ]:
-        a = s.find(marker)
-        if a >= 0:
-            b = s.find(endmarker, a + len(marker))
-            if b < 0:
-                raise SystemExit(f"{label}: next component marker not found")
-            s = s[:a] + s[b:]
+    # Keep the Discord helper itself for the upstream desktop shell; the Android About page no longer calls it. Preserve all bundled licence/source notices.
     path.write_text(s, encoding="utf-8")
     print("About page retains upstream attribution and bundled licences but no external links.")
 
