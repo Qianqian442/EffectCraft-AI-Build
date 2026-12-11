@@ -135,6 +135,7 @@ on:
       - '.github/scripts/configure_native_editor_host.py'
       - '.github/scripts/integrate_native_editor_modules.py'
       - '.github/scripts/add_native_editor_workspace_switch.py'
+      - '.github/scripts/verify_nova_editor_workspaces.py'
       - '.github/scripts/migrate_legacy_am_workspace.py'
       - '.github/scripts/install_sherpa_offline_tts.py'
       - '.github/scripts/add_am_brand_label.py'
