@@ -944,6 +944,11 @@ jobs:
           test -s absentmotion/android/src/main/res/drawable-nodpi/ic_launcher_foreground.png
           grep -Fq 'Ae布局' absentmotion/shared/res/values-zh-rCN/strings.xml
           grep -Fq 'else "Ae布局"' absentmotion/android/build.gradle.kts
+          grep -Fq 'Text("Ae布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          grep -Fq 'Text("Ae布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt
+          grep -Fq 'painterResource(app.absentmotion.R.drawable.ic_launcher_foreground)' absentmotion/shared/kotlin/app/absentmotion/ui/adaptive/Adaptive.kt
+          ! grep -Fq 'Text("AbsentMotion"' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          ! grep -Fq 'Text("AbsentMotion"' absentmotion/shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt
           ! grep -Fq 'Updates.atStart(applicationContext, settings)' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
           ! grep -Fq 'UpdateDialog()' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
           echo "Pinned native AM 5.5.4 source checked out; loop, home, offline UI, Ae branding and icon patches applied."
