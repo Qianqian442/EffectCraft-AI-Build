@@ -93,6 +93,9 @@ jobs:
           grep -Fq 'Text("Ae布局"' shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
           grep -Fq 'Text("Ae布局"' shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt
           grep -Fq 'painterResource(app.absentmotion.R.drawable.ic_launcher_foreground)' shared/kotlin/app/absentmotion/ui/adaptive/Adaptive.kt
+          grep -Fq 'HomeImportButton(HomeIcons.Devices, stringResource(R.string.home_switch_layout)' shared/kotlin/app/ui/home/HomeImport.kt
+          ! grep -Fq 'HomeIcons.Link' shared/kotlin/app/ui/home/HomeImport.kt
+          ! grep -Fq 'onLink:' shared/kotlin/app/ui/home/HomeImport.kt
 
       - name: Build ARM64 Skia native libraries
         working-directory: absentmotion
