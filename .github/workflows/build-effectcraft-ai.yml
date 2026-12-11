@@ -850,7 +850,7 @@ jobs:
 
 
   build-native-editor-modules:
-    name: Build genuine AM, CapCraft and NV Android editor modules
+    name: Build genuine AM and CapCraft Android editor modules
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
@@ -873,23 +873,6 @@ jobs:
           ref: 6983266305cbbed8930a15f2e7502315504ad460
           path: native-sources/capcraft-forge
 
-      - name: Check out pinned OpenEditz NV source
-        uses: actions/checkout@v4
-        with:
-          repository: VanVatCorporation/DoubleClips
-          ref: main
-          path: native-sources/openeditz
-
-      - name: Verify the exact pinned OpenEditz NV source commit
-        shell: bash
-        run: |
-          set -euo pipefail
-          ACTUAL="$(git -C native-sources/openeditz rev-parse HEAD)"
-          test "$ACTUAL" = "3a2ab5f73eefeb3d96942438416c6cd410ca2265" || {
-            echo "::error::OpenEditz main changed from the audited NV source commit: $ACTUAL"
-            exit 1
-          }
-
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
@@ -900,9 +883,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SDK_ROOT="/usr/local/lib/android/sdk"
-          SDKMANAGER="$SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager"
-          test -x "$SDKMANAGER"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ ! -d "$SDK_ROOT" ]]; then
+            echo "::error::Android SDK directory not found: $SDK_ROOT"
+            exit 1
+          fi
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 5 -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+          fi
+          if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
+            echo "::error::sdkmanager not found under $SDK_ROOT"
+            find "$SDK_ROOT" -maxdepth 5 -type f -name sdkmanager -print 2>/dev/null || true
+            exit 1
+          fi
+          echo "Using Android SDK: $SDK_ROOT"
+          echo "Using sdkmanager: $SDKMANAGER"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
@@ -933,8 +929,7 @@ jobs:
           python3 -m py_compile .github/scripts/prepare_native_editor_aar.py
           python3 .github/scripts/prepare_native_editor_aar.py \
             native-sources/absentmotion \
-            native-sources/capcraft-forge \
-            native-sources/openeditz
+            native-sources/capcraft-forge
 
       - name: Build genuine AbsentMotion Android library
         shell: bash
@@ -966,20 +961,6 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/native-editor-modules"
           cp "$AAR" "$GITHUB_WORKSPACE/native-editor-modules/capcraft-editor.aar"
 
-      - name: Build genuine OpenEditz NV Android library
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd native-sources/openeditz
-          ./gradlew --no-daemon :app:assembleRelease
-          AAR="$(find app/build/outputs/aar -maxdepth 1 -name '*.aar' -print -quit)"
-          test -s "$AAR"
-          mkdir -p "$GITHUB_WORKSPACE/native-editor-modules/nv-libs"
-          cp "$AAR" "$GITHUB_WORKSPACE/native-editor-modules/nv-editor.aar"
-          cp app/libs/ffmpeg-kit-16kb-6.1.1.aar "$GITHUB_WORKSPACE/native-editor-modules/nv-libs/"
-          cp app/libs/rajawali-1.2.1970.aar "$GITHUB_WORKSPACE/native-editor-modules/nv-libs/"
-          cp app/libs/IndicatorSeekbar.aar "$GITHUB_WORKSPACE/native-editor-modules/nv-libs/"
-
       - name: Verify native editor AARs and preserve license/source obligations
         shell: bash
         run: |
@@ -987,31 +968,28 @@ jobs:
           OUT="$GITHUB_WORKSPACE/native-editor-modules"
           test -s "$OUT/am-editor.aar"
           test -s "$OUT/capcraft-editor.aar"
-          test -s "$OUT/nv-editor.aar"
-          test -s "$OUT/capcraft-editor.aar"
           unzip -l "$OUT/capcraft-editor.aar" | grep -Fq 'libcapcraft_android.so'
           unzip -l "$OUT/am-editor.aar" | grep -Eq 'jni/[^ ]+\.so'
-          unzip -l "$OUT/nv-editor.aar" | grep -Fq 'classes.jar'
           cat > "$OUT/NOTICE.md" <<'NOTICE'
           # Ae native editor modules — pinned source and license notices
 
           * **AM:** Comett1225/AbsentMotion, commit 5eac10104630ba40706b825e6ff6878e0e804a61 — Apache-2.0.
           * **CapCraft:** android-forge/capcraft-forge, commit 6983266305cbbed8930a15f2e7502315504ad460 — AGPL-3.0-or-later.
-          * **NV:** VanVatCorporation/DoubleClips (OpenEditz), commit 3a2ab5f73eefeb3d96942438416c6cd410ca2265 — GPL-3.0.
+          * **NV:** Not packaged or selectable yet. Its button is intentionally disabled until a genuine NodeVideo editor source/implementation is verified.
+          * **Boundary:** OpenEditz/DoubleClips is a different editor and is not represented as NV.
 
-          NV is an OpenEditz-based independent editor; it is not the proprietary NovaVision app.
-          Each editor keeps its original Android Activities and editing engine. Source checkouts and
+          AM and CapCraft keep their original Android Activities and editing engines. Source checkouts and
           upstream LICENSE/NOTICE files are included in Ae-Native-Editor-Sources.tar.gz.
           NOTICE
           tar -czf "$OUT/Ae-Native-Editor-Sources.tar.gz" \
             --exclude='.git' --exclude='*/.git' \
             --exclude='*/.gradle' --exclude='*/build' --exclude='*/target' \
             --exclude='*/vendor/ffmpeg' --exclude='*/vendor/sherpa-onnx' \
-            -C native-sources absentmotion capcraft-forge openeditz
+            -C native-sources absentmotion capcraft-forge
           (cd "$OUT" && sha256sum *.aar *.tar.gz > SHA256SUMS)
           find "$OUT" -maxdepth 2 -type f -printf '%p %s bytes\n' | sort
 
-      - name: Upload the three genuine editor AARs for the single Ae APK
+      - name: Upload the two verified editor AARs for the single Ae APK
         uses: actions/upload-artifact@v4
         with:
           name: Ae-Native-Editor-Modules
