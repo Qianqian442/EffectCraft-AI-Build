@@ -222,7 +222,7 @@ fn extract_jsx_script(text: &str) -> Option<String> {
             }
         }
     }
-    if import_plugin {""",
+    if manage_model {""",
         "execute user-approved AI script through the engine script runner",
     )
 
