@@ -118,7 +118,7 @@ fn puppet_pin_palette(
         "Tool::PuppetStarch",
         "Tool::PuppetOverlap",
         'app.ui.status = format!("已选择{help}，请在预览画面上点击以放置。");',
-        'effect == effectcraft_effects::puppet::ID',
+        'effect == "ec.distort.puppet"',
     )
     missing = [token for token in required if token not in check]
     if missing:
