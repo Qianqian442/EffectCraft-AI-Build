@@ -30,24 +30,26 @@ def main() -> None:
         print("AM-only unified project-import shortcut is already installed.")
         return
 
-    anchor = '''    if let Some(choice) = crate::widgets::popup_menu(ui, layout_id, layout_rect.left_bottom(), &choices, Some(1)) {
-        app.set_workspace(if choice == 0 { "Default" } else { WORKSPACE });
+    # The independent AM top bar now uses the shared four-workspace selector.
+    # Anchor after its real layout switcher and insert the import action after redo,
+    # where the right-side controls are known and cannot overlap.
+    redo_anchor = '''    if redo.clicked():
+        invoke(app, ui.ctx(), "edit.redo", json!({}));
     }
 
-    let export_rect = Rect::from_min_size'''
-    if source.count(anchor) != 1:
-        raise SystemExit("Could not uniquely locate the independent AM editor top-bar insertion point.")
+    let title_left = layout_rect.max.x + 7.0;'''
+    if source.count(redo_anchor) != 1:
+        raise SystemExit("Could not uniquely locate the current AM redo/title boundary.")
 
-    replacement = '''    if let Some(choice) = crate::widgets::popup_menu(ui, layout_id, layout_rect.left_bottom(), &choices, Some(1)) {
-        app.set_workspace(if choice == 0 { "Default" } else { WORKSPACE });
+    redo_replacement = '''    if redo.clicked() {
+        invoke(app, ui.ctx(), "edit.redo", json!({}));
     }
 
     // EFFECTCRAFT_AM_PROJECT_IMPORT_SHORTCUT_V1
-    // This control is drawn only by the independent AM editor. The original Ae header.rs
-    // and its toolbar layout are deliberately not modified.
+    // AM owns this shortcut; the original Ae header remains untouched.
     let mut import_title_left = layout_rect.max.x + 7.0;
     let import_left = layout_rect.max.x + 7.0;
-    let import_right = rect.max.x - 156.0;
+    let import_right = redo_rect.min.x - 6.0;
     let import_width = (import_right - import_left).clamp(0.0, 76.0);
     if import_width >= 32.0 {
         let import_rect = Rect::from_min_size(
@@ -63,8 +65,10 @@ def main() -> None:
         import_title_left = import_rect.max.x + 6.0;
     }
 
-    let export_rect = Rect::from_min_size'''
-    source = source.replace(anchor, replacement, 1)
+    let title_left = import_title_left;'''
+    source = source.replace(redo_anchor, redo_replacement, 1)
+    if source.count(MARKER) != 1 or source.count("let title_left = import_title_left;") != 1:
+        raise SystemExit("AM project-import shortcut was not installed exactly once.")
 
     title_anchor = "    let title_left = layout_rect.max.x + 7.0;"
     if source.count(title_anchor) != 1:
