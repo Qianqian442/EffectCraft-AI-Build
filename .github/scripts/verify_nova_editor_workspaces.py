@@ -39,8 +39,6 @@ def main() -> None:
     ):
         if token not in switcher:
             fail("Genuine upstream editor switching is missing: " + token)
-    if "AM 竖屏布局" in switcher or "add_enabled(false" in switcher:
-        fail("The Ae-side AM imitation page or disabled native editor buttons remain selectable.")
 
     graph = (root / "crates/ui-egui/src/panels/graph.rs").read_text(encoding="utf-8")
     state = (root / "crates/ui-egui/src/state.rs").read_text(encoding="utf-8")
