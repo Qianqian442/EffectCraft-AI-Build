@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify selectable Ae/AM surfaces and reject fake CapCraft/Nova DockArea aliases."""
+"""Verify the four real editor choices and reject fake editor DockArea aliases."""
 from __future__ import annotations
 
 import os
@@ -23,36 +23,31 @@ def main() -> None:
         '"CapCraft 布局" =>',
     ):
         if token in dock:
-            fail("A non-native CapCraft/Nova DockArea alias must not be selectable: " + token)
-    am_layout_builder = (Path(__file__).with_name("add_am_mobile_layout.py")).read_text(encoding="utf-8")
-    if 'WORKSPACE = "AM 竖屏"' not in am_layout_builder or "show_am_portrait_home" not in am_layout_builder:
-        fail("The independent AM portrait Home/layout source is not registered by its builder.")
+            fail("A non-native CapCraft/NV DockArea alias must not be selectable: " + token)
     if "Default" not in dock:
         fail("The original Ae workspace is not retained.")
 
-    generator = (Path(__file__).with_name("build_am_mobile_editing_page.py")).read_text(encoding="utf-8")
-    choices_start = generator.find("let choices = vec![")
-    choices_end = generator.find("];", choices_start)
-    if choices_start < 0 or choices_end < 0:
-        fail("Could not locate the AM layout selector choices.")
-    choices = generator[choices_start:choices_end]
-    for token in ('"Ae 原版布局"', '"AM 竖屏布局"'):
-        if token not in choices:
-            fail("The active Ae/AM selector is missing " + token)
-    if "CapCraft" in choices or "Nova" in choices:
-        fail("CapCraft/Nova must remain non-selectable until their native editor activities are integrated.")
-
-    workbench = Path(__file__).with_name("add_home_workbench_menu.py").read_text(encoding="utf-8")
-    for token in ("CapCraft 原生编辑器（接入中）", "Nova 原生编辑器（源码待确认）", "add_enabled(false"):
-        if token not in workbench:
-            fail("Home workbench must keep incomplete native editors visibly disabled: " + token)
+    switcher = (Path(__file__).with_name("add_native_editor_workspace_switch.py")).read_text(encoding="utf-8")
+    for token in (
+        'native_editor = Some("am")',
+        'native_editor = Some("capcraft")',
+        'native_editor = Some("nv")',
+        "crate::native_editors::launch(editor_id)",
+        "AM 原生编辑器",
+        "CapCraft 原生编辑器",
+        "NV 原生编辑器",
+    ):
+        if token not in switcher:
+            fail("Genuine upstream editor switching is missing: " + token)
+    if "AM 竖屏布局" in switcher or "add_enabled(false" in switcher:
+        fail("The Ae-side AM imitation page or disabled native editor buttons remain selectable.")
 
     graph = (root / "crates/ui-egui/src/panels/graph.rs").read_text(encoding="utf-8")
     state = (root / "crates/ui-egui/src/state.rs").read_text(encoding="utf-8")
     if "Value" not in graph or "Speed" not in graph:
-        fail("The native value/speed graph editor implementation is not available.")
+        fail("The original Ae value/speed graph editor implementation is not available.")
     if "graph_editor" not in state or "graph_mode" not in state:
-        fail("The native curve-editor visibility/mode state is not preserved.")
+        fail("The native Ae curve-editor visibility/mode state is not preserved.")
 
     window = (root / "crates/ui-egui/src/app/window.rs").read_text(encoding="utf-8")
     frame = (root / "crates/ui-egui/src/app/frame.rs").read_text(encoding="utf-8")
@@ -75,16 +70,15 @@ def main() -> None:
         'crate::am_editor::show(self, ui, full);',
     ):
         if token not in am_generator:
-            fail("The separate Ae×am page generator/dispatch is missing: " + token)
+            fail("The separate Ae×am research surface generator is missing: " + token)
     for token in ("EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1", "滑动此处以移动图层"):
         if token not in am_motion_generator:
-            fail("The AM single-motion editing surface is missing: " + token)
+            fail("The AM single-motion research surface is missing: " + token)
 
-    print("Verified the original Ae and independent Ae×am workspaces remain selectable.")
-    print("Verified CapCraft/Nova are not represented by fake Ae DockArea trees or selectable aliases.")
-    print("Verified Home workbench leaves incomplete native editors disabled until genuine Activities are integrated.")
-    print("Verified native keyframe/value/speed graph access and the 240 ms Ae/AM transition.")
-
+    print("Verified Ae's original editor remains; AM, CapCraft and NV have explicit routes to separate upstream Activities.")
+    print("Verified no CapCraft/NV Ae DockArea imitation or AM imitation layout is offered as a real editor.")
+    print("Verified Ae keyframe/value/speed graph access and the existing workspace transition.")
+    
 
 if __name__ == "__main__":
     main()
