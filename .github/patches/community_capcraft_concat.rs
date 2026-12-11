@@ -18,7 +18,7 @@ use concat_effects::{Catalogue, Kind, Package, ParamType};
 use concat_render::{
     Compositor, FramePlan, PlannedLayer, WgpuCompositor, detached_clip,
 };
-use effectcraft_effects::plugin::{
+use crate::plugin::{
     EffectPlugin, PluginManifest, PluginParam, PluginParamKind, PluginParams, PluginFrame,
     PLUGIN_API_VERSION, register_plugin,
 };
