@@ -325,6 +325,11 @@ def patch_main_activity(root: Path) -> None:
     # Remove link state from the desktop-home host and the Projects/Assets home.
     s = s.replace("imported = if (projectLinkInput == null) imported else emptyList()", "imported = imported")
     s = s.replace("dropEnabled = projectLinkInput == null && ", "dropEnabled = ")
+    s = re.sub(r'^\\s*onImportLink = \\{ if \\(!opening && !openingProject\\) projectLinkInput = "" \\},\\n', "", s, flags=re.M)
+    s = s.replace(
+        'CompositionLocalProvider(app.absentmotion.ui.home.LocalImportLink provides { if (!opening && !openingProject) projectLinkInput = "" }, app.absentmotion.desk.LocalDeskMenu provides deskBurger)',
+        'CompositionLocalProvider(app.absentmotion.desk.LocalDeskMenu provides deskBurger)',
+    )
     s = s.replace("                                             onImportLink = { if (!opening && !openingProject) projectLinkInput = \"\" },\n", "")
     s = s.replace("                                onImportLink = { if (!opening && !openingProject) projectLinkInput = \"\" },\n", "")
 
