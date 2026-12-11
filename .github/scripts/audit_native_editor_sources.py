@@ -92,7 +92,6 @@ def main() -> None:
             },
         },
         "not_yet_resolved": {
-            "nova": "Exact Nova video-editor source repository is not verified; no similarly named code editor will be substituted.",
             "shared_effect_runtime": "The shared catalogue inventory is being built; source-only effects remain unavailable until renderer adapters pass Android preview/export tests.",
         },
     }
