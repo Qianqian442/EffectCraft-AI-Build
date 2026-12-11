@@ -8,6 +8,8 @@ action remain. Desktop import-link handling is intentionally left untouched.
 from __future__ import annotations
 
 import os
+import re
+import shutil
 from pathlib import Path
 
 MARKER = "AE_AM_HOME_PRUNE_LAYOUT_SWITCH_V1"
@@ -228,6 +230,53 @@ def patch_strings(root: Path) -> None:
     print("Added translated home layout switch strings.")
 
 
+
+def patch_branding_and_icon(root: Path) -> None:
+    build_assets = Path(os.environ.get("BUILD_ASSETS_DIR", "")).resolve()
+    icon_source = build_assets / "assets/ae-avatar.png"
+    if not icon_source.is_file():
+        raise SystemExit(f"Missing Ae icon asset: {icon_source}")
+
+    # The Android launcher name is the user-visible application identity.
+    gradle = root / "android/build.gradle.kts"
+    s = gradle.read_text(encoding="utf-8")
+    s = replace_once(
+        s,
+        'manifestPlaceholders["appLabel"] = if (testCopy) "AbsentMotion Test" else "AbsentMotion"',
+        'manifestPlaceholders["appLabel"] = if (testCopy) "Ae布局 Test" else "Ae布局"',
+        "replace Android launcher application label",
+    )
+    gradle.write_text(s, encoding="utf-8")
+
+    # Rebrand user-facing copy while preserving source/license statements,
+    # package/file paths, and the original source project identity in About.
+    protected_ids = {
+        "about_independent_note",
+        "about_compatibility_note",
+    }
+    for strings in sorted((root / "shared/res").glob("values*/strings.xml")):
+        content = strings.read_text(encoding="utf-8")
+        def rebrand(match: re.Match[str]) -> str:
+            name, body = match.group(1), match.group(2)
+            if name in protected_ids or name.startswith("about_"):
+                return match.group(0)
+            if any(token in body for token in ("Documents/AbsentMotion", "Music/AbsentMotion", "absentmotion.com", "com.absentmotion")):
+                return match.group(0)
+            updated = body.replace("AbsentMotion", "Ae布局")
+            return f'<string name="{name}">{updated}</string>'
+        updated = re.sub(r'<string name="([^"]+)">(.*?)</string>', rebrand, content, flags=re.DOTALL)
+        if updated != content:
+            strings.write_text(updated, encoding="utf-8")
+
+    # Keep Android's adaptive-icon resource name, replace only its artwork.
+    old_vector = root / "android/src/main/res/drawable/ic_launcher_foreground.xml"
+    if old_vector.exists():
+        old_vector.unlink()
+    icon_dir = root / "android/src/main/res/drawable-nodpi"
+    icon_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(icon_source, icon_dir / "ic_launcher_foreground.png")
+    print("Rebranded Android UI strings and installed Ae launcher artwork; source/license notices remain attributed.")
+
 def main() -> None:
     root_value = os.environ.get("ABSENTMOTION_DIR")
     if not root_value:
@@ -245,6 +294,7 @@ def main() -> None:
     patch_home_import(root)
     patch_main_activity(root)
     patch_strings(root)
+    patch_branding_and_icon(root)
 
 
 if __name__ == "__main__":
