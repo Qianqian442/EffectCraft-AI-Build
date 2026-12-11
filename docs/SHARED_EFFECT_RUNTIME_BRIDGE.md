@@ -1,0 +1,57 @@
+# Shared effect runtime bridge — implementation contract
+
+This document defines the cross-editor effect integration required by the Ae project. It is a runtime contract, not a claim that the bridge is already implemented.
+
+## User-visible rule
+
+Ae, AM, CapCraft and Nova use one shared effect catalogue and one canonical effect-instance store. An effect imported from any source is discoverable from every editor surface. A surface may mark an effect as unsupported for its current media/backend, but must not hide it merely because the active layout changed.
+
+**Native parameter interaction is preserved.** The shared layer owns effect identity, source metadata, canonical parameter values, keyframes and renderer routing. Each editor surface owns its native parameter widgets and gestures:
+- Ae keeps its original Effect Controls interactions.
+- AM keeps its original AM parameter gestures and value controls.
+- CapCraft keeps its original Compose/Rust editor controls.
+- Nova keeps its own native controls when a verified video-editor implementation is available.
+
+Do not normalize all editors to one slider, numeric field, or keyframe interaction.
+
+## Runtime architecture
+
+1. **Canonical catalogue** — `shared-effect-catalog.json`, generated from source inventories and renderer registrations. IDs are namespaced (`ae:`, `am:`, `capcraft:`, `capcraft-reelfx:`, `nova:`, `community:`). Names are searchable aliases, never identity.
+2. **Canonical effect instances** — project data stores the stable effect ID, typed parameter values, keyframes/curves, source-specific opaque payload and schema version. Changing editor surface does not clone, rename, or discard an instance.
+3. **Renderer registry** — every renderer registers once with a capability descriptor: frame formats, color/alpha/HDR support, single-frame vs generator vs transition vs audio inputs, resolution and memory bounds. Preview and export route through the same registered implementation.
+4. **Surface adapters** — native editor UIs query the same catalogue and read/write the same effect instance. An adapter translates the canonical values into the editor's native control model without replacing its gestures or visual interaction.
+5. **Android bridge** — the Ae Android host exposes a versioned, permission-scoped bridge to the embedded native editor Activities. The bridge provides catalogue snapshots, effect-instance read/write, renderer capability queries, and preview/export requests. Calls are asynchronous, bounded, cancellable, and must return explicit unsupported/error results; no blocking render work on the UI thread.
+6. **Persistence** — effect changes are committed atomically to the common project store. Unknown source fields are preserved for lossless round-trip. Save/reopen and switching editor surfaces must preserve effect IDs, values and keyframes.
+
+## Capability and availability states
+
+Every catalogue record has separate states:
+`inventoried -> license_cleared -> adapted -> registered -> preview_tested -> export_tested -> save_reopen_tested -> android_device_tested`.
+
+Only `android_device_tested` records may be labelled fully usable. Earlier records remain visible as catalogue entries with a truthful status and must not be represented as working effects. An effect may be listed in all four browsers while a surface shows “当前编辑器暂不支持此渲染类型”; this is not permission to silently substitute a different effect.
+
+## Effect-family routing
+
+- Single-frame image filters use a frame renderer.
+- Generators declare whether they need a source frame or produce a frame independently.
+- A/B transitions declare two clip inputs and timeline overlap semantics.
+- Audio effects declare audio buffers, sample rate and channel layout.
+- Tracking, masks, models and other asset-backed effects declare their required resources and lifecycle.
+- GPU-only effects retain a real GPU adapter; CPU/WASM fallback is allowed only when it implements the same algorithm and passes parity fixtures.
+
+Never force transitions, audio, generators or multi-input effects into the single-RGBA-frame WASM ABI with dummy inputs.
+
+## Required automated acceptance
+
+- All four surfaces load the same catalogue version/hash and return the same stable effect IDs.
+- Importing an effect in one surface makes it discoverable in the other three without a second import.
+- Each surface retains its native parameter controls; tests assert that surface adapters do not replace gesture/control implementations.
+- Parameter edits, undo/redo, keyframes and curves round-trip across surfaces without loss.
+- Unsupported renderer capabilities are reported explicitly; no fake preview or export fallback.
+- Preview/export pixel fixtures match within declared tolerances.
+- Save/reopen and project migration preserve unknown source metadata.
+- Android arm64 runtime tests cover memory limits, cancellation, lifecycle recreation and UI-thread responsiveness.
+
+## Current implementation boundary
+
+The existing branch has a namespaced source inventory, a 10,000-slot plug-in capacity, native Ae renderer registrations for selected effects, a CapCraft ReelFX adapter and an eligible Concat WGSL adapter. These do not yet prove that the standalone AM and CapCraft native Activities consume Ae's runtime catalogue/instances. The Android bridge and cross-surface runtime acceptance above remain required work. Nova remains gated until the exact video-editor source is verified.
