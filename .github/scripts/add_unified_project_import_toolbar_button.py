@@ -33,7 +33,7 @@ def main() -> None:
     # The independent AM top bar now uses the shared four-workspace selector.
     # Anchor after its real layout switcher and insert the import action after redo,
     # where the right-side controls are known and cannot overlap.
-    redo_anchor = '''    if redo.clicked():
+    redo_anchor = '''    if redo.clicked() {
         invoke(app, ui.ctx(), "edit.redo", json!({}));
     }
 
@@ -69,11 +69,6 @@ def main() -> None:
     source = source.replace(redo_anchor, redo_replacement, 1)
     if source.count(MARKER) != 1 or source.count("let title_left = import_title_left;") != 1:
         raise SystemExit("AM project-import shortcut was not installed exactly once.")
-
-    title_anchor = "    let title_left = layout_rect.max.x + 7.0;"
-    if source.count(title_anchor) != 1:
-        raise SystemExit("Could not uniquely locate the AM project-title layout anchor.")
-    source = source.replace(title_anchor, "    let title_left = import_title_left;", 1)
 
     if source.count(MARKER) != 1:
         raise SystemExit("AM-only project-import marker must appear exactly once.")
