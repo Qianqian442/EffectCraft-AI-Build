@@ -1788,7 +1788,7 @@ jobs:
           ! grep -Fq 'Icon::Code, "EffectCraft on GitHub", "help.github"' "$HOME_RS"
           echo "Verified Ae/AM switching uses the existing workspace menu and Home has no extra layout row."
 
-      - name: Add CapCraft and Nova workspaces with the unified layout switcher
+      - name: Keep native CapCraft/Nova editors gated until original Activities are integrated
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: |

@@ -57,3 +57,12 @@ Report counts for each stage and each source. Inventory totals, manifests, menu 
 ## Explicitly rejected implementation
 
 A workspace created by rearranging Ae's `DockArea`, `Timeline`, `EffectControls` or `EffectsPresets` is not a native AM, CapCraft or Nova editor. Such a workspace may remain only as a temporary development harness and must not be presented as the requested editor. No cross-editor style mixing is allowed.
+
+## Current Android activation status
+
+- Selectable in the current Ae APK source: the original Ae editor and the separate Ae×am portrait editing surface. The Ae×am surface is still Ae-backed; it is not the native AbsentMotion application.
+- Audited but not yet embedded as native Activities: AbsentMotion and CapCraft Android. Their source renderers and UI modules remain separate projects.
+- Not yet verified: the exact NovaVision video-editor source repository. A similarly named code editor is not an acceptable substitute.
+- CapCraft and Nova are therefore disabled in layout switchers until their original Android editor Activities, renderers, project handling and shared-catalogue access are integrated. They are not represented by Ae DockArea arrangements.
+
+The Home upper-corner tool menu is being installed on both Ae Home and the AM portrait Home, using the existing project import/export and plug-in commands. The only active theme choices are 原版主题 and 紫色主题.

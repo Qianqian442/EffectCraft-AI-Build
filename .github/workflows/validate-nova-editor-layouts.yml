@@ -1,5 +1,5 @@
 # Complete source catalogue audit: count every package before accepting the port.
-name: Validate four Ae workspaces and CapCraft community effects
+name: Validate Ae/AM workspace and community effect source bridges
 
 on:
   push:
@@ -9,6 +9,8 @@ on:
       - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/add_nova_editor_workspaces.py'
       - '.github/scripts/verify_nova_editor_workspaces.py'
+      - '.github/scripts/add_home_workbench_menu.py'
+      - '.github/scripts/add_home_plugin_manager_remove_about.py'
       - '.github/scripts/build_am_mobile_editing_page.py'
       - '.github/scripts/add_community_layout_effects.py'
       - '.github/scripts/verify_community_layout_effects.py'
@@ -29,6 +31,8 @@ on:
       - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/add_nova_editor_workspaces.py'
       - '.github/scripts/verify_nova_editor_workspaces.py'
+      - '.github/scripts/add_home_workbench_menu.py'
+      - '.github/scripts/add_home_plugin_manager_remove_about.py'
       - '.github/scripts/build_am_mobile_editing_page.py'
       - '.github/scripts/add_community_layout_effects.py'
       - '.github/scripts/verify_community_layout_effects.py'
@@ -138,7 +142,7 @@ jobs:
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
         run: python3 .github/scripts/add_home_layout_switch.py
-      - name: Add four workspaces and verify selector placement
+      - name: Verify the active Ae/AM switcher and native-editor gates
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
         run: |
