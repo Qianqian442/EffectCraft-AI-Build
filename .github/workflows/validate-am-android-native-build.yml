@@ -101,16 +101,16 @@ jobs:
         working-directory: absentmotion
         run: tools/build_skia.sh
 
-      - name: Compile patched AM Android FOSS debug APK
+      - name: Compile patched AM Android FOSS release APK
         working-directory: absentmotion
-        run: ./gradlew :app:assembleFossDebug --no-daemon --stacktrace
+        run: ./gradlew :app:assembleFossRelease --no-daemon --stacktrace
 
       - name: Verify the generated Android APK
         working-directory: absentmotion
         run: |
           set -euo pipefail
-          APK="$(find android/build/outputs/apk/foss/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          APK="$(find android/build/outputs/apk/foss/release -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$APK"
-          python3 tools/apk_check.py "$APK"
+          python3 tools/apk_check.py --unsigned "$APK"
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -F "application-label:'Ae布局'"
           sha256sum "$APK"
