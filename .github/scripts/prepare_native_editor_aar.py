@@ -11,7 +11,8 @@ LAUNCHER = "android.intent.category.LAUNCHER"
 
 
 def replace_once(text: str, old: str, new: str, label: str) -> str:
-    if new in text:
+    # Empty replacement strings are valid for removal; never treat "" as already present.
+    if new and new in text:
         return text
     count = text.count(old)
     if count != 1:
