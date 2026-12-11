@@ -269,6 +269,54 @@ def patch_about(root: Path) -> None:
     print("About page retains upstream attribution and bundled licences but no external links.")
 
 
+def patch_project_link_manifest(root: Path) -> None:
+    path = root / "android/src/main/AndroidManifest.xml"
+    s = path.read_text(encoding="utf-8")
+    removed_filters = (
+        """            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="alight.link" />
+                <data android:host="alight.page.link" />
+            </intent-filter>
+""",
+        """            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="alightcreative.com" />
+                <data android:host="www.alightcreative.com" />
+                <data android:pathPrefix="/am/share/u/" />
+            </intent-filter>
+""",
+        """            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+""",
+    )
+    for block in removed_filters:
+        if block in s:
+            s = s.replace(block, "", 1)
+    if "alight.link" in s or "alightcreative.com" in s or 'android:mimeType="text/plain"' in s:
+        raise SystemExit("Android manifest still advertises an external project-link intent filter.")
+    if "android:name=\"android.intent.action.MAIN\"" not in s or "android:name=\"android.intent.action.LAUNCHER\"" not in s:
+        raise SystemExit("The Android launcher intent filter was accidentally removed.")
+    if "android:name=\".ImportActivity\"" not in s or "android:pathPattern=\".*\\\\.absproj\"" not in s:
+        # The local file-import activity and its filters must remain; the
+        # exact regex may vary, so validate the activity + file/content schemes.
+        if "android:name=\".ImportActivity\"" not in s or 'android:scheme="content"' not in s:
+            raise SystemExit("Local project-file import intent filters were damaged.")
+    path.write_text(s, encoding="utf-8")
+    print("Removed Alight Motion web/share deep links from the Android manifest; local file import intents remain.")
+
+
 def patch_main_activity(root: Path) -> None:
     path = root / "android/src/main/kotlin/app/absentmotion/MainActivity.kt"
     s = path.read_text(encoding="utf-8")
@@ -392,6 +440,7 @@ def main() -> None:
     patch_settings_page(root)
     patch_about(root)
     patch_main_activity(root)
+    patch_project_link_manifest(root)
 
 
 if __name__ == "__main__":
