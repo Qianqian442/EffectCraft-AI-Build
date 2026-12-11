@@ -198,6 +198,21 @@ public final class NativeEditorsApplication
 
     # Keep a local source copy of the exact Rust bridge in the APK source checkout.
     effectcraft = artcraft / "source/effectcraft"
+    cargo_manifest = effectcraft / "crates/ui-egui/Cargo.toml"
+    cargo_source = cargo_manifest.read_text(encoding="utf-8")
+    jni_marker = "EFFECTCRAFT_ANDROID_NATIVE_EDITOR_JNI_DEPS_V1"
+    if jni_marker not in cargo_source:
+        jni_header = "[target.'cfg(target_os = \\"android\\")'.dependencies]"
+        jni_deps = (
+            "# " + jni_marker + "\\n"
+            + 'jni = "0.22.4"\\n'
+            + 'ndk-context = "0.1.1"\\n'
+        )
+        if jni_header in cargo_source:
+            cargo_source = cargo_source.replace(jni_header, jni_header + "\\n" + jni_deps, 1)
+        else:
+            cargo_source = cargo_source.rstrip() + "\\n\\n" + jni_header + "\\n" + jni_deps
+        cargo_manifest.write_text(cargo_source, encoding="utf-8")
     ui_lib = effectcraft / "crates/ui-egui/src/lib.rs"
     ui_source = ui_lib.read_text(encoding="utf-8")
     if "pub(crate) mod native_editors;" not in ui_source:
@@ -207,7 +222,10 @@ public final class NativeEditorsApplication
     if not bridge.exists():
         bridge.write_text("""#[cfg(target_os = "android")]
 pub(crate) fn launch(editor_id: &str) -> Result<(), String> {
-    let vm = jni::vm::JavaVM::singleton().map_err(|error| error.to_string())?;
+    let android = ndk_context::android_context();
+    // Safety: ndk-context is initialized by the Android NativeActivity runtime and
+    // supplies this process' live JavaVM pointer.
+    let vm = unsafe { jni::vm::JavaVM::from_raw(android.vm().cast()) };
     let launched = vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
         let activity = env.load_class(jni::jni_str!("com.artcraft.effectcraft.EffectCraftActivity"))?;
         let editor = env.new_string(editor_id)?;
