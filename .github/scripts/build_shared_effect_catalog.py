@@ -156,6 +156,22 @@ def main() -> None:
         "catalogue": "Ae Shared Effects",
         "policy": "one namespaced catalogue queried by all four native editor surfaces",
         "editor_surfaces": ["ae", "am", "capcraft", "nova"],
+        "runtime_contract": {
+            "contract_version": 1,
+            "catalogue_scope": "global_all_editor_surfaces",
+            "effect_instance_store": "one_canonical_project_store",
+            "surface_adapters": {
+                "ae": {"catalogue": "shared", "parameter_interaction": "preserve_native"},
+                "am": {"catalogue": "shared", "parameter_interaction": "preserve_native"},
+                "capcraft": {"catalogue": "shared", "parameter_interaction": "preserve_native"},
+                "nova": {"catalogue": "shared", "parameter_interaction": "preserve_native"},
+            },
+            "native_controls_must_not_be_replaced": True,
+            "switching_surfaces_preserves_effect_ids_values_keyframes": True,
+            "unsupported_renderers_must_report_capability": True,
+            "preview_and_export_use_same_renderer": True,
+            "cross_surface_runtime_verified": False,
+        },
         "pending_sources": {"nova": "Exact Nova video-editor source repository not yet verified; no Nova effects are claimed."},
         "candidate_sources": {
             "android_gpuimage_plus": {
