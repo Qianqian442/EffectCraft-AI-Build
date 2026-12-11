@@ -167,60 +167,15 @@ def patch_capcraft(root: Path) -> None:
         raise SystemExit("CapCraft AGPL-3.0-or-later LICENSE is required.")
 
 
-def patch_nv(root: Path) -> None:
-    app_gradle = root / "app/build.gradle"
-    source = app_gradle.read_text(encoding="utf-8")
-    source = replace_once(source, "id 'com.android.application'", "id 'com.android.library'", "OpenEditz Android Library plugin")
-    source = replace_once(source, '        applicationId "com.vanvatcorporation.doubleclips"\n', "", "OpenEditz applicationId")
-    source = replace_once(source, '        versionCode 34\n', "", "OpenEditz versionCode")
-    source = replace_once(source, '        versionName "08.11.2026-build-1-v1.6.0-beta.1"\n', '        buildConfigField "String", "VERSION_NAME", \'"08.11.2026-build-1-v1.6.0-beta.1"\'\n', "OpenEditz versionName")
-    source = re.sub(r"\n    buildTypes \{\n[\s\S]*?\n    \}\n", "\n", source, count=1)
-    source = source.replace("implementation files('libs/ffmpeg-kit-16kb-6.1.1.aar')", "compileOnly files('libs/ffmpeg-kit-16kb-6.1.1.aar')")
-    source = source.replace("implementation files('libs/rajawali-1.2.1970.aar')", "compileOnly files('libs/rajawali-1.2.1970.aar')")
-    source = source.replace("implementation files('libs/IndicatorSeekbar.aar')", "compileOnly files('libs/IndicatorSeekbar.aar')")
-    app_gradle.write_text(source, encoding="utf-8")
-
-    root_gradle = root / "build.gradle"
-    source = root_gradle.read_text(encoding="utf-8")
-    source = replace_once(source, "id 'com.android.application' version '8.10.0' apply false", "id 'com.android.library' version '8.10.0' apply false", "OpenEditz root Android Library plugin")
-    root_gradle.write_text(source, encoding="utf-8")
-
-    manifest = root / "app/src/main/AndroidManifest.xml"
-    text = manifest.read_text(encoding="utf-8")
-    app = re.search(r"<application\b[^>]*>", text)
-    if not app:
-        raise SystemExit("OpenEditz application element missing.")
-    text = text[:app.start()] + "<application>" + text[app.end():]
-    blocks = list(re.finditer(r"<intent-filter\b[^>]*>[\s\S]*?</intent-filter>", text))
-    removed = 0
-    for match in reversed(blocks):
-        block = match.group(0)
-        if MAIN in block or LAUNCHER in block:
-            text = text[:match.start()] + text[match.end():]
-            removed += 1
-    if removed == 0:
-        raise SystemExit("Could not remove the OpenEditz launcher filter.")
-    def theme_activity(match: re.Match[str]) -> str:
-        tag = match.group(0)
-        if "android:theme=" not in tag:
-            tag = tag[:-1] + ' android:theme="@style/Theme.DoubleClips">'
-        return tag
-    text = re.sub(r"<activity\b[^>]*>", theme_activity, text)
-    manifest.write_text(text, encoding="utf-8")
-    if not (root / "LICENSE").is_file():
-        raise SystemExit("OpenEditz GPL-3.0 LICENSE is required.")
-
-
 def main() -> None:
-    if len(sys.argv) != 4:
-        raise SystemExit("usage: prepare_native_editor_aar.py AM_DIR CAPCRAFT_FORGE_DIR OPENEDITZ_DIR")
-    am, cap, nv = map(lambda value: Path(value).resolve(), sys.argv[1:])
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: prepare_native_editor_aar.py AM_DIR CAPCRAFT_FORGE_DIR")
+    am, cap = map(lambda value: Path(value).resolve(), sys.argv[1:])
     patch_am(am)
     patch_capcraft(cap)
-    patch_nv(nv)
-    print("Prepared the genuine AbsentMotion, CapCraft Forge and OpenEditz Android applications as library modules.")
+    print("Prepared the genuine AbsentMotion and CapCraft Forge Android applications as library modules.")
     print("Their original Activities, project storage, timelines, keyframes and renderer source remain in the AARs.")
-    print("Only launcher ownership, application-level identity and app signing were moved to the Ae host.")
+    print("NV is intentionally not packaged until a genuine NodeVideo editor source/implementation is verified.")
 
 
 if __name__ == "__main__":
