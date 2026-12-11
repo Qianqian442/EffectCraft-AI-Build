@@ -50,6 +50,7 @@ jobs:
 
       - name: Install pinned Android SDK, NDK and CMake
         working-directory: /
+        shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$ANDROID_HOME/cmdline-tools"
@@ -57,7 +58,11 @@ jobs:
           echo '2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/cmdline-tools.zip' | sha256sum -c -
           unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools
           mv /tmp/cmdline-tools/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses < <(yes) > /dev/null
+          # sdkmanager closes stdin after it has accepted the licenses; yes then receives SIGPIPE.
+          # Disable pipefail only for this one pipeline and restore it immediately afterwards.
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          set -o pipefail
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.31.6" "ndk;30.0.16248370"
 
       - name: Prepare reproducible AM build environment
