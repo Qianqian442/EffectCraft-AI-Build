@@ -69,10 +69,7 @@ def patch_account(root: Path) -> None:
                                     native_editor = Some("capcraft");
                                     ui.close();
                                 }
-                                if ui.button("NV 原生编辑器").clicked() {
-                                    native_editor = Some("nv");
-                                    ui.close();
-                                }
+                                ui.add_enabled(false, egui::Button::new("NV 布局（开发中）"));
                             });'''
     source = once(source, old_menu, new_menu, "Home real editor launcher menu")
     old_after = '''                        if let Some(workspace) = home_workspace {
@@ -84,8 +81,7 @@ def patch_account(root: Path) -> None:
                                 Ok(()) => app.ui.status = format!("正在打开 {} 原生编辑器…", match editor_id {
                                     "am" => "AM",
                                     "capcraft" => "CapCraft",
-                                    "nv" => "NV",
-                                    _ => "原生",
+                                                        _ => "原生",
                                 }),
                                 Err(error) => app.ui.status = error,
                             }
@@ -124,10 +120,7 @@ def patch_am_home(root: Path) -> None:
                     native_editor = Some("capcraft");
                     close_am_tools = true;
                 }
-                if tool_ui.button("NV 原生编辑器").clicked() {
-                    native_editor = Some("nv");
-                    close_am_tools = true;
-                }'''
+                tool_ui.add_enabled(false, egui::Button::new("NV 布局（开发中）"));'''
     source = once(source, old_menu, new_menu, "AM Home real editor launcher menu")
     old_after = '''    if let Some(workspace) = am_home_workspace {
         app.set_workspace(workspace);
@@ -138,7 +131,6 @@ def patch_am_home(root: Path) -> None:
             Ok(()) => app.ui.status = format!("正在打开 {} 原生编辑器…", match editor_id {
                 "am" => "AM",
                 "capcraft" => "CapCraft",
-                "nv" => "NV",
                 _ => "原生",
             }),
             Err(error) => app.ui.status = error,
@@ -223,14 +215,21 @@ def register_bridge(root: Path) -> None:
 def verify(root: Path) -> None:
     for path in ("crates/ui-egui/src/account.rs", "crates/ui-egui/src/panels/home.rs"):
         source = (root / path).read_text(encoding="utf-8")
-        for editor_id in ('"am"', '"capcraft"', '"nv"'):
+        for editor_id in ('"am"', '"capcraft"'):
             if f'native_editor = Some({editor_id})' not in source or "crate::native_editors::launch(editor_id)" not in source:
                 raise SystemExit(f"{path}: missing native Activity launch for {editor_id}")
     account = (root / "crates/ui-egui/src/account.rs").read_text(encoding="utf-8")
     home = (root / "crates/ui-egui/src/panels/home.rs").read_text(encoding="utf-8")
-    for fake in ("AM 竖屏布局", "CapCraft 原生编辑器（接入中）", "Nova 原生编辑器（源码待确认）"):
+    for fake in ("AM 竖屏布局", "CapCraft 原生编辑器（接入中）", "Nova 原生编辑器（源码待确认）", "NV 原生编辑器"):
         if fake in account or fake in home:
-            raise SystemExit("A fake/disabled workspace selector is still visible: " + fake)
+            raise SystemExit("An obsolete or fake workspace selector is still visible: " + fake)
+    for source, label in ((account, "Ae Home"), (home, "AM Home")):
+        if source.count('add_enabled(false, egui::Button::new("NV 布局（开发中）"))') != 1:
+            raise SystemExit(f"{label}: only the unfinished NV layout button may be disabled.")
+        if 'native_editor = Some("nv")' in source:
+            raise SystemExit(f"{label}: unfinished NV must not have a launch action.")
+        if 'native_editor = Some("am")' not in source or 'native_editor = Some("capcraft")' not in source:
+            raise SystemExit(f"{label}: AM and CapCraft must remain enabled.")
     header = (root / "crates/ui-egui/src/header.rs").read_text(encoding="utf-8")
     if '"AM 竖屏布局".to_string()' in header:
         raise SystemExit("AM imitation page remains selectable under the AM name.")
@@ -240,7 +239,7 @@ def verify(root: Path) -> None:
     bridge = (root / "crates/ui-egui/src/native_editors.rs").read_text(encoding="utf-8")
     if "pub(crate) mod native_editors;" not in lib or "launchNativeEditor" not in bridge:
         raise SystemExit("Native editor JNI bridge was not registered.")
-    print("Verified four real editor choices: Ae stays in the original host; AM, CapCraft and NV launch original upstream Activities.")
+    print("Verified Ae, AM and CapCraft remain selectable; only the unfinished NV layout button is disabled.")
 
 
 def main() -> None:
