@@ -274,9 +274,9 @@ def patch_main_activity(root: Path) -> None:
     s = path.read_text(encoding="utf-8")
     # Remove URL/share-link import entirely on Android; local SAF project-file import stays.
     for old in (
-        "    private var chooseLinkApp by mutableStateOf<java.net.URI?>(null)\\n",
-        "    private var openAlightJob: kotlinx.coroutines.Job? = null\\n",
-        "    private var projectLinkInput by mutableStateOf<String?>(null)\\n",
+        "    private var chooseLinkApp by mutableStateOf<java.net.URI?>(null)\n",
+        "    private var openAlightJob: kotlinx.coroutines.Job? = null\n",
+        "    private var projectLinkInput by mutableStateOf<String?>(null)\n",
     ):
         if old in s:
             s = s.replace(old, "", 1)
@@ -293,7 +293,7 @@ def patch_main_activity(root: Path) -> None:
         "        override fun importLink() {}",
         "remove Android desktop-menu URL import action",
     )
-    s = s.replace("        receiveAlightLink(intent)\\n", "")
+    s = s.replace("        receiveAlightLink(intent)\n", "")
     # Remove both external-link UI dialogs.
     dialogs = """                chooseLinkApp?.let { link ->
                     AlertDialog(
@@ -325,8 +325,8 @@ def patch_main_activity(root: Path) -> None:
     # Remove link state from the desktop-home host and the Projects/Assets home.
     s = s.replace("imported = if (projectLinkInput == null) imported else emptyList()", "imported = imported")
     s = s.replace("dropEnabled = projectLinkInput == null && ", "dropEnabled = ")
-    s = s.replace("                                             onImportLink = { if (!opening && !openingProject) projectLinkInput = \"\" },\\n", "")
-    s = s.replace("                                onImportLink = { if (!opening && !openingProject) projectLinkInput = \"\" },\\n", "")
+    s = s.replace("                                             onImportLink = { if (!opening && !openingProject) projectLinkInput = \"\" },\n", "")
+    s = s.replace("                                onImportLink = { if (!opening && !openingProject) projectLinkInput = \"\" },\n", "")
 
     # Strip both link resolver methods as a single contiguous block.
     begin = s.find("    private fun receiveAlightLink(intent: Intent) {")
