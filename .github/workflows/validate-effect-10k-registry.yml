@@ -1,0 +1,41 @@
+name: Validate 10,000-slot WASM effect registry
+
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/add_community_layout_effects.py'
+      - '.github/scripts/verify_community_layout_effects.py'
+      - '.github/scripts/tests/test_community_plugin_capacity.py'
+      - '.github/workflows/validate-effect-10k-registry.yml'
+  push:
+    branches:
+      - feature/nova-editor-layout-family
+    paths:
+      - '.github/scripts/add_community_layout_effects.py'
+      - '.github/scripts/verify_community_layout_effects.py'
+      - '.github/scripts/tests/test_community_plugin_capacity.py'
+      - '.github/workflows/validate-effect-10k-registry.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  registry-capacity:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile the migration and verification scripts
+        run: |
+          python -m py_compile .github/scripts/add_community_layout_effects.py
+          python -m py_compile .github/scripts/verify_community_layout_effects.py
+      - name: Test 64-to-10,000 and 1,024-to-10,000 registry upgrades
+        run: |
+          python -m unittest discover -s .github/scripts/tests -p 'test_community_plugin_capacity.py' -v
+      - name: Keep the 10,000 target explicit
+        run: |
+          grep -F 'capacity: int = 10_000' .github/scripts/add_community_layout_effects.py
+          grep -F 'int(capacity.group(1)) < 10_000' .github/scripts/verify_community_layout_effects.py

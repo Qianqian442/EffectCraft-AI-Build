@@ -80,13 +80,13 @@ def main() -> None:
 
     plugin = (root / "crates/effects/src/plugin.rs").read_text(encoding="utf-8")
     capacity = re.search(r"pub const MAX_PLUGINS: usize = (\d+);", plugin)
-    if not capacity or int(capacity.group(1)) < 1024:
-        fail("The native effects integration reduced user plug-in capacity; expected at least 1024 slots.")
+    if not capacity or int(capacity.group(1)) < 10_000:
+        fail("The shared Rust/WASM registry must reserve at least 10,000 effect plug-in slots.")
     trampoline_block = plugin.split("const TRAMPOLINES:", 1)[-1].split("/// Flatten an instance", 1)[0]
     trampoline_values = re.search(r"trampolines!\((.*?)\);", trampoline_block, re.S)
     slot_count = len(re.findall(r"\b\d+\b", trampoline_values.group(1))) if trampoline_values else 0
-    if slot_count < 1024:
-        fail(f"The plug-in trampoline table declares only {slot_count} slots, not the required 1024.")
+    if slot_count < 10_000:
+        fail(f"The plug-in trampoline table declares only {slot_count} slots, not the required 10,000.")
     for token in (
         "EFFECTCRAFT_CAPCRAFT_REELFX_PLUGIN_API_V1",
         "PluginParamKind::Text",
@@ -213,6 +213,7 @@ def main() -> None:
 
     print("Verified 51 distinct CapCraft Forge ReelFX routines and native renderer calls.")
     print("Verified fourteen native color effects, including brightness, contrast, saturation, gamma, vibrance, temperature, solarize and hue shift.")
+    print("Verified 10,000 shared Rust/WASM plug-in slots and generated trampolines.")
     print("Verified typed Chinese plugin controls, duration/strength, and shared Ae property/keyframe pipeline.")
     print("Verified the shared effects browser exposes registered CapCraft Forge and Concat effects in every editor surface.")
     print("Verified Concat WGSL parameter mapping, source renderer calls and SDR frame guard.")

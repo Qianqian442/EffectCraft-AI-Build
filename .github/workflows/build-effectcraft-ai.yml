@@ -17,6 +17,7 @@ on:
       - '.github/workflows/validate-nova-editor-layouts.yml'
       - '.github/scripts/add_community_layout_effects.py'
       - '.github/scripts/verify_community_layout_effects.py'
+      - '.github/scripts/tests/test_community_plugin_capacity.py'
       - '.github/scripts/inventory_capcraft_concat_effects.py'
       - '.github/patches/community_capcraft_reelfx.rs'
       - '.github/patches/community_capcraft_concat.rs'

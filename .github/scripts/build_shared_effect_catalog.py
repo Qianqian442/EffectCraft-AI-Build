@@ -11,6 +11,8 @@ import os
 import re
 from pathlib import Path
 
+TARGET_EFFECT_COUNT = 10_000
+
 NATIVE_AE = (
     ("invert", "颜色反相"), ("monochrome", "黑白影调"),
     ("sepia", "复古棕褐"), ("exposure", "曝光校正"),
@@ -193,6 +195,15 @@ def main() -> None:
             },
         },
         "newly_integrated_open_source_effect_count": 0,
+        "effect_target": {
+            "unique_effect_goal": TARGET_EFFECT_COUNT,
+            "source_inventory_records": len(ordered),
+            "remaining_inventory_records": max(0, TARGET_EFFECT_COUNT - len(ordered)),
+            "renderer_validated_effects": visible_count,
+            "remaining_renderer_validated_effects": max(0, TARGET_EFFECT_COUNT - visible_count),
+            "registry_capacity": TARGET_EFFECT_COUNT,
+            "note": "The goal and registry capacity do not imply that source-only records are installed or usable.",
+        },
         "effect_count": len(ordered),
         "user_visible_effect_count": visible_count,
         "cover_policy": "Never import source-pack covers; generate each cover from actual Ae renderer output. Source-only records are not visible in the effect browser.",

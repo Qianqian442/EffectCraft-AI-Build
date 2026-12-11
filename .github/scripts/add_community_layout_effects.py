@@ -24,21 +24,31 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
     return source.replace(old, new, 1)
 
 
-def expand_plugin_capacity(source: str, capacity: int = 1024) -> str:
-    """Keep 51 built-in adapters from consuming the old 64 third-party plug-in slots."""
-    source = source.replace("pub const MAX_PLUGINS: usize = 64;", f"pub const MAX_PLUGINS: usize = {capacity};")
-    start = source.find("const TRAMPOLINES: [RenderFn; MAX_PLUGINS] = trampolines!(")
-    end_marker = ");\n\n/// Flatten an instance's evaluated parameters"
-    end = source.find(end_marker, start)
-    if start < 0 or end < 0:
+def expand_plugin_capacity(source: str, capacity: int = 10_000) -> str:
+    """Expand the shared Rust/WASM plug-in registry and its static trampolines."""
+    if capacity < 1:
+        raise SystemExit("Plug-in registry capacity must be positive.")
+    constant_prefix = "pub const MAX_PLUGINS: usize = "
+    constant_start = source.find(constant_prefix)
+    if constant_start < 0:
+        raise SystemExit("Cannot locate the EffectCraft MAX_PLUGINS constant.")
+    constant_end = source.find(";", constant_start)
+    if constant_end < 0:
+        raise SystemExit("The EffectCraft MAX_PLUGINS constant is malformed.")
+    source = source[:constant_start] + f"{constant_prefix}{capacity};" + source[constant_end + 1:]
+
+    # EffectSpec stores a plain function pointer, so each Rust plug-in slot needs a
+    # monomorphized trampoline. Regenerate the entire table when upgrading 64 or 1,024.
+    table_start = source.find("const TRAMPOLINES: [RenderFn; MAX_PLUGINS] = trampolines!(")
+    table_end = source.find(");", table_start)
+    if table_start < 0 or table_end < 0:
         raise SystemExit("Cannot locate the fixed plug-in trampoline table.")
-    nums = " ".join(str(i) for i in range(capacity))
+    numbers = " ".join(str(index) for index in range(capacity))
     replacement = (
         "const TRAMPOLINES: [RenderFn; MAX_PLUGINS] = trampolines!(\n"
-        + nums + "\n);"
+        + numbers + "\n);"
     )
-    return source[:start] + replacement + source[end + 2:]
-
+    return source[:table_start] + replacement + source[table_end + 2:]
 
 def patch_wasm_text_guard(root: Path) -> None:
     path = root / "crates/plugin/src/wasm.rs"

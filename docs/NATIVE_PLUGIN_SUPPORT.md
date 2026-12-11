@@ -20,3 +20,13 @@ Ae should preserve the extension model of the upstream desktop EffectCraft host.
 6. Report a plug-in as usable only after import, load, parameter editing, preview, export, save/reopen and platform tests pass.
 
 The upstream guide is storytold/effectcraft/docs/plugins.md; the API is defined in crates/effects/src/plugin.rs and the WASM loader in crates/plugin. Use the API version from the EffectCraft source revision pinned by the build.
+
+## 10,000-effect registry capacity
+
+The Android adapter expands the pinned EffectCraft v0.21.1 shared Rust/WASM plug-in registry to 10,000 slots and regenerates the static Rust render trampolines to match. This is a capacity ceiling, not an installed-effect count. Each module must still pass the upstream API-v1 manifest and render ABI checks.
+
+Migration policy:
+- Import a compatible existing WASM module unchanged only after its checksum, ABI, manifest, parameter schema and real render output are verified.
+- Port native source into WASM only by rebuilding or rewriting its rendering logic to export the EffectCraft ABI. Renaming a DLL, SO, AEX or Rust library is not conversion.
+- GPU/WGSL, audio and two-input transitions need their appropriate host renderer or adapter when the single-frame CPU WASM ABI is insufficient.
+- Keep source-inventoried, WASM-built, loaded, preview-tested, export-tested and Android-device-tested counts separate.

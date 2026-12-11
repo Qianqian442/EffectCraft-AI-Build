@@ -36,3 +36,8 @@ A source operation counts only after all of these are true:
 ## 5,000 target assessment
 
 The current verified catalog does not establish 5,000 unique, video-capable effects. G'MIC materially expands the candidate pool, but its documented 640+ GUI filters and 1,000+ algorithms/pipelines are still not a verified 5,000-effect library. Reaching 5,000 without inflating the count will require additional independently licensed source libraries and substantial original effect development, followed by the same per-effect acceptance tests.
+
+
+## 10,000 target supersedes this historical 5,000 target
+
+The current target is 10,000 unique, license-cleared, source-attributed effects across the shared editor experience. Registry capacity, inventories and advertised upstream totals are not completion counts. See docs/10K_EFFECT_MIGRATION.md for the staged conversion, plugin ABI constraints and acceptance gates.
