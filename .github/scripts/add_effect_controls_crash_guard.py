@@ -18,6 +18,65 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
     return source.replace(old, new, 1)
 
 
+
+
+def patch_hot_number_drag(source: str) -> str:
+    """Patch the hot-number drag block without relying on the exact upstream body text."""
+    signature = "pub fn hot_number_at("
+    next_function = "\npub fn proportional_scrub("
+    fn_start = source.find(signature)
+    if fn_start < 0:
+        raise SystemExit("Could not locate hot_number_at; refusing to skip parameter safety.")
+    fn_end = source.find(next_function, fn_start)
+    if fn_end < 0:
+        raise SystemExit("Could not locate the end of hot_number_at; refusing a broad source edit.")
+    body = source[fn_start:fn_end]
+    pointer_delta = "let dx = ui.input(|i| i.pointer.delta().x as f64);"
+    safe_apply = "scrub_candidate(value, dx, speed, mult, range)"
+    if pointer_delta in body and safe_apply in body:
+        return source
+
+    drag_token = "if resp.dragged() {"
+    click_token = "if resp.clicked() {"
+    drag_start = body.find(drag_token)
+    click_start = body.find(click_token, drag_start + len(drag_token)) if drag_start >= 0 else -1
+    if drag_start < 0 or click_start < 0:
+        excerpt = body[max(0, drag_start - 180):min(len(body), (click_start if click_start >= 0 else max(drag_start, 0)) + 320)]
+        raise SystemExit(
+            "hot_number_at drag block changed in an unknown way; refusing to weaken parameter guards. "
+            + repr(excerpt)
+        )
+
+    line_start = body.rfind("\n", 0, drag_start) + 1
+    indent = body[line_start:drag_start]
+    close = body.rfind("}", drag_start, click_start)
+    if close < 0 or body[close + 1:click_start].strip():
+        raise SystemExit("Could not isolate the hot_number_at drag block safely.")
+    new_block = (
+        indent + "if resp.dragged() {\n"
+        + indent + "    // EFFECTCRAFT_POINTER_DELTA_SCRUB_V1: consume only this frame's pointer delta.\n"
+        + indent + "    // The value is refreshed after each frame; cumulative drag_delta would overshoot.\n"
+        + indent + "    let dx = ui.input(|i| i.pointer.delta().x as f64);\n"
+        + indent + "    let mult = ui.input(|i| {\n"
+        + indent + "        if i.modifiers.shift {\n"
+        + indent + "            10.0\n"
+        + indent + "        } else if i.modifiers.command && !proportional_scrub(i.modifiers) {\n"
+        + indent + "            0.1\n"
+        + indent + "        } else {\n"
+        + indent + "            1.0\n"
+        + indent + "        }\n"
+        + indent + "    });\n"
+        + indent + "    if let Some(nv) = scrub_candidate(value, dx, speed, mult, range) {\n"
+        + indent + "        if (nv - value).abs() > f64::EPSILON {\n"
+        + indent + "            out = Some(nv);\n"
+        + indent + "        }\n"
+        + indent + "    }\n"
+        + indent + "}\n"
+    )
+    absolute_start = fn_start + line_start
+    absolute_end = fn_start + close + 1
+    return source[:absolute_start] + new_block + source[absolute_end:]
+
 def main() -> None:
     root = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
     panels_path = root / "crates/ui-egui/src/panels.rs"
@@ -96,58 +155,18 @@ def main() -> None:
     else:
         print("All-panel panic boundary is already installed.")
 
-    # Parameter scrubbing bug: egui Response::drag_delta is cumulative from drag start.
-    # Adding that cumulative value to the already-updated project value every frame causes
-    # repeated overshoot and a burst of expensive preview refreshes on long touch drags.
+    # Parameter scrubbing bug: egui's drag_delta is cumulative from drag start.
+    # Patch only the hot_number_at drag branch; reject unknown source shapes instead of
+    # silently skipping the fix or editing unrelated gesture handlers.
     widgets_path = root / "crates/ui-egui/src/widgets.rs"
     widgets = widgets_path.read_text(encoding="utf-8")
-    scrub_marker = "EFFECTCRAFT_POINTER_DELTA_SCRUB_V1"
-    old_scrub = """    if resp.dragged() {
-        let dx = resp.drag_delta().x as f64;
-        let mult = ui.input(|i| {
-            if i.modifiers.shift {
-                10.0
-            } else if i.modifiers.command && !proportional_scrub(i.modifiers) {
-                0.1
-            } else {
-                1.0
-            }
-        });
-        let nv = (value + dx * speed * mult).clamp(range.0, range.1);
-        if (nv - value).abs() > f64::EPSILON {
-            out = Some(nv);
-        }
-    }"""
-    new_scrub = """    if resp.dragged() {
-        // EFFECTCRAFT_POINTER_DELTA_SCRUB_V1: consume only this frame's pointer delta.
-        // The text value is updated after every frame, so total_drag_delta would be added
-        // repeatedly and accelerate/overshoot the value during a long touch drag.
-        let dx = ui.input(|i| i.pointer.delta().x as f64);
-        let mult = ui.input(|i| {
-            if i.modifiers.shift {
-                10.0
-            } else if i.modifiers.command && !proportional_scrub(i.modifiers) {
-                0.1
-            } else {
-                1.0
-            }
-        });
-        if let Some(nv) = scrub_candidate(value, dx, speed, mult, range) {
-            if (nv - value).abs() > f64::EPSILON {
-                out = Some(nv);
-            }
-        }
-    }"""
-    pointer_delta = "let dx = ui.input(|i| i.pointer.delta().x as f64);"
-    if pointer_delta not in widgets:
-        # A later editor-generator may have copied an older widgets.rs over our first patch.
-        # Remove only the stale marker, then reapply the exact incremental-delta replacement.
-        widgets = widgets.replace(scrub_marker, "")
-        widgets = replace_once(widgets, old_scrub, new_scrub, "parameter drag delta and finite-value guard")
+    patched_widgets = patch_hot_number_drag(widgets)
+    if patched_widgets != widgets:
+        widgets = patched_widgets
         widgets_path.write_text(widgets, encoding="utf-8")
-        print("Reapplied cumulative parameter scrub fix after all generated UI changes.")
+        print("Installed frame-incremental, finite-checked parameter scrubbing.")
     else:
-        print("Incremental parameter scrub handling is already installed.")
+        print("Incremental parameter scrubbing is already installed.")
 
     if "EFFECTCRAFT_SAFE_PARAMETER_SCRUB_V2" not in widgets:
         widgets = replace_once(widgets, "pub fn hot_number_at(ui: &mut Ui, rect_min: egui::Pos2, id: egui::Id, value: f64, spec: &HotSpec, t: &Tokens) -> (Rect, Option<f64>, bool) {", "// EFFECTCRAFT_SAFE_PARAMETER_SCRUB_V2\n/// Validate the range before calling f64::clamp: reversed or non-finite bounds panic.\nfn valid_numeric_range(range: (f64, f64)) -> bool {\n    range.0.is_finite() && range.1.is_finite() && range.0 <= range.1\n}\n\n/// Convert one frame of horizontal pointer motion into a finite parameter value.\nfn scrub_candidate(\n    value: f64,\n    pointer_delta_x: f64,\n    speed: f64,\n    multiplier: f64,\n    range: (f64, f64),\n) -> Option<f64> {\n    if !valid_numeric_range(range)\n        || !value.is_finite()\n        || !pointer_delta_x.is_finite()\n        || !speed.is_finite()\n        || speed < 0.0\n        || !multiplier.is_finite()\n    {\n        return None;\n    }\n    let delta = pointer_delta_x * speed * multiplier;\n    let candidate = value + delta;\n    if !delta.is_finite() || !candidate.is_finite() {\n        return None;\n    }\n    Some(candidate.clamp(range.0, range.1))\n}\n\npub fn hot_number_at(ui: &mut Ui, rect_min: egui::Pos2, id: egui::Id, value: f64, spec: &HotSpec, t: &Tokens) -> (Rect, Option<f64>, bool) {", "finite scrub helper")
