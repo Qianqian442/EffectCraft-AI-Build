@@ -116,8 +116,8 @@ def patch_capcraft(root: Path) -> None:
     source = source.replace('            isMinifyEnabled = true\n', "")
     source = source.replace('            isShrinkResources = true\n', "")
     source = source.replace('            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")\n', "")
-    source = source.replace('            signingConfig = if (unsignedRelease) null else signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")\n', "")
     source = remove_block(source, "    signingConfigs {", "    buildTypes {", "CapCraft application signing configuration")
+    source = remove_block(source, "    buildTypes {", "    // reproducible builds: no dependency metadata signing block", "CapCraft app-only build types")
     app_gradle.write_text(source, encoding="utf-8")
 
     app_file = root / "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/CapCraftApplication.kt"
