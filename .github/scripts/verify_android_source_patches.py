@@ -1320,8 +1320,21 @@ def verify_home_theme_selector(root: Path) -> None:
         raise SystemExit("The Home theme menu exposes legacy theme options.")
     if '("原版", "dark")' not in choices or '("紫色", "purple")' not in choices:
         raise SystemExit("Settings ▸ Appearance must offer exactly 原版 and 紫色.")
-    if '("Darker", "darker")' in choices or '("Light", "light")' in choices:
-        raise SystemExit("Legacy Darker/Light theme choices remain visible.")
+    theme_choice_lines = "\\n".join(
+        line for line in choices.splitlines()
+        if any(line.startswith(f"pub const {name}:") for name in ("DARK_THEMES", "LIGHT_THEMES", "THEMES"))
+    )
+    expected_choices = {
+        "DARK_THEMES": ('("原版", "dark")', '("紫色", "purple")'),
+        "LIGHT_THEMES": ('("原版", "light")',),
+        "THEMES": ('("原版", "dark")', '("紫色", "purple")'),
+    }
+    for name, entries in expected_choices.items():
+        line = next((line for line in theme_choice_lines.splitlines() if line.startswith(f"pub const {name}:")), "")
+        if not line or any(entry not in line for entry in entries):
+            raise SystemExit(f"{name} must expose only its original/purple palette entries.")
+        if any(label in line for label in ('("Dark"', '("Darker"', '("Light"')):
+            raise SystemExit(f"{name} still exposes an English legacy theme choice.")
     if 'ThemeKind::Purple => "purple"' not in theme or "ThemeKind::Purple => Tokens" not in theme:
         raise SystemExit("Persistent purple palette registration is incomplete.")
     if '"darker" | "darkest" | "light" => Some(ThemeKind::Dark)' not in theme:
