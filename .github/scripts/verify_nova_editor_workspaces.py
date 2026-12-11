@@ -69,7 +69,7 @@ def main() -> None:
         fail("The workspace transition does not advance at frame cadence.")
 
     am_generator = (Path(__file__).with_name("build_am_mobile_editing_page.py")).read_text(encoding="utf-8")
-    am_motion_generator = (Path(__file__).with_name("add_am_motion_effect_editor.py")).read_text(encoding="utf-8")
+    am_motion_generator = (Path(__file__).with_name("add_am_single_motion_surface.py")).read_text(encoding="utf-8")
     for token in (
         "EFFECTCRAFT_AM_INDEPENDENT_EDITOR_SURFACE_V1",
         "滑动此处以移动图层",
