@@ -27,7 +27,6 @@ pub(crate) fn show_home_plugin_manager(app: &mut EffectcraftApp, ctx: &egui::Con
     let mut data = ctx.data(|d| d.get_temp::<Value>(cache_id).unwrap_or(Value::Null));
     let mut delete_pending = ctx.data(|d| d.get_temp::<Option<(String, String)>>(delete_id).unwrap_or(None));
     let mut refresh = data.is_null();
-    let mut import_effects = false;
     let mut import_desktop = false;
     let mut request_delete: Option<(String, String)> = None;
 
@@ -41,12 +40,9 @@ pub(crate) fn show_home_plugin_manager(app: &mut EffectcraftApp, ctx: &egui::Con
         .resizable(true)
         .open(open)
         .show(ctx, |ui| {
-            ui.label("查看已加载的效果插件。用户安装的插件可以删除，Ae 内置插件会受到保护。");
+            ui.label("这里只列出已内置的电脑端插件兼容实现；手机滤镜和普通效果不计入插件数量。");
             ui.horizontal_wrapped(|ui| {
-                if ui.button("导入效果插件").clicked() {
-                    import_effects = true;
-                }
-                if ui.button("导入电脑插件 / 高级移植").clicked() {
+                if ui.button("导入电脑端插件 / 高级移植").clicked() {
                     import_desktop = true;
                 }
                 if ui.button("刷新列表").clicked() {
@@ -61,14 +57,15 @@ pub(crate) fn show_home_plugin_manager(app: &mut EffectcraftApp, ctx: &egui::Con
             } else if let Some(error) = data.get("error").and_then(Value::as_str) {
                 ui.colored_label(egui::Color32::LIGHT_RED, error);
             } else {
-                let plugins = data.get("plugins").and_then(Value::as_array);
-                let count = plugins.map_or(0, |items| items.len());
-                ui.strong(format!("已注册效果插件：{count} 个"));
-                if data.get("wasm").and_then(Value::as_bool) == Some(false) {
-                    ui.small("当前构建未启用 WASM 插件加载器；内置插件仍可显示。");
-                }
+                let plugins: Vec<&Value> = data.get("plugins").and_then(Value::as_array)
+                    .map(|items| items.iter()
+                        .filter(|plugin| plugin.get("desktop_plugin").and_then(Value::as_bool) == Some(true))
+                        .collect())
+                    .unwrap_or_default();
+                let count = plugins.len();
+                ui.strong(format!("已内置电脑端插件：{count} 个"));
                 egui::ScrollArea::vertical().max_height(ui.available_height()).show(ui, |ui| {
-                    match plugins {
+                    match Some(plugins.as_slice()) {
                         Some(items) if !items.is_empty() => {
                             for plugin in items {
                                 ui.group(|ui| {
@@ -88,6 +85,9 @@ pub(crate) fn show_home_plugin_manager(app: &mut EffectcraftApp, ctx: &egui::Con
                                     if let Some(id) = plugin.get("id").and_then(Value::as_str) {
                                         ui.small(format!("ID：{id}"));
                                     }
+                                    if let Some(family) = plugin.get("desktop_plugin_family").and_then(Value::as_str) {
+                                        ui.small(format!("来源软件插件系列：{family}"));
+                                    }
                                     let category = plugin.get("category").and_then(Value::as_str).unwrap_or("未分类");
                                     let version = plugin.get("version").and_then(Value::as_str).unwrap_or("未知版本");
                                     let author = plugin.get("author").and_then(Value::as_str).unwrap_or("未知作者");
@@ -95,7 +95,7 @@ pub(crate) fn show_home_plugin_manager(app: &mut EffectcraftApp, ctx: &egui::Con
                                     if plugin.get("can_delete").and_then(Value::as_bool) == Some(true) {
                                         ui.small("来源：Ae 私有插件目录");
                                     } else {
-                                        ui.small("来源：内置或非 Ae 私有插件文件");
+                                        ui.small("实现：Ae 内置兼容实现，非原厂插件二进制。");
                                     }
                                     if let Some(description) = plugin.get("description").and_then(Value::as_str) {
                                         if !description.is_empty() {
@@ -109,7 +109,7 @@ pub(crate) fn show_home_plugin_manager(app: &mut EffectcraftApp, ctx: &egui::Con
                             }
                         }
                         _ => {
-                            ui.label("暂未发现已注册的效果插件。可通过上方按钮导入插件。");
+                            ui.label("当前没有已内置并通过验证的电脑端插件兼容实现。导入的电脑插件须完成宿主接口和实际渲染验证后才会计数。");
                         }
                     }
                 });
@@ -117,7 +117,9 @@ pub(crate) fn show_home_plugin_manager(app: &mut EffectcraftApp, ctx: &egui::Con
             ui.separator();
             ui.small("删除用户插件会从 Ae 私有插件目录移除文件并卸载运行时。内置插件不可删除。");
             ui.small("已有工程中使用该插件的效果将暂时无法渲染；重新导入同一插件后可以恢复。删除不会清除你原本从电脑或其他位置选择的源文件。");
-            ui.small("AI 插件包导入和本地模型下载统一在 AI 助手的“模型管理”中进行。");
+            ui.small("本列表只显示电脑端插件兼容实现；手机端效果、普通 WASM 滤镜和素材包都不计入插件数。");
+            ui.small("原厂 AEX、OFX、DLL 等文件不会因识别或解压就算作已移植；必须通过宿主 API、参数、预览和最终渲染测试。");
+            ui.small("AI 模型包不属于电脑端视频插件，不计入此处数量。");
         });
 
     if let Some(target) = request_delete {
@@ -161,16 +163,12 @@ pub(crate) fn show_home_plugin_manager(app: &mut EffectcraftApp, ctx: &egui::Con
         }
     }
 
-    if import_effects || import_desktop {
+    if import_desktop {
         match crate::menus::invoke(app, ctx, "effect.plugins.load", json!({})) {
             Ok(_) => {
                 data = Value::Null;
                 refresh = true;
-                app.ui.status = if import_desktop {
-                    "已打开电脑插件导入；将进入架构分析和高级移植路线选择。".into()
-                } else {
-                    "已打开效果插件导入。".into()
-                };
+                app.ui.status = "已打开电脑插件导入；将进入架构分析和高级移植路线选择。".into();
             }
             Err(error) => app.ui.status = error,
         }
@@ -196,6 +194,48 @@ def remove_once(source: str, old: str, label: str) -> str:
     if count != 1:
         raise SystemExit(f"{label}: expected one removal target, found {count}")
     return source.replace(old, "", 1)
+
+
+
+def patch_desktop_plugin_tags(root: Path) -> None:
+    path = root / "crates/engine/src/cmd/effect.rs"
+    source = path.read_text(encoding="utf-8")
+    marker = "EFFECTCRAFT_DESKTOP_PLUGIN_ORIGIN_TAGS_V1"
+    if marker in source:
+        return
+    source = replace_once(
+        source,
+        '''            let source = p.as_ref().map(|p| p.source()).unwrap_or_default();
+            let can_delete = managed_plugin_source(s, &source).is_some();
+            json!({''',
+        '''            let source = p.as_ref().map(|p| p.source()).unwrap_or_default();
+            let can_delete = managed_plugin_source(s, &source).is_some();
+            // EFFECTCRAFT_DESKTOP_PLUGIN_ORIGIN_TAGS_V1
+            // Only these built-in compatibility modules represent desktop plugin suites.
+            // User-installed phone filters and generic WASM effects deliberately remain false.
+            let desktop_plugin_family: Option<&'static str> = if spec.id.starts_with("org.effectcraft.sapphire.compat.") {
+                Some("Sapphire 系列兼容实现")
+            } else if spec.id == "org.effectcraft.compat.rsmb-motion-blur" {
+                Some("RE:Vision RSMB 兼容实现")
+            } else if spec.id == "org.effectcraft.looks.studio" {
+                Some("Magic Bullet Looks 兼容实现")
+            } else {
+                None
+            };
+            json!({''',
+        "desktop plug-in family metadata insertion",
+    )
+    source = replace_once(
+        source,
+        '''                "can_delete": can_delete,
+                "params": spec.params.iter().map(|p| p.id).collect::<Vec<_>>(),''',
+        '''                "can_delete": can_delete,
+                "desktop_plugin": desktop_plugin_family.is_some(),
+                "desktop_plugin_family": desktop_plugin_family,
+                "params": spec.params.iter().map(|p| p.id).collect::<Vec<_>>(),''',
+        "desktop plug-in count metadata fields",
+    )
+    path.write_text(source, encoding="utf-8")
 
 
 def patch_home_account_ui(account_path: Path) -> None:
@@ -357,9 +397,11 @@ def main() -> None:
     missing = [str(path) for path in required if not path.is_file()]
     if missing:
         raise SystemExit("Missing required EffectCraft source files: " + ", ".join(missing))
+    patch_desktop_plugin_tags(root)
     patch_home_account_ui(account_path)
     remove_about_ui(root)
     account_source = account_path.read_text(encoding="utf-8")
+    effect_source = (root / "crates/engine/src/cmd/effect.rs").read_text(encoding="utf-8")
     header_source = (root / "crates/ui-egui/src/header.rs").read_text(encoding="utf-8")
     dialogs_source = (root / "crates/ui-egui/src/panels/dialogs.rs").read_text(encoding="utf-8")
     frontend_source = (root / "crates/ui-egui/src/menus/frontend.rs").read_text(encoding="utf-8")
@@ -367,6 +409,10 @@ def main() -> None:
     if ("账号管理" not in account_source or "插件管理" not in account_source
             or "ui.horizontal(|ui|" not in account_source
             or "effect.plugins.list" not in account_source
+            or "已内置电脑端插件：" not in account_source
+            or "desktop_plugin" not in effect_source
+            or "EFFECTCRAFT_DESKTOP_PLUGIN_ORIGIN_TAGS_V1" not in effect_source
+            or "ui.button(\"导入电脑端插件 / 高级移植\")" not in account_source
             or 'ui.button("删除")' not in account_source
             or "effect.plugins.unload" not in account_source):
         raise SystemExit("Home account/plugin buttons, plug-in listing or delete controls were not installed.")
@@ -374,7 +420,8 @@ def main() -> None:
         raise SystemExit("About dialog functionality is still reachable.")
     if "app.about" in menus_source or "header.about" in header_source:
         raise SystemExit("About menu or header action is still present.")
-    print("Added Home plug-in management beside account management and verified the registered plug-in list/import actions.")
+    print("Added Home computer plug-in management; only provenance-tagged built-in desktop plug-in compatibility modules are counted.")
+    print("Phone effects and arbitrary user WASM filters are excluded from the desktop plug-in count.")
     print("Removed the About Ae logo hit target, Dialog::About implementation, command handler and menu entries.")
 
 

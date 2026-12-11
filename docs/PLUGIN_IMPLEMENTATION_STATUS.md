@@ -57,3 +57,17 @@ Never import or reuse an upstream/source-pack effect cover, thumbnail, poster, s
 An effect without a legally reusable source and an actual shared-renderer implementation is treated as absent from the user-facing effect browser: do not show its name as an available effect, do not show a placeholder cover, and do not count it as integrated. Source-only inventories remain audit records outside the usable effect browser.
 
 Each generated cover remains keyed by its stable effect ID. Static/animated cover choice follows the existing performance-safe cover rules above; cover rendering is an asset-generation step, never live shader execution during browser scrolling.
+
+## Desktop plug-in count and provenance boundary (2026-12-11)
+
+The Home plug-in manager is a **desktop plug-in compatibility-module manager**, not the mobile effect browser. Its single displayed number is the live count of loaded entries explicitly tagged as built-in desktop-suite compatibility modules. Ordinary mobile effects, generic user-imported WASM filters, material packs, AI models, and source-only desktop binaries are excluded.
+
+The current built-in compatibility modules cover three desktop plug-in families:
+
+- Sapphire-compatible modules: 11 registered modules.
+- RE:Vision RSMB-compatible motion blur: 1 registered module.
+- Magic Bullet Looks-compatible grading: 1 registered module.
+
+That is **13 built-in desktop plug-in compatibility modules**, not 13 original vendor binaries and not a claim that the complete Sapphire, RSMB or Looks products have been ported. The implementation is independently hosted by Ae and is labelled as compatible; original commercial plug-in files, presets, resources, and licensing are not bundled. The manager displays only the one total and its corresponding module list.
+
+A desktop package is counted only after source/license review, the correct host ABI adapter, parameter and animation round-trip, preview and final render, cancellation, stability, and Android ARM64 validation. Recognition, extraction, architecture detection, static strings, inventory records, or merely loading a WASM module do not satisfy the acceptance gate.
