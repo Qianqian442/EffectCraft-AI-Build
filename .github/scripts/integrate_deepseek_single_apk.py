@@ -178,9 +178,9 @@ def main() -> None:
 }}"""
     plugins_new = """plugins {{
     id 'com.android.application' version '{GRADLE_PLUGIN_VERSION}'
-    id 'org.jetbrains.kotlin.android' version '2.0.21'
+    id 'org.jetbrains.kotlin.android' version '2.3.21'
 }}"""
-    if "org.jetbrains.kotlin.android' version '2.0.21'" not in g:
+    if "org.jetbrains.kotlin.android' version '2.3.21'" not in g:
         g = once(g, plugins_old, plugins_new, "Kotlin Android application plugin")
 
     dep_anchor = "    implementation 'androidx.games:games-activity:4.4.0'\n"
@@ -192,7 +192,7 @@ def main() -> None:
         g = once(g, dep_anchor, dep_add, "DeepSeek inference runtime dependencies")
 
     bom_old = "implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')"
-    bom_new = "implementation platform('org.jetbrains.kotlin:kotlin-bom:2.0.21')"
+    bom_new = "implementation platform('org.jetbrains.kotlin:kotlin-bom:2.3.21')"
     if bom_old in g:
         g = once(g, bom_old, bom_new, "Kotlin BOM alignment")
 
@@ -213,9 +213,9 @@ project(':ai-runtime').projectDir = file('{ai_runtime_project_dir}')
     catalog_target = gradle_dir / "gradle" / "libs.versions.toml"
     catalog_target.parent.mkdir(parents=True, exist_ok=True)
     catalog_text = catalog_source.read_text(encoding="utf-8")
-    catalog_text = catalog_text.replace('agp = "8.13.2"', 'agp = "8.7.3"')
-    catalog_text = catalog_text.replace('kotlin = "2.3.0"', 'kotlin = "2.0.21"')
-    if 'agp = "8.7.3"' not in catalog_text or 'kotlin = "2.0.21"' not in catalog_text:
+    catalog_text = catalog_text.replace('agp = "8.13.2"', 'agp = "9.2.1"')
+    catalog_text = catalog_text.replace('kotlin = "2.3.0"', 'kotlin = "2.3.21"')
+    if 'agp = "9.2.1"' not in catalog_text or 'kotlin = "2.3.21"' not in catalog_text:
         raise SystemExit("Could not align the embedded llama.cpp version catalog with the host Android Gradle Plugin.")
     catalog_target.write_text(catalog_text, encoding="utf-8")
 """
