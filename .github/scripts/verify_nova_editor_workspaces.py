@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the four real editor choices and reject fake editor DockArea aliases."""
+"""Verify Ae, AM and CapCraft routes and require NV to remain disabled pending NodeVideo."""
 from __future__ import annotations
 
 import os
