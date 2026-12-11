@@ -24,8 +24,9 @@ def main() -> None:
     ):
         if token in dock:
             fail("A non-native CapCraft/Nova DockArea alias must not be selectable: " + token)
-    if '"AM 竖屏"' not in dock:
-        fail("The separate AM portrait editor workspace is not registered.")
+    am_layout_builder = (Path(__file__).with_name("add_am_mobile_layout.py")).read_text(encoding="utf-8")
+    if 'WORKSPACE = "AM 竖屏"' not in am_layout_builder or "show_am_portrait_home" not in am_layout_builder:
+        fail("The independent AM portrait Home/layout source is not registered by its builder.")
     if "Default" not in dock:
         fail("The original Ae workspace is not retained.")
 
@@ -67,14 +68,15 @@ def main() -> None:
     if "request_repaint_after(std::time::Duration::from_millis(16))" not in frame:
         fail("The workspace transition does not advance at frame cadence.")
 
-    am = (root / "crates/ui-egui/src/am_editor.rs").read_text(encoding="utf-8")
+    am_generator = (Path(__file__).with_name("build_am_mobile_editing_page.py")).read_text(encoding="utf-8")
     for token in (
         "EFFECTCRAFT_AM_INDEPENDENT_EDITOR_SURFACE_V1",
         "EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1",
         "滑动此处以移动图层",
+        'crate::am_editor::show(self, ui, full);',
     ):
-        if token not in am:
-            fail("The independent Ae×am surface is missing: " + token)
+        if token not in am_generator:
+            fail("The separate Ae×am page generator/dispatch is missing: " + token)
 
     print("Verified the original Ae and independent Ae×am workspaces remain selectable.")
     print("Verified CapCraft/Nova are not represented by fake Ae DockArea trees or selectable aliases.")
