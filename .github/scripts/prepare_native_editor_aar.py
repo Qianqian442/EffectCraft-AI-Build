@@ -85,6 +85,7 @@ def patch_am(root: Path) -> None:
 
     source = replace_once(source, 'id("com.android.application")', 'id("com.android.library")', "AM Android Library plugin")
     source = replace_once(source, '        applicationId = if (testCopy) "app.absentmotion.test" else "app.absentmotion"\n', "", "AM applicationId")
+    source = replace_once(source, '            version = "3.31.6"\n', '            version = "3.31.5"\n', "AM CMake version available in the pinned Android SDK")
     source = replace_once(source, '        targetSdk = 37\n', "", "AM targetSdk")
     source = source.replace('        if (testCopy) versionNameSuffix = "-test"\n', "")
     source = replace_once(source, '        versionCode = appVersion.getProperty("versionCode").toInt()\n', "", "AM versionCode")
