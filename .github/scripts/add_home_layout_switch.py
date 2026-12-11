@@ -57,7 +57,7 @@ def main() -> None:
                 }
             }
             // EFFECTCRAFT_NE_LAYOUT_DISABLED_V1: no fake NE editor and no click handler.
-            ui.add_enabled(false, egui::Button::new("NE布局（尚未完成）"));
+            let _ = ui.add_enabled(false, egui::Button::new("NE布局（尚未完成）"));
             chosen
         },
     ) {
