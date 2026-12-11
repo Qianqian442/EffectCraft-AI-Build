@@ -907,11 +907,10 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          # sdkmanager closes stdin after accepting all licenses; ignore yes's expected SIGPIPE.
-          set +o pipefail
-          yes | "$SDKMANAGER" --licenses >/dev/null
-          set -o pipefail
-          "$SDKMANAGER" --install \
+          # The hosted runner has the SDK already; accept package licenses without allowing
+          # sdkmanager's interactive stdin / license prompt to abort this job.
+          (yes || true) | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install --verbose \
             "platforms;android-37" \
             "build-tools;37.0.0" \
             "cmake;3.31.6" \
