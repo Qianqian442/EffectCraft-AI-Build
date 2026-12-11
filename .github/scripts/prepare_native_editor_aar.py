@@ -36,6 +36,16 @@ def strip_launcher_and_application_metadata(path: Path, activity_name: str, them
         raise SystemExit(f"AndroidManifest application element missing: {path}")
     # Application identity, label, theme, backup and icon belong to Ae's host APK.
     text = text[:app.start()] + "<application>" + text[app.end():]
+    # The embedded editors must not broaden Ae's baseline camera/microphone/installer permissions.
+    denied_permissions = (
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.REQUEST_INSTALL_PACKAGES",
+        "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",
+        "com.google.android.gms.permission.AD_ID",
+    )
+    for permission in denied_permissions:
+        text = re.sub(rf'<uses-permission\\b(?=[^>]*android:name="{re.escape(permission)}")[^>]*/>\\s*', "", text)
     blocks = list(re.finditer(r"<intent-filter\b[^>]*>[\s\S]*?</intent-filter>", text))
     removed = 0
     for match in reversed(blocks):
