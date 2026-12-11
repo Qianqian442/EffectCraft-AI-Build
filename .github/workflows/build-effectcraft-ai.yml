@@ -16,6 +16,8 @@ on:
       - '.github/workflows/build-effectcraft-ai.yml'
       - '.github/workflows/validate-nova-editor-layouts.yml'
       - '.github/scripts/add_community_layout_effects.py'
+      - '.github/scripts/build_shared_effect_catalog.py'
+      - 'docs/SHARED_EFFECT_RUNTIME_BRIDGE.md'
       - '.github/scripts/verify_community_layout_effects.py'
       - '.github/scripts/tests/test_community_plugin_capacity.py'
       - '.github/scripts/inventory_capcraft_concat_effects.py'
