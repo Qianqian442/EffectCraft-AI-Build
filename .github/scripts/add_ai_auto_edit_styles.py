@@ -70,7 +70,7 @@ fn active_comp_context(app: &EffectcraftApp) -> String {
     };
     let selected = &session.state.selected_layers;
     let mut rows = Vec::new();
-    for (index, layer) in comp.layers.iter().enumerate().take(80) {
+    for (index, layer) in comp.layers.iter().enumerate().take(25) {
         let is_selected = selected.contains(&layer.id);
         rows.push(format!(
             "{}. {} | {} | selected={} | in={:.2}s | out={:.2}s | start={:.2}s",
@@ -264,6 +264,13 @@ fn extract_jsx_script(text: &str) -> Option<String> {
             ctx.request_repaint();
         }"""
     s = replace_once(s, old_success, new_success, "extract JSX only after a requested auto-edit response")
+
+    s = replace_once(
+        s,
+        "        .rev()\\n        .take(8)\\n",
+        "        .rev()\\n        .take(if state.script_requested { 1 } else { 8 })\\n",
+        "keep code-generation context focused on the active project brief",
+    )
 
     error_anchor = """        Err(error) => {
             state.lines.push(ChatLine {
