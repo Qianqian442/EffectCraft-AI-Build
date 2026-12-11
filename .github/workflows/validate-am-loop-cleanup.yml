@@ -1,0 +1,48 @@
+name: Validate AbsentMotion loop-curve cleanup
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/scripts/remove_am_loop_mode_chips.py'
+      - '.github/workflows/validate-am-loop-cleanup.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-am-loop-cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Ae integration scripts
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          path: ae
+      - name: Check out pinned AbsentMotion Android source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+      - name: Apply targeted loop-sheet patch
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+        run: |
+          set -euo pipefail
+          python3 -m py_compile ae/.github/scripts/remove_am_loop_mode_chips.py
+          python3 ae/.github/scripts/remove_am_loop_mode_chips.py
+          grep -Fq 'AE_AM_LOOP_MODE_CHIPS_REMOVED_V1' absentmotion/shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt
+          if grep -Fq 'RampChip(pingPongLabel' absentmotion/shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt; then
+            echo 'Ping-Pong loop chip still present'
+            exit 1
+          fi
+          if grep -Fq 'RampChip(repeatLabel' absentmotion/shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt; then
+            echo 'Repeat loop chip still present'
+            exit 1
+          fi
+          grep -Fq 'mode = 0' absentmotion/shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt
+          echo 'AM loop mode chips removed; default Repeat mode retained.'
