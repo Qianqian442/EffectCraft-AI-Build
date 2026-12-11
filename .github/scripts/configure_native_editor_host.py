@@ -202,16 +202,16 @@ public final class NativeEditorsApplication
     cargo_source = cargo_manifest.read_text(encoding="utf-8")
     jni_marker = "EFFECTCRAFT_ANDROID_NATIVE_EDITOR_JNI_DEPS_V1"
     if jni_marker not in cargo_source:
-        jni_header = "[target.'cfg(target_os = \\"android\\")'.dependencies]"
+        jni_header = """[target.'cfg(target_os = "android")'.dependencies]"""
         jni_deps = (
-            "# " + jni_marker + "\\n"
-            + 'jni = "0.22.4"\\n'
-            + 'ndk-context = "0.1.1"\\n'
+            "# " + jni_marker + "\n"
+            + 'jni = "0.22.4"\n'
+            + 'ndk-context = "0.1.1"\n'
         )
         if jni_header in cargo_source:
-            cargo_source = cargo_source.replace(jni_header, jni_header + "\\n" + jni_deps, 1)
+            cargo_source = cargo_source.replace(jni_header, jni_header + "\n" + jni_deps, 1)
         else:
-            cargo_source = cargo_source.rstrip() + "\\n\\n" + jni_header + "\\n" + jni_deps
+            cargo_source = cargo_source.rstrip() + "\n\n" + jni_header + "\n" + jni_deps
         cargo_manifest.write_text(cargo_source, encoding="utf-8")
     ui_lib = effectcraft / "crates/ui-egui/src/lib.rs"
     ui_source = ui_lib.read_text(encoding="utf-8")
