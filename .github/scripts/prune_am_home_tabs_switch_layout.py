@@ -235,6 +235,9 @@ def patch_main_activity(root: Path) -> None:
     new = """                                onSwitchLayout = ::switchToAeLayout,
                                 dropEnabled = projectLinkInput == null && editingTemplate == null && exportingFromList == null && !opening,"""
     s = replace_once(s, old, new, "wire mobile home layout switch to app launcher")
+    s = replace_once(s, "                                onImportFile = { importUris(listOf(it)) }, onHomeImport = ::importHomeFiles,\\n", "                                onHomeImport = ::importHomeFiles,\\n", "remove mobile community-only file import callback")
+    s = replace_once(s, "                                onTemplate = ::openTemplate, onTemplateProject = ::projectFromTemplate,\\n", "                                onTemplate = ::openTemplate,\\n", "remove template-project callback from removed tab")
+    s = replace_once(s, "                                onHistory = { historyFor = Triple(it.id, it.title, it.damaged) }, onCollect = ::collectMedia, changes = projectsChanged, engine = { engine },\\n", "                                onHistory = { historyFor = Triple(it.id, it.title, it.damaged) }, onCollect = ::collectMedia, changes = projectsChanged,\\n", "remove engine callback from removed home tabs")
     path.write_text(s, encoding="utf-8")
     print("Wired the home layout switch to the APK launcher activity.")
 
