@@ -1,0 +1,105 @@
+name: Build patched AM Android source
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/scripts/remove_am_loop_mode_chips.py'
+      - '.github/scripts/prune_am_home_tabs_switch_layout.py'
+      - '.github/scripts/remove_am_update_and_online_ui.py'
+      - '.github/workflows/validate-am-android-native-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: am-android-native-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-am-foss-arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    container: debian:trixie
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      ANDROID_HOME: /opt/android-sdk
+      ANDROID_NDK: /opt/android-sdk/ndk/30.0.16248370
+    steps:
+      - name: Install native build packages
+        working-directory: /
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates curl unzip xz-utils bzip2 python3 python3-numpy python3-pil python3-fonttools build-essential clang lld ninja-build nodejs openjdk-21-jdk-headless
+
+      - name: Check out Ae integration scripts
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          path: ae
+
+      - name: Check out pinned AbsentMotion 5.5.4 Android source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+          submodules: recursive
+
+      - name: Install pinned Android SDK, NDK and CMake
+        working-directory: /
+        run: |
+          set -euo pipefail
+          mkdir -p "$ANDROID_HOME/cmdline-tools"
+          curl -fsSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          echo '2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258  /tmp/cmdline-tools.zip' | sha256sum -c -
+          unzip -q /tmp/cmdline-tools.zip -d /tmp/cmdline-tools
+          mv /tmp/cmdline-tools/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "cmake;3.31.6" "ndk;30.0.16248370"
+
+      - name: Prepare reproducible AM build environment
+        working-directory: absentmotion
+        run: |
+          set -euo pipefail
+          rm -rf third_party/whisper.cpp/models third_party/whisper.cpp/examples third_party/whisper.cpp/bindings third_party/ncnn/examples third_party/ncnn/benchmark third_party/ncnn/python third_party/ncnn/images
+          echo 'org.gradle.java.home=/usr/lib/jvm/java-21-openjdk-amd64' >> gradle.properties
+          df -h /
+
+      - name: Apply Ae AM loop, home, brand and offline changes
+        working-directory: absentmotion
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          BUILD_ASSETS_DIR: ${{ github.workspace }}/ae
+        run: |
+          set -euo pipefail
+          python3 -m py_compile             ae/.github/scripts/remove_am_loop_mode_chips.py             ae/.github/scripts/prune_am_home_tabs_switch_layout.py             ae/.github/scripts/remove_am_update_and_online_ui.py
+          python3 ae/.github/scripts/remove_am_loop_mode_chips.py
+          python3 ae/.github/scripts/prune_am_home_tabs_switch_layout.py
+          python3 ae/.github/scripts/remove_am_update_and_online_ui.py
+          grep -Fq 'AE_AM_LOOP_MODE_CHIPS_REMOVED_V1' shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt
+          grep -Fq 'AE_AM_HOME_PRUNE_LAYOUT_SWITCH_V1' shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          grep -Fq 'AE_AM_OFFLINE_EXTERNAL_UI_CLEANUP_V1' shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt
+          test -s android/src/main/res/drawable-nodpi/ic_launcher_foreground.png
+          grep -Fq 'Ae布局' shared/res/values-zh-rCN/strings.xml
+          grep -Fq 'else "Ae布局"' android/build.gradle.kts
+
+      - name: Build ARM64 Skia native libraries
+        working-directory: absentmotion
+        run: tools/build_skia.sh
+
+      - name: Compile patched AM Android FOSS debug APK
+        working-directory: absentmotion
+        run: ./gradlew :app:assembleFossDebug --no-daemon --stacktrace
+
+      - name: Verify the generated Android APK
+        working-directory: absentmotion
+        run: |
+          set -euo pipefail
+          APK="$(find android/build/outputs/apk/foss/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          python3 tools/apk_check.py "$APK"
+          aapt dump badging "$APK" | grep -F "application-label:'Ae布局'"
+          sha256sum "$APK"
