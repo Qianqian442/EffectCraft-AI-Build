@@ -8,7 +8,10 @@ from pathlib import Path
 
 BRIDGE = r'''#[cfg(target_os = "android")]
 pub(crate) fn launch(editor_id: &str) -> Result<(), String> {
-    let vm = jni::vm::JavaVM::singleton().map_err(|error| error.to_string())?;
+    let android = ndk_context::android_context();
+    // Safety: ndk-context is initialized by the Android NativeActivity runtime and
+    // supplies this process' live JavaVM pointer.
+    let vm = unsafe { jni::vm::JavaVM::from_raw(android.vm().cast()) };
     let launched = vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
         let activity = env.load_class(jni::jni_str!("com.artcraft.effectcraft.EffectCraftActivity"))?;
         let editor = env.new_string(editor_id)?;
@@ -203,10 +206,25 @@ def hide_legacy_am_workspace_from_chooser(root: Path) -> None:
 
 
 def register_bridge(root: Path) -> None:
+    cargo = root / "crates/ui-egui/Cargo.toml"
+    manifest = cargo.read_text(encoding="utf-8")
+    marker = "EFFECTCRAFT_ANDROID_NATIVE_EDITOR_JNI_DEPS_V1"
+    if marker not in manifest:
+        header = "[target.'cfg(target_os = \"android\")'.dependencies]"
+        deps = (
+            "# " + marker + "\\n"
+            + 'jni = "0.22.4"\\n'
+            + 'ndk-context = "0.1.1"\\n'
+        )
+        if header in manifest:
+            manifest = manifest.replace(header, header + "\\n" + deps, 1)
+        else:
+            manifest = manifest.rstrip() + "\\n\\n" + header + "\\n" + deps
+        cargo.write_text(manifest, encoding="utf-8")
     lib = root / "crates/ui-egui/src/lib.rs"
     source = lib.read_text(encoding="utf-8")
     if "pub(crate) mod native_editors;" not in source:
-        source = once(source, "mod pointer_wrap;\n", "mod pointer_wrap;\npub(crate) mod native_editors;\n", "native editor Rust bridge module")
+        source = once(source, "mod pointer_wrap;\\n", "mod pointer_wrap;\\npub(crate) mod native_editors;\\n", "native editor Rust bridge module")
         lib.write_text(source, encoding="utf-8")
     bridge = root / "crates/ui-egui/src/native_editors.rs"
     bridge.write_text(BRIDGE, encoding="utf-8")
@@ -237,9 +255,14 @@ def verify(root: Path) -> None:
     if 'filter(|name| *name != "AM 竖屏")' not in header or 'app.set_workspace(visible_workspaces[i]);' not in header:
         raise SystemExit("The legacy AM imitation is still selectable from Window > Workspace.")
     lib = (root / "crates/ui-egui/src/lib.rs").read_text(encoding="utf-8")
+    cargo = (root / "crates/ui-egui/Cargo.toml").read_text(encoding="utf-8")
     bridge = (root / "crates/ui-egui/src/native_editors.rs").read_text(encoding="utf-8")
     if "pub(crate) mod native_editors;" not in lib or "launchNativeEditor" not in bridge:
         raise SystemExit("Native editor JNI bridge was not registered.")
+    if "EFFECTCRAFT_ANDROID_NATIVE_EDITOR_JNI_DEPS_V1" not in cargo or 'jni = "0.22.4"' not in cargo or 'ndk-context = "0.1.1"' not in cargo:
+        raise SystemExit("Android-only JNI/NDK context dependencies are missing.")
+    if "ndk_context::android_context()" not in bridge or "JavaVM::from_raw" not in bridge:
+        raise SystemExit("The native editor bridge does not obtain the real Android JavaVM.")
     print("Verified Ae, AM and CapCraft remain selectable; only the unfinished NV layout button is disabled.")
 
 
