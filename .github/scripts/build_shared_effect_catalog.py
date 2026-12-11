@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a deterministic, namespaced cross-editor effect catalogue.
 
-This is the single source inventory shared by the four editor surfaces. Source-only
+This is the single source inventory shared by the Ae, AM and CapCraft editor surfaces. Source-only
 records remain explicitly unavailable until a native preview/export adapter passes.
 """
 from __future__ import annotations
@@ -154,8 +154,8 @@ def main() -> None:
     report = {
         "schema_version": 1,
         "catalogue": "Ae Shared Effects",
-        "policy": "one namespaced catalogue queried by all four native editor surfaces",
-        "editor_surfaces": ["ae", "am", "capcraft", "nova"],
+        "policy": "one namespaced catalogue queried by Ae, AM and CapCraft native editor surfaces",
+        "editor_surfaces": ["ae", "am", "capcraft"],
         "runtime_contract": {
             "contract_version": 1,
             "catalogue_scope": "global_all_editor_surfaces",
@@ -164,7 +164,6 @@ def main() -> None:
                 "ae": {"catalogue": "shared", "parameter_interaction": "preserve_native"},
                 "am": {"catalogue": "shared", "parameter_interaction": "preserve_native"},
                 "capcraft": {"catalogue": "shared", "parameter_interaction": "preserve_native"},
-                "nova": {"catalogue": "shared", "parameter_interaction": "preserve_native"},
             },
             "native_controls_must_not_be_replaced": True,
             "switching_surfaces_preserves_effect_ids_values_keyframes": True,
@@ -172,7 +171,6 @@ def main() -> None:
             "preview_and_export_use_same_renderer": True,
             "cross_surface_runtime_verified": False,
         },
-        "pending_sources": {"nova": "Exact Nova video-editor source repository not yet verified; no Nova effects are claimed."},
         "candidate_sources": {
             "android_gpuimage_plus": {
                 "repository": "wysaid/android-GPUImage-plus",
