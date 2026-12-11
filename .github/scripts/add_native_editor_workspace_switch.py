@@ -226,7 +226,8 @@ def verify(root: Path) -> None:
     for source, label in ((account, "Ae Home"), (home, "AM Home")):
         if source.count('add_enabled(false, egui::Button::new("NV 布局（开发中）"))') != 1:
             raise SystemExit(f"{label}: only the unfinished NV layout button may be disabled.")
-        if 'native_editor = Some("nv")' in source:
+        nv_launch_assignment = 'native_editor = Some(' + '"nv"' + ')'
+        if nv_launch_assignment in source:
             raise SystemExit(f"{label}: unfinished NV must not have a launch action.")
         if 'native_editor = Some("am")' not in source or 'native_editor = Some("capcraft")' not in source:
             raise SystemExit(f"{label}: AM and CapCraft must remain enabled.")
