@@ -87,15 +87,20 @@ jobs:
           grep -Fq 'AE_AM_LOOP_MODE_CHIPS_REMOVED_V1' shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt
           grep -Fq 'AE_AM_HOME_PRUNE_LAYOUT_SWITCH_V1' shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
           grep -Fq 'AE_AM_OFFLINE_EXTERNAL_UI_CLEANUP_V1' shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt
+          ! grep -Fq 'projectLinkInput' android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          ! grep -Fq 'alight.link' android/src/main/AndroidManifest.xml
+          ! grep -Fq 'alightcreative.com' android/src/main/AndroidManifest.xml
+          grep -Fq 'android:name=".ImportActivity"' android/src/main/AndroidManifest.xml
+          grep -Fq 'android:scheme="content"' android/src/main/AndroidManifest.xml
           test -s android/src/main/res/drawable-nodpi/ic_launcher_foreground.png
           grep -Fq 'Ae布局' shared/res/values-zh-rCN/strings.xml
           grep -Fq 'else "Ae布局"' android/build.gradle.kts
           grep -Fq 'Text("Ae布局"' shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
           grep -Fq 'Text("Ae布局"' shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt
           grep -Fq 'painterResource(app.absentmotion.R.drawable.ic_launcher_foreground)' shared/kotlin/app/absentmotion/ui/adaptive/Adaptive.kt
-          grep -Fq 'HomeImportButton(HomeIcons.Devices, stringResource(R.string.home_switch_layout)' shared/kotlin/app/ui/home/HomeImport.kt
-          ! grep -Fq 'HomeIcons.Link' shared/kotlin/app/ui/home/HomeImport.kt
-          ! grep -Fq 'onLink:' shared/kotlin/app/ui/home/HomeImport.kt
+          grep -Fq 'HomeImportButton(HomeIcons.Devices, stringResource(R.string.home_switch_layout)' shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
+          ! grep -Fq 'HomeIcons.Link' shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
+          ! grep -Fq 'onLink:' shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
 
       - name: Build ARM64 Skia native libraries
         working-directory: absentmotion
