@@ -15,6 +15,140 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
         raise SystemExit(f"{label}: expected exactly one insertion anchor, found {count}")
     return source.replace(old, new, 1)
 
+
+
+def patch_am_home_workbench(root: Path) -> None:
+    path = root / "crates/ui-egui/src/panels/home.rs"
+    source = path.read_text(encoding="utf-8")
+    marker = "EFFECTCRAFT_AM_HOME_WORKBENCH_MENU_V1"
+    if marker not in source:
+        anchor = '''    // A layout switch belongs to the AM Home itself; never reuse the Ae toolbar.
+    let layout_rect = Rect::from_min_size(pos2(rect.max.x - 104.0, rect.min.y + 10.0), vec2(90.0, 32.0));
+    let layout = ui.put(layout_rect, egui::Button::new("切回 Ae 布局").min_size(layout_rect.size()));
+    app.auto.add_response("am.home.layout", &layout, "切回 Ae 布局");
+    if layout.clicked() {
+        app.set_workspace("Default");
+    }
+'''
+        block = anchor + r'''
+    // EFFECTCRAFT_AM_HOME_WORKBENCH_MENU_V1
+    // Same native project/plugin routes as Ae Home; no alternate file formats are invented.
+    let am_tools_id = Id::new("effectcraft-am-home-workbench-open");
+    let mut am_tools_open = ctx.data(|d| d.get_temp::<bool>(am_tools_id).unwrap_or(false));
+    let am_tools_rect = Rect::from_min_size(
+        pos2(rect.max.x - 194.0, rect.min.y + 10.0),
+        vec2(80.0, 32.0),
+    );
+    let am_tools = ui.put(am_tools_rect, egui::Button::new("工具").min_size(am_tools_rect.size()));
+    app.auto.add_response("am.home.workbench", &am_tools, "工程、插件和布局工具");
+    if am_tools.clicked() {
+        am_tools_open = !am_tools_open;
+    }
+
+    let plugin_manager_id = Id::new("effectcraft-am-home-plugin-manager-open");
+    let mut plugin_manager_open = ctx.data(|d| d.get_temp::<bool>(plugin_manager_id).unwrap_or(false));
+    let mut am_home_actions: Vec<(&'static str, serde_json::Value)> = Vec::new();
+    let mut am_home_workspace: Option<&'static str> = None;
+    let mut close_am_tools = false;
+
+    if am_tools_open {
+        let mut popup_open = true;
+        egui::Window::new("AM 主页工具")
+            .id(am_tools_id.with("window"))
+            .order(egui::Order::Foreground)
+            .default_pos(am_tools_rect.left_bottom() + vec2(0.0, 4.0))
+            .movable(true)
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut popup_open)
+            .show(&ctx, |tool_ui| {
+                tool_ui.strong("工程");
+                if tool_ui.button("导入工程").clicked() {
+                    am_home_actions.push(("file.importProject", json!({})));
+                    close_am_tools = true;
+                }
+                if tool_ui.button("导出 Ae 手机版工程").clicked() {
+                    am_home_actions.push(("file.collectFiles", json!({"shareAfterCollect": true})));
+                    close_am_tools = true;
+                }
+                if tool_ui.button("导出 AM 工程").clicked() {
+                    am_home_actions.push(("file.exportAlightMotion", json!({})));
+                    close_am_tools = true;
+                }
+                if tool_ui.button("导出 NV 工程").clicked() {
+                    am_home_actions.push(("file.exportNodeVideo", json!({})));
+                    close_am_tools = true;
+                }
+                if tool_ui.button("导出 CapCut 工程").clicked() {
+                    am_home_actions.push(("file.exportCapCut", json!({})));
+                    close_am_tools = true;
+                }
+                tool_ui.small("AE 电脑版工程写出尚未实现，不会生成伪工程文件。");
+                tool_ui.separator();
+                tool_ui.strong("插件");
+                if tool_ui.button("导入效果插件").clicked() {
+                    am_home_actions.push(("effect.plugins.load", json!({})));
+                    close_am_tools = true;
+                }
+                if tool_ui.button("导入电脑插件 / 高级移植").clicked() {
+                    am_home_actions.push(("effect.plugins.load", json!({})));
+                    close_am_tools = true;
+                }
+                if tool_ui.button("打开插件管理").clicked() {
+                    plugin_manager_open = true;
+                    close_am_tools = true;
+                }
+                tool_ui.separator();
+                tool_ui.strong("切换布局");
+                if tool_ui.button("Ae 原版布局").clicked() {
+                    am_home_workspace = Some("Default");
+                    close_am_tools = true;
+                }
+                if tool_ui.button("AM 竖屏布局").clicked() {
+                    am_home_workspace = Some("AM 竖屏");
+                    close_am_tools = true;
+                }
+                tool_ui.add_enabled(false, egui::Button::new("CapCraft 原生编辑器（接入中）"));
+                tool_ui.add_enabled(false, egui::Button::new("Nova 原生编辑器（源码待确认）"));
+            });
+        am_tools_open = popup_open && !close_am_tools;
+    }
+
+    ctx.data_mut(|d| d.insert_temp(am_tools_id, am_tools_open));
+    if !am_home_actions.is_empty() {
+        run_actions(app, &ctx, am_home_actions);
+    }
+    if let Some(workspace) = am_home_workspace {
+        app.set_workspace(workspace);
+    }
+    if plugin_manager_open {
+        crate::account::show_home_plugin_manager(app, &ctx, &mut plugin_manager_open);
+    }
+    ctx.data_mut(|d| d.insert_temp(plugin_manager_id, plugin_manager_open));
+'''
+        source = replace_once(source, anchor, block, "AM Home upper-corner workbench menu")
+        path.write_text(source, encoding="utf-8")
+
+    check = path.read_text(encoding="utf-8")
+    required = (
+        marker,
+        '"file.importProject"',
+        '"file.collectFiles"',
+        '"shareAfterCollect": true',
+        '"file.exportAlightMotion"',
+        '"file.exportNodeVideo"',
+        '"file.exportCapCut"',
+        '"effect.plugins.load"',
+        "crate::account::show_home_plugin_manager",
+        "app.set_workspace(workspace)",
+        "CapCraft 原生编辑器（接入中）",
+        "Nova 原生编辑器（源码待确认）",
+    )
+    missing = [token for token in required if token not in check]
+    if missing:
+        raise SystemExit("AM Home workbench menu is missing required native actions: " + "; ".join(missing))
+
+
 def main() -> None:
     root = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
     account_path = root / "crates/ui-egui/src/account.rs"
@@ -116,6 +250,7 @@ def main() -> None:
     missing = [token for token in required if token not in check]
     if missing:
         raise SystemExit("Home workbench menu is missing required native actions: " + "; ".join(missing))
+    patch_am_home_workbench(root)
     print("Added a Home upper-corner 工具 menu for project import/export, effect/desktop plug-in import and workspace switching.")
     print("CapCraft/Nova are left disabled until their genuine native editor modules are integrated.")
 

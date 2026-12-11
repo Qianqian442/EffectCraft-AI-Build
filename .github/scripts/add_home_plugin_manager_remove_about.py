@@ -21,7 +21,7 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
 PLUGIN_MANAGER_FN = r'''
 // EFFECTCRAFT_HOME_PLUGIN_MANAGER_V1
 /// Home-page plug-in manager: lists registered effects and supports deletion of user-installed modules.
-fn show_home_plugin_manager(app: &mut EffectcraftApp, ctx: &egui::Context, open: &mut bool) {
+pub(crate) fn show_home_plugin_manager(app: &mut EffectcraftApp, ctx: &egui::Context, open: &mut bool) {
     let cache_id = Id::new("effectcraft-home-plugin-manager-cache");
     let delete_id = Id::new("effectcraft-home-plugin-delete-confirm");
     let mut data = ctx.data(|d| d.get_temp::<Value>(cache_id).unwrap_or(Value::Null));

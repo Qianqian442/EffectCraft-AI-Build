@@ -1349,6 +1349,25 @@ def verify_home_workbench_menu(root: Path) -> None:
     missing = [token for token in required if token not in account]
     if missing:
         raise SystemExit("Home 工程/插件/布局菜单不完整: " + "; ".join(missing))
+    am_home = (root / "crates/ui-egui/src/panels/home.rs").read_text(encoding="utf-8")
+    am_required = (
+        "EFFECTCRAFT_AM_HOME_WORKBENCH_MENU_V1",
+        '"file.importProject"',
+        '"file.collectFiles"',
+        '"shareAfterCollect": true',
+        '"file.exportAlightMotion"',
+        '"file.exportNodeVideo"',
+        '"file.exportCapCut"',
+        '"effect.plugins.load"',
+        "crate::account::show_home_plugin_manager",
+        "CapCraft 原生编辑器（接入中）",
+        "Nova 原生编辑器（源码待确认）",
+    )
+    missing_am = [token for token in am_required if token not in am_home]
+    if missing_am:
+        raise SystemExit("AM Home 工程/插件/布局菜单不完整: " + "; ".join(missing_am))
+    if "pub(crate) fn show_home_plugin_manager(" not in account:
+        raise SystemExit("The shared Home plug-in manager is not accessible to the AM Home surface.")
     print("Verified Home upper-corner project import/export, plug-in import and guarded layout switching.")
 
 
