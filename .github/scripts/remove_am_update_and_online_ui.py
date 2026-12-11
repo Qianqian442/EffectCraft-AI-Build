@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 MARKER = "AE_AM_OFFLINE_EXTERNAL_UI_CLEANUP_V1"
 
@@ -307,13 +308,44 @@ def patch_project_link_manifest(root: Path) -> None:
             s = s.replace(block, "", 1)
     if "alight.link" in s or "alightcreative.com" in s or 'android:mimeType="text/plain"' in s:
         raise SystemExit("Android manifest still advertises an external project-link intent filter.")
-    if "android:name=\"android.intent.action.MAIN\"" not in s or "android:name=\"android.intent.action.LAUNCHER\"" not in s:
-        raise SystemExit("The Android launcher intent filter was accidentally removed.")
-    if "android:name=\".ImportActivity\"" not in s or "android:pathPattern=\".*\\\\.absproj\"" not in s:
-        # The local file-import activity and its filters must remain; the
-        # exact regex may vary, so validate the activity + file/content schemes.
-        if "android:name=\".ImportActivity\"" not in s or 'android:scheme="content"' not in s:
-            raise SystemExit("Local project-file import intent filters were damaged.")
+    # Parse the Android manifest instead of relying on whitespace-sensitive XML text.
+    try:
+        manifest = ET.fromstring(s)
+    except ET.ParseError as error:
+        raise SystemExit(f"Android manifest is not valid XML after link cleanup: {error}") from error
+    android = "{http://schemas.android.com/apk/res/android}"
+    application = manifest.find("application")
+    if application is None:
+        raise SystemExit("Android manifest has no application element.")
+    activities = list(application.findall("activity"))
+    main_activity = next((a for a in activities if a.attrib.get(android + "name") == ".MainActivity"), None)
+    if main_activity is None:
+        raise SystemExit("Android MainActivity is missing from the manifest.")
+    main_actions = {
+        node.attrib.get(android + "name")
+        for intent in main_activity.findall("intent-filter")
+        for node in intent.findall("action")
+    }
+    main_categories = {
+        node.attrib.get(android + "name")
+        for intent in main_activity.findall("intent-filter")
+        for node in intent.findall("category")
+    }
+    if "android.intent.action.MAIN" not in main_actions or "android.intent.category.LAUNCHER" not in main_categories:
+        raise SystemExit(
+            "Android launcher intent filter is missing: "
+            f"actions={sorted(x for x in main_actions if x)}, categories={sorted(x for x in main_categories if x)}"
+        )
+    import_activity = next((a for a in activities if a.attrib.get(android + "name") == ".ImportActivity"), None)
+    if import_activity is None:
+        raise SystemExit("Local project-file ImportActivity is missing from the manifest.")
+    local_schemes = {
+        node.attrib.get(android + "scheme")
+        for intent in import_activity.findall("intent-filter")
+        for node in intent.findall("data")
+    }
+    if not {"content", "file"}.intersection(local_schemes):
+        raise SystemExit("Local content/file import intents were removed from the manifest.")
     path.write_text(s, encoding="utf-8")
     print("Removed Alight Motion web/share deep links from the Android manifest; local file import intents remain.")
 
