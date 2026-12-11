@@ -44,7 +44,7 @@ def main() -> None:
     helper = anchor + r'''
 # EFFECTCRAFT_GENUINE_NATIVE_EDITORS_AAR_V1
 # AM, CapCraft and NV were built as independent upstream Android Library modules.
-NATIVE_EDITOR_MODULES_DIR="\${NATIVE_EDITOR_MODULES_DIR:-$ROOT/../native-editor-modules}"
+NATIVE_EDITOR_MODULES_DIR="$ROOT/../native-editor-modules"
 if [[ -d "$NATIVE_EDITOR_MODULES_DIR" ]]; then
     python3 "$ROOT/../build-assets/.github/scripts/configure_native_editor_host.py" \
         "$ROOT" "$ANDROID_DIR" "$NATIVE_EDITOR_MODULES_DIR"
