@@ -121,6 +121,7 @@ on:
       - '.github/scripts/patch_absentmotion_external_navigation.py'
       - '.github/scripts/remove_am_loop_mode_chips.py'
       - '.github/scripts/prune_am_home_tabs_switch_layout.py'
+      - '.github/scripts/remove_am_update_and_online_ui.py'
       - '.github/scripts/pin_android_signing_certificate.py'
       - '.github/scripts/ai_video_export.rs'
       - '.github/scripts/sapphire_compat_pack.rs'
@@ -932,6 +933,9 @@ jobs:
           if grep -Fq 'RampChip(pingPongLabel' absentmotion/shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt; then echo 'Ping-Pong loop chip still present'; exit 1; fi
           python3 -m py_compile build-assets/.github/scripts/prune_am_home_tabs_switch_layout.py
           python3 build-assets/.github/scripts/prune_am_home_tabs_switch_layout.py
+          python3 -m py_compile build-assets/.github/scripts/remove_am_update_and_online_ui.py
+          python3 build-assets/.github/scripts/remove_am_update_and_online_ui.py
+          grep -Fq 'AE_AM_OFFLINE_EXTERNAL_UI_CLEANUP_V1' absentmotion/shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt
           HOME_RS="absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt"
           grep -Fq 'AE_AM_HOME_PRUNE_LAYOUT_SWITCH_V1' "$HOME_RS"
           ! grep -Fq 'CommunityTab(fill' "$HOME_RS"
@@ -940,7 +944,9 @@ jobs:
           test -s absentmotion/android/src/main/res/drawable-nodpi/ic_launcher_foreground.png
           grep -Fq 'Ae布局' absentmotion/shared/res/values-zh-rCN/strings.xml
           grep -Fq 'else "Ae布局"' absentmotion/android/build.gradle.kts
-          echo "Pinned native AM 5.5.4 source checked out; loop controls, home tabs, Ae branding and icon patched."
+          ! grep -Fq 'Updates.atStart(applicationContext, settings)' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          ! grep -Fq 'UpdateDialog()' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          echo "Pinned native AM 5.5.4 source checked out; loop, home, offline UI, Ae branding and icon patches applied."
 
       - name: Check out pinned CraftPlugins prebuilt WASM effects
         uses: actions/checkout@v4
