@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Route AM, CapCraft and NV choices to their original upstream Android Activities."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+
+BRIDGE = r'''#[cfg(target_os = "android")]
+pub(crate) fn launch(editor_id: &str) -> Result<(), String> {
+    let vm = jni::vm::JavaVM::singleton().map_err(|error| error.to_string())?;
+    let launched = vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
+        let activity = env.load_class(jni::jni_str!("com.artcraft.effectcraft.EffectCraftActivity"))?;
+        let editor = env.new_string(editor_id)?;
+        Ok(env.call_static_method(
+            &activity,
+            jni::jni_str!("launchNativeEditor"),
+            jni::jni_sig!("(Ljava/lang/String;)Z"),
+            &[jni::objects::JValue::Object(&editor)],
+        )?.z()?)
+    }).map_err(|error| error.to_string())?;
+    if launched { Ok(()) } else { Err("Ae 主编辑器尚未就绪，无法启动原生编辑器。".into()) }
+}
+
+#[cfg(not(target_os = "android"))]
+pub(crate) fn launch(_editor_id: &str) -> Result<(), String> {
+    Err("原生 Android 编辑器只能从 Ae Android APK 启动。".into())
+}
+'''
+
+
+def once(source: str, old: str, new: str, label: str) -> str:
+    if new in source:
+        return source
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected exactly one anchor, found {count}")
+    return source.replace(old, new, 1)
+
+
+def patch_account(root: Path) -> None:
+    path = root / "crates/ui-egui/src/account.rs"
+    source = path.read_text(encoding="utf-8")
+    old_state = '                        let mut home_workspace: Option<&\'static str> = None;\n'
+    new_state = old_state + '                        let mut native_editor: Option<&\'static str> = None;\n'
+    source = once(source, old_state, new_state, "Home native editor selection state")
+    old_menu = '''                            ui.menu_button("切换布局", |ui| {
+                                if ui.button("Ae 原版布局").clicked() {
+                                    home_workspace = Some("Default");
+                                    ui.close();
+                                }
+                                if ui.button("AM 竖屏布局").clicked() {
+                                    home_workspace = Some("AM 竖屏");
+                                    ui.close();
+                                }
+                                ui.add_enabled(false, egui::Button::new("CapCraft 原生编辑器（接入中）"));
+                                ui.add_enabled(false, egui::Button::new("Nova 原生编辑器（源码待确认）"));
+                            });'''
+    new_menu = '''                            ui.menu_button("切换布局", |ui| {
+                                if ui.button("Ae 原版布局").clicked() {
+                                    home_workspace = Some("Default");
+                                    ui.close();
+                                }
+                                if ui.button("AM 原生编辑器").clicked() {
+                                    native_editor = Some("am");
+                                    ui.close();
+                                }
+                                if ui.button("CapCraft 原生编辑器").clicked() {
+                                    native_editor = Some("capcraft");
+                                    ui.close();
+                                }
+                                if ui.button("NV 原生编辑器").clicked() {
+                                    native_editor = Some("nv");
+                                    ui.close();
+                                }
+                            });'''
+    source = once(source, old_menu, new_menu, "Home real editor launcher menu")
+    old_after = '''                        if let Some(workspace) = home_workspace {
+                            app.set_workspace(workspace);
+                        }'''
+    new_after = old_after + '''
+                        if let Some(editor_id) = native_editor {
+                            match crate::native_editors::launch(editor_id) {
+                                Ok(()) => app.ui.status = format!("正在打开 {} 原生编辑器…", match editor_id {
+                                    "am" => "AM",
+                                    "capcraft" => "CapCraft",
+                                    "nv" => "NV",
+                                    _ => "原生",
+                                }),
+                                Err(error) => app.ui.status = error,
+                            }
+                        }'''
+    source = once(source, old_after, new_after, "Home editor launch dispatch")
+    path.write_text(source, encoding="utf-8")
+
+
+def patch_am_home(root: Path) -> None:
+    path = root / "crates/ui-egui/src/panels/home.rs"
+    source = path.read_text(encoding="utf-8")
+    old_state = "    let mut am_home_workspace: Option<&'static str> = None;\n"
+    new_state = old_state + "    let mut native_editor: Option<&'static str> = None;\n"
+    source = once(source, old_state, new_state, "AM Home native editor selection state")
+    old_menu = '''                tool_ui.strong("切换布局");
+                if tool_ui.button("Ae 原版布局").clicked() {
+                    am_home_workspace = Some("Default");
+                    close_am_tools = true;
+                }
+                if tool_ui.button("AM 竖屏布局").clicked() {
+                    am_home_workspace = Some("AM 竖屏");
+                    close_am_tools = true;
+                }
+                tool_ui.add_enabled(false, egui::Button::new("CapCraft 原生编辑器（接入中）"));
+                tool_ui.add_enabled(false, egui::Button::new("Nova 原生编辑器（源码待确认）"));'''
+    new_menu = '''                tool_ui.strong("切换布局");
+                if tool_ui.button("Ae 原版布局").clicked() {
+                    am_home_workspace = Some("Default");
+                    close_am_tools = true;
+                }
+                if tool_ui.button("AM 原生编辑器").clicked() {
+                    native_editor = Some("am");
+                    close_am_tools = true;
+                }
+                if tool_ui.button("CapCraft 原生编辑器").clicked() {
+                    native_editor = Some("capcraft");
+                    close_am_tools = true;
+                }
+                if tool_ui.button("NV 原生编辑器").clicked() {
+                    native_editor = Some("nv");
+                    close_am_tools = true;
+                }'''
+    source = once(source, old_menu, new_menu, "AM Home real editor launcher menu")
+    old_after = '''    if let Some(workspace) = am_home_workspace {
+        app.set_workspace(workspace);
+    }'''
+    new_after = old_after + '''
+    if let Some(editor_id) = native_editor {
+        match crate::native_editors::launch(editor_id) {
+            Ok(()) => app.ui.status = format!("正在打开 {} 原生编辑器…", match editor_id {
+                "am" => "AM",
+                "capcraft" => "CapCraft",
+                "nv" => "NV",
+                _ => "原生",
+            }),
+            Err(error) => app.ui.status = error,
+        }
+    }'''
+    source = once(source, old_after, new_after, "AM Home editor launch dispatch")
+    path.write_text(source, encoding="utf-8")
+
+
+def remove_fake_am_choice(root: Path) -> None:
+    path = root / "crates/ui-egui/src/header.rs"
+    source = path.read_text(encoding="utf-8")
+    old = '''    let choices = vec![
+        "Ae 原版布局".to_string(),
+        "AM 竖屏布局".to_string(),
+    ];
+    let selected = match app.ui.workspace.as_str() {
+        "Default" => Some(0),
+        "AM 竖屏" => Some(1),
+        _ => Some(0),
+    };
+    if let Some(choice) = crate::widgets::popup_menu(ui, layout_id, layout_rect.left_bottom(), &choices, selected) {
+        let target = if choice == 1 { "AM 竖屏" } else { "Default" };
+        app.set_workspace(target);
+    }'''
+    new = '''    // AM/CapCraft/NV are separate Android applications embedded as AAR modules.
+    // This small selector only returns to the original Ae editor; real modules launch from Home.
+    let choices = vec!["Ae 原版布局".to_string()];
+    if let Some(_choice) = crate::widgets::popup_menu(ui, layout_id, layout_rect.left_bottom(), &choices, Some(0)) {
+        app.set_workspace("Default");
+    }'''
+    source = once(source, old, new, "remove Ae-side AM imitation from layout selector")
+    path.write_text(source, encoding="utf-8")
+
+
+def register_bridge(root: Path) -> None:
+    lib = root / "crates/ui-egui/src/lib.rs"
+    source = lib.read_text(encoding="utf-8")
+    if "pub(crate) mod native_editors;" not in source:
+        source = once(source, "mod pointer_wrap;\n", "mod pointer_wrap;\npub(crate) mod native_editors;\n", "native editor Rust bridge module")
+        lib.write_text(source, encoding="utf-8")
+    bridge = root / "crates/ui-egui/src/native_editors.rs"
+    bridge.write_text(BRIDGE, encoding="utf-8")
+
+
+def verify(root: Path) -> None:
+    for path in ("crates/ui-egui/src/account.rs", "crates/ui-egui/src/panels/home.rs"):
+        source = (root / path).read_text(encoding="utf-8")
+        for editor_id in ('"am"', '"capcraft"', '"nv"'):
+            if f"launch({editor_id})" not in source:
+                raise SystemExit(f"{path}: missing native Activity launch for {editor_id}")
+    account = (root / "crates/ui-egui/src/account.rs").read_text(encoding="utf-8")
+    home = (root / "crates/ui-egui/src/panels/home.rs").read_text(encoding="utf-8")
+    for fake in ("AM 竖屏布局", "CapCraft 原生编辑器（接入中）", "Nova 原生编辑器（源码待确认）", "add_enabled(false"):
+        if fake in account or fake in home:
+            raise SystemExit("A fake/disabled workspace selector is still visible: " + fake)
+    header = (root / "crates/ui-egui/src/header.rs").read_text(encoding="utf-8")
+    if '"AM 竖屏布局".to_string()' in header:
+        raise SystemExit("AM imitation page remains selectable under the AM name.")
+    lib = (root / "crates/ui-egui/src/lib.rs").read_text(encoding="utf-8")
+    bridge = (root / "crates/ui-egui/src/native_editors.rs").read_text(encoding="utf-8")
+    if "pub(crate) mod native_editors;" not in lib or "launchNativeEditor" not in bridge:
+        raise SystemExit("Native editor JNI bridge was not registered.")
+    print("Verified four real editor choices: Ae stays in the original host; AM, CapCraft and NV launch original upstream Activities.")
+
+
+def main() -> None:
+    root = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
+    patch_account(root)
+    patch_am_home(root)
+    remove_fake_am_choice(root)
+    register_bridge(root)
+    verify(root)
+
+
+if __name__ == "__main__":
+    main()
