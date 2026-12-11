@@ -201,6 +201,13 @@ def patch_strings(root: Path) -> None:
     )
     for path, label, unavailable in targets:
         s = path.read_text(encoding="utf-8")
+        if path.name == "strings.xml" and "values-zh-rCN" in str(path):
+            s = replace_once(
+                s,
+                '<string name="home_import_project_row">导入项目（XML、.absproj）</string>',
+                '<string name="home_import_project_row">导入工程（XML、.absproj）</string>',
+                "rename AM home button from import project to import project file (工程)",
+            )
         if 'name="home_switch_layout"' not in s:
             anchor = '    <string name="home_import_link_row">'
             start = s.find(anchor)
