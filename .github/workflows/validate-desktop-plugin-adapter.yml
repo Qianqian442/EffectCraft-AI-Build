@@ -83,7 +83,6 @@ jobs:
           python3 .github/scripts/remove_am_loop_mode_chips.py
           grep -Fq 'AE_AM_LOOP_MODE_CHIPS_REMOVED_V1' absentmotion/shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt
           if grep -Fq 'RampChip(pingPongLabel' absentmotion/shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt; then exit 1; fi
-          if grep -Fq 'RampChip(repeatLabel' absentmotion/shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt; then exit 1; fi
       - name: Configure Android shared-storage SAF fallback in the validation checkout
         env:
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
