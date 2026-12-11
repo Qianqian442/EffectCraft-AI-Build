@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Apply the first native AbsentMotion external-navigation cleanup.
 
-Pinned input: Comett1225/AbsentMotion v5.1.1. Only browser/web jump actions are
+Pinned input: Comett1225/AbsentMotion v5.5.4. Only browser/web jump actions are
 removed here. Local help WebView navigation, project/media URI handling, Android
 permission/settings flows, and the in-app APK download/install flow are retained.
 """
@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-PIN = "f350576485c42ff7aefa5c2f205b9f1b8ad873f7"
+PIN = "5eac10104630ba40706b825e6ff6878e0e804a61"
 MARKER = "AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1"
 
 
