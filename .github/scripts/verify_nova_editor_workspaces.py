@@ -40,7 +40,8 @@ def main() -> None:
         if token not in switcher:
             fail("Genuine upstream editor switching is missing: " + token)
 
-    if 'native_editor = Some("nv")' in switcher:
+    nv_launch_assignment = "native_editor = Some(" + '"nv"' + ")"
+    if nv_launch_assignment in switcher:
         fail("The unfinished NV button must not launch an unverified substitute editor.")
     if switcher.count('add_enabled(false, egui::Button::new("NV 布局（开发中）"))') < 2:
         fail("Both Ae Home and AM Home must show the NV button disabled.")
