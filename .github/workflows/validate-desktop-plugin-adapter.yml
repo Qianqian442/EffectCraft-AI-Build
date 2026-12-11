@@ -33,6 +33,7 @@ on:
       - '.github/scripts/verify_aggressive_port_trial.py'
       - '.github/scripts/remove_am_loop_mode_chips.py'
       - '.github/scripts/prune_am_home_tabs_switch_layout.py'
+      - '.github/scripts/remove_am_update_and_online_ui.py'
 
 concurrency:
   group: desktop-plugin-adapter-validation-${{ github.ref }}
@@ -93,6 +94,9 @@ jobs:
           set -euo pipefail
           python3 -m py_compile .github/scripts/prune_am_home_tabs_switch_layout.py
           python3 .github/scripts/prune_am_home_tabs_switch_layout.py
+          python3 -m py_compile .github/scripts/remove_am_update_and_online_ui.py
+          python3 .github/scripts/remove_am_update_and_online_ui.py
+          grep -Fq 'AE_AM_OFFLINE_EXTERNAL_UI_CLEANUP_V1' absentmotion/shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt
           HOME_RS="absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt"
           grep -Fq 'AE_AM_HOME_PRUNE_LAYOUT_SWITCH_V1' "$HOME_RS"
           ! grep -Fq 'CommunityTab(fill' "$HOME_RS"
