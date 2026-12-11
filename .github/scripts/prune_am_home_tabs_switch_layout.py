@@ -278,6 +278,62 @@ def patch_strings(root: Path) -> None:
 
 def patch_branding_and_icon(root: Path) -> None:
     build_assets = Path(os.environ.get("BUILD_ASSETS_DIR", "")).resolve()
+    home = root / "shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt"
+    home_source = home.read_text(encoding="utf-8")
+    home_source = replace_once(
+        home_source,
+        'Text("AbsentMotion", color = Am.Navy, fontSize = 22.sp, fontWeight = FontWeight.Medium)',
+        'Text("Ae布局", color = Am.Navy, fontSize = 22.sp, fontWeight = FontWeight.Medium)',
+        "replace visible AM home title",
+    )
+    home.write_text(home_source, encoding="utf-8")
+
+    about = root / "shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt"
+    about_source = about.read_text(encoding="utf-8")
+    about_source = replace_once(
+        about_source,
+        'Text("AbsentMotion", color = Am.Navy, fontSize = 26.sp, fontWeight = FontWeight.Bold)',
+        'Text("Ae布局", color = Am.Navy, fontSize = 26.sp, fontWeight = FontWeight.Bold)',
+        "replace visible AM About title",
+    )
+    about.write_text(about_source, encoding="utf-8")
+
+    adaptive = root / "shared/kotlin/app/absentmotion/ui/adaptive/Adaptive.kt"
+    adaptive_source = adaptive.read_text(encoding="utf-8")
+    old_logo = '''private val LogoOrange = Color(0xFFFF5A36)
+
+private val LogoMark: ImageVector = ImageVector.Builder("AbsentMotionLogo", 108.dp, 108.dp, 108f, 108f).apply {
+    listOf(
+        "M31.447,45.792 A24,24 0 0 1 74.785,42",
+        "M44.238,75.925 A24,24 0 0 1 30.131,56.509",
+        "M64.521,75.571 A24,24 0 0 1 54.838,77.985",
+    ).forEach { addPath(addPathNodes(it), stroke = SolidColor(Color.White), strokeLineWidth = 7f, strokeLineCap = StrokeCap.Round) }
+    addPath(addPathNodes("M69.412,68.776 a3.5,3.5 0 1 0 7,0 a3.5,3.5 0 1 0 -7,0 z"), fill = SolidColor(Color.White))
+    addPath(addPathNodes("M47,54 a7,7 0 1 0 14,0 a7,7 0 1 0 -14,0 z"), fill = SolidColor(Color.White))
+}.build()
+
+@Composable
+fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
+    Box(modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).background(LogoOrange)) {
+        Image(LogoMark, null, Modifier.fillMaxSize())
+    }
+}'''
+    new_logo = '''@Composable
+fun AppLogo(size: Dp, modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(app.absentmotion.R.drawable.ic_launcher_foreground),
+        contentDescription = null,
+        modifier = modifier.size(size).clip(RoundedCornerShape(size * 0.22f)),
+    )
+}'''
+    adaptive_source = replace_once(adaptive_source, old_logo, new_logo, "replace built-in AbsentMotion logo with Ae launcher asset")
+    adaptive_source = adaptive_source.replace("import androidx.compose.ui.graphics.SolidColor\n", "")
+    adaptive_source = adaptive_source.replace("import androidx.compose.ui.graphics.StrokeCap\n", "")
+    adaptive_source = adaptive_source.replace("import androidx.compose.ui.graphics.vector.ImageVector\n", "")
+    adaptive_source = adaptive_source.replace("import androidx.compose.ui.graphics.vector.addPathNodes\n", "")
+    if "import androidx.compose.ui.res.painterResource\n" not in adaptive_source:
+        adaptive_source = adaptive_source.replace("import androidx.compose.ui.Modifier\n", "import androidx.compose.ui.Modifier\nimport androidx.compose.ui.res.painterResource\n", 1)
+    adaptive.write_text(adaptive_source, encoding="utf-8")
     icon_source = build_assets / "assets/ae-avatar.png"
     if not icon_source.is_file():
         raise SystemExit(f"Missing Ae icon asset: {icon_source}")
