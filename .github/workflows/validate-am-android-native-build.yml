@@ -90,6 +90,9 @@ jobs:
           test -s android/src/main/res/drawable-nodpi/ic_launcher_foreground.png
           grep -Fq 'Ae布局' shared/res/values-zh-rCN/strings.xml
           grep -Fq 'else "Ae布局"' android/build.gradle.kts
+          grep -Fq 'Text("Ae布局"' shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          grep -Fq 'Text("Ae布局"' shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt
+          grep -Fq 'painterResource(app.absentmotion.R.drawable.ic_launcher_foreground)' shared/kotlin/app/absentmotion/ui/adaptive/Adaptive.kt
 
       - name: Build ARM64 Skia native libraries
         working-directory: absentmotion
