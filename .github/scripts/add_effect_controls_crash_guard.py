@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep a broken Effect Controls UI from taking down the Android editor."""
+"""Keep Android editor panels safe; reuse the separately verified native runtime bundle."""
 from __future__ import annotations
 
 import os
