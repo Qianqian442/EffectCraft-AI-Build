@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add one Nova Editor-inspired workspace, localized switching and a short transition."""
+"""Keep native-editor gates honest and add a lightweight Ae/AM workspace transition."""
 from __future__ import annotations
 
 import os
@@ -69,39 +69,19 @@ def patch_dock(root: Path) -> None:
     if not path.is_file():
         raise SystemExit(f"EffectCraft dock source is missing: {path}")
     source = path.read_text(encoding="utf-8")
+    # CapCraft/Nova are standalone editor applications, not Ae DockArea layouts.
+    # This check prevents a stale prior overlay from being silently kept.
+    forbidden = (
+        "EFFECTCRAFT_NOVA_EDITOR_LAYOUT_V2",
+        "EFFECTCRAFT_CAPCRAFT_LAYOUT_V1",
+        '"Nova 编辑布局" =>',
+        '"CapCraft 布局" =>',
+    )
+    present = [token for token in forbidden if token in source]
+    if present:
+        raise SystemExit("A fake CapCraft/Nova Ae Dock tree was found: " + "; ".join(present))
+    print("No fake CapCraft/Nova DockArea trees are installed; only genuine native editor modules may activate those modes.")
 
-    if DOCK_MARKER not in source:
-        workspace_anchor = '    "Small Screen",\n'
-        source = replace_once(
-            source,
-            workspace_anchor,
-            workspace_anchor + f'    "{WORKSPACE}",\n',
-            "Nova workspace selector entry",
-        )
-        root_anchor = '        "Small Screen" => vsplit(\n'
-        source = replace_once(source, root_anchor, DOCK_ARM + root_anchor, "Nova workspace dock tree")
-
-    if CAPCRAFT_DOCK_MARKER not in source:
-        nova_selector_anchor = f'    "{WORKSPACE}",\n'
-        source = replace_once(
-            source,
-            nova_selector_anchor,
-            f'    "{CAPCRAFT_WORKSPACE}",\n' + nova_selector_anchor,
-            "CapCraft workspace selector entry",
-        )
-        nova_root_anchor = f'        "{WORKSPACE}" => vsplit(\n'
-        source = replace_once(
-            source,
-            nova_root_anchor,
-            CAPCRAFT_DOCK_ARM + nova_root_anchor,
-            "CapCraft workspace dock tree",
-        )
-
-    for name in (WORKSPACE, CAPCRAFT_WORKSPACE):
-        if f'"{name}"' not in source:
-            raise SystemExit(f"{name} was not registered.")
-    path.write_text(source, encoding="utf-8")
-    print("Registered CapCraft 布局 and Nova 编辑布局; Nova's internal layout modes remain reference only.")
 
 
 def patch_state(root: Path) -> None:
@@ -197,7 +177,7 @@ def main() -> None:
     patch_state(root)
     patch_workspace_controller(root)
     patch_frame(root)
-    print("Installed the CapCraft and Nova workspaces; the Chinese four-layout switcher is wired by the AM editor generator.")
+    print("Installed the Ae/AM workspace transition only. CapCraft/Nova remain gated until native editor modules are integrated.")
 
 
 if __name__ == "__main__":
