@@ -84,7 +84,7 @@ def main() -> None:
     if "https://jitpack.io" not in settings_source:
         settings_source = settings_source.replace(
             "mavenCentral()",
-            "mavenCentral()\\n        maven { url 'https://jitpack.io' }",
+            "mavenCentral()\n        maven { url 'https://jitpack.io' }",
         )
     settings_gradle.write_text(settings_source, encoding="utf-8")
 
