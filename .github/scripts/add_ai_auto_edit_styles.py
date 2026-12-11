@@ -143,8 +143,8 @@ fn extract_jsx_script(text: &str) -> Option<String> {
     )
     s = replace_once(
         s,
-        "    let mut send = false;\n    let mut manage_model = false;\n",
-        "    let mut send = false;\n    let mut start_cut: Option<CutStyle> = None;\n    let mut apply_generated = false;\n    let mut discard_generated = false;\n    let mut manage_model = false;\n",
+        "    let mut send = false;\n    let mut manage_model = false;\n    let mut toggle_full_screen = false;\n    let mut window_open = state.open;\n",
+        "    let mut send = false;\n    let mut start_cut: Option<CutStyle> = None;\n    let mut apply_generated = false;\n    let mut discard_generated = false;\n    let mut manage_model = false;\n    let mut toggle_full_screen = false;\n    let mut window_open = state.open;\n",
         "add UI actions for style selection and script review",
     )
     scroll_anchor = """            ui.separator();
@@ -179,9 +179,8 @@ fn extract_jsx_script(text: &str) -> Option<String> {
 
     s = replace_once(
         s,
-        "    state.open = window_open;\n    if manage_model {",
-        """    state.open = window_open;
-    if discard_generated {
+        "    if manage_model {\n        match open_ai_plugin_manager()",
+        """    if discard_generated {
         state.generated_script = None;
         state.script_requested = false;
         state.generated_style = None;
@@ -222,9 +221,9 @@ fn extract_jsx_script(text: &str) -> Option<String> {
             }
         }
     }
-    if manage_model {""",
-        "execute user-approved AI script through the engine script runner",
-    )
+    if manage_model {
+        match open_ai_plugin_manager()""";
+
 
     old_success = """        Ok(Some(response)) => {
             let text = if let Some(message) = response.strip_prefix("ERROR: ") {
