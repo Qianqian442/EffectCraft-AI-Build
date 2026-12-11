@@ -2048,13 +2048,27 @@ jobs:
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
           BUILD_ASSETS_DIR: ${{ github.workspace }}/build-assets
-          AE_DOG_REFERENCE_IMAGE_B64: ${{ secrets.AE_DOG_REFERENCE_IMAGE_B64 }}
         run: |
           set -euo pipefail
-          if [[ -z "${AE_DOG_REFERENCE_IMAGE_B64}" ]]; then
-            echo "Private dog-photo secret is missing; the build will not fabricate or publish a cover."
-            exit 0
-          fi
+          DOG_REFERENCE_WEBP="$BUILD_ASSETS_DIR/assets/effect-cover-reference/dog-reference.webp"
+          test -s "$DOG_REFERENCE_WEBP" || {
+            echo "::error::The user's dog-photo reference image is missing; refusing to publish fabricated covers."
+            exit 1
+          }
+          # Use the exact user-provided photo committed to this project, not a private
+          # secret, upstream source-package cover, generated placeholder or stock image.
+          export AE_DOG_REFERENCE_IMAGE_B64="$(python3 - "$DOG_REFERENCE_WEBP" <<'PY'
+          import base64
+          import io
+          import sys
+          from PIL import Image
+          image = Image.open(sys.argv[1]).convert("RGB")
+          encoded = io.BytesIO()
+          image.save(encoded, format="PNG", optimize=True)
+          print(base64.b64encode(encoded.getvalue()).decode("ascii"))
+          PY
+          )"
+          test -n "$AE_DOG_REFERENCE_IMAGE_B64"
           tar -xJf "$BUILD_ASSETS_DIR/.github/assets/dog-effect-cover-pipeline.tar.xz" -C "$BUILD_ASSETS_DIR"
           python3 - <<'PY'
           import os
