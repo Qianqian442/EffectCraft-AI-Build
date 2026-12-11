@@ -177,6 +177,7 @@ def build_one(clang: str, root: Path, source_root: Path, output: Path, item: dic
         command = [
             clang,
             "--target=wasm32-unknown-unknown",
+            f"--ld-path={os.environ['AE_WASM_LD_RESOLVED']}",
             "-O2",
             "-nostdlib",
             "-nostdinc",
@@ -220,11 +221,13 @@ def main() -> None:
     output = effectcraft / "assets" / "frei0r"
     output.mkdir(parents=True, exist_ok=True)
     clang = os.environ.get("WASM_CLANG") or shutil.which("clang")
+    wasm_ld = os.environ.get("WASM_LD") or shutil.which("wasm-ld")
     if not clang:
         raise SystemExit("clang is required to build frei0r source plugins for wasm32-unknown-unknown")
-    if not (shutil.which("wasm-ld") or os.environ.get("WASM_LD")):
+    if not wasm_ld:
         raise SystemExit("wasm-ld (LLVM lld) is required; install the lld package")
 
+    os.environ["AE_WASM_LD_RESOLVED"] = str(wasm_ld)
     records = [build_one(clang, root, source_root, output, item) for item in PLUGINS]
     bundle = {
         "name": "frei0r 桌面视频插件兼容包",

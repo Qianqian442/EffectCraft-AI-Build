@@ -2060,7 +2060,7 @@ jobs:
       - name: Build six desktop frei0r C-source plugins for the Ae Wasmi host
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
-          FREI0R_SOURCE_DIR: ${{ github.workspace }}/vendor/frei0r
+          FREI0R_SOURCE_DIR: ${{ github.workspace }}/build-assets/vendor/frei0r
           WASM_LD: wasm-ld-14
         run: |
           set -euo pipefail

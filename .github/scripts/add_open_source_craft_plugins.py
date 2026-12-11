@@ -76,31 +76,32 @@ def main() -> None:
     builder_path = artcraft / "lib" / "build-common.sh"
     builder = builder_path.read_text(encoding="utf-8")
     if MARKER not in builder:
-        builder = replace_once(
-            builder,
-            'let bundled_modules: [(&str, &[u8]); 13] = [',
+        # The Android startup patch can already have converted the original fixed-size
+        # array to a larger array (13 existing modules + the frei0r source batch).
+        # Accept either representation and normalize to a Rust slice before insertion.
+        import re
+        builder, array_count = re.subn(
+            r'let bundled_modules: \[\(&str, &\[u8\]\); \d+\] = \[',
             'let bundled_modules: &[(&str, &[u8])] = &[',
-            "built-in WASM module array length",
+            builder,
+            count=1,
         )
+        if array_count == 0 and 'let bundled_modules: &[(&str, &[u8])] = &[' not in builder:
+            raise SystemExit("Could not find the Android bundled WASM module list")
+
         module_entries = "".join(
             f'            ("{filename}", include_bytes!("../../../assets/craft-plugins/{filename}")),\n'
             for filename, _ in MODULES
         )
-        builder = replace_once(
-            builder,
-            '            ("ec_looks_studio.wasm", include_bytes!("../../../assets/looks-compat/ec_looks_studio.wasm")),\n            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n        ];',
-            '            ("ec_looks_studio.wasm", include_bytes!("../../../assets/looks-compat/ec_looks_studio.wasm")),\n'
-            f'{module_entries}'
-            '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
-            '        ];',
-            "built-in WASM module array insertion",
-        )
-        builder = replace_once(
-            builder,
-            'const BUILTIN_EFFECTS_VERSION: &str = "5.1.0";',
-            'const BUILTIN_EFFECTS_VERSION: &str = "5.1.0";',
-            "built-in effects cache version",
-        )
+        insertion_anchor = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
+        if insertion_anchor not in builder:
+            raise SystemExit("Could not find the final built-in module entry for CraftPlugins insertion")
+        if any(f'assets/craft-plugins/{filename}' in builder for filename, _ in MODULES):
+            raise SystemExit("CraftPlugins entries are present without the bundle marker; refusing to duplicate them")
+        builder = builder.replace(insertion_anchor, module_entries + insertion_anchor, 1)
+
+        if not re.search(r'const BUILTIN_EFFECTS_VERSION: &str = "[^"]+";', builder):
+            raise SystemExit("Android built-in plug-in cache version declaration is missing")
         builder = replace_once(
             builder,
             '        log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());',
@@ -118,10 +119,9 @@ def main() -> None:
         builder_path.write_text(builder, encoding="utf-8")
     else:
         required = [
-            'const BUILTIN_EFFECTS_VERSION: &str = "5.1.0";',
-            '("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm"))',
+            f'include_bytes!("../../../assets/craft-plugins/{filename}")'
+            for filename, _ in MODULES
         ]
-        required.extend(f'include_bytes!("../../../assets/craft-plugins/{filename}")' for filename, _ in MODULES)
         missing = [item for item in required if item not in builder]
         if missing:
             raise SystemExit("CraftPlugins bundle marker exists but expected entries are missing: " + "; ".join(missing))
