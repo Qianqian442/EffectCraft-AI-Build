@@ -59,6 +59,11 @@ jobs:
           python3 -m py_compile ae/.github/scripts/remove_am_update_and_online_ui.py
           python3 ae/.github/scripts/remove_am_update_and_online_ui.py
           grep -Fq 'AE_AM_OFFLINE_EXTERNAL_UI_CLEANUP_V1' absentmotion/shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt
+          ! grep -Fq 'projectLinkInput' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          ! grep -Fq 'alight.link' absentmotion/android/src/main/AndroidManifest.xml
+          ! grep -Fq 'alightcreative.com' absentmotion/android/src/main/AndroidManifest.xml
+          grep -Fq 'android:name=".ImportActivity"' absentmotion/android/src/main/AndroidManifest.xml
+          grep -Fq 'android:scheme="content"' absentmotion/android/src/main/AndroidManifest.xml
           HOME_RS="absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt"
           grep -Fq 'AE_AM_HOME_PRUNE_LAYOUT_SWITCH_V1' "$HOME_RS"
           ! grep -Fq 'CommunityTab(fill' "$HOME_RS"
