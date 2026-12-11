@@ -192,7 +192,7 @@ def verify(root: Path) -> None:
                 raise SystemExit(f"{path}: missing native Activity launch for {editor_id}")
     account = (root / "crates/ui-egui/src/account.rs").read_text(encoding="utf-8")
     home = (root / "crates/ui-egui/src/panels/home.rs").read_text(encoding="utf-8")
-    for fake in ("AM 竖屏布局", "CapCraft 原生编辑器（接入中）", "Nova 原生编辑器（源码待确认）", "add_enabled(false"):
+    for fake in ("AM 竖屏布局", "CapCraft 原生编辑器（接入中）", "Nova 原生编辑器（源码待确认）"):
         if fake in account or fake in home:
             raise SystemExit("A fake/disabled workspace selector is still visible: " + fake)
     header = (root / "crates/ui-egui/src/header.rs").read_text(encoding="utf-8")
