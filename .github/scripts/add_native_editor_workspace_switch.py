@@ -174,6 +174,42 @@ def remove_fake_am_choice(root: Path) -> None:
     path.write_text(source, encoding="utf-8")
 
 
+def hide_legacy_am_workspace_from_chooser(root: Path) -> None:
+    path = root / "crates/ui-egui/src/header.rs"
+    source = path.read_text(encoding="utf-8")
+    old = """    let names: Vec<String> = crate::dock::WORKSPACES.iter().map(|s| crate::i18n::command_label("window.workspace", s).to_string()).collect();
+    if let Some(i) = widgets::popup_menu(
+        ui,
+        egui::Id::unique("ws-pop"),
+        more.left_bottom() - vec2(140.0, 0.0),
+        &names,
+        crate::dock::WORKSPACES.iter().position(|w| *w == app.ui.workspace),
+    ) {
+        app.set_workspace(crate::dock::WORKSPACES[i]);
+    }"""
+    new = """    // EFFECTCRAFT_HIDE_LEGACY_AM_IMITATION_FROM_WORKSPACE_MENU_V1
+    // Keep the old internal ID only for reading/migrating legacy saved state. Do not expose
+    // the Ae-drawn AM portrait DockArea as an editor choice.
+    let visible_workspaces: Vec<&'static str> = crate::dock::WORKSPACES.iter()
+        .copied()
+        .filter(|name| *name != "AM 竖屏")
+        .collect();
+    let names: Vec<String> = visible_workspaces.iter()
+        .map(|name| crate::i18n::command_label("window.workspace", name).to_string())
+        .collect();
+    if let Some(i) = widgets::popup_menu(
+        ui,
+        egui::Id::unique("ws-pop"),
+        more.left_bottom() - vec2(140.0, 0.0),
+        &names,
+        visible_workspaces.iter().position(|name| *name == app.ui.workspace),
+    ) {
+        app.set_workspace(visible_workspaces[i]);
+    }"""
+    source = once(source, old, new, "remove legacy AM imitation from Window > Workspace chooser")
+    path.write_text(source, encoding="utf-8")
+
+
 def register_bridge(root: Path) -> None:
     lib = root / "crates/ui-egui/src/lib.rs"
     source = lib.read_text(encoding="utf-8")
@@ -198,6 +234,8 @@ def verify(root: Path) -> None:
     header = (root / "crates/ui-egui/src/header.rs").read_text(encoding="utf-8")
     if '"AM 竖屏布局".to_string()' in header:
         raise SystemExit("AM imitation page remains selectable under the AM name.")
+    if 'filter(|name| *name != "AM 竖屏")' not in header or 'app.set_workspace(visible_workspaces[i]);' not in header:
+        raise SystemExit("The legacy AM imitation is still selectable from Window > Workspace.")
     lib = (root / "crates/ui-egui/src/lib.rs").read_text(encoding="utf-8")
     bridge = (root / "crates/ui-egui/src/native_editors.rs").read_text(encoding="utf-8")
     if "pub(crate) mod native_editors;" not in lib or "launchNativeEditor" not in bridge:
@@ -210,6 +248,7 @@ def main() -> None:
     patch_account(root)
     patch_am_home(root)
     remove_fake_am_choice(root)
+    hide_legacy_am_workspace_from_chooser(root)
     register_bridge(root)
     verify(root)
 
