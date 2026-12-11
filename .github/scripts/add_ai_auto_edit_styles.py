@@ -64,8 +64,8 @@ pub(crate) struct State {
 
     helpers = r'''
 // EFFECTCRAFT_AI_GMV_MANGA_AUTOCUT_V1
-fn active_comp_context(app: &EffectcraftApp) -> String {
-    let Some(comp) = app.session.active_comp() else {
+fn active_comp_context(session: &effectcraft_engine::Session) -> String {
+    let Some(comp) = session.active_comp() else {
         return "当前没有打开合成。请要求用户先打开合成并选中要剪辑的素材图层。".into();
     };
     let selected = &session.state.selected_layers;
