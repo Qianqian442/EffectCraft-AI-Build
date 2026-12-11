@@ -32,14 +32,14 @@ def main() -> None:
         )
         theme = replace_once(
             theme,
-            '            "darker" | "darkest" | "light" => Some(ThemeKind::Dark),\n            "purple" => Some(ThemeKind::Purple),',
-            '            "darker" | "darkest" => Some(ThemeKind::Darker),\n            "purple" => Some(ThemeKind::Purple),\n            "light" => Some(ThemeKind::Light),',
+            '            "dark" | "default" => Some(ThemeKind::Dark),\n            "darker" | "darkest" => Some(ThemeKind::Darker),\n            "light" => Some(ThemeKind::Light),',
+            '            "dark" | "default" => Some(ThemeKind::Dark),\n            "darker" | "darkest" | "light" => Some(ThemeKind::Dark),\n            "purple" => Some(ThemeKind::Purple),',
             "Purple theme name parser",
         )
         theme = replace_once(
             theme,
-            '            ThemeKind::Darker => "darker",\n            ThemeKind::Light => "light",',
-            '            ThemeKind::Darker => "darker",\n            ThemeKind::Purple => "purple",\n            ThemeKind::Light => "light",',
+            '            ThemeKind::Dark => "dark",\n            ThemeKind::Darker => "darker",\n            ThemeKind::Light => "light",',
+            '            ThemeKind::Dark => "dark",\n            ThemeKind::Darker => "dark",\n            ThemeKind::Purple => "purple",\n            ThemeKind::Light => "dark",',
             "Purple theme name",
         )
         palette_anchor = """            ThemeKind::Light => Tokens {
@@ -86,14 +86,20 @@ def main() -> None:
     if choices_marker not in choices:
         choices = replace_once(
             choices,
-            'pub const DARK_THEMES: &[(&str, &str)] = &[("原版", "dark"), ("紫色", "purple")];',
-            '// EFFECTCRAFT_PURPLE_THEME_CHOICE_V1\npub const DARK_THEMES: &[(&str, &str)] = &[(\"Dark\", \"dark\"), (\"Darker\", \"darker\"), (\"紫色\", \"purple\")];',
+            'pub const DARK_THEMES: &[(&str, &str)] = &[("Dark", "dark"), ("Darker", "darker")];',
+            '// EFFECTCRAFT_PURPLE_THEME_CHOICE_V1\npub const DARK_THEMES: &[(&str, &str)] = &[(\"原版\", \"dark\"), (\"紫色\", \"purple\")];',
             "Purple dark-theme choice",
         )
         choices = replace_once(
             choices,
+            'pub const LIGHT_THEMES: &[(&str, &str)] = &[("Light", "light")];',
+            'pub const LIGHT_THEMES: &[(&str, &str)] = &[("原版", "light")];',
+            "Original palette in light appearance mode",
+        )
+        choices = replace_once(
+            choices,
+            'pub const THEMES: &[(&str, &str)] = &[("Dark", "dark"), ("Darker", "darker"), ("Light", "light")];',
             'pub const THEMES: &[(&str, &str)] = &[("原版", "dark"), ("紫色", "purple")];',
-            'pub const THEMES: &[(&str, &str)] = &[("Dark", "dark"), ("Darker", "darker"), ("紫色", "purple"), ("Light", "light")];',
             "Purple legacy-theme choice",
         )
 
@@ -101,6 +107,10 @@ def main() -> None:
         raise SystemExit("Purple theme palette or persistent theme name is incomplete.")
     if '("原版", "dark")' not in choices or '("紫色", "purple")' not in choices:
         raise SystemExit("Only 原版 and 紫色 may be selectable in Settings ▸ Appearance.")
+    if '("原版", "light")' not in choices:
+        raise SystemExit("Light appearance mode must use the original palette, not a third theme.")
+    if any(label in choices for label in ('"Dark"', '"Darker"', '"Light"')):
+        raise SystemExit("Legacy English theme choices remain visible in Settings ▸ Appearance.")
 
     # Put the purple-theme selector on the Home account-management row, not only in Settings.
     # The Home control calls EffectCraft's existing persistent set_theme path.
