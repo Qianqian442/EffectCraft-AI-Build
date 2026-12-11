@@ -109,6 +109,9 @@ jobs:
           grep -Fq 'Text("Ae布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
           grep -Fq 'Text("Ae布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt
           grep -Fq 'painterResource(app.absentmotion.R.drawable.ic_launcher_foreground)' absentmotion/shared/kotlin/app/absentmotion/ui/adaptive/Adaptive.kt
+          grep -Fq 'HomeImportButton(HomeIcons.Devices, stringResource(R.string.home_switch_layout)' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
+          ! grep -Fq 'HomeIcons.Link' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
+          ! grep -Fq 'onLink:' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
       - name: Configure Android shared-storage SAF fallback in the validation checkout
         env:
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
