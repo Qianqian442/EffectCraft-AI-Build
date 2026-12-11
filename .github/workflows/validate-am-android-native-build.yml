@@ -101,5 +101,5 @@ jobs:
           APK="$(find android/build/outputs/apk/foss/debug -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$APK"
           python3 tools/apk_check.py "$APK"
-          aapt dump badging "$APK" | grep -F "application-label:'Ae布局'"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -F "application-label:'Ae布局'"
           sha256sum "$APK"
