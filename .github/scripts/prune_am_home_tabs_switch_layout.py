@@ -150,6 +150,49 @@ def patch_home_screen(root: Path) -> None:
         '                // ' + MARKER + ': tools tab removed.',
         "remove tools bottom tab",
     )
+    s = replace_once(
+        s,
+        "    onImportFile: (Uri) -> Unit = {},\\n",
+        "",
+        "remove mobile-only community file callback after Community tab removal",
+    )
+    s = replace_once(
+        s,
+        "    onTemplateProject: (app.absentmotion.model.Scene) -> Unit = {},\\n",
+        "",
+        "remove template-project callback after Templates tab removal",
+    )
+    s = replace_once(
+        s,
+        "    engine: (() -> app.absentmotion.engine.EngineThread)? = null,\\n",
+        "",
+        "remove engine callback used only by removed home modules",
+    )
+    s = replace_once(s, "    var customizingTools by remember { mutableStateOf(false) }\\n", "", "remove tools customization state")
+    s = replace_once(
+        s,
+        "                ) else TopBar(onMenu = { scope.launch { drawer.open() } }, onSettings = { settingsOpen = true }, search, page, { search = it }, settings, onCustomizeTools = { customizingTools = true })",
+        "                ) else TopBar(onMenu = { scope.launch { drawer.open() } }, onSettings = { settingsOpen = true }, search, page, { search = it }, settings)",
+        "remove hidden tools customization entry from mobile TopBar",
+    )
+    s = replace_once(
+        s,
+        "            BottomBar(onNew = newProject, page, { page = it; if (it >= 2) search = null; if (it != 2) customizingTools = false }, Modifier.align(Alignment.BottomCenter), navInset, wide, settings.vibration)",
+        "            BottomBar(onNew = newProject, page, { page = 0 }, Modifier.align(Alignment.BottomCenter), navInset, wide, settings.vibration)",
+        "lock removed mobile home tabs to Projects",
+    )
+    s = replace_once(
+        s,
+        "private fun TopBar(onMenu: () -> Unit, onSettings: () -> Unit, search: String?, page: Int, onSearch: (String?) -> Unit, settings: AppSettings, onCustomizeTools: () -> Unit) {",
+        "private fun TopBar(onMenu: () -> Unit, onSettings: () -> Unit, search: String?, page: Int, onSearch: (String?) -> Unit, settings: AppSettings) {",
+        "remove TopBar callback for removed Tools page",
+    )
+    s = replace_once(
+        s,
+        "        if (page < 2) SearchButton(search, onSearch, Modifier.align(Alignment.CenterEnd))\\n        else if (page == 2) ToolsCustomizeButton(onCustomizeTools, Modifier.align(Alignment.CenterEnd))",
+        "        SearchButton(search, onSearch, Modifier.align(Alignment.CenterEnd))",
+        "remove Tools customize button from mobile TopBar",
+    )
     path.write_text(s, encoding="utf-8")
     print("Removed Community/Templates/Tools home routes and tabs; retained Projects/Assets and New Project.")
 
