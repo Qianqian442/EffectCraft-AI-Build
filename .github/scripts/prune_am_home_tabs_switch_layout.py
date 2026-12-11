@@ -202,12 +202,33 @@ def patch_home_import(root: Path) -> None:
     s = path.read_text(encoding="utf-8")
     s = replace_once(
         s,
-        "stringResource(R.string.home_import_link_row)",
-        "stringResource(R.string.home_switch_layout)",
-        "rename home link button to layout switch",
+        "onLink: (() -> Unit)? = null",
+        "onSwitchLayout: (() -> Unit)? = null",
+        "replace HomeImportRow link callback with layout switch callback",
+    )
+    s = replace_once(
+        s,
+        "    val link = onLink?.takeIf { !assets }",
+        "    val switchLayout = onSwitchLayout?.takeIf { !assets }",
+        "replace link row state with layout switch state",
+    )
+    s = replace_once(
+        s,
+        "        if (link != null) HomeImportButton(HomeIcons.Link, stringResource(R.string.home_import_link_row), Modifier.weight(1f), link)",
+        "        if (switchLayout != null) HomeImportButton(HomeIcons.Devices, stringResource(R.string.home_switch_layout), Modifier.weight(1f), switchLayout)",
+        "replace link icon and action with layout switch button",
     )
     path.write_text(s, encoding="utf-8")
-    print("Home import link button label changed to layout switch.")
+    home = root / "shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt"
+    home_source = home.read_text(encoding="utf-8")
+    home_source = replace_once(
+        home_source,
+        "tab == 1, onUpload.takeIf { settings.xmlUpload }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).then(if (wide) WideCard else Modifier), onSwitchLayout,",
+        "tab == 1, onUpload.takeIf { settings.xmlUpload }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp).then(if (wide) WideCard else Modifier), onSwitchLayout = onSwitchLayout,",
+        "name mobile home layout switch argument explicitly",
+    )
+    home.write_text(home_source, encoding="utf-8")
+    print("The former project-link row is now a Devices icon layout switch; no link/QR import UI remains.")
 
 
 def patch_main_activity(root: Path) -> None:
