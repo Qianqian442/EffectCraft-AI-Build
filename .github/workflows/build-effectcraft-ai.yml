@@ -19,6 +19,7 @@ on:
       - '.github/scripts/verify_community_layout_effects.py'
       - '.github/scripts/inventory_capcraft_concat_effects.py'
       - '.github/patches/community_capcraft_reelfx.rs'
+      - '.github/patches/community_capcraft_concat.rs'
       - '.github/workflows/validate-desktop-plugin-adapter.yml'
       - '.github/scripts/patch_export_dialog.py'
       - '.github/scripts/fix_android_export_button_crash.py'

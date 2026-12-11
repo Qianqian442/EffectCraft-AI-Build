@@ -669,7 +669,7 @@ mod tests {
             assert!(!adapter.manifest.params.is_empty() || package.manifest.params.is_empty());
             supported += 1;
         }
-        assert!(supported >= 100, "only {supported} Concat WGSL packages adapted");
+        assert_eq!(supported, 199, "all 199 source-inventoried Concat effect/filter WGSL packages must adapt; got {supported}");
     }
 
     #[test]
