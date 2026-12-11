@@ -5,17 +5,13 @@ on:
     branches:
       - feature/nova-editor-layout-family
     paths:
-      - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/add_nova_editor_workspaces.py'
       - '.github/scripts/verify_nova_editor_workspaces.py'
-      - '.github/workflows/validate-nova-editor-layouts.yml'
   pull_request:
     branches: [main]
     paths:
-      - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/add_nova_editor_workspaces.py'
       - '.github/scripts/verify_nova_editor_workspaces.py'
-      - '.github/workflows/validate-nova-editor-layouts.yml'
 
 permissions:
   contents: read
