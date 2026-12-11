@@ -68,7 +68,7 @@ fn active_comp_context(app: &EffectcraftApp) -> String {
     let Some(comp) = app.session.active_comp() else {
         return "当前没有打开合成。请要求用户先打开合成并选中要剪辑的素材图层。".into();
     };
-    let selected = &app.session.state.selected_layers;
+    let selected = &session.state.selected_layers;
     let mut rows = Vec::new();
     for (index, layer) in comp.layers.iter().enumerate().take(80) {
         let is_selected = selected.contains(&layer.id);
@@ -187,7 +187,7 @@ fn extract_jsx_script(text: &str) -> Option<String> {
         state.notice = "已放弃本次 AI 代剪脚本，工程未修改。".into();
     }
     if let Some(style) = start_cut {
-        let context = active_comp_context(app);
+        let context = active_comp_context(&app.session);
         state.generated_script = None;
         state.generated_style = Some(style);
         state.script_requested = true;
@@ -201,7 +201,7 @@ fn extract_jsx_script(text: &str) -> Option<String> {
         if let (Some(script), Some(style)) = (state.generated_script.take(), state.generated_style) {
             let result = app.session.execute(
                 "script.run",
-                serde_json::json!({"code": script, "name": style.script_name()}),
+                serde_json::json!({"code": script.clone(), "name": style.script_name()}),
             );
             match result {
                 Ok(value) if value.get("error").is_some_and(|e| !e.is_null()) => {
