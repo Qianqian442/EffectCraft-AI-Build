@@ -272,6 +272,70 @@ def patch_about(root: Path) -> None:
 def patch_main_activity(root: Path) -> None:
     path = root / "android/src/main/kotlin/app/absentmotion/MainActivity.kt"
     s = path.read_text(encoding="utf-8")
+    # Remove URL/share-link import entirely on Android; local SAF project-file import stays.
+    for old in (
+        "    private var chooseLinkApp by mutableStateOf<java.net.URI?>(null)\\n",
+        "    private var openAlightJob: kotlinx.coroutines.Job? = null\\n",
+        "    private var projectLinkInput by mutableStateOf<String?>(null)\\n",
+    ):
+        if old in s:
+            s = s.replace(old, "", 1)
+
+    s = replace_once(
+        s,
+        "        override val canImportLink: Boolean get() = canStartProject && !opening && !openingProject && projectLinkInput == null",
+        "        override val canImportLink: Boolean get() = false",
+        "disable link import in Android desktop menu",
+    )
+    s = replace_once(
+        s,
+        "        override fun importLink() { projectLinkInput = \"\" }",
+        "        override fun importLink() {}",
+        "remove Android desktop-menu URL import action",
+    )
+    s = s.replace("        receiveAlightLink(intent)\\n", "")
+    # Remove both external-link UI dialogs.
+    dialogs = """                chooseLinkApp?.let { link ->
+                    AlertDialog(
+                        onDismissRequest = { chooseLinkApp = null },
+                        title = { Text(stringResource(R.string.project_link_open_with), color = Am.Navy) },
+                        text = {
+                            androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                                DialogPill(applicationInfo.loadLabel(packageManager).toString(), Modifier.fillMaxWidth()) { chooseLinkApp = null; projectLinkInput = link.toString() }
+                                DialogPill("Alight Motion", Modifier.fillMaxWidth()) { chooseLinkApp = null; openInAlight(link) }
+                            }
+                        },
+                        confirmButton = { DialogPill(stringResource(R.string.cancel), primary = false) { chooseLinkApp = null } },
+                        containerColor = Am.Card,
+                    )
+                }
+                projectLinkInput?.let { input ->
+                    androidx.compose.runtime.key(input) {
+                        app.absentmotion.ui.home.ProjectLinkDialog({ projectLinkInput = null }, input) { uri, alightShare ->
+                            importProjectFiles(listOf(uri), asProjects = alightShare, fromLink = true)
+                        }
+                    }
+                }
+"""
+    if dialogs in s:
+        s = s.replace(dialogs, "", 1)
+    elif "projectLinkInput?.let { input ->" in s or "chooseLinkApp?.let { link ->" in s:
+        raise SystemExit("Project link dialog markup changed; refusing partial removal.")
+
+    # Remove link state from the desktop-home host and the Projects/Assets home.
+    s = s.replace("imported = if (projectLinkInput == null) imported else emptyList()", "imported = imported")
+    s = s.replace("dropEnabled = projectLinkInput == null && ", "dropEnabled = ")
+    s = s.replace("                                             onImportLink = { if (!opening && !openingProject) projectLinkInput = \"\" },\\n", "")
+    s = s.replace("                                onImportLink = { if (!opening && !openingProject) projectLinkInput = \"\" },\\n", "")
+
+    # Strip both link resolver methods as a single contiguous block.
+    begin = s.find("    private fun receiveAlightLink(intent: Intent) {")
+    end = s.find("    private fun importShared() {", begin)
+    if begin >= 0 and end > begin:
+        s = s[:begin] + s[end:]
+    elif begin >= 0 or "openInAlight(link" in s:
+        raise SystemExit("Could not safely remove the external project-link resolver methods.")
+
     for old, label in [
         ("        Updater.atLaunch(applicationContext, open = intent.action == UpdateService.OpenUpdate)\n", "remove startup updater entry"),
         ("                    LaunchedEffect(settings.autoUpdateCheck) { if (settings.autoUpdateCheck) Updates.atStart(applicationContext, settings) }\n", "remove automatic update checking at app resume"),
@@ -296,8 +360,11 @@ def patch_main_activity(root: Path) -> None:
         """                editor === state""",
         "remove updater online polling from missing-font retry loop",
     )
+    for token in ("projectLinkInput", "chooseLinkApp", "receiveAlightLink", "openInAlight"):
+        if token in s:
+            raise SystemExit(f"Android MainActivity still exposes the removed external project-link path: {token}")
     path.write_text(s, encoding="utf-8")
-    print("Android MainActivity no longer starts update checks, update dialogs or periodic updater network polling.")
+    print("Android MainActivity no longer starts update checks, update dialogs, online polling or external project-link imports.")
 
 
 def main() -> None:
