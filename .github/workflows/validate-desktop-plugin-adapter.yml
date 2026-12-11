@@ -88,6 +88,7 @@ jobs:
       - name: Apply and verify AM mobile home pruning and layout switch
         env:
           ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          BUILD_ASSETS_DIR: ${{ github.workspace }}
         run: |
           set -euo pipefail
           python3 -m py_compile .github/scripts/prune_am_home_tabs_switch_layout.py
@@ -98,6 +99,9 @@ jobs:
           ! grep -Fq 'TemplatesTab(version' "$HOME_RS"
           ! grep -Fq 'ToolsTab(fill' "$HOME_RS"
           grep -Fq 'onSwitchLayout = ::switchToAeLayout' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          test -s absentmotion/android/src/main/res/drawable-nodpi/ic_launcher_foreground.png
+          grep -Fq 'else "Ae布局"' absentmotion/android/build.gradle.kts
+          grep -Fq 'Ae布局' absentmotion/shared/res/values-zh-rCN/strings.xml
       - name: Configure Android shared-storage SAF fallback in the validation checkout
         env:
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
