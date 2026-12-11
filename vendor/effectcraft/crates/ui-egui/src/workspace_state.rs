@@ -111,9 +111,9 @@ impl WorkspaceStore {
         let loaded = config.map_or(Ok(None), |c| c.read_bounded(FILE, MAX_BYTES)).map_err(|e| e.to_string()).and_then(|text| {
             text.map(|text| {
                 let value: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-                let snapshot = if legacy::is_legacy(&value) {
+                let mut snapshot = if legacy::is_legacy(&value) {
                     let (snapshot, windows) = legacy::migrate(value, ui)?;
-                    original = Some(text);
+                    original = Some(text.clone());
                     outer = windows;
                     snapshot
                 } else if value.get("version").is_none() {
@@ -121,6 +121,18 @@ impl WorkspaceStore {
                 } else {
                     serde_json::from_value::<Snapshot>(value).map_err(|e| e.to_string())?
                 };
+                // EFFECTCRAFT_MIGRATE_LEGACY_AM_IMITATION_WORKSPACE_V1
+                // Earlier Ae builds persisted an Ae-drawn portrait AM-like screen as "AM 竖屏".
+                // It is not the independent upstream AM editor. Restore Ae on upgrade, preserve
+                // every user's other saved workspace, and back up the old snapshot before rewriting.
+                if snapshot.workspace == "AM 竖屏" {
+                    if original.is_none() {
+                        original = Some(text.clone());
+                    }
+                    snapshot.workspace = "Default".into();
+                    snapshot.dock = Workspace::new(crate::dock::workspace("Default"));
+                    snapshot.saved_workspaces.remove("AM 竖屏");
+                }
                 snapshot.validate()?;
                 Ok(snapshot)
             })
