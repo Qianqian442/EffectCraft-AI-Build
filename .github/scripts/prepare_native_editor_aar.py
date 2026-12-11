@@ -87,6 +87,14 @@ def patch_am(root: Path) -> None:
     strip_launcher_and_application_metadata(
         manifest, ".MainActivity", "@android:style/Theme.DeviceDefault.NoActionBar", False
     )
+    manifest_text = manifest.read_text(encoding="utf-8").replace('${applicationId}.files', '${applicationId}.am.files')
+    manifest.write_text(manifest_text, encoding="utf-8")
+    for folder in (root / "android", root / "shared"):
+        for code in folder.rglob("*"):
+            if code.suffix in (".kt", ".java"):
+                text = code.read_text(encoding="utf-8")
+                if '".files"' in text:
+                    code.write_text(text.replace('".files"', '".am.files"'), encoding="utf-8")
     if not (root / "LICENSE").is_file():
         raise SystemExit("AbsentMotion Apache-2.0 LICENSE is required.")
 
@@ -122,8 +130,14 @@ def patch_capcraft(root: Path) -> None:
         manifest, ".MainActivity", "@style/Theme.CapCraft", True
     )
     text = manifest.read_text(encoding="utf-8")
-    text = text.replace(' android:name=".CapCraftApplication"', "")
+    text = text.replace('android:authorities="${applicationId}.files"', 'android:authorities="${applicationId}.capcraft.files"')
     manifest.write_text(text, encoding="utf-8")
+    for folder in (root / "src/crates/capcraft-android/android/app/src/main/java",):
+        for code in folder.rglob("*"):
+            if code.suffix in (".kt", ".java"):
+                source = code.read_text(encoding="utf-8")
+                if '".files"' in source:
+                    code.write_text(source.replace('".files"', '".capcraft.files"'), encoding="utf-8")
     if 'android:theme="@style/Theme.CapCraft"' not in text:
         raise SystemExit("CapCraft Activity theme did not survive library conversion.")
     if not (root / "LICENSE").is_file():
