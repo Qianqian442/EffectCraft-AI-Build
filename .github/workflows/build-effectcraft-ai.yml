@@ -918,6 +918,7 @@ jobs:
       - name: Patch and audit native AM external navigation
         env:
           ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          BUILD_ASSETS_DIR: ${{ github.workspace }}/build-assets
         run: |
           set -euo pipefail
           python3 -m py_compile build-assets/.github/scripts/patch_absentmotion_external_navigation.py
@@ -936,7 +937,10 @@ jobs:
           ! grep -Fq 'CommunityTab(fill' "$HOME_RS"
           ! grep -Fq 'TemplatesTab(version' "$HOME_RS"
           ! grep -Fq 'ToolsTab(fill' "$HOME_RS"
-          echo "Pinned native AM 5.5.4 source checked out; loop controls and mobile home tabs patched."
+          test -s absentmotion/android/src/main/res/drawable-nodpi/ic_launcher_foreground.png
+          grep -Fq 'Ae布局' absentmotion/shared/res/values-zh-rCN/strings.xml
+          grep -Fq 'else "Ae布局"' absentmotion/android/build.gradle.kts
+          echo "Pinned native AM 5.5.4 source checked out; loop controls, home tabs, Ae branding and icon patched."
 
       - name: Check out pinned CraftPlugins prebuilt WASM effects
         uses: actions/checkout@v4
