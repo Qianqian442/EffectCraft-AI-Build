@@ -25,6 +25,52 @@ def main() -> None:
             raise SystemExit("Could not find the end of the obsolete Home layout selector.")
         source = source[:begin] + source[end:]
 
+    # Add NE as a visible but explicitly disabled destination until its real editor is implemented.
+    header_path = root / "crates/ui-egui/src/header.rs"
+    header_source = header_path.read_text(encoding="utf-8")
+    ne_marker = "EFFECTCRAFT_NE_LAYOUT_DISABLED_V1"
+    if ne_marker not in header_source:
+        old_menu = """    let names: Vec<String> = crate::dock::WORKSPACES.iter().map(|s| crate::i18n::command_label("window.workspace", s).to_string()).collect();
+    if let Some(i) = widgets::popup_menu(
+        ui,
+        egui::Id::unique("ws-pop"),
+        more.left_bottom() - vec2(140.0, 0.0),
+        &names,
+        crate::dock::WORKSPACES.iter().position(|w| *w == app.ui.workspace),
+    ) {
+        app.set_workspace(crate::dock::WORKSPACES[i]);
+    }"""
+        new_menu = """    let names: Vec<String> = crate::dock::WORKSPACES.iter().map(|s| crate::i18n::command_label("window.workspace", s).to_string()).collect();
+    let popup_id = egui::Id::unique("ws-pop");
+    if let Some(i) = widgets::popup_list(
+        ui,
+        popup_id,
+        more.left_bottom() - vec2(140.0, 0.0),
+        more,
+        names.len() + 1,
+        0,
+        |ui| {
+            let mut chosen = None;
+            for (index, name) in names.iter().enumerate() {
+                if ui.selectable_label(crate::dock::WORKSPACES.get(index).is_some_and(|w| *w == app.ui.workspace), name).clicked() {
+                    chosen = Some(index);
+                }
+            }
+            // EFFECTCRAFT_NE_LAYOUT_DISABLED_V1: no fake NE editor and no click handler.
+            ui.add_enabled(false, egui::Button::new("NE布局（尚未完成）"));
+            chosen
+        },
+    ) {
+        if let Some(workspace) = crate::dock::WORKSPACES.get(i) {
+            app.set_workspace(*workspace);
+        }
+    }"""
+        if header_source.count(old_menu) != 1:
+            raise SystemExit(f"Workspace menu insertion: expected one exact menu block, found {header_source.count(old_menu)}")
+        header_source = header_source.replace(old_menu, new_menu, 1)
+        header_path.write_text(header_source, encoding="utf-8")
+    elif "ui.add_enabled(false, egui::Button::new(\"NE布局（尚未完成）\"))" not in header_source:
+        raise SystemExit("NE disabled marker exists but disabled control is missing.")
     # Retain the previously requested removal of the obsolete GitHub shortcut.
     github_entry = '        (Icon::Code, "EffectCraft on GitHub", "help.github"),\n'
     if github_entry in source:
