@@ -143,8 +143,8 @@ fn extract_jsx_script(text: &str) -> Option<String> {
     )
     s = replace_once(
         s,
-        "    let mut send = false;\n    let mut import_plugin = false;\n    let mut manage_model = false;\n",
-        "    let mut send = false;\n    let mut start_cut: Option<CutStyle> = None;\n    let mut apply_generated = false;\n    let mut discard_generated = false;\n    let mut import_plugin = false;\n    let mut manage_model = false;\n",
+        "    let mut send = false;\n    let mut manage_model = false;\n",
+        "    let mut send = false;\n    let mut start_cut: Option<CutStyle> = None;\n    let mut apply_generated = false;\n    let mut discard_generated = false;\n    let mut manage_model = false;\n",
         "add UI actions for style selection and script review",
     )
     scroll_anchor = """            ui.separator();
@@ -179,7 +179,7 @@ fn extract_jsx_script(text: &str) -> Option<String> {
 
     s = replace_once(
         s,
-        "    state.open = window_open;\n    if import_plugin {",
+        "    state.open = window_open;\n    if manage_model {",
         """    state.open = window_open;
     if discard_generated {
         state.generated_script = None;
