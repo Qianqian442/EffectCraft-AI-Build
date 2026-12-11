@@ -1,10 +1,11 @@
-name: Validate AbsentMotion loop-curve cleanup
+name: Validate AM Android home and loop cleanup
 
 on:
   pull_request:
     branches: [main]
     paths:
       - '.github/scripts/remove_am_loop_mode_chips.py'
+      - '.github/scripts/prune_am_home_tabs_switch_layout.py'
       - '.github/workflows/validate-am-loop-cleanup.yml'
       - '.github/workflows/build-effectcraft-ai.yml'
   workflow_dispatch:
@@ -45,3 +46,18 @@ jobs:
             exit 1
           fi
           echo 'AM loop mode chips removed; default Repeat mode retained.'
+
+      - name: Prune AM mobile home tabs and wire layout switch
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+        run: |
+          set -euo pipefail
+          python3 -m py_compile ae/.github/scripts/prune_am_home_tabs_switch_layout.py
+          python3 ae/.github/scripts/prune_am_home_tabs_switch_layout.py
+          HOME_RS="absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt"
+          grep -Fq 'AE_AM_HOME_PRUNE_LAYOUT_SWITCH_V1' "$HOME_RS"
+          ! grep -Fq 'CommunityTab(fill' "$HOME_RS"
+          ! grep -Fq 'TemplatesTab(version' "$HOME_RS"
+          ! grep -Fq 'ToolsTab(fill' "$HOME_RS"
+          grep -Fq 'onSwitchLayout = ::switchToAeLayout' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          echo 'AM mobile home tabs removed; project list and layout switch are wired.'
