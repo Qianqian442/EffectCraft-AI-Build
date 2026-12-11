@@ -3,9 +3,17 @@
 from __future__ import annotations
 
 import os
+import runpy
 from pathlib import Path
 
 MARKER = "EFFECTCRAFT_ANDROID_AI_FULLSCREEN_DRAG_V1"
+
+
+def install_ai_edit_workflows() -> None:
+    helper = Path(__file__).with_name("add_ai_edit_styles.py")
+    if not helper.is_file():
+        raise SystemExit(f"Missing AI edit workflow integration: {helper}")
+    runpy.run_path(str(helper), run_name="__main__")
 
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:
@@ -25,6 +33,7 @@ def main() -> None:
     source = path.read_text(encoding="utf-8")
     if MARKER in source:
         print("AI assistant fullscreen and touch-safe drag are already installed.")
+        install_ai_edit_workflows()
         return
 
     source = replace_once(
@@ -206,6 +215,7 @@ def main() -> None:
     )
     path.write_text(source, encoding="utf-8")
     print("Added full-screen/restore mode and title-bar-only chat-window dragging.")
+    install_ai_edit_workflows()
 
 
 if __name__ == "__main__":
