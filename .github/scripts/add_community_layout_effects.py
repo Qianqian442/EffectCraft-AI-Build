@@ -10,6 +10,9 @@ PLUGIN_MARKER = "EFFECTCRAFT_CAPCRAFT_REELFX_PLUGIN_API_V1"
 SESSION_MARKER = "EFFECTCRAFT_REGISTER_CAPCRAFT_REELFX_V1"
 BROWSER_MARKER = "EFFECTCRAFT_LAYOUT_SCOPED_EFFECT_BROWSER_V1"
 MODULE_MARKER = "EFFECTCRAFT_CAPCRAFT_FORGE_REELFX_V1"
+CONCAT_MODULE_MARKER = "EFFECTCRAFT_CAPCRAFT_CONCAT_WGSL_V1"
+CONCAT_SESSION_MARKER = "EFFECTCRAFT_REGISTER_CAPCRAFT_CONCAT_WGSL_V1"
+FLOAT_CAPABILITY_MARKER = "EFFECTCRAFT_PLUGIN_FLOAT_CAPABILITY_V1"
 
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:
@@ -220,20 +223,63 @@ fn run_slot(slot: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {''',
     path.write_text(source, encoding="utf-8")
 
 
+
+def patch_plugin_float_capability(root: Path) -> None:
+    path = root / "crates/effects/src/plugin.rs"
+    source = path.read_text(encoding="utf-8")
+    if FLOAT_CAPABILITY_MARKER in source:
+        return
+    source = replace_once(
+        source,
+        "    fn manifest(&self) -> &PluginManifest;\n",
+        "    fn manifest(&self) -> &PluginManifest;\n"
+        "    /// Whether this plug-in can preserve extended-range float pixels.\n"
+        "    fn supports_float(&self) -> bool { true }\n",
+        "plug-in float capability trait",
+    )
+    source = replace_once(
+        source,
+        "    let m = plugin.manifest().clone();\n",
+        "    let m = plugin.manifest().clone();\n"
+        "    let float = plugin.supports_float();\n",
+        "plug-in float capability read",
+    )
+    source = replace_once(
+        source,
+        "        float: true,\n",
+        "        float,\n        // EFFECTCRAFT_PLUGIN_FLOAT_CAPABILITY_V1\n",
+        "plug-in float capability spec",
+    )
+    path.write_text(source, encoding="utf-8")
+
+
+
 def patch_effects_crate(root: Path, build_assets: Path, forge: Path) -> None:
     cargo = root / "crates/effects/Cargo.toml"
     source = cargo.read_text(encoding="utf-8")
-    forge_dependency = os.path.relpath(
-        forge / "src/crates/capcraft-reelfx",
-        cargo.parent,
-    ).replace(os.sep, "/")
-    dep = (
-        "\n# Community CapCraft Forge ReelFX adapter (AGPL-3.0-or-later).\n"
-        f'capcraft-reelfx = {{ path = "{forge_dependency}" }}\n'
-        'tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }\n'
-    )
-    if "capcraft-reelfx =" not in source:
-        cargo.write_text(source + dep, encoding="utf-8")
+    dependency_paths = {
+        "capcraft-reelfx": forge / "src/crates/capcraft-reelfx",
+        "concat-core": forge / "src/crates/concat-core",
+        "concat-effects": forge / "src/crates/concat-effects",
+        "concat-render": forge / "src/crates/concat-render",
+    }
+    missing_dependencies = []
+    for name, dependency_path in dependency_paths.items():
+        if not any(line.startswith(name + " =") for line in source.splitlines()):
+            relative = os.path.relpath(dependency_path, cargo.parent).replace(os.sep, "/")
+            missing_dependencies.append(f'{name} = {{ path = "{relative}" }}')
+    if not any(line.startswith("tiny-skia =") for line in source.splitlines()):
+        missing_dependencies.append('tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }')
+    if missing_dependencies:
+        source = replace_once(
+            source,
+            "[dependencies]\n",
+            "[dependencies]\n"
+            "# CapCraft Forge renderer and packages are AGPL-3.0-or-later.\n"
+            + "\n".join(missing_dependencies) + "\n",
+            "CapCraft dependency insertion",
+        )
+        cargo.write_text(source, encoding="utf-8")
     cargo_source = cargo.read_text(encoding="utf-8")
     if "effectcraft-time = { workspace = true }" not in cargo_source:
         cargo_source += (
@@ -245,14 +291,24 @@ def patch_effects_crate(root: Path, build_assets: Path, forge: Path) -> None:
     source = path.read_text(encoding="utf-8")
     marker = "pub mod community_capcraft_reelfx;"
     if marker not in source:
-        source = replace_once(source, "pub mod plugin;\n", "pub mod plugin;\n" + marker + "\n", "CapCraft module")
-        path.write_text(source, encoding="utf-8")
+        source = replace_once(source, "pub mod plugin;\n", "pub mod plugin;\n" + marker + "\n", "CapCraft ReelFX module")
+    concat_marker = "pub mod community_capcraft_concat;"
+    if concat_marker not in source:
+        source = replace_once(source, marker + "\n", marker + "\n" + concat_marker + "\n", "CapCraft Concat module")
+    path.write_text(source, encoding="utf-8")
     template = build_assets / ".github/patches/community_capcraft_reelfx.rs"
     module = root / "crates/effects/src/community_capcraft_reelfx.rs"
     if not template.is_file() or MODULE_MARKER not in template.read_text(encoding="utf-8"):
         raise SystemExit(f"CapCraft ReelFX adapter template is missing or unmarked: {template}")
     if not module.is_file() or MODULE_MARKER not in module.read_text(encoding="utf-8"):
         shutil.copyfile(template, module)
+
+    concat_template = build_assets / ".github/patches/community_capcraft_concat.rs"
+    concat_module = root / "crates/effects/src/community_capcraft_concat.rs"
+    if not concat_template.is_file() or CONCAT_MODULE_MARKER not in concat_template.read_text(encoding="utf-8"):
+        raise SystemExit(f"CapCraft Concat WGSL adapter template is missing or unmarked: {concat_template}")
+    if not concat_module.is_file() or CONCAT_MODULE_MARKER not in concat_module.read_text(encoding="utf-8"):
+        shutil.copyfile(concat_template, concat_module)
 
     # Keep every licence needed by the adapter and its embedded font assets with the app.
     licence_dir = root / "assets/licenses"
@@ -279,21 +335,45 @@ def patch_effects_crate(root: Path, build_assets: Path, forge: Path) -> None:
     )
 
 
+    concat_notice = licence_dir / "capcraft-concat-NOTICE.txt"
+    concat_notice.write_text(
+        "CapCraft Forge Concat WGSL renderer adapter for Ae\n"
+        "Source: android-forge/capcraft-forge, commit 6983266305cbbed8930a15f2e7502315504ad460.\n"
+        "The Concat renderer and bundled effect packages are AGPL-3.0-or-later; see capcraft-forge-AGPL-3.0.txt.\n"
+        "Ae retains the original Concat WGSL source, parameter layouts and ShaderPass objects.\n"
+        "The current Ae bridge converts to/from SDR RGBA8 and does not claim HDR/32-bpc support.\n",
+        encoding="utf-8",
+    )
+
 def patch_session_registration(root: Path) -> None:
     path = root / "crates/engine/src/lib.rs"
     source = path.read_text(encoding="utf-8")
-    if SESSION_MARKER in source:
-        return
     anchor = "    fn default() -> Self {\n"
-    insertion = (
-        anchor
-        + "        // EFFECTCRAFT_REGISTER_CAPCRAFT_REELFX_V1\n"
-        + "        if let Err(error) = effectcraft_effects::community_capcraft_reelfx::register() {\n"
-        + "            log::error!(\"CapCraft Forge ReelFX registration failed: {error}\");\n"
-        + "        }\n"
-    )
-    source = replace_once(source, anchor, insertion, "session startup plugin registration")
+    if SESSION_MARKER not in source:
+        reel = (
+            anchor
+            + "        // EFFECTCRAFT_REGISTER_CAPCRAFT_REELFX_V1\n"
+            + "        if let Err(error) = effectcraft_effects::community_capcraft_reelfx::register() {\n"
+            + "            log::error!(\"CapCraft Forge ReelFX registration failed: {error}\");\n"
+            + "        }\n"
+        )
+        source = replace_once(source, anchor, reel, "ReelFX session registration")
+    if CONCAT_SESSION_MARKER not in source:
+        reel_block = (
+            "        // EFFECTCRAFT_REGISTER_CAPCRAFT_REELFX_V1\n"
+            "        if let Err(error) = effectcraft_effects::community_capcraft_reelfx::register() {\n"
+            + "            log::error!(\"CapCraft Forge ReelFX registration failed: {error}\");\n"
+            + "        }\n"
+        )
+        concat_block = (
+            "        // EFFECTCRAFT_REGISTER_CAPCRAFT_CONCAT_WGSL_V1\n"
+            "        if let Err(error) = effectcraft_effects::community_capcraft_concat::register() {\n"
+            "            log::error!(\"CapCraft Concat WGSL registration failed: {error}\");\n"
+            "        }\n"
+        )
+        source = replace_once(source, reel_block, reel_block + concat_block, "Concat session registration")
     path.write_text(source, encoding="utf-8")
+
 
 
 def patch_effect_browser(root: Path) -> None:
@@ -330,12 +410,13 @@ def main() -> None:
         raise SystemExit("CAPCRAFT_FORGE_DIR must point to the pinned CapCraft Forge checkout.")
     patch_capcraft_settings_probe(forge)
     patch_plugin_api(root)
+    patch_plugin_float_capability(root)
     patch_wasm_text_guard(root)
     patch_effects_crate(root, build_assets, forge)
     patch_session_registration(root)
     patch_effect_browser(root)
-    print("Registered CapCraft Forge ReelFX as native Ae effects with typed, keyframeable parameters.")
-    print("The 51 CapCraft effects are registered in the shared effect registry and are discoverable from every editor surface.")
+    print("Registered CapCraft Forge ReelFX and eligible Concat WGSL packages through Ae native effect plug-ins.")
+    print("Concat registration retains original shader passes and typed parameters; audio/transition packages remain separate work.")
 
 
 if __name__ == "__main__":

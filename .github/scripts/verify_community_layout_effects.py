@@ -131,6 +131,7 @@ def main() -> None:
         "capcraft-playfair-display-OFL.txt",
         "capcraft-space-mono-OFL.txt",
         "capcraft-forge-reelfx-NOTICE.txt",
+        "capcraft-concat-NOTICE.txt",
     )
     for filename in expected_licenses:
         if not (license_dir / filename).is_file():
@@ -174,10 +175,47 @@ def main() -> None:
         if token not in module:
             fail(f"Additional native color effect implementation or regression test is missing: {token}")
 
+    concat_module = (root / "crates/effects/src/community_capcraft_concat.rs").read_text(encoding="utf-8")
+    concat_tokens = (
+        "EFFECTCRAFT_CAPCRAFT_CONCAT_WGSL_V1",
+        "Catalogue::builtin()",
+        "package.shader().is_none()",
+        "package.pass(&self.values(params), None)",
+        "PlannedLayer::picture",
+        "FramePlan::empty",
+        "WgpuCompositor::new()",
+        "ParamType::Wheel",
+        "ParamType::Curve",
+        "ParamType::Color",
+        "Kind::Effect | Kind::Filter | Kind::Generator",
+        "supported_concat_shader_packages_map_to_valid_native_parameters",
+        "color_wheels_keep_compound_wheel_values",
+        "invert_shader_changes_pixels_through_concat_renderer_when_gpu_is_available",
+        "HDR or non-premultiplied extended-range pixels",
+    )
+    for token in concat_tokens:
+        if token not in concat_module:
+            fail(f"The Concat WGSL bridge is missing source-backed rendering or parameter support: {token}")
+
+    concat_notice = license_dir / "capcraft-concat-NOTICE.txt"
+    if not concat_notice.is_file() or "SDR RGBA8" not in concat_notice.read_text(encoding="utf-8"):
+        fail("The Concat renderer SDR/HDR conversion boundary is not documented.")
+
+    for dependency_name in ("concat-core", "concat-effects", "concat-render"):
+        if not any(line.startswith(dependency_name + " =") for line in effects_cargo.splitlines()):
+            fail(f"Ae's effect engine is not linked to {dependency_name}.")
+    if "pub mod community_capcraft_concat;" not in effects_lib:
+        fail("The Concat renderer adapter is not compiled by the Ae effect crate.")
+    if "EFFECTCRAFT_REGISTER_CAPCRAFT_CONCAT_WGSL_V1" not in session:
+        fail("Concat WGSL packages are not registered at engine startup.")
+    if "EFFECTCRAFT_PLUGIN_FLOAT_CAPABILITY_V1" not in plugin or "fn supports_float(&self) -> bool { true }" not in plugin:
+        fail("Plug-ins cannot accurately declare SDR-only rendering support.")
+
     print("Verified 51 distinct CapCraft Forge ReelFX routines and native renderer calls.")
     print("Verified fourteen native color effects, including brightness, contrast, saturation, gamma, vibrance, temperature, solarize and hue shift.")
     print("Verified typed Chinese plugin controls, duration/strength, and shared Ae property/keyframe pipeline.")
-    print("Verified the shared effects browser exposes registered CapCraft Forge ReelFX effects in every editor surface.")
+    print("Verified the shared effects browser exposes registered CapCraft Forge and Concat effects in every editor surface.")
+    print("Verified Concat WGSL parameter mapping, source renderer calls and SDR frame guard.")
     print("Verified AGPL, MIT and both font OFL notices are copied into the Ae assets.")
 
 

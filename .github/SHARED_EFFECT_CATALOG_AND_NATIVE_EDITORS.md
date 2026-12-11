@@ -43,6 +43,8 @@ IDs must not be deduplicated by display name alone. Semantically equivalent effe
 
 1. AM: integrate the selected AbsentMotion Android editor surface and its own engine/module; retain AM's Compose UI and native editing behavior. Do not substitute an Ae portrait layout. Respect the exact upstream/fork license and notices.
 2. CapCraft: integrate the selected CapCraft Android editor surface and its Rust/WGSL effect runtime as a separate module. Keep its own UI and gestures. AGPL-3.0-or-later obligations must be resolved before distributing a combined binary.
+   - Current renderer bridge: eligible Concat WGSL Effect/Filter/Generator packages retain their original ShaderPass and Concat WgpuCompositor behind Ae's native effect API. This first adapter supports SDR RGBA8 only; HDR/extended-range input is rejected rather than silently clipped. Audio and two-input transition packages are not counted by this adapter.
+   - The compatibility bridge crosses Ae's CPU plug-in frame boundary, so each applied pass converts pixels to/from RGBA8 and reads the Concat GPU result back to CPU. It is correctness-first, not a shared-device/zero-copy optimization, and may be too slow for stacked effects until the GPU-native bridge is completed.
 3. Nova: do not select a similarly named code editor or placeholder. Pin the exact Nova video-editor repository and version before importing its native UI or effect catalogue.
 4. Ae: retain the existing Ae surface and its original navigation and editing tools.
 

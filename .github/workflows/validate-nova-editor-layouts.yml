@@ -21,6 +21,7 @@ on:
       - '.github/ABSENTMOTION_INTEGRATION.md'
       - '.github/scripts/inventory_absentmotion_effects.py'
       - '.github/patches/community_capcraft_reelfx.rs'
+      - '.github/patches/community_capcraft_concat.rs'
       - '.github/workflows/validate-nova-editor-layouts.yml'
   pull_request:
     branches: [main]
@@ -37,6 +38,7 @@ on:
       - '.github/scripts/build_shared_effect_catalog.py'
       - '.github/scripts/audit_native_editor_sources.py'
       - '.github/patches/community_capcraft_reelfx.rs'
+      - '.github/patches/community_capcraft_concat.rs'
       - '.github/workflows/validate-nova-editor-layouts.yml'
 
 permissions:
@@ -212,3 +214,6 @@ jobs:
         run: |
           cargo test -p effectcraft-effects community_capcraft_reelfx::tests::all_capcraft_reelfx_effects_register_with_unique_ids_and_chinese_names -- --exact
           cargo test -p effectcraft-effects community_capcraft_reelfx::native_color_effect_tests::fourteen_native_color_effects_are_registered_and_change_pixels -- --exact
+          cargo test -p effectcraft-effects community_capcraft_concat::tests::supported_concat_shader_packages_map_to_valid_native_parameters -- --exact
+          cargo test -p effectcraft-effects community_capcraft_concat::tests::color_wheels_keep_compound_wheel_values -- --exact
+          cargo test -p effectcraft-effects community_capcraft_concat::tests::invert_shader_changes_pixels_through_concat_renderer_when_gpu_is_available -- --exact
