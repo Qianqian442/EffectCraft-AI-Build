@@ -68,6 +68,7 @@ def patch_am(root: Path) -> None:
     source = replace_once(source, 'id("com.android.application")', 'id("com.android.library")', "AM Android Library plugin")
     source = replace_once(source, '        applicationId = if (testCopy) "app.absentmotion.test" else "app.absentmotion"\n', "", "AM applicationId")
     source = replace_once(source, '        targetSdk = 37\n', "", "AM targetSdk")
+    source = source.replace('        if (testCopy) versionNameSuffix = "-test"\n', "")
     source = replace_once(source, '        versionCode = appVersion.getProperty("versionCode").toInt()\n', "", "AM versionCode")
     source = replace_once(source, '        versionName = appVersion.getProperty("versionName")\n', "", "AM versionName")
     marker = '        buildConfigField("boolean", "COMPATIBLE", "false")\n'
@@ -108,6 +109,7 @@ def patch_capcraft(root: Path) -> None:
     source = source.replace('            isShrinkResources = true\n', "")
     source = source.replace('            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")\n', "")
     source = source.replace('            signingConfig = if (unsignedRelease) null else signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")\n', "")
+    source = remove_block(source, "    signingConfigs {", "    buildTypes {", "CapCraft application signing configuration")
     app_gradle.write_text(source, encoding="utf-8")
 
     app_file = root / "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/CapCraftApplication.kt"
