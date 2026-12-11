@@ -894,23 +894,29 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK, CMake and native NDKs
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android 37 SDK, CMake and pinned NDK toolchains
+      - name: Use preinstalled Android SDK and install pinned NDK toolchains
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --install \
+          SDK_ROOT="/usr/local/lib/android/sdk"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager"
+          test -x "$SDKMANAGER"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          # sdkmanager closes stdin after accepting all licenses; ignore yes's expected SIGPIPE.
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install \
             "platforms;android-37" \
             "build-tools;37.0.0" \
             "cmake;3.31.6" \
             "ndk;30.0.16248370" \
             "ndk;29.0.14206865"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_CAPCRAFT=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
-          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_CAPCRAFT=$SDK_ROOT/ndk/29.0.14206865" >> "$GITHUB_ENV"
 
       - name: Install Rust Android target and pinned cargo-ndk
         uses: dtolnay/rust-toolchain@stable
