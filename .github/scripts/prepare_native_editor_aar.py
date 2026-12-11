@@ -45,7 +45,7 @@ def strip_launcher_and_application_metadata(path: Path, activity_name: str, them
         "com.google.android.gms.permission.AD_ID",
     )
     for permission in denied_permissions:
-        text = re.sub(rf'<uses-permission\\b(?=[^>]*android:name="{re.escape(permission)}")[^>]*/>\\s*', "", text)
+        text = re.sub(rf'<uses-permission\b(?=[^>]*android:name="{re.escape(permission)}")[^>]*/>\s*', "", text)
     blocks = list(re.finditer(r"<intent-filter\b[^>]*>[\s\S]*?</intent-filter>", text))
     removed = 0
     for match in reversed(blocks):
