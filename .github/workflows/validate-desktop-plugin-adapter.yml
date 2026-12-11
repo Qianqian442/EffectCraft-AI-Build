@@ -106,6 +106,9 @@ jobs:
           test -s absentmotion/android/src/main/res/drawable-nodpi/ic_launcher_foreground.png
           grep -Fq 'else "Ae布局"' absentmotion/android/build.gradle.kts
           grep -Fq 'Ae布局' absentmotion/shared/res/values-zh-rCN/strings.xml
+          grep -Fq 'Text("Ae布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          grep -Fq 'Text("Ae布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt
+          grep -Fq 'painterResource(app.absentmotion.R.drawable.ic_launcher_foreground)' absentmotion/shared/kotlin/app/absentmotion/ui/adaptive/Adaptive.kt
       - name: Configure Android shared-storage SAF fallback in the validation checkout
         env:
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
