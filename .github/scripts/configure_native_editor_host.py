@@ -117,9 +117,18 @@ def main() -> None:
     application_class.write_text(
         f"""package {package_name};
 
-/** Runs CapCraft Forge's original Rust engine initialization in the shared Ae process. */
+/**
+ * CapCraft's genuine Application base is reused so its MainActivity can await the original
+ * Rust engine. Do not initialize the engine while Ae itself starts: MainActivity accesses
+ * the lazy engine property only when the user enters the CapCraft editor.
+ */
 public final class NativeEditorsApplication
         extends io.github.artcraftandroid.capcraft.CapCraftApplication {{
+    @Override
+    public void onCreate() {{
+        // Intentionally defer CapCraftApplication.onCreate(), which eagerly touches its
+        // engine property. The original CapCraft MainActivity awaits app.engine on entry.
+    }}
 }}
 """,
         encoding="utf-8",
