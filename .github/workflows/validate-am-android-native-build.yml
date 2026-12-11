@@ -80,10 +80,10 @@ jobs:
           BUILD_ASSETS_DIR: ${{ github.workspace }}/ae
         run: |
           set -euo pipefail
-          python3 -m py_compile             ae/.github/scripts/remove_am_loop_mode_chips.py             ae/.github/scripts/prune_am_home_tabs_switch_layout.py             ae/.github/scripts/remove_am_update_and_online_ui.py
-          python3 ae/.github/scripts/remove_am_loop_mode_chips.py
-          python3 ae/.github/scripts/prune_am_home_tabs_switch_layout.py
-          python3 ae/.github/scripts/remove_am_update_and_online_ui.py
+          python3 -m py_compile             ../ae/.github/scripts/remove_am_loop_mode_chips.py             ../ae/.github/scripts/prune_am_home_tabs_switch_layout.py             ../ae/.github/scripts/remove_am_update_and_online_ui.py
+          python3 ../ae/.github/scripts/remove_am_loop_mode_chips.py
+          python3 ../ae/.github/scripts/prune_am_home_tabs_switch_layout.py
+          python3 ../ae/.github/scripts/remove_am_update_and_online_ui.py
           grep -Fq 'AE_AM_LOOP_MODE_CHIPS_REMOVED_V1' shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt
           grep -Fq 'AE_AM_HOME_PRUNE_LAYOUT_SWITCH_V1' shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
           grep -Fq 'AE_AM_OFFLINE_EXTERNAL_UI_CLEANUP_V1' shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt
