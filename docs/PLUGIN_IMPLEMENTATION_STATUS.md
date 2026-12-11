@@ -71,3 +71,16 @@ The current built-in compatibility modules cover three desktop plug-in families:
 That is **13 built-in desktop plug-in compatibility modules**, not 13 original vendor binaries and not a claim that the complete Sapphire, RSMB or Looks products have been ported. The implementation is independently hosted by Ae and is labelled as compatible; original commercial plug-in files, presets, resources, and licensing are not bundled. The manager displays only the one total and its corresponding module list.
 
 A desktop package is counted only after source/license review, the correct host ABI adapter, parameter and animation round-trip, preview and final render, cancellation, stability, and Android ARM64 validation. Recognition, extraction, architecture detection, static strings, inventory records, or merely loading a WASM module do not satisfy the acceptance gate.
+
+
+## Frei0r source-level desktop plug-in port (2026-12-11)
+
+The first frei0r source batch is now connected to the Ae build pipeline. The selected upstream commit is `dyne/frei0r@918cfe5e4f31fa142e3588682aa9b52857a1fcb1` (repository license metadata GPL-2.0). The project vendors the original headers, COPYING text, and selected filter C files under `vendor/frei0r`, preserving upstream copyright notices where present.
+
+The six selected filters are brightness, invert0r, posterize, threshold0r, saturat0r and contrast0r. They are single-input/single-output point filters and are compiled from the original C implementations plus an Ae-written frei0r-to-EffectCraft ABI bridge into six independent no-import WASM modules.
+
+The bridge currently supports frei0r FILTER modules using RGBA8888/BGRA8888 and scalar/boolean/colour/position parameters. The selected batch uses scalar parameters only. It deliberately rejects source/generator and mixer plug-in types, PACKED32, strings and unknown ABI extensions. The tile path supports the frei0r 8-pixel alignment and 2048-pixel per-axis plug-in instance limit while rendering larger frame dimensions in disjoint tiles; this initial batch intentionally excludes spatial-neighbourhood filters that would require halo-aware tiling.
+
+The Android startup bundle now includes six additional modules. Their effect IDs use the `org.effectcraft.frei0r.*` namespace, and the Home plug-in manager marks them as desktop plug-in compatibility modules only when loaded from the bundled `ec_frei0r_*.wasm` files. They are not counted as phone-only visual effects. This adds six modules to the previous 13 compatibility modules once the build's load/render checks pass.
+
+Acceptance is gated by compiling all six modules, verifying required API-v1 exports and zero host imports, loading each through the actual Wasmi runtime, rendering a test frame, checking finite SDR output and confirming that the frame changes. A successful CI run is still not a substitute for testing the packaged APK on OPPO A55 and vivo S16e.

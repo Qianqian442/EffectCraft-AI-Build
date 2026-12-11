@@ -143,6 +143,9 @@ on:
       - '.github/scripts/build_rsmb_compat.py'
       - '.github/scripts/looks_compat_pack.rs'
       - '.github/scripts/build_looks_compat_pack.py'
+      - '.github/scripts/build_frei0r_wasm_pack.py'
+      - '.github/scripts/add_frei0r_wasm_tests.py'
+      - 'vendor/frei0r/**'
       - '.github/scripts/advanced_mobile_effects_pack.rs'
       - '.github/scripts/build_advanced_mobile_effects_pack.py'
       - '.github/scripts/build_free_materials_pack.py'
@@ -2053,6 +2056,22 @@ jobs:
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: python3 build-assets/.github/scripts/build_looks_compat_pack.py
+
+      - name: Build six desktop frei0r C-source plugins for the Ae Wasmi host
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          FREI0R_SOURCE_DIR: ${{ github.workspace }}/vendor/frei0r
+          WASM_LD: wasm-ld-14
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+          python3 -m py_compile "$GITHUB_WORKSPACE/.github/scripts/build_frei0r_wasm_pack.py"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/build_frei0r_wasm_pack.py"
+          python3 -m py_compile "$GITHUB_WORKSPACE/.github/scripts/add_frei0r_wasm_tests.py"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/add_frei0r_wasm_tests.py"
+          cargo test -p effectcraft-plugin --features wasm frei0r_bundle_tests --lib
+        working-directory: artcraft/source/effectcraft
 
       - name: Build and register advanced Simplified Chinese mobile effects
         env:

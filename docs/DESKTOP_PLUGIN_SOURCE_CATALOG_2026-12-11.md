@@ -51,3 +51,21 @@ The manager shows one number only: the count of verified built-in desktop plug-i
 4. Adobe scripting and preset imports; then vendor-source or independently licensed AEX-compatible effects.
 5. Blender node/geometry extensions and Kdenlive effect-stack templates as translation sources.
 6. Separate audio-plugin hosting only after the video plug-in manager and render path are stable.
+
+
+## First source-backed frei0r batch
+
+Pinned source: [dyne/frei0r](https://github.com/dyne/frei0r/tree/918cfe5e4f31fa142e3588682aa9b52857a1fcb1), commit `918cfe5e4f31fa142e3588682aa9b52857a1fcb1`, GPL-2.0 repository metadata and GPL-2.0-or-later notices in selected upstream files. The project keeps the upstream `COPYING` and selected source files in `vendor/frei0r`.
+
+| Upstream source | Ae plug-in ID | Parameter mapping |
+|---|---|---|
+| `src/filter/brightness/brightness.c` | `org.effectcraft.frei0r.brightness` | Normalized brightness slider |
+| `src/filter/invert0r/invert0r.c` | `org.effectcraft.frei0r.invert0r` | No parameters |
+| `src/filter/posterize/posterize.c` | `org.effectcraft.frei0r.posterize` | Normalized level-count slider |
+| `src/filter/threshold0r/threshold0r.c` | `org.effectcraft.frei0r.threshold0r` | Normalized threshold slider |
+| `src/filter/saturat0r/saturat0r.c` | `org.effectcraft.frei0r.saturat0r` | Normalized saturation slider |
+| `src/filter/contrast0r/contrast0r.c` | `org.effectcraft.frei0r.contrast0r` | Normalized contrast slider |
+
+An Ae-authored bridge adapts the frei0r 1.x C entry points and 8-bit RGBA/BGRA frames to EffectCraft API v1 premultiplied RGBA-f32. The C filters are compiled for wasm32-unknown-unknown with a small freestanding support layer; generated modules must have no imports and must export the five EffectCraft ABI functions plus linear memory. The Android launcher installs these modules into the private Plug-ins folder and the original Wasmi loader performs runtime loading.
+
+This is a selected first source port, not a claim that the full frei0r collection, all OpenFX modules, audio plugins or commercial After Effects plugins have been migrated. Mixer/source modules, string parameters and filters that require multi-frame history or spatial halo processing remain excluded until their host behavior is explicitly implemented and tested.

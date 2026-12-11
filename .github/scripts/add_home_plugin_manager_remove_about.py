@@ -219,6 +219,10 @@ def patch_desktop_plugin_tags(root: Path) -> None:
                 Some("RE:Vision RSMB 兼容实现")
             } else if spec.id == "org.effectcraft.looks.studio" {
                 Some("Magic Bullet Looks 兼容实现")
+            } else if spec.id.starts_with("org.effectcraft.frei0r.")
+                && source.contains("/ec_frei0r_")
+            {
+                Some("frei0r 桌面视频插件兼容实现")
             } else {
                 None
             };
