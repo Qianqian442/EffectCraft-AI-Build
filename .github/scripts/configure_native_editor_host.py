@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge the three genuine editor AARs into the generated Ae Android host project."""
+"""Merge the verified AM and CapCraft AARs into the generated Ae Android host project."""
 from __future__ import annotations
 
 import re
@@ -30,25 +30,6 @@ DEPENDENCIES = r"""
     implementation 'com.google.zxing:core:3.5.4'
     implementation 'org.brotli:dec:0.1.2'
 
-    // OpenEditz (NV) Android editor dependencies. Its original FFmpeg / Rajawali /
-    // IndicatorSeekbar AARs are copied alongside the editor AAR, not nested inside it.
-    implementation 'androidx.appcompat:appcompat:1.7.1'
-    implementation 'com.google.android.material:material:1.14.0'
-    implementation 'com.google.code.gson:gson:2.13.2'
-    implementation 'org.jsoup:jsoup:1.21.2'
-    implementation 'com.google.android.gms:play-services-ads:24.9.0'
-    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.2.0'
-    implementation 'androidx.preference:preference:1.2.1'
-    implementation 'com.squareup.okhttp3:okhttp:5.3.2'
-    implementation 'androidx.media3:media3-exoplayer:1.9.0'
-    implementation 'androidx.media3:media3-ui:1.9.0'
-    implementation 'com.arthenica:smart-exception-java:0.2.1'
-    implementation 'com.squareup.retrofit2:retrofit:2.9.0'
-    implementation 'com.squareup.retrofit2:converter-gson:2.9.0'
-    implementation 'com.squareup.okhttp3:logging-interceptor:4.9.0'
-    implementation 'com.squareup.okhttp3:okhttp-urlconnection:4.9.0'
-    implementation 'com.google.android.gms:play-services-auth:20.7.0'
-    implementation 'com.google.mlkit:segmentation-selfie:16.0.0-beta6'
 """
 
 
@@ -64,20 +45,15 @@ def main() -> None:
     if len(sys.argv) != 4:
         raise SystemExit("usage: configure_native_editor_host.py ARTCRAFT_DIR ANDROID_DIR MODULES_DIR")
     artcraft, android_dir, modules = map(lambda value: Path(value).resolve(), sys.argv[1:])
-    for name in ("am-editor.aar", "capcraft-editor.aar", "nv-editor.aar"):
+    for name in ("am-editor.aar", "capcraft-editor.aar"):
         if not (modules / name).is_file():
             raise SystemExit(f"Native editor AAR missing: {modules / name}")
 
     gradle_dir = android_dir / "android"
     libs = gradle_dir / "libs"
     libs.mkdir(parents=True, exist_ok=True)
-    for name in ("am-editor.aar", "capcraft-editor.aar", "nv-editor.aar"):
+    for name in ("am-editor.aar", "capcraft-editor.aar"):
         shutil.copy2(modules / name, libs / name)
-    nv_libs = modules / "nv-libs"
-    if not nv_libs.is_dir():
-        raise SystemExit("OpenEditz local FFmpeg/Rajawali/IndicatorSeekbar AARs are missing.")
-    for item in nv_libs.glob("*.aar"):
-        shutil.copy2(item, libs / item.name)
 
     settings_gradle = gradle_dir / "settings.gradle"
     settings_source = settings_gradle.read_text(encoding="utf-8")
@@ -189,8 +165,6 @@ public final class NativeEditorsApplication
             activityName = "app.absentmotion.MainActivity";
         } else if ("capcraft".equals(editorId)) {
             activityName = "io.github.artcraftandroid.capcraft.MainActivity";
-        } else if ("nv".equals(editorId)) {
-            activityName = "com.vanvatcorporation.doubleclips.activities.MainActivity";
         } else {
             return false;
         }
@@ -252,7 +226,7 @@ pub(crate) fn launch(_editor_id: &str) -> Result<(), String> {
     Err("原生 Android 编辑器只能从 Ae Android APK 启动。".into())
 }
 """, encoding="utf-8")
-    print("Configured one Ae APK with independent AM, CapCraft and NV Activities, native render engines and license notices.")
+    print("Configured one Ae APK with independent AM and CapCraft Activities, native render engines and license notices; NV remains disabled.")
 
 
 if __name__ == "__main__":
