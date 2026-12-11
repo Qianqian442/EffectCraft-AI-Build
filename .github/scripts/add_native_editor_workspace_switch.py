@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Route AM, CapCraft and NV choices to their original upstream Android Activities."""
+"""Route AM and CapCraft to upstream Activities; keep NV disabled pending NodeVideo."""
 from __future__ import annotations
 
 import os
