@@ -126,7 +126,25 @@ def patch_am_home_workbench(root: Path) -> None:
     }
     ctx.data_mut(|d| d.insert_temp(plugin_manager_id, plugin_manager_open));
 '''
-        source = replace_once(source, anchor, block, "AM Home upper-corner workbench menu")
+        if anchor in source:
+            source = replace_once(source, anchor, block, "AM Home upper-corner workbench menu")
+        else:
+            # The portrait Home source has been moved by later AM layout patches.
+            # Keep the insertion scoped to show_am_portrait_home and use its stable
+            # first content-layout anchor instead of requiring an exact copy of the
+            # layout-switch button's comments/labels.
+            function_start = source.find("fn show_am_portrait_home(")
+            if function_start < 0:
+                raise SystemExit("Could not locate the AM portrait Home function.")
+            function_end = source.find("\n}\n", function_start)
+            pad_anchor = "    let pad = 14.0;"
+            pad_index = source.find(pad_anchor, function_start)
+            if pad_index < 0 or (function_end >= 0 and pad_index > function_end):
+                raise SystemExit("Could not locate the stable AM Home content-layout insertion point.")
+            menu_only = block[len(anchor):]
+            source = source[:pad_index] + menu_only + "\n" + source[pad_index:]
+        if source.count(marker) != 1:
+            raise SystemExit("AM Home workbench menu must be installed exactly once.")
         path.write_text(source, encoding="utf-8")
 
     check = path.read_text(encoding="utf-8")
