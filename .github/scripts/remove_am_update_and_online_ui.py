@@ -8,6 +8,7 @@ links are shown from the Android AM shell.
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 MARKER = "AE_AM_OFFLINE_EXTERNAL_UI_CLEANUP_V1"
