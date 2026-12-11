@@ -79,6 +79,15 @@ def main() -> None:
     for item in nv_libs.glob("*.aar"):
         shutil.copy2(item, libs / item.name)
 
+    settings_gradle = gradle_dir / "settings.gradle"
+    settings_source = settings_gradle.read_text(encoding="utf-8")
+    if "https://jitpack.io" not in settings_source:
+        settings_source = settings_source.replace(
+            "mavenCentral()",
+            "mavenCentral()\\n        maven { url 'https://jitpack.io' }",
+        )
+    settings_gradle.write_text(settings_source, encoding="utf-8")
+
     build_gradle = gradle_dir / "build.gradle"
     gradle = build_gradle.read_text(encoding="utf-8")
     if "Genuine upstream Android editors" not in gradle:
