@@ -1312,14 +1312,44 @@ def verify_account_verification_cache(root: Path) -> None:
 def verify_home_theme_selector(root: Path) -> None:
     account = (root / "crates/ui-egui/src/account.rs").read_text(encoding="utf-8")
     theme = (root / "crates/ui-egui/src/theme.rs").read_text(encoding="utf-8")
-    for label in ("深色主题", "更深主题", "紫色主题", "浅色主题"):
+    choices = (root / "crates/engine/src/settings/prefs/choices.rs").read_text(encoding="utf-8")
+    for label in ("原版主题", "紫色主题"):
         if f'ui.button("{label}")' not in account:
-            raise SystemExit("Home ▸ 主题颜色 is missing a restore option: " + label)
-    for token in ("ThemeKind::Dark", "ThemeKind::Darker", "ThemeKind::Purple", "ThemeKind::Light"):
-        if token not in account or token not in theme:
-            raise SystemExit("Home theme switching is not connected to the persistent palette: " + token)
-    print("Verified the Home theme menu can switch back to Dark, Darker and Light as well as Purple.")
+            raise SystemExit("Home ▸ 主题颜色 is missing one of the only two permitted options: " + label)
+    if any(f'ui.button("{label}")' in account for label in ("深色主题", "更深主题", "浅色主题")):
+        raise SystemExit("The Home theme menu exposes legacy theme options.")
+    if '("原版", "dark")' not in choices or '("紫色", "purple")' not in choices:
+        raise SystemExit("Settings ▸ Appearance must offer exactly 原版 and 紫色.")
+    if '("Darker", "darker")' in choices or '("Light", "light")' in choices:
+        raise SystemExit("Legacy Darker/Light theme choices remain visible.")
+    if 'ThemeKind::Purple => "purple"' not in theme or "ThemeKind::Purple => Tokens" not in theme:
+        raise SystemExit("Persistent purple palette registration is incomplete.")
+    if '"darker" | "darkest" | "light" => Some(ThemeKind::Dark)' not in theme:
+        raise SystemExit("Legacy saved themes are not migrated to 原版.")
+    print("Verified only 原版主题 and 紫色主题 are selectable; older saved themes migrate to 原版。")
 
+
+
+def verify_home_workbench_menu(root: Path) -> None:
+    account = (root / "crates/ui-egui/src/account.rs").read_text(encoding="utf-8")
+    required = (
+        "EFFECTCRAFT_HOME_WORKBENCH_MENU_V1",
+        '"file.importProject"',
+        '"file.collectFiles"',
+        '"shareAfterCollect": true',
+        '"file.exportAlightMotion"',
+        '"file.exportNodeVideo"',
+        '"file.exportCapCut"',
+        '"effect.plugins.load"',
+        '"Default"',
+        '"AM 竖屏"',
+        "CapCraft 原生编辑器（接入中）",
+        "Nova 原生编辑器（源码待确认）",
+    )
+    missing = [token for token in required if token not in account]
+    if missing:
+        raise SystemExit("Home 工程/插件/布局菜单不完整: " + "; ".join(missing))
+    print("Verified Home upper-corner project import/export, plug-in import and guarded layout switching.")
 
 
 def verify_ae_10gb_am_performance_profile(root: Path) -> None:
@@ -1415,6 +1445,7 @@ def main() -> None:
     print("Verified export is not rejected by a fixed total-RAM or available-RAM threshold; Render Queue and Gallery routing were checked above.")
     verify_chinese_default(root)
     verify_home_theme_selector(root)
+    verify_home_workbench_menu(root)
     verify_am_workspace_and_android_integrity(root)
     verify_account_security(root)
     verify_account_verification_cache(root)

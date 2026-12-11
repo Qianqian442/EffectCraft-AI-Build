@@ -126,6 +126,7 @@ on:
       - '.github/scripts/fix_am_effect_stack_reverse_transition.py'
       - '.github/scripts/add_am_text_voice_tts.py'
       - '.github/scripts/add_purple_theme.py'
+      - '.github/scripts/add_home_workbench_menu.py'
       - '.github/scripts/install_sherpa_offline_tts.py'
       - '.github/scripts/add_am_brand_label.py'
       - '.github/scripts/add_home_layout_switch.py'
@@ -1874,9 +1875,12 @@ jobs:
         run: |
           python3 -m py_compile build-assets/.github/scripts/add_purple_theme.py
           python3 build-assets/.github/scripts/add_purple_theme.py
+          python3 -m py_compile build-assets/.github/scripts/add_home_workbench_menu.py
+          python3 build-assets/.github/scripts/add_home_workbench_menu.py
           grep -Fq "EFFECTCRAFT_PURPLE_THEME_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/theme.rs"
           grep -Fq "EFFECTCRAFT_PURPLE_THEME_CHOICE_V1" "$EFFECTCRAFT_DIR/crates/engine/src/settings/prefs/choices.rs"
-          echo "Verified optional purple palette changes colour tokens only; control geometry and actions are unchanged."
+          grep -Fq "EFFECTCRAFT_HOME_WORKBENCH_MENU_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/account.rs"
+          echo "Verified original/purple-only themes and the Home project/plugin/layout menu."
 
       - name: Verify final Android source patches and repair missing export helper
         env:

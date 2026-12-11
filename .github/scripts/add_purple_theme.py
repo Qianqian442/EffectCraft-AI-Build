@@ -32,7 +32,7 @@ def main() -> None:
         )
         theme = replace_once(
             theme,
-            '            "darker" | "darkest" => Some(ThemeKind::Darker),\n            "light" => Some(ThemeKind::Light),',
+            '            "darker" | "darkest" | "light" => Some(ThemeKind::Dark),\n            "purple" => Some(ThemeKind::Purple),',
             '            "darker" | "darkest" => Some(ThemeKind::Darker),\n            "purple" => Some(ThemeKind::Purple),\n            "light" => Some(ThemeKind::Light),',
             "Purple theme name parser",
         )
@@ -86,21 +86,21 @@ def main() -> None:
     if choices_marker not in choices:
         choices = replace_once(
             choices,
-            'pub const DARK_THEMES: &[(&str, &str)] = &[("Dark", "dark"), ("Darker", "darker")];',
+            'pub const DARK_THEMES: &[(&str, &str)] = &[("原版", "dark"), ("紫色", "purple")];',
             '// EFFECTCRAFT_PURPLE_THEME_CHOICE_V1\npub const DARK_THEMES: &[(&str, &str)] = &[(\"Dark\", \"dark\"), (\"Darker\", \"darker\"), (\"紫色\", \"purple\")];',
             "Purple dark-theme choice",
         )
         choices = replace_once(
             choices,
-            'pub const THEMES: &[(&str, &str)] = &[("Dark", "dark"), ("Darker", "darker"), ("Light", "light")];',
+            'pub const THEMES: &[(&str, &str)] = &[("原版", "dark"), ("紫色", "purple")];',
             'pub const THEMES: &[(&str, &str)] = &[("Dark", "dark"), ("Darker", "darker"), ("紫色", "purple"), ("Light", "light")];',
             "Purple legacy-theme choice",
         )
 
     if "ThemeKind::Purple => \"purple\"" not in theme or "ThemeKind::Purple => Tokens" not in theme:
         raise SystemExit("Purple theme palette or persistent theme name is incomplete.")
-    if '("紫色", "purple")' not in choices:
-        raise SystemExit("Purple theme is not selectable in Settings ▸ Appearance.")
+    if '("原版", "dark")' not in choices or '("紫色", "purple")' not in choices:
+        raise SystemExit("Only 原版 and 紫色 may be selectable in Settings ▸ Appearance.")
 
     # Put the purple-theme selector on the Home account-management row, not only in Settings.
     # The Home control calls EffectCraft's existing persistent set_theme path.
@@ -118,20 +118,12 @@ def main() -> None:
                         // EFFECTCRAFT_HOME_PURPLE_THEME_BUTTON_V1
                         let mut chosen_theme: Option<crate::theme::ThemeKind> = None;
                         ui.menu_button("主题颜色", |ui| {
-                            if ui.button("深色主题").clicked() {
+                            if ui.button("原版主题").clicked() {
                                 chosen_theme = Some(crate::theme::ThemeKind::Dark);
-                                ui.close();
-                            }
-                            if ui.button("更深主题").clicked() {
-                                chosen_theme = Some(crate::theme::ThemeKind::Darker);
                                 ui.close();
                             }
                             if ui.button("紫色主题").clicked() {
                                 chosen_theme = Some(crate::theme::ThemeKind::Purple);
-                                ui.close();
-                            }
-                            if ui.button("浅色主题").clicked() {
-                                chosen_theme = Some(crate::theme::ThemeKind::Light);
                                 ui.close();
                             }
                         });
@@ -146,7 +138,9 @@ def main() -> None:
         raise SystemExit("Home purple-theme button was not installed.")
     theme_path.write_text(theme, encoding="utf-8")
     choices_path.write_text(choices, encoding="utf-8")
-    print("Added a Home ▸ 主题颜色 selector for Dark, Darker, Purple and Light themes.")
+    if any(f'ui.button("{label}")' in account for label in ("深色主题", "更深主题", "浅色主题")):
+        raise SystemExit("Legacy theme options remain visible in the Home theme menu.")
+    print("Added exactly two Home/Settings theme choices: 原版主题 and 紫色主题.")
     print("Existing widget positions, sizes, hit targets and commands are unchanged.")
 
 
