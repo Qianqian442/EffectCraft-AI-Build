@@ -866,6 +866,7 @@ jobs:
           repository: Comett1225/AbsentMotion
           ref: 5eac10104630ba40706b825e6ff6878e0e804a61
           path: native-sources/absentmotion
+          submodules: recursive
 
       - name: Check out pinned CapCraft Forge source
         uses: actions/checkout@v4
