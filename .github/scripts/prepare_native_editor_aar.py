@@ -70,7 +70,7 @@ def strip_launcher_and_application_metadata(path: Path, activity_name: str, them
         if "android:theme=" not in tag:
             tag = tag[:-1] + f' android:theme="{theme}">'
         return tag
-    text = re.sub(r"<activity\\b[^>]*>", ensure_theme, text)
+    text = re.sub(r"<activity\b[^>]*>", ensure_theme, text)
     path.write_text(text, encoding="utf-8")
 
 
