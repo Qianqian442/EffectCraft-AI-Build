@@ -883,7 +883,7 @@ jobs:
         run: |
           set -euo pipefail
           ACTUAL="$(git -C native-sources/openeditz rev-parse HEAD)"
-          test "$ACTUAL" = "3a2ab5f73eefeb7d96942438416c6cd410ca2265" || {
+          test "$ACTUAL" = "3a2ab5f73eefeb3d96942438416c6cd410ca2265" || {
             echo "::error::OpenEditz main changed from the audited NV source commit: $ACTUAL"
             exit 1
           }
@@ -990,7 +990,7 @@ jobs:
 
           * **AM:** Comett1225/AbsentMotion, commit 5eac10104630ba40706b825e6ff6878e0e804a61 — Apache-2.0.
           * **CapCraft:** android-forge/capcraft-forge, commit 6983266305cbbed8930a15f2e7502315504ad460 — AGPL-3.0-or-later.
-          * **NV:** VanVatCorporation/DoubleClips (OpenEditz), commit 3a2ab5f73eefeb7d96942438416c6cd410ca2265 — GPL-3.0.
+          * **NV:** VanVatCorporation/DoubleClips (OpenEditz), commit 3a2ab5f73eefeb3d96942438416c6cd410ca2265 — GPL-3.0.
 
           NV is an OpenEditz-based independent editor; it is not the proprietary NovaVision app.
           Each editor keeps its original Android Activities and editing engine. Source checkouts and
