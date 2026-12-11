@@ -135,6 +135,7 @@ on:
       - '.github/scripts/configure_native_editor_host.py'
       - '.github/scripts/integrate_native_editor_modules.py'
       - '.github/scripts/add_native_editor_workspace_switch.py'
+      - '.github/scripts/migrate_legacy_am_workspace.py'
       - '.github/scripts/install_sherpa_offline_tts.py'
       - '.github/scripts/add_am_brand_label.py'
       - '.github/scripts/add_home_layout_switch.py'
@@ -830,6 +831,7 @@ jobs:
             .github/scripts/configure_native_editor_host.py \
             .github/scripts/integrate_native_editor_modules.py \
             .github/scripts/add_native_editor_workspace_switch.py \
+            .github/scripts/migrate_legacy_am_workspace.py \
             .github/scripts/pin_android_signing_certificate.py \
             .github/scripts/add_open_source_craft_plugins.py \
             .github/scripts/add_windows_runtime_ui.py \
@@ -2084,6 +2086,8 @@ jobs:
           python3 build-assets/.github/scripts/add_home_workbench_menu.py
           python3 -m py_compile build-assets/.github/scripts/add_native_editor_workspace_switch.py
           python3 build-assets/.github/scripts/add_native_editor_workspace_switch.py
+          python3 -m py_compile build-assets/.github/scripts/migrate_legacy_am_workspace.py
+          python3 build-assets/.github/scripts/migrate_legacy_am_workspace.py
           grep -Fq "EFFECTCRAFT_PURPLE_THEME_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/theme.rs"
           grep -Fq "EFFECTCRAFT_PURPLE_THEME_CHOICE_V1" "$EFFECTCRAFT_DIR/crates/engine/src/settings/prefs/choices.rs"
           grep -Fq "EFFECTCRAFT_HOME_WORKBENCH_MENU_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/account.rs"
