@@ -72,13 +72,13 @@ def main() -> None:
     am_motion_generator = (Path(__file__).with_name("add_am_single_motion_surface.py")).read_text(encoding="utf-8")
     for token in (
         "EFFECTCRAFT_AM_INDEPENDENT_EDITOR_SURFACE_V1",
-        "滑动此处以移动图层",
         'crate::am_editor::show(self, ui, full);',
     ):
         if token not in am_generator:
             fail("The separate Ae×am page generator/dispatch is missing: " + token)
-    if "EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1" not in am_motion_generator:
-        fail("The AM single-motion effect workspace generator is missing.")
+    for token in ("EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1", "滑动此处以移动图层"):
+        if token not in am_motion_generator:
+            fail("The AM single-motion editing surface is missing: " + token)
 
     print("Verified the original Ae and independent Ae×am workspaces remain selectable.")
     print("Verified CapCraft/Nova are not represented by fake Ae DockArea trees or selectable aliases.")
