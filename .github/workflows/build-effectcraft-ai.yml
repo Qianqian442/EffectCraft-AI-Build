@@ -769,6 +769,8 @@ jobs:
             .github/scripts/fix_android_export_button_crash.py \
             .github/scripts/fix_android_aep_playback_crash.py \
             .github/scripts/verify_android_source_patches.py \
+            .github/scripts/add_ae_puppet_time_controls.py \
+            .github/scripts/verify_ae_puppet_time_controls.py \
             .github/scripts/bump_ae_version.py \
             .github/scripts/brand_ae_visible_names.py \
             .github/scripts/upgrade_export_preflight.py \
@@ -1882,11 +1884,21 @@ jobs:
           grep -Fq "EFFECTCRAFT_HOME_WORKBENCH_MENU_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/account.rs"
           echo "Verified original/purple-only themes and the Home project/plugin/layout menu."
 
-      - name: Verify final Android source patches and repair missing export helper
+      - name: Apply final Ae native tools and verify Android source patches
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
-        run: python3 build-assets/.github/scripts/verify_android_source_patches.py
+        run: |
+          # These are deliberately the final UI patches: later AM/workspace generators
+          # must not overwrite the per-frame parameter delta guard or Ae controls.
+          python3 -m py_compile \
+            build-assets/.github/scripts/add_effect_controls_crash_guard.py \
+            build-assets/.github/scripts/add_ae_puppet_time_controls.py \
+            build-assets/.github/scripts/verify_ae_puppet_time_controls.py
+          python3 build-assets/.github/scripts/add_effect_controls_crash_guard.py
+          python3 build-assets/.github/scripts/add_ae_puppet_time_controls.py
+          python3 build-assets/.github/scripts/verify_ae_puppet_time_controls.py
+          python3 build-assets/.github/scripts/verify_android_source_patches.py
 
       - name: Save generated AI assistant source for offline integration
         if: always()
