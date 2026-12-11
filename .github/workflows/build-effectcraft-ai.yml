@@ -875,8 +875,18 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: VanVatCorporation/DoubleClips
-          ref: 3a2ab5f73eefeb7d96942438416c6cd410ca2265
+          ref: main
           path: native-sources/openeditz
+
+      - name: Verify the exact pinned OpenEditz NV source commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACTUAL="$(git -C native-sources/openeditz rev-parse HEAD)"
+          test "$ACTUAL" = "3a2ab5f73eefeb7d96942438416c6cd410ca2265" || {
+            echo "::error::OpenEditz main changed from the audited NV source commit: $ACTUAL"
+            exit 1
+          }
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
