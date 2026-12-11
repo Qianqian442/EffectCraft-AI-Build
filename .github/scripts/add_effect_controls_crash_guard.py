@@ -140,6 +140,10 @@ def main() -> None:
     }"""
     if scrub_marker not in widgets:
         widgets = replace_once(widgets, old_scrub, new_scrub, "parameter drag delta and finite-value guard")
+        # Persist this first edit immediately. Later guards may already exist in a
+        # partially patched upstream checkout and therefore skip their own write path.
+        # Without this write, the verifier sees the stale cumulative drag_delta source.
+        widgets_path.write_text(widgets, encoding="utf-8")
         print("Fixed cumulative parameter scrub deltas with frame-local pointer motion.")
     elif "let dx = ui.input(|i| i.pointer.delta().x as f64);" not in widgets:
         raise SystemExit("Parameter scrub marker exists but its incremental pointer-delta implementation is missing.")
