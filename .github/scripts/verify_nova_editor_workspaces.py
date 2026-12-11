@@ -69,14 +69,16 @@ def main() -> None:
         fail("The workspace transition does not advance at frame cadence.")
 
     am_generator = (Path(__file__).with_name("build_am_mobile_editing_page.py")).read_text(encoding="utf-8")
+    am_motion_generator = (Path(__file__).with_name("add_am_motion_effect_editor.py")).read_text(encoding="utf-8")
     for token in (
         "EFFECTCRAFT_AM_INDEPENDENT_EDITOR_SURFACE_V1",
-        "EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1",
         "滑动此处以移动图层",
         'crate::am_editor::show(self, ui, full);',
     ):
         if token not in am_generator:
             fail("The separate Ae×am page generator/dispatch is missing: " + token)
+    if "EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1" not in am_motion_generator:
+        fail("The AM single-motion effect workspace generator is missing.")
 
     print("Verified the original Ae and independent Ae×am workspaces remain selectable.")
     print("Verified CapCraft/Nova are not represented by fake Ae DockArea trees or selectable aliases.")
