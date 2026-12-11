@@ -142,6 +142,7 @@ jobs:
             .github/scripts/add_startup_attribution_notice.py \
             .github/scripts/patch_export_dialog.py \
             .github/scripts/add_home_layout_switch.py \
+            .github/scripts/add_ai_auto_edit_styles.py \
             .github/scripts/add_project_import_formats.py \
             .github/scripts/add_am_nv_project_import.py \
             .github/scripts/add_ae_dual_project_import.py \
