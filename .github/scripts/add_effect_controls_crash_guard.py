@@ -138,15 +138,14 @@ def main() -> None:
             }
         }
     }"""
-    if scrub_marker not in widgets:
+    pointer_delta = "let dx = ui.input(|i| i.pointer.delta().x as f64);"
+    if pointer_delta not in widgets:
+        # A later editor-generator may have copied an older widgets.rs over our first patch.
+        # Remove only the stale marker, then reapply the exact incremental-delta replacement.
+        widgets = widgets.replace(scrub_marker, "")
         widgets = replace_once(widgets, old_scrub, new_scrub, "parameter drag delta and finite-value guard")
-        # Persist this first edit immediately. Later guards may already exist in a
-        # partially patched upstream checkout and therefore skip their own write path.
-        # Without this write, the verifier sees the stale cumulative drag_delta source.
         widgets_path.write_text(widgets, encoding="utf-8")
-        print("Fixed cumulative parameter scrub deltas with frame-local pointer motion.")
-    elif "let dx = ui.input(|i| i.pointer.delta().x as f64);" not in widgets:
-        raise SystemExit("Parameter scrub marker exists but its incremental pointer-delta implementation is missing.")
+        print("Reapplied cumulative parameter scrub fix after all generated UI changes.")
     else:
         print("Incremental parameter scrub handling is already installed.")
 
@@ -229,6 +228,8 @@ def main() -> None:
         "EFFECTCRAFT_PARAMETER_SCRUB_REGRESSION_V1",
     )
     missing_safe_scrub = [token for token in required_safe_scrub if token not in widgets]
+    # Persist every helper/guard inserted above, even when only earlier stages wrote.
+    widgets_path.write_text(widgets, encoding="utf-8")
     if missing_safe_scrub:
         raise SystemExit("Safe parameter scrubbing is incomplete: " + "; ".join(missing_safe_scrub))
 
