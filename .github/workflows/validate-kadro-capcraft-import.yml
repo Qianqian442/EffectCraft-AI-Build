@@ -82,7 +82,9 @@ jobs:
               assert "fn effect(uv: vec2<f32>) -> vec4<f32>" in shader
               for param in data["param"]:
                   assert f"{param['key']}: f32" in shader, (manifest_path, param["key"])
-              probes = data["probe"]
+              fixture_path = manifest_path.parent / "fixtures.toml"
+              fixtures = tomllib.loads(fixture_path.read_text(encoding="utf-8"))
+              probes = fixtures["probe"]
               assert {probe.get("at", "default") for probe in probes if not probe.get("params")} >= {"default", "min", "max"}
               for probe in probes:
                   assert probe["input"] == [0.0, 0.0, 0.0, 0.0]
