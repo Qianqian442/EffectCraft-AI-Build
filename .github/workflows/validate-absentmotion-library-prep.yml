@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - ".github/scripts/prepare_absentmotion_android_library.py"
+      - ".github/scripts/prepare_absentmotion_maven_aar.py"
+      - ".github/scripts/enable_am_aar_host_dependency.py"
       - ".github/workflows/validate-absentmotion-library-prep.yml"
   workflow_dispatch:
 
@@ -24,6 +26,22 @@ jobs:
           ref: 5eac10104630ba40706b825e6ff6878e0e804a61
           path: absentmotion
           fetch-depth: 1
+      - name: Check out pinned Ae Android builder
+        uses: actions/checkout@v4
+        with:
+          repository: MostafaXS1/artcraft-android
+          ref: 14f7c46f22e1a055d0986c2a34122ad2e34d9126
+          path: artcraft
+          fetch-depth: 1
+      - name: Verify generated Ae host consumes the AM AAR
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/enable_am_aar_host_dependency.py
+          python3 .github/scripts/enable_am_aar_host_dependency.py artcraft
+          python3 .github/scripts/enable_am_aar_host_dependency.py artcraft
+          grep -Fq "app.absentmotion:absentmotion-android:5.5.4" artcraft/lib/android_project.py
+          grep -Fq "compileSdk {max(target_sdk, 37)}" artcraft/lib/android_project.py
+          grep -Fq "minSdk {max(min_sdk, 33)}" artcraft/lib/android_project.py
       - name: Install Java and Android SDK for the native AAR build
         uses: actions/setup-java@v4
         with:
