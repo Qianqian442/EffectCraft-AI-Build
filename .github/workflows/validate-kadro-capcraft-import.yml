@@ -61,14 +61,14 @@ jobs:
           python3 .github/scripts/import_kadro_effects_to_am.py
           python3 .github/scripts/import_kadro_effects_to_capcraft.py
           python3 .github/scripts/import_kadro_effects_to_capcraft.py
-          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'concat.kadro-*' | wc -l)" -eq 26
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.kadro-*' | wc -l)" -eq 26
           test -s capcraft-source/LICENSE-KADRO-MIT.txt
           test -s capcraft-source/KADRO-EFFECTS-NOTICE.txt
           python3 - <<'PY'
           import json, tomllib
           from pathlib import Path
           root = Path("capcraft-source/src/crates/concat-effects/packages")
-          entries = sorted(root.glob("concat.kadro-*/effect.toml"))
+          entries = sorted(root.glob("capcraft.kadro-*/effect.toml"))
           assert len(entries) == 26, len(entries)
           for manifest_path in entries:
               data = tomllib.loads(manifest_path.read_text())
