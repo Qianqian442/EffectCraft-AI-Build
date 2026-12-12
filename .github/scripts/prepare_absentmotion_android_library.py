@@ -115,6 +115,12 @@ def transform_manifest(path: Path) -> None:
         raise SystemExit("launcher intent filter: expected exactly one MAIN/LAUNCHER filter")
     if 'android:name=".MainActivity"' not in s:
         raise SystemExit("AbsentMotion MainActivity declaration is missing")
+    s = replace_once(
+        s,
+        'android:name=".MainActivity"\n            android:exported="true"',
+        'android:name=".MainActivity"\n            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"\n            android:exported="true"',
+        "preserve native AM Activity theme inside Ae",
+    )
     path.write_text(s.replace("</manifest>", "    <!-- AE_ABSENTMOTION_LIBRARY_PREP_V1 -->\n</manifest>"), encoding="utf-8")
 
 def main() -> None:
