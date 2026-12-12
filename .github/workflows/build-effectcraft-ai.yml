@@ -2440,7 +2440,14 @@ jobs:
               exit 1
             }
           done
-          echo "Verified Android startup scanning for the original WASM plug-in folder and built-in Sapphire-compatible pack."
+          for MODULE in ne_deep_glow ne_radial_rays ne_linear_streaks ne_magic_sharp ne_gradient_ramp ne_camera_shake ne_ripple; do
+            test -s "source/effectcraft/assets/advanced-mobile-compat/ec_advanced_${MODULE}.wasm"
+            grep -Fq "../../../assets/advanced-mobile-compat/ec_advanced_${MODULE}.wasm" "$LAUNCHER_SRC" || {
+              echo "NE-style advanced effect is not embedded in the Android launcher: ${MODULE}" >&2
+              exit 1
+            }
+          done
+          echo "Verified startup loading and APK embedding for Sapphire, CraftPlugins, and advanced mobile effects."
           SAPPHIRE_STRINGS="$(mktemp)"
           while IFS= read -r ENTRY; do
             unzip -p "$APK" "$ENTRY" | strings
@@ -2455,7 +2462,14 @@ jobs:
             "org.effectcraft.sapphire.compat.glint" \
             "org.effectcraft.sapphire.compat.rays" \
             "org.effectcraft.sapphire.compat.halftone" \
-            "org.effectcraft.sapphire.compat.pixelsort"; do
+            "org.effectcraft.sapphire.compat.pixelsort" \
+            "org.effectcraft.necompat.deep-glow" \
+            "org.effectcraft.necompat.radial-rays" \
+            "org.effectcraft.necompat.linear-streaks" \
+            "org.effectcraft.necompat.magic-sharp" \
+            "org.effectcraft.necompat.gradient-ramp" \
+            "org.effectcraft.necompat.camera-shake" \
+            "org.effectcraft.necompat.ripple"; do
             grep -Fq "$EFFECT_ID" "$SAPPHIRE_STRINGS" || {
               echo "Built-in Sapphire-compatible module missing from APK: $EFFECT_ID" >&2
               exit 1
