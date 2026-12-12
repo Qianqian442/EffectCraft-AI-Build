@@ -24,12 +24,29 @@ jobs:
           ref: 5eac10104630ba40706b825e6ff6878e0e804a61
           path: absentmotion
           fetch-depth: 1
-      - name: Transform upstream Android app into a library candidate
+      - name: Install Java and Android SDK for the native AAR build
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install AbsentMotion native build toolchain
         run: |
           set -euo pipefail
-          python3 -m py_compile .github/scripts/prepare_absentmotion_android_library.py
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install "platforms;android-37" "ndk;30.0.16248370" "cmake;3.31.6"
+      - name: Transform and build upstream Android app as a Maven AAR
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/prepare_absentmotion_android_library.py .github/scripts/prepare_absentmotion_maven_aar.py
           python3 .github/scripts/prepare_absentmotion_android_library.py absentmotion
           python3 .github/scripts/prepare_absentmotion_android_library.py absentmotion
+          python3 .github/scripts/prepare_absentmotion_maven_aar.py absentmotion
+          python3 .github/scripts/prepare_absentmotion_maven_aar.py absentmotion
+          (cd absentmotion && ./gradlew --no-daemon :app:publishToMavenLocal)
+          test -s "$HOME/.m2/repository/app/absentmotion/absentmotion-android/5.5.4/absentmotion-android-5.5.4.aar"
+          test -s "$HOME/.m2/repository/app/absentmotion/absentmotion-android/5.5.4/absentmotion-android-5.5.4.pom"
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
