@@ -386,7 +386,7 @@ expect = [0.0, 0.0, 0.0, 0.0]
 '''
         (folder/"fixtures.toml").write_text(fixture,encoding="utf-8")
         parsed=tomllib.loads(manifest)
-        assert parsed["effect"]["id"]=="concat.purzos."+effect["slug"]
+        assert parsed["effect"]["id"]=="concat.purzos-"+effect["slug"]
         assert parsed["wgsl"]["entry"]=="effect.wgsl"
         assert all(p[0] in shader.split("fn effect")[0] for p in effect["params"])
         assert all(p[0] != "intensity" for p in effect["params"]), "intensity is reserved for the outer effect mix"
