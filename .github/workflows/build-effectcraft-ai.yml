@@ -1,7 +1,7 @@
 # [reuse-runtime-artifacts] Reuse verified Box64/FEXCore/QEMU/AEX artifacts from run 47494206870 with CapCraft IDs and AM Kotlin warning compatibility.
 # [reuse-runtime-artifacts] Keep packaging retries on the pinned verified runtime bundle; avoid rebuilding Box64/FEXCore/QEMU/AEX.
 # AM portrait workspace is part of the Android validation/build path.
-# Rebuild request: publish a fresh signed APK with the dedicated AM home layout handoff patch.
+# Rebuild request: publish a fresh signed APK with native layout checks using the pinned builder source path.
 # [reuse-runtime-artifacts] Reuse verified runtime artifacts from run 47494206870; rebuild only the Ae APK.
 # Manual reuse trigger: 2026-11-23 PR #59 validated; reuse runtime artifacts from run 47494206870.
 name: Build Ae Android APK with shared compatibility validation
@@ -928,7 +928,7 @@ jobs:
           grep -Fq 'native_layout_buttons' "$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
           grep -Fq 'open_native_layout: Some' artcraft/lib/launcher_generator.py
           grep -Fq 'poll_native_layout_result: Some' artcraft/lib/launcher_generator.py
-          grep -Fq 'if layout != "Ae"' vendor/effectcraft/crates/ui-egui/src/header.rs
+          grep -Fq 'if layout != "Ae"' "$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
           echo "EffectCraft UI now issues native AM/CapCraft Activity requests and consumes returned layout requests."
 
       - name: Download Box64 BOX32 Android ARM64 runtime
