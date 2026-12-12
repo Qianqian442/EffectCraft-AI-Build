@@ -347,7 +347,7 @@ def am_json(effect: dict) -> dict:
         "source":UPSTREAM,
         "sourceCommit":COMMIT,
         "params":params,
-        "sksl":"\\n".join(["uniform shader image;","uniform float2 size;","uniform float time;"] + [f"uniform float {p[0]};" for p in effect["params"]] + [effect["sksl"].strip()]),
+        "sksl":"\n".join(["uniform shader image;","uniform float2 size;","uniform float time;"] + [f"uniform float {p[0]};" for p in effect["params"]] + [effect["sksl"].strip()]),
     }
 
 def main() -> None:
@@ -380,8 +380,8 @@ expect = [0.2, 0.3, 0.4, 1.0]
         assert all(p[0] in shader.split("fn effect")[0] for p in effect["params"])
     (capcraft/"LICENSE-PURZOS-MIT.txt").write_text(license_text,encoding="utf-8")
     (capcraft/"PURZOS-OFX-NOTICE.md").write_text(
-        f"MIT-licensed effect algorithms ported from {UPSTREAM} at commit {COMMIT}.\\n"
-        "The original OpenFX binaries and host are not included. Native CapCraft packages are WGSL shaders.\\n",
+        f"MIT-licensed effect algorithms ported from {UPSTREAM} at commit {COMMIT}.\n"
+        "The original OpenFX binaries and host are not included. Native CapCraft packages are WGSL shaders.\n",
         encoding="utf-8",
     )
 
@@ -394,15 +394,15 @@ expect = [0.2, 0.3, 0.4, 1.0]
     for effect in EFFECTS:
         item=am_json(effect)
         key=item["id"]
-        (am_assets/(key+".json")).write_text(json.dumps(item,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+        (am_assets/(key+".json")).write_text(json.dumps(item,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
         if key not in index: index.append(key)
-    index_path.write_text(json.dumps(index,ensure_ascii=False,indent=1)+"\\n",encoding="utf-8")
+    index_path.write_text(json.dumps(index,ensure_ascii=False,indent=1)+"\n",encoding="utf-8")
     lic_dir=am_assets/"licenses"
     lic_dir.mkdir(parents=True,exist_ok=True)
     (lic_dir/"PURZOS-MIT.txt").write_text(license_text,encoding="utf-8")
     (am_assets/"PURZOS-OFX-NOTICE.txt").write_text(
-        f"MIT-licensed effect algorithms ported into native AbsentMotion SkSL from {UPSTREAM} at commit {COMMIT}.\\n"
-        "The original OpenFX binaries and host are not included.\\n",
+        f"MIT-licensed effect algorithms ported into native AbsentMotion SkSL from {UPSTREAM} at commit {COMMIT}.\n"
+        "The original OpenFX binaries and host are not included.\n",
         encoding="utf-8",
     )
 
