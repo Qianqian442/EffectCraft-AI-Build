@@ -25,8 +25,8 @@ The seven new modules use Ae's API-v1 WASM interface and independent Rust render
 | 径向光束 | `org.effectcraft.necompat.radial-rays` | Independent radial spoke illumination; distinct from the existing EffectCraft CC Light Rays effect. |
 | 线性光斑拖尾 | `org.effectcraft.necompat.linear-streaks` | Independent directional high-light streak renderer. |
 | 边缘保真锐化 | `org.effectcraft.necompat.magic-sharp` | Per-channel bilateral detail enhancement. Not a claim of Boris FX BCC Magic Sharp pixel parity. |
-| 双色渐变映射 | `org.effectcraft.necompat.gradient-ramp` | Basic two-colour directional ramp; not yet YY_Ramp+'s complete blend-mode/8-bit-luma behaviour. |
-| 时序画面抖动 | `org.effectcraft.necompat.camera-shake` | Deterministic time-based directional translation. Not full S_Shake parity (including every tilt/axis option). |
+| 双色渐变映射 | `org.effectcraft.necompat.gradient-ramp` | Two-colour directional ramp with seven blend modes; YY_Ramp+'s complete 8-bit-luma behaviour is not claimed. |
+| 时序画面抖动 | `org.effectcraft.necompat.camera-shake` | Deterministic time-based x/y translation plus tilt rotation. Not full S_Shake parity (including every axis/scale option). |
 | 径向波纹 | `org.effectcraft.necompat.ripple` | Independent radial animated warp. |
 
 ## Validation gates
