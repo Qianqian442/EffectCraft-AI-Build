@@ -157,6 +157,8 @@ def patch_home(root: Path) -> None:
         raise SystemExit("A removed home destination is still reachable in HomeScreen.")
     if MARKER not in source:
         raise SystemExit("Home trim marker missing after patch.")
+    if 'onSwitchLayout("Ae")' not in source or 'onSwitchLayout("CapCraft")' not in source:
+        raise SystemExit("The native AM home layout selector is missing Ae or CapCraft return actions.")
     path.write_text(source, encoding="utf-8")
     print("Patched native AbsentMotion home navigation; editor/timeline source was not modified.")
 
@@ -213,6 +215,8 @@ def patch_activity_return(root: Path) -> None:
         '    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")\n    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {',
         "add AM host layout Activity result",
     )
+    if "onSwitchLayout = ::returnToHostLayout" not in source or 'setResult(RESULT_OK, Intent().putExtra("ae.layout.request", layout))' not in source:
+        raise SystemExit("AM home layout selector is not connected to the host Activity result.")
     path.write_text(source, encoding="utf-8")
     print("Wired AM home layout selection to return Ae/CapCraft results to the host Activity.")
 
