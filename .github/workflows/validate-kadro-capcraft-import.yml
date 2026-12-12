@@ -43,6 +43,10 @@ jobs:
           repository: android-forge/capcraft-forge
           ref: 7980a5af89407a95957570f3a0262aabfb9e0f26
           path: capcraft-source
+      - name: Set up Python 3.12 for TOML manifest validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Install stable Rust for Naga WGSL validation
         uses: dtolnay/rust-toolchain@stable
       - name: Convert the canonical source into AM and CapCraft effect catalogues
