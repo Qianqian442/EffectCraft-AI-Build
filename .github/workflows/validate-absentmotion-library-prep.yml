@@ -43,7 +43,7 @@ jobs:
           python3 .github/scripts/enable_am_aar_host_dependency.py artcraft
           python3 .github/scripts/enable_am_aar_host_dependency.py artcraft
           grep -Fq "app.absentmotion:absentmotion-android:5.5.4" artcraft/lib/android_project.py
-          grep -Fq "compileSdk {max(target_sdk, 35)}" artcraft/lib/android_project.py
+          grep -Fq "compileSdk {max(target_sdk, 36)}" artcraft/lib/android_project.py
           grep -Fq "minSdk {max(min_sdk, 33)}" artcraft/lib/android_project.py
       - name: Apply native AM home and cyclic-curve UI changes before AAR compilation
         env:
@@ -90,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --install "platforms;android-37" "ndk;30.0.16248370" "cmake;3.31.6"
+          sdkmanager --install "platforms;android-36" "ndk;30.0.16248370" "cmake;3.31.6"
       - name: Transform and build upstream Android app as a Maven AAR
         run: |
           set -euo pipefail
@@ -121,7 +121,7 @@ jobs:
               'AE_ABSENTMOTION_MAVEN_AAR_V1',
               'AE_ABSENTMOTION_MAVEN_VARIANT_V1',
               'manifestPlaceholders["variant"] = "foss"',
-              'compileSdk = 37',
+              'compileSdk = 36',
               'ndkVersion = "30.0.16248370"',
           )
           for token in required:
