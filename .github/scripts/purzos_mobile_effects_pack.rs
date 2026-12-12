@@ -238,7 +238,7 @@ mod tests {
     fn source(w:usize,h:usize)->Vec<[f32;4]>{let mut v=Vec::new();for y in 0..h{for x in 0..w{v.push([x as f32/w as f32,y as f32/h as f32,(x+y) as f32/(w+h) as f32,1.0]);}}v}
     fn check(a:&[[f32;4]],b:&[[f32;4]]){assert!(a.iter().flatten().all(|v|v.is_finite()));assert!(a.iter().zip(b).any(|(x,y)|(0..4).any(|c|(x[c]-y[c]).abs()>1e-4)));}
     #[test] fn render_changes_pixels(){let(w,h)=(32,32);let before=source(w,h);let mut frame=before.clone();
-        #[cfg(purz_pixel_sort)]{render(&mut frame,w,h,&[0.0,0.4,1.0,0.0,100.0]);}
+        #[cfg(purz_pixel_sort)]{render(&mut frame,w,h,&[0.0,0.4,1.0,1.0,100.0]);}
         #[cfg(purz_bloom)]{render(&mut frame,w,h,&[0.2,4.0,2.0,100.0]);}
         #[cfg(purz_chromatic_aberration)]{render(&mut frame,w,h,&[0.1,2.0,100.0]);}
         #[cfg(purz_gradient_map)]{render(&mut frame,w,h,&[0.05,0.1,0.3,1.0,0.7,0.2,0.5,1.0,1.0,0.8,0.2,1.0,1.0,100.0]);}
