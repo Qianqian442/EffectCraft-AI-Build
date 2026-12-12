@@ -3133,7 +3133,6 @@ jobs:
           prerelease: true
 
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for this source-only APK rebuild.
- "$EFFECTCRAFT_DIR/crates/effects/src/plugin.rs"
 
       - name: Add native editor Activity handoff to the Ae Android builder
         env:
