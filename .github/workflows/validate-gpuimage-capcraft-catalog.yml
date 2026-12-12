@@ -114,7 +114,7 @@ jobs:
               for entry in std::fs::read_dir(&root).expect("packages directory") {
                   let path = entry.expect("directory entry").path();
                   let name = path.file_name().and_then(|v| v.to_str()).unwrap_or("");
-                  if !name.starts_with("gpuimage.") && !name.starts_with("ae.gpuimage.") { continue; }
+                  if !name.starts_with("gpuimage.") && !name.starts_with("ae.gpuimage-") { continue; }
                   let package = Package::from_folder(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
                   assert!(package.shader().is_some(), "{} has no WGSL shader", package.id());
                   catalogue.add(package).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
