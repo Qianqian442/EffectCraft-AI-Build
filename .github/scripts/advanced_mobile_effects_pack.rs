@@ -54,10 +54,10 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.linear-streaks
 const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.magic-sharp","name":"边缘保真锐化","category":"模糊与锐化","version":"1.0.0","author":"效果工坊","description":"以邻域细节差值增强轮廓，同时通过阈值抑制平坦区域噪点。","params":[{"id":"radius","name":"细节半径","type":"slider","default":1.5,"min":0.5,"max":8,"decimals":2},{"id":"amount","name":"锐化强度","type":"slider","default":1.1,"min":0,"max":4,"decimals":2},{"id":"threshold","name":"细节阈值","type":"slider","default":0.025,"min":0,"max":0.5,"decimals":3},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(advanced_ne_gradient_ramp)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.gradient-ramp","name":"双色渐变映射","category":"颜色校正","version":"1.0.0","author":"效果工坊","description":"按角度把两种颜色映射为连续渐变，可对画面进行双色着色和氛围调色。","params":[{"id":"angle","name":"渐变方向","type":"angle","default":0},{"id":"start_color","name":"起始颜色","type":"color","default":[0.05,0.12,0.3,1]},{"id":"end_color","name":"结束颜色","type":"color","default":[1,0.55,0.12,1]},{"id":"mix","name":"混合强度","type":"slider","default":65,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.gradient-ramp","name":"渐变映射与混合","category":"颜色校正","version":"1.1.0","author":"效果工坊","description":"可动画方向渐变，并提供正常、正片叠底、滤色、叠加、变亮、变暗和线性减淡混合。属于独立兼容实现，不声称与 YY_Ramp+ 像素一致。","params":[{"id":"angle","name":"渐变方向","type":"angle","default":0},{"id":"start_color","name":"起始颜色","type":"color","default":[0.05,0.12,0.3,1]},{"id":"end_color","name":"结束颜色","type":"color","default":[1,0.55,0.12,1]},{"id":"mix","name":"混合强度","type":"slider","default":65,"min":0,"max":100,"decimals":1},{"id":"blend_mode","name":"混合模式","type":"popup","default":0,"options":["正常","正片叠底","滤色","叠加","变亮","变暗","线性减淡"]}]}"#;
 
 #[cfg(advanced_ne_camera_shake)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.camera-shake","name":"时序画面抖动","category":"扭曲","version":"1.0.0","author":"效果工坊","description":"基于图层时间生成可重复的二维抖动位移，可调幅度、频率、随机种子和方向。","params":[{"id":"amount","name":"抖动幅度","type":"slider","default":5,"min":0,"max":80,"decimals":1},{"id":"frequency","name":"抖动频率","type":"slider","default":8,"min":0.1,"max":40,"decimals":2},{"id":"seed","name":"随机种子","type":"slider","default":13,"min":0,"max":1000,"decimals":0},{"id":"angle","name":"主抖动方向","type":"angle","default":0},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.camera-shake","name":"时序镜头抖动","category":"扭曲","version":"1.1.0","author":"效果工坊","description":"基于图层时间生成可重复的水平、垂直位移和倾斜旋转抖动，可调幅度、频率、随机种子与方向。","params":[{"id":"amount","name":"抖动幅度","type":"slider","default":5,"min":0,"max":80,"decimals":1},{"id":"frequency","name":"抖动频率","type":"slider","default":8,"min":0.1,"max":40,"decimals":2},{"id":"seed","name":"随机种子","type":"slider","default":13,"min":0,"max":1000,"decimals":0},{"id":"angle","name":"主抖动方向","type":"angle","default":0},{"id":"tilt","name":"倾斜旋转幅度","type":"slider","default":2,"min":0,"max":15,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(advanced_ne_ripple)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.ripple","name":"径向波纹","category":"扭曲","version":"1.0.0","author":"效果工坊","description":"从指定中心向外传播正弦波形位移，支持波纹频率、振幅和动画速度。","params":[{"id":"center_x","name":"中心横向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"center_y","name":"中心纵向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"amplitude","name":"波纹振幅","type":"slider","default":8,"min":0,"max":80,"decimals":1},{"id":"frequency","name":"波纹密度","type":"slider","default":5,"min":0.1,"max":30,"decimals":2},{"id":"speed","name":"传播速度","type":"slider","default":1.2,"min":-8,"max":8,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
@@ -553,6 +553,7 @@ fn render_ne_gradient_ramp(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
     let start=[p[1] as f32,p[2] as f32,p[3] as f32,p[4] as f32];
     let end=[p[5] as f32,p[6] as f32,p[7] as f32,p[8] as f32];
     let mix=(p[9].clamp(0.0,100.0)/100.0) as f32;
+    let blend_mode=p[10].clamp(0.0,6.0) as i32;
     let wm=w.saturating_sub(1).max(1) as f32;
     let hm=h.saturating_sub(1).max(1) as f32;
     for y in 0..h { for x in 0..w {
@@ -560,8 +561,18 @@ fn render_ne_gradient_ramp(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
         let t=(0.5+dx*nx+dy*ny).clamp(0.0,1.0);
         let i=y*w+x;
         for c in 0..3 {
-            let color=start[c]+(end[c]-start[c])*t;
-            frame[i][c]=(frame[i][c]*(1.0-mix)+color*mix).clamp(0.0,16.0);
+            let color=(start[c]+(end[c]-start[c])*t).clamp(0.0,1.0);
+            let base=frame[i][c].clamp(0.0,1.0);
+            let blended=match blend_mode {
+                1 => base*color,
+                2 => 1.0-(1.0-base)*(1.0-color),
+                3 => if base<=0.5 {2.0*base*color} else {1.0-2.0*(1.0-base)*(1.0-color)},
+                4 => base.max(color),
+                5 => base.min(color),
+                6 => (base+color).min(1.0),
+                _ => color,
+            };
+            frame[i][c]=(base*(1.0-mix)+blended*mix).clamp(0.0,16.0);
         }
     }}
     0
@@ -573,14 +584,24 @@ fn render_ne_camera_shake(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64],time:f64
     let frequency=p[1].clamp(0.1,40.0) as f32;
     let seed=p[2] as f32;
     let angle=(p[3] as f32).to_radians();
-    let mix=(p[4].clamp(0.0,100.0)/100.0) as f32;
+    let tilt=(p[4].clamp(0.0,15.0) as f32).to_radians();
+    let mix=(p[5].clamp(0.0,100.0)/100.0) as f32;
     let phase=time as f32*frequency*std::f32::consts::TAU+seed;
-    let distance=amount*(phase.sin()*0.72+(phase*1.73+0.6).sin()*0.28);
-    let dx=distance*angle.cos();
-    let dy=distance*angle.sin();
+    let horizontal=amount*(phase.sin()*0.72+(phase*1.73+0.6).sin()*0.28);
+    let vertical=amount*((phase*0.83+0.4).cos()*0.65+(phase*1.41+1.3).cos()*0.35);
+    let dx=horizontal*angle.cos();
+    let dy=vertical*angle.sin();
+    let rotation=tilt*((phase*0.61+seed*0.3).sin()*0.7+(phase*1.29+0.4).sin()*0.3);
+    let (sin_r,cos_r)=rotation.sin_cos();
+    let cx=(w.saturating_sub(1)) as f32*0.5;
+    let cy=(h.saturating_sub(1)) as f32*0.5;
     let src=frame.to_vec();
     for y in 0..h { for x in 0..w {
-        let moved=sample(&src,w,h,x as f32-dx,y as f32-dy);
+        let rx=x as f32-cx;
+        let ry=y as f32-cy;
+        let sx=cos_r*rx+sin_r*ry+cx-dx;
+        let sy= -sin_r*rx+cos_r*ry+cy-dy;
+        let moved=sample(&src,w,h,sx,sy);
         let i=y*w+x;
         for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix)+moved[c]*mix; }
     }}
@@ -647,8 +668,8 @@ mod advanced_effect_tests {
         #[cfg(advanced_ne_radial_rays)] { super::render_ne_radial_rays(&mut frame,w,h,&[0.5,0.5,32.0,1.0,2.2,24.0,100.0]); }
         #[cfg(advanced_ne_linear_streaks)] { super::render_ne_linear_streaks(&mut frame,w,h,&[25.0,18.0,0.2,1.5,100.0]); }
         #[cfg(advanced_ne_magic_sharp)] { super::render_ne_magic_sharp(&mut frame,w,h,&[1.5,1.8,0.005,100.0]); }
-        #[cfg(advanced_ne_gradient_ramp)] { super::render_ne_gradient_ramp(&mut frame,w,h,&[35.0,0.05,0.1,0.3,1.0,1.0,0.45,0.12,1.0,70.0]); }
-        #[cfg(advanced_ne_camera_shake)] { super::render_ne_camera_shake(&mut frame,w,h,&[4.0,9.0,17.0,32.0,100.0],0.7); }
+        #[cfg(advanced_ne_gradient_ramp)] { super::render_ne_gradient_ramp(&mut frame,w,h,&[35.0,0.05,0.1,0.3,1.0,1.0,0.45,0.12,1.0,70.0,3.0]); }
+        #[cfg(advanced_ne_camera_shake)] { super::render_ne_camera_shake(&mut frame,w,h,&[4.0,9.0,17.0,32.0,2.0,100.0],0.7); }
         #[cfg(advanced_ne_ripple)] { super::render_ne_ripple(&mut frame,w,h,&[0.5,0.5,8.0,5.0,1.4,100.0],0.6); }
 
         check(frame,&before);
