@@ -1094,7 +1094,7 @@ jobs:
           python3 workflow-source/.github/scripts/import_kadro_effects_to_capcraft.py
           test -s capcraft-source/LICENSE-KADRO-MIT.txt
           test -s capcraft-source/KADRO-EFFECTS-NOTICE.txt
-          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'kadro-*' | wc -l)" -eq 26
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.kadro-*' | wc -l)" -eq 26
           echo "Generated 26 CapCraft-native WGSL packages; Naga validation is performed by the dedicated validator."
 
       - name: Check out pinned CraftPlugins prebuilt WASM effects
@@ -1137,7 +1137,7 @@ jobs:
           python3 -m py_compile workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
           python3 workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
           python3 workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
-          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)" -eq 42
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.gpuimage-*' | wc -l)" -eq 42
           test -s capcraft-source/LICENSE-GPUIMAGE-REFERENCE.txt
           test -s capcraft-source/GPUIMAGE-CAPCRAFT-NOTICE.txt
           echo "Generated 42 distinct native WGSL GPUImage-compatible packages in CapCraft's effect catalogue."
