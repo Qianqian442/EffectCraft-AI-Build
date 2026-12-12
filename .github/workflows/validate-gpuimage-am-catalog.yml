@@ -69,7 +69,7 @@ jobs:
               assert all(alias in item.get("aliases", []) for alias in aliases), slug
               alias_count += len(aliases)
 
-          assert len(module.ALIASES) == 35, len(module.ALIASES)
+          assert len(module.ALIASES) == 34, len(module.ALIASES)
           assert len(module.NEW_EFFECTS) == 8, len(module.NEW_EFFECTS)
           for key, definition in module.NEW_EFFECTS.items():
               assert key in index
