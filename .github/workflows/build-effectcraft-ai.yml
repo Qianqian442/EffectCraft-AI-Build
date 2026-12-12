@@ -927,6 +927,7 @@ jobs:
           grep -Fq 'native_layout_buttons' "$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
           grep -Fq 'open_native_layout: Some' artcraft/lib/launcher_generator.py
           grep -Fq 'poll_native_layout_result: Some' artcraft/lib/launcher_generator.py
+          grep -Fq 'if layout != "Ae"' vendor/effectcraft/crates/ui-egui/src/header.rs
           echo "EffectCraft UI now issues native AM/CapCraft Activity requests and consumes returned layout requests."
 
       - name: Download Box64 BOX32 Android ARM64 runtime
