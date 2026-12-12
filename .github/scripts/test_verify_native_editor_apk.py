@@ -31,7 +31,8 @@ class NativeEditorApkGateTests(unittest.TestCase):
             "classes.dex": b"host classes",
             "classes2.dex": b"Lapp/absentmotion/MainActivity;",
             "classes10.dex": b"Lio/github/artcraftandroid/capcraft/MainActivity;",
-            "lib/arm64-v8a/libam_engine.so": b"AM",
+            "lib/arm64-v8a/libamengine.so": b"AM",
+            "lib/arm64-v8a/libamengine.so": b"AM",
             "lib/arm64-v8a/libcapcraft_android.so": b"CapCraft",
         })
         self.assertEqual([], MODULE.inspect_apk(apk))
@@ -47,7 +48,7 @@ class NativeEditorApkGateTests(unittest.TestCase):
     def test_rejects_missing_capcraft_activity(self) -> None:
         apk = self.make_apk({
             "classes.dex": b"Lapp/absentmotion/MainActivity;",
-            "lib/arm64-v8a/libam_engine.so": b"AM",
+            "lib/arm64-v8a/libamengine.so": b"AM",
         })
         errors = MODULE.inspect_apk(apk)
         self.assertTrue(any("CapCraft native Activity class is absent" in e for e in errors))
@@ -58,10 +59,34 @@ class NativeEditorApkGateTests(unittest.TestCase):
                 b"Lapp/absentmotion/MainActivity;"
                 b"Lio/github/artcraftandroid/capcraft/MainActivity;"
             ),
-            "lib/x86_64/libam_engine.so": b"AM",
+            "lib/x86_64/libamengine.so": b"AM",
+            "lib/x86_64/libcapcraft_android.so": b"CapCraft",
         })
         errors = MODULE.inspect_apk(apk)
         self.assertTrue(any("arm64-v8a" in e for e in errors))
+
+
+    def test_rejects_missing_capcraft_engine_library(self) -> None:
+        apk = self.make_apk({
+            "classes.dex": (
+                b"Lapp/absentmotion/MainActivity;"
+                b"Lio/github/artcraftandroid/capcraft/MainActivity;"
+            ),
+            "lib/arm64-v8a/libamengine.so": b"AM",
+        })
+        errors = MODULE.inspect_apk(apk)
+        self.assertTrue(any("libcapcraft_android.so" in e for e in errors))
+
+    def test_rejects_missing_am_engine_library(self) -> None:
+        apk = self.make_apk({
+            "classes.dex": (
+                b"Lapp/absentmotion/MainActivity;"
+                b"Lio/github/artcraftandroid/capcraft/MainActivity;"
+            ),
+            "lib/arm64-v8a/libcapcraft_android.so": b"CapCraft",
+        })
+        errors = MODULE.inspect_apk(apk)
+        self.assertTrue(any("libamengine.so" in e for e in errors))
 
     def test_rejects_invalid_zip(self) -> None:
         path = Path(tempfile.NamedTemporaryFile(suffix=".apk", delete=False).name)
