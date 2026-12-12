@@ -539,7 +539,7 @@ def toml_quote(value: str) -> str:
 
 def build_manifest(slug: str, definition: tuple) -> tuple[str,str]:
     name, description, params, shader = definition
-    effect_id = f"concat.gpuimage-{slug.replace('_','-')}"
+    effect_id = f"gpuimage.{slug.replace('_','-')}"
     lines = [
         "format = 2", "",
         "[effect]",
@@ -596,7 +596,7 @@ def main() -> None:
     packages = capcraft / "src/crates/concat-effects/packages"
     packages.mkdir(parents=True, exist_ok=True)
     for slug, definition in EFFECTS.items():
-        folder = packages / f"concat.gpuimage-{slug.replace('_','-')}"
+        folder = packages / f"gpuimage.{slug.replace('_','-')}"
         folder.mkdir(parents=True, exist_ok=True)
         manifest, shader = build_manifest(slug, definition)
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
