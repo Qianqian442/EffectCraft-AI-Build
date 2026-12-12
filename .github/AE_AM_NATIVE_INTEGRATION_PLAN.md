@@ -1,6 +1,6 @@
 # Ae × AbsentMotion native integration work plan
 
-Pinned upstream: `Comett1225/AbsentMotion` v5.1.1, commit `f350576485c42ff7aefa5c2f205b9f1b8ad873f7` (GPL-3.0).
+Pinned upstream: `Comett1225/AbsentMotion` v5.5.4, commit `5eac10104630ba40706b825e6ff6878e0e804a61` (GPL-3.0).
 
 ## Non-negotiable acceptance rule
 
@@ -60,4 +60,4 @@ Do not mark Ae×am native integration complete until:
 - project save/import/export round-trip tests pass;
 - Android build, signing, APK integrity and device compatibility checks pass.
 
-Current status: source audit and integration requirements recorded. Native source vendoring, Compose host integration, home routing, transition implementation, link cleanup, and APK validation remain pending.
+Current implementation branch: `ae/am-native-5.5.4-home-integration`. The build now checks out AbsentMotion v5.5.4 at immutable commit `5eac10104630ba40706b825e6ff6878e0e804a61` and applies a guarded home-only patch that removes Community/Templates/Tools destinations, keeps the native Projects library and New Project action, and changes the in-layout header to Ae×am. The editor/timeline files are not modified by this home patch. Full Compose host integration, Ae↔AM routing, layout switch controls, project/media bridge, and APK/device validation remain pending.
