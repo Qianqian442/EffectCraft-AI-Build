@@ -1,0 +1,73 @@
+name: Validate GPUImage compatibility in CapCraft WGSL catalogue
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/import_gpuimage_effects_to_capcraft.py'
+      - '.github/workflows/validate-gpuimage-capcraft-catalog.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/import_gpuimage_effects_to_capcraft.py'
+      - '.github/workflows/validate-gpuimage-capcraft-catalog.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  import-gpuimage-to-capcraft:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out Ae integration scripts
+        uses: actions/checkout@v4
+      - name: Check out pinned native CapCraft source
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 7980a5af89407a95957570f3a0262aabfb9e0f26
+          path: capcraft-source
+      - name: Check out pinned Apache-2.0 GPUImage source
+        uses: actions/checkout@v4
+        with:
+          repository: wasabeef/android-gpuimage
+          ref: ceea576ec931c2968431ad46f1fb2e6d68a542e2
+          path: android-gpuimage-source
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Generate the GPUImage compatibility packages
+        env:
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          GPUIMAGE_DIR: ${{ github.workspace }}/android-gpuimage-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_gpuimage_effects_to_capcraft.py
+          python3 .github/scripts/import_gpuimage_effects_to_capcraft.py
+          before="$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)"
+          test "$before" -eq 34
+          python3 .github/scripts/import_gpuimage_effects_to_capcraft.py
+          after="$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)"
+          test "$after" -eq 34
+          test -s capcraft-source/LICENSE-GPUIMAGE-REFERENCE.txt
+          test -s capcraft-source/GPUIMAGE-CAPCRAFT-NOTICE.txt
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          root = Path("capcraft-source/src/crates/concat-effects/packages")
+          folders = sorted(root.glob("gpuimage.*"))
+          assert len(folders) == 34
+          for folder in folders:
+              manifest = tomllib.loads((folder / "effect.toml").read_text(encoding="utf-8"))
+              assert manifest["effect"]["id"] == folder.name
+              assert manifest["effect"]["kind"] == "effect"
+              assert "GPUImage 兼容" in manifest["effect"]["shelves"]
+              assert manifest["params"]
+              assert (folder / "effect.wgsl").is_file()
+              assert (folder / "fixtures.toml").is_file()
+          print("Validated 34 unique GPUImage-compatible CapCraft package manifests.")
+          PY
+      - name: Compile and run native concat-effects package fixture tests
+        working-directory: capcraft-source
+        run: cargo test -p concat-effects --lib
