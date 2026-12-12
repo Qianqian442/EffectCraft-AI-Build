@@ -39,6 +39,7 @@ jobs:
           grep -Fq 'native_layout_buttons' vendor/effectcraft/crates/ui-egui/src/header.rs
           grep -Fq 'open_native_layout: Some' artcraft/lib/launcher_generator.py
           grep -Fq 'poll_native_layout_result: Some' artcraft/lib/launcher_generator.py
+          grep -Fq 'if layout != "Ae"' vendor/effectcraft/crates/ui-egui/src/header.rs
           git -C vendor/effectcraft diff --check
           git -C artcraft diff --check
           echo "UI hooks, native layout controls, and builder JNI callbacks are patched idempotently."
