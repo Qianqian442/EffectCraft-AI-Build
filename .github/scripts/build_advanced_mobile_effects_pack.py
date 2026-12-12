@@ -29,8 +29,6 @@ MODULES = {
     "ne_gradient_ramp": "org.effectcraft.necompat.gradient-ramp",
     "ne_camera_shake": "org.effectcraft.necompat.camera-shake",
     "ne_ripple": "org.effectcraft.necompat.ripple",
-    "gpuimage_glass_sphere": "org.effectcraft.gpuimage.glass-sphere",
-    "gpuimage_kuwahara": "org.effectcraft.gpuimage.kuwahara",
     "gpuimage_adaptive_threshold": "org.effectcraft.gpuimage.adaptive-threshold",
     "gpuimage_lbp": "org.effectcraft.gpuimage.local-binary-pattern",
     "gpuimage_polka_dot": "org.effectcraft.gpuimage.polka-dot",
@@ -105,7 +103,6 @@ def load_manifest(source: str, name: str, expected_id: str) -> dict:
                           "ne_deep_glow": 5, "ne_radial_rays": 7, "ne_linear_streaks": 5,
                           "ne_magic_sharp": 4, "ne_gradient_ramp": 11, "ne_camera_shake": 6,
                           "ne_ripple": 6,
-                          "gpuimage_glass_sphere": 6, "gpuimage_kuwahara": 2,
                           "gpuimage_adaptive_threshold": 4, "gpuimage_lbp": 4,
                           "gpuimage_polka_dot": 5, "gpuimage_perlin": 13,
                           "gpuimage_threshold_sketch": 4, "gpuimage_tilt_shift": 6,
@@ -141,7 +138,7 @@ def main() -> None:
         records.append({"id": effect_id, "file": target.name, "bytes": len(blob),
                         "sha256": hashlib.sha256(blob).hexdigest(), "api": 1,
                         "name": manifest["name"], "parameter_count": len(manifest["params"])})
-    bundle = {"name": "高级移动视觉效果包", "version": "1.3.0",
+    bundle = {"name": "高级移动视觉效果包", "version": "1.4.0",
               "format": "效果工坊安全隔离效果模块", "desktop_binary_support": False, "effects": records}
     (output / "bundle.json").write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
