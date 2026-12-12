@@ -78,7 +78,7 @@ PARAM_ZH = {
 ALLOWED_CATEGORIES = {"color", "drawing", "blur", "distort", "procedural", "3d", "move", "repeat", "key", "opacity", "text", "other"}
 
 EFFECT_CALL = re.compile(
-    r"\beffect\(\s*'(?P<id>[^']+)'\s*,\s*'(?P<name>(?:\\.|[^'])*)'\s*,\s*'(?P<ru>(?:\\.|[^'])*)'\s*,\s*(?P<params>\[[\s\S]*?\])\s*,\s*(?P<glsl>(?:\\.|[^\x60])*)\x60\s*\)",
+    r"\beffect\(\s*'(?P<id>[^']+)'\s*,\s*'(?P<name>(?:\\.|[^'])*)'\s*,\s*'(?P<ru>(?:\\.|[^'])*)'\s*,\s*(?P<params>\[[\s\S]*?\])\s*,\s*\x60(?P<glsl>(?:\\.|[^\x60])*)\x60\s*\)",
     re.MULTILINE,
 )
 PARAM_CALL = re.compile(
