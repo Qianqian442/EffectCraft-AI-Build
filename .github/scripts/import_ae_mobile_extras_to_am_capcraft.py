@@ -10,7 +10,7 @@ from pathlib import Path
 PORTS = {
 "glass_sphere": {
  "name":"玻璃球面","category":"distort","description":"在指定位置生成带折射、环境光和镜面高光的玻璃球形透镜。",
- "params":[("center_x","中心横向位置",0.5,0,1,0.001),("center_y","中心纵向位置",0.5,0,1,0.001),("radius","球体半径",0.32,0.05,0.8,0.001),("refraction","折射强度",0.35,0,1.5,0.01),("highlight","镜面高光",0.45,0,1,0.01),("mix","混合强度",100,0,100,1)],
+ "params":[("center_x","中心横向位置",0.5,0,1,0.001),("center_y","中心纵向位置",0.5,0,1,0.001),("radius","球体半径",0.32,0.05,0.8,0.001),("refraction","折射强度",0.35,0,1.5,0.01),("highlight","镜面高光",0.45,0,1,0.01),("blend","混合强度",100,0,100,1)],
  "sksl":"""
 float2 p=(uv-float2(center_x,center_y))*float2(size.x/size.y,1.0);
 float r=length(p);
@@ -50,7 +50,7 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
 },
 "kuwahara": {
  "name":"Kuwahara油画滤镜","category":"drawing","description":"比较局部四个象限的颜色方差，选取最平滑区域形成保边油画笔触。",
- "params":[("radius","笔触半径",2,1,3,1),("mix","混合强度",100,0,100,1)],
+ "params":[("radius","笔触半径",2,1,3,1),("blend","混合强度",100,0,100,1)],
  "sksl":"""
 int rad=int(clamp(radius,1.0,3.0));
 float3 sums[4]; float3 sqs[4]; float counts[4];
@@ -69,7 +69,7 @@ for(int k=0;k<4;k++){
  if(variance<best){best=variance;chosen=m;}
 }
 half4 orig=sourceAt(uv);
-return half4(mix(orig.rgb,chosen,mix*0.01),orig.a);
+return half4(mix(orig.rgb,chosen,blend*0.01),orig.a);
 """,
  "wgsl":"""
 fn effect(uv: vec2<f32>) -> vec4<f32> {
@@ -96,13 +96,13 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
         if(variance<best){best=variance;chosen=m;}
     }
     let orig=sample(uv);
-    return vec4<f32>(mix(orig.rgb,chosen,params.mix/100.0),orig.a);
+    return vec4<f32>(mix(orig.rgb,chosen,params.blend/100.0),orig.a);
 }
 """
 },
 "adaptive_threshold": {
  "name":"局部自适应阈值","category":"drawing","description":"对比局部平均亮度计算黑白阈值，适合扫描线稿与高反差图形。",
- "params":[("radius","局部采样半径",2,1,6,1),("threshold","阈值偏移",0.04,-0.4,0.4,0.001),("softness","边缘柔和度",0.04,0.001,0.3,0.001),("mix","混合强度",100,0,100,1)],
+ "params":[("radius","局部采样半径",2,1,6,1),("threshold","阈值偏移",0.04,-0.4,0.4,0.001),("softness","边缘柔和度",0.04,0.001,0.3,0.001),("blend","混合强度",100,0,100,1)],
  "sksl":"""
 int rad=int(clamp(radius,1.0,6.0));float sum=0.0;float n=0.0;
 for(int y=-6;y<=6;y++){for(int x=-6;x<=6;x++){
@@ -112,7 +112,7 @@ for(int y=-6;y<=6;y++){for(int x=-6;x<=6;x++){
 }}
 float local=sum/max(n,1.0);float v=sourceAt(uv).r*0.299+sourceAt(uv).g*0.587+sourceAt(uv).b*0.114;
 float b=smoothstep(local+threshold-softness,local+threshold+softness,v);
-half4 o=sourceAt(uv);return half4(mix(o.rgb,float3(b),mix*0.01),o.a);
+half4 o=sourceAt(uv);return half4(mix(o.rgb,float3(b),blend*0.01),o.a);
 """,
  "wgsl":"""
 fn lum(c:vec3<f32>)->f32{return dot(c,vec3<f32>(0.299,0.587,0.114));}
@@ -125,20 +125,20 @@ fn effect(uv:vec2<f32>)->vec4<f32>{
  }}
  let local=sum/max(n,1.0);let o=sample(uv);
  let b=smoothstep(local+params.threshold-params.softness,local+params.threshold+params.softness,lum(o.rgb));
- return vec4<f32>(mix(o.rgb,vec3<f32>(b),params.mix/100.0),o.a);
+ return vec4<f32>(mix(o.rgb,vec3<f32>(b),params.blend/100.0),o.a);
 }
 """
 },
 "lbp": {
  "name":"局部二值纹理","category":"drawing","description":"比较中心像素与八邻域，生成局部纹理编码或二值轮廓。",
- "params":[("radius","采样半径",1,1,8,0.1),("threshold","比较阈值",0,0,0.3,0.001),("view","显示方式",0,0,2,1),("mix","混合强度",100,0,100,1)],
+ "params":[("radius","采样半径",1,1,8,0.1),("threshold","比较阈值",0,0,0.3,0.001),("view","显示方式",0,0,2,1),("blend","混合强度",100,0,100,1)],
  "sksl":"""
 float c=sourceAt(uv).r*0.299+sourceAt(uv).g*0.587+sourceAt(uv).b*0.114;
 float code=0.0;float2 off[8]=float2[8](float2(-1,-1),float2(0,-1),float2(1,-1),float2(1,0),float2(1,1),float2(0,1),float2(-1,1),float2(-1,0));
 for(int i=0;i<8;i++){float3 n=sourceAt(clamp(uv+off[i]*radius/size,float2(0.0),float2(1.0))).rgb;float l=dot(n,float3(0.299,0.587,0.114));code+=step(c+threshold,l)*exp2(float(i));}
 float v=code/255.0;float m=clamp(floor(view+0.5),0.0,2.0);
 float3 outc=m<0.5?float3(v): (m<1.5?float3(step(0.5,v)):float3(fract(v*7.0),fract(v*13.0),fract(v*23.0)));
-half4 o=sourceAt(uv);return half4(mix(o.rgb,outc,mix*0.01),o.a);
+half4 o=sourceAt(uv);return half4(mix(o.rgb,outc,blend*0.01),o.a);
 """,
  "wgsl":"""
 fn effect(uv:vec2<f32>)->vec4<f32>{
@@ -150,13 +150,13 @@ fn effect(uv:vec2<f32>)->vec4<f32>{
  var outc=vec3<f32>(v);
  if(m>0.5&&m<1.5){outc=vec3<f32>(step(0.5,v));}
  if(m>1.5){outc=vec3<f32>(fract(v*7.0),fract(v*13.0),fract(v*23.0));}
- return vec4<f32>(mix(center.rgb,outc,params.mix/100.0),center.a);
+ return vec4<f32>(mix(center.rgb,outc,params.blend/100.0),center.a);
 }
 """
 },
 "polka_dot": {
  "name":"波点网屏","category":"drawing","description":"把画面转换为按亮度变化大小的规则圆点网屏。",
- "params":[("cell_size","网格间距",12,3,64,1),("dot_scale","圆点大小",0.9,0.1,1,0.01),("angle","网格角度",0,-180,180,1),("contrast","点阵对比度",1.2,0.2,3,0.01),("mix","混合强度",100,0,100,1)],
+ "params":[("cell_size","网格间距",12,3,64,1),("dot_scale","圆点大小",0.9,0.1,1,0.01),("angle","网格角度",0,-180,180,1),("contrast","点阵对比度",1.2,0.2,3,0.01),("blend","混合强度",100,0,100,1)],
  "sksl":"""
 float a=angle*0.017453292519943295;float2 px=uv*size;
 float2 rot=float2(cos(a)*px.x-sin(a)*px.y,sin(a)*px.x+cos(a)*px.y)/cell_size;
@@ -166,7 +166,7 @@ float2 cuv=clamp(centerPx/size,float2(0.0),float2(1.0));
 half4 sampleColor=sourceAt(cuv);float lum=dot(sampleColor.rgb,float3(0.299,0.587,0.114));
 float radius=sqrt(max(0.0,1.0-lum))*0.62*dot_scale*contrast;
 float dotv=1.0-smoothstep(radius-0.04,radius+0.04,length(f));
-half4 orig=sourceAt(uv);return half4(mix(orig.rgb,mix(float3(1.0),sampleColor.rgb,dotv),mix*0.01),orig.a);
+half4 orig=sourceAt(uv);return half4(mix(orig.rgb,mix(float3(1.0),sampleColor.rgb,dotv),blend*0.01),orig.a);
 """,
  "wgsl":"""
 fn effect(uv:vec2<f32>)->vec4<f32>{
@@ -179,19 +179,19 @@ fn effect(uv:vec2<f32>)->vec4<f32>{
  let radius=sqrt(max(0.0,1.0-lum))*0.62*params.dot_scale*params.contrast;
  let dotv=1.0-smoothstep(radius-0.04,radius+0.04,length(f));
  let orig=sample(uv);
- return vec4<f32>(mix(orig.rgb,mix(vec3<f32>(1.0),c.rgb,dotv),params.mix/100.0),orig.a);
+ return vec4<f32>(mix(orig.rgb,mix(vec3<f32>(1.0),c.rgb,dotv),params.blend/100.0),orig.a);
 }
 """
 },
 "perlin": {
  "name":"程序化云雾纹理","category":"procedural","description":"生成多层平滑随机噪声，可制作云雾、石纹和抽象纹理。",
- "params":[("scale","纹理尺度",5,1,32,0.1),("octaves","细节层数",3,1,5,1),("seed","随机种子",23,0,1000,1),("amount","纹理强度",0.55,0,1,0.01),("mix","混合强度",65,0,100,1)],
+ "params":[("scale","纹理尺度",5,1,32,0.1),("octaves","细节层数",3,1,5,1),("seed","随机种子",23,0,1000,1),("amount","纹理强度",0.55,0,1,0.01),("blend","混合强度",65,0,100,1)],
  "sksl":"""
 float hash2(float2 p){p=fract(p*float2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float valueNoise(float2 p){float2 i=floor(p);float2 f=fract(p);f=f*f*(3.0-2.0*f);float a=hash2(i+seed);float b=hash2(i+float2(1,0)+seed);float c=hash2(i+float2(0,1)+seed);float d=hash2(i+float2(1,1)+seed);return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}
 float2 p=uv*scale;float n=0.0;float amp=0.5;float freq=1.0;
 for(int i=0;i<5;i++){if(float(i)>=octaves) break;n+=valueNoise(p*freq)*amp;freq*=2.0;amp*=0.5;}
-float v=clamp(n*2.0,0.0,1.0);half4 orig=sourceAt(uv);half4 outc=half4(float3(v),orig.a);return half4(mix(orig.rgb,mix(orig.rgb,outc.rgb,amount),mix*0.01),orig.a);
+float v=clamp(n*2.0,0.0,1.0);half4 orig=sourceAt(uv);half4 outc=half4(float3(v),orig.a);return half4(mix(orig.rgb,mix(orig.rgb,outc.rgb,amount),blend*0.01),orig.a);
 """,
  "wgsl":"""
 fn hashNoise2(p0:vec2<f32>,seed:f32)->f32{var p=fract(p0*vec2<f32>(123.34,456.21));p+=dot(p,p+vec2<f32>(45.32+seed));return fract(p.x*p.y);}
@@ -199,13 +199,13 @@ fn valueNoise2(p:vec2<f32>,seed:f32)->f32{let i=floor(p);var f=fract(p);f=f*f*(v
 fn effect(uv:vec2<f32>)->vec4<f32>{
  let p=uv*params.scale;var n=0.0;var amp=0.5;var freq=1.0;
  for(var i:i32=0;i<5;i=i+1){if(f32(i)>=params.octaves){break;}n+=valueNoise2(p*freq,params.seed)*amp;freq*=2.0;amp*=0.5;}
- let v=clamp(n*2.0,0.0,1.0);let orig=sample(uv);return vec4<f32>(mix(orig.rgb,mix(orig.rgb,vec3<f32>(v),params.amount),params.mix/100.0),orig.a);
+ let v=clamp(n*2.0,0.0,1.0);let orig=sample(uv);return vec4<f32>(mix(orig.rgb,mix(orig.rgb,vec3<f32>(v),params.amount),params.blend/100.0),orig.a);
 }
 """
 },
 "threshold_sketch": {
  "name":"阈值素描","category":"drawing","description":"通过亮度梯度提取边缘并转换为黑白素描线稿。",
- "params":[("threshold","边缘阈值",0.12,0.001,1,0.001),("strength","线条强度",1.4,0.1,4,0.01),("invert","反相线稿",0,0,1,1),("mix","混合强度",100,0,100,1)],
+ "params":[("threshold","边缘阈值",0.12,0.001,1,0.001),("strength","线条强度",1.4,0.1,4,0.01),("invert","反相线稿",0,0,1,1),("blend","混合强度",100,0,100,1)],
  "sksl":"""
 float lum(float2 p){return dot(sourceAt(clamp(p,float2(0.0),float2(1.0))).rgb,float3(0.299,0.587,0.114));}
 float2 px=1.0/size;
@@ -214,7 +214,7 @@ float l=lum(uv-px*float2(1,0));float r=lum(uv+px*float2(1,0));
 float bl=lum(uv-px);float b=lum(uv-px*float2(0,1));float br=lum(uv+px*float2(1,-1));
 float gx=-tl-2.0*l-bl+tr+2.0*r+br;float gy=-bl-2.0*b-br+tl+2.0*t+tr;
 float e=clamp(length(float2(gx,gy))*strength,0.0,1.0);float v=1.0-step(threshold,e);
-v=mix(v,1.0-v,step(0.5,invert));half4 orig=sourceAt(uv);return half4(mix(orig.rgb,float3(v),mix*0.01),orig.a);
+v=mix(v,1.0-v,step(0.5,invert));half4 orig=sourceAt(uv);return half4(mix(orig.rgb,float3(v),blend*0.01),orig.a);
 """,
  "wgsl":"""
 fn lumSketch(p:vec2<f32>)->f32{return dot(sample(clamp(p,vec2<f32>(0.0),vec2<f32>(1.0))).rgb,vec3<f32>(0.299,0.587,0.114));}
@@ -226,19 +226,19 @@ fn effect(uv:vec2<f32>)->vec4<f32>{
  let gx=-tl-2.0*l-bl+tr+2.0*r+br;let gy=-bl-2.0*b-br+tl+2.0*t+tr;
  var v=1.0-step(params.threshold,length(vec2<f32>(gx,gy))*params.strength);
  v=mix(v,1.0-v,step(0.5,params.invert));let orig=sample(uv);
- return vec4<f32>(mix(orig.rgb,vec3<f32>(v),params.mix/100.0),orig.a);
+ return vec4<f32>(mix(orig.rgb,vec3<f32>(v),params.blend/100.0),orig.a);
 }
 """
 },
 "tilt_shift": {
  "name":"移轴景深","category":"blur","description":"保留横向焦平面清晰度，并对上下区域施加渐变模糊和色彩增强。",
- "params":[("focus_y","焦平面位置",0.5,0,1,0.001),("band","清晰带宽",0.25,0.02,0.8,0.01),("softness","过渡柔和度",0.25,0.01,0.8,0.01),("blur_radius","模糊半径",10,1,40,0.1),("saturation","饱和增强",1.2,0,2,0.01),("mix","混合强度",100,0,100,1)],
+ "params":[("focus_y","焦平面位置",0.5,0,1,0.001),("band","清晰带宽",0.25,0.02,0.8,0.01),("softness","过渡柔和度",0.25,0.01,0.8,0.01),("blur_radius","模糊半径",10,1,40,0.1),("saturation","饱和增强",1.2,0,2,0.01),("blend","混合强度",100,0,100,1)],
  "sksl":"""
 float d=max(0.0,abs(uv.y-focus_y)-band*0.5);float blur=clamp(d/max(softness,0.001),0.0,1.0);
 float2 px=blur_radius/size;float4 acc=float4(0.0);float total=0.0;
 for(int y=-2;y<=2;y++){for(int x=-2;x<=2;x++){float w=exp(-0.5*float(x*x+y*y));acc+=sourceAt(clamp(uv+float2(x,y)*px*0.5,float2(0.0),float2(1.0)))*w;total+=w;}}
 float4 blurred=acc/max(total,0.001);float4 orig=sourceAt(uv);float4 c=mix(orig,blurred,blur);
-float lum=dot(c.rgb,float3(0.299,0.587,0.114));c.rgb=mix(float3(lum),c.rgb,saturation);return half4(mix(orig.rgb,c.rgb,mix*0.01),orig.a);
+float lum=dot(c.rgb,float3(0.299,0.587,0.114));c.rgb=mix(float3(lum),c.rgb,saturation);return half4(mix(orig.rgb,c.rgb,blend*0.01),orig.a);
 """,
  "wgsl":"""
 fn lumTilt(c:vec3<f32>)->f32{return dot(c,vec3<f32>(0.299,0.587,0.114));}
@@ -247,7 +247,7 @@ fn effect(uv:vec2<f32>)->vec4<f32>{
  let px=params.blur_radius/frame.size;var acc=vec4<f32>(0.0);var total=0.0;
  for(var y:i32=-2;y<=2;y=y+1){for(var x:i32=-2;x<=2;x=x+1){let w=exp(-0.5*f32(x*x+y*y));acc+=sample(clamp(uv+vec2<f32>(f32(x),f32(y))*px*0.5,vec2<f32>(0.0),vec2<f32>(1.0)))*w;total+=w;}}
  let orig=sample(uv);var c=mix(orig,acc/max(total,0.001),amount);c=vec4<f32>(mix(vec3<f32>(lumTilt(c.rgb)),c.rgb,params.saturation),c.a);
- return vec4<f32>(mix(orig.rgb,c.rgb,params.mix/100.0),orig.a);
+ return vec4<f32>(mix(orig.rgb,c.rgb,params.blend/100.0),orig.a);
 }
 """
 }
