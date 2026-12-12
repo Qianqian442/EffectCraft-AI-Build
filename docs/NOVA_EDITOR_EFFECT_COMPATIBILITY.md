@@ -29,6 +29,24 @@ The seven new modules use Ae's API-v1 WASM interface and independent Rust render
 | 时序画面抖动 | `org.effectcraft.necompat.camera-shake` | Deterministic time-based x/y translation plus tilt rotation. Not full S_Shake parity (including every axis/scale option). |
 | 径向波纹 | `org.effectcraft.necompat.ripple` | Independent radial animated warp. |
 
+## Publicly named effect mapping
+
+NovaVision's v0.756.0 release notes publicly name the effects below. This table records the closest Ae implementation path; “similar” does not mean pixel-identical parity.
+
+| Public Nova name | Ae implementation path | Current boundary |
+|---|---|---|
+| Deep Glow / Glow family | Native `ec.stylize.glow` plus clean-room `org.effectcraft.necompat.deep-glow` | Native glow and custom thresholded highlight diffusion are available as separate implementations. |
+| Radial Rays | Clean-room `org.effectcraft.necompat.radial-rays`; native `ec.generate.cclightrays` is also in the engine | Not claimed pixel-identical to Nova's/Alight Motion's version. |
+| Linear Streaks | Clean-room `org.effectcraft.necompat.linear-streaks`; native directional blur is `ec.blur.directional` | The custom module adds thresholded highlight streaks; full group-render performance parity is not claimed. |
+| BCC Magic Sharp | Clean-room `org.effectcraft.necompat.magic-sharp`; native `ec.blur.unsharp` / `ec.blur.sharpen` are related alternatives | The custom implementation is per-channel bilateral sharpening, not Boris FX binary or pixel-matched code. |
+| YY_Ramp+ | Native `ec.generate.gradientramp` plus clean-room `org.effectcraft.necompat.gradient-ramp` | Custom module has nine blend modes, including quantized 8-bit luma Lighter/Darker Color selection; full AE/Nova pixel identity is not claimed. |
+| S_Shake | Clean-room `org.effectcraft.necompat.camera-shake` | Has time-based X/Y movement and tilt. Adjustment-layer coordinate parity and every S_Shake option still need comparison tests. |
+| Ripple | Native `ec.distort.ripple` plus clean-room `org.effectcraft.necompat.ripple` | Similar category, not an assertion of exact implementation parity. |
+| Looks: Lift-Gamma-Gain | Native `ec.color.gammapedestalgain` | Existing native engine effect has 10 parameters; default ranges and channel response still need comparison with Nova's Looks preset. |
+| Looks: Neg Bleach Bypass | Native color-correction building blocks (`ec.color.huesaturation`, `ec.color.exposure`, `ec.color.colorbalance`) | No direct one-to-one built-in effect ID has been confirmed; do not count these building blocks as a completed exact port. |
+
+The native EffectCraft catalogue also includes related Blur, Distort, Generate, Simulation, Stylize, Color Correction and Transition entries. These native entries are available to the EffectCraft engine dependency used by the Android launcher, but each still requires final APK and on-device preview/export verification.
+
 ## Validation gates
 
 A module is only marked **WASM-validated** after:
