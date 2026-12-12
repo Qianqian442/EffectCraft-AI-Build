@@ -72,6 +72,12 @@ def load_manifest(source: str, name: str, expected_id: str) -> dict:
             lo, hi, default = item.get("min"), item.get("max"), item.get("default")
             if not all(isinstance(v, (int, float)) for v in (lo, hi, default)) or lo > hi or not lo <= default <= hi:
                 raise SystemExit(f"参数范围无效：{name}/{item.get('id')}")
+        if kind == "popup":
+            options, default = item.get("options"), item.get("default")
+            if not isinstance(options, list) or len(options) < 2 or any(not isinstance(v, str) or not v for v in options):
+                raise SystemExit(f"下拉选项缺失或无效：{name}/{item.get('id')}")
+            if not isinstance(default, int) or not 0 <= default < len(options):
+                raise SystemExit(f"下拉默认值超出选项范围：{name}/{item.get('id')}")
     expected_angles = EXPECTED_ANGLE_CONTROLS.get(name, set())
     actual_params = {item.get("id"): item for item in params}
     for param_id in expected_angles:
