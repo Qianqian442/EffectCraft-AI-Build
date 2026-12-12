@@ -40,10 +40,10 @@ jobs:
           grep -Fq 'poll_native_layout_result: Some' artcraft/lib/launcher_generator.py
           git -C vendor/effectcraft diff --check
           git -C artcraft diff --check
+          echo "UI hooks, native layout controls, and builder JNI callbacks are patched idempotently."
+          echo "This validates patch application, not native module packaging or APK compilation."
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
       - name: Type-check the patched native UI crate
         working-directory: vendor/effectcraft
         run: cargo check --locked -p effectcraft-ui-egui
-          echo "UI hooks, native layout controls, and builder JNI callbacks are patched idempotently."
-          echo "This validates patch application, not native module packaging or APK compilation."
