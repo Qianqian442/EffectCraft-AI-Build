@@ -149,6 +149,8 @@ on:
       - '.github/scripts/purzos_mobile_effects_pack.rs'
       - '.github/scripts/build_purzos_mobile_effects_pack.py'
       - '.github/scripts/import_purzOS_effects_to_native_layouts.py'
+      - '.github/scripts/import_gpuimage_extra_effects_to_native_layouts.py'
+      - '.github/workflows/validate-gpuimage-native-layout-import.yml'
       - '.github/workflows/validate-purzOS-native-layout-import.yml'
       - '.github/workflows/validate-purzos-mobile-effect-pack.yml'
       - '.github/scripts/build_free_materials_pack.py'
@@ -2198,6 +2200,20 @@ jobs:
           test -s "$CAPCRAFT_DIR/LICENSE-PURZOS-MIT.txt"
           test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 2 -maxdepth 2 -path '*/effect.toml' -path '*/purzos.*/*' | wc -l)" -eq 12
           echo "Imported twelve separate native AM SkSL and CapCraft WGSL effects; their own browser catalogues discover them."
+ 
+      - name: Import eight extra clean-room shaders into native AM and CapCraft catalogues
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          GPUIMAGE_DIR: ${{ github.workspace }}/android-gpuimage-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
+          python3 build-assets/.github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
+          test -s "$ABSENTMOTION_DIR/shared/assets/effects/licenses/GPUIMAGE-APACHE-2.0.txt"
+          test -s "$CAPCRAFT_DIR/LICENSE-GPUIMAGE-APACHE-2.0.txt"
+          test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage.*' | wc -l)" -eq 8
+          echo "Imported eight additional shader effects into AM SkSL and CapCraft WGSL native catalogues."
         
       - name: Configure preinstalled Android SDK
         shell: bash
@@ -4366,6 +4382,20 @@ jobs:
           test -s "$CAPCRAFT_DIR/LICENSE-PURZOS-MIT.txt"
           test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 2 -maxdepth 2 -path '*/effect.toml' -path '*/purzos.*/*' | wc -l)" -eq 12
           echo "Imported twelve separate native AM SkSL and CapCraft WGSL effects; their own browser catalogues discover them."
+ 
+      - name: Import eight extra clean-room shaders into native AM and CapCraft catalogues
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          GPUIMAGE_DIR: ${{ github.workspace }}/android-gpuimage-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
+          python3 build-assets/.github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
+          test -s "$ABSENTMOTION_DIR/shared/assets/effects/licenses/GPUIMAGE-APACHE-2.0.txt"
+          test -s "$CAPCRAFT_DIR/LICENSE-GPUIMAGE-APACHE-2.0.txt"
+          test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage.*' | wc -l)" -eq 8
+          echo "Imported eight additional shader effects into AM SkSL and CapCraft WGSL native catalogues."
         
       - name: Configure preinstalled Android SDK
         shell: bash
