@@ -101,7 +101,7 @@ def main() -> None:
     if "AE_ABSENTMOTION_MAVEN_VARIANT_V1" not in mg:
         mg = mg.rstrip() + '\n\nandroid {\n    publishing {\n        singleVariant("release")\n    }\n}\n// AE_ABSENTMOTION_MAVEN_VARIANT_V1\n'
     if "AE_ABSENTMOTION_MAVEN_AAR_V1" not in mg:
-        mg = mg.rstrip() + PUBLICATION + "\n"
+        mg = mg.rstrip() + PUBLICATION.rstrip() + "\n"
     module_gradle.write_text(mg, encoding="utf-8")
     print("AbsentMotion is configured to publish its ARM64 Android library as app.absentmotion:absentmotion-android:5.5.4 to Maven Local.")
 
