@@ -140,6 +140,18 @@ def patch_capcraft(root: Path) -> None:
     source = source.replace('            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")\n', "")
     source = remove_block(source, "    signingConfigs {", "    buildTypes {", "CapCraft application signing configuration")
     source = remove_block(source, "    buildTypes {", "    // reproducible builds: no dependency metadata signing block", "CapCraft app-only build types")
+    # \`dependenciesInfo\` belongs to the application packaging DSL. The embedded
+    # editor is converted to an Android library above, where AGP 9.5.1 does not
+    # expose that application-only block. Remove it explicitly after stripping
+    # the app-only buildTypes section; otherwise Kotlin DSL compilation fails.
+    source, metadata_blocks = re.subn(
+        r"(?m)^    dependenciesInfo \{\n[\s\S]*?^    \}\n?",
+        "",
+        source,
+        count=1,
+    )
+    if metadata_blocks != 1:
+        raise SystemExit("CapCraft application-only dependenciesInfo block was not found exactly once.")
     app_gradle.write_text(source, encoding="utf-8")
 
     app_file = root / "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/CapCraftApplication.kt"
