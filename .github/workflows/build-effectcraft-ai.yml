@@ -2630,6 +2630,13 @@ jobs:
               exit 1
             }
           done
+          for MODULE in gpuimage_glass_sphere gpuimage_kuwahara gpuimage_adaptive_threshold gpuimage_lbp gpuimage_polka_dot gpuimage_perlin gpuimage_threshold_sketch gpuimage_tilt_shift; do
+            test -s "source/effectcraft/assets/advanced-mobile-compat/ec_advanced_${MODULE}.wasm"
+            grep -Fq "../../../assets/advanced-mobile-compat/ec_advanced_${MODULE}.wasm" "$LAUNCHER_SRC" || {
+              echo "Additional GPUImage-family effect is not embedded in the Android launcher: ${MODULE}" >&2
+              exit 1
+            }
+          done
           for MODULE in brightness contrast saturation gamma exposure rgb hue white_balance monochrome false_color invert solarize vibrance luminance_threshold posterize emboss halftone crosshatch sobel sketch toon box_blur gaussian_blur zoom_blur swirl bulge sphere_refraction sepia levels haze highlight_shadow cga laplacian dilation grayscale pixelation vignette sharpen color_balance smooth_toon glass_sphere bilateral_blur kuwahara transform; do
             test -s "source/effectcraft/assets/gpuimage-compat/ec_gpuimage_${MODULE}.wasm"
             grep -Fq "../../../assets/gpuimage-compat/ec_gpuimage_${MODULE}.wasm" "$LAUNCHER_SRC" || {
@@ -2673,6 +2680,14 @@ jobs:
             "org.effectcraft.necompat.gradient-ramp" \
             "org.effectcraft.necompat.camera-shake" \
             "org.effectcraft.necompat.ripple" \
+            "org.effectcraft.gpuimage.glass-sphere" \
+            "org.effectcraft.gpuimage.kuwahara" \
+            "org.effectcraft.gpuimage.adaptive-threshold" \
+            "org.effectcraft.gpuimage.local-binary-pattern" \
+            "org.effectcraft.gpuimage.polka-dot" \
+            "org.effectcraft.gpuimage.perlin-noise" \
+            "org.effectcraft.gpuimage.threshold-sketch" \
+            "org.effectcraft.gpuimage.tilt-shift" \
             "org.purzbeats.ofx.pixel-sort" \
             "org.purzbeats.ofx.bloom" \
             "org.purzbeats.ofx.chromatic-aberration" \
