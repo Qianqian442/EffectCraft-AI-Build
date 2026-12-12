@@ -68,7 +68,7 @@ jobs:
           import json, tomllib
           from pathlib import Path
           root = Path("capcraft-source/src/crates/concat-effects/packages")
-          entries = sorted(root.glob("kadro-*/effect.toml"))
+          entries = sorted(root.glob("concat.kadro-*/effect.toml"))
           assert len(entries) == 26, len(entries)
           for manifest_path in entries:
               data = tomllib.loads(manifest_path.read_text())
