@@ -2163,7 +2163,7 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/build_advanced_mobile_effects_pack.py
           python3 build-assets/.github/scripts/build_advanced_mobile_effects_pack.py
 
-      - name: Build and register 34 Apache-2.0 GPUImage-compatible filters
+      - name: Build and register 44 Apache-2.0 GPUImage-compatible filters
         env:
           GPUIMAGE_DIR: ${{ github.workspace }}/android-gpuimage-source
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
@@ -2630,7 +2630,7 @@ jobs:
               exit 1
             }
           done
-          for MODULE in brightness contrast saturation gamma exposure rgb hue white_balance monochrome false_color invert solarize vibrance luminance_threshold posterize emboss halftone crosshatch sobel sketch toon box_blur gaussian_blur zoom_blur swirl bulge sphere_refraction sepia levels haze highlight_shadow cga laplacian dilation; do
+          for MODULE in brightness contrast saturation gamma exposure rgb hue white_balance monochrome false_color invert solarize vibrance luminance_threshold posterize emboss halftone crosshatch sobel sketch toon box_blur gaussian_blur zoom_blur swirl bulge sphere_refraction sepia levels haze highlight_shadow cga laplacian dilation grayscale pixelation vignette sharpen color_balance smooth_toon glass_sphere bilateral_blur kuwahara transform; do
             test -s "source/effectcraft/assets/gpuimage-compat/ec_gpuimage_${MODULE}.wasm"
             grep -Fq "../../../assets/gpuimage-compat/ec_gpuimage_${MODULE}.wasm" "$LAUNCHER_SRC" || {
               echo "GPUImage-compatible effect is not embedded in the Android launcher: ${MODULE}" >&2
@@ -2711,40 +2711,50 @@ jobs:
             exit 1
           }
           for EFFECT_ID in \
-            "org.gpuimage.brightness" \\
-            "org.gpuimage.contrast" \\
-            "org.gpuimage.saturation" \\
-            "org.gpuimage.gamma" \\
-            "org.gpuimage.exposure" \\
-            "org.gpuimage.rgb" \\
-            "org.gpuimage.hue" \\
-            "org.gpuimage.white-balance" \\
-            "org.gpuimage.monochrome" \\
-            "org.gpuimage.false-color" \\
-            "org.gpuimage.invert" \\
-            "org.gpuimage.solarize" \\
-            "org.gpuimage.vibrance" \\
-            "org.gpuimage.luminance-threshold" \\
-            "org.gpuimage.posterize" \\
-            "org.gpuimage.emboss" \\
-            "org.gpuimage.halftone" \\
-            "org.gpuimage.crosshatch" \\
-            "org.gpuimage.sobel" \\
-            "org.gpuimage.sketch" \\
-            "org.gpuimage.toon" \\
-            "org.gpuimage.box-blur" \\
-            "org.gpuimage.gaussian-blur" \\
-            "org.gpuimage.zoom-blur" \\
-            "org.gpuimage.swirl" \\
-            "org.gpuimage.bulge" \\
-            "org.gpuimage.sphere-refraction" \\
-            "org.gpuimage.sepia" \\
-            "org.gpuimage.levels" \\
-            "org.gpuimage.haze" \\
-            "org.gpuimage.highlight-shadow" \\
-            "org.gpuimage.cga" \\
-            "org.gpuimage.laplacian" \\
-            "org.gpuimage.dilation";
+            "org.gpuimage.brightness" \
+            "org.gpuimage.contrast" \
+            "org.gpuimage.saturation" \
+            "org.gpuimage.gamma" \
+            "org.gpuimage.exposure" \
+            "org.gpuimage.rgb" \
+            "org.gpuimage.hue" \
+            "org.gpuimage.white-balance" \
+            "org.gpuimage.monochrome" \
+            "org.gpuimage.false-color" \
+            "org.gpuimage.invert" \
+            "org.gpuimage.solarize" \
+            "org.gpuimage.vibrance" \
+            "org.gpuimage.luminance-threshold" \
+            "org.gpuimage.posterize" \
+            "org.gpuimage.emboss" \
+            "org.gpuimage.halftone" \
+            "org.gpuimage.crosshatch" \
+            "org.gpuimage.sobel" \
+            "org.gpuimage.sketch" \
+            "org.gpuimage.toon" \
+            "org.gpuimage.box-blur" \
+            "org.gpuimage.gaussian-blur" \
+            "org.gpuimage.zoom-blur" \
+            "org.gpuimage.swirl" \
+            "org.gpuimage.bulge" \
+            "org.gpuimage.sphere-refraction" \
+            "org.gpuimage.sepia" \
+            "org.gpuimage.levels" \
+            "org.gpuimage.haze" \
+            "org.gpuimage.highlight-shadow" \
+            "org.gpuimage.cga" \
+            "org.gpuimage.laplacian" \
+            "org.gpuimage.dilation" \
+            "org.gpuimage.grayscale" \
+            "org.gpuimage.pixelation" \
+            "org.gpuimage.vignette" \
+            "org.gpuimage.sharpen" \
+            "org.gpuimage.color-balance" \
+            "org.gpuimage.smooth-toon" \
+            "org.gpuimage.glass-sphere" \
+            "org.gpuimage.bilateral-blur" \
+            "org.gpuimage.kuwahara" \
+            "org.gpuimage.transform";
             grep -Fq "$EFFECT_ID" "$SAPPHIRE_STRINGS" || {
               echo "GPUImage-compatible effect missing from APK: $EFFECT_ID" >&2
               exit 1
@@ -4345,7 +4355,7 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/build_advanced_mobile_effects_pack.py
           python3 build-assets/.github/scripts/build_advanced_mobile_effects_pack.py
 
-      - name: Build and register 34 Apache-2.0 GPUImage-compatible filters
+      - name: Build and register 44 Apache-2.0 GPUImage-compatible filters
         env:
           GPUIMAGE_DIR: ${{ github.workspace }}/android-gpuimage-source
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
@@ -4812,7 +4822,7 @@ jobs:
               exit 1
             }
           done
-          for MODULE in brightness contrast saturation gamma exposure rgb hue white_balance monochrome false_color invert solarize vibrance luminance_threshold posterize emboss halftone crosshatch sobel sketch toon box_blur gaussian_blur zoom_blur swirl bulge sphere_refraction sepia levels haze highlight_shadow cga laplacian dilation; do
+          for MODULE in brightness contrast saturation gamma exposure rgb hue white_balance monochrome false_color invert solarize vibrance luminance_threshold posterize emboss halftone crosshatch sobel sketch toon box_blur gaussian_blur zoom_blur swirl bulge sphere_refraction sepia levels haze highlight_shadow cga laplacian dilation grayscale pixelation vignette sharpen color_balance smooth_toon glass_sphere bilateral_blur kuwahara transform; do
             test -s "source/effectcraft/assets/gpuimage-compat/ec_gpuimage_${MODULE}.wasm"
             grep -Fq "../../../assets/gpuimage-compat/ec_gpuimage_${MODULE}.wasm" "$LAUNCHER_SRC" || {
               echo "GPUImage-compatible effect is not embedded in the Android launcher: ${MODULE}" >&2
@@ -4893,40 +4903,50 @@ jobs:
             exit 1
           }
           for EFFECT_ID in \
-            "org.gpuimage.brightness" \\
-            "org.gpuimage.contrast" \\
-            "org.gpuimage.saturation" \\
-            "org.gpuimage.gamma" \\
-            "org.gpuimage.exposure" \\
-            "org.gpuimage.rgb" \\
-            "org.gpuimage.hue" \\
-            "org.gpuimage.white-balance" \\
-            "org.gpuimage.monochrome" \\
-            "org.gpuimage.false-color" \\
-            "org.gpuimage.invert" \\
-            "org.gpuimage.solarize" \\
-            "org.gpuimage.vibrance" \\
-            "org.gpuimage.luminance-threshold" \\
-            "org.gpuimage.posterize" \\
-            "org.gpuimage.emboss" \\
-            "org.gpuimage.halftone" \\
-            "org.gpuimage.crosshatch" \\
-            "org.gpuimage.sobel" \\
-            "org.gpuimage.sketch" \\
-            "org.gpuimage.toon" \\
-            "org.gpuimage.box-blur" \\
-            "org.gpuimage.gaussian-blur" \\
-            "org.gpuimage.zoom-blur" \\
-            "org.gpuimage.swirl" \\
-            "org.gpuimage.bulge" \\
-            "org.gpuimage.sphere-refraction" \\
-            "org.gpuimage.sepia" \\
-            "org.gpuimage.levels" \\
-            "org.gpuimage.haze" \\
-            "org.gpuimage.highlight-shadow" \\
-            "org.gpuimage.cga" \\
-            "org.gpuimage.laplacian" \\
-            "org.gpuimage.dilation";
+            "org.gpuimage.brightness" \
+            "org.gpuimage.contrast" \
+            "org.gpuimage.saturation" \
+            "org.gpuimage.gamma" \
+            "org.gpuimage.exposure" \
+            "org.gpuimage.rgb" \
+            "org.gpuimage.hue" \
+            "org.gpuimage.white-balance" \
+            "org.gpuimage.monochrome" \
+            "org.gpuimage.false-color" \
+            "org.gpuimage.invert" \
+            "org.gpuimage.solarize" \
+            "org.gpuimage.vibrance" \
+            "org.gpuimage.luminance-threshold" \
+            "org.gpuimage.posterize" \
+            "org.gpuimage.emboss" \
+            "org.gpuimage.halftone" \
+            "org.gpuimage.crosshatch" \
+            "org.gpuimage.sobel" \
+            "org.gpuimage.sketch" \
+            "org.gpuimage.toon" \
+            "org.gpuimage.box-blur" \
+            "org.gpuimage.gaussian-blur" \
+            "org.gpuimage.zoom-blur" \
+            "org.gpuimage.swirl" \
+            "org.gpuimage.bulge" \
+            "org.gpuimage.sphere-refraction" \
+            "org.gpuimage.sepia" \
+            "org.gpuimage.levels" \
+            "org.gpuimage.haze" \
+            "org.gpuimage.highlight-shadow" \
+            "org.gpuimage.cga" \
+            "org.gpuimage.laplacian" \
+            "org.gpuimage.dilation" \
+            "org.gpuimage.grayscale" \
+            "org.gpuimage.pixelation" \
+            "org.gpuimage.vignette" \
+            "org.gpuimage.sharpen" \
+            "org.gpuimage.color-balance" \
+            "org.gpuimage.smooth-toon" \
+            "org.gpuimage.glass-sphere" \
+            "org.gpuimage.bilateral-blur" \
+            "org.gpuimage.kuwahara" \
+            "org.gpuimage.transform";
             grep -Fq "$EFFECT_ID" "$SAPPHIRE_STRINGS" || {
               echo "GPUImage-compatible effect missing from APK: $EFFECT_ID" >&2
               exit 1
