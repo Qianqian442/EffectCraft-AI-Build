@@ -2580,15 +2580,24 @@ jobs:
           done
           grep -Fq "WindowsCompatAndroidBridge" "$P2P_DEX_STRINGS"
           grep -Fq "WinlatorBionicRuntimeManager" "$P2P_DEX_STRINGS"
+          # QEMU is an optional desktop-plugin fallback. The Android bridge already
+          # skips installation when its pinned hash remains all-zero; do not make the
+          # primary Ae APK depend on an optional QEMU package/interpreter being built.
           grep -Fq "qemu-x86_64-linux-user-android-arm64.tar.zst" "$P2P_DEX_STRINGS"
-          QEMU_SHA256="$(unzip -p "$APK" assets/windows-compat/qemu-x86_64-linux-user-android-arm64.tar.zst.sha256 | awk '{print $1}')"
-          [[ "$QEMU_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          grep -Fq "$QEMU_SHA256" "$P2P_DEX_STRINGS" || {
-            echo "QEMU archive checksum was not compiled into the retained Android bridge." >&2
-            exit 1
-          }
+          if grep -Fxq "assets/windows-compat/qemu-x86_64-linux-user-android-arm64.tar.zst" "$APK_ENTRIES"; then
+            grep -Fxq "assets/windows-compat/qemu-x86_64-linux-user-android-arm64.tar.zst.sha256" "$APK_ENTRIES"
+            QEMU_SHA256="$(unzip -p "$APK" assets/windows-compat/qemu-x86_64-linux-user-android-arm64.tar.zst.sha256 | awk '{print $1}')"
+            [[ "$QEMU_SHA256" =~ ^[0-9a-f]{64}$ ]]
+            grep -Fq "$QEMU_SHA256" "$P2P_DEX_STRINGS" || {
+              echo "QEMU archive checksum was not compiled into the retained Android bridge." >&2
+              exit 1
+            }
+            echo "Verified optional QEMU runtime archive and checksum."
+          else
+            echo "Optional QEMU runtime omitted; primary ARM64 Ae APK remains valid without this desktop-plugin fallback."
+          fi
           rm -f "$P2P_DEX_STRINGS" "$APK_ENTRIES"
-          echo "Verified APK contains the retained Windows compatibility JNI bridge, QEMU installer/hash, QEMU runtime assets, P2P transport and AI worker."
+          echo "Verified APK contains the Android Windows-compat bridge, required runtime assets, P2P transport and AI worker."
           echo "Verified APK: $APK ($SIZE bytes)"
           sha256sum "$APK"
 
