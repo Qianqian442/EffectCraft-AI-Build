@@ -338,7 +338,7 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str, str]
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {toml_quote('concat.kadro-' + key.removeprefix('kadro-'))}",
+        f"id = {toml_quote('capcraft.kadro-' + key.removeprefix('kadro-'))}",
         f"name = {toml_quote(name)}",
         "version = 1",
         'kind = "effect"',
@@ -346,8 +346,6 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str, str]
         f"order = {order}",
         f"description = {toml_quote(description)}",
     ]
-    if any(p["id"] == "amount" for p in definition["params"]):
-        lines.append('intensity = "amount"')
     for p in definition["params"]:
         label = p["label"]
         lines.extend([
@@ -397,7 +395,7 @@ def main() -> None:
     for order, record in enumerate(records, start=900):
         definition = json.loads(record.read_text(encoding="utf-8"))
         manifest, shader, fixtures = make_package(record.stem, definition, order)
-        folder = package_root / ("concat." + record.stem)
+        folder = package_root / ("capcraft.kadro-" + record.stem.removeprefix("kadro-"))
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
         (folder / "effect.wgsl").write_text(shader, encoding="utf-8")
