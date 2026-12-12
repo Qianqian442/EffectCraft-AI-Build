@@ -306,7 +306,7 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
 """),
 "fx.doubleVision": ("重影", "扭曲", "叠加偏移画面，形成动态重影。", """
 fn effect(uv: vec2<f32>) -> vec4<f32> {
-    let off = vec2<f32>(sin(frame.time * params.speed), cos(frame.time * params.speed * 0.7)) * params.amount * 30.0 / frame.size;
+    let off = vec2<f32>(sin(frame.time), cos(frame.time * 0.7)) * params.amount * 30.0 / frame.size;
     return mix(sample(uv), sample(clamp(uv + off, vec2<f32>(0.0), vec2<f32>(1.0))), 0.45);
 }
 """),
@@ -330,10 +330,18 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
     if source_id not in PACKS:
         raise ValueError(f"No native WGSL port exists for {key} ({source_id})")
     name, category, description, wgsl = PACKS[source_id]
+    declared = {p["id"] for p in definition["params"]}
+    referenced = set(re.findall(r"params\.([A-Za-z_][A-Za-z0-9_]*)", wgsl))
+    missing = referenced - declared
+    if missing:
+        raise ValueError(f"{key}: WGSL references undeclared parameters: {sorted(missing)}")
+    params = [p for p in definition["params"] if p["id"] in referenced]
+    if not params:
+        raise ValueError(f"{key}: native WGSL package has no exposed parameters")
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {toml_quote('kadro.' + key.removeprefix('kadro-'))}",
+        f"id = {toml_quote('concat.kadro-' + key.removeprefix('kadro-'))}",
         f"name = {toml_quote(name)}",
         "version = 1",
         'kind = "effect"',
@@ -341,9 +349,9 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
         f"order = {order}",
         f"description = {toml_quote(description)}",
     ]
-    if any(p["id"] == "amount" for p in definition["params"]):
+    if any(p["id"] == "amount" for p in params):
         lines.append('intensity = "amount"')
-    for p in definition["params"]:
+    for p in params:
         label = p["label"]
         lines.extend([
             "",
