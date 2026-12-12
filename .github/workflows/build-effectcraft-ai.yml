@@ -1,4 +1,4 @@
-# [reuse-runtime-artifacts] Reuse verified Box64/FEXCore/QEMU/AEX artifacts from run 47494206870 for the final AM AAR and Ae APK integration.
+# [reuse-runtime-artifacts] Reuse verified Box64/FEXCore/QEMU/AEX artifacts from run 47494206870 with canonical CapCraft effect package paths.
 # [reuse-runtime-artifacts] Keep packaging retries on the pinned verified runtime bundle; avoid rebuilding Box64/FEXCore/QEMU/AEX.
 # AM portrait workspace is part of the Android validation/build path.
 # Rebuild request: publish a fresh signed APK against the current account-service backend.
@@ -2217,7 +2217,7 @@ jobs:
           python3 build-assets/.github/scripts/import_purzOS_effects_to_native_layouts.py
           test -s "$ABSENTMOTION_DIR/shared/assets/effects/licenses/PURZOS-MIT.txt"
           test -s "$CAPCRAFT_DIR/LICENSE-PURZOS-MIT.txt"
-          test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 2 -maxdepth 2 -path '*/effect.toml' -path '*/purzos.*/*' | wc -l)" -eq 12
+          test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 2 -maxdepth 2 -path '*/effect.toml' -path '*/capcraft.purzos-*/*' | wc -l)" -eq 12
           echo "Imported twelve separate native AM SkSL and CapCraft WGSL effects; their own browser catalogues discover them."
  
       - name: Import eight extra clean-room shaders into native AM and CapCraft catalogues
@@ -2231,7 +2231,7 @@ jobs:
           python3 build-assets/.github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
           test -s "$ABSENTMOTION_DIR/shared/assets/effects/licenses/GPUIMAGE-APACHE-2.0.txt"
           test -s "$CAPCRAFT_DIR/LICENSE-GPUIMAGE-APACHE-2.0.txt"
-          test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage-*' | wc -l)" -eq 8
+          test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 1 -maxdepth 1 -type d -name 'capcraft.ae-gpuimage-*' | wc -l)" -eq 8
           echo "Imported eight additional shader effects into AM SkSL and CapCraft WGSL native catalogues."
         
       - name: Configure preinstalled Android SDK
