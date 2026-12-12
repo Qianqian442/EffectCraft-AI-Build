@@ -35,6 +35,10 @@ jobs:
           repository: wasabeef/android-gpuimage
           ref: ceea576ec931c2968431ad46f1fb2e6d68a542e2
           path: android-gpuimage-source
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
       - name: Generate the GPUImage compatibility packages
