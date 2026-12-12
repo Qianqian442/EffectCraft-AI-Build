@@ -122,6 +122,31 @@ def patch_home(root: Path) -> None:
     print("Patched native AbsentMotion home navigation; editor/timeline source was not modified.")
 
 
+
+def patch_cyclic_curve_chips(root: Path) -> None:
+    path = root / "shared/kotlin/app/absentmotion/ui/editor/panels/EasingPanel.kt"
+    source = path.read_text(encoding="utf-8")
+    marker = "AE_AM_REMOVE_DUPLICATE_CYCLIC_CHIPS_V1"
+    if marker in source:
+        print("Duplicate cyclic Repeat/Ping-Pong chips already removed.")
+        return
+    old = """        if (easing.type == "cyclic") {
+            val crest = easing.p.getOrNull(2) ?: 0.5f
+            Row(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                RampChip(stringResource(R.string.loop_repeat), true, crest >= 0.9f) { state.setEasing(easing.with(2, 1f)) }
+                RampChip(stringResource(R.string.loop_ping_pong), true, crest < 0.9f) { state.setEasing(easing.with(2, 0.5f)) }
+            }
+        }"""
+    if source.count(old) != 1:
+        raise SystemExit(f"Remove cyclic curve chips: expected exactly one Repeat/Ping-Pong row, found {source.count(old)}")
+    source = source.replace(old, "        // " + marker + ": hide the duplicate Repeat/Ping-Pong chips; keep native cyclic easing.", 1)
+    if "RampChip(stringResource(R.string.loop_repeat)" in source or "RampChip(stringResource(R.string.loop_ping_pong)" in source:
+        raise SystemExit("The duplicate cyclic Repeat/Ping-Pong chips are still present.")
+    if 'easing.type == "cyclic"' not in source or "state.setEasing" not in source:
+        raise SystemExit("Cyclic easing behavior was unexpectedly removed while trimming its duplicate chips.")
+    path.write_text(source, encoding="utf-8")
+    print("Removed only the duplicate cyclic Repeat/Ping-Pong chips; native easing behavior remains.")
+
 def main() -> None:
     root_value = os.environ.get("ABSENTMOTION_DIR")
     if not root_value:
@@ -130,6 +155,7 @@ def main() -> None:
     if not (root / "LICENSE").is_file():
         raise SystemExit("AbsentMotion source checkout is incomplete or missing its licence.")
     patch_home(root)
+    patch_cyclic_curve_chips(root)
 
 
 if __name__ == "__main__":
