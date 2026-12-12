@@ -331,10 +331,13 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
         raise ValueError(f"No native WGSL port exists for {key} ({source_id})")
     name, category, description, wgsl = PACKS[source_id]
     declared = {p["id"] for p in definition["params"]}
-    referenced = set(re.findall(r"\\bparams\\.([A-Za-z_][A-Za-z0-9_]*)", wgsl))
+    referenced = set(re.findall(r"params\\.([A-Za-z_][A-Za-z0-9_]*)", wgsl))
     missing = referenced - declared
     if missing:
         raise ValueError(f"{key}: WGSL references undeclared parameters: {sorted(missing)}")
+    params = [p for p in definition["params"] if p["id"] in referenced]
+    if not params:
+        raise ValueError(f"{key}: native WGSL package has no exposed parameters")
     lines = [
         "format = 2", "",
         "[effect]",
@@ -346,9 +349,9 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
         f"order = {order}",
         f"description = {toml_quote(description)}",
     ]
-    if any(p["id"] == "amount" for p in definition["params"]):
+    if any(p["id"] == "amount" for p in params):
         lines.append('intensity = "amount"')
-    for p in definition["params"]:
+    for p in params:
         label = p["label"]
         lines.extend([
             "",
