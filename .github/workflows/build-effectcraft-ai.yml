@@ -2213,7 +2213,7 @@ jobs:
           python3 build-assets/.github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
           test -s "$ABSENTMOTION_DIR/shared/assets/effects/licenses/GPUIMAGE-APACHE-2.0.txt"
           test -s "$CAPCRAFT_DIR/LICENSE-GPUIMAGE-APACHE-2.0.txt"
-          test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage.*' | wc -l)" -eq 8
+          test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage-*' | wc -l)" -eq 8
           echo "Imported eight additional shader effects into AM SkSL and CapCraft WGSL native catalogues."
         
       - name: Configure preinstalled Android SDK
