@@ -86,7 +86,7 @@ def main() -> None:
     wrapper.write_text(wp, encoding="utf-8")
     mg = module_gradle.read_text(encoding="utf-8")
     # API 36 satisfies the pinned AndroidX dependencies; retain upstream NDK 30 for C++.
-    mg = once(mg, "    compileSdk = 37\n", "    compileSdk = 36\n", "AbsentMotion compile SDK compatibility")
+    mg = once(mg, "    compileSdk = 37\n", "    compileSdk = 37\n", "AbsentMotion compile SDK compatibility")
     if 'id("maven-publish")' not in mg:
         mg = once(mg, 'plugins {\n    id("com.android.library")\n    id("org.jetbrains.kotlin.plugin.compose")\n}', MODULE_PLUGIN, "Maven publication plugin")
     if 'manifestPlaceholders["variant"]' not in mg:
