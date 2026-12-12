@@ -6,6 +6,8 @@ on:
       - ".github/scripts/prepare_absentmotion_android_library.py"
       - ".github/scripts/prepare_absentmotion_maven_aar.py"
       - ".github/scripts/enable_am_aar_host_dependency.py"
+      - ".github/scripts/trim_absentmotion_home.py"
+      - ".github/scripts/add_am_home_layout_handoff.py"
       - ".github/workflows/validate-absentmotion-library-prep.yml"
   workflow_dispatch:
 
@@ -43,6 +45,21 @@ jobs:
           grep -Fq "app.absentmotion:absentmotion-android:5.5.4" artcraft/lib/android_project.py
           grep -Fq "compileSdk {max(target_sdk, 35)}" artcraft/lib/android_project.py
           grep -Fq "minSdk {max(min_sdk, 33)}" artcraft/lib/android_project.py
+      - name: Apply native AM home and cyclic-curve UI changes before AAR compilation
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/trim_absentmotion_home.py .github/scripts/add_am_home_layout_handoff.py
+          python3 .github/scripts/trim_absentmotion_home.py
+          python3 .github/scripts/add_am_home_layout_handoff.py
+          HOME_SOURCE="absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt"
+          CURVE_SOURCE="absentmotion/shared/kotlin/app/absentmotion/ui/editor/panels/EasingPanel.kt"
+          grep -Fq 'AE_AM_HOME_TRIM_V1' "$HOME_SOURCE"
+          grep -Fq 'AE_AM_HOME_LAYOUT_HANDOFF_V1' "$HOME_SOURCE"
+          grep -Fq 'AE_AM_REMOVE_DUPLICATE_CYCLIC_CHIPS_V1' "$CURVE_SOURCE"
+          ! grep -Fq 'RampChip(stringResource(R.string.loop_repeat)' "$CURVE_SOURCE"
+          ! grep -Fq 'RampChip(stringResource(R.string.loop_ping_pong)' "$CURVE_SOURCE"
       - name: Install Java and Android SDK for the native AAR build
         uses: actions/setup-java@v4
         with:
