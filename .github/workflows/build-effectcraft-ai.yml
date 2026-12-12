@@ -1366,8 +1366,8 @@ jobs:
           patcher.write_text(patch_source, encoding="utf-8")
           for index, line in enumerate(decoded.splitlines()):
               if "header" in line.lower() or "insertion point" in line.lower():
-                  start = max(0, index - 3)
-                  end = min(len(decoded.splitlines()), index + 4)
+                  start = max(0, index - 8)
+                  end = min(len(decoded.splitlines()), index + 20)
                   print(f"AI_PATCH_SOURCE[{start + 1}:{end}]\\n" + "\\n".join(decoded.splitlines()[start:end]))
           PY
           mkdir -p "$EFFECTCRAFT_DIR/assets"
