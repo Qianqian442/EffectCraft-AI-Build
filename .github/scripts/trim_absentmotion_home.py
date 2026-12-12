@@ -128,23 +128,23 @@ def patch_home(root: Path) -> None:
     )
     source = replace_once(
         source,
-        "            Text(\\"Ae×am\\", Modifier.clickable { layoutSwitchOpen = true }, color = Am.Navy, fontSize = 22.sp, fontWeight = FontWeight.Medium)\n"
+        "            Text(\"Ae×am\", Modifier.clickable { layoutSwitchOpen = true }, color = Am.Navy, fontSize = 22.sp, fontWeight = FontWeight.Medium)\n"
         "        }\n"
         "        AnimatedVisibility(\n"
         "            !searching,\n"
         "            Modifier.align(Alignment.CenterEnd).padding(end = 50.dp),",
-        "            Text(\\"Ae×am\\", Modifier.clickable { layoutSwitchOpen = true }, color = Am.Navy, fontSize = 22.sp, fontWeight = FontWeight.Medium)\n"
+        "            Text(\"Ae×am\", Modifier.clickable { layoutSwitchOpen = true }, color = Am.Navy, fontSize = 22.sp, fontWeight = FontWeight.Medium)\n"
         "        }\n"
         "        if (layoutSwitchOpen) AlertDialog(\n"
         "            onDismissRequest = { layoutSwitchOpen = false },\n"
-        "            title = { Text(\\"切换布局\\") },\n"
+        "            title = { Text(\"切换布局\") },\n"
         "            text = { Column {\n"
-        "                Text(\\"Ae 布局\\", Modifier.fillMaxWidth().clickable { layoutSwitchOpen = false; onSwitchLayout(\\"Ae\\") }.padding(12.dp))\n"
-        "                Text(\\"CapCraft 布局\\", Modifier.fillMaxWidth().clickable { layoutSwitchOpen = false; onSwitchLayout(\\"CapCraft\\") }.padding(12.dp))\n"
-        "                Text(\\"NV 布局（开发中）\\", Modifier.fillMaxWidth().padding(12.dp), color = Am.Navy.copy(alpha = 0.45f))\n"
-        "                Text(\\"Nova Editor（开发中）\\", Modifier.fillMaxWidth().padding(12.dp), color = Am.Navy.copy(alpha = 0.45f))\n"
+        "                Text(\"Ae 布局\", Modifier.fillMaxWidth().clickable { layoutSwitchOpen = false; onSwitchLayout(\"Ae\") }.padding(12.dp))\n"
+        "                Text(\"CapCraft 布局\", Modifier.fillMaxWidth().clickable { layoutSwitchOpen = false; onSwitchLayout(\"CapCraft\") }.padding(12.dp))\n"
+        "                Text(\"NV 布局（开发中）\", Modifier.fillMaxWidth().padding(12.dp), color = Am.Navy.copy(alpha = 0.45f))\n"
+        "                Text(\"Nova Editor（开发中）\", Modifier.fillMaxWidth().padding(12.dp), color = Am.Navy.copy(alpha = 0.45f))\n"
         "            } },\n"
-        "            confirmButton = { Text(\\"取消\\", Modifier.clickable { layoutSwitchOpen = false }.padding(12.dp)) },\n"
+        "            confirmButton = { Text(\"取消\", Modifier.clickable { layoutSwitchOpen = false }.padding(12.dp)) },\n"
         "        )\n"
         "        AnimatedVisibility(\n"
         "            !searching,\n"
@@ -206,8 +206,8 @@ def patch_activity_return(root: Path) -> None:
         '    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")\n    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {',
         "    // " + marker + "\n"
         "    private fun returnToHostLayout(layout: String) {\n"
-        "        if (layout != \\"Ae\\" && layout != \\"CapCraft\\") return\n"
-        "        setResult(RESULT_OK, Intent().putExtra(\\"ae.layout.request\\", layout))\n"
+        "        if (layout != \"Ae\" && layout != \"CapCraft\") return\n"
+        "        setResult(RESULT_OK, Intent().putExtra(\"ae.layout.request\", layout))\n"
         "        finish()\n"
         "    }\n\n"
         '    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")\n    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {',
