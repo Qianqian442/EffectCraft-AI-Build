@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-MARKER = "AE_AM_HOME_TRIM_V1"
+MARKER = "AE_AM_HOME_TRIM_V2"
 
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:
@@ -108,15 +108,54 @@ def patch_home(root: Path) -> None:
 
     source = replace_once(
         source,
+        "    dropEnabled: Boolean = true,\n) {",
+        "    dropEnabled: Boolean = true,\n    onSwitchLayout: (String) -> Unit = {},\n) {",
+        "expose native AM home layout switch callback",
+    )
+    source = replace_once(
+        source,
+        "    var chosen by remember { mutableStateOf<Set<String>>(emptySet()) }",
+        "    var chosen by remember { mutableStateOf<Set<String>>(emptySet()) }\n"
+        "    var layoutSwitchOpen by remember { mutableStateOf(false) }",
+        "add native layout switch dialog state",
+    )
+
+    source = replace_once(
+        source,
         'Text("AbsentMotion", color = Am.Navy, fontSize = 22.sp, fontWeight = FontWeight.Medium)',
-        'Text("Ae×am", color = Am.Navy, fontSize = 22.sp, fontWeight = FontWeight.Medium)',
-        "use Ae×am in the native AM home header",
+        'Text("Ae×am", Modifier.clickable { layoutSwitchOpen = true }, color = Am.Navy, fontSize = 22.sp, fontWeight = FontWeight.Medium)',
+        "make Ae×am header open the native layout switch",
+    )
+    source = replace_once(
+        source,
+        "            Text(\\"Ae×am\\", Modifier.clickable { layoutSwitchOpen = true }, color = Am.Navy, fontSize = 22.sp, fontWeight = FontWeight.Medium)\n"
+        "        }\n"
+        "        AnimatedVisibility(\n"
+        "            !searching,\n"
+        "            Modifier.align(Alignment.CenterEnd).padding(end = 50.dp),",
+        "            Text(\\"Ae×am\\", Modifier.clickable { layoutSwitchOpen = true }, color = Am.Navy, fontSize = 22.sp, fontWeight = FontWeight.Medium)\n"
+        "        }\n"
+        "        if (layoutSwitchOpen) AlertDialog(\n"
+        "            onDismissRequest = { layoutSwitchOpen = false },\n"
+        "            title = { Text(\\"切换布局\\") },\n"
+        "            text = { Column {\n"
+        "                Text(\\"Ae 布局\\", Modifier.fillMaxWidth().clickable { layoutSwitchOpen = false; onSwitchLayout(\\"Ae\\") }.padding(12.dp))\n"
+        "                Text(\\"CapCraft 布局\\", Modifier.fillMaxWidth().clickable { layoutSwitchOpen = false; onSwitchLayout(\\"CapCraft\\") }.padding(12.dp))\n"
+        "                Text(\\"NV 布局（开发中）\\", Modifier.fillMaxWidth().padding(12.dp), color = Am.Navy.copy(alpha = 0.45f))\n"
+        "                Text(\\"Nova Editor（开发中）\\", Modifier.fillMaxWidth().padding(12.dp), color = Am.Navy.copy(alpha = 0.45f))\n"
+        "            } },\n"
+        "            confirmButton = { Text(\\"取消\\", Modifier.clickable { layoutSwitchOpen = false }.padding(12.dp)) },\n"
+        "        )\n"
+        "        AnimatedVisibility(\n"
+        "            !searching,\n"
+        "            Modifier.align(Alignment.CenterEnd).padding(end = 50.dp),",
+        "add native Ae/AM/CapCraft layout selector while keeping unfinished layouts disabled",
     )
 
     # The editor implementation is deliberately outside this patch.
     if "CommunityTab(fill" in source or "TemplatesTab(version" in source or "ToolsTab(fill" in source:
         raise SystemExit("A removed home destination is still reachable in HomeScreen.")
-    if "AE_AM_HOME_TRIM_V1" not in source:
+    if MARKER not in source:
         raise SystemExit("Home trim marker missing after patch.")
     path.write_text(source, encoding="utf-8")
     print("Patched native AbsentMotion home navigation; editor/timeline source was not modified.")
@@ -147,6 +186,37 @@ def patch_cyclic_curve_chips(root: Path) -> None:
     path.write_text(source, encoding="utf-8")
     print("Removed only the duplicate cyclic Repeat/Ping-Pong chips; native easing behavior remains.")
 
+
+def patch_activity_return(root: Path) -> None:
+    path = root / "android/src/main/kotlin/app/absentmotion/MainActivity.kt"
+    source = path.read_text(encoding="utf-8")
+    marker = "AE_AM_LAYOUT_RETURN_V1"
+    if marker in source:
+        print("AbsentMotion host layout return is already wired.")
+        return
+    source = replace_once(
+        source,
+        "                                dropEnabled = projectLinkInput == null && editingTemplate == null && exportingFromList == null && !opening,\n",
+        "                                dropEnabled = projectLinkInput == null && editingTemplate == null && exportingFromList == null && !opening,\n"
+        "                                onSwitchLayout = ::returnToHostLayout,\n",
+        "wire AM home layout selector to Activity result",
+    )
+    source = replace_once(
+        source,
+        '    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")\n    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {',
+        "    // " + marker + "\n"
+        "    private fun returnToHostLayout(layout: String) {\n"
+        "        if (layout != \\"Ae\\" && layout != \\"CapCraft\\") return\n"
+        "        setResult(RESULT_OK, Intent().putExtra(\\"ae.layout.request\\", layout))\n"
+        "        finish()\n"
+        "    }\n\n"
+        '    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")\n    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {',
+        "add AM host layout Activity result",
+    )
+    path.write_text(source, encoding="utf-8")
+    print("Wired AM home layout selection to return Ae/CapCraft results to the host Activity.")
+
+
 def main() -> None:
     root_value = os.environ.get("ABSENTMOTION_DIR")
     if not root_value:
@@ -156,6 +226,7 @@ def main() -> None:
         raise SystemExit("AbsentMotion source checkout is incomplete or missing its licence.")
     patch_home(root)
     patch_cyclic_curve_chips(root)
+    patch_activity_return(root)
 
 
 if __name__ == "__main__":
