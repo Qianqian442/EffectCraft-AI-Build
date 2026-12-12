@@ -121,6 +121,7 @@ on:
       - '.github/scripts/add_am_home_layout_handoff.py'
       - '.github/scripts/add_capcraft_home_layout_switcher.py'
       - '.github/scripts/add_native_layout_host_handoff.py'
+      - '.github/scripts/wire_native_layout_ui.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
       - '.github/scripts/trim_absentmotion_home.py'
       - '.github/scripts/pin_android_signing_certificate.py'
@@ -873,6 +874,21 @@ jobs:
           grep -Fq 'open_native_layout' artcraft/templates/android/saf_bridge.rs
           echo "Ae builder now has a JNI host handoff contract for native AM/CapCraft Activities."
           echo "AM/CapCraft module inclusion and Rust UI event wiring are still separate integration tasks."
+
+      - name: Wire native AM and CapCraft layout controls into EffectCraft UI
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          ARTCRAFT_BUILDER_DIR: ${{ github.workspace }}/artcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/wire_native_layout_ui.py
+          python3 build-assets/.github/scripts/wire_native_layout_ui.py
+          python3 build-assets/.github/scripts/wire_native_layout_ui.py
+          grep -Fq 'AE_NATIVE_LAYOUT_UI_WIRING_V1' "$EFFECTCRAFT_DIR/crates/ui-egui/src/hooks.rs"
+          grep -Fq 'native_layout_buttons' "$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
+          grep -Fq 'open_native_layout: Some' artcraft/lib/launcher_generator.py
+          grep -Fq 'poll_native_layout_result: Some' artcraft/lib/launcher_generator.py
+          echo "EffectCraft UI now issues native AM/CapCraft Activity requests and consumes returned layout requests."
 
       - name: Download Box64 BOX32 Android ARM64 runtime
         uses: actions/download-artifact@v4
