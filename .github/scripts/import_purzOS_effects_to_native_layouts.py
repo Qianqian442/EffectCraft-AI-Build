@@ -303,7 +303,7 @@ def capcraft_manifest(effect: dict, order: int) -> str:
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {quote('concat.purzos.' + slug)}",
+        f"id = {quote('concat.purzos-' + slug)}",
         f"name = {quote(effect['name'])}",
         "version = 1",
         'kind = "effect"',
