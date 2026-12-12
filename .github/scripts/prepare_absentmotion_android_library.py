@@ -97,7 +97,9 @@ def transform_manifest(path: Path) -> None:
     s = path.read_text(encoding="utf-8")
     if "AE_ABSENTMOTION_LIBRARY_PREP_V1" in s:
         return
-    s = re.sub(r'^\s*<uses-permission android:name="android\.permission\.(?:CAMERA|RECORD_AUDIO)"\s*/>\s*\n', "", s, flags=re.M)
+    # Keep CAMERA declared so AM can request it only when the user opens the live QR scanner.
+    # Never inherit microphone permission into the Ae host.
+    s = re.sub(r'^\s*<uses-permission android:name="android\.permission\.RECORD_AUDIO"\s*/>\s*\n', "", s, flags=re.M)
     s = s.replace(
         '<uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="true" />',
         '<uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="false" />')
