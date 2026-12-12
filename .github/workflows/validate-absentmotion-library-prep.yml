@@ -82,6 +82,7 @@ jobs:
               'val pack = packLanguages',
               'AE_ABSENTMOTION_LIBRARY_PREP_V1',
               'AE_ABSENTMOTION_MAVEN_AAR_V1',
+              'AE_ABSENTMOTION_MAVEN_VARIANT_V1',
               'manifestPlaceholders["variant"] = "foss"',
           )
           for token in required:
