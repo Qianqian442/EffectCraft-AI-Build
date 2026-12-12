@@ -122,7 +122,8 @@ jobs:
               'AE_ABSENTMOTION_MAVEN_AAR_V1',
               'AE_ABSENTMOTION_MAVEN_VARIANT_V1',
               'manifestPlaceholders["variant"] = "foss"',
-              'compileSdk = 37',\n              'compileSdkMinor = 0',
+              'compileSdk = 37',
+              'compileSdkMinor = 0',
               'ndkVersion = "30.0.16248370"',
           )
           for token in required:
