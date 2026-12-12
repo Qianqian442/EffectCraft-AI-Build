@@ -120,6 +120,7 @@ on:
       - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/add_am_home_layout_handoff.py'
       - '.github/scripts/add_capcraft_home_layout_switcher.py'
+      - '.github/scripts/add_native_layout_host_handoff.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
       - '.github/scripts/trim_absentmotion_home.py'
       - '.github/scripts/pin_android_signing_certificate.py'
@@ -859,6 +860,19 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: build-assets
+
+      - name: Add native editor Activity handoff to the Ae Android builder
+        env:
+          ARTCRAFT_BUILDER_DIR: ${{ github.workspace }}/artcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/add_native_layout_host_handoff.py
+          python3 build-assets/.github/scripts/add_native_layout_host_handoff.py
+          python3 build-assets/.github/scripts/add_native_layout_host_handoff.py
+          grep -Fq 'AE_NATIVE_LAYOUT_HOST_HANDOFF_V1' artcraft/templates/android/SafActivity.java
+          grep -Fq 'open_native_layout' artcraft/templates/android/saf_bridge.rs
+          echo "Ae builder now has a JNI host handoff contract for native AM/CapCraft Activities."
+          echo "AM/CapCraft module inclusion and Rust UI event wiring are still separate integration tasks."
 
       - name: Download Box64 BOX32 Android ARM64 runtime
         uses: actions/download-artifact@v4
