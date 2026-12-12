@@ -363,7 +363,8 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
             "animate = true",
         ])
     lines.extend(["", "[wgsl]", 'entry = "effect.wgsl"', 'space = "display"', ""])
-    return "\n".join(lines), wgsl.strip() + "\n"
+    params_struct = "struct Params { " + ", ".join(f"{p['id']}: f32" for p in definition["params"]) + " }\n"
+    return "\n".join(lines), params_struct + wgsl.strip() + "\n"
 
 def main() -> None:
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
