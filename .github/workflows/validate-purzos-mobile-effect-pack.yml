@@ -61,7 +61,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$EFFECTCRAFT_DIR/assets" "$ARTCRAFT_DIR/lib"
           cat > "$ARTCRAFT_DIR/lib/build-common.sh" <<'EOF'
-          const BUILTIN_EFFECTS_VERSION: &str = "5.4.0";
+          const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";
           let bundled_modules: &[(&str, &[u8])] = &[
                       ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
           ];
@@ -71,6 +71,8 @@ jobs:
           test "$(find "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat" -maxdepth 1 -name '*.wasm' | wc -l)" -eq 12
           test -s "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat/LICENSE"
           test -s "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat/catalog.json"
+          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";' "$ARTCRAFT_DIR/lib/build-common.sh"
+          grep -Fq 'include_bytes!("../../../assets/purzos-ofx-compat/ec_purz_pixel_sort.wasm")' "$ARTCRAFT_DIR/lib/build-common.sh"
           python3 - <<'PY'
           import json, os
           from pathlib import Path
