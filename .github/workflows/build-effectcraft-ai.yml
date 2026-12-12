@@ -1348,25 +1348,13 @@ jobs:
           # The native-layout integration runs before this patch. Rewrite the AI patch's
           # original header.rs anchor to the exact post-layout header, preserving the layout
           # switcher while inserting the export queue control.
-          old_header = """old='''    let t = app.tokens;
-              let rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);
-              let mut rx = appearance_button(app, ui, rx, cy);
-          '''"""
-          adapted_header = """old='''    let t = app.tokens;
-              let mut rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);
-              rx = native_layout_buttons(app, ui, p, rx, cy);
-              let mut rx = appearance_button(app, ui, rx, cy);
-          '''"""
+          old_header = "old='''    let t = app.tokens;\\n    let rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);\\n    let mut rx = appearance_button(app, ui, rx, cy);\\n'''"
+          adapted_header = "old='''    let t = app.tokens;\\n    let mut rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);\\n    rx = native_layout_buttons(app, ui, p, rx, cy);\\n    let mut rx = appearance_button(app, ui, rx, cy);\\n'''"
           if old_header not in patch_source:
               raise SystemExit("AI patch legacy header source changed; refusing an unverified rewrite")
           patch_source = patch_source.replace(old_header, adapted_header, 1)
-          # Keep the existing native layout control in the replacement header, positioned
-          # immediately after the community controls and before appearance.
-          old_new_header = """    let rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);
-              let mut rx = appearance_button(app, ui, rx, cy);"""
-          adapted_new_header = """    let mut rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);
-              rx = native_layout_buttons(app, ui, p, rx, cy);
-              let mut rx = appearance_button(app, ui, rx, cy);"""
+          old_new_header = "    let rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);\\n    let mut rx = appearance_button(app, ui, rx, cy);"
+          adapted_new_header = "    let mut rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);\\n    rx = native_layout_buttons(app, ui, p, rx, cy);\\n    let mut rx = appearance_button(app, ui, rx, cy);"
           if old_new_header not in patch_source:
               raise SystemExit("AI patch export replacement header changed; refusing an unverified rewrite")
           patch_source = patch_source.replace(old_new_header, adapted_new_header, 1)
