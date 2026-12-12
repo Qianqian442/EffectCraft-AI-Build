@@ -137,6 +137,9 @@ on:
       - '.github/scripts/build_looks_compat_pack.py'
       - '.github/scripts/advanced_mobile_effects_pack.rs'
       - '.github/scripts/build_advanced_mobile_effects_pack.py'
+      - '.github/scripts/purzos_mobile_effects_pack.rs'
+      - '.github/scripts/build_purzos_mobile_effects_pack.py'
+      - '.github/workflows/validate-purzos-mobile-effect-pack.yml'
       - '.github/scripts/build_free_materials_pack.py'
       - '.github/scripts/restore_android_plugins.py'
       - 'assets/free-materials/**'
@@ -1052,6 +1055,13 @@ jobs:
           repository: qwertyonek/craft-plugins
           ref: c50a4b51e58dbfac3aa0a9cfd945d023aeb011e6
           path: craft-plugins-source
+
+      - name: Check out pinned MIT purzOS OFX effect source
+        uses: actions/checkout@v4
+        with:
+          repository: purzbeats/purzos-ofx
+          ref: a7adb40f5be5c5c26afdfed08de3b5ce6ec4990c
+          path: purzos-ofx-source
 
       - name: Check out llama.cpp Android inference runtime
         uses: actions/checkout@v4
@@ -2086,6 +2096,20 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/build_advanced_mobile_effects_pack.py
           python3 build-assets/.github/scripts/build_advanced_mobile_effects_pack.py
 
+      - name: Build and register MIT purzOS mobile effect ports
+        env:
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          PURZOS_OFX_DIR: ${{ github.workspace }}/purzos-ofx-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/build_purzos_mobile_effects_pack.py
+          python3 build-assets/.github/scripts/build_purzos_mobile_effects_pack.py
+          test "$(find "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat" -maxdepth 1 -name '*.wasm' | wc -l)" -eq 12
+          test -s "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat/catalog.json"
+          grep -Fq 'EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1' "$ARTCRAFT_DIR/lib/build-common.sh"
+          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";' "$ARTCRAFT_DIR/lib/build-common.sh"
+
       - name: Configure preinstalled Android SDK
         shell: bash
         run: |
@@ -2484,7 +2508,7 @@ jobs:
           test -s "source/effectcraft/assets/looks-compat/ec_looks_studio.wasm"
           grep -Fq '"ec_looks_studio.wasm"' "$LAUNCHER_SRC"
           grep -Fq '"ec_sapphire_textureflux.wasm"' "$LAUNCHER_SRC"
-          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.4.0";' "$LAUNCHER_SRC"
+          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";' "$LAUNCHER_SRC"
           grep -Fq "EFFECTCRAFT_ANDROID_CRAFTPLUGINS_BUNDLE_V1" "$LAUNCHER_SRC"
           test -s "source/effectcraft/assets/craft-plugins/LICENSE"
           for MODULE in craft_glow craft_chromatic craft_camera_shake craft_displacer craft_halftone_dither craft_vhs_glitch craft_pixel_sort craft_anamorphic_flare craft_motion_blur_curves craft_reveal; do
@@ -2501,7 +2525,17 @@ jobs:
               exit 1
             }
           done
-          echo "Verified startup loading and APK embedding for Sapphire, CraftPlugins, and advanced mobile effects."
+          grep -Fq "EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1" "$LAUNCHER_SRC"
+          test -s "source/effectcraft/assets/purzos-ofx-compat/LICENSE"
+          test -s "source/effectcraft/assets/purzos-ofx-compat/catalog.json"
+          for MODULE in pixel_sort bloom chromatic_aberration gradient_map duotone halation twirl ripple fisheye bulge mosaic posterize; do
+            test -s "source/effectcraft/assets/purzos-ofx-compat/ec_purz_${MODULE}.wasm"
+            grep -Fq "../../../assets/purzos-ofx-compat/ec_purz_${MODULE}.wasm" "$LAUNCHER_SRC" || {
+              echo "purzOS mobile effect is not embedded in the Android launcher: ${MODULE}" >&2
+              exit 1
+            }
+          done
+          echo "Verified startup loading and APK embedding for Sapphire, CraftPlugins, advanced mobile effects, and twelve MIT purzOS ports."
           SAPPHIRE_STRINGS="$(mktemp)"
           while IFS= read -r ENTRY; do
             unzip -p "$APK" "$ENTRY" | strings
@@ -2523,7 +2557,19 @@ jobs:
             "org.effectcraft.necompat.magic-sharp" \
             "org.effectcraft.necompat.gradient-ramp" \
             "org.effectcraft.necompat.camera-shake" \
-            "org.effectcraft.necompat.ripple"; do
+            "org.effectcraft.necompat.ripple" \
+            "org.purzbeats.ofx.pixel-sort" \
+            "org.purzbeats.ofx.bloom" \
+            "org.purzbeats.ofx.chromatic-aberration" \
+            "org.purzbeats.ofx.gradient-map" \
+            "org.purzbeats.ofx.duotone" \
+            "org.purzbeats.ofx.halation" \
+            "org.purzbeats.ofx.twirl" \
+            "org.purzbeats.ofx.ripple" \
+            "org.purzbeats.ofx.fisheye" \
+            "org.purzbeats.ofx.bulge" \
+            "org.purzbeats.ofx.mosaic" \
+            "org.purzbeats.ofx.posterize"; do
             grep -Fq "$EFFECT_ID" "$SAPPHIRE_STRINGS" || {
               echo "Built-in Sapphire-compatible module missing from APK: $EFFECT_ID" >&2
               exit 1
