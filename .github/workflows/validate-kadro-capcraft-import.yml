@@ -75,7 +75,7 @@ jobs:
               effect = data["effect"]
               shader_path = manifest_path.parent / data["wgsl"]["entry"]
               shader = shader_path.read_text()
-              assert effect["id"] == "concat.kadro." + manifest_path.parent.name.removeprefix("kadro-")
+              assert effect["id"] == "concat.kadro-" + manifest_path.parent.name.removeprefix("kadro-")
               assert effect["kind"] == "effect"
               assert len(data["param"]) <= 8
               assert "fn effect(uv: vec2<f32>) -> vec4<f32>" in shader
