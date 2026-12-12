@@ -330,8 +330,16 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str, str]
     if source_id not in PACKS:
         raise ValueError(f"No native WGSL port exists for {key} ({source_id})")
     name, category, description, wgsl = PACKS[source_id]
-    declared = {p["id"] for p in definition["params"]}
     referenced = set(re.findall(r"\bparams\.([A-Za-z_][A-Za-z0-9_]*)", wgsl))
+    # Native WGSL ports use amount as their master mix control. Upstream AM
+    # JSON definitions omit it, so synthesize a matching CapCraft parameter.
+    if "amount" in referenced and not any(p["id"] == "amount" for p in definition["params"]):
+        definition = dict(definition)
+        definition["params"] = [
+            {"id": "amount", "label": "效果强度", "min": 0.0, "max": 1.0, "default": 1.0, "step": 0.01},
+            *definition["params"],
+        ]
+    declared = {p["id"] for p in definition["params"]}
     missing = referenced - declared
     if missing:
         raise ValueError(f"{key}: WGSL references undeclared parameters: {sorted(missing)}")
@@ -345,7 +353,9 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str, str]
         f"category = {toml_quote(category)}",
         f"order = {order}",
         f"description = {toml_quote(description)}",
+        'intensity = "amount"' if "amount" in referenced else "",
     ]
+    lines = [line for line in lines if line]
     for p in definition["params"]:
         label = p["label"]
         lines.extend([
