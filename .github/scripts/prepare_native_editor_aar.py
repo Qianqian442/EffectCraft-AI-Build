@@ -32,7 +32,7 @@ def remove_block(text: str, start: str, end: str, label: str) -> str:
 
 def strip_launcher_and_application_metadata(path: Path, activity_name: str, theme: str, exported: bool) -> None:
     text = path.read_text(encoding="utf-8")
-    app = re.search(r"<application\\b[^>]*>", text)
+    app = re.search(r"<application\b[^>]*>", text)
     if not app:
         raise SystemExit(f"AndroidManifest application element missing: {path}")
     # Application identity, label, theme, backup and icon belong to Ae's host APK.
@@ -46,8 +46,8 @@ def strip_launcher_and_application_metadata(path: Path, activity_name: str, them
         "com.google.android.gms.permission.AD_ID",
     )
     for permission in denied_permissions:
-        text = re.sub(rf'<uses-permission\\b(?=[^>]*android:name="{re.escape(permission)}")[^>]*/>\\s*', "", text)
-    blocks = list(re.finditer(r"<intent-filter\\b[^>]*>[\\s\\S]*?</intent-filter>", text))
+        text = re.sub(rf'<uses-permission\b(?=[^>]*android:name="{re.escape(permission)}")[^>]*/>\s*', "", text)
+    blocks = list(re.finditer(r"<intent-filter\b[^>]*>[\s\S]*?</intent-filter>", text))
     removed = 0
     for match in reversed(blocks):
         block = match.group(0)
@@ -56,13 +56,13 @@ def strip_launcher_and_application_metadata(path: Path, activity_name: str, them
             removed += 1
     if removed == 0:
         raise SystemExit(f"Could not identify and remove the upstream launcher filter in {path}")
-    tag = re.compile(rf'(<activity\\b(?=[^>]*android:name="{re.escape(activity_name)}")[^>]*)(/?>)')
+    tag = re.compile(rf'(<activity\b(?=[^>]*android:name="{re.escape(activity_name)}")[^>]*)(/?>)')
     found = tag.search(text)
     if not found:
         raise SystemExit(f"Native entry Activity {activity_name} not found in {path}")
     attrs = found.group(1)
-    attrs = re.sub(r'\\s+android:exported="[^"]*"', "", attrs)
-    attrs = re.sub(r'\\s+android:theme="[^"]*"', "", attrs)
+    attrs = re.sub(r'\s+android:exported="[^"]*"', "", attrs)
+    attrs = re.sub(r'\s+android:theme="[^"]*"', "", attrs)
     attrs += f' android:exported="{str(exported).lower()}" android:theme="{theme}"'
     text = text[:found.start()] + attrs + found.group(2) + text[found.end():]
     # The former application-level theme is applied explicitly to every Activity in the AAR.
@@ -71,7 +71,7 @@ def strip_launcher_and_application_metadata(path: Path, activity_name: str, them
         if "android:theme=" not in tag:
             tag = tag[:-1] + f' android:theme="{theme}">'
         return tag
-    text = re.sub(r"<activity\\b[^>]*>", ensure_theme, text)
+    text = re.sub(r"<activity\b[^>]*>", ensure_theme, text)
     path.write_text(text, encoding="utf-8")
 
 
@@ -84,23 +84,23 @@ def patch_am(root: Path) -> None:
     root_build.write_text(root_source, encoding="utf-8")
 
     source = replace_once(source, 'id("com.android.application")', 'id("com.android.library")', "AM Android Library plugin")
-    source = replace_once(source, '        applicationId = if (testCopy) "app.absentmotion.test" else "app.absentmotion"\\n', "", "AM applicationId")
-    source = replace_once(source, '            version = "3.31.6"\\n', '            version = "3.31.5"\\n', "AM CMake version available in the pinned Android SDK")
-    source = replace_once(source, '        targetSdk = 37\\n', "", "AM targetSdk")
-    source = source.replace('        if (testCopy) versionNameSuffix = "-test"\\n', "")
-    source = replace_once(source, '        versionCode = appVersion.getProperty("versionCode").toInt()\\n', "", "AM versionCode")
-    source = replace_once(source, '        versionName = appVersion.getProperty("versionName")\\n', "", "AM versionName")
-    marker = '        buildConfigField("boolean", "COMPATIBLE", "false")\\n'
-    fields = marker + '        buildConfigField("int", "VERSION_CODE", appVersion.getProperty("versionCode"))\\n        buildConfigField("String", "VERSION_NAME", "\\\\" " + appVersion.getProperty("versionName") + "\\\\"")\\n'
+    source = replace_once(source, '        applicationId = if (testCopy) "app.absentmotion.test" else "app.absentmotion"\n', "", "AM applicationId")
+    source = replace_once(source, '            version = "3.31.6"\n', '            version = "3.31.5"\n', "AM CMake version available in the pinned Android SDK")
+    source = replace_once(source, '        targetSdk = 37\n', "", "AM targetSdk")
+    source = source.replace('        if (testCopy) versionNameSuffix = "-test"\n', "")
+    source = replace_once(source, '        versionCode = appVersion.getProperty("versionCode").toInt()\n', "", "AM versionCode")
+    source = replace_once(source, '        versionName = appVersion.getProperty("versionName")\n', "", "AM versionName")
+    marker = '        buildConfigField("boolean", "COMPATIBLE", "false")\n'
+    fields = marker + '        buildConfigField("int", "VERSION_CODE", appVersion.getProperty("versionCode"))\n        buildConfigField("String", "VERSION_NAME", "\\"" + appVersion.getProperty("versionName") + "\\"")\n'
     source = replace_once(source, marker, fields, "AM library BuildConfig version fields")
     if "val signingFile = rootProject.file(" in source:
         source = remove_block(source, "    val signingFile = rootProject.file(", "    buildTypes {", "AM application signing configuration")
-    source = source.replace('            signingConfig = signingConfigs.findByName("release")\\n', "")
-    source = source.replace('            vcsInfo.include = false\\n', "")
-    source = source.replace('            isMinifyEnabled = true\\n', "")
-    source = source.replace('            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), file("proguard-rules.pro"))\\n', "")
-    source = re.sub(r"\\n    dependenciesInfo \\{\\n[\\s\\S]*?\\n    \\}\\n", "\\n", source, count=1)
-    source = source.replace('        dex { useLegacyPackaging = true }\\n', "")
+    source = source.replace('            signingConfig = signingConfigs.findByName("release")\n', "")
+    source = source.replace('            vcsInfo.include = false\n', "")
+    source = source.replace('            isMinifyEnabled = true\n', "")
+    source = source.replace('            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), file("proguard-rules.pro"))\n', "")
+    source = re.sub(r"\n    dependenciesInfo \{\n[\s\S]*?\n    \}\n", "\n", source, count=1)
+    source = source.replace('        dex { useLegacyPackaging = true }\n', "")
     build.write_text(source, encoding="utf-8")
     manifest = root / "android/src/main/AndroidManifest.xml"
     strip_launcher_and_application_metadata(
@@ -130,14 +130,14 @@ def patch_capcraft(root: Path) -> None:
 
     app_gradle = android / "app/build.gradle.kts"
     source = app_gradle.read_text(encoding="utf-8")
-    source = replace_once(source, '        applicationId = "io.github.praveenkrishna16nsys.capcraftforge"\\n', "", "CapCraft applicationId")
-    source = replace_once(source, '        targetSdk = 36\\n', "", "CapCraft targetSdk")
-    source = replace_once(source, '        versionCode = appVersionCode\\n', "", "CapCraft versionCode")
-    source = replace_once(source, '        versionName = appVersion\\n', "", "CapCraft versionName")
-    source = source.replace('            applicationIdSuffix = ".debug"\\n', "")
-    source = source.replace('            isMinifyEnabled = true\\n', "")
-    source = source.replace('            isShrinkResources = true\\n', "")
-    source = source.replace('            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")\\n', "")
+    source = replace_once(source, '        applicationId = "io.github.praveenkrishna16nsys.capcraftforge"\n', "", "CapCraft applicationId")
+    source = replace_once(source, '        targetSdk = 36\n', "", "CapCraft targetSdk")
+    source = replace_once(source, '        versionCode = appVersionCode\n', "", "CapCraft versionCode")
+    source = replace_once(source, '        versionName = appVersion\n', "", "CapCraft versionName")
+    source = source.replace('            applicationIdSuffix = ".debug"\n', "")
+    source = source.replace('            isMinifyEnabled = true\n', "")
+    source = source.replace('            isShrinkResources = true\n', "")
+    source = source.replace('            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")\n', "")
     source = remove_block(source, "    signingConfigs {", "    buildTypes {", "CapCraft application signing configuration")
     source = remove_block(source, "    buildTypes {", "    // reproducible builds: no dependency metadata signing block", "CapCraft app-only build types")
     # \`dependenciesInfo\` belongs to the application packaging DSL. The embedded
@@ -145,7 +145,7 @@ def patch_capcraft(root: Path) -> None:
     # expose that application-only block. Remove it explicitly after stripping
     # the app-only buildTypes section; otherwise Kotlin DSL compilation fails.
     source, metadata_blocks = re.subn(
-        r"(?m)^    dependenciesInfo \\{\\n[\\s\\S]*?^    \\}\\n?",
+        r"(?m)^    dependenciesInfo \{\n[\s\S]*?^    \}\n?",
         "",
         source,
         count=1,
