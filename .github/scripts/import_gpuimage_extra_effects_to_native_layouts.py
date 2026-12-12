@@ -172,9 +172,12 @@ def am_json(effect: dict) -> dict:
 
 def validate_upstream(gpuimage: Path) -> str:
     readme=(gpuimage/"README.md").read_text(encoding="utf-8")
-    license_text=(gpuimage/"LICENSE").read_text(encoding="utf-8")
-    if "Apache License, Version 2.0" not in readme and "Apache License" not in license_text:
-        raise SystemExit("GPUImage 上游许可校验失败")
+    license_section=readme.split("## License",1)
+    if len(license_section)!=2:
+        raise SystemExit("GPUImage README 缺少 Apache-2.0 许可证文本")
+    license_text=license_section[1].strip()
+    if "Apache License, Version 2.0" not in license_text or "CyberAgent, Inc." not in license_text:
+        raise SystemExit("GPUImage 上游 Apache-2.0 许可证或版权声明不完整")
     source_dir=gpuimage/"library/src/main/java/jp/co/cyberagent/android/gpuimage/filter"
     for filename in ("GPUImageGlassSphereFilter.java","GPUImageKuwaharaFilter.java"):
         if not (source_dir/filename).is_file():
