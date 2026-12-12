@@ -16,7 +16,6 @@ def transform_gradle(path: Path) -> None:
     if "AE_ABSENTMOTION_LIBRARY_PREP_V1" in s:
         return
     s = replace_once(s, '    id("com.android.application")', '    id("com.android.library")', "application-to-library plugin")
-    s = replace_once(s, 'val appVersion = Properties().apply { rootProject.file("version.properties").inputStream().use { load(it) } }\n', "", "application version metadata")
     s = replace_once(s, 'val toolVerificationOff = providers.gradleProperty("toolVerificationOff").orNull == "true"\n', "", "debug override")
     s = replace_once(s, 'val testCopy = providers.gradleProperty("amTest").orNull == "true"\n', "", "test-copy identity")
     s = re.sub(r'if \(toolVerificationOff && gradle\.startParameter\.taskNames\.any \{.*?\n\}\n', "", s, count=1, flags=re.S)
