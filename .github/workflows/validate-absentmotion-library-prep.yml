@@ -57,6 +57,12 @@ jobs:
               'signingConfigs.create("release")',
               'toolVerificationOff',
               'testCopy',
+              'appVersion',
+              'rootProject.file("version.properties")',
+              'proguardFiles(',
+              'isMinifyEnabled',
+              'buildTypes {',
+              'signingConfigs',
           )
           for token in forbidden:
               if token in gradle:
