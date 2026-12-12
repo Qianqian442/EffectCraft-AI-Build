@@ -572,7 +572,8 @@ name = "默认强度保持原始画面"
 input = [0.6, 0.3, 0.1, 1.0]
 expect = [0.6, 0.3, 0.1, 1.0]
 """
-    return "\n".join(lines), shader.strip() + "\n"
+    params_struct = "struct Params { " + ", ".join(f"{key}: f32" for key, *_ in params) + " }\\n"
+    return "\\n".join(lines), params_struct + shader.strip() + "\\n"
 
 def main() -> None:
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
