@@ -44,6 +44,14 @@ jobs:
           ref: 7980a5af89407a95957570f3a0262aabfb9e0f26
           path: capcraft
 
+      - name: Set up Python 3.12 for TOML validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install stable Rust for Naga WGSL validation
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Generate native shaders and browser entries
         env:
           GPUIMAGE_DIR: ${{ github.workspace }}/gpuimage-source
@@ -83,3 +91,8 @@ jobs:
           PY
           git -C absentmotion diff --check
           git -C capcraft diff --check
+      - name: Naga-compile all CapCraft GPUImage-family effect packages
+        working-directory: capcraft/src
+        env:
+          CARGO_BUILD_JOBS: '2'
+        run: cargo test -p concat-effects --lib
