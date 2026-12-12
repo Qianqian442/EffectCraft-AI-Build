@@ -124,6 +124,8 @@ jobs:
               raise SystemExit("Library module must inherit targetSdk from the Ae host application")
           if 'android:name=".MainActivity"' not in manifest:
               raise SystemExit("Embedded MainActivity declaration is missing")
+          if 'android:theme="@android:style/Theme.DeviceDefault.NoActionBar"' not in manifest:
+              raise SystemExit("Embedded AM Activity must retain its native theme")
           if 'android.intent.action.MAIN' in manifest or 'android.intent.category.LAUNCHER' in manifest:
               raise SystemExit("Embedded module must not declare a second launcher entry")
           if 'android.permission.RECORD_AUDIO' in manifest:
