@@ -661,6 +661,25 @@ mod advanced_effect_tests {
         assert!(frame.iter().flatten().all(|v|v.is_finite()),"effect output contains non-finite pixels");
         assert!(frame.iter().zip(before).any(|(a,b)|(0..4).any(|c|(a[c]-b[c]).abs()>1e-4)),"effect did not change the test frame");
     }
+    #[cfg(advanced_ne_gradient_ramp)]
+    #[test]
+    fn gradient_lighter_and_darker_color_use_distinct_eight_bit_luma() {
+        let (w,h)=(8usize,8usize);
+        let before=vec![[0.1_f32,0.1_f32,0.1_f32,1.0_f32];w*h];
+        let base_params=[0.0,0.85,0.2,0.1,1.0,0.85,0.2,0.1,1.0,100.0,7.0];
+        let mut outputs=Vec::new();
+        for mode in 0..=8 {
+            let mut frame=before.clone();
+            let mut params=base_params;
+            params[10]=mode as f64;
+            super::render_ne_gradient_ramp(&mut frame,w,h,&params);
+            assert!(frame.iter().flatten().all(|v|v.is_finite()),"gradient blend mode {mode} returned non-finite pixels");
+            outputs.push(frame);
+        }
+        assert_ne!(outputs[7],outputs[8],"eight-bit Lighter Color and Darker Color must produce distinct results on the comparison fixture");
+        assert_ne!(outputs[0],outputs[1],"normal and multiply modes must not collapse to the same output");
+    }
+
     #[test]
     fn advanced_effect_renders_a_finite_nontrivial_frame() {
         let (w,h)=(32usize,32usize);
@@ -713,8 +732,8 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
         #[cfg(advanced_ne_radial_rays)] { 7 }
         #[cfg(advanced_ne_linear_streaks)] { 5 }
         #[cfg(advanced_ne_magic_sharp)] { 4 }
-        #[cfg(advanced_ne_gradient_ramp)] { 10 }
-        #[cfg(advanced_ne_camera_shake)] { 5 }
+        #[cfg(advanced_ne_gradient_ramp)] { 11 }
+        #[cfg(advanced_ne_camera_shake)] { 6 }
         #[cfg(advanced_ne_ripple)] { 6 }
     };
     if nparams<needed { return 1; }
