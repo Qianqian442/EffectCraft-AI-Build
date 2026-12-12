@@ -21,7 +21,7 @@ def main() -> None:
     source = once(
         source,
         "    compileSdk {target_sdk}\n",
-        "    // AE_ABSENTMOTION_MAVEN_AAR_V1: AM library compiles with API 35.\n    compileSdk {max(target_sdk, 35)}\n",
+        "    // AE_ABSENTMOTION_MAVEN_AAR_V1: AM library compiles with API 35.\n    compileSdk {max(target_sdk, 36)}\n",
         "host compile SDK",
     )
     source = once(
@@ -45,7 +45,7 @@ def main() -> None:
     if source.count("AE_ABSENTMOTION_MAVEN_AAR_V1") < 3:
         raise SystemExit("AM AAR host integration markers are incomplete")
     path.write_text(source, encoding="utf-8")
-    print("Ae Gradle generation now resolves the real AbsentMotion AAR, uses compileSdk 35 and minSdk 33.")
+    print("Ae Gradle generation now resolves the real AbsentMotion AAR, uses compileSdk 36 and minSdk 33.")
 
 if __name__ == "__main__":
     main()
