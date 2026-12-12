@@ -60,6 +60,13 @@ jobs:
           grep -Fq 'AE_AM_REMOVE_DUPLICATE_CYCLIC_CHIPS_V1' "$CURVE_SOURCE"
           ! grep -Fq 'RampChip(stringResource(R.string.loop_repeat)' "$CURVE_SOURCE"
           ! grep -Fq 'RampChip(stringResource(R.string.loop_ping_pong)' "$CURVE_SOURCE"
+          # Keep the complete native AM export UI and Android renderer in the embedded AAR.
+          test -s "absentmotion/shared/kotlin/app/absentmotion/ui/export/ExportScreen.kt"
+          test -s "absentmotion/shared/kotlin/app/absentmotion/export/Exporter.kt"
+          test -s "absentmotion/android/src/main/kotlin/app/absentmotion/export/VideoExport.kt"
+          test -s "absentmotion/android/src/main/kotlin/app/absentmotion/export/ExportStore.kt"
+          grep -Fq 'internal fun ExportScreen(' "absentmotion/shared/kotlin/app/absentmotion/ui/export/ExportScreen.kt"
+          grep -Fq 'internal suspend fun exportVideo(' "absentmotion/android/src/main/kotlin/app/absentmotion/export/VideoExport.kt"
       - name: Install Java and Android SDK for the native AAR build
         uses: actions/setup-java@v4
         with:
