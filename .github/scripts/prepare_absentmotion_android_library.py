@@ -17,6 +17,7 @@ def transform_gradle(path: Path) -> None:
         return
     s = replace_once(s, '    id("com.android.application")', '    id("com.android.library")', "application-to-library plugin")
     s = replace_once(s, 'val appAbi = providers.gradleProperty("amAbi").getOrElse("arm64-v8a")\n', "", "application ABI selector")
+    s = replace_once(s, 'val appVersion = Properties().apply { rootProject.file("version.properties").inputStream().use { load(it) } }\n', "", "standalone application version loader")
     s = replace_once(s, 'require(appAbi in setOf("arm64-v8a", "x86_64")) { "amAbi must be arm64-v8a or x86_64, not $appAbi" }\n', "", "application ABI validation")
     s = replace_once(s, 'val toolVerificationOff = providers.gradleProperty("toolVerificationOff").orNull == "true"\n', "", "debug override")
     s = replace_once(s, 'val testCopy = providers.gradleProperty("amTest").orNull == "true"\n', "", "test-copy identity")
@@ -40,9 +41,13 @@ def transform_gradle(path: Path) -> None:
     if a < 0 or b < 0:
         raise SystemExit("release signing block: expected source structure not found")
     s = s[:a] + s[b + 1:]
-    s = replace_once(s, '            signingConfig = signingConfigs.findByName("release")\n', "", "library release signing")
-    s = replace_once(s, '            buildConfigField("boolean", "TOOL_VERIFY_OFF", toolVerificationOff.toString())\n',
-                     '            buildConfigField("boolean", "TOOL_VERIFY_OFF", "false")\n', "debug verification field")
+    # A library is merged into the host APK; remove application-only signing,
+    # release shrinking, and build-type overrides instead of inheriting them.
+    a = s.find("    buildTypes {")
+    b = s.find("\n    lint {", a)
+    if a < 0 or b < 0:
+        raise SystemExit("application buildTypes block: expected source structure not found")
+    s = s[:a] + s[b + 1:]
     s = s.replace('            vcsInfo.include = false\n', "")
     a = s.find('    flavorDimensions += "distribution"')
     b = s.find("\n    sourceSets {", a)
