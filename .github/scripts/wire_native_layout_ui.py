@@ -20,9 +20,9 @@ def patch_hooks(root: Path) -> None:
     anchor = "    pub app_action: Option<Box<dyn Fn(&str) -> bool>>,\n"
     fields = anchor + """    // AE_NATIVE_LAYOUT_UI_WIRING_V1
     /// Launch a separately namespaced native Android editor Activity (AM or CapCraft).
-    pub open_native_layout: Option<Box<dyn Fn(&str) -> Result<(), String> + Send + Sync>>,
+    pub open_native_layout: Option<Box<dyn Fn(&str) -> Result<(), String>>>,
     /// Drain a layout request returned by a child Activity after it finishes.
-    pub poll_native_layout_result: Option<Box<dyn Fn() -> Result<Option<String>, String> + Send + Sync>>,
+    pub poll_native_layout_result: Option<Box<dyn Fn() -> Result<Option<String>, String>>>,
 """
     s = once(s, anchor, fields, "native layout host hooks")
     path.write_text(s, encoding="utf-8")
