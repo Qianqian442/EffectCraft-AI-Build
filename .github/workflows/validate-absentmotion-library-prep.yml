@@ -168,6 +168,7 @@ jobs:
               'buildConfigField("int", "VERSION_CODE"',
               'buildConfigField("String", "VERSION_NAME"',
               'buildConfigField("String", "FLAVOR"',
+              'compilerOptions.allWarningsAsErrors.set(false)',
           )
           for token in required:
               if token not in gradle:
