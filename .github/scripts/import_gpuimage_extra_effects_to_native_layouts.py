@@ -209,7 +209,7 @@ expect = [0.2, 0.3, 0.4, 1.0]
         assert parsed["wgsl"]["entry"]=="effect.wgsl"
         assert all(p[0] in shader.split("fn effect")[0] for p in effect["params"])
     (capcraft/"LICENSE-GPUIMAGE-APACHE-2.0.txt").write_text(license_text,encoding="utf-8")
-    (capcraft/"GPUIMAGE-EXTRAS-NOTICE.md").write_text(f"Clean-room shader ports for Ae by reference to {UPSTREAM} at {UPSTREAM_COMMIT}. The Glass Sphere and Kuwahara filter concepts follow documented GPUImage behaviour; all shader source in these extra packages is independently authored. Apache-2.0 reference source is credited in LICENSE-GPUIMAGE-APACHE-2.0.txt.\\n",encoding="utf-8")
+    (capcraft/"GPUIMAGE-EXTRAS-NOTICE.md").write_text(f"Clean-room shader ports for Ae by reference to {UPSTREAM} at {UPSTREAM_COMMIT}. The Glass Sphere and Kuwahara filter concepts follow documented GPUImage behaviour; all shader source in these extra packages is independently authored. Apache-2.0 reference source is credited in LICENSE-GPUIMAGE-APACHE-2.0.txt.\n",encoding="utf-8")
     am_assets=absent/"shared/assets/effects"
     index_path=am_assets/"index.json"
     index=json.loads(index_path.read_text(encoding="utf-8"))
@@ -222,7 +222,7 @@ expect = [0.2, 0.3, 0.4, 1.0]
     index_path.write_text(json.dumps(index,ensure_ascii=False,indent=1)+"\n",encoding="utf-8")
     lic_dir=am_assets/"licenses";lic_dir.mkdir(parents=True,exist_ok=True)
     (lic_dir/"GPUIMAGE-APACHE-2.0.txt").write_text(license_text,encoding="utf-8")
-    (am_assets/"GPUIMAGE-EXTRAS-NOTICE.txt").write_text(f"Eight clean-room shaders by Ae, informed by the public GPUImage filter catalogue at {UPSTREAM}, commit {UPSTREAM_COMMIT}. No upstream Java, GLSL or binary is included.\\n",encoding="utf-8")
+    (am_assets/"GPUIMAGE-EXTRAS-NOTICE.txt").write_text(f"Eight clean-room shaders by Ae, informed by the public GPUImage filter catalogue at {UPSTREAM}, commit {UPSTREAM_COMMIT}. No upstream Java, GLSL or binary is included.\n",encoding="utf-8")
     for effect in EFFECTS:
         key="ae-gpuimage-"+effect["slug"];item=json.loads((am_assets/(key+".json")).read_text(encoding="utf-8"))
         if key not in index or "half4 main(float2 coord)" not in item.get("sksl",""):
