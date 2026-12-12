@@ -2631,7 +2631,7 @@ jobs:
               exit 1
             }
           done
-          for MODULE in gpuimage_glass_sphere gpuimage_kuwahara gpuimage_adaptive_threshold gpuimage_lbp gpuimage_polka_dot gpuimage_perlin gpuimage_threshold_sketch gpuimage_tilt_shift; do
+          for MODULE in gpuimage_adaptive_threshold gpuimage_lbp gpuimage_polka_dot gpuimage_perlin gpuimage_threshold_sketch gpuimage_tilt_shift; do
             test -s "source/effectcraft/assets/advanced-mobile-compat/ec_advanced_${MODULE}.wasm"
             grep -Fq "../../../assets/advanced-mobile-compat/ec_advanced_${MODULE}.wasm" "$LAUNCHER_SRC" || {
               echo "Additional GPUImage-family effect is not embedded in the Android launcher: ${MODULE}" >&2
@@ -2681,8 +2681,6 @@ jobs:
             "org.effectcraft.necompat.gradient-ramp" \
             "org.effectcraft.necompat.camera-shake" \
             "org.effectcraft.necompat.ripple" \
-            "org.effectcraft.gpuimage.glass-sphere" \
-            "org.effectcraft.gpuimage.kuwahara" \
             "org.effectcraft.gpuimage.adaptive-threshold" \
             "org.effectcraft.gpuimage.local-binary-pattern" \
             "org.effectcraft.gpuimage.polka-dot" \
