@@ -40,7 +40,8 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let c = sample(uv);
     let g = max(0.1, params.gamma);
-    return vec4<f32>(pow(max(c.rgb, vec3<f32>(0.0)), vec3<f32>(1.0 / g)), c.a);
+    let adjusted = pow(max(c.rgb, vec3<f32>(0.0)), vec3<f32>(1.0 / g));
+    return vec4<f32>(mix(c.rgb, adjusted, params.amount / 100.0), c.a);
 }
 """),
     "exposure": ("曝光调整", "按曝光档位整体提升或降低画面亮度。", [("amount","效果强度",0,100,0,1),("stops","曝光档位",-4,4,1.0,0.05)], """
@@ -280,7 +281,7 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     let c=sample(uv);
     let span=max(0.01,params.white-params.black);
     let v=pow(clamp((c.rgb-vec3<f32>(params.black))/span,vec3<f32>(0.0),vec3<f32>(1.0)),vec3<f32>(1.0/max(0.1,params.gamma)));
-    return vec4<f32>(mix(c.rgb,v,params.amount/100.0),c.a);
+    return vec4<f32>(mix(c.rgb, v, params.amount / 100.0), c.a);
 }
 """),
     "haze": ("薄雾", "模拟空气雾化并降低远景局部对比。", [("amount","效果强度",0,100,0,1),("distance","雾化距离",0,1,0.2,0.01)], """
