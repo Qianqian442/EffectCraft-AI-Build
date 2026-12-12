@@ -984,6 +984,7 @@ jobs:
           repository: Comett1225/AbsentMotion
           ref: 5eac10104630ba40706b825e6ff6878e0e804a61
           path: absentmotion
+          submodules: recursive
 
       - name: Check out Ae AM integration scripts
         uses: actions/checkout@v4
