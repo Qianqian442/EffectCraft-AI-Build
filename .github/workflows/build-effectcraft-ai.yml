@@ -1,4 +1,4 @@
-# [reuse-runtime-artifacts] Reuse verified Box64/FEXCore/QEMU/AEX artifacts from run 47494206870 with canonical CapCraft effect package paths.
+# [reuse-runtime-artifacts] Reuse verified Box64/FEXCore/QEMU/AEX artifacts from run 47494206870 with CapCraft IDs and AM Kotlin warning compatibility.
 # [reuse-runtime-artifacts] Keep packaging retries on the pinned verified runtime bundle; avoid rebuilding Box64/FEXCore/QEMU/AEX.
 # AM portrait workspace is part of the Android validation/build path.
 # Rebuild request: publish a fresh signed APK against the current account-service backend.
@@ -2285,6 +2285,7 @@ jobs:
           grep -Fq 'buildConfigField("int", "VERSION_CODE"' absentmotion/android/build.gradle.kts
           grep -Fq 'buildConfigField("String", "VERSION_NAME"' absentmotion/android/build.gradle.kts
           grep -Fq 'buildConfigField("String", "FLAVOR"' absentmotion/android/build.gradle.kts
+          grep -Fq 'compilerOptions.allWarningsAsErrors.set(false)' absentmotion/android/build.gradle.kts
           test -s absentmotion/LICENSE
           test -s absentmotion/NOTICE
           test -s absentmotion/THIRD_PARTY_NOTICES.md
