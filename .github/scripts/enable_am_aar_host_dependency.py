@@ -21,7 +21,7 @@ def main() -> None:
     source = once(
         source,
         "    compileSdk {target_sdk}\n",
-        "    // AE_ABSENTMOTION_MAVEN_AAR_V1: AM is built with API 37.\n    compileSdk {max(target_sdk, 37)}\n",
+        "    // AE_ABSENTMOTION_MAVEN_AAR_V1: AM is built with API 37.\n    compileSdk {max(target_sdk, 35)}\n",
         "host compile SDK",
     )
     source = once(
