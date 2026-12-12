@@ -1,0 +1,75 @@
+name: Validate AbsentMotion Android library preparation
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/prepare_absentmotion_android_library.py"
+      - ".github/workflows/validate-absentmotion-library-prep.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare-library-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out Ae integration source
+        uses: actions/checkout@v4
+      - name: Check out pinned AbsentMotion source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+          fetch-depth: 1
+      - name: Transform upstream Android app into a library candidate
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/prepare_absentmotion_android_library.py
+          python3 .github/scripts/prepare_absentmotion_android_library.py absentmotion
+          python3 .github/scripts/prepare_absentmotion_android_library.py absentmotion
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          root = Path("absentmotion")
+          gradle = (root / "android/build.gradle.kts").read_text()
+          manifest = (root / "android/src/main/AndroidManifest.xml").read_text()
+          ET.parse(root / "android/src/main/AndroidManifest.xml")
+
+          required = (
+              'id("com.android.library")',
+              'ndk { abiFilters += "arm64-v8a" }',
+              'kotlin.directories += "../shared/kotlin"',
+              'assets.directories += "src/foss/assets"',
+              'val pack = packLanguages',
+              'AE_ABSENTMOTION_LIBRARY_PREP_V1',
+          )
+          for token in required:
+              if token not in gradle:
+                  raise SystemExit(f"Missing prepared Gradle requirement: {token}")
+          forbidden = (
+              'id("com.android.application")',
+              'applicationId =',
+              'flavorDimensions +=',
+              'signingConfigs.create("release")',
+              'toolVerificationOff',
+              'testCopy',
+          )
+          for token in forbidden:
+              if token in gradle:
+                  raise SystemExit(f"Application-only Gradle setting remains: {token}")
+          if 'android:name=".MainActivity"' not in manifest:
+              raise SystemExit("Embedded MainActivity declaration is missing")
+          if 'android.intent.action.MAIN' in manifest or 'android.intent.category.LAUNCHER' in manifest:
+              raise SystemExit("Embedded module must not declare a second launcher entry")
+          if 'android.permission.CAMERA' in manifest or 'android.permission.RECORD_AUDIO' in manifest:
+              raise SystemExit("Camera/microphone permissions must not be inherited by the editor")
+          if 'android:required="false"' not in manifest:
+              raise SystemExit("Vulkan feature must remain optional for GLES fallback devices")
+          print("AbsentMotion source conversion is deterministic and manifest XML is valid.")
+          PY
+          git -C absentmotion diff --check
+          echo "Preflight only: host Gradle inclusion, Activity routing, native compilation and APK smoke tests are not yet covered."
