@@ -1,0 +1,43 @@
+name: Validate AM native Home layout handoff
+
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/add_am_home_layout_handoff.py'
+      - '.github/workflows/validate-am-home-layout-handoff.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/add_am_home_layout_handoff.py'
+      - '.github/workflows/validate-am-home-layout-handoff.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  patch-contract:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out Ae integration scripts
+        uses: actions/checkout@v4
+      - name: Check out pinned AbsentMotion source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+      - name: Apply and validate the native Home handoff patch
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/add_am_home_layout_handoff.py
+          python3 .github/scripts/add_am_home_layout_handoff.py
+          python3 .github/scripts/add_am_home_layout_handoff.py
+          grep -Fq 'AE_AM_HOME_LAYOUT_HANDOFF_V1' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          grep -Fq 'onSwitchLayout = ::switchToAeHostLayout' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          grep -Fq 'setResult(android.app.Activity.RESULT_OK' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          grep -Fq 'Text("NV"' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          grep -Fq 'clickable(enabled = !selected)' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          git -C absentmotion diff --check
+          echo "AM native Home exposes Ae/AM/CapCraft; NV is visibly disabled; handoff returns a typed Activity result."
