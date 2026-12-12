@@ -83,8 +83,13 @@ jobs:
               assert item["category"] in {"color", "drawing", "distort"}
               assert 1 <= len(item["params"]) <= 12
               shader = item["sksl"]
-              assert "uniform shader image;" in shader
+              assert "\\n" not in shader, (key, "literal escaped newline in SkSL")
+              assert shader.count("\n") >= 5, (key, "SkSL shader was not emitted as multiline source")
+              assert shader.startswith("uniform shader image;")
+              assert "uniform float2 size;" in shader
+              assert "uniform float time;" in shader
               assert "half4 main(float2 coord)" in shader
+              assert shader.rstrip().endswith("}")
               assert all(re.search(rf"uniform float {re.escape(p['id'])};", shader) for p in item["params"])
           root = Path("capcraft-source/src/crates/concat-effects/packages")
           entries = sorted(root.glob("purzos.*/effect.toml"))
