@@ -338,7 +338,7 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {toml_quote('concat.kadro.' + key.removeprefix('kadro-'))}",
+        f"id = {toml_quote('concat.kadro-' + key.removeprefix('kadro-'))}",
         f"name = {toml_quote(name)}",
         "version = 1",
         'kind = "effect"',
