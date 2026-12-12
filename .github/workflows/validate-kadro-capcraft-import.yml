@@ -82,7 +82,12 @@ jobs:
               assert "fn effect(uv: vec2<f32>) -> vec4<f32>" in shader
               for param in data["param"]:
                   assert f"{param['key']}: f32" in shader, (manifest_path, param["key"])
-          print("Validated 26 CapCraft package manifests and WGSL effect entry points.")
+              probes = data["probe"]
+              assert {probe.get("at", "default") for probe in probes if not probe.get("params")} >= {"default", "min", "max"}
+              for probe in probes:
+                  assert probe["input"] == [0.0, 0.0, 0.0, 0.0]
+                  assert probe["expect"] == [0.0, 0.0, 0.0, 0.0]
+          print("Validated 26 CapCraft package manifests, WGSL controls and boundary probes.")
           PY
       - name: Naga-compile every built-in CapCraft effect package
         working-directory: capcraft-source/src
