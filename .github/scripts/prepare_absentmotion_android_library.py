@@ -80,8 +80,10 @@ def transform_gradle(path: Path) -> None:
         }
     }'''
     s = replace_once(s, old, new, "single embedded main source set")
-    s = replace_once(s, 'rootProject.layout.projectDirectory.dir("shared/assets")',
-                     'project.layout.projectDirectory.dir("../shared/assets")', "shared assets path")
+    shared_assets = 'rootProject.layout.projectDirectory.dir("shared/assets")'
+    if s.count(shared_assets) != 2:
+        raise SystemExit(f"shared assets paths: expected two, found {s.count(shared_assets)}")
+    s = s.replace(shared_assets, 'project.layout.projectDirectory.dir("../shared/assets")')
     s = s.replace('val pack = if (variant.flavorName?.startsWith("compat") == true) packLanguagesCompat else packLanguages',
                   'val pack = packLanguages')
     path.write_text(s.rstrip() + "\n// AE_ABSENTMOTION_LIBRARY_PREP_V1\n", encoding="utf-8")
