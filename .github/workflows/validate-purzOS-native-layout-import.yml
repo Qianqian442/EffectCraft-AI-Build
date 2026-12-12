@@ -42,6 +42,10 @@ jobs:
           repository: purzbeats/purzos-ofx
           ref: a7adb40f5be5c5c26afdfed08de3b5ce6ec4990c
           path: purzos-ofx-source
+      - name: Set up Python 3.12 for TOML validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
       - name: Generate both native catalogues and check idempotence
