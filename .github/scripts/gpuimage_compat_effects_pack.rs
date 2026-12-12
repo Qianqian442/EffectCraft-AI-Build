@@ -70,6 +70,28 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.laplacian","name":"拉普�
 #[cfg(gpuimage_dilation)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.dilation","name":"形态膨胀（开源兼容）","category":"开源滤镜·边缘","version":"1.0.0","author":"开源兼容移植","description":"扩张邻域中的亮色区域，增强亮线和高亮细节。","params":[{"id":"radius","name":"扩张半径","type":"slider","default":2,"min":1,"max":6,"decimals":0}]}"#;
 
+
+#[cfg(gpuimage_grayscale)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.grayscale","name":"灰度转换（开源兼容）","category":"开源滤镜·颜色","version":"1.0.0","author":"开源兼容移植","description":"将彩色画面转换为亮度灰度，可调灰度混合强度。","params":[{"id":"mix","name":"灰度混合强度","type":"slider","default":1,"min":0,"max":1,"decimals":3}]}"#;
+#[cfg(gpuimage_pixelation)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.pixelation","name":"像素块重采样（开源兼容）","category":"开源滤镜·风格","version":"1.0.0","author":"开源兼容移植","description":"按可调像素单元大小重采样画面，制作像素风格。","params":[{"id":"size","name":"像素单元大小","type":"slider","default":8,"min":2,"max":64,"decimals":1},{"id":"mix","name":"混合强度","type":"slider","default":1,"min":0,"max":1,"decimals":3}]}"#;
+#[cfg(gpuimage_vignette)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.vignette","name":"镜头暗角（开源兼容）","category":"开源滤镜·光效","version":"1.0.0","author":"开源兼容移植","description":"从画面中心向四周平滑压暗，支持半径、柔化和强度调整。","params":[{"id":"strength","name":"暗角强度","type":"slider","default":0.65,"min":0,"max":1.5,"decimals":3},{"id":"radius","name":"暗角半径","type":"slider","default":0.72,"min":0.1,"max":1.2,"decimals":3},{"id":"softness","name":"边缘柔和度","type":"slider","default":0.35,"min":0.01,"max":0.8,"decimals":3}]}"#;
+#[cfg(gpuimage_sharpen)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.sharpen","name":"细节锐化（开源兼容）","category":"开源滤镜·模糊","version":"1.0.0","author":"开源兼容移植","description":"通过邻域高频细节增强边缘，可调锐化半径、强度和阈值。","params":[{"id":"radius","name":"细节半径","type":"slider","default":1,"min":0.5,"max":6,"decimals":2},{"id":"amount","name":"锐化强度","type":"slider","default":1.3,"min":0,"max":4,"decimals":2},{"id":"threshold","name":"细节阈值","type":"slider","default":0.01,"min":0,"max":0.3,"decimals":3}]}"#;
+#[cfg(gpuimage_color_balance)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.color-balance","name":"三通道色彩平衡（开源兼容）","category":"开源滤镜·颜色","version":"1.0.0","author":"开源兼容移植","description":"分别调整红、绿、蓝通道增益，适合快速校正色偏。","params":[{"id":"red","name":"红色平衡","type":"slider","default":1,"min":0,"max":2,"decimals":3},{"id":"green","name":"绿色平衡","type":"slider","default":1,"min":0,"max":2,"decimals":3},{"id":"blue","name":"蓝色平衡","type":"slider","default":1,"min":0,"max":2,"decimals":3}]}"#;
+#[cfg(gpuimage_smooth_toon)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.smooth-toon","name":"平滑卡通（开源兼容）","category":"开源滤镜·风格","version":"1.0.0","author":"开源兼容移植","description":"降低颜色层次并平滑强化轮廓，形成卡通画风。","params":[{"id":"levels","name":"颜色层次","type":"slider","default":7,"min":2,"max":20,"decimals":0},{"id":"edge_strength","name":"描边强度","type":"slider","default":1.4,"min":0,"max":6,"decimals":2},{"id":"edge_softness","name":"描边柔和度","type":"slider","default":0.12,"min":0.001,"max":0.6,"decimals":3}]}"#;
+#[cfg(gpuimage_glass_sphere)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.glass-sphere","name":"玻璃球折射（开源兼容）","category":"开源滤镜·扭曲","version":"1.0.0","author":"开源兼容移植","description":"在指定位置生成带有折射、放大和边缘高光的玻璃球体。","params":[{"id":"center_x","name":"球体中心横坐标","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"center_y","name":"球体中心纵坐标","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"radius","name":"球体半径","type":"slider","default":0.28,"min":0.05,"max":0.8,"decimals":3},{"id":"refraction","name":"折射强度","type":"slider","default":0.8,"min":0,"max":2,"decimals":3},{"id":"highlight","name":"边缘高光","type":"slider","default":0.5,"min":0,"max":2,"decimals":3}]}"#;
+#[cfg(gpuimage_bilateral_blur)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.bilateral-blur","name":"保边双边模糊（开源兼容）","category":"开源滤镜·模糊","version":"1.0.0","author":"开源兼容移植","description":"按空间距离和颜色差异加权平滑噪点，同时尽量保留明显边缘。","params":[{"id":"radius","name":"采样半径","type":"slider","default":2,"min":1,"max":6,"decimals":1},{"id":"sigma","name":"颜色保边强度","type":"slider","default":0.12,"min":0.01,"max":0.8,"decimals":3},{"id":"mix","name":"混合强度","type":"slider","default":0.8,"min":0,"max":1,"decimals":3}]}"#;
+#[cfg(gpuimage_kuwahara)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.kuwahara","name":"油画笔触（开源兼容）","category":"开源滤镜·风格","version":"1.0.0","author":"开源兼容移植","description":"比较四个邻域象限的颜色方差，选取最平滑区域形成油画笔触。","params":[{"id":"radius","name":"笔触半径","type":"slider","default":2,"min":1,"max":4,"decimals":0},{"id":"mix","name":"油画强度","type":"slider","default":1,"min":0,"max":1,"decimals":3}]}"#;
+#[cfg(gpuimage_transform)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.transform","name":"二维画面变换（开源兼容）","category":"开源滤镜·扭曲","version":"1.0.0","author":"开源兼容移植","description":"在滤镜链中执行缩放、旋转和平移，可用于素材构图微调。","params":[{"id":"scale","name":"缩放比例","type":"slider","default":1,"min":0.2,"max":2.5,"decimals":3},{"id":"rotation","name":"旋转角度","type":"angle","default":0},{"id":"offset_x","name":"水平偏移","type":"slider","default":0,"min":-0.5,"max":0.5,"decimals":3},{"id":"offset_y","name":"垂直偏移","type":"slider","default":0,"min":-0.5,"max":0.5,"decimals":3},{"id":"mix","name":"混合强度","type":"slider","default":1,"min":0,"max":1,"decimals":3}]}"#;
+
 thread_local! { static BUF: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) }; }
 
 #[unsafe(no_mangle)]
@@ -313,6 +335,178 @@ fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
     for y in 0..h{for x in 0..w{let mut maxv=[0.0_f32;4];for oy in -radius..=radius{for ox in -radius..=radius{let q=sample(&src,w,h,x as f32+ox as f32,y as f32+oy as f32);for c in 0..4{maxv[c]=maxv[c].max(q[c]);}}}frame[y*w+x]=maxv;}}0
 }
 
+
+#[cfg(gpuimage_grayscale)]
+fn render(frame:&mut [[f32;4]],_w:usize,_h:usize,p:&[f64])->i32 {
+    let mix=p[0].clamp(0.0,1.0) as f32;
+    for px in frame { let a=px[3].max(1.0e-6); let y=luma([px[0]/a,px[1]/a,px[2]/a,1.0]); for c in 0..3 { let v=px[c]/a; px[c]=(v*(1.0-mix)+y*mix)*px[3]; } }
+    0
+}
+#[cfg(gpuimage_pixelation)]
+fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let size=p[0].clamp(2.0,64.0) as f32;
+    let mix=p[1].clamp(0.0,1.0) as f32;
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let sx=((x as f32/size).floor()+0.5)*size;
+        let sy=((y as f32/size).floor()+0.5)*size;
+        let q=sample(&src,w,h,sx,sy);
+        let i=y*w+x;
+        for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix)+q[c]*mix; }
+    }}
+    0
+}
+#[cfg(gpuimage_vignette)]
+fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let strength=p[0].clamp(0.0,1.5) as f32;
+    let radius=p[1].clamp(0.1,1.2) as f32;
+    let softness=p[2].clamp(0.01,0.8) as f32;
+    let aspect=w as f32/h.max(1) as f32;
+    for y in 0..h { for x in 0..w {
+        let dx=(x as f32/(w.saturating_sub(1).max(1) as f32)-0.5)*aspect;
+        let dy=y as f32/(h.saturating_sub(1).max(1) as f32)-0.5;
+        let dist=(dx*dx+dy*dy).sqrt();
+        let mask=smooth(radius-softness,radius+softness,dist);
+        let gain=(1.0-strength*mask).clamp(0.0,2.0);
+        let i=y*w+x; for c in 0..3 { frame[i][c]*=gain; }
+    }}
+    0
+}
+#[cfg(gpuimage_sharpen)]
+fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let radius=p[0].clamp(0.5,6.0) as f32;
+    let amount=p[1].clamp(0.0,4.0) as f32;
+    let threshold=p[2].clamp(0.0,0.3) as f32;
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let a=sample(&src,w,h,x as f32-radius,y as f32);
+        let b=sample(&src,w,h,x as f32+radius,y as f32);
+        let c=sample(&src,w,h,x as f32,y as f32-radius);
+        let d=sample(&src,w,h,x as f32,y as f32+radius);
+        let i=y*w+x;
+        for ch in 0..3 {
+            let detail=src[i][ch]-(a[ch]+b[ch]+c[ch]+d[ch])*0.25;
+            let filtered=detail.signum()*(detail.abs()-threshold).max(0.0);
+            frame[i][ch]=(src[i][ch]+filtered*amount).clamp(0.0,16.0);
+        }
+        frame[i][3]=src[i][3];
+    }}
+    0
+}
+#[cfg(gpuimage_color_balance)]
+fn render(frame:&mut [[f32;4]],_w:usize,_h:usize,p:&[f64])->i32 {
+    let gains=[p[0].clamp(0.0,2.0) as f32,p[1].clamp(0.0,2.0) as f32,p[2].clamp(0.0,2.0) as f32];
+    for px in frame { let a=px[3].max(1.0e-6); for c in 0..3 { px[c]=clamp01(px[c]/a*gains[c])*px[3]; } }
+    0
+}
+#[cfg(gpuimage_smooth_toon)]
+fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let levels=p[0].clamp(2.0,20.0) as f32;
+    let edge_strength=p[1].clamp(0.0,6.0) as f32;
+    let edge_softness=p[2].clamp(0.001,0.6) as f32;
+    let step=(levels-1.0).max(1.0);
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let i=y*w+x;
+        let gx=(luma(sample(&src,w,h,x as f32+1.0,y as f32))-luma(sample(&src,w,h,x as f32-1.0,y as f32))).abs();
+        let gy=(luma(sample(&src,w,h,x as f32,y as f32+1.0))-luma(sample(&src,w,h,x as f32,y as f32-1.0))).abs();
+        let edge=smooth(0.08,0.08+edge_softness,(gx+gy)*edge_strength);
+        for c in 0..3 {
+            let a=src[i][3].max(1.0e-6);
+            let poster=(src[i][c]/a*step).round()/step;
+            frame[i][c]=clamp01(poster*(1.0-edge))*src[i][3];
+        }
+        frame[i][3]=src[i][3];
+    }}
+    0
+}
+#[cfg(gpuimage_glass_sphere)]
+fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let cx=p[0].clamp(0.0,1.0) as f32*(w.saturating_sub(1)) as f32;
+    let cy=p[1].clamp(0.0,1.0) as f32*(h.saturating_sub(1)) as f32;
+    let radius=p[2].clamp(0.05,0.8) as f32*w.min(h).max(1) as f32*0.5;
+    let refraction=p[3].clamp(0.0,2.0) as f32;
+    let highlight=p[4].clamp(0.0,2.0) as f32;
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let dx=x as f32-cx; let dy=y as f32-cy;
+        let dist=(dx*dx+dy*dy).sqrt(); let r=dist/radius;
+        if r<1.0 {
+            let z=(1.0-r*r).sqrt();
+            let scale=1.0+refraction*(1.0-z)*0.4;
+            let mut color=sample(&src,w,h,cx+dx*scale,cy+dy*scale);
+            let nx=dx/radius; let ny=dy/radius;
+            let spec=((nx*0.25-ny*0.35+0.8).max(0.0)).powf(16.0)*highlight;
+            for c in 0..3 { color[c]=(color[c]+spec).clamp(0.0,16.0); }
+            frame[y*w+x]=color;
+        }
+    }}
+    0
+}
+#[cfg(gpuimage_bilateral_blur)]
+fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let radius=p[0].clamp(1.0,6.0) as f32;
+    let sigma=p[1].clamp(0.01,0.8) as f32;
+    let mix=p[2].clamp(0.0,1.0) as f32;
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let center=src[y*w+x]; let mut sum=[0.0_f32;4]; let mut total=0.0_f32;
+        for oy in -2..=2 { for ox in -2..=2 {
+            let q=sample(&src,w,h,x as f32+ox as f32*radius*0.5,y as f32+oy as f32*radius*0.5);
+            let spatial=(-0.16*(ox*ox+oy*oy) as f32).exp();
+            let delta=luma(q)-luma(center);
+            let range=(-0.5*(delta/sigma).powi(2)).exp();
+            let weight=spatial*range;
+            for c in 0..4 { sum[c]+=q[c]*weight; }
+            total+=weight;
+        }}
+        let i=y*w+x;
+        for c in 0..4 { let blurred=sum[c]/total.max(1.0e-5); frame[i][c]=center[c]*(1.0-mix)+blurred*mix; }
+    }}
+    0
+}
+#[cfg(gpuimage_kuwahara)]
+fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let radius=p[0].clamp(1.0,4.0) as i32;
+    let mix=p[1].clamp(0.0,1.0) as f32;
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let mut best_var=f32::INFINITY; let mut best=[0.0_f32;4];
+        for q in 0..4 {
+            let mut sum=[0.0_f32;4]; let mut sum2=0.0_f32; let mut sumy=0.0_f32; let mut count=0.0_f32;
+            for oy in 0..=radius { for ox in 0..=radius {
+                let sx=x as f32+if q%2==0 {-(ox as f32)} else {ox as f32};
+                let sy=y as f32+if q/2==0 {-(oy as f32)} else {oy as f32};
+                let px=sample(&src,w,h,sx,sy); let yy=luma(px);
+                for c in 0..4 { sum[c]+=px[c]; }
+                sumy+=yy; sum2+=yy*yy; count+=1.0;
+            }}
+            let mean=sumy/count; let variance=(sum2/count-mean*mean).max(0.0);
+            if variance<best_var { best_var=variance; for c in 0..4 { best[c]=sum[c]/count; } }
+        }
+        let i=y*w+x; for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix)+best[c]*mix; }
+    }}
+    0
+}
+#[cfg(gpuimage_transform)]
+fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let scale=p[0].clamp(0.2,2.5) as f32;
+    let angle=(p[1] as f32).to_radians();
+    let ox=p[2].clamp(-0.5,0.5) as f32*w as f32;
+    let oy=p[3].clamp(-0.5,0.5) as f32*h as f32;
+    let mix=p[4].clamp(0.0,1.0) as f32;
+    let (sn,cs)=angle.sin_cos(); let cx=w as f32*0.5; let cy=h as f32*0.5;
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let dx=(x as f32-cx)/scale; let dy=(y as f32-cy)/scale;
+        let sx=cs*dx+sn*dy+cx-ox; let sy= -sn*dx+cs*dy+cy-oy;
+        let q=sample(&src,w,h,sx,sy); let i=y*w+x;
+        for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix)+q[c]*mix; }
+    }}
+    0
+}
+
+
 #[cfg(test)]
 mod gpuimage_effect_tests {
     fn source_frame(w:usize,h:usize)->Vec<[f32;4]> {
@@ -355,6 +549,16 @@ mod gpuimage_effect_tests {
         #[cfg(gpuimage_cga)] {super::render(&mut frame,w,h,&[2.0,0.9]);}
         #[cfg(gpuimage_laplacian)] {super::render(&mut frame,w,h,&[3.0,0.01]);}
         #[cfg(gpuimage_dilation)] {super::render(&mut frame,w,h,&[3.0]);}
+        #[cfg(gpuimage_grayscale)] {super::render(&mut frame,w,h,&[0.8]);}
+        #[cfg(gpuimage_pixelation)] {super::render(&mut frame,w,h,&[6.0,0.9]);}
+        #[cfg(gpuimage_vignette)] {super::render(&mut frame,w,h,&[0.7,0.6,0.2]);}
+        #[cfg(gpuimage_sharpen)] {super::render(&mut frame,w,h,&[1.2,1.8,0.01]);}
+        #[cfg(gpuimage_color_balance)] {super::render(&mut frame,w,h,&[1.2,0.8,1.1]);}
+        #[cfg(gpuimage_smooth_toon)] {super::render(&mut frame,w,h,&[7.0,1.8,0.12]);}
+        #[cfg(gpuimage_glass_sphere)] {super::render(&mut frame,w,h,&[0.5,0.5,0.3,1.1,0.8]);}
+        #[cfg(gpuimage_bilateral_blur)] {super::render(&mut frame,w,h,&[2.0,0.15,0.8]);}
+        #[cfg(gpuimage_kuwahara)] {super::render(&mut frame,w,h,&[2.0,0.9]);}
+        #[cfg(gpuimage_transform)] {super::render(&mut frame,w,h,&[1.15,20.0,0.03,-0.02,0.9]);}
         assert!(frame.iter().flatten().all(|v|v.is_finite()),"non-finite output");
         assert!(frame.iter().zip(&before).any(|(a,b)|(0..4).any(|c|(a[c]-b[c]).abs()>1.0e-4)),"filter did not change the image");
     }
@@ -400,6 +604,16 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
         #[cfg(gpuimage_cga)] {2}
         #[cfg(gpuimage_laplacian)] {2}
         #[cfg(gpuimage_dilation)] {1}
+        #[cfg(gpuimage_grayscale)] {1}
+        #[cfg(gpuimage_pixelation)] {2}
+        #[cfg(gpuimage_vignette)] {3}
+        #[cfg(gpuimage_sharpen)] {3}
+        #[cfg(gpuimage_color_balance)] {3}
+        #[cfg(gpuimage_smooth_toon)] {3}
+        #[cfg(gpuimage_glass_sphere)] {5}
+        #[cfg(gpuimage_bilateral_blur)] {3}
+        #[cfg(gpuimage_kuwahara)] {2}
+        #[cfg(gpuimage_transform)] {5}
     };
     if nparams<needed {return 1;}
     let values=unsafe{std::slice::from_raw_parts(params as *const f64,nparams as usize)};
@@ -439,4 +653,14 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
     #[cfg(gpuimage_cga)] {render(frame,w,h,values)}
     #[cfg(gpuimage_laplacian)] {render(frame,w,h,values)}
     #[cfg(gpuimage_dilation)] {render(frame,w,h,values)}
+    #[cfg(gpuimage_grayscale)] {render(frame,w,h,values)}
+    #[cfg(gpuimage_pixelation)] {render(frame,w,h,values)}
+    #[cfg(gpuimage_vignette)] {render(frame,w,h,values)}
+    #[cfg(gpuimage_sharpen)] {render(frame,w,h,values)}
+    #[cfg(gpuimage_color_balance)] {render(frame,w,h,values)}
+    #[cfg(gpuimage_smooth_toon)] {render(frame,w,h,values)}
+    #[cfg(gpuimage_glass_sphere)] {render(frame,w,h,values)}
+    #[cfg(gpuimage_bilateral_blur)] {render(frame,w,h,values)}
+    #[cfg(gpuimage_kuwahara)] {render(frame,w,h,values)}
+    #[cfg(gpuimage_transform)] {render(frame,w,h,values)}
 }
