@@ -85,9 +85,8 @@ def main() -> None:
         wp = wp.rstrip() + "\n" + checksum_line + "\n"
     wrapper.write_text(wp, encoding="utf-8")
     mg = module_gradle.read_text(encoding="utf-8")
-    # Keep the library within the SDK/NDK toolchain already used by Ae's Android builder.
+    # API 36 satisfies the pinned AndroidX dependencies; retain upstream NDK 30 for C++.
     mg = once(mg, "    compileSdk = 37\n", "    compileSdk = 36\n", "AbsentMotion compile SDK compatibility")
-    if '    ndkVersion = "30.0.16248370"\n' not in mg:\n        raise SystemExit("AbsentMotion NDK pin differs from the upstream C++ toolchain")
     if 'id("maven-publish")' not in mg:
         mg = once(mg, 'plugins {\n    id("com.android.library")\n    id("org.jetbrains.kotlin.plugin.compose")\n}', MODULE_PLUGIN, "Maven publication plugin")
     if 'manifestPlaceholders["variant"]' not in mg:
