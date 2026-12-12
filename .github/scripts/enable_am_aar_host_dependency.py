@@ -27,7 +27,7 @@ def main() -> None:
     source = once(
         source,
         "        minSdk {min_sdk}\n",
-        "        minSdk {max(min_sdk, 33)}\n",
+        "        // AE_ABSENTMOTION_MAVEN_AAR_V1: AM requires Android 13 or newer.\n        minSdk {max(min_sdk, 33)}\n",
         "host minimum SDK",
     )
     source = once(
