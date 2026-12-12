@@ -55,11 +55,11 @@ replacement for the Alight Motion application.
 
 A full independent open-source editor has now been selected as the AM-layout base:
 [AbsentMotion](https://github.com/Comett1225/AbsentMotion), release v5.5.4, pinned commit
-`5eac10104630ba40706b825e6ff6878e0e804a61`. It is a GPL-3.0 Android editor and supports
+`5eac10104630ba40706b825e6ff6878e0e804a61`. It is a Apache-2.0 Android editor and supports
 Alight Motion project import, but it is an alternative editor, **not** the official Alight
 Motion source and not proof of exact AM feature parity. The integration must use its own
 Compose editing surface and native renderer as a separate module; it must not be reduced to
-a portrait version of the Ae screen. Preserve its GPL-3.0 notices and provide corresponding
+a portrait version of the Ae screen. Preserve its Apache-2.0 notices and provide corresponding
 source when distributing modified binaries.
 
 ## Acceptance checklist
