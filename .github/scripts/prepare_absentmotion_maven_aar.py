@@ -94,8 +94,8 @@ def main() -> None:
         mg = once(mg, '        minSdk = 33\n', '        minSdk = 33\n        manifestPlaceholders["variant"] = "foss"\n', "library manifest variant placeholder")
     mg = once(
         mg,
-        "if (!name.contains(\\"Test\\")) compilerOptions.allWarningsAsErrors.set(true)",
-        "if (!name.contains(\\"Test\\")) compilerOptions.allWarningsAsErrors.set(false)",
+        "if (!name.contains(\"Test\")) compilerOptions.allWarningsAsErrors.set(true)",
+        "if (!name.contains(\"Test\")) compilerOptions.allWarningsAsErrors.set(false)",
         "library Kotlin warning compatibility",
     )
     if "AE_ABSENTMOTION_MAVEN_VARIANT_V1" not in mg:
