@@ -424,6 +424,17 @@ fn am_effect_browser_categories(all: &[&'static effectcraft_engine::effects::Eff
             categories.push(category);
         }
     }
+    // Include categories carried by every registered EffectSpec as well. Imported
+    // native/portable effects may introduce category names that are not in the
+    // engine's built-in category list; deriving them from the registry prevents
+    // those effects from becoming visible only through search or "全部效果".
+    let mut registered_categories: Vec<&'static str> = all.iter()
+        .map(|spec| spec.category)
+        .filter(|category| !category.trim().is_empty() && !categories.contains(category))
+        .collect();
+    registered_categories.sort_unstable();
+    registered_categories.dedup();
+    categories.extend(registered_categories);
     for (name, _) in AM_EXTRA_EFFECT_CATEGORIES {
         if all.iter().any(|spec| am_effect_in_browser_category(spec, name))
             && !categories.contains(name)
