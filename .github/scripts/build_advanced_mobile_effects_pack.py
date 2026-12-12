@@ -22,6 +22,13 @@ MODULES = {
     "sphere3d": "org.effectcraft.advanced.3d-sphere",
     "cylinder3d": "org.effectcraft.advanced.3d-cylinder",
     "particles": "org.effectcraft.advanced.cinematic-particles",
+    "ne_deep_glow": "org.effectcraft.necompat.deep-glow",
+    "ne_radial_rays": "org.effectcraft.necompat.radial-rays",
+    "ne_linear_streaks": "org.effectcraft.necompat.linear-streaks",
+    "ne_magic_sharp": "org.effectcraft.necompat.magic-sharp",
+    "ne_gradient_ramp": "org.effectcraft.necompat.gradient-ramp",
+    "ne_camera_shake": "org.effectcraft.necompat.camera-shake",
+    "ne_ripple": "org.effectcraft.necompat.ripple",
 }
 MARKER = "EFFECTCRAFT_ANDROID_ADVANCED_MOBILE_EFFECTS_V1"
 ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
@@ -33,6 +40,10 @@ EXPECTED_ANGLE_CONTROLS = {
     "sphere3d": {"rotation_x", "rotation_y", "rotation_z", "light_angle"},
     "cylinder3d": {"rotation_x", "rotation_y", "rotation_z", "light_angle"},
     "particles": {"angle"},
+    "ne_radial_rays": {"phase"},
+    "ne_linear_streaks": {"angle"},
+    "ne_gradient_ramp": {"angle"},
+    "ne_camera_shake": {"angle"},
 }
 
 def load_manifest(source: str, name: str, expected_id: str) -> dict:
@@ -75,7 +86,10 @@ def load_manifest(source: str, name: str, expected_id: str) -> dict:
         raise SystemExit(f"同一效果中存在重复参数名称，拒绝生成含糊的控制项：{name}")
     expected_flattened = {"vignette": 6, "chromatic": 4, "kaleidoscope": 4, "grain": 5,
                           "pixelate": 2, "edge": 4, "scanlines": 5, "glitch": 5,
-                          "cube3d": 8, "sphere3d": 8, "cylinder3d": 8, "particles": 25}[name]
+                          "cube3d": 8, "sphere3d": 8, "cylinder3d": 8, "particles": 25,
+                          "ne_deep_glow": 5, "ne_radial_rays": 7, "ne_linear_streaks": 5,
+                          "ne_magic_sharp": 4, "ne_gradient_ramp": 10, "ne_camera_shake": 5,
+                          "ne_ripple": 6}[name]
     if flattened != expected_flattened:
         raise SystemExit(f"参数布局不匹配：{name}，清单={flattened}，渲染器={expected_flattened}")
     return data
@@ -108,7 +122,7 @@ def main() -> None:
         records.append({"id": effect_id, "file": target.name, "bytes": len(blob),
                         "sha256": hashlib.sha256(blob).hexdigest(), "api": 1,
                         "name": manifest["name"], "parameter_count": len(manifest["params"])})
-    bundle = {"name": "高级移动视觉效果包", "version": "1.0.0",
+    bundle = {"name": "高级移动视觉效果包", "version": "1.1.0",
               "format": "效果工坊安全隔离效果模块", "desktop_binary_support": False, "effects": records}
     (output / "bundle.json").write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
