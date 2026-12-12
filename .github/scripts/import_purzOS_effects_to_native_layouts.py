@@ -303,7 +303,7 @@ def capcraft_manifest(effect: dict, order: int) -> str:
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {quote('concat.purzos.' + slug)}",
+        f"id = {quote('concat.purzos-' + slug)}",
         f"name = {quote(effect['name'])}",
         "version = 1",
         'kind = "effect"',
@@ -361,7 +361,7 @@ def main() -> None:
     packages=capcraft/"src/crates/concat-effects/packages"
     packages.mkdir(parents=True,exist_ok=True)
     for order,effect in enumerate(EFFECTS, start=900):
-        folder=packages/("purzos."+effect["slug"])
+        folder=packages/("concat.purzos-"+effect["slug"])
         folder.mkdir(parents=True,exist_ok=True)
         manifest=capcraft_manifest(effect,order)
         shader="struct Params { "+", ".join(f"{p[0]}: f32" for p in effect["params"])+" }\n"+effect["wgsl"].strip()+"\n"
@@ -386,7 +386,7 @@ expect = [0.0, 0.0, 0.0, 0.0]
 '''
         (folder/"fixtures.toml").write_text(fixture,encoding="utf-8")
         parsed=tomllib.loads(manifest)
-        assert parsed["effect"]["id"]=="concat.purzos."+effect["slug"]
+        assert parsed["effect"]["id"]=="concat.purzos-"+effect["slug"]
         assert parsed["wgsl"]["entry"]=="effect.wgsl"
         assert all(p[0] in shader.split("fn effect")[0] for p in effect["params"])
         assert all(p[0] != "intensity" for p in effect["params"]), "intensity is reserved for the outer effect mix"
