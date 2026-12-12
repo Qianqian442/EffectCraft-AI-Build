@@ -283,7 +283,7 @@ fn render(frame:&mut [[f32;4]],_w:usize,_h:usize,p:&[f64])->i32 {
 }
 #[cfg(gpuimage_levels)]
 fn render(frame:&mut [[f32;4]],_w:usize,_h:usize,p:&[f64])->i32 {
-    let black=p[0].clamp(0.0,0.99) as f32; let white=p[1].clamp(black+0.01,1.0) as f32; let gamma=p[2].clamp(0.1,4.0) as f32; let out_black=p[3].clamp(0.0,1.0) as f32; let out_white=p[4].clamp(0.0,1.0) as f32;
+    let black=p[0].clamp(0.0,0.99) as f32; let white=p[1].clamp((black+0.01) as f64,1.0) as f32; let gamma=p[2].clamp(0.1,4.0) as f32; let out_black=p[3].clamp(0.0,1.0) as f32; let out_white=p[4].clamp(0.0,1.0) as f32;
     for px in frame{let a=px[3].max(1.0e-6);for c in 0..3{let v=((px[c]/a-black)/(white-black)).clamp(0.0,1.0).powf(1.0/gamma);px[c]=(out_black+v*(out_white-out_black))*px[3];}} 0
 }
 #[cfg(gpuimage_haze)]
