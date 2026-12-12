@@ -505,6 +505,21 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
             raise SystemExit("AM effect parameter keyframe rail is incomplete: " + token)
     if "EFFECTCRAFT_AM_EFFECT_BROWSER_V1" not in am_editor or "am_effect_browser" not in am_editor:
         raise SystemExit("The AM-owned visual effect browser is missing.")
+    # The AM browser must expose the complete live engine registry, not a
+    # hand-maintained shortlist. It must also show every category represented by
+    # a registered EffectSpec, including categories introduced by imported packs.
+    am_effect_catalog_required = (
+        "EFFECTCRAFT_AM_EFFECT_BROWSER_SHOW_ALL_REGISTERED_V1",
+        'const AM_ALL_EFFECTS_CATEGORY: &str = "全部效果";',
+        "effectcraft_engine::effects::all()",
+        "effectcraft_engine::effects::categories()",
+        ".map(|spec| spec.category)",
+        "categories.extend(registered_categories);",
+        "am_effect_in_browser_category(spec, category_name)",
+    )
+    missing_am_catalog = [token for token in am_effect_catalog_required if token not in am_editor]
+    if missing_am_catalog:
+        raise SystemExit("AM effect browser does not expose all registered effects/categories: " + "; ".join(missing_am_catalog))
     if "EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1" not in widgets or "PanelScroll::begin" not in effect_controls:
         raise SystemExit("AM effect parameter drawers must scroll with AM-scoped finger gestures.")
     if "EFFECTCRAFT_ANDROID_TAP_TO_APPLY_EFFECT_V1" in am_effects or "EFFECTCRAFT_ANDROID_TOUCH_SCROLL_PANEL_V1" in widgets:
