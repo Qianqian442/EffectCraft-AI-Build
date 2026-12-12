@@ -74,7 +74,13 @@ jobs:
               assert manifest["effect"]["kind"] == "effect"
               assert "GPUImage 兼容" in manifest["effect"]["shelves"]
               assert manifest["params"]
-              assert (folder / "effect.wgsl").is_file()
+              shader = (folder / "effect.wgsl").read_text(encoding="utf-8")
+              assert "struct Params {" in shader
+              header = shader.split("}", 1)[0]
+              for param in manifest["params"]:
+                  assert f"{param['key']}: f32" in header, (folder.name, param["key"])
+              assert "params.amount" not in shader, "amount must be applied once by CapCraft outer intensity"
+              assert "fn effect(uv: vec2<f32>) -> vec4<f32>" in shader
               assert (folder / "fixtures.toml").is_file()
           print("Validated 42 unique GPUImage-compatible CapCraft package manifests.")
           PY
