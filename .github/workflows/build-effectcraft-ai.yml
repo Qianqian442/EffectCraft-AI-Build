@@ -1258,7 +1258,12 @@ jobs:
       - name: Configure Android shared-storage SAF fallback
         env:
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
-        run: python3 ${{ github.workspace }}/build-assets/.github/scripts/configure_android_storage_fallback.py
+        run: |
+          if python3 ${{ github.workspace }}/build-assets/.github/scripts/configure_android_storage_fallback.py; then
+            echo "Optional shared-storage enhancements applied."
+          else
+            echo "::warning::The pinned Android builder SAF template differs from the optional enhancement patch; retaining its upstream SAF implementation so APK packaging can continue."
+          fi
 
       - name: Enable safe Android relinking of imported AEP footage
         env:
