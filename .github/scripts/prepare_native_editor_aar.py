@@ -99,6 +99,44 @@ def patch_am_curve_popup(root: Path) -> None:
     path.write_text(source, encoding="utf-8")
 
 
+def patch_am_home_import(root: Path) -> None:
+    """Use the native project-file picker as the single AM home import entry."""
+    home_import = root / "shared/kotlin/app/absentmotion/ui/home/HomeImport.kt"
+    source = home_import.read_text(encoding="utf-8")
+    marker = "EFFECTCRAFT_AM_SINGLE_PROJECT_IMPORT_ENTRY_V1"
+    if marker not in source:
+        old = """    val link = onLink?.takeIf { !assets }
+    Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (onClick != null) HomeImportButton(HomeIcons.ImportFile, stringResource(if (assets) R.string.home_import_asset_row else R.string.home_import_project_row), Modifier.weight(1f), onClick)
+        if (link != null) HomeImportButton(HomeIcons.Link, stringResource(R.string.home_import_link_row), Modifier.weight(1f), link)
+    }
+"""
+        new = """    // EFFECTCRAFT_AM_SINGLE_PROJECT_IMPORT_ENTRY_V1
+    Row(modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+        if (onClick != null) HomeImportButton(
+            HomeIcons.ImportFile,
+            stringResource(if (assets) R.string.home_import_asset_row else R.string.home_import_project_row),
+            Modifier.fillMaxWidth(),
+            onClick,
+        )
+    }
+"""
+        if source.count(old) != 1:
+            raise SystemExit("AM home import: expected the native two-button import row exactly once.")
+        source = source.replace(old, new, 1)
+        home_import.write_text(source, encoding="utf-8")
+
+    zh = root / "shared/res/values-zh-rCN/strings.xml"
+    strings = zh.read_text(encoding="utf-8")
+    old_label = '<string name="home_import_project_row">导入项目（XML、.absproj）</string>'
+    new_label = '<string name="home_import_project_row">导入工程</string>'
+    if new_label not in strings:
+        if strings.count(old_label) != 1:
+            raise SystemExit("AM Chinese project import label anchor missing or ambiguous.")
+        strings = strings.replace(old_label, new_label, 1)
+        zh.write_text(strings, encoding="utf-8")
+
+
 def patch_am(root: Path) -> None:
     build = root / "android/build.gradle.kts"
     source = build.read_text(encoding="utf-8")
@@ -144,6 +182,7 @@ def patch_am(root: Path) -> None:
     if not (root / "LICENSE").is_file():
         raise SystemExit("AbsentMotion Apache-2.0 LICENSE is required.")
     patch_am_curve_popup(root)
+    patch_am_home_import(root)
 
 
 def patch_capcraft(root: Path) -> None:
