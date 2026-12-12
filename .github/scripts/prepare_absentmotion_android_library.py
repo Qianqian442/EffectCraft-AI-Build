@@ -30,7 +30,13 @@ def transform_gradle(path: Path) -> None:
         '        versionCode = appVersion.getProperty("versionCode").toInt()\n'
         '        versionName = appVersion.getProperty("versionName")\n',
         "", "library version metadata")
-    s = replace_once(s, '            ndk { abiFilters += appAbi }\n', "", "foss ABI filter")
+    abi_filter = '            ndk { abiFilters += appAbi }\n'
+    if s.count(abi_filter) != 2:
+        raise SystemExit(f"product-flavor ABI filters: expected two, found {s.count(abi_filter)}")
+    s = s.replace(abi_filter, "")
+    s = replace_once(s, 'val appAbi = providers.gradleProperty("amAbi").getOrElse("arm64-v8a")\n', "", "application ABI selector")
+    s = replace_once(s, 'require(appAbi in setOf("arm64-v8a", "x86_64")) { "amAbi must be arm64-v8a or x86_64, not $appAbi" }\n', "", "application ABI validation")
+    s = replace_once(s, '        minSdk = 33\n', '        minSdk = 33\n        ndk { abiFilters += "arm64-v8a" }\n', "ARM64-only library ABI")
     a = s.find('    val signingFile = rootProject.file("signing.properties")')
     b = s.find("\n    buildTypes {", a)
     if a < 0 or b < 0:
