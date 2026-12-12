@@ -532,10 +532,6 @@ SOURCE_FILES = {
     "vignette":"GPUImageVignetteFilter.java","sharpen":"GPUImageSharpenFilter.java",
     "color_balance":"GPUImageColorBalanceFilter.java","smooth_toon":"GPUImageSmoothToonFilter.java",
     "bilateral_blur":"GPUImageBilateralBlurFilter.java","transform":"GPUImageTransformFilter.java",
-    "grayscale":"GPUImageGrayscaleFilter.java","pixelation":"GPUImagePixelationFilter.java",
-    "vignette":"GPUImageVignetteFilter.java","sharpen":"GPUImageSharpenFilter.java",
-    "color_balance":"GPUImageColorBalanceFilter.java","smooth_toon":"GPUImageSmoothToonFilter.java",
-    "bilateral_blur":"GPUImageBilateralBlurFilter.java","transform":"GPUImageTransformFilter.java",
 }
 
 def toml_quote(value: str) -> str:
