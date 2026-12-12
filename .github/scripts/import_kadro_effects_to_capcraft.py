@@ -325,7 +325,7 @@ PARAM_RU_TO_ZH = {
 def toml_quote(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
-def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
+def make_package(key: str, definition: dict, order: int) -> tuple[str, str, str]:
     source_id = next((a for a in definition["aliases"] if a.startswith("fx.")), None)
     if source_id not in PACKS:
         raise ValueError(f"No native WGSL port exists for {key} ({source_id})")
@@ -363,9 +363,10 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
             "animate = true",
         ])
     lines.extend(["", "[wgsl]", 'entry = "effect.wgsl"', 'space = "display"', ""])
-    # Transparent black is invariant for an alpha-preserving image effect.
+    # Probes belong in fixtures.toml, not the effect manifest.
+    fixture_lines = ["# Transparent black is invariant for an alpha-preserving image effect."]
     for at in ("default", "min", "max"):
-        lines.extend([
+        fixture_lines.extend([
             "",
             "[[probe]]",
             f'name = "transparent-black-{at}"',
@@ -374,7 +375,7 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
             "expect = [0.0, 0.0, 0.0, 0.0]",
         ])
     params_struct = "struct Params { " + ", ".join(f"{p['id']}: f32" for p in definition["params"]) + " }\n"
-    return "\n".join(lines), params_struct + wgsl.strip() + "\n"
+    return "\n".join(lines), params_struct + wgsl.strip() + "\n", "\n".join(fixture_lines) + "\n"
 
 def main() -> None:
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
@@ -396,11 +397,12 @@ def main() -> None:
     ]
     for order, record in enumerate(records, start=900):
         definition = json.loads(record.read_text(encoding="utf-8"))
-        manifest, shader = make_package(record.stem, definition, order)
+        manifest, shader, fixtures = make_package(record.stem, definition, order)
         folder = package_root / ("concat." + record.stem)
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
         (folder / "effect.wgsl").write_text(shader, encoding="utf-8")
+        (folder / "fixtures.toml").write_text(fixtures, encoding="utf-8")
     cap_licence = capcraft / "LICENSE"
     if not cap_licence.is_file():
         raise SystemExit("CapCraft licence file is missing")
