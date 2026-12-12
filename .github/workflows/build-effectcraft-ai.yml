@@ -1365,7 +1365,8 @@ jobs:
               patch_source = patch_source.replace(legacy_export, layout_export, 1)
           # Adapt the actual export-header replacement to the native-layout header already injected upstream.
           legacy_export_block = """    let t = app.tokens;
-              let rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);
+              let mut rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);
+              rx = native_layout_buttons(app, ui, p, rx, cy);
               let mut rx = appearance_button(app, ui, rx, cy);"""
           native_export_block = """    let t = app.tokens;
               let export_rect = Rect::from_min_max(pos2(rect.max.x - 58.0, cy - 13.0), pos2(rect.max.x - 6.0, cy + 13.0));
