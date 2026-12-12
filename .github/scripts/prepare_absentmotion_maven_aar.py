@@ -85,7 +85,7 @@ def main() -> None:
         wp = wp.rstrip() + "\n" + checksum_line + "\n"
     wrapper.write_text(wp, encoding="utf-8")
     mg = module_gradle.read_text(encoding="utf-8")
-    # API 36 satisfies the pinned AndroidX dependencies; retain upstream NDK 30 for C++.
+    # API 37.0 satisfies the pinned AndroidX dependencies; retain upstream NDK 30 for C++.
     if "    compileSdkMinor = 0\n" not in mg:
         mg = once(mg, "    compileSdk = 37\n", "    compileSdk = 37\n    compileSdkMinor = 0\n", "Android 17 API 37.0 compile SDK")
     if 'id("maven-publish")' not in mg:
