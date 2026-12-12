@@ -58,7 +58,7 @@ jobs:
           python3 -m py_compile .github/scripts/import_purzOS_effects_to_native_layouts.py
           python3 .github/scripts/import_purzOS_effects_to_native_layouts.py
           am_index_before="$(sha256sum absentmotion/shared/assets/effects/index.json | cut -d' ' -f1)"
-          cap_manifests_before="$(find capcraft-source/src/crates/concat-effects/packages -mindepth 2 -maxdepth 2 -path '*/effect.toml' -path '*/purzos.*/*' 2>/dev/null | sort | sha256sum | cut -d' ' -f1)"
+          cap_manifests_before="$(find capcraft-source/src/crates/concat-effects/packages -mindepth 2 -maxdepth 2 -path '*/effect.toml' -path '*/concat.purzos-*/*' 2>/dev/null | sort | sha256sum | cut -d' ' -f1)"
           python3 .github/scripts/import_purzOS_effects_to_native_layouts.py
           am_index_after="$(sha256sum absentmotion/shared/assets/effects/index.json | cut -d' ' -f1)"
           test "$am_index_before" = "$am_index_after"
@@ -66,7 +66,7 @@ jobs:
           test -s absentmotion/shared/assets/effects/PURZOS-OFX-NOTICE.txt
           test -s capcraft-source/LICENSE-PURZOS-MIT.txt
           test -s capcraft-source/PURZOS-OFX-NOTICE.md
-          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 2 -maxdepth 2 -path '*/effect.toml' -path '*/purzos.*/*' | wc -l)" -eq 12
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 2 -maxdepth 2 -path '*/effect.toml' -path '*/concat.purzos-*/*' | wc -l)" -eq 12
           python3 - <<'PY'
           import json, re, tomllib
           from pathlib import Path
@@ -92,7 +92,7 @@ jobs:
               assert shader.rstrip().endswith("}")
               assert all(re.search(rf"uniform float {re.escape(p['id'])};", shader) for p in item["params"])
           root = Path("capcraft-source/src/crates/concat-effects/packages")
-          entries = sorted(root.glob("purzos.*/effect.toml"))
+          entries = sorted(root.glob("concat.purzos-*/effect.toml"))
           assert len(entries) == 12, len(entries)
           for manifest_path in entries:
               data = tomllib.loads(manifest_path.read_text())
@@ -100,7 +100,7 @@ jobs:
               shader_path = manifest_path.parent / data["wgsl"]["entry"]
               shader = shader_path.read_text()
               keys = [p["key"] for p in data["param"]]
-              assert effect["id"] == "concat.purzos." + manifest_path.parent.name.removeprefix("purzos.")
+              assert effect["id"] == "concat.purzos-" + manifest_path.parent.name.removeprefix("concat.purzos-")
               assert effect["kind"] == "effect"
               assert data["wgsl"]["entry"] == "effect.wgsl"
               assert all(re.search(rf"\b{re.escape(key)}\s*:", shader.split("fn effect")[0]) for key in keys)
