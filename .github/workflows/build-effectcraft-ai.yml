@@ -1001,7 +1001,7 @@ jobs:
           python3 workflow-source/.github/scripts/enable_am_aar_host_dependency.py artcraft
           python3 workflow-source/.github/scripts/enable_am_aar_host_dependency.py artcraft
           grep -Fq 'app.absentmotion:absentmotion-android:5.5.4' artcraft/lib/android_project.py
-          grep -Fq 'compileSdk {max(target_sdk, 35)}' artcraft/lib/android_project.py
+          grep -Fq 'compileSdk {max(target_sdk, 37)}' artcraft/lib/android_project.py
           echo "The generated Ae Android project will include the separately-built AM library."
 
       - name: Check out pinned Kadro MIT shader effects
@@ -2251,6 +2251,7 @@ jobs:
         run: |
           set -euo pipefail
           sdkmanager --install "platform-tools" "platforms;android-35" "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018" "ndk;29.0.13113456" "cmake;3.31.6"
+          sdkmanager --channel=3 --install "platforms;android-37" "build-tools;37.0.0"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
@@ -2511,7 +2512,7 @@ jobs:
           PASSWORD_FILE="keys/.keystore-password"
           test -s "$KEYSTORE" && test -s "$PASSWORD_FILE"
           KEY_PASSWORD="$(<"$PASSWORD_FILE")"
-          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           APK_SIGNER="$BUILD_TOOLS/apksigner"
           ZIPALIGN="$BUILD_TOOLS/zipalign"
           VERIFY_REPORT="output/effectcraft-signature-verify.txt"
