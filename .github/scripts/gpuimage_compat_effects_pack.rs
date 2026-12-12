@@ -240,8 +240,21 @@ fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
 }
 #[cfg(gpuimage_gaussian_blur)]
 fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
-    let radius=p[0].clamp(0.5,10.0) as f32; let mix=p[1].clamp(0.0,1.0) as f32; let src=frame.to_vec(); let offsets=[(-2.0_f32,0.0_f32,0.0545_f32),(-1.0,0.0,0.2442),(0.0,0.0,0.4026),(1.0,0.0,0.2442),(2.0,0.0,0.0545),(0.0,-1.0,0.0),(0.0,1.0,0.0)];
-    for y in 0..h {for x in 0..w{let mut out=[0.0;4]; for (dx,dy,weight) in offsets {let q=sample(&src,w,h,x as f32+dx*radius,y as f32+dy*radius); for c in 0..4{out[c]+=q[c]*weight;}} let i=y*w+x; for c in 0..4{frame[i][c]=src[i][c]*(1.0-mix)+out[c]*mix;}}} 0
+    let radius=p[0].clamp(0.5,10.0) as f32;
+    let mix=p[1].clamp(0.0,1.0) as f32;
+    let src=frame.to_vec();
+    let weights=[0.06136_f32,0.24477,0.38774,0.24477,0.06136];
+    for y in 0..h { for x in 0..w {
+        let mut out=[0.0;4];
+        for oy in 0..5 { for ox in 0..5 {
+            let weight=weights[ox]*weights[oy];
+            let q=sample(&src,w,h,x as f32+(ox as f32-2.0)*radius,y as f32+(oy as f32-2.0)*radius);
+            for c in 0..4 {out[c]+=q[c]*weight;}
+        }}
+        let i=y*w+x;
+        for c in 0..4 {frame[i][c]=src[i][c]*(1.0-mix)+out[c]*mix;}
+    }}
+    0
 }
 #[cfg(gpuimage_zoom_blur)]
 fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
