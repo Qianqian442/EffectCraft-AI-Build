@@ -1,0 +1,187 @@
+name: Validate Ae AM preview ratio and mobile masks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/scripts/build_am_mobile_editing_page.py'
+      - '.github/scripts/apply_ae_10gb_am_performance_profile.py'
+      - '.github/scripts/verify_android_source_patches.py'
+      - '.github/workflows/validate-am-editor-preview.yml'
+      - 'vendor/effectcraft/crates/ui-egui/**'
+      - 'vendor/effectcraft/crates/engine/src/cmd/layer/timing.rs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ae-am-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generated-editor:
+    name: Generate and compile the actual AM mobile editor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+      ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out the pinned Android builder used by the APK pipeline
+        uses: actions/checkout@v4
+        with:
+          repository: MostafaXS1/artcraft-android
+          ref: v0.5.0
+          path: artcraft
+
+      - name: Check out the pinned EffectCraft engine used by the APK pipeline
+        uses: actions/checkout@v4
+        with:
+          repository: storytold/effectcraft
+          ref: v0.21.1
+          path: effectcraft
+
+      - name: Link the pinned engine into the Android builder source layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artcraft/source
+          ln -s "$GITHUB_WORKSPACE/effectcraft" artcraft/source/effectcraft
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: effectcraft -> target
+
+      - name: Configure Android SAF source layout required by the export patch
+        env:
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+        run: |
+          python3 -m py_compile .github/scripts/configure_android_storage_fallback.py
+          python3 .github/scripts/configure_android_storage_fallback.py
+
+      - name: Apply the shared AI and export toolbar base patch used by the APK build
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, os, re, zlib
+          from pathlib import Path
+          workspace = Path(os.environ.get("GITHUB_WORKSPACE", ".")).resolve()
+          workflow_path = workspace / ".github/workflows/build-effectcraft-ai.yml"
+          workflow = workflow_path.read_text(encoding="utf-8")
+          marker = 'payload = "'
+          start = workflow.find(marker)
+          if start < 0:
+              raise SystemExit(f"Could not find payload assignment in {workflow_path}.")
+          start += len(marker)
+          end = workflow.find('"', start)
+          if end < 0:
+              raise SystemExit("The shared AI/export payload string is unterminated.")
+          encoded = workflow[start:end].strip()
+          if len(encoded) < 1000:
+              raise SystemExit(f"The shared AI/export payload is unexpectedly short: {len(encoded)} bytes.")
+          payload = zlib.decompress(base64.b64decode(encoded, validate=True))
+          Path("/tmp/patch_effectcraft_ai.py").write_bytes(payload)
+          PY
+          mkdir -p "$EFFECTCRAFT_DIR/assets"
+          cp "$GITHUB_WORKSPACE/assets/ae-avatar.png" "$EFFECTCRAFT_DIR/assets/ae-avatar.png"
+          python3 /tmp/patch_effectcraft_ai.py
+
+      - name: Install the native export surface required by the AM editor
+        run: |
+          python3 -m py_compile .github/scripts/patch_export_dialog.py
+          python3 .github/scripts/patch_export_dialog.py
+
+      - name: Install the original Android gallery publish bridge required by project sharing
+        env:
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+        run: |
+          python3 -m py_compile .github/scripts/add_android_gallery_export.py
+          python3 .github/scripts/add_android_gallery_export.py
+
+      - name: Install the ZIP/RAR and QQ incoming-project route before format-specific patches
+        run: |
+          python3 -m py_compile .github/scripts/add_qq_project_share.py
+          python3 .github/scripts/add_qq_project_share.py
+
+      - name: Install the original ZIP engine and Cargo dependencies used by the APK pipeline
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/effectcraft
+        run: |
+          python3 -m py_compile .github/scripts/add_zip_plugin_support.py
+          python3 .github/scripts/add_zip_plugin_support.py
+
+      - name: Install the original Ae project import routes required by AM
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            .github/scripts/add_project_import_formats.py \
+            .github/scripts/add_am_nv_project_import.py \
+            .github/scripts/add_ae_dual_project_import.py \
+            .github/scripts/add_five_project_import_buttons.py
+          python3 .github/scripts/add_project_import_formats.py
+          python3 .github/scripts/add_am_nv_project_import.py
+          python3 .github/scripts/add_ae_dual_project_import.py
+          python3 .github/scripts/add_five_project_import_buttons.py
+
+      - name: Install the original AM portrait workspace bridge
+        run: |
+          python3 -m py_compile .github/scripts/add_am_mobile_layout.py
+          python3 .github/scripts/add_am_mobile_layout.py
+
+      - name: Check and generate AM editor source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            .github/scripts/build_am_mobile_editing_page.py \
+            .github/scripts/apply_ae_10gb_am_performance_profile.py \
+            .github/scripts/verify_android_source_patches.py
+          python3 .github/scripts/build_am_mobile_editing_page.py
+          python3 .github/scripts/apply_ae_10gb_am_performance_profile.py
+
+      - name: Verify preview ratio, transport, timeline and mask wiring
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("effectcraft/crates/ui-egui/src")
+          am = (root / "am_editor.rs").read_text(encoding="utf-8")
+          required = (
+              "EFFECTCRAFT_AM_VIEWPORT_RATIO_HEADER_V2",
+              "EFFECTCRAFT_AM_PREVIEW_RATIO_LAYOUT_V2",
+              "EFFECTCRAFT_AM_PREVIEW_FRAME_RATIO_V1",
+              "am.header.preview.ratio",
+              '"16:9"',
+              '"9:16"',
+              '"4:3"',
+              '"3:4"',
+              '"1:1"',
+              "viewer_rect",
+              "crate::panels::viewers::show(app, &mut viewer_ui, viewer_id, viewer_rect)",
+              "seek_to(app, center_time)",
+              "EFFECTCRAFT_AM_MASK_EDITING_V1",
+              "app.ui.viewer.show_masks = true",
+              "mask.new",
+          )
+          missing = [token for token in required if token not in am]
+          if missing:
+              raise SystemExit("Generated AM editor is missing: " + ", ".join(missing))
+          print("Verified generated AM preview-aspect control, shared viewer, timeline playhead and native mask entry.")
+          PY
+
+      - name: Compile the generated mobile editor in the actual Rust UI crate
+        working-directory: effectcraft
+        run: cargo check -p effectcraft-ui-egui --lib
