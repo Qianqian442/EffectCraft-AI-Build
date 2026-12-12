@@ -1003,6 +1003,8 @@ jobs:
           grep -Fq 'app.absentmotion:absentmotion-android:5.5.4' artcraft/lib/android_project.py
           grep -Fq 'compileSdk {max(target_sdk, 37)}' artcraft/lib/android_project.py
           grep -Fq 'compileSdkMinor = 0' artcraft/lib/android_project.py
+          grep -Fq 'GRADLE_PLUGIN_VERSION = "9.4.1"' artcraft/lib/android_project.py
+          grep -Fq 'gradle-9.8.1-bin.zip' artcraft/templates/gradle/gradle/wrapper/gradle-wrapper.properties
           echo "The generated Ae Android project will include the separately-built AM library."
 
       - name: Check out pinned Kadro MIT shader effects
