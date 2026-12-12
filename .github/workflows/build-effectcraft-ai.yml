@@ -1134,10 +1134,10 @@ jobs:
           python3 -m py_compile workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
           python3 workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
           python3 workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
-          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)" -eq 34
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)" -eq 42
           test -s capcraft-source/LICENSE-GPUIMAGE-REFERENCE.txt
           test -s capcraft-source/GPUIMAGE-CAPCRAFT-NOTICE.txt
-          echo "Generated 34 distinct native WGSL GPUImage-compatible packages in CapCraft's effect catalogue."
+          echo "Generated 42 distinct native WGSL GPUImage-compatible packages in CapCraft's effect catalogue."
 
       - name: Check out pinned MIT purzOS OFX effect source
         uses: actions/checkout@v4
@@ -3354,10 +3354,10 @@ jobs:
           python3 -m py_compile workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
           python3 workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
           python3 workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
-          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)" -eq 34
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)" -eq 42
           test -s capcraft-source/LICENSE-GPUIMAGE-REFERENCE.txt
           test -s capcraft-source/GPUIMAGE-CAPCRAFT-NOTICE.txt
-          echo "Generated 34 distinct native WGSL GPUImage-compatible packages in CapCraft's effect catalogue."
+          echo "Generated 42 distinct native WGSL GPUImage-compatible packages in CapCraft's effect catalogue."
 
       - name: Check out pinned MIT purzOS OFX effect source
         uses: actions/checkout@v4
