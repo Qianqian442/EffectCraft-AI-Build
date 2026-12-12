@@ -30,7 +30,7 @@ def inspect_apk(apk: Path) -> list[str]:
             names = archive.namelist()
             dex_names = sorted(
                 name for name in names
-                if re.fullmatch(r"classes(?:[2-9][0-9]*)?\.dex", name)
+                if re.fullmatch(r"classes(?:[2-9]|[1-9][0-9]+)?\.dex", name)
             )
             if not dex_names:
                 errors.append("APK contains no DEX bytecode")
