@@ -6,6 +6,7 @@ pollable result queue. The actual AM/CapCraft Android modules must still be
 included in the generated Gradle project before the intents can resolve.
 """
 from __future__ import annotations
+import os
 from pathlib import Path
 
 MARKER = "AE_NATIVE_LAYOUT_HOST_HANDOFF_V1"
