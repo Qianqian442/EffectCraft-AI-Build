@@ -19,20 +19,20 @@ DEPENDENCY_MIRRORS = (
 )
 
 # These anchors intentionally match the escaped Gradle braces in the builder's
-# Python f-string. The repository body is captured independently so earlier
-# integration patches (notably mavenLocal() for the AM AAR) are preserved.
+# Python f-string. Capture only the repository body so earlier integration
+# patches (notably mavenLocal() for the AM AAR) are preserved.
 PLUGIN_BLOCK = re.compile(
-    r"(?P<prefix>pluginManagement \\{\\{\\n[ \\t]*repositories \\{\\{\\n)"
+    r"(?P<prefix>pluginManagement \{\{\n[ \t]*repositories \{\{\n)"
     r"(?P<body>.*?)"
-    r"(?P<suffix>^[ \\t]*\\}\\})",
+    r"(?P<suffix>^[ \t]*\}\})",
     re.MULTILINE | re.DOTALL,
 )
 DEPENDENCY_BLOCK = re.compile(
-    r"(?P<prefix>dependencyResolutionManagement \\{\\{\\n"
-    r"[ \\t]*repositoriesMode\\.set\\(RepositoriesMode\\.FAIL_ON_PROJECT_REPOS\\)\\n"
-    r"[ \\t]*repositories \\{\\{\\n)"
+    r"(?P<prefix>dependencyResolutionManagement \{\{\n"
+    r"[ \t]*repositoriesMode\.set\(RepositoriesMode\.FAIL_ON_PROJECT_REPOS\)\n"
+    r"[ \t]*repositories \{\{\n)"
     r"(?P<body>.*?)"
-    r"(?P<suffix>^[ \\t]*\\}\\})",
+    r"(?P<suffix>^[ \t]*\}\})",
     re.MULTILINE | re.DOTALL,
 )
 
@@ -54,8 +54,8 @@ def _ensure_mirrors(source: str, pattern: re.Pattern[str], mirrors: tuple[str, .
     if not missing:
         return source
 
-    # Keep existing canonical repositories and mavenLocal() in place. Mirrors
-    # are appended after them so normal public Maven resolution remains first.
+    # Keep canonical repositories and mavenLocal() in place. Mirrors are
+    # appended after them so normal public Maven resolution remains first.
     updated_body = body
     if updated_body and not updated_body.endswith("\n"):
         updated_body += "\n"
@@ -68,7 +68,7 @@ def _ensure_mirrors(source: str, pattern: re.Pattern[str], mirrors: tuple[str, .
 
 def _bump_version_code(source: str) -> str:
     if VERSION_CODE_MARKER in source:
-        if not re.search(r"(?m)^\\s*return \\(.*\\) \\+ 1\\s+# " + VERSION_CODE_MARKER + r"\\s*$", source):
+        if not re.search(r"(?m)^\s*return \(.*\) \+ 1\s+# " + VERSION_CODE_MARKER + r"\s*$", source):
             raise SystemExit("The Android versionCode update marker exists but its expression is not the expected +1 form.")
         return source
 
