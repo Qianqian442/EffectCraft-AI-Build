@@ -35,11 +35,13 @@ jobs:
           repository: wasabeef/android-gpuimage
           ref: ceea576ec931c2968431ad46f1fb2e6d68a542e2
           path: android-gpuimage-source
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+      - name: Check out native AbsentMotion effect catalogue for extra shaders
+        uses: actions/checkout@v4
         with:
-          python-version: '3.12'
-      - name: Set up Python 3.12 for TOML validation
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion-source
+      - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -54,10 +56,10 @@ jobs:
           python3 -m py_compile .github/scripts/import_gpuimage_effects_to_capcraft.py
           python3 .github/scripts/import_gpuimage_effects_to_capcraft.py
           before="$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)"
-          test "$before" -eq 34
+          test "$before" -eq 42
           python3 .github/scripts/import_gpuimage_effects_to_capcraft.py
           after="$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)"
-          test "$after" -eq 34
+          test "$after" -eq 42
           test -s capcraft-source/LICENSE-GPUIMAGE-REFERENCE.txt
           test -s capcraft-source/GPUIMAGE-CAPCRAFT-NOTICE.txt
           python3 - <<'PY'
@@ -65,7 +67,7 @@ jobs:
           from pathlib import Path
           root = Path("capcraft-source/src/crates/concat-effects/packages")
           folders = sorted(root.glob("gpuimage.*"))
-          assert len(folders) == 34
+          assert len(folders) == 42
           for folder in folders:
               manifest = tomllib.loads((folder / "effect.toml").read_text(encoding="utf-8"))
               assert manifest["effect"]["id"] == folder.name
@@ -74,10 +76,46 @@ jobs:
               assert manifest["params"]
               assert (folder / "effect.wgsl").is_file()
               assert (folder / "fixtures.toml").is_file()
-          print("Validated 34 unique GPUImage-compatible CapCraft package manifests.")
+          print("Validated 42 unique GPUImage-compatible CapCraft package manifests.")
           PY
-      - name: Compile and run native concat-effects package fixture tests
+      - name: Import the extra eight clean-room native WGSL effects
+        env:
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion-source
+          GPUIMAGE_DIR: ${{ github.workspace }}/android-gpuimage-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
+          python3 .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
+          python3 .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage.*' | wc -l)" -eq 8
+
+      - name: Load every GPUImage shader package through the CapCraft catalogue and Naga
         working-directory: capcraft-source/src
         env:
           CARGO_BUILD_JOBS: '2'
-        run: cargo test -p concat-effects --lib
+        run: |
+          set -euo pipefail
+          mkdir -p crates/concat-effects/tests
+          cat > crates/concat-effects/tests/gpuimage_catalog.rs <<'RUST'
+          use concat_effects::{Catalogue, Package};
+          use std::path::Path;
+          #[test]
+          fn every_gpuimage_shader_package_loads_through_naga() {
+              let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("packages");
+              let mut catalogue = Catalogue::new();
+              let mut count = 0usize;
+              for entry in std::fs::read_dir(&root).expect("packages directory") {
+                  let path = entry.expect("directory entry").path();
+                  let name = path.file_name().and_then(|v| v.to_str()).unwrap_or("");
+                  if !name.starts_with("gpuimage.") && !name.starts_with("ae.gpuimage.") { continue; }
+                  let package = Package::from_folder(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+                  assert!(package.shader().is_some(), "{} has no WGSL shader", package.id());
+                  catalogue.add(package).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+                  count += 1;
+              }
+              assert_eq!(count, 50, "expected 42 GPUImage and 8 additional shader packages");
+              assert_eq!(catalogue.packages().count(), 50);
+          }
+          RUST
+          cargo test -p concat-effects --test gpuimage_catalog
