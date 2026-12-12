@@ -124,6 +124,8 @@ on:
       - '.github/scripts/wire_native_layout_ui.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
       - '.github/scripts/trim_absentmotion_home.py'
+      - '.github/scripts/import_kadro_effects_to_am.py'
+      - '.github/workflows/validate-kadro-effect-import.yml'
       - '.github/scripts/pin_android_signing_certificate.py'
       - '.github/scripts/ai_video_export.rs'
       - '.github/scripts/sapphire_compat_pack.rs'
@@ -952,6 +954,42 @@ jobs:
           repository: ${{ github.repository }}
           ref: ${{ github.sha }}
           path: workflow-source
+
+      - name: Check out pinned Kadro MIT shader effects
+        uses: actions/checkout@v4
+        with:
+          repository: kadro-studio/kadro
+          ref: 4074a1e84d81f3b0c1b0b8d97376ad12bdcac31a
+          path: kadro-source
+
+      - name: Import licensed Kadro effects into AM native EffectCatalog
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          KADRO_DIR: ${{ github.workspace }}/kadro-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/import_kadro_effects_to_am.py
+          python3 workflow-source/.github/scripts/import_kadro_effects_to_am.py
+          python3 workflow-source/.github/scripts/import_kadro_effects_to_am.py
+          test -s absentmotion/shared/assets/effects/licenses/KADRO-MIT.txt
+          test -s absentmotion/shared/assets/effects/KADRO-NOTICE.txt
+          test "$(find absentmotion/shared/assets/effects -maxdepth 1 -name 'kadro-*.json' | wc -l)" -eq 26
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("absentmotion/shared/assets/effects")
+          index = json.loads((root / "index.json").read_text())
+          imported = sorted(p.stem for p in root.glob("kadro-*.json"))
+          assert len(imported) == 26 and all(key in index for key in imported)
+          for key in imported:
+              item = json.loads((root / f"{key}.json").read_text())
+              assert item["category"] in {"color", "drawing", "blur", "distort", "procedural", "move", "other"}
+              assert item["sksl"].startswith("// KADRO_MIT_EFFECT_PORT_V1")
+              assert item["sksl"].count("half4 main(float2 coord)") == 1
+              assert all(p["label"] and p["type"] == "float" for p in item["params"])
+          print("Validated 26 indexed Kadro-to-AM effect definitions and MIT notices.")
+          PY
+          echo "Kadro effects are now real AM EffectCatalog entries; SkSL compilation and render verification remain required."
 
       - name: Patch native AM external navigation and trim home navigation
         env:
