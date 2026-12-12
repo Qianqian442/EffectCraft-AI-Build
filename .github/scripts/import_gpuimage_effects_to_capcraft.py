@@ -539,7 +539,7 @@ def toml_quote(value: str) -> str:
 
 def build_manifest(slug: str, definition: tuple) -> tuple[str,str]:
     name, description, params, shader = definition
-    effect_id = f"gpuimage.{slug.replace('_','-')}"
+    effect_id = f"capcraft.gpuimage-{slug.replace('_','-')}"
     lines = [
         "format = 2", "",
         "[effect]",
