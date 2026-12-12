@@ -22,7 +22,7 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.monochrome","name":"单色
 #[cfg(gpuimage_false_color)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.false-color","name":"双色映射（开源兼容）","category":"开源滤镜·颜色","version":"1.0.0","author":"开源兼容移植","description":"按画面亮度将阴影和高光映射为两种颜色。","params":[{"id":"shadow_color","name":"阴影颜色","type":"color","default":[0.05,0.08,0.45,1]},{"id":"highlight_color","name":"高光颜色","type":"color","default":[1,0.55,0.15,1]},{"id":"mix","name":"混合强度","type":"slider","default":0.8,"min":0,"max":1,"decimals":3}]}"#;
 #[cfg(gpuimage_invert)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.invert","name":"颜色反相（开源兼容）","category":"开源滤镜·颜色","version":"1.0.0","author":"开源兼容移植","description":"反转RGB颜色，可调节反相混合强度。","params":[{"id":"mix","name":"混合强度","type":"slider","default":1,"min":0,"max":1,"decimals":3}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.invert","name":"颜色反相（开源兼容）","category":"开源滤镜·颜色","version":"1.0.0","author":"开源兼容移植","description":"反转红绿蓝颜色，可调节反相混合强度。","params":[{"id":"mix","name":"混合强度","type":"slider","default":1,"min":0,"max":1,"decimals":3}]}"#;
 #[cfg(gpuimage_solarize)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.solarize","name":"曝光反转（开源兼容）","category":"开源滤镜·颜色","version":"1.0.0","author":"开源兼容移植","description":"超过阈值的亮部反转，形成胶片曝光效果。","params":[{"id":"threshold","name":"反转阈值","type":"slider","default":0.45,"min":0,"max":1,"decimals":3},{"id":"mix","name":"混合强度","type":"slider","default":1,"min":0,"max":1,"decimals":3}]}"#;
 #[cfg(gpuimage_vibrance)]
@@ -38,7 +38,7 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.halftone","name":"网点�
 #[cfg(gpuimage_crosshatch)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.crosshatch","name":"交叉排线（开源兼容）","category":"开源滤镜·风格","version":"1.0.0","author":"开源兼容移植","description":"根据画面亮度叠加交叉排线，生成素描印刷效果。","params":[{"id":"spacing","name":"线条间距","type":"slider","default":7,"min":2,"max":32,"decimals":1},{"id":"strength","name":"线条强度","type":"slider","default":0.85,"min":0,"max":1,"decimals":3}]}"#;
 #[cfg(gpuimage_sobel)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.sobel","name":"梯度边缘检测（开源兼容）","category":"开源滤镜·边缘","version":"1.0.0","author":"开源兼容移植","description":"使用Sobel算子提取画面横向和纵向边缘。","params":[{"id":"strength","name":"边缘强度","type":"slider","default":1.4,"min":0,"max":6,"decimals":2},{"id":"threshold","name":"边缘阈值","type":"slider","default":0.08,"min":0,"max":1,"decimals":3}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.sobel","name":"梯度边缘检测（开源兼容）","category":"开源滤镜·边缘","version":"1.0.0","author":"开源兼容移植","description":"使用梯度算子提取画面横向和纵向边缘。","params":[{"id":"strength","name":"边缘强度","type":"slider","default":1.4,"min":0,"max":6,"decimals":2},{"id":"threshold","name":"边缘阈值","type":"slider","default":0.08,"min":0,"max":1,"decimals":3}]}"#;
 #[cfg(gpuimage_sketch)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.sketch","name":"铅笔素描（开源兼容）","category":"开源滤镜·边缘","version":"1.0.0","author":"开源兼容移植","description":"结合亮度反相和边缘响应生成铅笔素描效果。","params":[{"id":"strength","name":"线稿强度","type":"slider","default":1.3,"min":0,"max":5,"decimals":2},{"id":"threshold","name":"线条阈值","type":"slider","default":0.15,"min":0,"max":1,"decimals":3}]}"#;
 #[cfg(gpuimage_toon)]
