@@ -13,7 +13,7 @@ UPSTREAM_COMMIT = "a7adb40f5be5c5c26afdfed08de3b5ce6ec4990c"
 MARKER = "EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1"
 CACHE_OLD = 'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";'
 CACHE_NEW = 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";'
-ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\\n'
+ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
 
 MODULES = {
     "pixel_sort": ("org.purzbeats.ofx.pixel-sort", "pixelsort/pixelsort.cpp"),
@@ -149,7 +149,7 @@ def main() -> None:
         if builder.count(ANCHOR) != 1:
             raise SystemExit("找不到唯一的 Android 内置 WASM 模块插入点")
         entries = "".join(
-            f'            ("ec_purz_{name}.wasm", include_bytes!("../../../assets/purzos-ofx-compat/ec_purz_{name}.wasm")),\\n'
+            f'            ("ec_purz_{name}.wasm", include_bytes!("../../../assets/purzos-ofx-compat/ec_purz_{name}.wasm")),\n'
             for name in MODULES
         )
         builder = builder.replace(ANCHOR, entries + ANCHOR, 1)
