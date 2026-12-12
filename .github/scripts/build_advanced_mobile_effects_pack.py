@@ -88,7 +88,7 @@ def load_manifest(source: str, name: str, expected_id: str) -> dict:
                           "pixelate": 2, "edge": 4, "scanlines": 5, "glitch": 5,
                           "cube3d": 8, "sphere3d": 8, "cylinder3d": 8, "particles": 25,
                           "ne_deep_glow": 5, "ne_radial_rays": 7, "ne_linear_streaks": 5,
-                          "ne_magic_sharp": 4, "ne_gradient_ramp": 10, "ne_camera_shake": 5,
+                          "ne_magic_sharp": 4, "ne_gradient_ramp": 11, "ne_camera_shake": 6,
                           "ne_ripple": 6}[name]
     if flattened != expected_flattened:
         raise SystemExit(f"参数布局不匹配：{name}，清单={flattened}，渲染器={expected_flattened}")
