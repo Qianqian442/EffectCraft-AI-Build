@@ -39,6 +39,13 @@ ALIASES = {
     "levels": ("levels", ["GPUImageLevelsFilter", "开源滤镜色阶"]),
     "highlight_shadow": ("highlightshadow", ["GPUImageHighlightShadowFilter", "开源滤镜高光与阴影"]),
     "laplacian": ("edgedetect", ["GPUImageLaplacianFilter", "开源滤镜拉普拉斯轮廓"]),
+    "grayscale": ("saturationvibrance", ["GPUImageGrayscaleFilter", "开源滤镜灰度转换"]),
+    "pixelation": ("pixelate", ["GPUImagePixelationFilter", "开源滤镜像素块重采样"]),
+    "vignette": ("vignette", ["GPUImageVignetteFilter", "开源滤镜镜头暗角"]),
+    "sharpen": ("sharpen", ["GPUImageSharpenFilter", "开源滤镜细节锐化"]),
+    "color_balance": ("colorbalance", ["GPUImageColorBalanceFilter", "开源滤镜三通道色彩平衡"]),
+    "smooth_toon": ("cartoon", ["GPUImageSmoothToonFilter", "开源滤镜平滑卡通"]),
+    "transform": ("rastertransform", ["GPUImageTransformFilter", "开源滤镜二维画面变换"]),
 }
 NEW_EFFECTS = {
     "gpuimage_solarize": {
@@ -178,6 +185,69 @@ half4 main(float2 coord) {
 }
 """,
     },
+    "gpuimage_grayscale": {
+        "name": "灰度转换（开源兼容）", "category": "color",
+        "description": "将画面转换为标准亮度灰度，可调灰度混合强度。",
+        "aliases": ["GPUImageGrayscaleFilter", "开源滤镜灰度转换"],
+        "params": [
+            {"id": "amount", "label": "灰度混合强度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}
+        ],
+        "sksl": r"""
+uniform shader image;
+uniform float2 size;
+uniform float amount;
+half4 main(float2 coord) {
+    half4 c = image.eval(coord);
+    if (c.a <= 0.0) return half4(0.0);
+    float3 rgb = float3(c.rgb / c.a);
+    float y = dot(rgb, float3(0.299, 0.587, 0.114));
+    return half4(half3(mix(rgb, float3(y), amount)) * c.a, c.a);
+}
+""",
+    },
+    "gpuimage_bilateral_blur": {
+        "name": "保边双边模糊（开源兼容）", "category": "blur",
+        "description": "根据空间距离和亮度差异进行加权平滑，尽量保留明显边缘。",
+        "aliases": ["GPUImageBilateralBlurFilter", "开源滤镜保边双边模糊"],
+        "params": [
+            {"id": "radius", "label": "采样半径", "type": "float", "default": 2.0, "min": 1.0, "max": 8.0, "step": 0.5},
+            {"id": "sigma", "label": "颜色保边强度", "type": "float", "default": 0.12, "min": 0.01, "max": 0.8, "step": 0.01},
+            {"id": "amount", "label": "混合强度", "type": "float", "default": 0.85, "min": 0.0, "max": 1.0, "step": 0.01}
+        ],
+        "sksl": r"""
+uniform shader image;
+uniform float2 size;
+uniform float radius;
+uniform float sigma;
+uniform float amount;
+float lum_b(float3 v) { return dot(v, float3(0.299, 0.587, 0.114)); }
+half4 main(float2 coord) {
+    half4 centre = image.eval(coord);
+    if (centre.a <= 0.0) return half4(0.0);
+    float3 base = float3(centre.rgb / centre.a);
+    float3 sum = base;
+    float total = 1.0;
+    float2 stepv = float2(max(radius, 1.0));
+    half4 p0 = image.eval(clamp(coord + float2(-stepv.x, 0.0), float2(0.0), size));
+    half4 p1 = image.eval(clamp(coord + float2(stepv.x, 0.0), float2(0.0), size));
+    half4 p2 = image.eval(clamp(coord + float2(0.0, -stepv.y), float2(0.0), size));
+    half4 p3 = image.eval(clamp(coord + float2(0.0, stepv.y), float2(0.0), size));
+    float3 a = p0.a > 0.0 ? float3(p0.rgb / p0.a) : base;
+    float3 b = p1.a > 0.0 ? float3(p1.rgb / p1.a) : base;
+    float3 c = p2.a > 0.0 ? float3(p2.rgb / p2.a) : base;
+    float3 d = p3.a > 0.0 ? float3(p3.rgb / p3.a) : base;
+    float inv = 1.0 / max(sigma * sigma * 2.0, 0.0001);
+    float wa = exp(-pow(lum_b(a) - lum_b(base), 2.0) * inv);
+    float wb = exp(-pow(lum_b(b) - lum_b(base), 2.0) * inv);
+    float wc = exp(-pow(lum_b(c) - lum_b(base), 2.0) * inv);
+    float wd = exp(-pow(lum_b(d) - lum_b(base), 2.0) * inv);
+    sum += a * wa + b * wb + c * wc + d * wd;
+    total += wa + wb + wc + wd;
+    float3 filtered = sum / max(total, 0.0001);
+    return half4(half3(mix(base, filtered, amount)) * centre.a, centre.a);
+}
+""",
+    },
     "gpuimage_dilation": {
         "name": "形态膨胀（开源兼容）", "category": "drawing",
         "description": "扩张邻域中的亮色区域，增强亮线和高亮细节。",
@@ -223,6 +293,11 @@ FILTER_CLASS = {
     "levels": "GPUImageLevelsFilter.java", "haze": "GPUImageHazeFilter.java",
     "highlight_shadow": "GPUImageHighlightShadowFilter.java", "cga": "GPUImageCGAColorspaceFilter.java",
     "laplacian": "GPUImageLaplacianFilter.java", "dilation": "GPUImageDilationFilter.java",
+    "grayscale": "GPUImageGrayscaleFilter.java", "pixelation": "GPUImagePixelationFilter.java",
+    "vignette": "GPUImageVignetteFilter.java", "sharpen": "GPUImageSharpenFilter.java",
+    "color_balance": "GPUImageColorBalanceFilter.java", "smooth_toon": "GPUImageSmoothToonFilter.java",
+    "glass_sphere": "GPUImageGlassSphereFilter.java", "bilateral_blur": "GPUImageBilateralBlurFilter.java",
+    "kuwahara": "GPUImageKuwaharaFilter.java", "transform": "GPUImageTransformFilter.java",
 }
 
 def main() -> None:
