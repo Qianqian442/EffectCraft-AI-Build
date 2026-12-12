@@ -132,7 +132,7 @@ fn render(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
                 if !ok{break;} run.push(src[i]);pos+=1;
             }
             run.sort_by(|a,b|{
-                let ord=luma(a).total_cmp(&luma(b));
+                let ord=luma(*a).total_cmp(&luma(*b));
                 if desc{ord.reverse()}else{ord}
             });
             for (k,color) in run.iter().enumerate(){
