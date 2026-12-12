@@ -42,11 +42,11 @@ jobs:
           import re
           from pathlib import Path
           source = (Path("effectcraft-source") / "crates/effects/src/plugin.rs").read_text()
-          match = re.search(r"pub const MAX_PLUGINS: usize = (\\d+);", source)
-          table = re.search(r"const TRAMPOLINES: \\[RenderFn; MAX_PLUGINS\\] = trampolines!\\(\\s*(.*?)\\s*\\);", source, re.S)
+          match = re.search(r"pub const MAX_PLUGINS: usize = (\d+);", source)
+          table = re.search(r"const TRAMPOLINES: \[RenderFn; MAX_PLUGINS\] = trampolines!\(\s*(.*?)\s*\);", source, re.S)
           assert match and int(match.group(1)) == 256
           assert table
-          values = [int(x) for x in re.findall(r"\\d+", table.group(1))]
+          values = [int(x) for x in re.findall(r"\d+", table.group(1))]
           assert values == list(range(256))
           assert "AE_EFFECT_PLUGIN_CAPACITY_256_V1" in source
           print("Verified 256 contiguous plug-in trampolines (0..255).")
