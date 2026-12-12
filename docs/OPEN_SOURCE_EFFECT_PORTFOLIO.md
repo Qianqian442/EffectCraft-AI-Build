@@ -27,15 +27,26 @@ This ledger distinguishes original upstream collections, clean-room ports, and p
 
 *Important compatibility note:* some algorithms are adapted for the native mobile shader interfaces. For example, the pixel-sort port uses a short local pixel neighbourhood to bound mobile GPU cost; it is not claimed to be pixel-for-pixel identical to the upstream OpenFX implementation.
 
+## Android-GPUImage — Apache-2.0, pinned source
+
+- Upstream: https://github.com/wasabeef/android-gpuimage
+- Pinned commit: `ceea576ec931c2968431ad46f1fb2e6d68a542e2`
+- The project references the repository-level Apache-2.0 licence and preserves a NOTICE/LICENCE copy in the generated effect bundle.
+- 34 selected filters have clean-room EffectCraft API-v1 WASM implementations and 34 CapCraft native WGSL packages. AM adds 34 searchable compatibility aliases that point to existing native effects, plus 6 new native SkSL filters for effects without a suitable direct entry.
+- An additional 8 GPUImage-family shaders (including Glass Sphere, Kuwahara, adaptive threshold and tilt-shift) are separately added as native AM SkSL and CapCraft WGSL entries.
+
+The filter names are exposed in each layout's own effect browser. Where AM points to an existing effect, the alias is searchable but is not counted as another rendering algorithm. The added 8 shader ports are original compatibility implementations informed by public filter behaviour, not copies of proprietary binaries.
+
 ## Other audited collections already in the project
 
 | Source | Licence | Ported entries recorded | Native target |
 |---|---|---:|---|
 | CraftPlugins | MIT | 10 | EffectCraft API-v1 WASM |
 | Kadro | MIT | 26 | AbsentMotion SkSL and CapCraft WGSL |
+| Android-GPUImage | Apache-2.0 | 34 filters + 8 additional shader ports | EffectCraft WASM, AM aliases + SkSL, CapCraft WGSL |
 | purzOS OFX | MIT | 12 | EffectCraft WASM, AbsentMotion SkSL, CapCraft WGSL |
 
-These numbers are per source-to-engine port records, not 48 unique visual algorithms. Similar effects, such as glow, glitch, pixelate, and camera shake, intentionally remain independently named where their controls or behaviour differ.
+These numbers are per source-to-engine port records, not unique visual algorithms; GPUImage AM aliases in particular reuse equivalent native effects rather than adding new renderers. Similar effects, such as glow, glitch, pixelate, and camera shake, intentionally remain independently named where their controls or behaviour differ.
 
 ## Browser discovery and execution path
 
