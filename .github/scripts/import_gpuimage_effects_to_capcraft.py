@@ -408,6 +408,95 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
     return mix(c,moved,params.amount/100.0);
 }
 """),
+    "grayscale": ("灰度转换", "将画面转换为标准亮度灰度。", [("amount","效果强度",0,100,0,1)], """
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+    let c=sample(uv);
+    let y=dot(c.rgb,vec3<f32>(0.299,0.587,0.114));
+    return vec4<f32>(mix(c.rgb,vec3<f32>(y),params.amount/100.0),c.a);
+}
+"""),
+    "pixelation": ("像素块重采样", "将画面重采样为可调大小的像素单元。", [("amount","效果强度",0,100,0,1),("size","像素单元",2,64,10,1)], """
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+    let c=sample(uv);
+    let cell=max(params.size,2.0);
+    let centre=(floor(uv*frame.size/cell)+vec2<f32>(0.5))*cell/frame.size;
+    return mix(c,sample(clamp(centre,vec2<f32>(0.0),vec2<f32>(1.0))),params.amount/100.0);
+}
+"""),
+    "vignette": ("镜头暗角", "从画面中心向四周平滑压暗。", [("amount","效果强度",0,100,0,1),("radius","暗角半径",0.1,1.2,0.72,0.01),("softness","边缘柔和度",0.01,0.8,0.25,0.01)], """
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+    let c=sample(uv);
+    let p=(uv-vec2<f32>(0.5))*vec2<f32>(frame.size.x/max(frame.size.y,1.0),1.0);
+    let d=length(p);
+    let mask=smoothstep(params.radius-params.softness,params.radius+params.softness,d);
+    let gain=1.0-mask*params.amount/100.0;
+    return vec4<f32>(c.rgb*gain,c.a);
+}
+"""),
+    "sharpen": ("细节锐化", "提升邻域高频细节并强化画面边缘。", [("amount","效果强度",0,100,0,1),("radius","细节半径",0.5,6,1.2,0.1),("threshold","细节阈值",0,0.3,0.01,0.005)], """
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+    let px=params.radius/frame.size;
+    let c=sample(uv);
+    let blur=(sample(uv+vec2<f32>(px.x,0.0)).rgb+sample(uv-vec2<f32>(px.x,0.0)).rgb+
+              sample(uv+vec2<f32>(0.0,px.y)).rgb+sample(uv-vec2<f32>(0.0,px.y)).rgb)*0.25;
+    let detail=c.rgb-blur;
+    let filtered=sign(detail)*max(abs(detail)-vec3<f32>(params.threshold),vec3<f32>(0.0));
+    return vec4<f32>(clamp(c.rgb+filtered*params.amount/100.0*2.0,vec3<f32>(0.0),vec3<f32>(1.0)),c.a);
+}
+"""),
+    "color_balance": ("三通道色彩平衡", "分别调整红、绿、蓝三个颜色通道增益。", [("amount","效果强度",0,100,0,1),("red","红色增益",0,2,1.2,0.01),("green","绿色增益",0,2,1.0,0.01),("blue","蓝色增益",0,2,0.8,0.01)], """
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+    let c=sample(uv);
+    let gain=vec3<f32>(params.red,params.green,params.blue);
+    return vec4<f32>(clamp(c.rgb*mix(vec3<f32>(1.0),gain,params.amount/100.0),vec3<f32>(0.0),vec3<f32>(1.0)),c.a);
+}
+"""),
+    "smooth_toon": ("平滑卡通", "量化颜色层次并以邻域梯度强化轮廓。", [("amount","效果强度",0,100,0,1),("levels","颜色层次",2,20,7,1),("edge_strength","描边强度",0,6,1.4,0.1)], """
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+    let px=1.0/frame.size;
+    let c=sample(uv);
+    let y=dot(c.rgb,vec3<f32>(0.299,0.587,0.114));
+    let a=dot(sample(uv+vec2<f32>(px.x,0.0)).rgb,vec3<f32>(0.299,0.587,0.114));
+    let b=dot(sample(uv+vec2<f32>(0.0,px.y)).rgb,vec3<f32>(0.299,0.587,0.114));
+    let edge=clamp(abs(a-y)+abs(b-y),0.0,1.0);
+    let n=max(2.0,floor(params.levels));
+    let poster=round(c.rgb*(n-1.0))/(n-1.0);
+    let toon=poster*(1.0-clamp(edge*params.edge_strength,0.0,1.0));
+    return vec4<f32>(mix(c.rgb,toon,params.amount/100.0),c.a);
+}
+"""),
+    "bilateral_blur": ("保边双边模糊", "根据空间距离和亮度差异加权平滑并尽量保留边缘。", [("amount","效果强度",0,100,0,1),("radius","采样半径",1,6,2,1),("sigma","颜色保边强度",0.01,0.8,0.12,0.01)], """
+fn lum_b(c:vec3<f32>)->f32{return dot(c,vec3<f32>(0.299,0.587,0.114));}
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+    let c=sample(uv);
+    var sum=c.rgb;
+    var total=1.0;
+    let sigma=max(params.sigma,0.01);
+    let px=params.radius/frame.size;
+    for(var y=-1;y<=1;y=y+1){for(var x=-1;x<=1;x=x+1){
+        if(x!=0||y!=0){
+            let q=sample(clamp(uv+vec2<f32>(f32(x),f32(y))*px,vec2<f32>(0.0),vec2<f32>(1.0)));
+            let delta=lum_b(q.rgb)-lum_b(c.rgb);
+            let weight=exp(-0.5*delta*delta/(sigma*sigma))*exp(-0.25*f32(x*x+y*y));
+            sum+=q.rgb*weight;
+            total+=weight;
+        }
+    }}
+    let blur=sum/max(total,0.0001);
+    return vec4<f32>(mix(c.rgb,blur,params.amount/100.0),c.a);
+}
+"""),
+    "transform": ("二维画面变换", "在滤镜链中执行缩放、旋转和平移。", [("amount","效果强度",0,100,0,1),("scale","缩放比例",0.2,2.5,1.15,0.01),("rotation","旋转角度",-180,180,0,1),("offset_x","水平偏移",-0.5,0.5,0,0.01),("offset_y","垂直偏移",-0.5,0.5,0,0.01)], """
+fn effect(uv: vec2<f32>) -> vec4<f32> {
+    let c=sample(uv);
+    let a=params.rotation*0.01745329252;
+    let cs=cos(a);let sn=sin(a);
+    let p=(uv-vec2<f32>(0.5)-vec2<f32>(params.offset_x,params.offset_y))/max(params.scale,0.05);
+    let q=vec2<f32>(cs*p.x+sn*p.y,-sn*p.x+cs*p.y)+vec2<f32>(0.5);
+    let moved=sample(clamp(q,vec2<f32>(0.0),vec2<f32>(1.0)));
+    return mix(c,moved,params.amount/100.0);
+}
+"""),
     "dilation": ("形态膨胀", "扩张邻域中的亮色区域，增强亮线和高亮细节。", [("amount","效果强度",0,100,0,1),("radius","扩张半径",1,6,2,1)], """
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let px=params.radius/frame.size;
@@ -439,6 +528,10 @@ SOURCE_FILES = {
     "levels":"GPUImageLevelsFilter.java","haze":"GPUImageHazeFilter.java",
     "highlight_shadow":"GPUImageHighlightShadowFilter.java","cga":"GPUImageCGAColorspaceFilter.java",
     "laplacian":"GPUImageLaplacianFilter.java","dilation":"GPUImageDilationFilter.java",
+    "grayscale":"GPUImageGrayscaleFilter.java","pixelation":"GPUImagePixelationFilter.java",
+    "vignette":"GPUImageVignetteFilter.java","sharpen":"GPUImageSharpenFilter.java",
+    "color_balance":"GPUImageColorBalanceFilter.java","smooth_toon":"GPUImageSmoothToonFilter.java",
+    "bilateral_blur":"GPUImageBilateralBlurFilter.java","transform":"GPUImageTransformFilter.java",
     "grayscale":"GPUImageGrayscaleFilter.java","pixelation":"GPUImagePixelationFilter.java",
     "vignette":"GPUImageVignetteFilter.java","sharpen":"GPUImageSharpenFilter.java",
     "color_balance":"GPUImageColorBalanceFilter.java","smooth_toon":"GPUImageSmoothToonFilter.java",
