@@ -21,8 +21,8 @@ def main() -> None:
     source = path.read_text(encoding="utf-8")
     source = once(
         source,
-        'GRADLE_PLUGIN_VERSION = "8.7.3"\\n',
-        'GRADLE_PLUGIN_VERSION = "9.4.1"\\n',
+        'GRADLE_PLUGIN_VERSION = "8.7.3"',
+        'GRADLE_PLUGIN_VERSION = "9.4.1"',
         "host Android Gradle Plugin",
     )
     source = once(
@@ -70,7 +70,7 @@ def main() -> None:
     if re.search(r"(?m)^distributionSha256Sum=", wrapper):
         wrapper = re.sub(r"(?m)^distributionSha256Sum=.*$", checksum_line, wrapper)
     else:
-        wrapper = re.sub(r"(?m)^distributionUrl=.*$", lambda match: match.group(0) + "\\n" + checksum_line, wrapper)
+        wrapper = re.sub(r"(?m)^distributionUrl=.*$", lambda match: match.group(0) + "\n" + checksum_line, wrapper)
     wrapper_path.write_text(wrapper, encoding="utf-8")
     print("Ae Gradle generation now resolves the real AbsentMotion AAR, uses compileSdk 37 and minSdk 33.")
 
