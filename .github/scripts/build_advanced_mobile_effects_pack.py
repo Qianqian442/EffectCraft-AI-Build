@@ -136,9 +136,9 @@ def main() -> None:
     if not builder.is_file():
         raise SystemExit(f"找不到 Android 内置插件清单：{builder}")
     build_text = builder.read_text(encoding="utf-8")
-    required_version = 'const BUILTIN_EFFECTS_VERSION: &str = "5.3.0";'
+    required_version = 'const BUILTIN_EFFECTS_VERSION: &str = "5.4.0";'
     if required_version not in build_text:
-        raise SystemExit("Android built-in effect cache version must be 5.3.0 so updated WASM modules overwrite older installations")
+        raise SystemExit("Android built-in effect cache version must be 5.4.0 so updated WASM modules overwrite older installations")
     entries = "".join(
         f'            ("ec_advanced_{name}.wasm", include_bytes!("../../../assets/advanced-mobile-compat/ec_advanced_{name}.wasm")),\n'
         for name in MODULES
