@@ -3,40 +3,40 @@ use std::cell::RefCell;
 use std::vec::Vec;
 
 #[cfg(purz_pixel_sort)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.pixel-sort","name":"像素排序","category":"故障与像素","version":"1.0.0","author":"purzOS / 效果工坊","description":"按亮度阈值把连续像素段按明暗重新排序，支持横向和纵向排序。基于 MIT 许可公开算法移植。","params":[{"id":"direction","name":"排序方向","type":"popup","default":0,"options":["横向","纵向"]},{"id":"threshold","name":"亮度阈值","type":"slider","default":0.55,"min":0,"max":1,"decimals":3},{"id":"bright","name":"处理亮部","type":"checkbox","default":true},{"id":"descending","name":"反向排序","type":"checkbox","default":false},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.pixel-sort","name":"像素排序","category":"故障与像素","version":"1.0.0","author":"开源插件移植","description":"按亮度阈值把连续像素段按明暗重新排序，支持横向和纵向排序。基于 MIT 许可公开算法移植。","params":[{"id":"direction","name":"排序方向","type":"popup","default":0,"options":["横向","纵向"]},{"id":"threshold","name":"亮度阈值","type":"slider","default":0.55,"min":0,"max":1,"decimals":3},{"id":"bright","name":"处理亮部","type":"checkbox","default":true},{"id":"descending","name":"反向排序","type":"checkbox","default":false},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(purz_bloom)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.bloom","name":"柔光泛光","category":"光效","version":"1.0.0","author":"purzOS / 效果工坊","description":"提取高亮区域，进行双向盒式模糊，再把柔光叠加回画面。","params":[{"id":"threshold","name":"高光阈值","type":"slider","default":0.62,"min":0,"max":1.5,"decimals":3},{"id":"radius","name":"扩散半径","type":"slider","default":12,"min":1,"max":64,"decimals":0},{"id":"intensity","name":"泛光强度","type":"slider","default":1,"min":0,"max":4,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.bloom","name":"柔光泛光","category":"光效","version":"1.0.0","author":"开源插件移植","description":"提取高亮区域，进行双向盒式模糊，再把柔光叠加回画面。","params":[{"id":"threshold","name":"高光阈值","type":"slider","default":0.62,"min":0,"max":1.5,"decimals":3},{"id":"radius","name":"扩散半径","type":"slider","default":12,"min":1,"max":64,"decimals":0},{"id":"intensity","name":"泛光强度","type":"slider","default":1,"min":0,"max":4,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(purz_chromatic_aberration)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.chromatic-aberration","name":"镜头色差","category":"镜头与扭曲","version":"1.0.0","author":"purzOS / 效果工坊","description":"沿画面中心向外分离红蓝通道，边缘色散更明显。","params":[{"id":"amount","name":"色散幅度","type":"slider","default":0.025,"min":0,"max":0.15,"decimals":3},{"id":"edge_bias","name":"边缘递增","type":"slider","default":2,"min":0.2,"max":5,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.chromatic-aberration","name":"镜头色差","category":"镜头与扭曲","version":"1.0.0","author":"开源插件移植","description":"沿画面中心向外分离红蓝通道，边缘色散更明显。","params":[{"id":"amount","name":"色散幅度","type":"slider","default":0.025,"min":0,"max":0.15,"decimals":3},{"id":"edge_bias","name":"边缘递增","type":"slider","default":2,"min":0.2,"max":5,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(purz_gradient_map)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.gradient-map","name":"三段渐变映射","category":"颜色校正","version":"1.0.0","author":"purzOS / 效果工坊","description":"按画面亮度将阴影、中间调和高光映射到三段颜色渐变。","params":[{"id":"low","name":"阴影颜色","type":"color","default":[0.08,0.04,0.2,1]},{"id":"mid","name":"中间调颜色","type":"color","default":[0.7,0.2,0.5,1]},{"id":"high","name":"高光颜色","type":"color","default":[0.4,0.9,0.95,1]},{"id":"contrast","name":"亮度对比","type":"slider","default":1,"min":0.1,"max":3,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.gradient-map","name":"三段渐变映射","category":"颜色校正","version":"1.0.0","author":"开源插件移植","description":"按画面亮度将阴影、中间调和高光映射到三段颜色渐变。","params":[{"id":"low","name":"阴影颜色","type":"color","default":[0.08,0.04,0.2,1]},{"id":"mid","name":"中间调颜色","type":"color","default":[0.7,0.2,0.5,1]},{"id":"high","name":"高光颜色","type":"color","default":[0.4,0.9,0.95,1]},{"id":"contrast","name":"亮度对比","type":"slider","default":1,"min":0.1,"max":3,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(purz_duotone)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.duotone","name":"双色油墨","category":"颜色校正","version":"1.0.0","author":"purzOS / 效果工坊","description":"将亮度映射到阴影色与高光色之间，可控制交叉点和渐变强度。","params":[{"id":"shadow","name":"阴影油墨","type":"color","default":[0.08,0.06,0.22,1]},{"id":"highlight","name":"高光油墨","type":"color","default":[1,0.72,0.38,1]},{"id":"contrast","name":"对比度","type":"slider","default":1,"min":0.1,"max":3,"decimals":2},{"id":"gamma","name":"亮度平衡","type":"slider","default":1,"min":0.2,"max":3,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.duotone","name":"双色油墨","category":"颜色校正","version":"1.0.0","author":"开源插件移植","description":"将亮度映射到阴影色与高光色之间，可控制交叉点和渐变强度。","params":[{"id":"shadow","name":"阴影油墨","type":"color","default":[0.08,0.06,0.22,1]},{"id":"highlight","name":"高光油墨","type":"color","default":[1,0.72,0.38,1]},{"id":"contrast","name":"对比度","type":"slider","default":1,"min":0.1,"max":3,"decimals":2},{"id":"gamma","name":"亮度平衡","type":"slider","default":1,"min":0.2,"max":3,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(purz_halation)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.halation","name":"胶片卤化光晕","category":"光效","version":"1.0.0","author":"purzOS / 效果工坊","description":"提取高亮区域，柔化扩散并以胶片色调叠加，模拟乳剂卤化。","params":[{"id":"threshold","name":"高光阈值","type":"slider","default":0.68,"min":0,"max":1.5,"decimals":3},{"id":"amount","name":"光晕强度","type":"slider","default":0.8,"min":0,"max":4,"decimals":2},{"id":"radius","name":"光晕半径","type":"slider","default":18,"min":1,"max":72,"decimals":0},{"id":"tint","name":"光晕色调","type":"popup","default":0,"options":["胶片红","暖琥珀","冷磷光","绿色荧光","毒性黄绿"]},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.halation","name":"胶片卤化光晕","category":"光效","version":"1.0.0","author":"开源插件移植","description":"提取高亮区域，柔化扩散并以胶片色调叠加，模拟乳剂卤化。","params":[{"id":"threshold","name":"高光阈值","type":"slider","default":0.68,"min":0,"max":1.5,"decimals":3},{"id":"amount","name":"光晕强度","type":"slider","default":0.8,"min":0,"max":4,"decimals":2},{"id":"radius","name":"光晕半径","type":"slider","default":18,"min":1,"max":72,"decimals":0},{"id":"tint","name":"光晕色调","type":"popup","default":0,"options":["胶片红","暖琥珀","冷磷光","绿色荧光","毒性黄绿"]},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(purz_twirl)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.twirl","name":"漩涡旋转","category":"镜头与扭曲","version":"1.0.0","author":"purzOS / 效果工坊","description":"围绕画面中心旋转采样坐标，旋转角度随离中心距离平滑衰减。","params":[{"id":"radius","name":"旋涡半径","type":"slider","default":0.48,"min":0.05,"max":1.5,"decimals":2},{"id":"angle","name":"旋转角度","type":"angle","default":180},{"id":"spin","name":"动画速度","type":"slider","default":0,"min":-8,"max":8,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.twirl","name":"漩涡旋转","category":"镜头与扭曲","version":"1.0.0","author":"开源插件移植","description":"围绕画面中心旋转采样坐标，旋转角度随离中心距离平滑衰减。","params":[{"id":"radius","name":"旋涡半径","type":"slider","default":0.48,"min":0.05,"max":1.5,"decimals":2},{"id":"angle","name":"旋转角度","type":"angle","default":180},{"id":"spin","name":"动画速度","type":"slider","default":0,"min":-8,"max":8,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(purz_ripple)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.ripple","name":"池塘波纹","category":"镜头与扭曲","version":"1.0.0","author":"purzOS / 效果工坊","description":"从指定中心向外传播正弦位移波，随距离衰减并可按时间循环。","params":[{"id":"amplitude","name":"波纹振幅","type":"slider","default":0.025,"min":0,"max":0.16,"decimals":3},{"id":"frequency","name":"波纹密度","type":"slider","default":12,"min":1,"max":40,"decimals":1},{"id":"speed","name":"传播速度","type":"slider","default":1,"min":-8,"max":8,"decimals":2},{"id":"decay","name":"距离衰减","type":"slider","default":1,"min":0,"max":6,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.ripple","name":"池塘波纹","category":"镜头与扭曲","version":"1.0.0","author":"开源插件移植","description":"从指定中心向外传播正弦位移波，随距离衰减并可按时间循环。","params":[{"id":"amplitude","name":"波纹振幅","type":"slider","default":0.025,"min":0,"max":0.16,"decimals":3},{"id":"frequency","name":"波纹密度","type":"slider","default":12,"min":1,"max":40,"decimals":1},{"id":"speed","name":"传播速度","type":"slider","default":1,"min":-8,"max":8,"decimals":2},{"id":"decay","name":"距离衰减","type":"slider","default":1,"min":0,"max":6,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(purz_fisheye)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.fisheye","name":"鱼眼镜头","category":"镜头与扭曲","version":"1.0.0","author":"purzOS / 效果工坊","description":"将图像按半径进行桶形或枕形重映射，可调整畸变和画面放大。","params":[{"id":"amount","name":"镜头畸变","type":"slider","default":0.35,"min":-0.8,"max":1.8,"decimals":2},{"id":"zoom","name":"画面放大","type":"slider","default":1,"min":0.5,"max":2,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.fisheye","name":"鱼眼镜头","category":"镜头与扭曲","version":"1.0.0","author":"开源插件移植","description":"将图像按半径进行桶形或枕形重映射，可调整畸变和画面放大。","params":[{"id":"amount","name":"镜头畸变","type":"slider","default":0.35,"min":-0.8,"max":1.8,"decimals":2},{"id":"zoom","name":"画面放大","type":"slider","default":1,"min":0.5,"max":2,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(purz_bulge)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.bulge","name":"局部膨胀","category":"镜头与扭曲","version":"1.0.0","author":"purzOS / 效果工坊","description":"在指定中心形成局部放大或收缩的镜头效果。","params":[{"id":"center_x","name":"中心横向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"center_y","name":"中心纵向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"radius","name":"影响半径","type":"slider","default":0.35,"min":0.02,"max":1,"decimals":2},{"id":"strength","name":"膨胀强度","type":"slider","default":0.45,"min":-1,"max":1,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.bulge","name":"局部膨胀","category":"镜头与扭曲","version":"1.0.0","author":"开源插件移植","description":"在指定中心形成局部放大或收缩的镜头效果。","params":[{"id":"center_x","name":"中心横向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"center_y","name":"中心纵向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"radius","name":"影响半径","type":"slider","default":0.35,"min":0.02,"max":1,"decimals":2},{"id":"strength","name":"膨胀强度","type":"slider","default":0.45,"min":-1,"max":1,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(purz_mosaic)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.mosaic","name":"几何马赛克","category":"像素与绘制","version":"1.0.0","author":"purzOS / 效果工坊","description":"将图像重采样为规则色块，可选择方形、圆形和菱形网格。","params":[{"id":"cell_size","name":"色块大小","type":"slider","default":10,"min":2,"max":80,"decimals":0},{"id":"shape","name":"色块形状","type":"popup","default":0,"options":["方形","圆形","菱形"]},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.mosaic","name":"几何马赛克","category":"像素与绘制","version":"1.0.0","author":"开源插件移植","description":"将图像重采样为规则色块，可选择方形、圆形和菱形网格。","params":[{"id":"cell_size","name":"色块大小","type":"slider","default":10,"min":2,"max":80,"decimals":0},{"id":"shape","name":"色块形状","type":"popup","default":0,"options":["方形","圆形","菱形"]},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(purz_posterize)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.posterize","name":"色阶压缩","category":"像素与绘制","version":"1.0.0","author":"purzOS / 效果工坊","description":"按通道减少颜色阶数，制作复古硬件和印刷海报效果。","params":[{"id":"levels","name":"颜色阶数","type":"slider","default":5,"min":2,"max":32,"decimals":0},{"id":"dither","name":"抖动强度","type":"slider","default":0,"min":0,"max":1,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.posterize","name":"色阶压缩","category":"像素与绘制","version":"1.0.0","author":"开源插件移植","description":"按通道减少颜色阶数，制作复古硬件和印刷海报效果。","params":[{"id":"levels","name":"颜色阶数","type":"slider","default":5,"min":2,"max":32,"decimals":0},{"id":"dither","name":"抖动强度","type":"slider","default":0,"min":0,"max":1,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 thread_local! { static BUF: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) }; }
 
@@ -84,30 +84,31 @@ fn box_blur_rgb(src:&[[f32;4]],w:usize,h:usize,r:usize)->Vec<[f32;4]> {
     let r=r.max(1).min(96);
     let mut tmp=vec![[0.0;4];w*h];
     let mut out=vec![[0.0;4];w*h];
+    let mut prefix=vec![0.0_f32;w.max(h)+1];
     for y in 0..h {
         for c in 0..3 {
-            let mut sum=0.0;
-            for k in 0..=(r*2) {sum+=src[y*w+k.saturating_sub(r).min(w-1)][c];}
+            prefix[0]=0.0;
+            for x in 0..w { prefix[x+1]=prefix[x]+src[y*w+x][c]; }
             for x in 0..w {
-                let left=x.saturating_sub(r); let right=(x+r+1).min(w-1);
-                tmp[y*w+x][c]=sum/((x+r).min(w-1)-left+1) as f32;
-                sum+=src[y*w+right][c]-src[y*w+left][c];
+                let left=x.saturating_sub(r);
+                let right=(x+r+1).min(w);
+                tmp[y*w+x][c]=(prefix[right]-prefix[left])/(right-left) as f32;
             }
         }
-        tmp[y*w..(y+1)*w].iter_mut().for_each(|p|p[3]=src[y*w].get(3).copied().unwrap_or(1.0));
+        for x in 0..w { tmp[y*w+x][3]=src[y*w+x][3]; }
     }
     for x in 0..w {
         for c in 0..3 {
-            let mut sum=0.0;
-            for k in 0..=(r*2){sum+=tmp[k.saturating_sub(r).min(h-1)*w+x][c];}
+            prefix[0]=0.0;
+            for y in 0..h { prefix[y+1]=prefix[y]+tmp[y*w+x][c]; }
             for y in 0..h {
-                let top=y.saturating_sub(r); let bottom=(y+r+1).min(h-1);
-                out[y*w+x][c]=sum/((y+r).min(h-1)-top+1) as f32;
-                sum+=tmp[bottom*w+x][c]-tmp[top*w+x][c];
+                let top=y.saturating_sub(r);
+                let bottom=(y+r+1).min(h);
+                out[y*w+x][c]=(prefix[bottom]-prefix[top])/(bottom-top) as f32;
             }
         }
     }
-    for i in 0..w*h {out[i][3]=src[i][3];}
+    for i in 0..w*h { out[i][3]=src[i][3]; }
     out
 }
 
