@@ -9,7 +9,7 @@ MARKER = "AE_AM_HOME_TRIM_V1"
 
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:
-    if MARKER in source and new in source:
+    if new in source and old not in source:
         return source
     count = source.count(old)
     if count != 1:
