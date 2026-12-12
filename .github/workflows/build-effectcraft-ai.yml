@@ -1,7 +1,7 @@
 # [reuse-runtime-artifacts] Reuse verified Box64/FEXCore/QEMU/AEX artifacts from run 47494206870 with CapCraft IDs and AM Kotlin warning compatibility.
 # [reuse-runtime-artifacts] Keep packaging retries on the pinned verified runtime bundle; avoid rebuilding Box64/FEXCore/QEMU/AEX.
 # AM portrait workspace is part of the Android validation/build path.
-# Rebuild request: publish a fresh signed APK against the current account-service backend.
+# Rebuild request: publish a fresh signed APK with the current ArtCraft native Activity result hook.
 # [reuse-runtime-artifacts] Reuse verified runtime artifacts from run 47494206870; rebuild only the Ae APK.
 # Manual reuse trigger: 2026-11-23 PR #59 validated; reuse runtime artifacts from run 47494206870.
 name: Build Ae Android APK with shared compatibility validation
