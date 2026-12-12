@@ -55,7 +55,7 @@ jobs:
           set -euo pipefail
           python3 -m py_compile .github/scripts/import_gpuimage_effects_to_capcraft.py
           python3 .github/scripts/import_gpuimage_effects_to_capcraft.py
-          before="$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)"
+          before="$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'concat.gpuimage-*' | wc -l)"
           test "$before" -eq 42
           python3 .github/scripts/import_gpuimage_effects_to_capcraft.py
           after="$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)"
@@ -66,7 +66,7 @@ jobs:
           import tomllib
           from pathlib import Path
           root = Path("capcraft-source/src/crates/concat-effects/packages")
-          folders = sorted(root.glob("gpuimage.*"))
+          folders = sorted(root.glob("concat.gpuimage-*"))
           assert len(folders) == 42
           for folder in folders:
               manifest = tomllib.loads((folder / "effect.toml").read_text(encoding="utf-8"))
@@ -94,7 +94,7 @@ jobs:
           python3 -m py_compile .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
           python3 .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
           python3 .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
-          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage-*' | wc -l)" -eq 8
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'concat.ae-gpuimage-*' | wc -l)" -eq 8
 
       - name: Load every GPUImage shader package through the CapCraft catalogue and Naga
         working-directory: capcraft-source/src
@@ -114,7 +114,7 @@ jobs:
               for entry in std::fs::read_dir(&root).expect("packages directory") {
                   let path = entry.expect("directory entry").path();
                   let name = path.file_name().and_then(|v| v.to_str()).unwrap_or("");
-                  if !name.starts_with("gpuimage.") && !name.starts_with("ae.gpuimage-") { continue; }
+                  if !name.starts_with("concat.gpuimage-") && !name.starts_with("concat.ae-gpuimage-") { continue; }
                   let package = Package::from_folder(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
                   assert!(package.shader().is_some(), "{} has no WGSL shader", package.id());
                   catalogue.add(package).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
