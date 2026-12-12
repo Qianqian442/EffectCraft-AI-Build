@@ -26,6 +26,7 @@ jobs:
           ref: 5eac10104630ba40706b825e6ff6878e0e804a61
           path: absentmotion
           fetch-depth: 1
+          submodules: recursive
       - name: Check out pinned Ae Android builder
         uses: actions/checkout@v4
         with:
