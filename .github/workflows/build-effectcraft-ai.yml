@@ -1345,52 +1345,33 @@ jobs:
           decoded = zlib.decompress(base64.b64decode(payload)).decode("utf-8")
           patcher = Path('/tmp/patch_effectcraft_ai.py')
           patch_source = decoded
-          # The native-layout integration runs first and adds native_layout_buttons()
-          # between community_buttons() and appearance_button(). Adapt the later AI/export
-          # source patch to that already-wired header instead of reverting or replacing it.
-          legacy_anchor = """    let rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);
-              let mut rx = appearance_button(app, ui, rx, cy);"""
-          layout_anchor = """    let mut rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);
-              rx = native_layout_buttons(app, ui, p, rx, cy);
-              let mut rx = appearance_button(app, ui, rx, cy);"""
-          if layout_anchor not in patch_source:
-              if patch_source.count(legacy_anchor) != 1:
-                  raise SystemExit("AI patch source has neither the legacy nor expected native-layout header anchor")
-              patch_source = patch_source.replace(legacy_anchor, layout_anchor, 1)
-          legacy_export = "    let rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);"
-          layout_export = "    let mut rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);\n    rx = native_layout_buttons(app, ui, p, rx, cy);"
-          if layout_export not in patch_source:
-              if patch_source.count(legacy_export) != 1:
-                  raise SystemExit("AI export patch has no unique community-buttons insertion point")
-              patch_source = patch_source.replace(legacy_export, layout_export, 1)
-          # Adapt the actual export-header replacement to the native-layout header already injected upstream.
-          legacy_export_block = """    let t = app.tokens;
+          # The native-layout integration runs before this patch. Rewrite the AI patch's
+          # original header.rs anchor to the exact post-layout header, preserving the layout
+          # switcher while inserting the export queue control.
+          old_header = """old='''    let t = app.tokens;
+              let rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);
+              let mut rx = appearance_button(app, ui, rx, cy);
+          '''"""
+          adapted_header = """old='''    let t = app.tokens;
               let mut rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);
               rx = native_layout_buttons(app, ui, p, rx, cy);
+              let mut rx = appearance_button(app, ui, rx, cy);
+          '''"""
+          if old_header not in patch_source:
+              raise SystemExit("AI patch legacy header source changed; refusing an unverified rewrite")
+          patch_source = patch_source.replace(old_header, adapted_header, 1)
+          # Keep the existing native layout control in the replacement header, positioned
+          # immediately after the community controls and before appearance.
+          old_new_header = """    let rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);
               let mut rx = appearance_button(app, ui, rx, cy);"""
-          native_export_block = """    let t = app.tokens;
-              let export_rect = Rect::from_min_max(pos2(rect.max.x - 58.0, cy - 13.0), pos2(rect.max.x - 6.0, cy + 13.0));
-              let export_response = ui.interact(export_rect, egui::Id::new("header-export-render-queue"), Sense::click());
-              p.rect_filled(export_rect, 7.0, if export_response.hovered() { t.accent.gamma_multiply(1.15) } else { t.accent });
-              p.text(export_rect.center(), Align2::CENTER_CENTER, tr("Export"), Tokens::semibold(12.0), Color32::WHITE);
-              app.auto.add_response("header.export", &export_response, "Export");
-              if export_response.clicked() {
-                  app.show_panel(crate::dock::PanelKind::RenderQueue);
-              }
-              let mut rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);
+          adapted_new_header = """    let mut rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);
               rx = native_layout_buttons(app, ui, p, rx, cy);
               let mut rx = appearance_button(app, ui, rx, cy);"""
-          if native_export_block not in patch_source:
-              if patch_source.count(legacy_export_block) != 1:
-                  raise SystemExit("AI export header block does not match the verified legacy source")
-              patch_source = patch_source.replace(legacy_export_block, native_export_block, 1)
+          if old_new_header not in patch_source:
+              raise SystemExit("AI patch export replacement header changed; refusing an unverified rewrite")
+          patch_source = patch_source.replace(old_new_header, adapted_new_header, 1)
           patcher.write_text(patch_source, encoding="utf-8")
-          for index, line in enumerate(decoded.splitlines()):
-              if "header" in line.lower() or "insertion point" in line.lower():
-                  start = max(0, index - 8)
-                  end = min(len(decoded.splitlines()), index + 20)
-                  print(f"AI_PATCH_SOURCE[{start + 1}:{end}]\\n" + "\\n".join(decoded.splitlines()[start:end]))
-          PY
+          print("Adapted AI export patch to the verified native-layout header while preserving layout controls.")
           mkdir -p "$EFFECTCRAFT_DIR/assets"
           cp "$GITHUB_WORKSPACE/build-assets/assets/ae-avatar.png" "$EFFECTCRAFT_DIR/assets/ae-avatar.png"
           python3 /tmp/patch_effectcraft_ai.py
