@@ -850,9 +850,9 @@ jobs:
     # QEMU is an optional compatibility fallback and must not hold the primary APK build.
     # Its package download remains optional; a slow or unavailable fallback cannot block APK generation.
     # Keep the main APK account client on direct HTTPS to the configured Cloudflare account server; do not route account traffic through P2P or public proxies.
-    name: Build Ae 0.22.1 with AI and existing features
+    name: Build Ae 0.22.1 with AI, native AM library and existing features
     runs-on: ubuntu-22.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     env:
       ARTCRAFT_BUILD_TOOLS_VERSION: '35.0.0'
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
