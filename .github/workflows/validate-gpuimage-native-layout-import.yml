@@ -84,7 +84,7 @@ jobs:
               folder = cap_root / f"ae.gpuimage-{slug}"
               meta = tomllib.loads((folder / "effect.toml").read_text())
               shader = (folder / "effect.wgsl").read_text()
-              assert meta["effect"]["id"] == f"ae.gpuimage-{slug}"
+              assert meta["effect"]["id"] == f"concat.ae.gpuimage-{slug}"
               assert "fn effect(" in shader and "struct Params" in shader
               assert meta["wgsl"]["entry"] == "effect.wgsl"
           print("Validated eight native AM SkSL and eight native CapCraft WGSL browser entries.")
