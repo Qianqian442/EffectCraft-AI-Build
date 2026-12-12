@@ -1349,16 +1349,16 @@ jobs:
           # between community_buttons() and appearance_button(). Adapt the later AI/export
           # source patch to that already-wired header instead of reverting or replacing it.
           legacy_anchor = """    let rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);
-              let mut rx = appearance_button(app, ui, rx, cy);"""
+    let mut rx = appearance_button(app, ui, rx, cy);"""
           layout_anchor = """    let mut rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);
-              rx = native_layout_buttons(app, ui, p, rx, cy);
-              let mut rx = appearance_button(app, ui, rx, cy);"""
+    rx = native_layout_buttons(app, ui, p, rx, cy);
+    let mut rx = appearance_button(app, ui, rx, cy);"""
           if layout_anchor not in patch_source:
               if patch_source.count(legacy_anchor) != 1:
                   raise SystemExit("AI patch source has neither the legacy nor expected native-layout header anchor")
               patch_source = patch_source.replace(legacy_anchor, layout_anchor, 1)
           legacy_export = "    let rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);"
-          layout_export = "    let mut rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);\\n    rx = native_layout_buttons(app, ui, p, rx, cy);"
+          layout_export = "    let mut rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);\n    rx = native_layout_buttons(app, ui, p, rx, cy);"
           if layout_export not in patch_source:
               if patch_source.count(legacy_export) != 1:
                   raise SystemExit("AI export patch has no unique community-buttons insertion point")
