@@ -72,7 +72,7 @@ def main() -> None:
     if not url_match:
         raise SystemExit("Gradle wrapper distributionUrl property is missing")
     current_url = url_match.group(1).strip()
-    if not current_url.startswith("https\://services.gradle.org/distributions/gradle-"):
+    if not current_url.startswith("https\\://services.gradle.org/distributions/gradle-"):
         raise SystemExit(f"Unexpected Gradle wrapper distribution URL: {current_url}")
     next_url = re.sub(r"gradle-[0-9.]+-bin\.zip$", "gradle-9.8.1-bin.zip", current_url)
     if next_url == current_url and "gradle-9.8.1-bin.zip" not in current_url:
