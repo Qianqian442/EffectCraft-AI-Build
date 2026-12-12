@@ -64,12 +64,6 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.ripple","name"
 
 
 
-#[cfg(advanced_gpuimage_cga)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.cga-colorspace","name":"CGA 色彩空间","category":"风格化","version":"1.0.0","author":"GPUImage contributors / Ae 移植","description":"将画面映射到复古家用电脑色彩系统，支持多种调色板、颜色层级和有序抖动。","params":[{"id":"levels","name":"色彩层级","type":"slider","default":5,"min":2,"max":8,"decimals":0},{"id":"palette","name":"复古调色板","type":"popup","default":0,"options":["RGBI 16 色","青品红四色","琥珀单色","绿色单色","灰阶"]},{"id":"dither","name":"抖动强度","type":"slider","default":0.18,"min":0,"max":1,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
-
-#[cfg(advanced_gpuimage_false_color)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.false-color","name":"伪彩映射","category":"颜色校正","version":"1.0.0","author":"GPUImage contributors / Ae 移植","description":"根据亮度把画面映射到阴影、中间调和高光三段颜色，适合热成像与风格化分级。","params":[{"id":"shadow_color","name":"阴影颜色","type":"color","default":[0.05,0.02,0.35,1]},{"id":"mid_color","name":"中间调颜色","type":"color","default":[0.95,0.18,0.08,1]},{"id":"highlight_color","name":"高光颜色","type":"color","default":[1,0.92,0.48,1]},{"id":"split","name":"中间调位置","type":"slider","default":0.5,"min":0.05,"max":0.95,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
-
 #[cfg(advanced_gpuimage_glass_sphere)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.glass-sphere","name":"玻璃球面","category":"扭曲","version":"1.0.0","author":"GPUImage contributors / Ae 移植","description":"在指定位置生成带折射和高光的玻璃球形透镜。","params":[{"id":"center_x","name":"中心横向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"center_y","name":"中心纵向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"radius","name":"球体半径","type":"slider","default":0.32,"min":0.05,"max":0.8,"decimals":3},{"id":"refraction","name":"折射强度","type":"slider","default":0.35,"min":0,"max":1.5,"decimals":2},{"id":"highlight","name":"镜面高光","type":"slider","default":0.45,"min":0,"max":1,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
@@ -93,13 +87,6 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.threshold-sket
 
 #[cfg(advanced_gpuimage_tilt_shift)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.tilt-shift","name":"移轴景深","category":"模糊与锐化","version":"1.0.0","author":"GPUImage contributors / Ae 移植","description":"保留横向焦平面清晰度，并对上下区域施加渐变模糊和色彩增强。","params":[{"id":"focus_y","name":"焦平面位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"band","name":"清晰带宽","type":"slider","default":0.25,"min":0.02,"max":0.8,"decimals":2},{"id":"softness","name":"过渡柔和度","type":"slider","default":0.25,"min":0.01,"max":0.8,"decimals":2},{"id":"blur_radius","name":"模糊半径","type":"slider","default":10,"min":1,"max":40,"decimals":1},{"id":"saturation","name":"饱和增强","type":"slider","default":1.2,"min":0,"max":2,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
-
-#[cfg(advanced_gpuimage_haze)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.haze","name":"大气消雾","category":"颜色校正","version":"1.0.0","author":"GPUImage contributors / Ae 移植","description":"模拟大气散射造成的远景泛白，可调整雾化程度、亮度坡度和雾气颜色。","params":[{"id":"distance","name":"雾化强度","type":"slider","default":0.35,"min":0,"max":1.5,"decimals":2},{"id":"slope","name":"远景衰减","type":"slider","default":0.8,"min":0.1,"max":3,"decimals":2},{"id":"haze_color","name":"雾气颜色","type":"color","default":[0.78,0.84,0.9,1]},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
-
-#[cfg(advanced_gpuimage_sphere_refraction)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.sphere-refraction","name":"球面折射","category":"扭曲","version":"1.0.0","author":"GPUImage contributors / Ae 移植","description":"将画面映射到球面透镜，模拟放大、偏移和边缘折射。","params":[{"id":"center_x","name":"中心横向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"center_y","name":"中心纵向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"radius","name":"透镜半径","type":"slider","default":0.34,"min":0.05,"max":0.8,"decimals":3},{"id":"refraction","name":"折射强度","type":"slider","default":0.42,"min":0,"max":1.8,"decimals":2},{"id":"edge","name":"边缘柔化","type":"slider","default":0.18,"min":0,"max":0.6,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
-
 
 thread_local! { static BUF: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) }; }
 
@@ -687,65 +674,9 @@ fn render_ne_ripple(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64],time:f64)->i32
 
 
 
-#[cfg(advanced_gpuimage_cga)]
-fn render_gpuimage_cga(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
-    let levels=p[0].round().clamp(2.0,8.0) as u32;
-    let palette=p[1].round().clamp(0.0,4.0) as usize;
-    let dither=p[2].clamp(0.0,1.0) as f32;
-    let mix=(p[3].clamp(0.0,100.0)/100.0) as f32;
-    let rgb_i:[[f32;3];16]=[
-        [0.0,0.0,0.0],[0.0,0.0,0.67],[0.0,0.67,0.0],[0.0,0.67,0.67],
-        [0.67,0.0,0.0],[0.67,0.0,0.67],[0.67,0.33,0.0],[0.67,0.67,0.67],
-        [0.33,0.33,0.33],[0.33,0.33,1.0],[0.33,1.0,0.33],[0.33,1.0,1.0],
-        [1.0,0.33,0.33],[1.0,0.33,1.0],[1.0,1.0,0.33],[1.0,1.0,1.0],
-    ];
-    let four:[[f32;3];4]=[[0.0,0.0,0.0],[0.0,0.85,0.85],[0.85,0.0,0.85],[1.0,1.0,1.0]];
-    let mut palette_colors:Vec<[f32;3]>=match palette {
-        1=>four.to_vec(),
-        2=>vec![[0.0,0.0,0.0],[0.65,0.25,0.0],[1.0,0.62,0.05],[1.0,0.9,0.35]],
-        3=>vec![[0.0,0.0,0.0],[0.0,0.28,0.04],[0.1,0.68,0.12],[0.68,1.0,0.58]],
-        4=>(0..16).map(|i|{let v=i as f32/15.0;[v,v,v]}).collect(),
-        _=>rgb_i.to_vec(),
-    };
-    if palette_colors.is_empty(){palette_colors=rgb_i.to_vec();}
-    let steps=((1u32<<levels)-1).max(1) as f32;
-    let src=frame.to_vec();
-    for y in 0..h { for x in 0..w {
-        let i=y*w+x;
-        let noise=(hash(x as u32,y as u32,19)-0.5)*dither/steps;
-        let input=[(src[i][0]+noise).clamp(0.0,1.0),(src[i][1]+noise).clamp(0.0,1.0),(src[i][2]+noise).clamp(0.0,1.0)];
-        let input=[(input[0]*steps).round()/steps,(input[1]*steps).round()/steps,(input[2]*steps).round()/steps];
-        let mut best=palette_colors[0]; let mut best_d=f32::INFINITY;
-        for color in &palette_colors {
-            let d=(input[0]-color[0]).powi(2)*0.299+(input[1]-color[1]).powi(2)*0.587+(input[2]-color[2]).powi(2)*0.114;
-            if d<best_d {best_d=d;best=*color;}
-        }
-        for c in 0..3 {frame[i][c]=src[i][c]*(1.0-mix)+best[c]*mix;}
-        frame[i][3]=src[i][3];
-    }}
-    0
-}
 
-#[cfg(advanced_gpuimage_false_color)]
-fn render_gpuimage_false_color(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
-    let shadow=[p[0] as f32,p[1] as f32,p[2] as f32,p[3] as f32];
-    let mid=[p[4] as f32,p[5] as f32,p[6] as f32,p[7] as f32];
-    let high=[p[8] as f32,p[9] as f32,p[10] as f32,p[11] as f32];
-    let split=p[12].clamp(0.05,0.95) as f32;
-    let mix=(p[13].clamp(0.0,100.0)/100.0) as f32;
-    for px in frame.iter_mut().take(w*h) {
-        let y=luma(*px).clamp(0.0,1.0);
-        let t=(y/split).clamp(0.0,1.0);
-        let u=((y-split)/(1.0-split)).clamp(0.0,1.0);
-        let color=if y<split {
-            [shadow[0]+(mid[0]-shadow[0])*t,shadow[1]+(mid[1]-shadow[1])*t,shadow[2]+(mid[2]-shadow[2])*t]
-        } else {
-            [mid[0]+(high[0]-mid[0])*u,mid[1]+(high[1]-mid[1])*u,mid[2]+(high[2]-mid[2])*u]
-        };
-        for c in 0..3 {px[c]=px[c]*(1.0-mix)+color[c]*mix;}
-    }
-    0
-}
+
+
 
 #[cfg(advanced_gpuimage_glass_sphere)]
 fn render_gpuimage_glass_sphere(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
@@ -981,49 +912,8 @@ fn render_gpuimage_tilt_shift(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i3
     0
 }
 
-#[cfg(advanced_gpuimage_haze)]
-fn render_gpuimage_haze(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
-    let distance=p[0].clamp(0.0,1.5) as f32;
-    let slope=p[1].clamp(0.1,3.0) as f32;
-    let haze=[p[2] as f32,p[3] as f32,p[4] as f32,p[5] as f32];
-    let mix=(p[6].clamp(0.0,100.0)/100.0) as f32;
-    for y in 0..h {for x in 0..w {
-        let i=y*w+x;
-        let horizon=1.0-y as f32/h.max(1) as f32;
-        let depth=(horizon.powf(slope)*distance).clamp(0.0,0.95);
-        let brightness=(0.35+luma(frame[i])*0.65).clamp(0.2,1.0);
-        let amount=depth*brightness*mix;
-        for c in 0..3 {frame[i][c]=frame[i][c]*(1.0-amount)+haze[c]*amount;}
-    }}
-    0
-}
 
-#[cfg(advanced_gpuimage_sphere_refraction)]
-fn render_gpuimage_sphere_refraction(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
-    let src=frame.to_vec();
-    let cx=p[0].clamp(0.0,1.0) as f32*(w.saturating_sub(1)) as f32;
-    let cy=p[1].clamp(0.0,1.0) as f32*(h.saturating_sub(1)) as f32;
-    let radius=p[2].clamp(0.05,0.8) as f32*w.min(h).max(1) as f32;
-    let refraction=p[3].clamp(0.0,1.8) as f32;
-    let edge=p[4].clamp(0.0,0.6) as f32;
-    let mix=(p[5].clamp(0.0,100.0)/100.0) as f32;
-    for y in 0..h {for x in 0..w {
-        let dx=x as f32-cx; let dy=y as f32-cy;
-        let nx=dx/radius; let ny=dy/radius;
-        let r2=nx*nx+ny*ny;
-        if r2>=1.0 {continue;}
-        let z=(1.0-r2).sqrt().max(0.05);
-        let offset=(1.0/z-1.0)*refraction*radius*0.35;
-        let warped=sample(&src,w,h,x as f32-nx*offset,y as f32-ny*offset);
-        let fade=((1.0-r2)/edge.max(0.01)).clamp(0.0,1.0);
-        let i=y*w+x;
-        for c in 0..3 {
-            let value=src[i][c]*(1.0-fade)+warped[c]*fade;
-            frame[i][c]=src[i][c]*(1.0-mix)+value*mix;
-        }
-    }}
-    0
-}
+
 
 
 #[cfg(test)]
@@ -1085,8 +975,6 @@ mod advanced_effect_tests {
         #[cfg(advanced_ne_ripple)] { super::render_ne_ripple(&mut frame,w,h,&[0.5,0.5,8.0,5.0,1.4,100.0],0.6); }
 
 
-        #[cfg(advanced_gpuimage_cga)] { super::render_gpuimage_cga(&mut frame,w,h,&[5.0,0.0,0.2,100.0]); }
-        #[cfg(advanced_gpuimage_false_color)] { super::render_gpuimage_false_color(&mut frame,w,h,&[0.05,0.02,0.35,1.0,0.95,0.18,0.08,1.0,1.0,0.92,0.48,1.0,0.5,100.0]); }
         #[cfg(advanced_gpuimage_glass_sphere)] { super::render_gpuimage_glass_sphere(&mut frame,w,h,&[0.5,0.5,0.32,0.35,0.45,100.0]); }
         #[cfg(advanced_gpuimage_kuwahara)] { super::render_gpuimage_kuwahara(&mut frame,w,h,&[2.0,100.0]); }
         #[cfg(advanced_gpuimage_adaptive_threshold)] { super::render_gpuimage_adaptive_threshold(&mut frame,w,h,&[2.0,0.04,0.04,100.0]); }
@@ -1095,8 +983,6 @@ mod advanced_effect_tests {
         #[cfg(advanced_gpuimage_perlin)] { super::render_gpuimage_perlin(&mut frame,w,h,&[5.0,2.0,23.0,0.55,0.04,0.08,0.18,1.0,0.9,0.72,0.46,1.0,65.0]); }
         #[cfg(advanced_gpuimage_threshold_sketch)] { super::render_gpuimage_threshold_sketch(&mut frame,w,h,&[0.12,1.4,0.0,100.0]); }
         #[cfg(advanced_gpuimage_tilt_shift)] { super::render_gpuimage_tilt_shift(&mut frame,w,h,&[0.5,0.25,0.25,10.0,1.2,100.0]); }
-        #[cfg(advanced_gpuimage_haze)] { super::render_gpuimage_haze(&mut frame,w,h,&[0.35,0.8,0.78,0.84,0.9,1.0,100.0]); }
-        #[cfg(advanced_gpuimage_sphere_refraction)] { super::render_gpuimage_sphere_refraction(&mut frame,w,h,&[0.5,0.5,0.34,0.42,0.18,100.0]); }
 
         check(frame,&before);
     }
@@ -1127,8 +1013,6 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
         #[cfg(advanced_ne_gradient_ramp)] { 11 }
         #[cfg(advanced_ne_camera_shake)] { 6 }
         #[cfg(advanced_ne_ripple)] { 6 }
-        #[cfg(advanced_gpuimage_cga)] { 4 }
-        #[cfg(advanced_gpuimage_false_color)] { 14 }
         #[cfg(advanced_gpuimage_glass_sphere)] { 6 }
         #[cfg(advanced_gpuimage_kuwahara)] { 2 }
         #[cfg(advanced_gpuimage_adaptive_threshold)] { 4 }
@@ -1137,8 +1021,6 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
         #[cfg(advanced_gpuimage_perlin)] { 13 }
         #[cfg(advanced_gpuimage_threshold_sketch)] { 4 }
         #[cfg(advanced_gpuimage_tilt_shift)] { 6 }
-        #[cfg(advanced_gpuimage_haze)] { 7 }
-        #[cfg(advanced_gpuimage_sphere_refraction)] { 6 }
     };
     if nparams<needed { return 1; }
     let values=unsafe { std::slice::from_raw_parts(params as *const f64,nparams as usize) };
@@ -1163,8 +1045,6 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
     #[cfg(advanced_ne_gradient_ramp)] { render_ne_gradient_ramp(frame,w,h,values) }
     #[cfg(advanced_ne_camera_shake)] { render_ne_camera_shake(frame,w,h,values,time) }
     #[cfg(advanced_ne_ripple)] { render_ne_ripple(frame,w,h,values,time) }
-    #[cfg(advanced_gpuimage_cga)] { render_gpuimage_cga(frame,w,h,values) }
-    #[cfg(advanced_gpuimage_false_color)] { render_gpuimage_false_color(frame,w,h,values) }
     #[cfg(advanced_gpuimage_glass_sphere)] { render_gpuimage_glass_sphere(frame,w,h,values) }
     #[cfg(advanced_gpuimage_kuwahara)] { render_gpuimage_kuwahara(frame,w,h,values) }
     #[cfg(advanced_gpuimage_adaptive_threshold)] { render_gpuimage_adaptive_threshold(frame,w,h,values) }
@@ -1173,6 +1053,4 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
     #[cfg(advanced_gpuimage_perlin)] { render_gpuimage_perlin(frame,w,h,values) }
     #[cfg(advanced_gpuimage_threshold_sketch)] { render_gpuimage_threshold_sketch(frame,w,h,values) }
     #[cfg(advanced_gpuimage_tilt_shift)] { render_gpuimage_tilt_shift(frame,w,h,values) }
-    #[cfg(advanced_gpuimage_haze)] { render_gpuimage_haze(frame,w,h,values) }
-    #[cfg(advanced_gpuimage_sphere_refraction)] { render_gpuimage_sphere_refraction(frame,w,h,values) }
 }
