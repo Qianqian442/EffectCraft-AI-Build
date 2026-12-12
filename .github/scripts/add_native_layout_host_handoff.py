@@ -111,9 +111,10 @@ def patch_rust(path: Path) -> None:
     path.write_text(s, encoding="utf-8")
 
 def main() -> None:
-    root = Path(__file__).resolve().parents[2]
-    java = root / "vendor/android-builder/templates/android/SafActivity.java"
-    rust = root / "vendor/android-builder/templates/android/saf_bridge.rs"
+    root = Path(os.environ.get("ARTCRAFT_BUILDER_DIR", str(Path(__file__).resolve().parents[2]))).resolve()
+    prefix = Path("templates/android") if (root / "templates/android/SafActivity.java").is_file() else Path("vendor/android-builder/templates/android")
+    java = root / prefix / "SafActivity.java"
+    rust = root / prefix / "saf_bridge.rs"
     if not java.is_file() or not rust.is_file():
         raise SystemExit("Android builder Java/Rust bridge templates are missing")
     patch_java(java)
