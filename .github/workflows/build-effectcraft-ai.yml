@@ -142,6 +142,8 @@ on:
       - '.github/scripts/build_advanced_mobile_effects_pack.py'
       - '.github/scripts/purzos_mobile_effects_pack.rs'
       - '.github/scripts/build_purzos_mobile_effects_pack.py'
+      - '.github/scripts/import_purzOS_effects_to_native_layouts.py'
+      - '.github/workflows/validate-purzOS-native-layout-import.yml'
       - '.github/workflows/validate-purzos-mobile-effect-pack.yml'
       - '.github/scripts/build_free_materials_pack.py'
       - '.github/scripts/restore_android_plugins.py'
@@ -2133,6 +2135,20 @@ jobs:
           grep -Fq 'EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1' "$ARTCRAFT_DIR/lib/build-common.sh"
           grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";' "$ARTCRAFT_DIR/lib/build-common.sh"
 
+      - name: Import MIT purzOS effects into native AM and CapCraft catalogues
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          PURZOS_OFX_DIR: ${{ github.workspace }}/purzos-ofx-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/import_purzOS_effects_to_native_layouts.py
+          python3 build-assets/.github/scripts/import_purzOS_effects_to_native_layouts.py
+          test -s "$ABSENTMOTION_DIR/shared/assets/effects/licenses/PURZOS-MIT.txt"
+          test -s "$CAPCRAFT_DIR/LICENSE-PURZOS-MIT.txt"
+          test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 2 -maxdepth 2 -path '*/effect.toml' -path '*/purzos.*/*' | wc -l)" -eq 12
+          echo "Imported twelve separate native AM SkSL and CapCraft WGSL effects; their own browser catalogues discover them."
+        
       - name: Configure preinstalled Android SDK
         shell: bash
         run: |
