@@ -70,7 +70,7 @@ jobs:
           assert len(folders) == 42
           for folder in folders:
               manifest = tomllib.loads((folder / "effect.toml").read_text(encoding="utf-8"))
-              assert manifest["effect"]["id"] == "concat." + folder.name
+              assert manifest["effect"]["id"] == folder.name
               assert manifest["effect"]["kind"] == "effect"
               assert "GPUImage 兼容" in manifest["effect"]["shelves"]
               assert manifest["param"]
