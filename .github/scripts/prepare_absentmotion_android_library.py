@@ -17,7 +17,6 @@ def transform_gradle(path: Path) -> None:
         return
     s = replace_once(s, '    id("com.android.application")', '    id("com.android.library")', "application-to-library plugin")
     s = replace_once(s, 'val appAbi = providers.gradleProperty("amAbi").getOrElse("arm64-v8a")\n', "", "application ABI selector")
-    s = replace_once(s, 'val appVersion = Properties().apply { rootProject.file("version.properties").inputStream().use { load(it) } }\n', "", "standalone application version loader")
     s = replace_once(s, 'require(appAbi in setOf("arm64-v8a", "x86_64")) { "amAbi must be arm64-v8a or x86_64, not $appAbi" }\n', "", "application ABI validation")
     s = replace_once(s, 'val toolVerificationOff = providers.gradleProperty("toolVerificationOff").orNull == "true"\n', "", "debug override")
     s = replace_once(s, 'val testCopy = providers.gradleProperty("amTest").orNull == "true"\n', "", "test-copy identity")
@@ -35,7 +34,14 @@ def transform_gradle(path: Path) -> None:
     if s.count(abi_filter) != 2:
         raise SystemExit(f"product-flavor ABI filters: expected two, found {s.count(abi_filter)}")
     s = s.replace(abi_filter, "")
-    s = replace_once(s, '        minSdk = 33\n', '        minSdk = 33\n        ndk { abiFilters += "arm64-v8a" }\n', "ARM64-only library ABI")
+    s = replace_once(s,
+        '        minSdk = 33\n',
+        '        minSdk = 33\n'
+        '        buildConfigField("int", "VERSION_CODE", appVersion.getProperty("versionCode"))\n'
+        '        buildConfigField("String", "VERSION_NAME", "\\"" + appVersion.getProperty("versionName") + "\\"")\n'
+        '        buildConfigField("String", "FLAVOR", "\\"foss\\"")\n'
+        '        ndk { abiFilters += "arm64-v8a" }\n',
+        "library BuildConfig identity and ARM64 ABI")
     # Android library modules do not own targetSdk; the embedding Ae app controls it.
     s = replace_once(s, '        targetSdk = 37\n', '', "remove application-only targetSdk")
     a = s.find('    val signingFile = rootProject.file("signing.properties")')
