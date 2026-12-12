@@ -35,7 +35,7 @@ jobs:
           repository: wasabeef/android-gpuimage
           ref: ceea576ec931c2968431ad46f1fb2e6d68a542e2
           path: android-gpuimage-source
-      - name: Map the 34 public filter names and add missing SkSL implementations
+      - name: Map the 44 public filter names and add missing SkSL implementations
         env:
           ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
           GPUIMAGE_DIR: ${{ github.workspace }}/android-gpuimage-source
@@ -69,6 +69,8 @@ jobs:
               assert all(alias in item.get("aliases", []) for alias in aliases), slug
               alias_count += len(aliases)
 
+          assert len(module.ALIASES) == 35, len(module.ALIASES)
+          assert len(module.NEW_EFFECTS) == 8, len(module.NEW_EFFECTS)
           for key, definition in module.NEW_EFFECTS.items():
               assert key in index
               item = json.loads((root / f"{key}.json").read_text(encoding="utf-8"))
