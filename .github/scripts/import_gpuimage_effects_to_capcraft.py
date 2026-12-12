@@ -573,7 +573,12 @@ input = [0.6, 0.3, 0.1, 1.0]
 expect = [0.6, 0.3, 0.1, 1.0]
 """
     params_struct = "struct Params { " + ", ".join(f"{key}: f32" for key, *_ in params) + " }\n"
-    return "\n".join(lines), params_struct + shader.strip() + "\n"
+    # CapCraft mixes the filter over the untouched image using the manifest intensity parameter.
+    # Keep amount as that master control rather than multiplying it again inside the shader.
+    body = shader.strip().replace("params.amount / 100.0", "1.0").replace("params.amount/100.0", "1.0")
+    if "params.amount" in body:
+        raise SystemExit(f"Unhandled nested intensity reference in GPUImage shader: {slug}")
+    return "\n".join(lines), params_struct + body + "\n"
 
 def main() -> None:
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
