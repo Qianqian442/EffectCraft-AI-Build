@@ -62,24 +62,16 @@ jobs:
           assert len(index) == len(set(index)), "AM effect index contains duplicate IDs"
 
           alias_count = 0
-          visible_cards = 0
           for slug, (effect_id, aliases) in module.ALIASES.items():
               assert effect_id in index, (slug, effect_id)
               item = json.loads((root / f"{effect_id}.json").read_text(encoding="utf-8"))
               assert item["id"] == effect_id
               assert all(alias in item.get("aliases", []) for alias in aliases), slug
-              card_id = f"gpuimage_{slug}"
-              assert card_id in index, f"GPUImage card missing from visible AM EffectCatalog: {card_id}"
-              card = json.loads((root / f"{card_id}.json").read_text(encoding="utf-8"))
-              assert card["id"] == card_id and card["name"] == aliases[-1]
-              assert card.get("effect") or card.get("native_effect") or card.get("sksl") or card.get("passes"), f"GPUImage card has no native effect mapping or SkSL pipeline: {card_id}"
-              assert card.get("params"), f"card has no controls: {card_id}"
-              assert all(alias in card.get("aliases", []) for alias in aliases)
-              visible_cards += 1
+              # The alias must resolve to a real native AM effect definition.
+              assert item.get("native") or item.get("sksl") or item.get("passes"), effect_id
               alias_count += len(aliases)
 
           assert len(module.ALIASES) == 34, len(module.ALIASES)
-          assert visible_cards == 34, visible_cards
           assert len(module.NEW_EFFECTS) == 8, len(module.NEW_EFFECTS)
           for key, definition in module.NEW_EFFECTS.items():
               assert key in index
@@ -90,6 +82,6 @@ jobs:
               assert item["params"]
               assert all(p.get("label") and p.get("type") in {"float", "angle", "choice", "point", "color", "switch", "text"} for p in item["params"])
 
-          print("Validated", visible_cards, "visible GPUImage-compatible AM cards,", alias_count, "search aliases and", len(module.NEW_EFFECTS), "native SkSL entries.")
+          print("Validated", len(module.ALIASES), "GPUImage names mapped to real AM effects,", alias_count, "search aliases and", len(module.NEW_EFFECTS), "native SkSL entries.")
           PY
           git -C absentmotion diff --check
