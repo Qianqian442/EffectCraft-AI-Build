@@ -2131,7 +2131,7 @@ jobs:
           test "$(find "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat" -maxdepth 1 -name '*.wasm' | wc -l)" -eq 12
           test -s "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat/catalog.json"
           grep -Fq 'EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1' "$ARTCRAFT_DIR/lib/build-common.sh"
-          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";' "$ARTCRAFT_DIR/lib/build-common.sh"
+          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";' "$ARTCRAFT_DIR/lib/build-common.sh"
 
       - name: Configure preinstalled Android SDK
         shell: bash
@@ -2531,7 +2531,7 @@ jobs:
           test -s "source/effectcraft/assets/looks-compat/ec_looks_studio.wasm"
           grep -Fq '"ec_looks_studio.wasm"' "$LAUNCHER_SRC"
           grep -Fq '"ec_sapphire_textureflux.wasm"' "$LAUNCHER_SRC"
-          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";' "$LAUNCHER_SRC"
+          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";' "$LAUNCHER_SRC"
           grep -Fq "EFFECTCRAFT_ANDROID_CRAFTPLUGINS_BUNDLE_V1" "$LAUNCHER_SRC"
           test -s "source/effectcraft/assets/craft-plugins/LICENSE"
           for MODULE in craft_glow craft_chromatic craft_camera_shake craft_displacer craft_halftone_dither craft_vhs_glitch craft_pixel_sort craft_anamorphic_flare craft_motion_blur_curves craft_reveal; do
