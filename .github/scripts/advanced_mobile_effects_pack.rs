@@ -54,7 +54,7 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.linear-streaks
 const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.magic-sharp","name":"边缘保真锐化","category":"模糊与锐化","version":"1.0.0","author":"效果工坊","description":"以邻域细节差值增强轮廓，同时通过阈值抑制平坦区域噪点。","params":[{"id":"radius","name":"细节半径","type":"slider","default":1.5,"min":0.5,"max":8,"decimals":2},{"id":"amount","name":"锐化强度","type":"slider","default":1.1,"min":0,"max":4,"decimals":2},{"id":"threshold","name":"细节阈值","type":"slider","default":0.025,"min":0,"max":0.5,"decimals":3},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(advanced_ne_gradient_ramp)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.gradient-ramp","name":"渐变映射与混合","category":"颜色校正","version":"1.1.0","author":"效果工坊","description":"可动画方向渐变，并提供正常、正片叠底、滤色、叠加、变亮、变暗和线性减淡混合；采用独立实现。","params":[{"id":"angle","name":"渐变方向","type":"angle","default":0},{"id":"start_color","name":"起始颜色","type":"color","default":[0.05,0.12,0.3,1]},{"id":"end_color","name":"结束颜色","type":"color","default":[1,0.55,0.12,1]},{"id":"mix","name":"混合强度","type":"slider","default":65,"min":0,"max":100,"decimals":1},{"id":"blend_mode","name":"混合模式","type":"popup","default":0,"options":["正常","正片叠底","滤色","叠加","变亮","变暗","线性减淡"]}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.gradient-ramp","name":"渐变映射与混合","category":"颜色校正","version":"1.2.0","author":"效果工坊","description":"可动画方向渐变，并提供九种混合模式，包含八位亮度比较的较亮颜色和较暗颜色；采用独立实现。","params":[{"id":"angle","name":"渐变方向","type":"angle","default":0},{"id":"start_color","name":"起始颜色","type":"color","default":[0.05,0.12,0.3,1]},{"id":"end_color","name":"结束颜色","type":"color","default":[1,0.55,0.12,1]},{"id":"mix","name":"混合强度","type":"slider","default":65,"min":0,"max":100,"decimals":1},{"id":"blend_mode","name":"混合模式","type":"popup","default":0,"options":["正常","正片叠底","滤色","叠加","变亮","变暗","线性减淡","较亮颜色（八位亮度）","较暗颜色（八位亮度）"]}]}"#;
 
 #[cfg(advanced_ne_camera_shake)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.camera-shake","name":"时序镜头抖动","category":"扭曲","version":"1.1.0","author":"效果工坊","description":"基于图层时间生成可重复的水平、垂直位移和倾斜旋转抖动，可调幅度、频率、随机种子与方向。","params":[{"id":"amount","name":"抖动幅度","type":"slider","default":5,"min":0,"max":80,"decimals":1},{"id":"frequency","name":"抖动频率","type":"slider","default":8,"min":0.1,"max":40,"decimals":2},{"id":"seed","name":"随机种子","type":"slider","default":13,"min":0,"max":1000,"decimals":0},{"id":"angle","name":"主抖动方向","type":"angle","default":0},{"id":"tilt","name":"倾斜旋转幅度","type":"slider","default":2,"min":0,"max":15,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
@@ -553,16 +553,28 @@ fn render_ne_gradient_ramp(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
     let start=[p[1] as f32,p[2] as f32,p[3] as f32,p[4] as f32];
     let end=[p[5] as f32,p[6] as f32,p[7] as f32,p[8] as f32];
     let mix=(p[9].clamp(0.0,100.0)/100.0) as f32;
-    let blend_mode=p[10].clamp(0.0,6.0) as i32;
+    let blend_mode=p[10].clamp(0.0,8.0) as i32;
     let wm=w.saturating_sub(1).max(1) as f32;
     let hm=h.saturating_sub(1).max(1) as f32;
     for y in 0..h { for x in 0..w {
         let nx=x as f32/wm-0.5; let ny=y as f32/hm-0.5;
         let t=(0.5+dx*nx+dy*ny).clamp(0.0,1.0);
         let i=y*w+x;
+        let original=frame[i];
+        let ramp=[
+            (start[0]+(end[0]-start[0])*t).clamp(0.0,1.0),
+            (start[1]+(end[1]-start[1])*t).clamp(0.0,1.0),
+            (start[2]+(end[2]-start[2])*t).clamp(0.0,1.0),
+        ];
+        // Match the eight-bit luma comparison used by common AE-style
+        // Lighter Color / Darker Color blend semantics.
+        let base_luma=((original[0].clamp(0.0,1.0)*0.299+
+                        original[1].clamp(0.0,1.0)*0.587+
+                        original[2].clamp(0.0,1.0)*0.114)*255.0).round() as i32;
+        let ramp_luma=((ramp[0]*0.299+ramp[1]*0.587+ramp[2]*0.114)*255.0).round() as i32;
         for c in 0..3 {
-            let color=(start[c]+(end[c]-start[c])*t).clamp(0.0,1.0);
-            let base=frame[i][c].clamp(0.0,1.0);
+            let base=original[c].clamp(0.0,1.0);
+            let color=ramp[c];
             let blended=match blend_mode {
                 1 => base*color,
                 2 => 1.0-(1.0-base)*(1.0-color),
@@ -570,10 +582,13 @@ fn render_ne_gradient_ramp(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
                 4 => base.max(color),
                 5 => base.min(color),
                 6 => (base+color).min(1.0),
+                7 => if ramp_luma>base_luma { color } else { base },
+                8 => if ramp_luma<base_luma { color } else { base },
                 _ => color,
             };
             frame[i][c]=(base*(1.0-mix)+blended*mix).clamp(0.0,16.0);
         }
+        frame[i][3]=original[3];
     }}
     0
 }
