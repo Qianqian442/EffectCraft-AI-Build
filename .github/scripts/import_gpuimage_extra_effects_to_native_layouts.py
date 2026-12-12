@@ -32,7 +32,7 @@ fn effect(uv:vec2<f32>)->vec4<f32>{
 }
 """,
 "sksl":r"""
-half4 main(float2 coord){half4 c=image.eval(coord);float2 center=float2(center_x,center_y)*size;float radius=max(0.05,min(size.x,size.y)*0.32);float2 q=(coord-center)/max(radius,1.0);float r2=dot(q,q);if(r2>=1.0)return c;float z=sqrt(max(1.0-r2,0.04));float bend=(1.0/z-1.0)*refraction*radius*0.22;half4 v=image.eval(clamp(coord-q*bend,float2(0),size));float shine=pow(clamp((0.24-length(q-float2(-0.38,-0.42)))/0.24,0.0,1.0),2.0)*highlight;float edge=clamp((1.0-r2)/0.18,0.0,1.0);float3 glass=v.rgb*(1.0+0.12*(1.0-z))+float3(shine);return half4(mix(c.rgb,mix(c.rgb,glass,edge),clamp(blend,0.0,1.0)),c.a);}
+half4 main(float2 coord){half4 c=image.eval(coord);float2 center=float2(center_x,center_y)*size;float radius_px=max(0.05,min(size.x,size.y)*radius);float2 q=(coord-center)/max(radius_px,1.0);float r2=dot(q,q);if(r2>=1.0)return c;float z=sqrt(max(1.0-r2,0.04));float bend=(1.0/z-1.0)*refraction*radius*0.22;half4 v=image.eval(clamp(coord-q*bend,float2(0),size));float shine=pow(clamp((0.24-length(q-float2(-0.38,-0.42)))/0.24,0.0,1.0),2.0)*highlight;float edge=clamp((1.0-r2)/0.18,0.0,1.0);float3 glass=v.rgb*(1.0+0.12*(1.0-z))+float3(shine);return half4(mix(c.rgb,mix(c.rgb,glass,edge),clamp(blend,0.0,1.0)),c.a);}
 """
 },
 {
@@ -55,7 +55,7 @@ fn effect(uv:vec2<f32>)->vec4<f32>{
 """,
 "sksl":r"""
 float lum_k(float3 c){return dot(c,float3(0.299,0.587,0.114));}
-half4 main(float2 coord){half4 c=image.eval(coord);float r=clamp(floor(radius),1.0,3.0);float bestv=1e20;float4 best=float4(0);
+half4 main(float2 coord){half4 c=image.eval(coord);int r=int(clamp(floor(radius),1.0,3.0));float bestv=1e20;float4 best=float4(0);
 for(int q=0;q<4;q++){float4 sum=float4(0);float sy=0,sy2=0,n=0;
 for(int y=-3;y<=3;y++){for(int x=-3;x<=3;x++){bool ok=abs(x)<=r&&abs(y)<=r&&((q%2==1)?x>=0:x<=0)&&((q/2==1)?y>=0:y<=0);if(ok){float4 p=image.eval(clamp(coord+float2(x,y),float2(0),size));float l=lum_k(p.rgb);sum+=p;sy+=l;sy2+=l*l;n+=1;}}}
 float m=sy/max(n,1.0);float v=max(sy2/max(n,1.0)-m*m,0.0);if(v<bestv){bestv=v;best=sum/max(n,1.0);}}
@@ -74,7 +74,7 @@ let v=lum_a(c.rgb)-total/max(n,1.0)-params.threshold;let bw=smoothstep(-params.s
 """,
 "sksl":r"""
 float lum_a(float3 c){return dot(c,float3(0.299,0.587,0.114));}
-half4 main(float2 coord){half4 c=image.eval(coord);float total=0,n=0;float r=clamp(floor(radius),1.0,6.0);
+half4 main(float2 coord){half4 c=image.eval(coord);float total=0,n=0;int r=int(clamp(floor(radius),1.0,6.0));
 for(int y=-6;y<=6;y++){for(int x=-6;x<=6;x++){if(abs(x)<=r&&abs(y)<=r){total+=lum_a(image.eval(clamp(coord+float2(x,y),float2(0),size)).rgb);n+=1;}}}
 float v=lum_a(c.rgb)-total/max(n,1.0)-threshold;float bw=smoothstep(-softness,softness,v);return half4(mix(c.rgb,float3(bw),clamp(blend,0.0,1.0)),c.a);}
 """
@@ -144,7 +144,7 @@ half4 main(float2 coord){half4 c=image.eval(coord);float2 p=float2(1.0);float a=
 "description":"保留横向焦平面清晰度，并对上下区域施加渐变模糊和色彩增强。",
 "params":[("focus_y","焦平面位置",0,1,.5,.001),("band","清晰带宽",.02,.8,.25,.01),("softness","过渡柔和度",.01,.8,.25,.01),("blur_radius","模糊半径",1,40,10,.1),("saturation","饱和增强",0,2,1.2,.01),("blend","混合强度",0,100,100,1)],
 "wgsl":r"""
-fn effect(uv:vec2<f32>)->vec4<f32>{let c=sample(uv);let dist=abs(uv.y-params.focus_y);let t=clamp((dist-params.band*.5)/max(params.softness,.001),0.0,1.0);let blur=t*t*(3.0-2.0*t);let d=params.blur_radius/frame.size;let a=sample(clamp(uv+vec2<f32>(-d.x,-d.y),vec2<f32>(0),vec2<f32>(1)));let b=sample(clamp(uv+vec2<f32>(d.x,-d.y),vec2<f32>(0),vec2<f32>(1)));let e=sample(clamp(uv+vec2<f32>(-d.x,d.y),vec2<f32>(0),vec2<f32>(1)));let f=sample(clamp(uv+vec2<f32>(d.x,d.y),vec2<f32>(0),vec2<f32>(1)));let soft=(a+b+e+f)*.25;let l=dot(c.rgb,vec3<f32>(.299,.587,.114));let sat=mix(vec3<f32>(l),c.rgb,params.saturation);let outc=mix(sat,soft.rgb,blur);return vec4<f32>(mix(c.rgb,outc,params.blend/100.0),c.a);}
+fn effect(uv:vec2<f32>)->vec4<f32>{let c=sample(uv);let dist=abs(uv.y-params.focus_y);let t=clamp((dist-params.band*.5)/max(params.softness,.001),0.0,1.0);let blur=t*t*(3.0-2.0*t);let d=vec2<f32>(params.blur_radius)/frame.size;let a=sample(clamp(uv+vec2<f32>(-d.x,-d.y),vec2<f32>(0),vec2<f32>(1)));let b=sample(clamp(uv+vec2<f32>(d.x,-d.y),vec2<f32>(0),vec2<f32>(1)));let e=sample(clamp(uv+vec2<f32>(-d.x,d.y),vec2<f32>(0),vec2<f32>(1)));let f=sample(clamp(uv+vec2<f32>(d.x,d.y),vec2<f32>(0),vec2<f32>(1)));let soft=(a+b+e+f)*.25;let l=dot(c.rgb,vec3<f32>(.299,.587,.114));let sat=mix(vec3<f32>(l),c.rgb,params.saturation);let outc=mix(sat,soft.rgb,blur);return vec4<f32>(mix(c.rgb,outc,params.blend/100.0),c.a);}
 """,
 "sksl":r"""
 half4 main(float2 coord){half4 c=image.eval(coord);float2 uv=coord/size;float dist=abs(uv.y-focus_y);float t=clamp((dist-band*.5)/max(softness,.001),0.0,1.0);float blur=t*t*(3.0-2.0*t);float2 d=float2(blur_radius);half4 a=image.eval(clamp(coord+d*float2(-1,-1),float2(0),size)),b=image.eval(clamp(coord+d*float2(1,-1),float2(0),size)),e=image.eval(clamp(coord+d*float2(-1,1),float2(0),size)),f=image.eval(clamp(coord+d,float2(0),size));float3 soft=(a.rgb+b.rgb+e.rgb+f.rgb)*.25;float l=dot(c.rgb,float3(.299,.587,.114));float3 sat=mix(float3(l),c.rgb,saturation);float3 outc=mix(sat,soft,blur);return half4(mix(c.rgb,outc,clamp(blend,0.0,1.0)),c.a);}
