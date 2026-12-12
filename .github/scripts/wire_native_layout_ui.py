@@ -52,8 +52,8 @@ def patch_header(root: Path) -> None:
     )
     s = once(
         s,
-        "    let mut rx = appearance_button(app, ui, rx, cy);\n",
-        "    rx = native_layout_buttons(app, ui, p, rx, cy);\n    let mut rx = appearance_button(app, ui, rx, cy);\n",
+        "    let rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);\n    let mut rx = appearance_button(app, ui, rx, cy);\n",
+        "    let mut rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);\n    rx = native_layout_buttons(app, ui, p, rx, cy);\n    rx = appearance_button(app, ui, rx, cy);\n",
         "native layout button placement",
     )
     anchor = "/// The Discord pill and the GitHub and website buttons, right to left from `rx`; returns the new `rx`.\n"
