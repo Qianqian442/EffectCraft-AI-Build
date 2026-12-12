@@ -303,7 +303,7 @@ def capcraft_manifest(effect: dict, order: int) -> str:
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {quote('purzos.' + slug)}",
+        f"id = {quote('concat.purzos.' + slug)}",
         f"name = {quote(effect['name'])}",
         "version = 1",
         'kind = "effect"',
@@ -368,14 +368,25 @@ def main() -> None:
         (folder/"effect.toml").write_text(manifest,encoding="utf-8")
         (folder/"effect.wgsl").write_text(shader,encoding="utf-8")
         fixture='''[[probe]]
-name = "零强度保持原图"
-params = { blend = 0.0 }
-input = [0.2, 0.3, 0.4, 1.0]
-expect = [0.2, 0.3, 0.4, 1.0]
+name = "default, transparent black"
+input = [0.0, 0.0, 0.0, 0.0]
+expect = [0.0, 0.0, 0.0, 0.0]
+
+[[probe]]
+name = "minimum, transparent black"
+at = "min"
+input = [0.0, 0.0, 0.0, 0.0]
+expect = [0.0, 0.0, 0.0, 0.0]
+
+[[probe]]
+name = "maximum, transparent black"
+at = "max"
+input = [0.0, 0.0, 0.0, 0.0]
+expect = [0.0, 0.0, 0.0, 0.0]
 '''
         (folder/"fixtures.toml").write_text(fixture,encoding="utf-8")
         parsed=tomllib.loads(manifest)
-        assert parsed["effect"]["id"]=="purzos."+effect["slug"]
+        assert parsed["effect"]["id"]=="concat.purzos."+effect["slug"]
         assert parsed["wgsl"]["entry"]=="effect.wgsl"
         assert all(p[0] in shader.split("fn effect")[0] for p in effect["params"])
         assert all(p[0] != "intensity" for p in effect["params"]), "intensity is reserved for the outer effect mix"
