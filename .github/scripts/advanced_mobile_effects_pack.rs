@@ -64,12 +64,6 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.ripple","name"
 
 
 
-#[cfg(advanced_gpuimage_glass_sphere)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.glass-sphere","name":"玻璃球面","category":"扭曲","version":"1.0.0","author":"开源滤镜兼容移植","description":"在指定位置生成带折射和高光的玻璃球形透镜。","params":[{"id":"center_x","name":"中心横向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"center_y","name":"中心纵向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"radius","name":"球体半径","type":"slider","default":0.32,"min":0.05,"max":0.8,"decimals":3},{"id":"refraction","name":"折射强度","type":"slider","default":0.35,"min":0,"max":1.5,"decimals":2},{"id":"highlight","name":"镜面高光","type":"slider","default":0.45,"min":0,"max":1,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
-
-#[cfg(advanced_gpuimage_kuwahara)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.kuwahara","name":"区域方差油画","category":"风格化","version":"1.0.0","author":"开源滤镜兼容移植","description":"选择局部方形区域中方差最小的象限颜色均值，形成保留边缘的绘画质感。","params":[{"id":"radius","name":"笔触半径","type":"slider","default":2,"min":1,"max":3,"decimals":0},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
-
 #[cfg(advanced_gpuimage_adaptive_threshold)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.adaptive-threshold","name":"局部自适应阈值","category":"绘制与边缘","version":"1.0.0","author":"开源滤镜兼容移植","description":"根据周围局部亮度自动调整黑白分界，适合扫描线稿和高反差图形。","params":[{"id":"radius","name":"局部采样半径","type":"slider","default":2,"min":1,"max":6,"decimals":0},{"id":"threshold","name":"阈值偏移","type":"slider","default":0.04,"min":-0.4,"max":0.4,"decimals":3},{"id":"softness","name":"边缘柔和度","type":"slider","default":0.04,"min":0.001,"max":0.3,"decimals":3},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
@@ -678,66 +672,9 @@ fn render_ne_ripple(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64],time:f64)->i32
 
 
 
-#[cfg(advanced_gpuimage_glass_sphere)]
-fn render_gpuimage_glass_sphere(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
-    let src=frame.to_vec();
-    let cx=p[0].clamp(0.0,1.0) as f32*(w.saturating_sub(1)) as f32;
-    let cy=p[1].clamp(0.0,1.0) as f32*(h.saturating_sub(1)) as f32;
-    let radius=p[2].clamp(0.05,0.8) as f32*w.min(h).max(1) as f32;
-    let refraction=p[3].clamp(0.0,1.5) as f32;
-    let highlight=p[4].clamp(0.0,1.0) as f32;
-    let mix=(p[5].clamp(0.0,100.0)/100.0) as f32;
-    for y in 0..h {for x in 0..w {
-        let dx=x as f32-cx; let dy=y as f32-cy;
-        let nx=dx/radius; let ny=dy/radius;
-        let r2=nx*nx+ny*ny;
-        if r2>=1.0 {continue;}
-        let z=(1.0-r2).sqrt().max(0.08);
-        let distortion=(1.0/z-1.0)*refraction*radius*0.22;
-        let warped=sample(&src,w,h,x as f32-nx*distortion,y as f32-ny*distortion);
-        let spec=((nx+0.38).powi(2)+(ny+0.42).powi(2)).sqrt();
-        let shine=((0.22-spec).max(0.0)/0.22).powi(2)*highlight;
-        let edge=((1.0-r2)/0.18).clamp(0.0,1.0);
-        let i=y*w+x;
-        for c in 0..3 {
-            let sphere=(warped[c]*(1.0+0.12*(1.0-z))+shine*(if c==0 {1.0}else{0.95})).clamp(0.0,2.0);
-            let value=src[i][c]*(1.0-edge)+sphere*edge;
-            frame[i][c]=src[i][c]*(1.0-mix)+value*mix;
-        }
-    }}
-    0
-}
 
-#[cfg(advanced_gpuimage_kuwahara)]
-fn render_gpuimage_kuwahara(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
-    let src=frame.to_vec();
-    let r=p[0].round().clamp(1.0,3.0) as i32;
-    let mix=(p[1].clamp(0.0,100.0)/100.0) as f32;
-    for y in 0..h {for x in 0..w {
-        let mut best_var=f32::INFINITY; let mut best=[0.0_f32;4];
-        for quadrant in 0..4 {
-            let (x0,x1,y0,y1)=match quadrant {
-                0=>(-r,0,-r,0),1=>(0,r,-r,0),2=>(-r,0,0,r),_=>(0,r,0,r)
-            };
-            let mut sum=[0.0_f32;4]; let mut sum_y=0.0_f32; let mut sum_y2=0.0_f32; let mut count=0.0_f32;
-            for oy in y0..=y1 {for ox in x0..=x1 {
-                let px=sample(&src,w,h,x as f32+ox as f32,y as f32+oy as f32);
-                for c in 0..4 {sum[c]+=px[c];}
-                let lum=luma(px); sum_y+=lum; sum_y2+=lum*lum; count+=1.0;
-            }}
-            let mean_y=sum_y/count;
-            let variance=(sum_y2/count-mean_y*mean_y).max(0.0);
-            if variance<best_var {
-                best_var=variance;
-                for c in 0..4 {best[c]=sum[c]/count;}
-            }
-        }
-        let i=y*w+x;
-        for c in 0..3 {frame[i][c]=src[i][c]*(1.0-mix)+best[c]*mix;}
-        frame[i][3]=src[i][3];
-    }}
-    0
-}
+
+
 
 #[cfg(advanced_gpuimage_adaptive_threshold)]
 fn render_gpuimage_adaptive_threshold(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
@@ -975,8 +912,6 @@ mod advanced_effect_tests {
         #[cfg(advanced_ne_ripple)] { super::render_ne_ripple(&mut frame,w,h,&[0.5,0.5,8.0,5.0,1.4,100.0],0.6); }
 
 
-        #[cfg(advanced_gpuimage_glass_sphere)] { super::render_gpuimage_glass_sphere(&mut frame,w,h,&[0.5,0.5,0.32,0.35,0.45,100.0]); }
-        #[cfg(advanced_gpuimage_kuwahara)] { super::render_gpuimage_kuwahara(&mut frame,w,h,&[2.0,100.0]); }
         #[cfg(advanced_gpuimage_adaptive_threshold)] { super::render_gpuimage_adaptive_threshold(&mut frame,w,h,&[2.0,0.04,0.04,100.0]); }
         #[cfg(advanced_gpuimage_lbp)] { super::render_gpuimage_lbp(&mut frame,w,h,&[1.0,0.0,0.0,100.0]); }
         #[cfg(advanced_gpuimage_polka_dot)] { super::render_gpuimage_polka_dot(&mut frame,w,h,&[12.0,0.9,0.0,1.2,100.0]); }
@@ -1013,8 +948,6 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
         #[cfg(advanced_ne_gradient_ramp)] { 11 }
         #[cfg(advanced_ne_camera_shake)] { 6 }
         #[cfg(advanced_ne_ripple)] { 6 }
-        #[cfg(advanced_gpuimage_glass_sphere)] { 6 }
-        #[cfg(advanced_gpuimage_kuwahara)] { 2 }
         #[cfg(advanced_gpuimage_adaptive_threshold)] { 4 }
         #[cfg(advanced_gpuimage_lbp)] { 4 }
         #[cfg(advanced_gpuimage_polka_dot)] { 5 }
@@ -1045,8 +978,6 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
     #[cfg(advanced_ne_gradient_ramp)] { render_ne_gradient_ramp(frame,w,h,values) }
     #[cfg(advanced_ne_camera_shake)] { render_ne_camera_shake(frame,w,h,values,time) }
     #[cfg(advanced_ne_ripple)] { render_ne_ripple(frame,w,h,values,time) }
-    #[cfg(advanced_gpuimage_glass_sphere)] { render_gpuimage_glass_sphere(frame,w,h,values) }
-    #[cfg(advanced_gpuimage_kuwahara)] { render_gpuimage_kuwahara(frame,w,h,values) }
     #[cfg(advanced_gpuimage_adaptive_threshold)] { render_gpuimage_adaptive_threshold(frame,w,h,values) }
     #[cfg(advanced_gpuimage_lbp)] { render_gpuimage_lbp(frame,w,h,values) }
     #[cfg(advanced_gpuimage_polka_dot)] { render_gpuimage_polka_dot(frame,w,h,values) }
