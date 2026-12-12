@@ -363,6 +363,16 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
             "animate = true",
         ])
     lines.extend(["", "[wgsl]", 'entry = "effect.wgsl"', 'space = "display"', ""])
+    # Transparent black is invariant for an alpha-preserving image effect.
+    for at in ("default", "min", "max"):
+        lines.extend([
+            "",
+            "[[probe]]",
+            f'name = "transparent-black-{at}"',
+            f'at = "{at}"',
+            "input = [0.0, 0.0, 0.0, 0.0]",
+            "expect = [0.0, 0.0, 0.0, 0.0]",
+        ])
     params_struct = "struct Params { " + ", ".join(f"{p['id']}: f32" for p in definition["params"]) + " }\n"
     return "\n".join(lines), params_struct + wgsl.strip() + "\n"
 
