@@ -1,0 +1,83 @@
+name: Validate GPUImage compatibility in AM EffectCatalog
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/import_gpuimage_effects_to_am.py'
+      - '.github/workflows/validate-gpuimage-am-catalog.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/import_gpuimage_effects_to_am.py'
+      - '.github/workflows/validate-gpuimage-am-catalog.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  import-gpuimage-to-am:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out Ae integration scripts
+        uses: actions/checkout@v4
+      - name: Check out pinned native AbsentMotion source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+      - name: Check out pinned Apache-2.0 GPUImage source
+        uses: actions/checkout@v4
+        with:
+          repository: wasabeef/android-gpuimage
+          ref: ceea576ec931c2968431ad46f1fb2e6d68a542e2
+          path: android-gpuimage-source
+      - name: Map the 34 public filter names and add missing SkSL implementations
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          GPUIMAGE_DIR: ${{ github.workspace }}/android-gpuimage-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_gpuimage_effects_to_am.py
+          python3 .github/scripts/import_gpuimage_effects_to_am.py
+          before="$(sha256sum absentmotion/shared/assets/effects/index.json | cut -d' ' -f1)"
+          python3 .github/scripts/import_gpuimage_effects_to_am.py
+          after="$(sha256sum absentmotion/shared/assets/effects/index.json | cut -d' ' -f1)"
+          test "$before" = "$after"
+          test -s absentmotion/shared/assets/effects/licenses/GPUIMAGE-APACHE-2.0.txt
+          test -s absentmotion/shared/assets/effects/GPUIMAGE-NOTICE.txt
+          python3 - <<'PY'
+          import importlib.util, json
+          from pathlib import Path
+
+          script = Path(".github/scripts/import_gpuimage_effects_to_am.py")
+          spec = importlib.util.spec_from_file_location("gpuimage_am_import", script)
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          root = Path("absentmotion/shared/assets/effects")
+          index = json.loads((root / "index.json").read_text(encoding="utf-8"))
+          assert len(index) == len(set(index)), "AM effect index contains duplicate IDs"
+
+          alias_count = 0
+          for slug, (effect_id, aliases) in module.ALIASES.items():
+              assert effect_id in index, (slug, effect_id)
+              item = json.loads((root / f"{effect_id}.json").read_text(encoding="utf-8"))
+              assert item["id"] == effect_id
+              assert all(alias in item.get("aliases", []) for alias in aliases), slug
+              alias_count += len(aliases)
+
+          for key, definition in module.NEW_EFFECTS.items():
+              assert key in index
+              item = json.loads((root / f"{key}.json").read_text(encoding="utf-8"))
+              assert item["id"] == key
+              assert item["category"] in {"color", "drawing", "blur", "distort", "procedural", "move", "other"}
+              assert item["sksl"] and "half4 main(float2 coord)" in item["sksl"]
+              assert item["params"]
+              assert all(p.get("label") and p.get("type") in {"float", "angle", "choice", "point", "color", "switch", "text"} for p in item["params"])
+
+          print("Validated", alias_count, "GPUImage search aliases and", len(module.NEW_EFFECTS), "native SkSL effects in AM's index.")
+          PY
+          git -C absentmotion diff --check
