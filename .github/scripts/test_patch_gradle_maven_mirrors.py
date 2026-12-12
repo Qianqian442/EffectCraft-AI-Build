@@ -62,7 +62,15 @@ class MavenMirrorPatchTests(unittest.TestCase):
     def test_fails_closed_when_dependency_repository_block_is_ambiguous(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             generator = Path(temporary) / "android_project.py"
-            ambiguous = GENERATOR + GENERATOR.split("def settings_gradle", 1)[1]
+            duplicate = """dependencyResolutionManagement {{
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {{
+        google()
+        mavenCentral()
+    }}
+}}
+"""
+            ambiguous = GENERATOR.replace("rootProject.name", duplicate + "rootProject.name")
             generator.write_text(ambiguous, encoding="utf-8")
             with self.assertRaises(SystemExit):
                 patch(generator)
