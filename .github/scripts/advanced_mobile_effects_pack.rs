@@ -704,7 +704,7 @@ fn render_gpuimage_cga(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
         1=>four.to_vec(),
         2=>vec![[0.0,0.0,0.0],[0.65,0.25,0.0],[1.0,0.62,0.05],[1.0,0.9,0.35]],
         3=>vec![[0.0,0.0,0.0],[0.0,0.28,0.04],[0.1,0.68,0.12],[0.68,1.0,0.58]],
-        4=>(0..16).map(|i|[i as f32/15.0;i*0+3]).collect(),
+        4=>(0..16).map(|i|{let v=i as f32/15.0;[v,v,v]}).collect(),
         _=>rgb_i.to_vec(),
     };
     if palette_colors.is_empty(){palette_colors=rgb_i.to_vec();}
