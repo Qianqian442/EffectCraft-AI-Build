@@ -347,10 +347,30 @@ def main() -> None:
                 current.append(alias)
         definition["aliases"] = current
         path.write_text(json.dumps(definition, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        applied.append({"gpuimage_filter": slug, "native_effect": effect_id, "aliases": aliases})
 
-    # Add native SkSL renderers only for filters that do not have a close existing
-    # AM implementation. This avoids duplicate cards for filters already covered.
+        # Create a separate, visible catalogue card for every GPUImage filter.
+        # It reuses the matched AM effect's own SkSL passes and parameters, so
+        # selecting the card runs the native AM renderer, not an external plugin.
+        card_id = f"gpuimage_{slug}"
+        card = dict(definition)
+        card["id"] = card_id
+        card["name"] = aliases[-1]
+        card["description"] = (
+            f"GPUImage 兼容目录项；使用 AM 原生“{definition.get('name', effect_id)}”渲染路径。"
+            "参数和视觉效果按 AM 原生实现提供，并非逐像素复制上游滤镜。"
+        )
+        card_aliases = list(card.get("aliases", []))
+        for alias in aliases:
+            if alias not in card_aliases:
+                card_aliases.append(alias)
+        card["aliases"] = card_aliases
+        card_path = assets / f"{card_id}.json"
+        card_path.write_text(json.dumps(card, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        if card_id not in index:
+            index.append(card_id)
+        applied.append({"gpuimage_filter": slug, "native_effect": effect_id, "catalogue_card": card_id})
+
+    # Add independent native SkSL renderers only where AM has no close native match.
     for key, definition in NEW_EFFECTS.items():
         data = {"id": key, **definition}
         encoded = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
@@ -384,7 +404,7 @@ def main() -> None:
             raise SystemExit(f"Invalid AM effect catalog entry: {key}")
         if key in NEW_EFFECTS and (not data.get("sksl") or not data.get("params")):
             raise SystemExit(f"New GPUImage SkSL effect incomplete: {key}")
-    print(f"Added {len(applied)} GPUImage search aliases and {len(NEW_EFFECTS)} native SkSL effects to AM.")
+    print(f"Added {len(applied)} visible GPUImage-compatible AM cards using native SkSL, plus {len(NEW_EFFECTS)} independent SkSL effects.")
     print("All imported effects are indexed; their rendering remains inside AbsentMotion's native SkSL pipeline.")
 
 
