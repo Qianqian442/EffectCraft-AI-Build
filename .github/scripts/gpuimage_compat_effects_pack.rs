@@ -12,7 +12,7 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.gamma","name":"伽马校�
 #[cfg(gpuimage_exposure)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.exposure","name":"曝光调整（开源兼容）","category":"开源滤镜·颜色","version":"1.0.0","author":"开源兼容移植","description":"按曝光档位整体提升或降低画面亮度。","params":[{"id":"exposure","name":"曝光","type":"slider","default":0.8,"min":-4,"max":4,"decimals":2}]}"#;
 #[cfg(gpuimage_rgb)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.rgb","name":"RGB通道调整（开源兼容）","category":"开源滤镜·颜色","version":"1.0.0","author":"开源兼容移植","description":"分别调整红、绿、蓝三个颜色通道的增益。","params":[{"id":"red","name":"红色通道","type":"slider","default":1.2,"min":0,"max":2,"decimals":3},{"id":"green","name":"绿色通道","type":"slider","default":1,"min":0,"max":2,"decimals":3},{"id":"blue","name":"蓝色通道","type":"slider","default":0.8,"min":0,"max":2,"decimals":3}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.rgb","name":"三原色通道调整（开源兼容）","category":"开源滤镜·颜色","version":"1.0.0","author":"开源兼容移植","description":"分别调整红、绿、蓝三个颜色通道的增益。","params":[{"id":"red","name":"红色通道","type":"slider","default":1.2,"min":0,"max":2,"decimals":3},{"id":"green","name":"绿色通道","type":"slider","default":1,"min":0,"max":2,"decimals":3},{"id":"blue","name":"蓝色通道","type":"slider","default":0.8,"min":0,"max":2,"decimals":3}]}"#;
 #[cfg(gpuimage_hue)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.hue","name":"色相旋转（开源兼容）","category":"开源滤镜·颜色","version":"1.0.0","author":"开源兼容移植","description":"围绕色环旋转颜色，保留原始亮度和大致饱和度。","params":[{"id":"hue","name":"色相角度","type":"angle","default":38}]}"#;
 #[cfg(gpuimage_white_balance)]
@@ -38,7 +38,7 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.halftone","name":"网点�
 #[cfg(gpuimage_crosshatch)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.crosshatch","name":"交叉排线（开源兼容）","category":"开源滤镜·风格","version":"1.0.0","author":"开源兼容移植","description":"根据画面亮度叠加交叉排线，生成素描印刷效果。","params":[{"id":"spacing","name":"线条间距","type":"slider","default":7,"min":2,"max":32,"decimals":1},{"id":"strength","name":"线条强度","type":"slider","default":0.85,"min":0,"max":1,"decimals":3}]}"#;
 #[cfg(gpuimage_sobel)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.sobel","name":"Sobel边缘检测（开源兼容）","category":"开源滤镜·边缘","version":"1.0.0","author":"开源兼容移植","description":"使用Sobel算子提取画面横向和纵向边缘。","params":[{"id":"strength","name":"边缘强度","type":"slider","default":1.4,"min":0,"max":6,"decimals":2},{"id":"threshold","name":"边缘阈值","type":"slider","default":0.08,"min":0,"max":1,"decimals":3}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.sobel","name":"梯度边缘检测（开源兼容）","category":"开源滤镜·边缘","version":"1.0.0","author":"开源兼容移植","description":"使用Sobel算子提取画面横向和纵向边缘。","params":[{"id":"strength","name":"边缘强度","type":"slider","default":1.4,"min":0,"max":6,"decimals":2},{"id":"threshold","name":"边缘阈值","type":"slider","default":0.08,"min":0,"max":1,"decimals":3}]}"#;
 #[cfg(gpuimage_sketch)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.sketch","name":"铅笔素描（开源兼容）","category":"开源滤镜·边缘","version":"1.0.0","author":"开源兼容移植","description":"结合亮度反相和边缘响应生成铅笔素描效果。","params":[{"id":"strength","name":"线稿强度","type":"slider","default":1.3,"min":0,"max":5,"decimals":2},{"id":"threshold","name":"线条阈值","type":"slider","default":0.15,"min":0,"max":1,"decimals":3}]}"#;
 #[cfg(gpuimage_toon)]
@@ -64,9 +64,9 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.haze","name":"薄雾（开
 #[cfg(gpuimage_highlight_shadow)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.highlight-shadow","name":"高光与阴影（开源兼容）","category":"开源滤镜·颜色","version":"1.0.0","author":"开源兼容移植","description":"分别提升暗部和压低亮部，恢复画面明暗细节。","params":[{"id":"shadows","name":"阴影调整","type":"slider","default":0.35,"min":-1,"max":1,"decimals":3},{"id":"highlights","name":"高光调整","type":"slider","default":-0.25,"min":-1,"max":1,"decimals":3}]}"#;
 #[cfg(gpuimage_cga)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.cga","name":"CGA复古色彩（开源兼容）","category":"开源滤镜·风格","version":"1.0.0","author":"开源兼容移植","description":"将颜色映射到经典低色数显示器调色板。","params":[{"id":"palette","name":"调色板","type":"popup","default":0,"options":["青紫黑","绿橙黑","红黄黑","蓝绿白"]},{"id":"mix","name":"混合强度","type":"slider","default":1,"min":0,"max":1,"decimals":3}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.cga","name":"复古色彩映射（开源兼容）","category":"开源滤镜·风格","version":"1.0.0","author":"开源兼容移植","description":"将颜色映射到经典低色数显示器调色板。","params":[{"id":"palette","name":"调色板","type":"popup","default":0,"options":["青紫黑","绿橙黑","红黄黑","蓝绿白"]},{"id":"mix","name":"混合强度","type":"slider","default":1,"min":0,"max":1,"decimals":3}]}"#;
 #[cfg(gpuimage_laplacian)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.laplacian","name":"Laplacian轮廓（开源兼容）","category":"开源滤镜·边缘","version":"1.0.0","author":"开源兼容移植","description":"使用拉普拉斯算子提取局部明暗变化和细节轮廓。","params":[{"id":"strength","name":"轮廓强度","type":"slider","default":1.5,"min":0,"max":8,"decimals":2},{"id":"threshold","name":"细节阈值","type":"slider","default":0.02,"min":0,"max":0.5,"decimals":3}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.laplacian","name":"拉普拉斯轮廓（开源兼容）","category":"开源滤镜·边缘","version":"1.0.0","author":"开源兼容移植","description":"使用拉普拉斯算子提取局部明暗变化和细节轮廓。","params":[{"id":"strength","name":"轮廓强度","type":"slider","default":1.5,"min":0,"max":8,"decimals":2},{"id":"threshold","name":"细节阈值","type":"slider","default":0.02,"min":0,"max":0.5,"decimals":3}]}"#;
 #[cfg(gpuimage_dilation)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.gpuimage.dilation","name":"形态膨胀（开源兼容）","category":"开源滤镜·边缘","version":"1.0.0","author":"开源兼容移植","description":"扩张邻域中的亮色区域，增强亮线和高亮细节。","params":[{"id":"radius","name":"扩张半径","type":"slider","default":2,"min":1,"max":6,"decimals":0}]}"#;
 
@@ -129,7 +129,7 @@ fn average4(a:[f32;4],b:[f32;4],c:[f32;4],d:[f32;4])->[f32;4] {
 #[cfg(gpuimage_brightness)]
 fn render(frame:&mut [[f32;4]],_w:usize,_h:usize,p:&[f64])->i32 {
     let amount=p[0].clamp(-1.0,1.0) as f32;
-    for px in frame { let a=px[3]; for c in 0..3 {px[c]=clamp01(px[c]+amount*a)*a.max(1.0e-6);} } 0
+    for px in frame { let a=px[3].max(1.0e-6); for c in 0..3 {let straight=px[c]/a; px[c]=clamp01(straight+amount)*px[3];} } 0
 }
 #[cfg(gpuimage_contrast)]
 fn render(frame:&mut [[f32;4]],_w:usize,_h:usize,p:&[f64])->i32 {
