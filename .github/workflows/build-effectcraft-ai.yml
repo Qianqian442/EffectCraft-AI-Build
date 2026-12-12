@@ -128,6 +128,7 @@ on:
       - '.github/scripts/add_native_layout_host_handoff.py'
       - '.github/scripts/wire_native_layout_ui.py'
       - '.github/scripts/prepare_absentmotion_maven_aar.py'
+      - '.github/scripts/prepare_absentmotion_android_library.py'
       - '.github/scripts/enable_am_aar_host_dependency.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
       - '.github/scripts/trim_absentmotion_home.py'
@@ -2277,10 +2278,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile workflow-source/.github/scripts/prepare_absentmotion_maven_aar.py
+          python3 -m py_compile workflow-source/.github/scripts/prepare_absentmotion_android_library.py workflow-source/.github/scripts/prepare_absentmotion_maven_aar.py
           python3 workflow-source/.github/scripts/prepare_absentmotion_android_library.py absentmotion
           python3 workflow-source/.github/scripts/prepare_absentmotion_maven_aar.py absentmotion
           python3 workflow-source/.github/scripts/prepare_absentmotion_maven_aar.py absentmotion
+          grep -Fq 'buildConfigField("int", "VERSION_CODE"' absentmotion/android/build.gradle.kts
+          grep -Fq 'buildConfigField("String", "VERSION_NAME"' absentmotion/android/build.gradle.kts
+          grep -Fq 'buildConfigField("String", "FLAVOR"' absentmotion/android/build.gradle.kts
           test -s absentmotion/LICENSE
           test -s absentmotion/NOTICE
           test -s absentmotion/THIRD_PARTY_NOTICES.md
