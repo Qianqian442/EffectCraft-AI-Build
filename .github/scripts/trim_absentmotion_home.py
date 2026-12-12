@@ -142,8 +142,8 @@ def patch_cyclic_curve_chips(root: Path) -> None:
     source = source.replace(old, "        // " + marker + ": hide the duplicate Repeat/Ping-Pong chips; keep native cyclic easing.", 1)
     if "RampChip(stringResource(R.string.loop_repeat)" in source or "RampChip(stringResource(R.string.loop_ping_pong)" in source:
         raise SystemExit("The duplicate cyclic Repeat/Ping-Pong chips are still present.")
-    if 'easing.type == "cyclic"' not in source or "state.setEasing" not in source:
-        raise SystemExit("Cyclic easing behavior was unexpectedly removed while trimming its duplicate chips.")
+    if "state.setEasing(live[grabbed].moved(u, v), HANDLE_KEY)" not in source:
+        raise SystemExit("The native graph-handle editing path was unexpectedly removed.")
     path.write_text(source, encoding="utf-8")
     print("Removed only the duplicate cyclic Repeat/Ping-Pong chips; native easing behavior remains.")
 
