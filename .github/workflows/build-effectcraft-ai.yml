@@ -999,7 +999,7 @@ jobs:
           python3 workflow-source/.github/scripts/enable_am_aar_host_dependency.py artcraft
           python3 workflow-source/.github/scripts/enable_am_aar_host_dependency.py artcraft
           grep -Fq 'app.absentmotion:absentmotion-android:5.5.4' artcraft/lib/android_project.py
-          grep -Fq 'compileSdk {max(target_sdk, 37)}' artcraft/lib/android_project.py
+          grep -Fq 'compileSdk {max(target_sdk, 35)}' artcraft/lib/android_project.py
           echo "The generated Ae Android project will include the separately-built AM library."
 
       - name: Check out pinned Kadro MIT shader effects
