@@ -1106,11 +1106,11 @@ jobs:
           python3 workflow-source/.github/scripts/import_gpuimage_effects_to_am.py
           test -s absentmotion/shared/assets/effects/licenses/GPUIMAGE-APACHE-2.0.txt
           test -s absentmotion/shared/assets/effects/GPUIMAGE-NOTICE.txt
-          for EFFECT in gpuimage_solarize gpuimage_crosshatch gpuimage_sketch gpuimage_haze gpuimage_cga gpuimage_dilation; do
+          for EFFECT in gpuimage_solarize gpuimage_crosshatch gpuimage_sketch gpuimage_haze gpuimage_cga gpuimage_dilation gpuimage_grayscale gpuimage_bilateral_blur; do
             test -s "absentmotion/shared/assets/effects/${EFFECT}.json"
             python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p,encoding="utf-8")); assert d["id"] == p.rsplit("/",1)[-1][:-5] and d["sksl"] and d["params"]' "absentmotion/shared/assets/effects/${EFFECT}.json"
           done
-          echo "GPUImage-compatible names are searchable in AM's native EffectCatalog; six missing filters use native SkSL renderers."
+          echo "GPUImage-compatible names are searchable in AM's native EffectCatalog; eight missing filters use native SkSL renderers."
 
       - name: Import eight additional Ae mobile effects into AM and CapCraft native browsers
         env:
@@ -3339,11 +3339,11 @@ jobs:
           python3 workflow-source/.github/scripts/import_gpuimage_effects_to_am.py
           test -s absentmotion/shared/assets/effects/licenses/GPUIMAGE-APACHE-2.0.txt
           test -s absentmotion/shared/assets/effects/GPUIMAGE-NOTICE.txt
-          for EFFECT in gpuimage_solarize gpuimage_crosshatch gpuimage_sketch gpuimage_haze gpuimage_cga gpuimage_dilation; do
+          for EFFECT in gpuimage_solarize gpuimage_crosshatch gpuimage_sketch gpuimage_haze gpuimage_cga gpuimage_dilation gpuimage_grayscale gpuimage_bilateral_blur; do
             test -s "absentmotion/shared/assets/effects/${EFFECT}.json"
             python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p,encoding="utf-8")); assert d["id"] == p.rsplit("/",1)[-1][:-5] and d["sksl"] and d["params"]' "absentmotion/shared/assets/effects/${EFFECT}.json"
           done
-          echo "GPUImage-compatible names are searchable in AM's native EffectCatalog; six missing filters use native SkSL renderers."
+          echo "GPUImage-compatible names are searchable in AM's native EffectCatalog; eight missing filters use native SkSL renderers."
 
       - name: Import GPUImage filters into CapCraft native WGSL catalogue
         env:
