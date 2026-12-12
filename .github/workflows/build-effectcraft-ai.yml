@@ -96,6 +96,7 @@ on:
       - '.github/scripts/fetch_public_proxy_bootstrap.py'
       - '.github/native/public_proxy_pool.rs'
       - '.github/scripts/patch_gradle_maven_mirrors.py'
+      - '.github/scripts/test_patch_gradle_maven_mirrors.py'
       - '.github/scripts/normalize_account_network_dependencies.py'
       - '.github/scripts/make_header_scrollable.py'
       - '.github/scripts/add_curve_quick_access.py'
@@ -1161,7 +1162,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile build-assets/.github/scripts/patch_gradle_maven_mirrors.py
+          python3 -m py_compile build-assets/.github/scripts/patch_gradle_maven_mirrors.py build-assets/.github/scripts/test_patch_gradle_maven_mirrors.py
+          python3 build-assets/.github/scripts/test_patch_gradle_maven_mirrors.py
           python3 build-assets/.github/scripts/patch_gradle_maven_mirrors.py \
             --generator artcraft/lib/android_project.py
           grep -Fq 'maven.aliyun.com/repository/google' artcraft/lib/android_project.py
