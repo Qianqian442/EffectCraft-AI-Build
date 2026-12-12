@@ -1360,6 +1360,7 @@ jobs:
           patch_source = patch_source.replace(old_new_header, adapted_new_header, 1)
           patcher.write_text(patch_source, encoding="utf-8")
           print("Adapted AI export patch to the verified native-layout header while preserving layout controls.")
+          PY
           mkdir -p "$EFFECTCRAFT_DIR/assets"
           cp "$GITHUB_WORKSPACE/build-assets/assets/ae-avatar.png" "$EFFECTCRAFT_DIR/assets/ae-avatar.png"
           python3 /tmp/patch_effectcraft_ai.py
