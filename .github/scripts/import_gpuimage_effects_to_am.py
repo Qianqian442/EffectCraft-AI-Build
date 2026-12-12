@@ -39,7 +39,6 @@ ALIASES = {
     "levels": ("levels", ["GPUImageLevelsFilter", "开源滤镜色阶"]),
     "highlight_shadow": ("highlightshadow", ["GPUImageHighlightShadowFilter", "开源滤镜高光与阴影"]),
     "laplacian": ("edgedetect", ["GPUImageLaplacianFilter", "开源滤镜拉普拉斯轮廓"]),
-    "grayscale": ("saturationvibrance", ["GPUImageGrayscaleFilter", "开源滤镜灰度转换"]),
     "pixelation": ("pixelate", ["GPUImagePixelationFilter", "开源滤镜像素块重采样"]),
     "vignette": ("vignette", ["GPUImageVignetteFilter", "开源滤镜镜头暗角"]),
     "sharpen": ("sharpen", ["GPUImageSharpenFilter", "开源滤镜细节锐化"]),
