@@ -118,6 +118,7 @@ on:
       - '.github/scripts/install_sherpa_offline_tts.py'
       - '.github/scripts/add_am_brand_label.py'
       - '.github/scripts/add_home_layout_switch.py'
+      - '.github/scripts/add_am_home_layout_handoff.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
       - '.github/scripts/trim_absentmotion_home.py'
       - '.github/scripts/pin_android_signing_certificate.py'
@@ -930,6 +931,8 @@ jobs:
           python3 workflow-source/.github/scripts/patch_absentmotion_external_navigation.py
           python3 -m py_compile workflow-source/.github/scripts/trim_absentmotion_home.py
           python3 workflow-source/.github/scripts/trim_absentmotion_home.py
+          python3 -m py_compile workflow-source/.github/scripts/add_am_home_layout_handoff.py
+          python3 workflow-source/.github/scripts/add_am_home_layout_handoff.py
           grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/HelpScreen.kt
           grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt
           grep -Fq 'AE_AM_HOME_TRIM_V1' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
