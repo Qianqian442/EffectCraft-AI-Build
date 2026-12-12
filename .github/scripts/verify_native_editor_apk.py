@@ -18,6 +18,10 @@ REQUIRED_CLASSES = {
     "AbsentMotion": b"app/absentmotion/MainActivity",
     "CapCraft": b"io/github/artcraftandroid/capcraft/MainActivity",
 }
+# These are the actual native targets declared by the pinned upstream build files:
+# shared/cpp/CMakeLists.txt -> add_library(amengine SHARED ...)
+# capcraft-android/android/app/build.gradle.kts -> libcapcraft_android.so
+REQUIRED_NATIVE_LIBS = {"libamengine.so", "libcapcraft_android.so"}
 
 
 def inspect_apk(apk: Path) -> list[str]:
@@ -51,6 +55,10 @@ def inspect_apk(apk: Path) -> list[str]:
             if not native_libs:
                 errors.append("APK contains no packaged native shared libraries")
 
+            packaged_lib_names = {Path(name).name for name in native_libs}
+            for library in sorted(REQUIRED_NATIVE_LIBS - packaged_lib_names):
+                errors.append(f"Required native editor library is absent from APK: {library}")
+
             abi_dirs = {
                 name.split("/", 2)[1]
                 for name in native_libs
@@ -75,7 +83,7 @@ def main() -> int:
             print(f"FAIL: {error}", file=sys.stderr)
         return 1
 
-    print("PASS: AM and CapCraft Activity bytecode and ARM64 native libraries are packaged.")
+    print("PASS: AM and CapCraft Activity bytecode, engine libraries, and ARM64 ABI are packaged.")
     print("Note: runtime launch, rendering, project round-trip and device tests are still required.")
     return 0
 
