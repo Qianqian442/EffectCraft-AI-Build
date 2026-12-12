@@ -1,0 +1,43 @@
+name: Validate CapCraft native Home layout switcher
+
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/add_capcraft_home_layout_switcher.py'
+      - '.github/workflows/validate-capcraft-home-layout-switcher.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/add_capcraft_home_layout_switcher.py'
+      - '.github/workflows/validate-capcraft-home-layout-switcher.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  patch-contract:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out Ae integration scripts
+        uses: actions/checkout@v4
+      - name: Check out pinned CapCraft Forge source
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 7980a5af89407a95957570f3a0262aabfb9e0f26
+          path: capcraft-source
+      - name: Apply and validate CapCraft native Home switcher
+        env:
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/add_capcraft_home_layout_switcher.py
+          python3 .github/scripts/add_capcraft_home_layout_switcher.py
+          python3 .github/scripts/add_capcraft_home_layout_switcher.py
+          grep -Fq 'AE_CAPCRAFT_HOME_LAYOUT_SWITCHER_V1' capcraft-source/src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/home/HomeScreen.kt
+          grep -Fq 'onSwitchLayout = onSwitchLayout' capcraft-source/src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/MainActivity.kt
+          grep -Fq 'Text("NV"' capcraft-source/src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/home/HomeScreen.kt
+          grep -Fq 'clickable(enabled = !selected)' capcraft-source/src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/home/HomeScreen.kt
+          test -s capcraft-source/LICENSE
+          git -C capcraft-source diff --check
+          echo "CapCraft Home switcher is patched; the Ae host still needs to consume Activity results."
