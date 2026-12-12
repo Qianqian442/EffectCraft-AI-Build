@@ -45,7 +45,7 @@ jobs:
           set -euo pipefail
           python3 -m py_compile .github/scripts/build_gpuimage_compat_pack.py
           SOURCE_FILE=".github/scripts/gpuimage_compat_effects_pack.rs"
-          for FILTER in brightness contrast saturation gamma exposure rgb hue white_balance monochrome false_color invert solarize vibrance luminance_threshold posterize emboss halftone crosshatch sobel sketch toon box_blur gaussian_blur zoom_blur swirl bulge sphere_refraction sepia levels haze highlight_shadow cga laplacian dilation; do
+          for FILTER in brightness contrast saturation gamma exposure rgb hue white_balance monochrome false_color invert solarize vibrance luminance_threshold posterize emboss halftone crosshatch sobel sketch toon box_blur gaussian_blur zoom_blur swirl bulge sphere_refraction sepia levels haze highlight_shadow cga laplacian dilation grayscale pixelation vignette sharpen color_balance smooth_toon glass_sphere bilateral_blur kuwahara transform; do
             echo "Render regression: ${FILTER}"
             rustc --edition=2024 --test --cfg "gpuimage_${FILTER}" "$SOURCE_FILE" -o "$RUNNER_TEMP/test_${FILTER}"
             "$RUNNER_TEMP/test_${FILTER}" --nocapture
@@ -66,19 +66,19 @@ jobs:
           ARTCRAFT_DIR="$RUNNER_TEMP/artcraft" \
           GPUIMAGE_DIR="$GITHUB_WORKSPACE/android-gpuimage-source" \
             python3 .github/scripts/build_gpuimage_compat_pack.py
-          test "$(find "$RUNNER_TEMP/effectcraft/assets/gpuimage-compat" -maxdepth 1 -name '*.wasm' | wc -l)" -eq 34
+          test "$(find "$RUNNER_TEMP/effectcraft/assets/gpuimage-compat" -maxdepth 1 -name '*.wasm' | wc -l)" -eq 44
           grep -Fq "EFFECTCRAFT_ANDROID_GPUIMAGE_COMPAT_PACK_V1" "$RUNNER_TEMP/artcraft/lib/build-common.sh"
           python3 - <<'PY'
           import json, os
           from pathlib import Path
           root = Path(os.environ["RUNNER_TEMP"]) / "effectcraft/assets/gpuimage-compat"
           bundle = json.loads((root / "bundle.json").read_text(encoding="utf-8"))
-          assert len(bundle["effects"]) == 34
-          assert len({e["id"] for e in bundle["effects"]}) == 34
+          assert len(bundle["effects"]) == 44
+          assert len({e["id"] for e in bundle["effects"]}) == 44
           assert all(e["bytes"] >= 1024 and len(e["sha256"]) == 64 for e in bundle["effects"])
           assert (root / "LICENSE-APACHE-2.0.txt").is_file()
           assert (root / "NOTICE.txt").is_file()
-          print("Validated 34 GPUImage-compatible WASM filters with Apache-2.0 notices.")
+          print("Validated 44 GPUImage-compatible WASM filters with Apache-2.0 notices.")
           PY
 
       - name: Upload compiled WASM verification artifact
