@@ -331,7 +331,7 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
         raise ValueError(f"No native WGSL port exists for {key} ({source_id})")
     name, category, description, wgsl = PACKS[source_id]
     declared = {p["id"] for p in definition["params"]}
-    referenced = set(re.findall(r"params\\.([A-Za-z_][A-Za-z0-9_]*)", wgsl))
+    referenced = set(re.findall(r"params\.([A-Za-z_][A-Za-z0-9_]*)", wgsl))
     missing = referenced - declared
     if missing:
         raise ValueError(f"{key}: WGSL references undeclared parameters: {sorted(missing)}")
