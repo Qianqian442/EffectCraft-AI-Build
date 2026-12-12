@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Make the prepared AbsentMotion Android library publishable as a local Maven AAR."""
+from __future__ import annotations
+import sys
+from pathlib import Path
+
+ROOT_PLUGIN = '    id("com.android.application") version "9.4.1" apply false\n'
+ROOT_LIBRARY_PLUGIN = ROOT_PLUGIN + '    id("com.android.library") version "9.4.1" apply false\n'
+MODULE_PLUGIN = '''plugins {
+    id("com.android.library")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("maven-publish")
+}'''
+PUBLICATION = '''
+
+// AE_ABSENTMOTION_MAVEN_AAR_V1
+afterEvaluate {
+    publishing {
+        publications {
+            create<org.gradle.api.publish.maven.MavenPublication>("release") {
+                from(components["release"])
+                groupId = "app.absentmotion"
+                artifactId = "absentmotion-android"
+                version = "5.5.4"
+            }
+        }
+        repositories {
+            mavenLocal()
+        }
+    }
+}
+'''
+
+def once(source: str, old: str, new: str, label: str) -> str:
+    count = source.count(old)
+    if count == 0 and new in source:
+        return source
+    if count != 1:
+        raise SystemExit(f"{label}: expected one anchor, found {count}")
+    return source.replace(old, new, 1)
+
+def main() -> None:
+    root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
+    root_gradle = root / "build.gradle.kts"
+    module_gradle = root / "android" / "build.gradle.kts"
+    if not root_gradle.is_file() or not module_gradle.is_file():
+        raise SystemExit("AbsentMotion Gradle project is incomplete")
+    rg = root_gradle.read_text(encoding="utf-8")
+    rg = once(rg, ROOT_PLUGIN, ROOT_LIBRARY_PLUGIN, "Android library plugin version")
+    root_gradle.write_text(rg, encoding="utf-8")
+    mg = module_gradle.read_text(encoding="utf-8")
+    if 'id("maven-publish")' not in mg:
+        mg = once(mg, 'plugins {\n    id("com.android.library")\n    id("org.jetbrains.kotlin.plugin.compose")\n}', MODULE_PLUGIN, "Maven publication plugin")
+    if 'manifestPlaceholders["variant"]' not in mg:
+        mg = once(mg, '        minSdk = 33\n', '        minSdk = 33\n        manifestPlaceholders["variant"] = "foss"\n', "library manifest variant placeholder")
+    if "AE_ABSENTMOTION_MAVEN_AAR_V1" not in mg:
+        mg = mg.rstrip() + PUBLICATION + "\n"
+    module_gradle.write_text(mg, encoding="utf-8")
+    print("AbsentMotion is configured to publish its ARM64 Android library as app.absentmotion:absentmotion-android:5.5.4 to Maven Local.")
+
+if __name__ == "__main__":
+    main()
