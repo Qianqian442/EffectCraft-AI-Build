@@ -509,24 +509,39 @@ fn render_ne_linear_streaks(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 
 
 #[cfg(advanced_ne_magic_sharp)]
 fn render_ne_magic_sharp(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    // Clean-room, per-channel bilateral detail enhancement. Range weights prevent
+    // samples across strong edges from washing the edge into the blur estimate.
     let src=frame.to_vec();
     let radius=p[0].clamp(0.5,8.0) as f32;
     let amount=p[1].clamp(0.0,4.0) as f32;
     let threshold=p[2].clamp(0.0,0.5) as f32;
     let mix=(p[3].clamp(0.0,100.0)/100.0) as f32;
+    let sigma=(threshold*2.5+0.025).max(0.035);
+    let taps=[(-1.0_f32,-1.0_f32),(0.0,-1.0),(1.0,-1.0),
+              (-1.0,0.0),(1.0,0.0),
+              (-1.0,1.0),(0.0,1.0),(1.0,1.0)];
     for y in 0..h { for x in 0..w {
-        let a=sample(&src,w,h,x as f32-radius,y as f32);
-        let b=sample(&src,w,h,x as f32+radius,y as f32);
-        let c=sample(&src,w,h,x as f32,y as f32-radius);
-        let d=sample(&src,w,h,x as f32,y as f32+radius);
-        let i=y*w+x;
+        let center=src[y*w+x];
         for ch in 0..3 {
-            let blurred=(a[ch]+b[ch]+c[ch]+d[ch])*0.25;
-            let detail=src[i][ch]-blurred;
+            let mut weighted=0.0_f32;
+            let mut total=0.0_f32;
+            for (dx,dy) in taps {
+                let ox=dx*radius;
+                let oy=dy*radius;
+                let q=sample(&src,w,h,x as f32+ox,y as f32+oy);
+                let delta=q[ch]-center[ch];
+                let range=(-0.5*(delta/sigma).powi(2)).exp();
+                let spatial=(-0.125*(dx*dx+dy*dy)).exp();
+                let weight=range*spatial;
+                weighted+=q[ch]*weight;
+                total+=weight;
+            }
+            let bilateral=weighted/total.max(1.0e-5);
+            let detail=center[ch]-bilateral;
             let detail=detail.signum()*(detail.abs()-threshold).max(0.0);
-            frame[i][ch]=(src[i][ch]+detail*amount*mix).clamp(0.0,16.0);
+            frame[y*w+x][ch]=(center[ch]+detail*amount*mix).clamp(0.0,16.0);
         }
-        frame[i][3]=src[i][3];
+        frame[y*w+x][3]=center[3];
     }}
     0
 }
