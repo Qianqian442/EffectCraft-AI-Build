@@ -469,10 +469,11 @@ fn am_effect_category_card(
         4.0,
         Color32::from_rgba_premultiplied(10, 13, 24, 190),
     );
+    let category_label = category.strip_prefix("扩展分类:").unwrap_or(category);
     p.text(
         pos2(rect.center().x, rect.max.y - 16.0),
         Align2::CENTER_CENTER,
-        format!("{}  ·  {}", crate::i18n::effects::category(category), count),
+        format!("{}  ·  {}", crate::i18n::effects::category(category_label), count),
         Tokens::semibold(10.0),
         Color32::WHITE,
     );
