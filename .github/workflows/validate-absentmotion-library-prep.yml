@@ -80,7 +80,9 @@ jobs:
               'kotlin.directories += "../shared/kotlin"',
               'assets.directories += "src/foss/assets"',
               'val pack = packLanguages',
-              'AE_ABSENTMOTION_LIBRARY_PREP_V1',\n              'AE_ABSENTMOTION_MAVEN_AAR_V1',\n              'manifestPlaceholders[\"variant\"] = \"foss\"',
+              'AE_ABSENTMOTION_LIBRARY_PREP_V1',
+              'AE_ABSENTMOTION_MAVEN_AAR_V1',
+              'manifestPlaceholders["variant"] = "foss"',
           )
           for token in required:
               if token not in gradle:
