@@ -891,7 +891,9 @@ jobs:
           python3 build-assets/.github/scripts/expand_effect_plugin_capacity.py
           grep -Fq 'AE_EFFECT_PLUGIN_CAPACITY_256_V1' "$EFFECTCRAFT_DIR/crates/effects/src/plugin.rs"
           grep -Fq 'pub const MAX_PLUGINS: usize = 256;' "$EFFECTCRAFT_DIR/crates/effects/src/plugin.rs"
-          grep -Eq '^[[:space:]]*240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255      - name: Add native editor Activity handoff to the Ae Android builder
+          grep -Eq '^[[:space:]]*240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255$' "$EFFECTCRAFT_DIR/crates/effects/src/plugin.rs"
+
+      - name: Add native editor Activity handoff to the Ae Android builder
         env:
           ARTCRAFT_BUILDER_DIR: ${{ github.workspace }}/artcraft
         run: |
