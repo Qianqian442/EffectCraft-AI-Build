@@ -97,8 +97,8 @@ def main() -> None:
         )
         builder = replace_once(
             builder,
-            'const BUILTIN_EFFECTS_VERSION: &str = "5.1.0";',
-            'const BUILTIN_EFFECTS_VERSION: &str = "5.1.0";',
+            'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";',
+            'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";',
             "built-in effects cache version",
         )
         builder = replace_once(
@@ -118,7 +118,7 @@ def main() -> None:
         builder_path.write_text(builder, encoding="utf-8")
     else:
         required = [
-            'const BUILTIN_EFFECTS_VERSION: &str = "5.1.0";',
+            'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";',
             '("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm"))',
         ]
         required.extend(f'include_bytes!("../../../assets/craft-plugins/{filename}")' for filename, _ in MODULES)

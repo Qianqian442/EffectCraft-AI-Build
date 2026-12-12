@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Apply the first native AbsentMotion external-navigation cleanup.
 
-Pinned input: Comett1225/AbsentMotion v5.1.1. Only browser/web jump actions are
+Pinned input: Comett1225/AbsentMotion v5.5.4. Only browser/web jump actions are
 removed here. Local help WebView navigation, project/media URI handling, Android
 permission/settings flows, and the in-app APK download/install flow are retained.
 """
@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-PIN = "f350576485c42ff7aefa5c2f205b9f1b8ad873f7"
+PIN = "5eac10104630ba40706b825e6ff6878e0e804a61"
 MARKER = "AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1"
 
 
@@ -91,21 +91,15 @@ def patch_update_dialog(root: Path) -> None:
     )
     source = replace_exact(
         source,
-        "        if (available.external) Detail(stringResource(R.string.update_external))\n",
-        "",
-        "remove external-release browser prompt",
+        "            onChangelog = { open(release.link) }, onLater = close, onDownload = {\n",
+        "            onLater = close, onDownload = {\n",
+        "remove external changelog action",
     )
     source = replace_exact(
         source,
-        "            Secondary(stringResource(R.string.update_changelog)) { open(release.link) }\n",
-        "",
-        "remove external changelog link",
-    )
-    source = replace_exact(
-        source,
-        "            else if (!available.external) Primary(stringResource(R.string.update_download)) { close(); open(release.link) }\n",
-        "",
-        "remove external download-page fallback",
+        "                if (release.apk != null) start(release) else { close(); open(release.link) }\n",
+        "                if (release.apk != null) start(release) else close()\n",
+        "remove external download-page fallback while retaining in-app APK download",
     )
     source = source.replace(
         "@Composable\ninternal fun UpdateDialog() {",
@@ -118,7 +112,6 @@ def patch_update_dialog(root: Path) -> None:
         raise SystemExit("The safe in-app APK update/download flow was accidentally removed.")
     path.write_text(source, encoding="utf-8")
     print("Patched UpdateDialog: external changelog/download-page jumps removed; in-app APK flow retained.")
-
 
 def audit(root: Path) -> None:
     patterns = ("openUri(", "ACTION_VIEW", "Intent.ACTION_VIEW", "LocalUriHandler")

@@ -1,0 +1,114 @@
+name: Validate purzOS native AM and CapCraft effect catalogues
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/import_purzOS_effects_to_native_layouts.py'
+      - '.github/workflows/validate-purzOS-native-layout-import.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/import_purzOS_effects_to_native_layouts.py'
+      - '.github/workflows/validate-purzOS-native-layout-import.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-catalogues:
+    name: Generate and compile twelve licensed native layout effects
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out Ae integration scripts
+        uses: actions/checkout@v4
+      - name: Check out pinned AbsentMotion source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+      - name: Check out pinned CapCraft source
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 7980a5af89407a95957570f3a0262aabfb9e0f26
+          path: capcraft-source
+      - name: Check out pinned MIT purzOS OFX sources
+        uses: actions/checkout@v4
+        with:
+          repository: purzbeats/purzos-ofx
+          ref: a7adb40f5be5c5c26afdfed08de3b5ce6ec4990c
+          path: purzos-ofx-source
+      - name: Set up Python 3.12 for TOML validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Generate both native catalogues and check idempotence
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          PURZOS_OFX_DIR: ${{ github.workspace }}/purzos-ofx-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_purzOS_effects_to_native_layouts.py
+          python3 .github/scripts/import_purzOS_effects_to_native_layouts.py
+          am_index_before="$(sha256sum absentmotion/shared/assets/effects/index.json | cut -d' ' -f1)"
+          cap_manifests_before="$(find capcraft-source/src/crates/concat-effects/packages -mindepth 2 -maxdepth 2 -path '*/effect.toml' -path '*/purzos.*/*' 2>/dev/null | sort | sha256sum | cut -d' ' -f1)"
+          python3 .github/scripts/import_purzOS_effects_to_native_layouts.py
+          am_index_after="$(sha256sum absentmotion/shared/assets/effects/index.json | cut -d' ' -f1)"
+          test "$am_index_before" = "$am_index_after"
+          test -s absentmotion/shared/assets/effects/licenses/PURZOS-MIT.txt
+          test -s absentmotion/shared/assets/effects/PURZOS-OFX-NOTICE.txt
+          test -s capcraft-source/LICENSE-PURZOS-MIT.txt
+          test -s capcraft-source/PURZOS-OFX-NOTICE.md
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 2 -maxdepth 2 -path '*/effect.toml' -path '*/purzos.*/*' | wc -l)" -eq 12
+          python3 - <<'PY'
+          import json, re, tomllib
+          from pathlib import Path
+          am = Path("absentmotion/shared/assets/effects")
+          index = json.loads((am / "index.json").read_text())
+          ids = [f"purzos-{name}" for name in (
+              "pixel-sort", "bloom", "chromatic-aberration", "gradient-map",
+              "duotone", "halation", "twirl", "ripple", "fisheye",
+              "bulge", "mosaic", "posterize")]
+          for key in ids:
+              assert key in index
+              item = json.loads((am / f"{key}.json").read_text())
+              assert item["id"] == key and item["licence"] == "MIT"
+              assert item["category"] in {"color", "drawing", "distort"}
+              assert 1 <= len(item["params"]) <= 12
+              shader = item["sksl"]
+              assert "\\n" not in shader, (key, "literal escaped newline in SkSL")
+              assert shader.count("\n") >= 5, (key, "SkSL shader was not emitted as multiline source")
+              assert shader.startswith("uniform shader image;")
+              assert "uniform float2 size;" in shader
+              assert "uniform float time;" in shader
+              assert "half4 main(float2 coord)" in shader
+              assert shader.rstrip().endswith("}")
+              assert all(re.search(rf"uniform float {re.escape(p['id'])};", shader) for p in item["params"])
+          root = Path("capcraft-source/src/crates/concat-effects/packages")
+          entries = sorted(root.glob("purzos.*/effect.toml"))
+          assert len(entries) == 12, len(entries)
+          for manifest_path in entries:
+              data = tomllib.loads(manifest_path.read_text())
+              effect = data["effect"]
+              shader_path = manifest_path.parent / data["wgsl"]["entry"]
+              shader = shader_path.read_text()
+              keys = [p["key"] for p in data["param"]]
+              assert effect["id"] == manifest_path.parent.name
+              assert effect["kind"] == "effect"
+              assert data["wgsl"]["entry"] == "effect.wgsl"
+              assert all(re.search(rf"\b{re.escape(key)}\s*:", shader.split("fn effect")[0]) for key in keys)
+              assert "[[probe]]" in (manifest_path.parent / "fixtures.toml").read_text()
+          print("Validated 12 native AbsentMotion SkSL definitions and 12 CapCraft WGSL packages.")
+          PY
+      - name: Naga-compile CapCraft native effect packages
+        working-directory: capcraft-source/src
+        env:
+          CARGO_BUILD_JOBS: '2'
+        run: cargo test -p concat-effects --lib

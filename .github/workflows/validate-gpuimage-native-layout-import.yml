@@ -1,0 +1,117 @@
+name: Validate native GPUImage-family effects in AM and CapCraft
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/import_gpuimage_extra_effects_to_native_layouts.py'
+      - '.github/workflows/validate-gpuimage-native-layout-import.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/import_gpuimage_extra_effects_to_native_layouts.py'
+      - '.github/workflows/validate-gpuimage-native-layout-import.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-native-catalogues:
+    name: Generate and validate eight native AM SkSL and CapCraft WGSL effects
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out Ae integration scripts
+        uses: actions/checkout@v4
+
+      - name: Check out GPUImage Apache-2.0 reference source
+        uses: actions/checkout@v4
+        with:
+          repository: wasabeef/android-gpuimage
+          ref: ceea576ec931c2968431ad46f1fb2e6d68a542e2
+          path: gpuimage-source
+
+      - name: Check out AbsentMotion native effect catalogue
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+
+      - name: Check out CapCraft native effect catalogue
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 7980a5af89407a95957570f3a0262aabfb9e0f26
+          path: capcraft
+
+      - name: Set up Python 3.12 for TOML validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install stable Rust for Naga WGSL validation
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Generate native shaders and browser entries
+        env:
+          GPUIMAGE_DIR: ${{ github.workspace }}/gpuimage-source
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
+          python3 .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
+          python3 .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
+          test "$(find capcraft/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage.*' | wc -l)" -eq 8
+          test -s capcraft/LICENSE-GPUIMAGE-APACHE-2.0.txt
+          test -s absentmotion/shared/assets/effects/licenses/GPUIMAGE-APACHE-2.0.txt
+          python3 - <<'PY'
+          import json, tomllib
+          from pathlib import Path
+          slugs = [
+              "glass-sphere", "kuwahara", "adaptive-threshold", "local-binary-pattern",
+              "polka-dot", "perlin-noise", "threshold-sketch", "tilt-shift"
+          ]
+          am_root = Path("absentmotion/shared/assets/effects")
+          index = json.loads((am_root / "index.json").read_text())
+          for slug in slugs:
+              key = "ae-gpuimage-" + slug
+              item = json.loads((am_root / f"{key}.json").read_text())
+              assert key in index and item["sksl"].count("half4 main(float2 coord)") == 1
+              assert len(item["params"]) > 0
+          cap_root = Path("capcraft/src/crates/concat-effects/packages")
+          for slug in slugs:
+              folder = cap_root / f"ae.gpuimage-{slug}"
+              meta = tomllib.loads((folder / "effect.toml").read_text())
+              shader = (folder / "effect.wgsl").read_text()
+              assert meta["effect"]["id"] == f"ae.gpuimage-{slug}"
+              assert "fn effect(" in shader and "struct Params" in shader
+              assert meta["wgsl"]["entry"] == "effect.wgsl"
+          print("Validated eight native AM SkSL and eight native CapCraft WGSL browser entries.")
+          PY
+          git -C absentmotion diff --check
+          git -C capcraft diff --check
+      - name: Load all eight native WGSL packages through CapCraft and Naga
+        working-directory: capcraft/src
+        env:
+          CARGO_BUILD_JOBS: '2'
+        run: |
+          set -euo pipefail
+          mkdir -p crates/concat-effects/tests
+          cat > crates/concat-effects/tests/gpuimage_extra_catalog.rs <<'RUST'
+          use concat_effects::{Catalogue, Package};
+          use std::path::Path;
+          #[test]
+          fn all_eight_extra_wgsl_packages_parse_and_register() {
+              let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("packages");
+              let mut catalogue = Catalogue::new();
+              for slug in ["glass-sphere","kuwahara","adaptive-threshold","local-binary-pattern","polka-dot","perlin-noise","threshold-sketch","tilt-shift"] {
+                  let folder = root.join(format!("ae.gpuimage-{slug}"));
+                  let package = Package::from_folder(&folder).unwrap_or_else(|e| panic!("{}: {e}", folder.display()));
+                  assert!(package.shader().is_some(), "{slug} has no WGSL shader");
+                  catalogue.add(package).unwrap_or_else(|e| panic!("{slug}: {e}"));
+              }
+              assert_eq!(catalogue.packages().count(), 8);
+          }
+          RUST
+          cargo test -p concat-effects --test gpuimage_extra_catalog

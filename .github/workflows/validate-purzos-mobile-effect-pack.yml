@@ -1,0 +1,96 @@
+name: Validate purzOS OFX mobile effect ports
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/purzos_mobile_effects_pack.rs'
+      - '.github/scripts/build_purzos_mobile_effects_pack.py'
+      - '.github/workflows/validate-purzos-mobile-effect-pack.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/purzos_mobile_effects_pack.rs'
+      - '.github/scripts/build_purzos_mobile_effects_pack.py'
+      - '.github/workflows/validate-purzos-mobile-effect-pack.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-purz-ports:
+    name: Compile and render-test MIT purzOS mobile effect ports
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out Ae source
+        uses: actions/checkout@v4
+
+      - name: Check out pinned MIT purzOS OFX source
+        uses: actions/checkout@v4
+        with:
+          repository: purzbeats/purzos-ofx
+          ref: a7adb40f5be5c5c26afdfed08de3b5ce6ec4990c
+          path: purzos-ofx-source
+
+      - name: Install stable Rust and WASM target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Check build script syntax
+        run: python3 -m py_compile .github/scripts/build_purzos_mobile_effects_pack.py
+
+      - name: Run native per-effect render regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_file=".github/scripts/purzos_mobile_effects_pack.rs"
+          for effect in pixel_sort bloom chromatic_aberration gradient_map duotone halation twirl ripple fisheye bulge mosaic posterize; do
+            echo "Testing purz_${effect}"
+            rustc --edition=2024 --test --cfg "purz_${effect}" "$source_file" -o "$RUNNER_TEMP/test_purz_${effect}"
+            "$RUNNER_TEMP/test_purz_${effect}" --nocapture
+          done
+
+      - name: Compile WASM and validate manifests, sources and embedded registry
+        shell: bash
+        env:
+          EFFECTCRAFT_DIR: ${{ runner.temp }}/effectcraft
+          ARTCRAFT_DIR: ${{ runner.temp }}/artcraft
+          PURZOS_OFX_DIR: ${{ github.workspace }}/purzos-ofx-source
+        run: |
+          set -euo pipefail
+          mkdir -p "$EFFECTCRAFT_DIR/assets" "$ARTCRAFT_DIR/lib"
+          cat > "$ARTCRAFT_DIR/lib/build-common.sh" <<'EOF'
+          const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";
+          let bundled_modules: &[(&str, &[u8])] = &[
+                      ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
+          ];
+          log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());
+          EOF
+          python3 .github/scripts/build_purzos_mobile_effects_pack.py
+          test "$(find "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat" -maxdepth 1 -name '*.wasm' | wc -l)" -eq 12
+          test -s "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat/LICENSE"
+          test -s "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat/catalog.json"
+          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";' "$ARTCRAFT_DIR/lib/build-common.sh"
+          grep -Fq 'include_bytes!("../../../assets/purzos-ofx-compat/ec_purz_pixel_sort.wasm")' "$ARTCRAFT_DIR/lib/build-common.sh"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["EFFECTCRAFT_DIR"]) / "assets/purzos-ofx-compat"
+          catalog = json.loads((root / "catalog.json").read_text())
+          assert catalog["upstream_effect_count"] == 64
+          assert catalog["ported_effect_count"] == 12
+          assert catalog["remaining_effect_count"] == 52
+          assert len({entry["id"] for entry in catalog["effects"]}) == 12
+          assert all(entry["bytes"] >= 1024 for entry in catalog["effects"])
+          print("Validated", len(catalog["effects"]), "mobile ports from a 64-effect MIT source collection.")
+          PY
+
+      - name: Upload verified purzOS WASM modules and source catalogue
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ae-purzOS-OFX-Mobile-WASM-Verification
+          path: |
+            ${{ runner.temp }}/effectcraft/assets/purzos-ofx-compat/
+          if-no-files-found: error
+          retention-days: 14

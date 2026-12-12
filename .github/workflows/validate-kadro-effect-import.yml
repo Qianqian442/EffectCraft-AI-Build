@@ -1,0 +1,73 @@
+name: Validate Kadro MIT effects in the AM EffectCatalog
+
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/import_kadro_effects_to_am.py'
+      - '.github/workflows/validate-kadro-effect-import.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/import_kadro_effects_to_am.py'
+      - '.github/workflows/validate-kadro-effect-import.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  import-kadro-effects:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out Ae integration scripts
+        uses: actions/checkout@v4
+      - name: Check out pinned AbsentMotion source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+      - name: Check out pinned Kadro source and MIT licence
+        uses: actions/checkout@v4
+        with:
+          repository: kadro-studio/kadro
+          ref: 4074a1e84d81f3b0c1b0b8d97376ad12bdcac31a
+          path: kadro-source
+      - name: Convert, index and validate all 26 built-in shaders
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          KADRO_DIR: ${{ github.workspace }}/kadro-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_kadro_effects_to_am.py
+          python3 .github/scripts/import_kadro_effects_to_am.py
+          before="$(sha256sum absentmotion/shared/assets/effects/index.json | cut -d' ' -f1)"
+          python3 .github/scripts/import_kadro_effects_to_am.py
+          after="$(sha256sum absentmotion/shared/assets/effects/index.json | cut -d' ' -f1)"
+          test "$before" = "$after"
+          test "$(find absentmotion/shared/assets/effects -maxdepth 1 -name 'kadro-*.json' | wc -l)" -eq 26
+          test -s absentmotion/shared/assets/effects/licenses/KADRO-MIT.txt
+          test -s absentmotion/shared/assets/effects/KADRO-NOTICE.txt
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          root = Path("absentmotion/shared/assets/effects")
+          index = json.loads((root / "index.json").read_text())
+          ids = sorted(p.stem for p in root.glob("kadro-*.json"))
+          assert len(ids) == 26 and len(set(ids)) == 26
+          assert all(i in index for i in ids)
+          for key in ids:
+              d = json.loads((root / f"{key}.json").read_text())
+              assert d["id"] == key and d["licence"] == "MIT"
+              assert len(d["params"]) <= 8
+              assert all(float(p["min"]) <= float(p["default"]) <= float(p["max"]) for p in d["params"])
+              shader = d["sksl"]
+              assert "uniform shader image;" in shader
+              assert "half4 main(float2 coord)" in shader
+              assert "float4 effect(float2 uv)" in shader
+              assert not re.search(r"\b(vec[234]|mat2|u_size|u_time)\b", shader)
+          print("Validated 26 unique AM EffectCatalog shaders, parameters, index entries and MIT notices.")
+          PY
+          git -C absentmotion diff --check

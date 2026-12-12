@@ -1,0 +1,90 @@
+name: Validate Kadro MIT effects in native CapCraft WGSL catalogue
+
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/import_kadro_effects_to_am.py'
+      - '.github/scripts/import_kadro_effects_to_capcraft.py'
+      - '.github/workflows/validate-kadro-capcraft-import.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/import_kadro_effects_to_am.py'
+      - '.github/scripts/import_kadro_effects_to_capcraft.py'
+      - '.github/workflows/validate-kadro-capcraft-import.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  capcraft-kadro-wgsl:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out Ae integration scripts
+        uses: actions/checkout@v4
+      - name: Check out pinned AbsentMotion source for canonical metadata
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+      - name: Check out pinned Kadro source and MIT licence
+        uses: actions/checkout@v4
+        with:
+          repository: kadro-studio/kadro
+          ref: 4074a1e84d81f3b0c1b0b8d97376ad12bdcac31a
+          path: kadro-source
+      - name: Check out pinned native CapCraft source
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 7980a5af89407a95957570f3a0262aabfb9e0f26
+          path: capcraft-source
+      - name: Set up Python 3.12 for TOML manifest validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install stable Rust for Naga WGSL validation
+        uses: dtolnay/rust-toolchain@stable
+      - name: Convert the canonical source into AM and CapCraft effect catalogues
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          KADRO_DIR: ${{ github.workspace }}/kadro-source
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_kadro_effects_to_am.py
+          python3 -m py_compile .github/scripts/import_kadro_effects_to_capcraft.py
+          python3 .github/scripts/import_kadro_effects_to_am.py
+          python3 .github/scripts/import_kadro_effects_to_capcraft.py
+          python3 .github/scripts/import_kadro_effects_to_capcraft.py
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'kadro-*' | wc -l)" -eq 26
+          test -s capcraft-source/LICENSE-KADRO-MIT.txt
+          test -s capcraft-source/KADRO-EFFECTS-NOTICE.txt
+          python3 - <<'PY'
+          import json, tomllib
+          from pathlib import Path
+          root = Path("capcraft-source/src/crates/concat-effects/packages")
+          entries = sorted(root.glob("kadro-*/effect.toml"))
+          assert len(entries) == 26, len(entries)
+          for manifest_path in entries:
+              data = tomllib.loads(manifest_path.read_text())
+              effect = data["effect"]
+              shader_path = manifest_path.parent / data["wgsl"]["entry"]
+              shader = shader_path.read_text()
+              assert effect["id"].startswith("kadro.")
+              assert effect["kind"] == "effect"
+              assert len(data["param"]) <= 8
+              assert "fn effect(uv: vec2<f32>) -> vec4<f32>" in shader
+              for param in data["param"]:
+                  assert param["key"] in shader, (manifest_path, param["key"])
+          print("Validated 26 CapCraft package manifests and WGSL effect entry points.")
+          PY
+      - name: Naga-compile every built-in CapCraft effect package
+        working-directory: capcraft-source/src
+        env:
+          CARGO_BUILD_JOBS: '2'
+        run: cargo test -p concat-effects --lib

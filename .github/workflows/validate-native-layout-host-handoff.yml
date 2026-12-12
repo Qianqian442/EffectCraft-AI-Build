@@ -1,0 +1,33 @@
+name: Validate native editor host handoff
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/add_native_layout_host_handoff.py"
+      - ".github/workflows/validate-native-layout-host-handoff.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-handoff:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply host handoff patch twice
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/add_native_layout_host_handoff.py
+          python3 .github/scripts/add_native_layout_host_handoff.py
+          python3 .github/scripts/add_native_layout_host_handoff.py
+          grep -Fq 'AE_NATIVE_LAYOUT_HOST_HANDOFF_V1' vendor/android-builder/templates/android/SafActivity.java
+          grep -Fq 'openNativeLayout' vendor/android-builder/templates/android/SafActivity.java
+          grep -Fq 'pollNativeLayoutResult' vendor/android-builder/templates/android/SafActivity.java
+          grep -Fq 'open_native_layout' vendor/android-builder/templates/android/saf_bridge.rs
+          grep -Fq 'poll_native_layout_result' vendor/android-builder/templates/android/saf_bridge.rs
+          git diff --check
+      - name: Report remaining integration boundary
+        run: |
+          echo "Host Activity handoff methods are present and idempotent."
+          echo "This validates source patching only; it does not compile or package AM/CapCraft modules."

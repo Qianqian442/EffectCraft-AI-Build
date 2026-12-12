@@ -40,6 +40,48 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.advanced.3d-cylinder","
 #[cfg(advanced_particles)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.advanced.cinematic-particles","name":"电影级三维粒子","category":"粒子","version":"1.0.0","author":"效果工坊","description":"可关键帧驱动的三维发射粒子效果，支持连续发射、生命周期、重力、风力、湍流、透视、尺寸变化和颜色渐变。适合火花、尘埃、雪花、魔法光点、烟尘粒子和电影氛围叠加。","params":[{"id":"emitter_x","name":"发射器横向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"emitter_y","name":"发射器纵向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"rate","name":"每秒发射数量","type":"slider","default":180,"min":1,"max":500,"decimals":0},{"id":"lifetime","name":"粒子生命周期","type":"slider","default":2.4,"min":0.1,"max":6,"decimals":2},{"id":"speed","name":"初始速度","type":"slider","default":220,"min":0,"max":1200,"decimals":1},{"id":"angle","name":"发射方向","type":"angle","default":270},{"id":"spread","name":"方向扩散范围","type":"slider","default":60,"min":0,"max":360,"decimals":1},{"id":"gravity","name":"重力加速度","type":"slider","default":90,"min":-2000,"max":2000,"decimals":1},{"id":"wind","name":"水平风力","type":"slider","default":0,"min":-1000,"max":1000,"decimals":1},{"id":"turbulence","name":"湍流幅度","type":"slider","default":18,"min":0,"max":800,"decimals":1},{"id":"size","name":"粒子基础尺寸","type":"slider","default":5,"min":1,"max":60,"decimals":1},{"id":"size_variation","name":"尺寸随机变化","type":"slider","default":0.6,"min":0,"max":1,"decimals":3},{"id":"opacity","name":"整体不透明度","type":"slider","default":0.85,"min":0,"max":1,"decimals":3},{"id":"fade","name":"生命周期淡出","type":"slider","default":0.55,"min":0,"max":1,"decimals":3},{"id":"perspective","name":"三维透视深度","type":"slider","default":0.45,"min":0,"max":2,"decimals":3},{"id":"start_color","name":"粒子起始颜色","type":"color","default":[1,0.7,0.25,1]},{"id":"end_color","name":"粒子结束颜色","type":"color","default":[0.25,0.65,1,0]},{"id":"seed","name":"随机种子","type":"slider","default":17,"min":0,"max":10000,"decimals":0},{"id":"style","name":"粒子外观","type":"popup","default":0,"options":["柔和光点","实心圆粒","方形粒子"]}]}"#;
 
+
+#[cfg(advanced_ne_deep_glow)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.deep-glow","name":"深度柔光","category":"光效","version":"1.0.0","author":"效果工坊","description":"独立实现的高光扩散与柔和辉光效果，可调整阈值、扩散范围和光晕强度。","params":[{"id":"threshold","name":"高光阈值","type":"slider","default":0.55,"min":0,"max":2,"decimals":3},{"id":"gain","name":"光晕增益","type":"slider","default":1.2,"min":0,"max":5,"decimals":2},{"id":"radius","name":"扩散半径","type":"slider","default":12,"min":1,"max":96,"decimals":1},{"id":"softness","name":"阈值柔化","type":"slider","default":0.3,"min":0.01,"max":1,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(advanced_ne_radial_rays)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.radial-rays","name":"径向光束","category":"光效","version":"1.0.0","author":"效果工坊","description":"围绕可定位中心生成逐渐衰减的放射光束，可调光束数量、长度、相位与亮度。","params":[{"id":"center_x","name":"中心横向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"center_y","name":"中心纵向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"rays","name":"光束数量","type":"slider","default":24,"min":4,"max":128,"decimals":0},{"id":"length","name":"光束长度","type":"slider","default":0.9,"min":0.1,"max":2,"decimals":2},{"id":"intensity","name":"光束亮度","type":"slider","default":1.5,"min":0,"max":5,"decimals":2},{"id":"phase","name":"光束旋转","type":"angle","default":0},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(advanced_ne_linear_streaks)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.linear-streaks","name":"线性光斑拖尾","category":"光效","version":"1.0.0","author":"效果工坊","description":"沿指定方向采样高光并形成线性拖尾，适合镜头光线和高光拉丝。","params":[{"id":"angle","name":"拖尾方向","type":"angle","default":0},{"id":"length","name":"拖尾长度","type":"slider","default":28,"min":1,"max":160,"decimals":1},{"id":"threshold","name":"高光阈值","type":"slider","default":0.6,"min":0,"max":2,"decimals":3},{"id":"strength","name":"拖尾强度","type":"slider","default":1.2,"min":0,"max":5,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(advanced_ne_magic_sharp)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.magic-sharp","name":"边缘保真锐化","category":"模糊与锐化","version":"1.0.0","author":"效果工坊","description":"以邻域细节差值增强轮廓，同时通过阈值抑制平坦区域噪点。","params":[{"id":"radius","name":"细节半径","type":"slider","default":1.5,"min":0.5,"max":8,"decimals":2},{"id":"amount","name":"锐化强度","type":"slider","default":1.1,"min":0,"max":4,"decimals":2},{"id":"threshold","name":"细节阈值","type":"slider","default":0.025,"min":0,"max":0.5,"decimals":3},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(advanced_ne_gradient_ramp)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.gradient-ramp","name":"渐变映射与混合","category":"颜色校正","version":"1.2.0","author":"效果工坊","description":"可动画方向渐变，并提供九种混合模式，包含八位亮度比较的较亮颜色和较暗颜色；采用独立实现。","params":[{"id":"angle","name":"渐变方向","type":"angle","default":0},{"id":"start_color","name":"起始颜色","type":"color","default":[0.05,0.12,0.3,1]},{"id":"end_color","name":"结束颜色","type":"color","default":[1,0.55,0.12,1]},{"id":"mix","name":"混合强度","type":"slider","default":65,"min":0,"max":100,"decimals":1},{"id":"blend_mode","name":"混合模式","type":"popup","default":0,"options":["正常","正片叠底","滤色","叠加","变亮","变暗","线性减淡","较亮颜色（八位亮度）","较暗颜色（八位亮度）"]}]}"#;
+
+#[cfg(advanced_ne_camera_shake)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.camera-shake","name":"时序镜头抖动","category":"扭曲","version":"1.1.0","author":"效果工坊","description":"基于图层时间生成可重复的水平、垂直位移和倾斜旋转抖动，可调幅度、频率、随机种子与方向。","params":[{"id":"amount","name":"抖动幅度","type":"slider","default":5,"min":0,"max":80,"decimals":1},{"id":"frequency","name":"抖动频率","type":"slider","default":8,"min":0.1,"max":40,"decimals":2},{"id":"seed","name":"随机种子","type":"slider","default":13,"min":0,"max":1000,"decimals":0},{"id":"angle","name":"主抖动方向","type":"angle","default":0},{"id":"tilt","name":"倾斜旋转幅度","type":"slider","default":2,"min":0,"max":15,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(advanced_ne_ripple)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.ripple","name":"径向波纹","category":"扭曲","version":"1.0.0","author":"效果工坊","description":"从指定中心向外传播正弦波形位移，支持波纹频率、振幅和动画速度。","params":[{"id":"center_x","name":"中心横向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"center_y","name":"中心纵向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"amplitude","name":"波纹振幅","type":"slider","default":8,"min":0,"max":80,"decimals":1},{"id":"frequency","name":"波纹密度","type":"slider","default":5,"min":0.1,"max":30,"decimals":2},{"id":"speed","name":"传播速度","type":"slider","default":1.2,"min":-8,"max":8,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+
+
+#[cfg(advanced_gpuimage_adaptive_threshold)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.adaptive-threshold","name":"局部自适应阈值","category":"绘制与边缘","version":"1.0.0","author":"开源滤镜兼容移植","description":"根据周围局部亮度自动调整黑白分界，适合扫描线稿和高反差图形。","params":[{"id":"radius","name":"局部采样半径","type":"slider","default":2,"min":1,"max":6,"decimals":0},{"id":"threshold","name":"阈值偏移","type":"slider","default":0.04,"min":-0.4,"max":0.4,"decimals":3},{"id":"softness","name":"边缘柔和度","type":"slider","default":0.04,"min":0.001,"max":0.3,"decimals":3},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(advanced_gpuimage_lbp)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.local-binary-pattern","name":"局部二值纹理","category":"绘制与边缘","version":"1.0.0","author":"开源滤镜兼容移植","description":"比较中心像素与八邻域，生成局部纹理编码，可显示编码图或轮廓纹理。","params":[{"id":"radius","name":"采样半径","type":"slider","default":1,"min":1,"max":8,"decimals":1},{"id":"threshold","name":"比较阈值","type":"slider","default":0,"min":0,"max":0.3,"decimals":3},{"id":"view","name":"显示方式","type":"popup","default":0,"options":["灰度编码","黑白纹理","彩色分区"]},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(advanced_gpuimage_polka_dot)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.polka-dot","name":"波点网屏","category":"风格化","version":"1.0.0","author":"开源滤镜兼容移植","description":"将画面转换为按亮度变化大小的规则圆点网屏，可调整网格密度、角度和对比度。","params":[{"id":"cell_size","name":"网格间距","type":"slider","default":12,"min":3,"max":64,"decimals":0},{"id":"dot_scale","name":"圆点大小","type":"slider","default":0.9,"min":0.1,"max":1,"decimals":2},{"id":"angle","name":"网格角度","type":"angle","default":0},{"id":"contrast","name":"点阵对比度","type":"slider","default":1.2,"min":0.2,"max":3,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(advanced_gpuimage_perlin)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.perlin-noise","name":"程序化云雾纹理","category":"纹理生成","version":"1.0.0","author":"开源滤镜兼容移植","description":"生成多层平滑随机噪声，可用两种颜色控制云雾、石纹和抽象纹理。","params":[{"id":"scale","name":"纹理尺度","type":"slider","default":5,"min":1,"max":32,"decimals":1},{"id":"octaves","name":"细节层数","type":"popup","default":3,"options":["1 层","2 层","3 层","4 层","5 层"]},{"id":"seed","name":"随机种子","type":"slider","default":23,"min":0,"max":1000,"decimals":0},{"id":"amount","name":"纹理强度","type":"slider","default":0.55,"min":0,"max":1,"decimals":2},{"id":"low_color","name":"暗部颜色","type":"color","default":[0.04,0.08,0.18,1]},{"id":"high_color","name":"亮部颜色","type":"color","default":[0.9,0.72,0.46,1]},{"id":"mix","name":"混合强度","type":"slider","default":65,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(advanced_gpuimage_threshold_sketch)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.threshold-sketch","name":"阈值素描","category":"绘制与边缘","version":"1.0.0","author":"开源滤镜兼容移植","description":"通过亮度梯度提取边缘并转换为黑白素描线稿，可调整阈值、线条强度和反相。","params":[{"id":"threshold","name":"边缘阈值","type":"slider","default":0.12,"min":0.001,"max":1,"decimals":3},{"id":"strength","name":"线条强度","type":"slider","default":1.4,"min":0.1,"max":4,"decimals":2},{"id":"invert","name":"反相线稿","type":"checkbox","default":false},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(advanced_gpuimage_tilt_shift)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.gpuimage.tilt-shift","name":"移轴景深","category":"模糊与锐化","version":"1.0.0","author":"开源滤镜兼容移植","description":"保留横向焦平面清晰度，并对上下区域施加渐变模糊和色彩增强。","params":[{"id":"focus_y","name":"焦平面位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"band","name":"清晰带宽","type":"slider","default":0.25,"min":0.02,"max":0.8,"decimals":2},{"id":"softness","name":"过渡柔和度","type":"slider","default":0.25,"min":0.01,"max":0.8,"decimals":2},{"id":"blur_radius","name":"模糊半径","type":"slider","default":10,"min":1,"max":40,"decimals":1},{"id":"saturation","name":"饱和增强","type":"slider","default":1.2,"min":0,"max":2,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
 thread_local! { static BUF: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) }; }
 
 #[unsafe(no_mangle)]
@@ -407,6 +449,410 @@ fn render_cylinder(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
 }
 
 
+
+#[cfg(advanced_ne_deep_glow)]
+fn render_ne_deep_glow(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let src=frame.to_vec();
+    let threshold=p[0].clamp(0.0,2.0) as f32;
+    let gain=p[1].clamp(0.0,5.0) as f32;
+    let radius=p[2].clamp(1.0,96.0) as f32;
+    let softness=p[3].clamp(0.01,1.0) as f32;
+    let mix=(p[4].clamp(0.0,100.0)/100.0) as f32;
+    let taps=[(-1.0_f32,0.0_f32),(1.0,0.0),(0.0,-1.0),(0.0,1.0),
+              (-0.707,-0.707),(0.707,-0.707),(-0.707,0.707),(0.707,0.707)];
+    for y in 0..h { for x in 0..w {
+        let mut glow=[0.0_f32;3];
+        for (dx,dy) in taps {
+            let q=sample(&src,w,h,x as f32+dx*radius,y as f32+dy*radius);
+            let mask=((luma(q)-threshold)/softness).clamp(0.0,1.0);
+            for c in 0..3 { glow[c]+=q[c]*mask*0.125; }
+        }
+        let i=y*w+x;
+        for c in 0..3 { frame[i][c]=(src[i][c]+glow[c]*gain*mix).clamp(0.0,16.0); }
+        frame[i][3]=src[i][3];
+    }}
+    0
+}
+
+#[cfg(advanced_ne_radial_rays)]
+fn render_ne_radial_rays(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let cx=p[0].clamp(0.0,1.0) as f32*(w.saturating_sub(1)) as f32;
+    let cy=p[1].clamp(0.0,1.0) as f32*(h.saturating_sub(1)) as f32;
+    let rays=p[2].clamp(4.0,128.0) as f32;
+    let length=p[3].clamp(0.1,2.0) as f32;
+    let intensity=p[4].clamp(0.0,5.0) as f32;
+    let phase=(p[5] as f32).to_radians();
+    let mix=(p[6].clamp(0.0,100.0)/100.0) as f32;
+    let scale=w.min(h).max(1) as f32;
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let dx=x as f32-cx; let dy=y as f32-cy;
+        let r=(dx*dx+dy*dy).sqrt()/scale;
+        let theta=dy.atan2(dx);
+        let spoke=(0.5+0.5*(theta*rays+phase).cos()).powf(10.0);
+        let fade=(1.0-r/length).clamp(0.0,1.0);
+        let source=(luma(src[y*w+x])-0.18).max(0.0)+0.025;
+        let add=spoke*fade*source*intensity*mix;
+        let i=y*w+x;
+        for c in 0..3 { frame[i][c]=(src[i][c]+add).clamp(0.0,16.0); }
+        frame[i][3]=src[i][3];
+    }}
+    0
+}
+
+#[cfg(advanced_ne_linear_streaks)]
+fn render_ne_linear_streaks(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let angle=(p[0] as f32).to_radians();
+    let length=p[1].clamp(1.0,160.0) as f32;
+    let threshold=p[2].clamp(0.0,2.0) as f32;
+    let strength=p[3].clamp(0.0,5.0) as f32;
+    let mix=(p[4].clamp(0.0,100.0)/100.0) as f32;
+    let vx=angle.cos(); let vy=angle.sin();
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let mut streak=[0.0_f32;3]; let mut total=0.0_f32;
+        for tap in -4..=4 {
+            let t=tap as f32/4.0;
+            let q=sample(&src,w,h,x as f32+vx*length*t,y as f32+vy*length*t);
+            let bright=(luma(q)-threshold).max(0.0);
+            let weight=(-0.16*(tap*tap) as f32).exp();
+            for c in 0..3 { streak[c]+=q[c]*bright*weight; }
+            total+=weight;
+        }
+        let i=y*w+x;
+        for c in 0..3 { frame[i][c]=(src[i][c]+streak[c]/total.max(1e-4)*strength*mix).clamp(0.0,16.0); }
+        frame[i][3]=src[i][3];
+    }}
+    0
+}
+
+#[cfg(advanced_ne_magic_sharp)]
+fn render_ne_magic_sharp(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    // Clean-room, per-channel bilateral detail enhancement. Range weights prevent
+    // samples across strong edges from washing the edge into the blur estimate.
+    let src=frame.to_vec();
+    let radius=p[0].clamp(0.5,8.0) as f32;
+    let amount=p[1].clamp(0.0,4.0) as f32;
+    let threshold=p[2].clamp(0.0,0.5) as f32;
+    let mix=(p[3].clamp(0.0,100.0)/100.0) as f32;
+    let sigma=(threshold*2.5+0.025).max(0.035);
+    let taps=[(-1.0_f32,-1.0_f32),(0.0,-1.0),(1.0,-1.0),
+              (-1.0,0.0),(1.0,0.0),
+              (-1.0,1.0),(0.0,1.0),(1.0,1.0)];
+    for y in 0..h { for x in 0..w {
+        let center=src[y*w+x];
+        for ch in 0..3 {
+            let mut weighted=0.0_f32;
+            let mut total=0.0_f32;
+            for (dx,dy) in taps {
+                let ox=dx*radius;
+                let oy=dy*radius;
+                let q=sample(&src,w,h,x as f32+ox,y as f32+oy);
+                let delta=q[ch]-center[ch];
+                let range=(-0.5*(delta/sigma).powi(2)).exp();
+                let spatial=(-0.125*(dx*dx+dy*dy)).exp();
+                let weight=range*spatial;
+                weighted+=q[ch]*weight;
+                total+=weight;
+            }
+            let bilateral=weighted/total.max(1.0e-5);
+            let detail=center[ch]-bilateral;
+            let detail=detail.signum()*(detail.abs()-threshold).max(0.0);
+            frame[y*w+x][ch]=(center[ch]+detail*amount*mix).clamp(0.0,16.0);
+        }
+        frame[y*w+x][3]=center[3];
+    }}
+    0
+}
+
+#[cfg(advanced_ne_gradient_ramp)]
+fn render_ne_gradient_ramp(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let angle=(p[0] as f32).to_radians();
+    let dx=angle.cos(); let dy=angle.sin();
+    let start=[p[1] as f32,p[2] as f32,p[3] as f32,p[4] as f32];
+    let end=[p[5] as f32,p[6] as f32,p[7] as f32,p[8] as f32];
+    let mix=(p[9].clamp(0.0,100.0)/100.0) as f32;
+    let blend_mode=p[10].clamp(0.0,8.0) as i32;
+    let wm=w.saturating_sub(1).max(1) as f32;
+    let hm=h.saturating_sub(1).max(1) as f32;
+    for y in 0..h { for x in 0..w {
+        let nx=x as f32/wm-0.5; let ny=y as f32/hm-0.5;
+        let t=(0.5+dx*nx+dy*ny).clamp(0.0,1.0);
+        let i=y*w+x;
+        let original=frame[i];
+        let ramp=[
+            (start[0]+(end[0]-start[0])*t).clamp(0.0,1.0),
+            (start[1]+(end[1]-start[1])*t).clamp(0.0,1.0),
+            (start[2]+(end[2]-start[2])*t).clamp(0.0,1.0),
+        ];
+        // Match the eight-bit luma comparison used by common AE-style
+        // Lighter Color / Darker Color blend semantics.
+        let base_luma=((original[0].clamp(0.0,1.0)*0.299+
+                        original[1].clamp(0.0,1.0)*0.587+
+                        original[2].clamp(0.0,1.0)*0.114)*255.0).round() as i32;
+        let ramp_luma=((ramp[0]*0.299+ramp[1]*0.587+ramp[2]*0.114)*255.0).round() as i32;
+        for c in 0..3 {
+            let base=original[c].clamp(0.0,1.0);
+            let color=ramp[c];
+            let blended=match blend_mode {
+                1 => base*color,
+                2 => 1.0-(1.0-base)*(1.0-color),
+                3 => if base<=0.5 {2.0*base*color} else {1.0-2.0*(1.0-base)*(1.0-color)},
+                4 => base.max(color),
+                5 => base.min(color),
+                6 => (base+color).min(1.0),
+                7 => if ramp_luma>base_luma { color } else { base },
+                8 => if ramp_luma<base_luma { color } else { base },
+                _ => color,
+            };
+            frame[i][c]=(base*(1.0-mix)+blended*mix).clamp(0.0,16.0);
+        }
+        frame[i][3]=original[3];
+    }}
+    0
+}
+
+#[cfg(advanced_ne_camera_shake)]
+fn render_ne_camera_shake(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64],time:f64)->i32 {
+    let amount=p[0].clamp(0.0,80.0) as f32;
+    let frequency=p[1].clamp(0.1,40.0) as f32;
+    let seed=p[2] as f32;
+    let angle=(p[3] as f32).to_radians();
+    let tilt=(p[4].clamp(0.0,15.0) as f32).to_radians();
+    let mix=(p[5].clamp(0.0,100.0)/100.0) as f32;
+    let phase=time as f32*frequency*std::f32::consts::TAU+seed;
+    let horizontal=amount*(phase.sin()*0.72+(phase*1.73+0.6).sin()*0.28);
+    let vertical=amount*((phase*0.83+0.4).cos()*0.65+(phase*1.41+1.3).cos()*0.35);
+    let dx=horizontal*angle.cos();
+    let dy=vertical*angle.sin();
+    let rotation=tilt*((phase*0.61+seed*0.3).sin()*0.7+(phase*1.29+0.4).sin()*0.3);
+    let (sin_r,cos_r)=rotation.sin_cos();
+    let cx=(w.saturating_sub(1)) as f32*0.5;
+    let cy=(h.saturating_sub(1)) as f32*0.5;
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let rx=x as f32-cx;
+        let ry=y as f32-cy;
+        let sx=cos_r*rx+sin_r*ry+cx-dx;
+        let sy= -sin_r*rx+cos_r*ry+cy-dy;
+        let moved=sample(&src,w,h,sx,sy);
+        let i=y*w+x;
+        for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix)+moved[c]*mix; }
+    }}
+    0
+}
+
+#[cfg(advanced_ne_ripple)]
+fn render_ne_ripple(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64],time:f64)->i32 {
+    let cx=p[0].clamp(0.0,1.0) as f32*(w.saturating_sub(1)) as f32;
+    let cy=p[1].clamp(0.0,1.0) as f32*(h.saturating_sub(1)) as f32;
+    let amplitude=p[2].clamp(0.0,80.0) as f32;
+    let frequency=p[3].clamp(0.1,30.0) as f32;
+    let speed=p[4].clamp(-8.0,8.0) as f32;
+    let mix=(p[5].clamp(0.0,100.0)/100.0) as f32;
+    let scale=w.min(h).max(1) as f32;
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let dx=x as f32-cx; let dy=y as f32-cy;
+        let distance=(dx*dx+dy*dy).sqrt();
+        let phase=distance/scale*frequency*std::f32::consts::TAU-time as f32*speed*std::f32::consts::TAU;
+        let envelope=(-distance/(scale*0.8)).exp();
+        let offset=phase.sin()*amplitude*envelope;
+        let inv=1.0/distance.max(1.0);
+        let warped=sample(&src,w,h,x as f32+dx*inv*offset,y as f32+dy*inv*offset);
+        let i=y*w+x;
+        for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix)+warped[c]*mix; }
+    }}
+    0
+}
+
+
+
+
+
+
+
+
+
+
+
+#[cfg(advanced_gpuimage_adaptive_threshold)]
+fn render_gpuimage_adaptive_threshold(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let src=frame.to_vec();
+    let r=p[0].round().clamp(1.0,6.0) as i32;
+    let threshold=p[1] as f32;
+    let softness=p[2].clamp(0.001,0.3) as f32;
+    let mix=(p[3].clamp(0.0,100.0)/100.0) as f32;
+    for y in 0..h {for x in 0..w {
+        let mut avg=0.0; let mut n=0.0;
+        for sy in -1..=1 {for sx in -1..=1 {
+            avg+=luma(sample(&src,w,h,x as f32+sx as f32*r as f32,y as f32+sy as f32*r as f32));
+            n+=1.0;
+        }}
+        let mean=avg/n;
+        let value=luma(src[y*w+x])-mean-threshold;
+        let t=(0.5+value/(2.0*softness)).clamp(0.0,1.0);
+        let bw=t*t*(3.0-2.0*t);
+        let result=[bw,bw,bw];
+        let i=y*w+x;
+        for c in 0..3 {frame[i][c]=src[i][c]*(1.0-mix)+result[c]*mix;}
+    }}
+    0
+}
+
+#[cfg(advanced_gpuimage_lbp)]
+fn render_gpuimage_lbp(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let src=frame.to_vec();
+    let radius=p[0].clamp(1.0,8.0) as f32;
+    let threshold=p[1].clamp(0.0,0.3) as f32;
+    let view=p[2].round().clamp(0.0,2.0) as usize;
+    let mix=(p[3].clamp(0.0,100.0)/100.0) as f32;
+    let offsets=[(-1.0,-1.0),(0.0,-1.0),(1.0,-1.0),(1.0,0.0),(1.0,1.0),(0.0,1.0),(-1.0,1.0),(-1.0,0.0)];
+    for y in 0..h {for x in 0..w {
+        let center=luma(src[y*w+x]); let mut code=0u32;
+        for (i,(dx,dy)) in offsets.iter().enumerate() {
+            if luma(sample(&src,w,h,x as f32+dx*radius,y as f32+dy*radius))>=center+threshold {code|=1<<i;}
+        }
+        let value=code as f32/255.0;
+        let color=match view {
+            1=>if code==0||code==255 {[0.0,0.0,0.0]} else {[1.0,1.0,1.0]},
+            2=>[value,(1.0-value)*0.65,0.35+value*0.65],
+            _=>[value,value,value],
+        };
+        let idx=y*w+x;
+        for c in 0..3 {frame[idx][c]=src[idx][c]*(1.0-mix)+color[c]*mix;}
+    }}
+    0
+}
+
+#[cfg(advanced_gpuimage_polka_dot)]
+fn render_gpuimage_polka_dot(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let src=frame.to_vec();
+    let cell=p[0].clamp(3.0,64.0) as f32;
+    let dot_scale=p[1].clamp(0.1,1.0) as f32;
+    let angle=(p[2] as f32).to_radians();
+    let contrast=p[3].clamp(0.2,3.0) as f32;
+    let mix=(p[4].clamp(0.0,100.0)/100.0) as f32;
+    let (sn,cs)=angle.sin_cos();
+    for y in 0..h {for x in 0..w {
+        let rx=cs*x as f32-sn*y as f32;
+        let ry=sn*x as f32+cs*y as f32;
+        let cx=(rx/cell).floor()*cell+cell*0.5;
+        let cy=(ry/cell).floor()*cell+cell*0.5;
+        let sx=cs*cx+sn*cy;
+        let sy= -sn*cx+cs*cy;
+        let center=sample(&src,w,h,sx,sy);
+        let lum=luma(center).clamp(0.0,1.0);
+        let rad=(1.0-lum.powf(contrast)).sqrt()*cell*0.5*dot_scale;
+        let dist=((rx-cx).powi(2)+(ry-cy).powi(2)).sqrt();
+        let inside=(rad-dist+0.75).clamp(0.0,1.0);
+        let color=[center[0]*inside,center[1]*inside,center[2]*inside];
+        let i=y*w+x;
+        for c in 0..3 {frame[i][c]=src[i][c]*(1.0-mix)+color[c]*mix;}
+    }}
+    0
+}
+
+fn value_noise(x:f32,y:f32,seed:u32)->f32 {
+    let x0=x.floor(); let y0=y.floor();
+    let tx=x-x0; let ty=y-y0;
+    let sx=tx*tx*(3.0-2.0*tx); let sy=ty*ty*(3.0-2.0*ty);
+    let a=hash(x0 as i32 as u32,y0 as i32 as u32,seed);
+    let b=hash(x0 as i32 as u32+1,y0 as i32 as u32,seed);
+    let c=hash(x0 as i32 as u32,y0 as i32 as u32+1,seed);
+    let d=hash(x0 as i32 as u32+1,y0 as i32 as u32+1,seed);
+    let top=a+(b-a)*sx; let bottom=c+(d-c)*sx;
+    top+(bottom-top)*sy
+}
+#[cfg(advanced_gpuimage_perlin)]
+fn render_gpuimage_perlin(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let scale=p[0].clamp(1.0,32.0) as f32;
+    let octaves=p[1].round().clamp(0.0,4.0) as usize+1;
+    let seed=p[2].round() as u32;
+    let amount=p[3].clamp(0.0,1.0) as f32;
+    let low=[p[4] as f32,p[5] as f32,p[6] as f32,p[7] as f32];
+    let high=[p[8] as f32,p[9] as f32,p[10] as f32,p[11] as f32];
+    let mix=(p[12].clamp(0.0,100.0)/100.0) as f32;
+    for y in 0..h {for x in 0..w {
+        let nx=x as f32/w.max(1) as f32*scale; let ny=y as f32/h.max(1) as f32*scale;
+        let mut n=0.0; let mut amp=0.5; let mut freq=1.0; let mut norm=0.0;
+        for layer in 0..octaves {
+            n+=value_noise(nx*freq,ny*freq,seed+layer as u32*101)*amp;
+            norm+=amp; amp*=0.5; freq*=2.0;
+        }
+        n=(n/norm.max(0.001)).clamp(0.0,1.0);
+        let t=(n*amount+(1.0-amount)*luma(frame[y*w+x])).clamp(0.0,1.0);
+        let color=[low[0]+(high[0]-low[0])*t,low[1]+(high[1]-low[1])*t,low[2]+(high[2]-low[2])*t];
+        let i=y*w+x;
+        for c in 0..3 {frame[i][c]=frame[i][c]*(1.0-mix)+color[c]*mix;}
+    }}
+    0
+}
+
+#[cfg(advanced_gpuimage_threshold_sketch)]
+fn render_gpuimage_threshold_sketch(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let src=frame.to_vec();
+    let threshold=p[0].clamp(0.001,1.0) as f32;
+    let strength=p[1].clamp(0.1,4.0) as f32;
+    let invert=p[2]!=0.0;
+    let mix=(p[3].clamp(0.0,100.0)/100.0) as f32;
+    for y in 0..h {for x in 0..w {
+        let a=luma(sample(&src,w,h,x as f32-1.0,y as f32-1.0));
+        let b=luma(sample(&src,w,h,x as f32,y as f32-1.0));
+        let c=luma(sample(&src,w,h,x as f32+1.0,y as f32-1.0));
+        let d=luma(sample(&src,w,h,x as f32-1.0,y as f32));
+        let e=luma(sample(&src,w,h,x as f32+1.0,y as f32));
+        let f=luma(sample(&src,w,h,x as f32-1.0,y as f32+1.0));
+        let g=luma(sample(&src,w,h,x as f32,y as f32+1.0));
+        let hh=luma(sample(&src,w,h,x as f32+1.0,y as f32+1.0));
+        let gx= -a+c-2.0*d+2.0*e-f+hh;
+        let gy= -a-2.0*b-c+f+2.0*g+hh;
+        let edge=(gx*gx+gy*gy).sqrt()*strength;
+        let t=((edge-threshold)/(threshold*0.7)).clamp(0.0,1.0);
+        let line=t*t*(3.0-2.0*t);
+        let val=if invert {line} else {1.0-line};
+        let i=y*w+x;
+        for ch in 0..3 {frame[i][ch]=src[i][ch]*(1.0-mix)+val*mix;}
+    }}
+    0
+}
+
+#[cfg(advanced_gpuimage_tilt_shift)]
+fn render_gpuimage_tilt_shift(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let src=frame.to_vec();
+    let focus_y=p[0].clamp(0.0,1.0) as f32*(h.saturating_sub(1)) as f32;
+    let band=p[1].clamp(0.02,0.8) as f32*h as f32;
+    let softness=p[2].clamp(0.01,0.8) as f32*h as f32;
+    let radius=p[3].clamp(1.0,40.0) as f32;
+    let saturation=p[4].clamp(0.0,2.0) as f32;
+    let mix=(p[5].clamp(0.0,100.0)/100.0) as f32;
+    for y in 0..h {for x in 0..w {
+        let distance=(y as f32-focus_y).abs();
+        let t=((distance-band*0.5)/softness.max(1.0)).clamp(0.0,1.0);
+        let blur=t*t*(3.0-2.0*t);
+        let mut blurred=[0.0_f32;4];
+        for tap in -2..=2 {
+            let q=sample(&src,w,h,x as f32+tap as f32*radius*0.5,y as f32+tap as f32*radius*0.12);
+            let weight=match tap.abs(){0=>0.4,1=>0.24,_=>0.06};
+            for c in 0..4 {blurred[c]+=q[c]*weight;}
+        }
+        let i=y*w+x;
+        let sharp=src[i];
+        let lum=luma(sharp);
+        let toned=[lum+(sharp[0]-lum)*saturation,lum+(sharp[1]-lum)*saturation,lum+(sharp[2]-lum)*saturation];
+        for c in 0..3 {
+            let focused=toned[c];
+            let out=focused*(1.0-blur)+blurred[c]*blur;
+            frame[i][c]=sharp[c]*(1.0-mix)+out*mix;
+        }
+    }}
+    0
+}
+
+
+
+
+
 #[cfg(test)]
 mod advanced_effect_tests {
     fn source_frame(width:usize,height:usize)->Vec<[f32;4]> {
@@ -420,6 +866,25 @@ mod advanced_effect_tests {
         assert!(frame.iter().flatten().all(|v|v.is_finite()),"effect output contains non-finite pixels");
         assert!(frame.iter().zip(before).any(|(a,b)|(0..4).any(|c|(a[c]-b[c]).abs()>1e-4)),"effect did not change the test frame");
     }
+    #[cfg(advanced_ne_gradient_ramp)]
+    #[test]
+    fn gradient_lighter_and_darker_color_use_distinct_eight_bit_luma() {
+        let (w,h)=(8usize,8usize);
+        let before=vec![[0.1_f32,0.1_f32,0.1_f32,1.0_f32];w*h];
+        let base_params=[0.0,0.85,0.2,0.1,1.0,0.85,0.2,0.1,1.0,100.0,7.0];
+        let mut outputs=Vec::new();
+        for mode in 0..=8 {
+            let mut frame=before.clone();
+            let mut params=base_params;
+            params[10]=mode as f64;
+            super::render_ne_gradient_ramp(&mut frame,w,h,&params);
+            assert!(frame.iter().flatten().all(|v|v.is_finite()),"gradient blend mode {mode} returned non-finite pixels");
+            outputs.push(frame);
+        }
+        assert_ne!(outputs[7],outputs[8],"eight-bit Lighter Color and Darker Color must produce distinct results on the comparison fixture");
+        assert_ne!(outputs[0],outputs[1],"normal and multiply modes must not collapse to the same output");
+    }
+
     #[test]
     fn advanced_effect_renders_a_finite_nontrivial_frame() {
         let (w,h)=(32usize,32usize);
@@ -437,6 +902,23 @@ mod advanced_effect_tests {
         #[cfg(advanced_sphere3d)] { super::render_sphere(&mut frame,w,h,&[0.0,25.0,0.0,1.0,0.7,135.0,0.25,100.0]); }
         #[cfg(advanced_cylinder3d)] { super::render_cylinder(&mut frame,w,h,&[0.0,25.0,0.0,1.0,0.7,135.0,0.25,100.0]); }
         #[cfg(advanced_particles)] { super::render_particles(&mut frame,w,h,&[0.5,0.5,10.0,2.0,8.0,270.0,50.0,12.0,0.0,2.0,3.0,0.2,0.9,0.6,0.2,1.0,0.65,0.3,1.0,0.3,0.7,1.0,0.0,17.0,0.0],1.0); }
+
+        #[cfg(advanced_ne_deep_glow)] { super::render_ne_deep_glow(&mut frame,w,h,&[0.2,1.4,4.0,0.3,100.0]); }
+        #[cfg(advanced_ne_radial_rays)] { super::render_ne_radial_rays(&mut frame,w,h,&[0.5,0.5,32.0,1.0,2.2,24.0,100.0]); }
+        #[cfg(advanced_ne_linear_streaks)] { super::render_ne_linear_streaks(&mut frame,w,h,&[25.0,18.0,0.2,1.5,100.0]); }
+        #[cfg(advanced_ne_magic_sharp)] { super::render_ne_magic_sharp(&mut frame,w,h,&[1.5,1.8,0.005,100.0]); }
+        #[cfg(advanced_ne_gradient_ramp)] { super::render_ne_gradient_ramp(&mut frame,w,h,&[35.0,0.05,0.1,0.3,1.0,1.0,0.45,0.12,1.0,70.0,3.0]); }
+        #[cfg(advanced_ne_camera_shake)] { super::render_ne_camera_shake(&mut frame,w,h,&[4.0,9.0,17.0,32.0,2.0,100.0],0.7); }
+        #[cfg(advanced_ne_ripple)] { super::render_ne_ripple(&mut frame,w,h,&[0.5,0.5,8.0,5.0,1.4,100.0],0.6); }
+
+
+        #[cfg(advanced_gpuimage_adaptive_threshold)] { super::render_gpuimage_adaptive_threshold(&mut frame,w,h,&[2.0,0.04,0.04,100.0]); }
+        #[cfg(advanced_gpuimage_lbp)] { super::render_gpuimage_lbp(&mut frame,w,h,&[1.0,0.0,0.0,100.0]); }
+        #[cfg(advanced_gpuimage_polka_dot)] { super::render_gpuimage_polka_dot(&mut frame,w,h,&[12.0,0.9,0.0,1.2,100.0]); }
+        #[cfg(advanced_gpuimage_perlin)] { super::render_gpuimage_perlin(&mut frame,w,h,&[5.0,2.0,23.0,0.55,0.04,0.08,0.18,1.0,0.9,0.72,0.46,1.0,65.0]); }
+        #[cfg(advanced_gpuimage_threshold_sketch)] { super::render_gpuimage_threshold_sketch(&mut frame,w,h,&[0.12,1.4,0.0,100.0]); }
+        #[cfg(advanced_gpuimage_tilt_shift)] { super::render_gpuimage_tilt_shift(&mut frame,w,h,&[0.5,0.25,0.25,10.0,1.2,100.0]); }
+
         check(frame,&before);
     }
 }
@@ -459,6 +941,19 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
         #[cfg(advanced_sphere3d)] { 8 }
         #[cfg(advanced_cylinder3d)] { 8 }
         #[cfg(advanced_particles)] { 25 }
+        #[cfg(advanced_ne_deep_glow)] { 5 }
+        #[cfg(advanced_ne_radial_rays)] { 7 }
+        #[cfg(advanced_ne_linear_streaks)] { 5 }
+        #[cfg(advanced_ne_magic_sharp)] { 4 }
+        #[cfg(advanced_ne_gradient_ramp)] { 11 }
+        #[cfg(advanced_ne_camera_shake)] { 6 }
+        #[cfg(advanced_ne_ripple)] { 6 }
+        #[cfg(advanced_gpuimage_adaptive_threshold)] { 4 }
+        #[cfg(advanced_gpuimage_lbp)] { 4 }
+        #[cfg(advanced_gpuimage_polka_dot)] { 5 }
+        #[cfg(advanced_gpuimage_perlin)] { 13 }
+        #[cfg(advanced_gpuimage_threshold_sketch)] { 4 }
+        #[cfg(advanced_gpuimage_tilt_shift)] { 6 }
     };
     if nparams<needed { return 1; }
     let values=unsafe { std::slice::from_raw_parts(params as *const f64,nparams as usize) };
@@ -476,4 +971,17 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
     #[cfg(advanced_sphere3d)] { render_sphere(frame,w,h,values) }
     #[cfg(advanced_cylinder3d)] { render_cylinder(frame,w,h,values) }
     #[cfg(advanced_particles)] { render_particles(frame,w,h,values,time) }
+    #[cfg(advanced_ne_deep_glow)] { render_ne_deep_glow(frame,w,h,values) }
+    #[cfg(advanced_ne_radial_rays)] { render_ne_radial_rays(frame,w,h,values) }
+    #[cfg(advanced_ne_linear_streaks)] { render_ne_linear_streaks(frame,w,h,values) }
+    #[cfg(advanced_ne_magic_sharp)] { render_ne_magic_sharp(frame,w,h,values) }
+    #[cfg(advanced_ne_gradient_ramp)] { render_ne_gradient_ramp(frame,w,h,values) }
+    #[cfg(advanced_ne_camera_shake)] { render_ne_camera_shake(frame,w,h,values,time) }
+    #[cfg(advanced_ne_ripple)] { render_ne_ripple(frame,w,h,values,time) }
+    #[cfg(advanced_gpuimage_adaptive_threshold)] { render_gpuimage_adaptive_threshold(frame,w,h,values) }
+    #[cfg(advanced_gpuimage_lbp)] { render_gpuimage_lbp(frame,w,h,values) }
+    #[cfg(advanced_gpuimage_polka_dot)] { render_gpuimage_polka_dot(frame,w,h,values) }
+    #[cfg(advanced_gpuimage_perlin)] { render_gpuimage_perlin(frame,w,h,values) }
+    #[cfg(advanced_gpuimage_threshold_sketch)] { render_gpuimage_threshold_sketch(frame,w,h,values) }
+    #[cfg(advanced_gpuimage_tilt_shift)] { render_gpuimage_tilt_shift(frame,w,h,values) }
 }

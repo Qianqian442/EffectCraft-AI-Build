@@ -22,6 +22,19 @@ MODULES = {
     "sphere3d": "org.effectcraft.advanced.3d-sphere",
     "cylinder3d": "org.effectcraft.advanced.3d-cylinder",
     "particles": "org.effectcraft.advanced.cinematic-particles",
+    "ne_deep_glow": "org.effectcraft.necompat.deep-glow",
+    "ne_radial_rays": "org.effectcraft.necompat.radial-rays",
+    "ne_linear_streaks": "org.effectcraft.necompat.linear-streaks",
+    "ne_magic_sharp": "org.effectcraft.necompat.magic-sharp",
+    "ne_gradient_ramp": "org.effectcraft.necompat.gradient-ramp",
+    "ne_camera_shake": "org.effectcraft.necompat.camera-shake",
+    "ne_ripple": "org.effectcraft.necompat.ripple",
+    "gpuimage_adaptive_threshold": "org.effectcraft.gpuimage.adaptive-threshold",
+    "gpuimage_lbp": "org.effectcraft.gpuimage.local-binary-pattern",
+    "gpuimage_polka_dot": "org.effectcraft.gpuimage.polka-dot",
+    "gpuimage_perlin": "org.effectcraft.gpuimage.perlin-noise",
+    "gpuimage_threshold_sketch": "org.effectcraft.gpuimage.threshold-sketch",
+    "gpuimage_tilt_shift": "org.effectcraft.gpuimage.tilt-shift",
 }
 MARKER = "EFFECTCRAFT_ANDROID_ADVANCED_MOBILE_EFFECTS_V1"
 ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
@@ -33,6 +46,11 @@ EXPECTED_ANGLE_CONTROLS = {
     "sphere3d": {"rotation_x", "rotation_y", "rotation_z", "light_angle"},
     "cylinder3d": {"rotation_x", "rotation_y", "rotation_z", "light_angle"},
     "particles": {"angle"},
+    "ne_radial_rays": {"phase"},
+    "ne_linear_streaks": {"angle"},
+    "ne_gradient_ramp": {"angle"},
+    "ne_camera_shake": {"angle"},
+    "gpuimage_polka_dot": {"angle"},
 }
 
 def load_manifest(source: str, name: str, expected_id: str) -> dict:
@@ -61,6 +79,12 @@ def load_manifest(source: str, name: str, expected_id: str) -> dict:
             lo, hi, default = item.get("min"), item.get("max"), item.get("default")
             if not all(isinstance(v, (int, float)) for v in (lo, hi, default)) or lo > hi or not lo <= default <= hi:
                 raise SystemExit(f"参数范围无效：{name}/{item.get('id')}")
+        if kind == "popup":
+            options, default = item.get("options"), item.get("default")
+            if not isinstance(options, list) or len(options) < 2 or any(not isinstance(v, str) or not v for v in options):
+                raise SystemExit(f"下拉选项缺失或无效：{name}/{item.get('id')}")
+            if not isinstance(default, int) or not 0 <= default < len(options):
+                raise SystemExit(f"下拉默认值超出选项范围：{name}/{item.get('id')}")
     expected_angles = EXPECTED_ANGLE_CONTROLS.get(name, set())
     actual_params = {item.get("id"): item for item in params}
     for param_id in expected_angles:
@@ -75,7 +99,13 @@ def load_manifest(source: str, name: str, expected_id: str) -> dict:
         raise SystemExit(f"同一效果中存在重复参数名称，拒绝生成含糊的控制项：{name}")
     expected_flattened = {"vignette": 6, "chromatic": 4, "kaleidoscope": 4, "grain": 5,
                           "pixelate": 2, "edge": 4, "scanlines": 5, "glitch": 5,
-                          "cube3d": 8, "sphere3d": 8, "cylinder3d": 8, "particles": 25}[name]
+                          "cube3d": 8, "sphere3d": 8, "cylinder3d": 8, "particles": 25,
+                          "ne_deep_glow": 5, "ne_radial_rays": 7, "ne_linear_streaks": 5,
+                          "ne_magic_sharp": 4, "ne_gradient_ramp": 11, "ne_camera_shake": 6,
+                          "ne_ripple": 6,
+                          "gpuimage_adaptive_threshold": 4, "gpuimage_lbp": 4,
+                          "gpuimage_polka_dot": 5, "gpuimage_perlin": 13,
+                          "gpuimage_threshold_sketch": 4, "gpuimage_tilt_shift": 6}
     if flattened != expected_flattened:
         raise SystemExit(f"参数布局不匹配：{name}，清单={flattened}，渲染器={expected_flattened}")
     return data
@@ -108,7 +138,7 @@ def main() -> None:
         records.append({"id": effect_id, "file": target.name, "bytes": len(blob),
                         "sha256": hashlib.sha256(blob).hexdigest(), "api": 1,
                         "name": manifest["name"], "parameter_count": len(manifest["params"])})
-    bundle = {"name": "高级移动视觉效果包", "version": "1.0.0",
+    bundle = {"name": "高级移动视觉效果包", "version": "1.4.0",
               "format": "效果工坊安全隔离效果模块", "desktop_binary_support": False, "effects": records}
     (output / "bundle.json").write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -116,6 +146,9 @@ def main() -> None:
     if not builder.is_file():
         raise SystemExit(f"找不到 Android 内置插件清单：{builder}")
     build_text = builder.read_text(encoding="utf-8")
+    required_version = 'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";'
+    if required_version not in build_text:
+        raise SystemExit("Android built-in effect cache version must be 5.5.0 so updated WASM modules overwrite older installations")
     entries = "".join(
         f'            ("ec_advanced_{name}.wasm", include_bytes!("../../../assets/advanced-mobile-compat/ec_advanced_{name}.wasm")),\n'
         for name in MODULES

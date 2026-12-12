@@ -1,0 +1,49 @@
+name: Validate native layout UI wiring
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/wire_native_layout_ui.py"
+      - ".github/workflows/validate-native-layout-ui-wiring.yml"
+      - "vendor/effectcraft/crates/ui-egui/src/hooks.rs"
+      - "vendor/effectcraft/crates/ui-egui/src/header.rs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  patch-contract:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out Ae integration source
+        uses: actions/checkout@v4
+      - name: Check out the pinned Android builder
+        uses: actions/checkout@v4
+        with:
+          repository: MostafaXS1/artcraft-android
+          ref: 14f7c46f22e1a055d0986c2a34122ad2e34d9126
+          path: artcraft
+      - name: Apply native layout UI wiring twice
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/vendor/effectcraft
+          ARTCRAFT_BUILDER_DIR: ${{ github.workspace }}/artcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/wire_native_layout_ui.py
+          python3 .github/scripts/wire_native_layout_ui.py
+          python3 .github/scripts/wire_native_layout_ui.py
+          grep -Fq 'AE_NATIVE_LAYOUT_UI_WIRING_V1' vendor/effectcraft/crates/ui-egui/src/hooks.rs
+          grep -Fq 'native_layout_buttons' vendor/effectcraft/crates/ui-egui/src/header.rs
+          grep -Fq 'open_native_layout: Some' artcraft/lib/launcher_generator.py
+          grep -Fq 'poll_native_layout_result: Some' artcraft/lib/launcher_generator.py
+          git -C vendor/effectcraft diff --check
+          git -C artcraft diff --check
+          echo "UI hooks, native layout controls, and builder JNI callbacks are patched idempotently."
+          echo "This validates patch application, not native module packaging or APK compilation."
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Type-check the patched native UI crate
+        working-directory: vendor/effectcraft
+        run: cargo check -p effectcraft-ui-egui

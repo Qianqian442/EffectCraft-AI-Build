@@ -1,0 +1,90 @@
+name: Validate GPUImage-compatible Ae filters
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/gpuimage_compat_effects_pack.rs'
+      - '.github/scripts/build_gpuimage_compat_pack.py'
+      - '.github/workflows/validate-gpuimage-compat.yml'
+      - 'vendor/effectcraft/crates/effects/src/plugin.rs'
+  pull_request:
+    paths:
+      - '.github/scripts/gpuimage_compat_effects_pack.rs'
+      - '.github/scripts/build_gpuimage_compat_pack.py'
+      - '.github/workflows/validate-gpuimage-compat.yml'
+      - 'vendor/effectcraft/crates/effects/src/plugin.rs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-gpuimage-effects:
+    name: Render-test, compile, and bundle all portable filters
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out Ae source
+        uses: actions/checkout@v4
+
+      - name: Check out pinned Apache-2.0 GPUImage source
+        uses: actions/checkout@v4
+        with:
+          repository: wasabeef/android-gpuimage
+          ref: ceea576ec931c2968431ad46f1fb2e6d68a542e2
+          path: android-gpuimage-source
+
+      - name: Install stable Rust and WASM target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Validate builder syntax and each filter's native renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/build_gpuimage_compat_pack.py
+          SOURCE_FILE=".github/scripts/gpuimage_compat_effects_pack.rs"
+          for FILTER in brightness contrast saturation gamma exposure rgb hue white_balance monochrome false_color invert solarize vibrance luminance_threshold posterize emboss halftone crosshatch sobel sketch toon box_blur gaussian_blur zoom_blur swirl bulge sphere_refraction sepia levels haze highlight_shadow cga laplacian dilation grayscale pixelation vignette sharpen color_balance smooth_toon glass_sphere bilateral_blur kuwahara transform; do
+            echo "Render regression: ${FILTER}"
+            rustc --edition=2024 --test --cfg "gpuimage_${FILTER}" "$SOURCE_FILE" -o "$RUNNER_TEMP/test_${FILTER}"
+            "$RUNNER_TEMP/test_${FILTER}" --nocapture
+          done
+
+      - name: Compile all WASM modules and verify the EffectCraft plug-in bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/effectcraft/assets" "$RUNNER_TEMP/artcraft/lib"
+          cat > "$RUNNER_TEMP/artcraft/lib/build-common.sh" <<'EOF'
+          const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";
+          let bundled_modules: &[(&str, &[u8])] = &[
+              ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
+          ];
+          EOF
+          EFFECTCRAFT_DIR="$RUNNER_TEMP/effectcraft" \
+          ARTCRAFT_DIR="$RUNNER_TEMP/artcraft" \
+          GPUIMAGE_DIR="$GITHUB_WORKSPACE/android-gpuimage-source" \
+            python3 .github/scripts/build_gpuimage_compat_pack.py
+          test "$(find "$RUNNER_TEMP/effectcraft/assets/gpuimage-compat" -maxdepth 1 -name '*.wasm' | wc -l)" -eq 44
+          grep -Fq "EFFECTCRAFT_ANDROID_GPUIMAGE_COMPAT_PACK_V1" "$RUNNER_TEMP/artcraft/lib/build-common.sh"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "effectcraft/assets/gpuimage-compat"
+          bundle = json.loads((root / "bundle.json").read_text(encoding="utf-8"))
+          assert len(bundle["effects"]) == 44
+          assert len({e["id"] for e in bundle["effects"]}) == 44
+          assert all(e["bytes"] >= 1024 and len(e["sha256"]) == 64 for e in bundle["effects"])
+          assert (root / "LICENSE-APACHE-2.0.txt").is_file()
+          assert (root / "NOTICE.txt").is_file()
+          print("Validated 44 GPUImage-compatible WASM filters with Apache-2.0 notices.")
+          PY
+
+      - name: Upload compiled WASM verification artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ae-GPUImage-Compatible-Effects-WASM
+          path: ${{ runner.temp }}/effectcraft/assets/gpuimage-compat/
+          if-no-files-found: error
+          retention-days: 14

@@ -32,7 +32,7 @@ Add Layer drawer.
 
 The restored in-tree `am_editor.rs` page recreates the earlier AM-style mobile editing layout.
 It is a first-pass AM-inspired editor, not the official Alight Motion application and not a claim
-of complete feature parity. The selected AbsentMotion v5.1.1 source remains a separate future
+of complete feature parity. The selected AbsentMotion v5.5.4 source remains a separate future
 integration candidate; it has not been compiled into the current Ae APK.
 
 ## Package size policy
@@ -54,13 +54,12 @@ the AM project parser/player libraries are MIT/Apache-2.0 components. Neither is
 replacement for the Alight Motion application.
 
 A full independent open-source editor has now been selected as the AM-layout base:
-[AbsentMotion](https://github.com/Comett1225/AbsentMotion), release v5.1.1, pinned commit
-`f350576485c42ff7aefa5c2f205b9f1b8ad873f7`. It is a GPL-3.0 Android editor and supports
+[AbsentMotion](https://github.com/Comett1225/AbsentMotion), release v5.5.4, pinned commit
+`5eac10104630ba40706b825e6ff6878e0e804a61`. It is an Apache-2.0 Android editor and supports
 Alight Motion project import, but it is an alternative editor, **not** the official Alight
 Motion source and not proof of exact AM feature parity. The integration must use its own
 Compose editing surface and native renderer as a separate module; it must not be reduced to
-a portrait version of the Ae screen. Preserve its GPL-3.0 notices and provide corresponding
-source when distributing modified binaries.
+a portrait version of the Ae screen. Preserve its Apache-2.0 licence notice and the required attribution when distributing modified binaries.
 
 ## Acceptance checklist
 
