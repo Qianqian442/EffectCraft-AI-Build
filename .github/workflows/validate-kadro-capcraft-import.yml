@@ -78,9 +78,10 @@ jobs:
               assert effect["id"] == "concat.kadro-" + manifest_path.parent.name.removeprefix("kadro-")
               assert effect["kind"] == "effect"
               assert len(data["param"]) <= 8
+              assert "struct Params {" in shader
               assert "fn effect(uv: vec2<f32>) -> vec4<f32>" in shader
               for param in data["param"]:
-                  assert param["key"] in shader, (manifest_path, param["key"])
+                  assert f"{param['key']}: f32" in shader, (manifest_path, param["key"])
           print("Validated 26 CapCraft package manifests and WGSL effect entry points.")
           PY
       - name: Naga-compile every built-in CapCraft effect package
