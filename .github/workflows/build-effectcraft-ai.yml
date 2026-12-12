@@ -2258,6 +2258,21 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
+      - name: Build pinned Skia C++ static libraries for the AM Android renderer
+        working-directory: absentmotion
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ninja >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ninja-build
+          fi
+          chmod +x tools/build_skia.sh tools/build_gn.sh
+          ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370" ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" ./tools/build_skia.sh
+          for lib in skparagraph skshaper skunicode_core skunicode_icu skia pathops skcms freetype2 harfbuzz icu png jpeg webp wuffs zlib expat cpu-features; do
+            test -s "third_party/skia/out/android-arm64/lib$lib.a"
+          done
+
       - name: Build and publish the real AbsentMotion Android library AAR
         shell: bash
         run: |
