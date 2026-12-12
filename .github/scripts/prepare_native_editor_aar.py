@@ -95,7 +95,7 @@ def patch_am_curve_popup(root: Path) -> None:
 """
     if source.count(block) != 1:
         raise SystemExit("AM cyclic curve popup: expected the exact Repeat/Ping-pong block once; refusing a broad editor UI edit.")
-    source = source.replace(block, f"        // {marker}: cyclic easing remains available without the two popup buttons.\\n", 1)
+    source = source.replace(block, f"        // {marker}: cyclic easing remains available without the two popup buttons.\n", 1)
     path.write_text(source, encoding="utf-8")
 
 
