@@ -859,7 +859,7 @@ jobs:
       CARGO_PROFILE_RELEASE_DEBUG: 'false'
 
     steps:
-      - name: Check out ArtCraft Android builder v0.5.0
+      - name: Check out ArtCraft Android builder with native-layout launcher hooks
         uses: actions/checkout@v4
         with:
           repository: MostafaXS1/artcraft-android
