@@ -39,7 +39,11 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install stable Rust
+      - name: Set up Python 3.12 for TOML validation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install stable Rust for Naga validation
         uses: dtolnay/rust-toolchain@stable
       - name: Generate the GPUImage compatibility packages
         env:
@@ -73,5 +77,7 @@ jobs:
           print("Validated 34 unique GPUImage-compatible CapCraft package manifests.")
           PY
       - name: Compile and run native concat-effects package fixture tests
-        working-directory: capcraft-source
+        working-directory: capcraft-source/src
+        env:
+          CARGO_BUILD_JOBS: '2'
         run: cargo test -p concat-effects --lib
