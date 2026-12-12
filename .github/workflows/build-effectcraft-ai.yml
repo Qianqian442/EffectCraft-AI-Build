@@ -42,6 +42,9 @@ on:
       - '.github/scripts/add_ai_person_segmentation_model.py'
       - '.github/scripts/add_ai_person_cutout_effect.py'
       - '.github/scripts/restore_android_plugins.py'
+      - '.github/scripts/gpuimage_compat_effects_pack.rs'
+      - '.github/scripts/build_gpuimage_compat_pack.py'
+      - '.github/workflows/validate-gpuimage-compat.yml'
       - '.github/scripts/add_open_source_craft_plugins.py'
       - '.github/scripts/add_plugin_import_button.py'
       - '.github/scripts/add_zip_plugin_support.py'
@@ -142,6 +145,9 @@ on:
       - '.github/workflows/validate-purzos-mobile-effect-pack.yml'
       - '.github/scripts/build_free_materials_pack.py'
       - '.github/scripts/restore_android_plugins.py'
+      - '.github/scripts/gpuimage_compat_effects_pack.rs'
+      - '.github/scripts/build_gpuimage_compat_pack.py'
+      - '.github/workflows/validate-gpuimage-compat.yml'
       - 'assets/free-materials/**'
   workflow_dispatch:
     inputs:
@@ -1055,6 +1061,13 @@ jobs:
           repository: qwertyonek/craft-plugins
           ref: c50a4b51e58dbfac3aa0a9cfd945d023aeb011e6
           path: craft-plugins-source
+
+      - name: Check out pinned Apache-2.0 GPUImage filter sources
+        uses: actions/checkout@v4
+        with:
+          repository: wasabeef/android-gpuimage
+          ref: ceea576ec931c2968431ad46f1fb2e6d68a542e2
+          path: android-gpuimage-source
 
       - name: Check out pinned MIT purzOS OFX effect source
         uses: actions/checkout@v4
@@ -2096,6 +2109,16 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/build_advanced_mobile_effects_pack.py
           python3 build-assets/.github/scripts/build_advanced_mobile_effects_pack.py
 
+      - name: Build and register 34 Apache-2.0 GPUImage-compatible filters
+        env:
+          GPUIMAGE_DIR: ${{ github.workspace }}/android-gpuimage-source
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/build_gpuimage_compat_pack.py
+          python3 build-assets/.github/scripts/build_gpuimage_compat_pack.py
+
       - name: Build and register MIT purzOS mobile effect ports
         env:
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
@@ -2525,6 +2548,16 @@ jobs:
               exit 1
             }
           done
+          for MODULE in brightness contrast saturation gamma exposure rgb hue white_balance monochrome false_color invert solarize vibrance luminance_threshold posterize emboss halftone crosshatch sobel sketch toon box_blur gaussian_blur zoom_blur swirl bulge sphere_refraction sepia levels haze highlight_shadow cga laplacian dilation; do
+            test -s "source/effectcraft/assets/gpuimage-compat/ec_gpuimage_${MODULE}.wasm"
+            grep -Fq "../../../assets/gpuimage-compat/ec_gpuimage_${MODULE}.wasm" "$LAUNCHER_SRC" || {
+              echo "GPUImage-compatible effect is not embedded in the Android launcher: ${MODULE}" >&2
+              exit 1
+            }
+          done
+          test -s "source/effectcraft/assets/gpuimage-compat/LICENSE-APACHE-2.0.txt"
+          test -s "source/effectcraft/assets/gpuimage-compat/NOTICE.txt"
+          test -s "source/effectcraft/assets/gpuimage-compat/bundle.json"
           grep -Fq "EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1" "$LAUNCHER_SRC"
           test -s "source/effectcraft/assets/purzos-ofx-compat/LICENSE"
           test -s "source/effectcraft/assets/purzos-ofx-compat/catalog.json"
@@ -2595,6 +2628,46 @@ jobs:
             echo "CraftPlugins MIT license notice is missing from the APK." >&2
             exit 1
           }
+          for EFFECT_ID in \
+            "org.gpuimage.brightness" \\
+            "org.gpuimage.contrast" \\
+            "org.gpuimage.saturation" \\
+            "org.gpuimage.gamma" \\
+            "org.gpuimage.exposure" \\
+            "org.gpuimage.rgb" \\
+            "org.gpuimage.hue" \\
+            "org.gpuimage.white-balance" \\
+            "org.gpuimage.monochrome" \\
+            "org.gpuimage.false-color" \\
+            "org.gpuimage.invert" \\
+            "org.gpuimage.solarize" \\
+            "org.gpuimage.vibrance" \\
+            "org.gpuimage.luminance-threshold" \\
+            "org.gpuimage.posterize" \\
+            "org.gpuimage.emboss" \\
+            "org.gpuimage.halftone" \\
+            "org.gpuimage.crosshatch" \\
+            "org.gpuimage.sobel" \\
+            "org.gpuimage.sketch" \\
+            "org.gpuimage.toon" \\
+            "org.gpuimage.box-blur" \\
+            "org.gpuimage.gaussian-blur" \\
+            "org.gpuimage.zoom-blur" \\
+            "org.gpuimage.swirl" \\
+            "org.gpuimage.bulge" \\
+            "org.gpuimage.sphere-refraction" \\
+            "org.gpuimage.sepia" \\
+            "org.gpuimage.levels" \\
+            "org.gpuimage.haze" \\
+            "org.gpuimage.highlight-shadow" \\
+            "org.gpuimage.cga" \\
+            "org.gpuimage.laplacian" \\
+            "org.gpuimage.dilation";
+            grep -Fq "$EFFECT_ID" "$SAPPHIRE_STRINGS" || {
+              echo "GPUImage-compatible effect missing from APK: $EFFECT_ID" >&2
+              exit 1
+            }
+          done
           grep -Fq "org.effectcraft.compat.rsmb-motion-blur" "$SAPPHIRE_STRINGS" || {
             echo "Standalone RSMB-compatible WASM module is missing from APK." >&2
             exit 1
