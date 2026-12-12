@@ -119,6 +119,7 @@ on:
       - '.github/scripts/add_am_brand_label.py'
       - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/add_am_home_layout_handoff.py'
+      - '.github/scripts/add_capcraft_home_layout_switcher.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
       - '.github/scripts/trim_absentmotion_home.py'
       - '.github/scripts/pin_android_signing_certificate.py'
@@ -939,6 +940,27 @@ jobs:
           grep -Fq 'AE_AM_REMOVE_DUPLICATE_CYCLIC_CHIPS_V1' absentmotion/shared/kotlin/app/absentmotion/ui/editor/panels/EasingPanel.kt
           test -s absentmotion/LICENSE
           echo "Pinned native AM source checked out; external navigation and home-only patches applied."
+
+      - name: Check out pinned CapCraft Forge source
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 7980a5af89407a95957570f3a0262aabfb9e0f26
+          path: capcraft-source
+
+      - name: Add shared layout switcher to CapCraft native Home
+        env:
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/add_capcraft_home_layout_switcher.py
+          python3 workflow-source/.github/scripts/add_capcraft_home_layout_switcher.py
+          python3 workflow-source/.github/scripts/add_capcraft_home_layout_switcher.py
+          grep -Fq 'AE_CAPCRAFT_HOME_LAYOUT_SWITCHER_V1' capcraft-source/src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/home/HomeScreen.kt
+          grep -Fq 'onSwitchLayout = onSwitchLayout' capcraft-source/src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/MainActivity.kt
+          test -s capcraft-source/LICENSE
+          git -C capcraft-source diff --check
+          echo "CapCraft native Home patch applied and idempotency checked; host routing and APK embedding remain separate integration work."
 
       - name: Check out pinned CraftPlugins prebuilt WASM effects
         uses: actions/checkout@v4
