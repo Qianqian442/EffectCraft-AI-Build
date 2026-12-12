@@ -140,6 +140,10 @@ jobs:
               'compileSdk = 37',
               'compileSdkMinor = 0',
               'ndkVersion = "30.0.16248370"',
+              'val appVersion = Properties()',
+              'buildConfigField("int", "VERSION_CODE"',
+              'buildConfigField("String", "VERSION_NAME"',
+              'buildConfigField("String", "FLAVOR"',
           )
           for token in required:
               if token not in gradle:
