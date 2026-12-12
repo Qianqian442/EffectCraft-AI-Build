@@ -16,6 +16,8 @@ def transform_gradle(path: Path) -> None:
     if "AE_ABSENTMOTION_LIBRARY_PREP_V1" in s:
         return
     s = replace_once(s, '    id("com.android.application")', '    id("com.android.library")', "application-to-library plugin")
+    s = replace_once(s, 'val appAbi = providers.gradleProperty("amAbi").getOrElse("arm64-v8a")\n', "", "application ABI selector")
+    s = replace_once(s, 'require(appAbi in setOf("arm64-v8a", "x86_64")) { "amAbi must be arm64-v8a or x86_64, not $appAbi" }\n', "", "application ABI validation")
     s = replace_once(s, 'val toolVerificationOff = providers.gradleProperty("toolVerificationOff").orNull == "true"\n', "", "debug override")
     s = replace_once(s, 'val testCopy = providers.gradleProperty("amTest").orNull == "true"\n', "", "test-copy identity")
     s = re.sub(r'if \(toolVerificationOff && gradle\.startParameter\.taskNames\.any \{.*?\n\}\n', "", s, count=1, flags=re.S)
@@ -74,7 +76,6 @@ def transform_gradle(path: Path) -> None:
         }
     }'''
     s = replace_once(s, old, new, "single embedded main source set")
-    s = replace_once(s, 'rootProject.file("version.properties")', 'project.file("../version.properties")', "version properties path")
     s = replace_once(s, 'rootProject.layout.projectDirectory.dir("shared/assets")',
                      'project.layout.projectDirectory.dir("../shared/assets")', "shared assets path")
     s = s.replace('val pack = if (variant.flavorName?.startsWith("compat") == true) packLanguagesCompat else packLanguages',
