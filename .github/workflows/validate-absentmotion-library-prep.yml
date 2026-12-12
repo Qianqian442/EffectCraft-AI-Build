@@ -121,8 +121,10 @@ jobs:
               raise SystemExit("Embedded MainActivity declaration is missing")
           if 'android.intent.action.MAIN' in manifest or 'android.intent.category.LAUNCHER' in manifest:
               raise SystemExit("Embedded module must not declare a second launcher entry")
-          if 'android.permission.CAMERA' in manifest or 'android.permission.RECORD_AUDIO' in manifest:
-              raise SystemExit("Camera/microphone permissions must not be inherited by the editor")
+          if 'android.permission.RECORD_AUDIO' in manifest:
+              raise SystemExit("Microphone permission must not be inherited by the Ae host")
+          if 'uses-permission android:name="android.permission.CAMERA"' not in manifest:
+              raise SystemExit("Camera permission must remain declared for user-initiated QR scanning")
           if 'android:required="false"' not in manifest:
               raise SystemExit("Vulkan feature must remain optional for GLES fallback devices")
           print("AbsentMotion source conversion is deterministic and manifest XML is valid.")
