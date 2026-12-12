@@ -54,6 +54,8 @@ def main() -> None:
         mg = once(mg, 'plugins {\n    id("com.android.library")\n    id("org.jetbrains.kotlin.plugin.compose")\n}', MODULE_PLUGIN, "Maven publication plugin")
     if 'manifestPlaceholders["variant"]' not in mg:
         mg = once(mg, '        minSdk = 33\n', '        minSdk = 33\n        manifestPlaceholders["variant"] = "foss"\n', "library manifest variant placeholder")
+    if "AE_ABSENTMOTION_MAVEN_VARIANT_V1" not in mg:
+        mg = mg.rstrip() + '\n\nandroid {\n    publishing {\n        singleVariant("release")\n    }\n}\n// AE_ABSENTMOTION_MAVEN_VARIANT_V1\n'
     if "AE_ABSENTMOTION_MAVEN_AAR_V1" not in mg:
         mg = mg.rstrip() + PUBLICATION + "\n"
     module_gradle.write_text(mg, encoding="utf-8")
