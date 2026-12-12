@@ -127,6 +127,8 @@ on:
       - '.github/scripts/add_capcraft_home_layout_switcher.py'
       - '.github/scripts/add_native_layout_host_handoff.py'
       - '.github/scripts/wire_native_layout_ui.py'
+      - '.github/scripts/prepare_absentmotion_maven_aar.py'
+      - '.github/scripts/enable_am_aar_host_dependency.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
       - '.github/scripts/trim_absentmotion_home.py'
       - '.github/scripts/import_kadro_effects_to_am.py'
@@ -989,6 +991,16 @@ jobs:
           repository: ${{ github.repository }}
           ref: ${{ github.sha }}
           path: workflow-source
+
+      - name: Enable the generated Ae host to consume the native AM AAR
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/enable_am_aar_host_dependency.py
+          python3 workflow-source/.github/scripts/enable_am_aar_host_dependency.py artcraft
+          python3 workflow-source/.github/scripts/enable_am_aar_host_dependency.py artcraft
+          grep -Fq 'app.absentmotion:absentmotion-android:5.5.4' artcraft/lib/android_project.py
+          grep -Fq 'compileSdk {max(target_sdk, 37)}' artcraft/lib/android_project.py
+          echo "The generated Ae Android project will include the separately-built AM library."
 
       - name: Check out pinned Kadro MIT shader effects
         uses: actions/checkout@v4
@@ -2236,9 +2248,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --install "platform-tools" "platforms;android-35" "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018" "ndk;29.0.13113456" "cmake;3.31.6"
+          sdkmanager --install "platform-tools" "platforms;android-35" "platforms;android-36" "platforms;android-37" "build-tools;35.0.0" "ndk;27.2.12479018" "ndk;29.0.13113456" "ndk;30.0.16248370" "cmake;3.31.6"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Build and publish the real AbsentMotion Android library AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/prepare_absentmotion_maven_aar.py
+          python3 workflow-source/.github/scripts/prepare_absentmotion_android_library.py absentmotion
+          python3 workflow-source/.github/scripts/prepare_absentmotion_maven_aar.py absentmotion
+          python3 workflow-source/.github/scripts/prepare_absentmotion_maven_aar.py absentmotion
+          test -s absentmotion/LICENSE
+          test -s absentmotion/NOTICE
+          test -s absentmotion/THIRD_PARTY_NOTICES.md
+          (cd absentmotion && ./gradlew --no-daemon :app:publishToMavenLocal)
+          test -s "$HOME/.m2/repository/app/absentmotion/absentmotion-android/5.5.4/absentmotion-android-5.5.4.aar"
+          test -s "$HOME/.m2/repository/app/absentmotion/absentmotion-android/5.5.4/absentmotion-android-5.5.4.pom"
+          echo "Built and published the pinned AM library AAR with its Maven dependency metadata."
 
       - name: Build Android ARM64 Bionic exec bridge for Wine/Hangover children
         shell: bash
