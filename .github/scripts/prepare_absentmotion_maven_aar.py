@@ -46,7 +46,8 @@ def main() -> None:
     if not root_gradle.is_file() or not module_gradle.is_file():
         raise SystemExit("AbsentMotion Gradle project is incomplete")
     rg = root_gradle.read_text(encoding="utf-8")
-    rg = once(rg, ROOT_PLUGIN, ROOT_LIBRARY_PLUGIN, "Android library plugin version")
+    if 'id("com.android.library") version "9.4.1" apply false' not in rg:
+        rg = once(rg, ROOT_PLUGIN, ROOT_LIBRARY_PLUGIN, "Android library plugin version")
     root_gradle.write_text(rg, encoding="utf-8")
     mg = module_gradle.read_text(encoding="utf-8")
     if 'id("maven-publish")' not in mg:
