@@ -11,8 +11,8 @@ from pathlib import Path
 
 UPSTREAM_COMMIT = "a7adb40f5be5c5c26afdfed08de3b5ce6ec4990c"
 MARKER = "EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1"
-CACHE_OLD = 'const BUILTIN_EFFECTS_VERSION: &str = "5.4.0";'
-CACHE_NEW = 'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";'
+CACHE_OLD = 'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";'
+CACHE_NEW = 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";'
 ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\\n'
 
 MODULES = {
@@ -154,7 +154,7 @@ def main() -> None:
         )
         builder = builder.replace(ANCHOR, entries + ANCHOR, 1)
         if CACHE_OLD not in builder:
-            raise SystemExit("Android 效果缓存版本不是预期的 5.4.0，拒绝继续")
+            raise SystemExit("Android 效果缓存版本不是预期的 5.5.0，拒绝继续")
         builder = builder.replace(CACHE_OLD, CACHE_NEW, 1)
         builder = builder.replace(
             '        log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());',
