@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Make the prepared AbsentMotion Android library publishable as a local Maven AAR."""
 from __future__ import annotations
+import re
 import sys
 from pathlib import Path
 
@@ -67,18 +68,21 @@ def main() -> None:
     if not wrapper.is_file():
         raise SystemExit("AbsentMotion Gradle wrapper properties are missing")
     wp = wrapper.read_text(encoding="utf-8")
-    wp = once(
-        wp,
-        "distributionUrl=https\\\\://services.gradle.org/distributions/gradle-9.8.2-bin.zip",
-        "distributionUrl=https\\\\://services.gradle.org/distributions/gradle-9.8.1-bin.zip",
-        "Gradle wrapper compatibility",
-    )
-    wp = once(
-        wp,
-        "distributionSha256Sum=21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607",
-        "distributionSha256Sum=dce76f55f8e251a3a1f130eb120f30b3d271de2b76c9b0729d316b5a1b6dc01f",
-        "Gradle wrapper checksum",
-    )
+    url_match = re.search(r"(?m)^distributionUrl=(.+)$", wp)
+    if not url_match:
+        raise SystemExit("Gradle wrapper distributionUrl property is missing")
+    current_url = url_match.group(1).strip()
+    if not current_url.startswith("https\://services.gradle.org/distributions/gradle-"):
+        raise SystemExit(f"Unexpected Gradle wrapper distribution URL: {current_url}")
+    next_url = re.sub(r"gradle-[0-9.]+-bin\.zip$", "gradle-9.8.1-bin.zip", current_url)
+    if next_url == current_url and "gradle-9.8.1-bin.zip" not in current_url:
+        raise SystemExit(f"Cannot normalize Gradle wrapper URL: {current_url}")
+    wp = re.sub(r"(?m)^distributionUrl=.*$", lambda _: "distributionUrl=" + next_url, wp)
+    checksum_line = "distributionSha256Sum=dce76f55f8e251a3a1f130eb120f30b3d271de2b76c9b0729d316b5a1b6dc01f"
+    if re.search(r"(?m)^distributionSha256Sum=", wp):
+        wp = re.sub(r"(?m)^distributionSha256Sum=.*$", checksum_line, wp)
+    else:
+        wp = wp.rstrip() + "\n" + checksum_line + "\n"
     wrapper.write_text(wp, encoding="utf-8")
     mg = module_gradle.read_text(encoding="utf-8")
     # Keep the library within the SDK/NDK toolchain already used by Ae's Android builder.
