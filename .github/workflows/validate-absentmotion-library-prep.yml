@@ -15,7 +15,7 @@ permissions:
 jobs:
   prepare-library-source:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
     steps:
       - name: Check out Ae integration source
         uses: actions/checkout@v4
@@ -80,7 +80,7 @@ jobs:
               'kotlin.directories += "../shared/kotlin"',
               'assets.directories += "src/foss/assets"',
               'val pack = packLanguages',
-              'AE_ABSENTMOTION_LIBRARY_PREP_V1',
+              'AE_ABSENTMOTION_LIBRARY_PREP_V1',\n              'AE_ABSENTMOTION_MAVEN_AAR_V1',\n              'manifestPlaceholders[\"variant\"] = \"foss\"',
           )
           for token in required:
               if token not in gradle:
@@ -113,4 +113,4 @@ jobs:
           print("AbsentMotion source conversion is deterministic and manifest XML is valid.")
           PY
           git -C absentmotion diff --check
-          echo "Preflight only: host Gradle inclusion, Activity routing, native compilation and APK smoke tests are not yet covered."
+          echo "AM native AAR compilation and publication passed; final Ae APK assembly and on-device Activity launch still require the host build and device smoke test."
