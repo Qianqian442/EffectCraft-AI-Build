@@ -40,6 +40,29 @@ const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.advanced.3d-cylinder","
 #[cfg(advanced_particles)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.advanced.cinematic-particles","name":"电影级三维粒子","category":"粒子","version":"1.0.0","author":"效果工坊","description":"可关键帧驱动的三维发射粒子效果，支持连续发射、生命周期、重力、风力、湍流、透视、尺寸变化和颜色渐变。适合火花、尘埃、雪花、魔法光点、烟尘粒子和电影氛围叠加。","params":[{"id":"emitter_x","name":"发射器横向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"emitter_y","name":"发射器纵向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"rate","name":"每秒发射数量","type":"slider","default":180,"min":1,"max":500,"decimals":0},{"id":"lifetime","name":"粒子生命周期","type":"slider","default":2.4,"min":0.1,"max":6,"decimals":2},{"id":"speed","name":"初始速度","type":"slider","default":220,"min":0,"max":1200,"decimals":1},{"id":"angle","name":"发射方向","type":"angle","default":270},{"id":"spread","name":"方向扩散范围","type":"slider","default":60,"min":0,"max":360,"decimals":1},{"id":"gravity","name":"重力加速度","type":"slider","default":90,"min":-2000,"max":2000,"decimals":1},{"id":"wind","name":"水平风力","type":"slider","default":0,"min":-1000,"max":1000,"decimals":1},{"id":"turbulence","name":"湍流幅度","type":"slider","default":18,"min":0,"max":800,"decimals":1},{"id":"size","name":"粒子基础尺寸","type":"slider","default":5,"min":1,"max":60,"decimals":1},{"id":"size_variation","name":"尺寸随机变化","type":"slider","default":0.6,"min":0,"max":1,"decimals":3},{"id":"opacity","name":"整体不透明度","type":"slider","default":0.85,"min":0,"max":1,"decimals":3},{"id":"fade","name":"生命周期淡出","type":"slider","default":0.55,"min":0,"max":1,"decimals":3},{"id":"perspective","name":"三维透视深度","type":"slider","default":0.45,"min":0,"max":2,"decimals":3},{"id":"start_color","name":"粒子起始颜色","type":"color","default":[1,0.7,0.25,1]},{"id":"end_color","name":"粒子结束颜色","type":"color","default":[0.25,0.65,1,0]},{"id":"seed","name":"随机种子","type":"slider","default":17,"min":0,"max":10000,"decimals":0},{"id":"style","name":"粒子外观","type":"popup","default":0,"options":["柔和光点","实心圆粒","方形粒子"]}]}"#;
 
+
+#[cfg(ne_deep_glow)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.deep-glow","name":"深度柔光","category":"光效","version":"1.0.0","author":"效果工坊","description":"独立实现的高光扩散与柔和辉光效果，可调整阈值、扩散范围和光晕强度。","params":[{"id":"threshold","name":"高光阈值","type":"slider","default":0.55,"min":0,"max":2,"decimals":3},{"id":"gain","name":"光晕增益","type":"slider","default":1.2,"min":0,"max":5,"decimals":2},{"id":"radius","name":"扩散半径","type":"slider","default":12,"min":1,"max":96,"decimals":1},{"id":"softness","name":"阈值柔化","type":"slider","default":0.3,"min":0.01,"max":1,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(ne_radial_rays)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.radial-rays","name":"径向光束","category":"光效","version":"1.0.0","author":"效果工坊","description":"围绕可定位中心生成逐渐衰减的放射光束，可调光束数量、长度、相位与亮度。","params":[{"id":"center_x","name":"中心横向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"center_y","name":"中心纵向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"rays","name":"光束数量","type":"slider","default":24,"min":4,"max":128,"decimals":0},{"id":"length","name":"光束长度","type":"slider","default":0.9,"min":0.1,"max":2,"decimals":2},{"id":"intensity","name":"光束亮度","type":"slider","default":1.5,"min":0,"max":5,"decimals":2},{"id":"phase","name":"光束旋转","type":"angle","default":0},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(ne_linear_streaks)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.linear-streaks","name":"线性光斑拖尾","category":"光效","version":"1.0.0","author":"效果工坊","description":"沿指定方向采样高光并形成线性拖尾，适合镜头光线和高光拉丝。","params":[{"id":"angle","name":"拖尾方向","type":"angle","default":0},{"id":"length","name":"拖尾长度","type":"slider","default":28,"min":1,"max":160,"decimals":1},{"id":"threshold","name":"高光阈值","type":"slider","default":0.6,"min":0,"max":2,"decimals":3},{"id":"strength","name":"拖尾强度","type":"slider","default":1.2,"min":0,"max":5,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(ne_magic_sharp)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.magic-sharp","name":"边缘保真锐化","category":"模糊与锐化","version":"1.0.0","author":"效果工坊","description":"以邻域细节差值增强轮廓，同时通过阈值抑制平坦区域噪点。","params":[{"id":"radius","name":"细节半径","type":"slider","default":1.5,"min":0.5,"max":8,"decimals":2},{"id":"amount","name":"锐化强度","type":"slider","default":1.1,"min":0,"max":4,"decimals":2},{"id":"threshold","name":"细节阈值","type":"slider","default":0.025,"min":0,"max":0.5,"decimals":3},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(ne_gradient_ramp)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.gradient-ramp","name":"双色渐变映射","category":"颜色校正","version":"1.0.0","author":"效果工坊","description":"按角度把两种颜色映射为连续渐变，可对画面进行双色着色和氛围调色。","params":[{"id":"angle","name":"渐变方向","type":"angle","default":0},{"id":"start_color","name":"起始颜色","type":"color","default":[0.05,0.12,0.3,1]},{"id":"end_color","name":"结束颜色","type":"color","default":[1,0.55,0.12,1]},{"id":"mix","name":"混合强度","type":"slider","default":65,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(ne_camera_shake)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.camera-shake","name":"时序画面抖动","category":"扭曲","version":"1.0.0","author":"效果工坊","description":"基于图层时间生成可重复的二维抖动位移，可调幅度、频率、随机种子和方向。","params":[{"id":"amount","name":"抖动幅度","type":"slider","default":5,"min":0,"max":80,"decimals":1},{"id":"frequency","name":"抖动频率","type":"slider","default":8,"min":0.1,"max":40,"decimals":2},{"id":"seed","name":"随机种子","type":"slider","default":13,"min":0,"max":1000,"decimals":0},{"id":"angle","name":"主抖动方向","type":"angle","default":0},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+#[cfg(ne_ripple)]
+const MANIFEST: &str = r#"{"api":1,"id":"org.effectcraft.necompat.ripple","name":"径向波纹","category":"扭曲","version":"1.0.0","author":"效果工坊","description":"从指定中心向外传播正弦波形位移，支持波纹频率、振幅和动画速度。","params":[{"id":"center_x","name":"中心横向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"center_y","name":"中心纵向位置","type":"slider","default":0.5,"min":0,"max":1,"decimals":3},{"id":"amplitude","name":"波纹振幅","type":"slider","default":8,"min":0,"max":80,"decimals":1},{"id":"frequency","name":"波纹密度","type":"slider","default":5,"min":0.1,"max":30,"decimals":2},{"id":"speed","name":"传播速度","type":"slider","default":1.2,"min":-8,"max":8,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+
+
 thread_local! { static BUF: RefCell<Vec<u64>> = const { RefCell::new(Vec::new()) }; }
 
 #[unsafe(no_mangle)]
@@ -407,6 +430,173 @@ fn render_cylinder(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
 }
 
 
+
+#[cfg(ne_deep_glow)]
+fn render_ne_deep_glow(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let src=frame.to_vec();
+    let threshold=p[0].clamp(0.0,2.0) as f32;
+    let gain=p[1].clamp(0.0,5.0) as f32;
+    let radius=p[2].clamp(1.0,96.0) as f32;
+    let softness=p[3].clamp(0.01,1.0) as f32;
+    let mix=(p[4].clamp(0.0,100.0)/100.0) as f32;
+    let taps=[(-1.0_f32,0.0_f32),(1.0,0.0),(0.0,-1.0),(0.0,1.0),
+              (-0.707,-0.707),(0.707,-0.707),(-0.707,0.707),(0.707,0.707)];
+    for y in 0..h { for x in 0..w {
+        let mut glow=[0.0_f32;3];
+        for (dx,dy) in taps {
+            let q=sample(&src,w,h,x as f32+dx*radius,y as f32+dy*radius);
+            let mask=((luma(q)-threshold)/softness).clamp(0.0,1.0);
+            for c in 0..3 { glow[c]+=q[c]*mask*0.125; }
+        }
+        let i=y*w+x;
+        for c in 0..3 { frame[i][c]=(src[i][c]+glow[c]*gain*mix).clamp(0.0,16.0); }
+        frame[i][3]=src[i][3];
+    }}
+    0
+}
+
+#[cfg(ne_radial_rays)]
+fn render_ne_radial_rays(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let cx=p[0].clamp(0.0,1.0) as f32*(w.saturating_sub(1)) as f32;
+    let cy=p[1].clamp(0.0,1.0) as f32*(h.saturating_sub(1)) as f32;
+    let rays=p[2].clamp(4.0,128.0) as f32;
+    let length=p[3].clamp(0.1,2.0) as f32;
+    let intensity=p[4].clamp(0.0,5.0) as f32;
+    let phase=(p[5] as f32).to_radians();
+    let mix=(p[6].clamp(0.0,100.0)/100.0) as f32;
+    let scale=w.min(h).max(1) as f32;
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let dx=x as f32-cx; let dy=y as f32-cy;
+        let r=(dx*dx+dy*dy).sqrt()/scale;
+        let theta=dy.atan2(dx);
+        let spoke=(0.5+0.5*(theta*rays+phase).cos()).powf(10.0);
+        let fade=(1.0-r/length).clamp(0.0,1.0);
+        let source=(luma(src[y*w+x])-0.18).max(0.0)+0.025;
+        let add=spoke*fade*source*intensity*mix;
+        let i=y*w+x;
+        for c in 0..3 { frame[i][c]=(src[i][c]+add).clamp(0.0,16.0); }
+        frame[i][3]=src[i][3];
+    }}
+    0
+}
+
+#[cfg(ne_linear_streaks)]
+fn render_ne_linear_streaks(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let angle=(p[0] as f32).to_radians();
+    let length=p[1].clamp(1.0,160.0) as f32;
+    let threshold=p[2].clamp(0.0,2.0) as f32;
+    let strength=p[3].clamp(0.0,5.0) as f32;
+    let mix=(p[4].clamp(0.0,100.0)/100.0) as f32;
+    let vx=angle.cos(); let vy=angle.sin();
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let mut streak=[0.0_f32;3]; let mut total=0.0_f32;
+        for tap in -4..=4 {
+            let t=tap as f32/4.0;
+            let q=sample(&src,w,h,x as f32+vx*length*t,y as f32+vy*length*t);
+            let bright=(luma(q)-threshold).max(0.0);
+            let weight=(-0.16*(tap*tap) as f32).exp();
+            for c in 0..3 { streak[c]+=q[c]*bright*weight; }
+            total+=weight;
+        }
+        let i=y*w+x;
+        for c in 0..3 { frame[i][c]=(src[i][c]+streak[c]/total.max(1e-4)*strength*mix).clamp(0.0,16.0); }
+        frame[i][3]=src[i][3];
+    }}
+    0
+}
+
+#[cfg(ne_magic_sharp)]
+fn render_ne_magic_sharp(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let src=frame.to_vec();
+    let radius=p[0].clamp(0.5,8.0) as f32;
+    let amount=p[1].clamp(0.0,4.0) as f32;
+    let threshold=p[2].clamp(0.0,0.5) as f32;
+    let mix=(p[3].clamp(0.0,100.0)/100.0) as f32;
+    for y in 0..h { for x in 0..w {
+        let a=sample(&src,w,h,x as f32-radius,y as f32);
+        let b=sample(&src,w,h,x as f32+radius,y as f32);
+        let c=sample(&src,w,h,x as f32,y as f32-radius);
+        let d=sample(&src,w,h,x as f32,y as f32+radius);
+        let i=y*w+x;
+        for ch in 0..3 {
+            let blurred=(a[ch]+b[ch]+c[ch]+d[ch])*0.25;
+            let detail=src[i][ch]-blurred;
+            let detail=detail.signum()*(detail.abs()-threshold).max(0.0);
+            frame[i][ch]=(src[i][ch]+detail*amount*mix).clamp(0.0,16.0);
+        }
+        frame[i][3]=src[i][3];
+    }}
+    0
+}
+
+#[cfg(ne_gradient_ramp)]
+fn render_ne_gradient_ramp(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i32 {
+    let angle=(p[0] as f32).to_radians();
+    let dx=angle.cos(); let dy=angle.sin();
+    let start=[p[1] as f32,p[2] as f32,p[3] as f32,p[4] as f32];
+    let end=[p[5] as f32,p[6] as f32,p[7] as f32,p[8] as f32];
+    let mix=(p[9].clamp(0.0,100.0)/100.0) as f32;
+    let wm=w.saturating_sub(1).max(1) as f32;
+    let hm=h.saturating_sub(1).max(1) as f32;
+    for y in 0..h { for x in 0..w {
+        let nx=x as f32/wm-0.5; let ny=y as f32/hm-0.5;
+        let t=(0.5+dx*nx+dy*ny).clamp(0.0,1.0);
+        let i=y*w+x;
+        for c in 0..3 {
+            let color=start[c]+(end[c]-start[c])*t;
+            frame[i][c]=(frame[i][c]*(1.0-mix)+color*mix).clamp(0.0,16.0);
+        }
+    }}
+    0
+}
+
+#[cfg(ne_camera_shake)]
+fn render_ne_camera_shake(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64],time:f64)->i32 {
+    let amount=p[0].clamp(0.0,80.0) as f32;
+    let frequency=p[1].clamp(0.1,40.0) as f32;
+    let seed=p[2] as f32;
+    let angle=(p[3] as f32).to_radians();
+    let mix=(p[4].clamp(0.0,100.0)/100.0) as f32;
+    let phase=time as f32*frequency*std::f32::consts::TAU+seed;
+    let distance=amount*(phase.sin()*0.72+(phase*1.73+0.6).sin()*0.28);
+    let dx=distance*angle.cos();
+    let dy=distance*angle.sin();
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let moved=sample(&src,w,h,x as f32-dx,y as f32-dy);
+        let i=y*w+x;
+        for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix)+moved[c]*mix; }
+    }}
+    0
+}
+
+#[cfg(ne_ripple)]
+fn render_ne_ripple(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64],time:f64)->i32 {
+    let cx=p[0].clamp(0.0,1.0) as f32*(w.saturating_sub(1)) as f32;
+    let cy=p[1].clamp(0.0,1.0) as f32*(h.saturating_sub(1)) as f32;
+    let amplitude=p[2].clamp(0.0,80.0) as f32;
+    let frequency=p[3].clamp(0.1,30.0) as f32;
+    let speed=p[4].clamp(-8.0,8.0) as f32;
+    let mix=(p[5].clamp(0.0,100.0)/100.0) as f32;
+    let scale=w.min(h).max(1) as f32;
+    let src=frame.to_vec();
+    for y in 0..h { for x in 0..w {
+        let dx=x as f32-cx; let dy=y as f32-cy;
+        let distance=(dx*dx+dy*dy).sqrt();
+        let phase=distance/scale*frequency*std::f32::consts::TAU-time as f32*speed*std::f32::consts::TAU;
+        let envelope=(-distance/(scale*0.8)).exp();
+        let offset=phase.sin()*amplitude*envelope;
+        let inv=1.0/distance.max(1.0);
+        let warped=sample(&src,w,h,x as f32+dx*inv*offset,y as f32+dy*inv*offset);
+        let i=y*w+x;
+        for c in 0..4 { frame[i][c]=src[i][c]*(1.0-mix)+warped[c]*mix; }
+    }}
+    0
+}
+
+
 #[cfg(test)]
 mod advanced_effect_tests {
     fn source_frame(width:usize,height:usize)->Vec<[f32;4]> {
@@ -437,6 +627,15 @@ mod advanced_effect_tests {
         #[cfg(advanced_sphere3d)] { super::render_sphere(&mut frame,w,h,&[0.0,25.0,0.0,1.0,0.7,135.0,0.25,100.0]); }
         #[cfg(advanced_cylinder3d)] { super::render_cylinder(&mut frame,w,h,&[0.0,25.0,0.0,1.0,0.7,135.0,0.25,100.0]); }
         #[cfg(advanced_particles)] { super::render_particles(&mut frame,w,h,&[0.5,0.5,10.0,2.0,8.0,270.0,50.0,12.0,0.0,2.0,3.0,0.2,0.9,0.6,0.2,1.0,0.65,0.3,1.0,0.3,0.7,1.0,0.0,17.0,0.0],1.0); }
+
+        #[cfg(ne_deep_glow)] { super::render_ne_deep_glow(&mut frame,w,h,&[0.2,1.4,4.0,0.3,100.0]); }
+        #[cfg(ne_radial_rays)] { super::render_ne_radial_rays(&mut frame,w,h,&[0.5,0.5,32.0,1.0,2.2,24.0,100.0]); }
+        #[cfg(ne_linear_streaks)] { super::render_ne_linear_streaks(&mut frame,w,h,&[25.0,18.0,0.2,1.5,100.0]); }
+        #[cfg(ne_magic_sharp)] { super::render_ne_magic_sharp(&mut frame,w,h,&[1.5,1.8,0.005,100.0]); }
+        #[cfg(ne_gradient_ramp)] { super::render_ne_gradient_ramp(&mut frame,w,h,&[35.0,0.05,0.1,0.3,1.0,1.0,0.45,0.12,1.0,70.0]); }
+        #[cfg(ne_camera_shake)] { super::render_ne_camera_shake(&mut frame,w,h,&[4.0,9.0,17.0,32.0,100.0],0.7); }
+        #[cfg(ne_ripple)] { super::render_ne_ripple(&mut frame,w,h,&[0.5,0.5,8.0,5.0,1.4,100.0],0.6); }
+
         check(frame,&before);
     }
 }
@@ -459,6 +658,13 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
         #[cfg(advanced_sphere3d)] { 8 }
         #[cfg(advanced_cylinder3d)] { 8 }
         #[cfg(advanced_particles)] { 25 }
+        #[cfg(ne_deep_glow)] { 5 }
+        #[cfg(ne_radial_rays)] { 7 }
+        #[cfg(ne_linear_streaks)] { 5 }
+        #[cfg(ne_magic_sharp)] { 4 }
+        #[cfg(ne_gradient_ramp)] { 10 }
+        #[cfg(ne_camera_shake)] { 5 }
+        #[cfg(ne_ripple)] { 6 }
     };
     if nparams<needed { return 1; }
     let values=unsafe { std::slice::from_raw_parts(params as *const f64,nparams as usize) };
@@ -476,4 +682,11 @@ pub unsafe extern "C" fn ec_render(pixels:i32,width:i32,height:i32,params:i32,np
     #[cfg(advanced_sphere3d)] { render_sphere(frame,w,h,values) }
     #[cfg(advanced_cylinder3d)] { render_cylinder(frame,w,h,values) }
     #[cfg(advanced_particles)] { render_particles(frame,w,h,values,time) }
+    #[cfg(ne_deep_glow)] { render_ne_deep_glow(frame,w,h,values) }
+    #[cfg(ne_radial_rays)] { render_ne_radial_rays(frame,w,h,values) }
+    #[cfg(ne_linear_streaks)] { render_ne_linear_streaks(frame,w,h,values) }
+    #[cfg(ne_magic_sharp)] { render_ne_magic_sharp(frame,w,h,values) }
+    #[cfg(ne_gradient_ramp)] { render_ne_gradient_ramp(frame,w,h,values) }
+    #[cfg(ne_camera_shake)] { render_ne_camera_shake(frame,w,h,values,time) }
+    #[cfg(ne_ripple)] { render_ne_ripple(frame,w,h,values,time) }
 }
