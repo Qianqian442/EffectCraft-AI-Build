@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           source_file=".github/scripts/advanced_mobile_effects_pack.rs"
-          for effect in vignette chromatic kaleidoscope grain pixelate edge scanlines glitch cube3d sphere3d cylinder3d particles ne_deep_glow ne_radial_rays ne_linear_streaks ne_magic_sharp ne_gradient_ramp ne_camera_shake ne_ripple; do
+          for effect in vignette chromatic kaleidoscope grain pixelate edge scanlines glitch cube3d sphere3d cylinder3d particles ne_deep_glow ne_radial_rays ne_linear_streaks ne_magic_sharp ne_gradient_ramp ne_camera_shake ne_ripple gpuimage_glass_sphere gpuimage_kuwahara gpuimage_adaptive_threshold gpuimage_lbp gpuimage_polka_dot gpuimage_perlin gpuimage_threshold_sketch gpuimage_tilt_shift; do
             echo "Testing advanced_$effect"
             rustc --edition=2024 --test --cfg "advanced_$effect" "$source_file" -o "$RUNNER_TEMP/test_$effect"
             "$RUNNER_TEMP/test_$effect" --nocapture
@@ -58,16 +58,16 @@ jobs:
           EFFECTCRAFT_DIR="$RUNNER_TEMP/effectcraft" \
           ARTCRAFT_DIR="$RUNNER_TEMP/artcraft" \
             python3 .github/scripts/build_advanced_mobile_effects_pack.py
-          test "$(find "$RUNNER_TEMP/effectcraft/assets/advanced-mobile-compat" -maxdepth 1 -name '*.wasm' | wc -l)" -eq 19
+          test "$(find "$RUNNER_TEMP/effectcraft/assets/advanced-mobile-compat" -maxdepth 1 -name '*.wasm' | wc -l)" -eq 27
           grep -Fq 'EFFECTCRAFT_ANDROID_ADVANCED_MOBILE_EFFECTS_V1' "$RUNNER_TEMP/artcraft/lib/build-common.sh"
           python3 - <<'PY'
           import json, os
           from pathlib import Path
           bundle = json.loads((Path(os.environ["RUNNER_TEMP"]) / "effectcraft/assets/advanced-mobile-compat/bundle.json").read_text())
-          assert len(bundle["effects"]) == 19
-          assert len({e["id"] for e in bundle["effects"]}) == 19
+          assert len(bundle["effects"]) == 27
+          assert len({e["id"] for e in bundle["effects"]}) == 27
           assert all(e["bytes"] >= 1024 for e in bundle["effects"])
-          print("Validated", len(bundle["effects"]), "advanced effects including three 3D renderers and seven independently implemented NE-style effects")
+          print("Validated", len(bundle["effects"]), "advanced effects including three 3D renderers, seven NE-style effects, and eight additional GPUImage-family effects")
           PY
 
       - name: Upload verified isolated WASM modules
