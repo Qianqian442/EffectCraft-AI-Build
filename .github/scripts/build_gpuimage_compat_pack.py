@@ -53,6 +53,16 @@ MODULES = {
     "cga": ("org.gpuimage.cga", "GPUImageCGAColorspaceFilter.java", 2),
     "laplacian": ("org.gpuimage.laplacian", "GPUImageLaplacianFilter.java", 2),
     "dilation": ("org.gpuimage.dilation", "GPUImageDilationFilter.java", 1),
+    "grayscale": ("org.gpuimage.grayscale", "GPUImageGrayscaleFilter.java", 1),
+    "pixelation": ("org.gpuimage.pixelation", "GPUImagePixelationFilter.java", 2),
+    "vignette": ("org.gpuimage.vignette", "GPUImageVignetteFilter.java", 3),
+    "sharpen": ("org.gpuimage.sharpen", "GPUImageSharpenFilter.java", 3),
+    "color_balance": ("org.gpuimage.color-balance", "GPUImageColorBalanceFilter.java", 3),
+    "smooth_toon": ("org.gpuimage.smooth-toon", "GPUImageSmoothToonFilter.java", 3),
+    "glass_sphere": ("org.gpuimage.glass-sphere", "GPUImageGlassSphereFilter.java", 5),
+    "bilateral_blur": ("org.gpuimage.bilateral-blur", "GPUImageBilateralBlurFilter.java", 3),
+    "kuwahara": ("org.gpuimage.kuwahara", "GPUImageKuwaharaFilter.java", 2),
+    "transform": ("org.gpuimage.transform", "GPUImageTransformFilter.java", 5),
 }
 EXPORTS = (b"ec_api_version", b"ec_manifest_ptr", b"ec_manifest_len", b"ec_alloc", b"ec_render")
 RUST_FILE = Path(__file__).with_name("gpuimage_compat_effects_pack.rs")
