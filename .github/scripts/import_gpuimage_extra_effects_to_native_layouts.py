@@ -205,7 +205,7 @@ input = [0.2, 0.3, 0.4, 1.0]
 expect = [0.2, 0.3, 0.4, 1.0]
 ''',encoding="utf-8")
         parsed=tomllib.loads(manifest)
-        assert parsed["effect"]["id"]=="ae.gpuimage."+effect["slug"]
+        assert parsed["effect"]["id"]=="ae.gpuimage-"+effect["slug"]
         assert parsed["wgsl"]["entry"]=="effect.wgsl"
         assert all(p[0] in shader.split("fn effect")[0] for p in effect["params"])
     (capcraft/"LICENSE-GPUIMAGE-APACHE-2.0.txt").write_text(license_text,encoding="utf-8")
