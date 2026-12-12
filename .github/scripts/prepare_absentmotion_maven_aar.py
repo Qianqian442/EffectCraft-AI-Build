@@ -48,7 +48,38 @@ def main() -> None:
     rg = root_gradle.read_text(encoding="utf-8")
     if 'id("com.android.library") version "9.4.1" apply false' not in rg:
         rg = once(rg, ROOT_PLUGIN, ROOT_LIBRARY_PLUGIN, "Android library plugin version")
+    # Kotlin 2.4.21's Compose plugin marker is not resolvable from the configured
+    # plugin repositories in CI. Pin the published 2.5.0 KGP + Compose pair.
+    rg = once(
+        rg,
+        'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")',
+        'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")',
+        "Kotlin Gradle plugin version",
+    )
+    rg = once(
+        rg,
+        'id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false',
+        'id("org.jetbrains.kotlin.plugin.compose") version "2.5.0" apply false',
+        "Compose compiler plugin version",
+    )
     root_gradle.write_text(rg, encoding="utf-8")
+    wrapper = root / "gradle" / "wrapper" / "gradle-wrapper.properties"
+    if not wrapper.is_file():
+        raise SystemExit("AbsentMotion Gradle wrapper properties are missing")
+    wp = wrapper.read_text(encoding="utf-8")
+    wp = once(
+        wp,
+        "distributionUrl=https\\\\://services.gradle.org/distributions/gradle-9.8.2-bin.zip",
+        "distributionUrl=https\\\\://services.gradle.org/distributions/gradle-9.8.1-bin.zip",
+        "Gradle wrapper compatibility",
+    )
+    wp = once(
+        wp,
+        "distributionSha256Sum=21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607",
+        "distributionSha256Sum=dce76f55f8e251a3a1f130eb120f30b3d271de2b76c9b0729d316b5a1b6dc01f",
+        "Gradle wrapper checksum",
+    )
+    wrapper.write_text(wp, encoding="utf-8")
     mg = module_gradle.read_text(encoding="utf-8")
     # Keep the library within the SDK/NDK toolchain already used by Ae's Android builder.
     mg = once(mg, "    compileSdk = 37\n", "    compileSdk = 35\n", "AbsentMotion compile SDK compatibility")
