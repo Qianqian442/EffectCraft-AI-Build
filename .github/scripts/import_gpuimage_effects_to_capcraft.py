@@ -627,7 +627,7 @@ def main() -> None:
     )
     # Fail closed if any package did not produce both a manifest and executable shader.
     for slug in EFFECTS:
-        folder = packages / f"gpuimage.{slug.replace('_','-')}"
+        folder = packages / f"concat.gpuimage-{slug.replace('_','-')}"
         manifest = (folder / "effect.toml").read_text(encoding="utf-8")
         shader = (folder / "effect.wgsl").read_text(encoding="utf-8")
         if f'id = "concat.gpuimage-{slug.replace("_","-")}"' not in manifest or "fn effect(uv: vec2<f32>) -> vec4<f32>" not in shader:
