@@ -121,6 +121,80 @@ def patch_am(root: Path) -> None:
         raise SystemExit("AbsentMotion Apache-2.0 LICENSE is required.")
 
 
+def patch_am_phone_toolbar(root: Path) -> None:
+    """Move secondary AM top-bar actions into a compact phone overflow menu.
+
+    Desktop retains the upstream toolbar unchanged. On phones, the project-settings,
+    parent-link and delete actions remain available from the overflow menu rather than
+    consuming permanent top-bar slots. Export remains directly visible.
+    """
+    path = root / "shared/kotlin/app/absentmotion/ui/editor/EditorTopBar.kt"
+    source = path.read_text(encoding="utf-8")
+    source = replace_once(
+        source,
+        "    var parentMenuOpen by remember { mutableStateOf(false) }\n",
+        "    var parentMenuOpen by remember { mutableStateOf(false) }\n"
+        "    var phoneMenuOpen by remember { mutableStateOf(false) }\n",
+        "AM phone overflow state",
+    )
+    old_project = """        if (layer == null) {
+            ToolBadges()
+            BarButton(ChromeIcons.Gear, stringResource(R.string.topbar_project_settings), cell.enterFade().tutorialTarget("gear")) { act { settingsOpen = true } }
+            val exportPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }"""
+    new_project = """        if (layer == null) {
+            ToolBadges()
+            if (deskLayout) {
+                BarButton(ChromeIcons.Gear, stringResource(R.string.topbar_project_settings), cell.enterFade().tutorialTarget("gear")) { act { settingsOpen = true } }
+            } else {
+                BarButton(ChromeIcons.More, stringResource(R.string.topbar_project_settings), cell.enterFade()) { act { phoneMenuOpen = true } }
+            }
+            val exportPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }"""
+    source = replace_once(source, old_project, new_project, "AM phone project top bar")
+    old_layer = """        } else if (!inPanel) {
+            Spacer(Modifier.width(5.dp))
+            Box(cell.enterFade().buttonLabel(stringResource(R.string.structure_link_parent)).clickable { act { parentMenuOpen = true } }, contentAlignment = Alignment.Center) {
+                LayerParentIcon()
+                HoldName(stringResource(R.string.structure_link_parent))
+                Presence(parentMenuOpen) { ParentMenu(state) { parentMenuOpen = false } }
+            }
+            Spacer(Modifier.width(6.dp))
+            BarButton(ChromeIcons.Trash, stringResource(R.string.topbar_delete_layer), cell.enterFade()) { act { state.deleteSelected() } }
+            Spacer(Modifier.width(6.dp))
+            BarButton(ChromeIcons.More, stringResource(R.string.topbar_layer_menu), cell.enterFade()) { act { layerMenuOpen = true } }
+        }
+        Presence(layer != null && !inPanel && layerMenuOpen) { LayerMenu(state) { layerMenuOpen = false } }"""
+    new_layer = """        } else if (!inPanel) {
+            if (deskLayout) {
+                Spacer(Modifier.width(5.dp))
+                Box(cell.enterFade().buttonLabel(stringResource(R.string.structure_link_parent)).clickable { act { parentMenuOpen = true } }, contentAlignment = Alignment.Center) {
+                    LayerParentIcon()
+                    HoldName(stringResource(R.string.structure_link_parent))
+                }
+                Spacer(Modifier.width(6.dp))
+                BarButton(ChromeIcons.Trash, stringResource(R.string.topbar_delete_layer), cell.enterFade()) { act { state.deleteSelected() } }
+                Spacer(Modifier.width(6.dp))
+                BarButton(ChromeIcons.More, stringResource(R.string.topbar_layer_menu), cell.enterFade()) { act { layerMenuOpen = true } }
+            } else {
+                BarButton(ChromeIcons.More, stringResource(R.string.topbar_layer_menu), cell.enterFade()) { act { phoneMenuOpen = true } }
+            }
+        }
+        Presence(parentMenuOpen) { ParentMenu(state) { parentMenuOpen = false } }
+        Presence(phoneMenuOpen) {
+            MenuPopup(RightEdge { it.bottom }, { phoneMenuOpen = false }) {
+                if (layer == null) {
+                    MenuRow(stringResource(R.string.topbar_project_settings)) { phoneMenuOpen = false; settingsOpen = true }
+                } else {
+                    MenuRow(stringResource(R.string.structure_link_parent)) { phoneMenuOpen = false; parentMenuOpen = true }
+                    MenuRow(stringResource(R.string.topbar_delete_layer), divider = true) { phoneMenuOpen = false; state.deleteSelected() }
+                    MenuRow(stringResource(R.string.topbar_layer_menu)) { phoneMenuOpen = false; layerMenuOpen = true }
+                }
+            }
+        }
+        Presence(layer != null && !inPanel && layerMenuOpen) { LayerMenu(state) { layerMenuOpen = false } }"""
+    source = replace_once(source, old_layer, new_layer, "AM phone layer top bar")
+    path.write_text(source, encoding="utf-8")
+
+
 def patch_capcraft(root: Path) -> None:
     android = root / "src/crates/capcraft-android/android"
     catalog = android / "gradle/libs.versions.toml"
@@ -186,6 +260,7 @@ def main() -> None:
         raise SystemExit("usage: prepare_native_editor_aar.py AM_DIR CAPCRAFT_FORGE_DIR")
     am, cap = map(lambda value: Path(value).resolve(), sys.argv[1:])
     patch_am(am)
+    patch_am_phone_toolbar(am)
     patch_capcraft(cap)
     print("Prepared the genuine AbsentMotion and CapCraft Forge Android applications as library modules.")
     print("Their original Activities, project storage, timelines, keyframes and renderer source remain in the AARs.")
