@@ -119,6 +119,8 @@ jobs:
           for token in forbidden:
               if token in gradle:
                   raise SystemExit(f"Application-only Gradle setting remains: {token}")
+          if "targetSdk" in gradle:
+              raise SystemExit("Library module must inherit targetSdk from the Ae host application")
           if 'android:name=".MainActivity"' not in manifest:
               raise SystemExit("Embedded MainActivity declaration is missing")
           if 'android.intent.action.MAIN' in manifest or 'android.intent.category.LAUNCHER' in manifest:
