@@ -514,7 +514,25 @@ mod gpuimage_effect_tests {
     }
     #[test]
     fn gpuimage_compat_effect_changes_finite_pixels() {
-        let (w,h)=(32usize,32usize);let before=source_frame(w,h);let mut frame=before.clone();
+        let (w,h)=(32usize,32usize);
+        let mut before=source_frame(w,h);
+        // Sharpening is a high-frequency detail filter. A smooth linear gradient
+        // contains almost no detail, so it is an invalid regression fixture.
+        // Add a deterministic checker/edge pattern only for this test variant,
+        // then clone it so the assertion compares renderer output to its input.
+        #[cfg(gpuimage_sharpen)]
+        {
+            for y in 0..h {
+                for x in 0..w {
+                    let detail=if (x+y)%2==0 {0.16_f32} else {-0.16_f32};
+                    let px=&mut before[y*w+x];
+                    px[0]=(px[0]+detail).clamp(0.0,1.0);
+                    px[1]=(px[1]-detail).clamp(0.0,1.0);
+                    px[2]=(px[2]+detail*0.5).clamp(0.0,1.0);
+                }
+            }
+        }
+        let mut frame=before.clone();
         #[cfg(gpuimage_brightness)] {super::render(&mut frame,w,h,&[0.35]);}
         #[cfg(gpuimage_contrast)] {super::render(&mut frame,w,h,&[1.9]);}
         #[cfg(gpuimage_saturation)] {super::render(&mut frame,w,h,&[1.6]);}
