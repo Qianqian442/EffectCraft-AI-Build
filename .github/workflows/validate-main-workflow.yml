@@ -2,6 +2,17 @@ name: Validate main APK workflow and P2P integration
 # Runs on changes to the Android build and its source integrator.
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/build-effectcraft-ai.yml'
+      - '.github/workflows/validate-main-workflow.yml'
+      - '.github/scripts/integrate_p2p_bridge.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-effectcraft-ai.yml'
+      - '.github/workflows/validate-main-workflow.yml'
+      - '.github/scripts/integrate_p2p_bridge.py'
   workflow_call:
   workflow_dispatch:
 
