@@ -401,7 +401,13 @@ const AM_EXTRA_EFFECT_CATEGORIES: &[(&str, &[&str])] = &[
     ("扩展分类:音频与节奏", &["audio", "sound", "spectrum", "beat", "waveform", "音频", "节奏"]),
 ];
 
+// EFFECTCRAFT_AM_EFFECT_BROWSER_SHOW_ALL_REGISTERED_V1
+const AM_ALL_EFFECTS_CATEGORY: &str = "全部效果";
+
 fn am_effect_in_browser_category(spec: &effectcraft_engine::effects::EffectSpec, category: &str) -> bool {
+    if category == AM_ALL_EFFECTS_CATEGORY {
+        return true;
+    }
     if let Some((_, keywords)) = AM_EXTRA_EFFECT_CATEGORIES.iter().find(|(name, _)| *name == category) {
         let haystack = format!("{} {} {}", spec.id, spec.name, spec.category).to_lowercase();
         return keywords.iter().any(|keyword| haystack.contains(*keyword));
@@ -410,9 +416,18 @@ fn am_effect_in_browser_category(spec: &effectcraft_engine::effects::EffectSpec,
 }
 
 fn am_effect_browser_categories(all: &[&'static effectcraft_engine::effects::EffectSpec]) -> Vec<&'static str> {
-    let mut categories: Vec<&'static str> = effectcraft_engine::effects::categories();
+    // Start with an explicit all-effects entry, then retain every native engine
+    // category. Extra groups are aliases over registered EffectSpecs only.
+    let mut categories: Vec<&'static str> = vec![AM_ALL_EFFECTS_CATEGORY];
+    for category in effectcraft_engine::effects::categories() {
+        if !categories.contains(&category) {
+            categories.push(category);
+        }
+    }
     for (name, _) in AM_EXTRA_EFFECT_CATEGORIES {
-        if all.iter().any(|spec| am_effect_in_browser_category(spec, name)) {
+        if all.iter().any(|spec| am_effect_in_browser_category(spec, name))
+            && !categories.contains(name)
+        {
             categories.push(*name);
         }
     }
