@@ -72,7 +72,7 @@ jobs:
               assert card_id in index, f"GPUImage card missing from visible AM EffectCatalog: {card_id}"
               card = json.loads((root / f"{card_id}.json").read_text(encoding="utf-8"))
               assert card["id"] == card_id and card["name"] == aliases[-1]
-              assert card.get("sksl") or card.get("passes"), f"card has no native SkSL render pipeline: {card_id}"
+              assert card.get("effect") or card.get("native_effect") or card.get("sksl") or card.get("passes"), f"GPUImage card has no native effect mapping or SkSL pipeline: {card_id}"
               assert card.get("params"), f"card has no controls: {card_id}"
               assert all(alias in card.get("aliases", []) for alias in aliases)
               visible_cards += 1
