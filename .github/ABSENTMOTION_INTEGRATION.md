@@ -5,7 +5,7 @@
 - Project: [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion)
 - Release: `v5.5.4` (published 14 November 2026)
 - Immutable source commit: `5eac10104630ba40706b825e6ff6878e0e804a61`
-- License from 5.0 onward: GNU GPL-3.0; preserve the upstream `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md`, copyright attributions and corresponding source when redistributing modified binaries.
+- License for v5.5.4: Apache-2.0. Preserve the upstream `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md` and the required attribution: “Based on AbsentMotion by the AbsentMotion authors”.
 - This is an independent Android editor with its own Compose editing UI and C++/Skia rendering engine. It is not the proprietary Alight Motion application or its source code.
 
 ## Product naming rules
