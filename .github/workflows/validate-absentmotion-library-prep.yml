@@ -90,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager --channel=3 --install "platforms;android-37" "ndk;30.0.16248370" "cmake;3.31.6"
+          sdkmanager --channel=3 --install "platforms;android-37.0" "ndk;30.0.16248370" "cmake;3.31.6"
       - name: Transform and build upstream Android app as a Maven AAR
         run: |
           set -euo pipefail
