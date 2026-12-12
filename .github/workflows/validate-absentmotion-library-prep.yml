@@ -119,6 +119,30 @@ jobs:
           test -s "$HOME/.m2/repository/app/absentmotion/absentmotion-android/5.5.4/absentmotion-android-5.5.4.aar"
           test -s "$HOME/.m2/repository/app/absentmotion/absentmotion-android/5.5.4/absentmotion-android-5.5.4.pom"
           python3 - <<'PY'
+          from io import BytesIO
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          aar = Path.home() / ".m2/repository/app/absentmotion/absentmotion-android/5.5.4/absentmotion-android-5.5.4.aar"
+          with ZipFile(aar) as archive:
+              names = set(archive.namelist())
+              required = {"classes.jar", "jni/arm64-v8a/libamengine.so"}
+              missing = required - names
+              if missing:
+                  raise SystemExit(f"AAR is missing required runtime entries: {sorted(missing)}")
+              with ZipFile(BytesIO(archive.read("classes.jar"))) as classes:
+                  class_names = set(classes.namelist())
+                  required_classes = {
+                      "app/absentmotion/MainActivity.class",
+                      "app/absentmotion/ui/export/ExportScreenKt.class",
+                      "app/absentmotion/export/Exporter.class",
+                  }
+                  missing_classes = required_classes - class_names
+                  if missing_classes:
+                      raise SystemExit(f"AAR is missing native AM entry classes: {sorted(missing_classes)}")
+          print("Verified AAR contains the real AM Activity, export UI/engine classes and ARM64 C++ renderer.")
+          PY
+          python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
 
