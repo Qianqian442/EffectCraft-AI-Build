@@ -73,11 +73,11 @@ jobs:
               assert manifest["effect"]["id"] == folder.name
               assert manifest["effect"]["kind"] == "effect"
               assert "GPUImage 兼容" in manifest["effect"]["shelves"]
-              assert manifest["params"]
+              assert manifest["param"]
               shader = (folder / "effect.wgsl").read_text(encoding="utf-8")
               assert "struct Params {" in shader
               header = shader.split("}", 1)[0]
-              for param in manifest["params"]:
+              for param in manifest["param"]:
                   assert f"{param['key']}: f32" in header, (folder.name, param["key"])
               assert "params.amount" not in shader, "amount must be applied once by CapCraft outer intensity"
               assert "fn effect(uv: vec2<f32>) -> vec4<f32>" in shader
