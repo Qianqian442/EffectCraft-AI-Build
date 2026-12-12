@@ -58,7 +58,7 @@ jobs:
           before="$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.gpuimage-*' | wc -l)"
           test "$before" -eq 42
           python3 .github/scripts/import_gpuimage_effects_to_capcraft.py
-          after="$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)"
+          after="$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.gpuimage-*' | wc -l)"
           test "$after" -eq 42
           test -s capcraft-source/LICENSE-GPUIMAGE-REFERENCE.txt
           test -s capcraft-source/GPUIMAGE-CAPCRAFT-NOTICE.txt
