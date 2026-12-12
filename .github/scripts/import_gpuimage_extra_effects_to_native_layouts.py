@@ -159,7 +159,7 @@ def toml_number(v: float) -> str:
     return str(int(v)) if float(v).is_integer() else repr(float(v))
 
 def capcraft_manifest(effect: dict, order: int) -> str:
-    lines=["format = 2","","[effect]",f"id = {quote('ae.gpuimage.'+effect['slug'])}",f"name = {quote(effect['name'])}","version = 1",'kind = "effect"',f"category = {quote(effect['category'])}",f"order = {order}",'intensity = "blend"',f"description = {quote(effect['description'])}",""]
+    lines=["format = 2","","[effect]",f"id = {quote('ae.gpuimage-'+effect['slug'])}",f"name = {quote(effect['name'])}","version = 1",'kind = "effect"',f"category = {quote(effect['category'])}",f"order = {order}",'intensity = "blend"',f"description = {quote(effect['description'])}",""]
     for key,label,lo,hi,default,step in effect["params"]:
         lines += ["[[param]]",f"key = {quote(key)}",f"label = {quote(label)}",'type = "float"',f"min = {toml_number(lo)}",f"max = {toml_number(hi)}",f"default = {toml_number(default)}",f"step = {toml_number(step)}","animate = true",""]
     lines += ["[wgsl]",'entry = "effect.wgsl"','space = "display"',""] 
@@ -192,7 +192,7 @@ def main() -> None:
     packages=capcraft/"src/crates/concat-effects/packages"
     packages.mkdir(parents=True,exist_ok=True)
     for order,effect in enumerate(EFFECTS,start=930):
-        folder=packages/("ae.gpuimage."+effect["slug"])
+        folder=packages/("ae.gpuimage-"+effect["slug"])
         folder.mkdir(parents=True,exist_ok=True)
         manifest=capcraft_manifest(effect,order)
         shader="struct Params { "+", ".join(f"{p[0]}: f32" for p in effect["params"])+" }\n"+effect["wgsl"].strip()+"\n"
