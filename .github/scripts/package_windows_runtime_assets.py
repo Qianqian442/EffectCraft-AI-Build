@@ -206,9 +206,12 @@ def main() -> None:
                     qemu_archive = Path(tempfile.gettempdir()) / f"ae-qemu-{qemu_hash}.tar.zst"
                     shutil.copyfile(archive_path, qemu_archive)
                 else:
-                    raise SystemExit(
-                        "QEMU runtime packages were supplied, but the qemu-x86_64 interpreter binary is missing. "
-                        "Ensure the qemu-user-x86-64 subpackage is included in the runtime package roots."
+                    # QEMU is an optional x86-64 Linux-user fallback. Its absence must
+                    # never prevent the required ARM64 Ae APK (or the FEX/Box64 path)
+                    # from being assembled. Do not stage a partial QEMU runtime.
+                    print(
+                        "WARNING: optional QEMU packages did not contain qemu-x86_64; "
+                        "skipping the QEMU fallback while continuing the primary Ae APK build."
                     )
 
     box32 = require_one(args.box32_dir, "box64-box32-android-arm64.tar.zst")
