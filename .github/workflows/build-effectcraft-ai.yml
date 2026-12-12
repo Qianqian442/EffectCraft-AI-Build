@@ -133,6 +133,8 @@ on:
       - '.github/scripts/import_gpuimage_effects_to_am.py'
       - '.github/workflows/validate-gpuimage-am-catalog.yml'
       - '.github/scripts/import_kadro_effects_to_capcraft.py'
+      - '.github/scripts/import_ae_mobile_extras_to_am_capcraft.py'
+      - '.github/workflows/validate-ae-mobile-extras-cross-layout.yml'
       - '.github/workflows/validate-kadro-capcraft-import.yml'
       - '.github/workflows/validate-kadro-effect-import.yml'
       - '.github/scripts/pin_android_signing_certificate.py'
@@ -1105,6 +1107,19 @@ jobs:
             python3 -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p,encoding="utf-8")); assert d["id"] == p.rsplit("/",1)[-1][:-5] and d["sksl"] and d["params"]' "absentmotion/shared/assets/effects/${EFFECT}.json"
           done
           echo "GPUImage-compatible names are searchable in AM's native EffectCatalog; six missing filters use native SkSL renderers."
+
+      - name: Import eight additional Ae mobile effects into AM and CapCraft native browsers
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/import_ae_mobile_extras_to_am_capcraft.py
+          python3 workflow-source/.github/scripts/import_ae_mobile_extras_to_am_capcraft.py
+          python3 workflow-source/.github/scripts/import_ae_mobile_extras_to_am_capcraft.py
+          test "$(find absentmotion/shared/assets/effects -maxdepth 1 -name 'ae-mobile-*.json' | wc -l)" -eq 8
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'ae-mobile-*' | wc -l)" -eq 8
+          echo "Added eight additional Ae-authored mobile effects to the real AM and CapCraft catalogues; SkSL/Naga checks remain separate."
 
       - name: Check out pinned MIT purzOS OFX effect source
         uses: actions/checkout@v4
