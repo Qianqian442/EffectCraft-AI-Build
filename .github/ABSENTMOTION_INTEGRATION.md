@@ -29,6 +29,8 @@ The AbsentMotion v5.5.4 source is pinned and the build workflow applies guarded 
 2. launch that independent editor only when AM layout is selected, while keeping the launcher/app label as Ae;
 3. carry the in-layout brand as Ae×am and return to Ae branding when switching back;
 4. bridge the project/media data and save/export path between Ae and AM without silently flattening or dropping unsupported content;
-5. build the Android 8–12 compatible native library and validate the combined single APK, including signing, native libraries, UI routing and project round trips.\n\nThe home-only patch removes Community, Templates and Tools as destinations, retains the native Projects library and New Project action, and labels the in-layout header Ae×am. It does not modify the native editor or timeline.
+5. build the Android 8–12 compatible native library and validate the combined single APK, including signing, native libraries, UI routing and project round trips.
+
+The home-only patch removes Community, Templates and Tools as destinations, retains the native Projects library and New Project action, and labels the in-layout header Ae×am. It does not modify the native editor or timeline.
 
 No build or feature-parity claim is made until these steps and tests pass.
