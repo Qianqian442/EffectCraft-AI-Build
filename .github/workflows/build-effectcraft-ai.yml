@@ -34,6 +34,7 @@ on:
       - '.github/scripts/add_unified_project_import_toolbar_button.py'
       - '.github/scripts/brand_ae_visible_names.py'
       - '.github/scripts/add_ai_assistant_fullscreen_drag.py'
+      - '.github/scripts/add_ai_auto_edit_styles.py'
       - '.github/scripts/ai_assistant_local.rs'
       - 'assets/ae-avatar.png'
       - 'vendor/effectcraft/**'
@@ -119,6 +120,9 @@ on:
       - '.github/scripts/add_am_brand_label.py'
       - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
+      - '.github/scripts/remove_am_loop_mode_chips.py'
+      - '.github/scripts/prune_am_home_tabs_switch_layout.py'
+      - '.github/scripts/remove_am_update_and_online_ui.py'
       - '.github/scripts/pin_android_signing_certificate.py'
       - '.github/scripts/ai_video_export.rs'
       - '.github/scripts/sapphire_compat_pack.rs'
@@ -788,6 +792,7 @@ jobs:
             .github/scripts/fix_android_curve_playhead.py \
             .github/scripts/fix_android_curve_playhead.py \
             .github/scripts/add_ai_assistant_fullscreen_drag.py \
+            .github/scripts/add_ai_auto_edit_styles.py \
             .github/scripts/add_effect_controls_crash_guard.py \
             .github/scripts/add_am_style_undo_redo.py \
             .github/scripts/add_am_mobile_layout.py \
@@ -910,12 +915,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Comett1225/AbsentMotion
-          ref: f350576485c42ff7aefa5c2f205b9f1b8ad873f7
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
           path: absentmotion
 
       - name: Patch and audit native AM external navigation
         env:
           ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          BUILD_ASSETS_DIR: ${{ github.workspace }}/build-assets
         run: |
           set -euo pipefail
           python3 -m py_compile build-assets/.github/scripts/patch_absentmotion_external_navigation.py
@@ -923,7 +929,39 @@ jobs:
           grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/HelpScreen.kt
           grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt
           test -s absentmotion/LICENSE
-          echo "Pinned native AM source checked out and external navigation patches applied."
+          python3 -m py_compile build-assets/.github/scripts/remove_am_loop_mode_chips.py
+          python3 build-assets/.github/scripts/remove_am_loop_mode_chips.py
+          grep -Fq 'AE_AM_LOOP_MODE_CHIPS_REMOVED_V1' absentmotion/shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt
+          if grep -Fq 'RampChip(pingPongLabel' absentmotion/shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt; then echo 'Ping-Pong loop chip still present'; exit 1; fi
+          python3 -m py_compile build-assets/.github/scripts/prune_am_home_tabs_switch_layout.py
+          python3 build-assets/.github/scripts/prune_am_home_tabs_switch_layout.py
+          python3 -m py_compile build-assets/.github/scripts/remove_am_update_and_online_ui.py
+          python3 build-assets/.github/scripts/remove_am_update_and_online_ui.py
+          grep -Fq 'AE_AM_OFFLINE_EXTERNAL_UI_CLEANUP_V1' absentmotion/shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt
+          HOME_RS="absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt"
+          grep -Fq 'AE_AM_HOME_PRUNE_LAYOUT_SWITCH_V1' "$HOME_RS"
+          ! grep -Fq 'CommunityTab(fill' "$HOME_RS"
+          ! grep -Fq 'TemplatesTab(version' "$HOME_RS"
+          ! grep -Fq 'ToolsTab(fill' "$HOME_RS"
+          test -s absentmotion/android/src/main/res/drawable-nodpi/ic_launcher_foreground.png
+          grep -Fq 'Ae布局' absentmotion/shared/res/values-zh-rCN/strings.xml
+          grep -Fq 'else "Ae布局"' absentmotion/android/build.gradle.kts
+          grep -Fq 'Text("Ae布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          grep -Fq 'Text("Ae布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt
+          grep -Fq 'painterResource(app.absentmotion.R.drawable.ic_launcher_foreground)' absentmotion/shared/kotlin/app/absentmotion/ui/adaptive/Adaptive.kt
+          grep -Fq 'HomeImportButton(HomeIcons.Devices, stringResource(R.string.home_switch_layout)' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
+          ! grep -Fq 'HomeIcons.Link' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
+          ! grep -Fq 'onLink:' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
+          ! grep -Fq 'Text("AbsentMotion"' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          ! grep -Fq 'Text("AbsentMotion"' absentmotion/shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt
+          ! grep -Fq 'Updates.atStart(applicationContext, settings)' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          ! grep -Fq 'UpdateDialog()' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          ! grep -Fq 'projectLinkInput' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          ! grep -Fq 'alight.link' absentmotion/android/src/main/AndroidManifest.xml
+          ! grep -Fq 'alightcreative.com' absentmotion/android/src/main/AndroidManifest.xml
+          grep -Fq 'android:name=".ImportActivity"' absentmotion/android/src/main/AndroidManifest.xml
+          grep -Fq 'android:scheme="content"' absentmotion/android/src/main/AndroidManifest.xml
+          echo "Pinned native AM 5.5.4 source checked out; loop, home, offline UI, Ae branding and icon patches applied."
 
       - name: Check out pinned CraftPlugins prebuilt WASM effects
         uses: actions/checkout@v4
@@ -1256,6 +1294,22 @@ jobs:
         run: |
           python3 -m py_compile build-assets/.github/scripts/add_ai_assistant_fullscreen_drag.py
           python3 build-assets/.github/scripts/add_ai_assistant_fullscreen_drag.py
+
+      - name: Add reviewed GMV and manga AI auto-edit styles
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/add_ai_auto_edit_styles.py
+          python3 build-assets/.github/scripts/add_ai_auto_edit_styles.py
+          AI_ASSISTANT_SRC="$EFFECTCRAFT_DIR/crates/ui-egui/src/ai_assistant.rs"
+          grep -Fq 'EFFECTCRAFT_AI_GMV_MANGA_AUTOCUT_V1' "$AI_ASSISTANT_SRC"
+          grep -Fq 'GMV 高燃代剪' "$AI_ASSISTANT_SRC"
+          grep -Fq '漫画编辑风格' "$AI_ASSISTANT_SRC"
+          grep -Fq 'active_comp_context' "$AI_ASSISTANT_SRC"
+          grep -Fq 'script.run' "$AI_ASSISTANT_SRC"
+          grep -Fq '应用到当前工程' "$AI_ASSISTANT_SRC"
+          echo "Verified GMV/Manga style modes generate a project-aware JSX preview and apply only after explicit user approval."
 
       - name: Preserve project import and configure centered export dialog
         env:
@@ -1741,6 +1795,8 @@ jobs:
           ! grep -Fq "EFFECTCRAFT_HOME_LAYOUT_SURFACE_MENU_V4" "$HOME_RS"
           grep -Fq 'let rx = workspace_menu(app, ui, p, rx, cy);' "$HEADER_RS"
           grep -Fq 'workspace_tabs(app, ui, p, rx, left, cy);' "$HEADER_RS"
+          grep -Fq 'EFFECTCRAFT_NE_LAYOUT_DISABLED_V1' "$HEADER_RS"
+          grep -Fq 'let _ = ui.add_enabled(false, egui::Button::new("NE布局（尚未完成）"));' "$HEADER_RS"
           ! grep -Fq "EFFECTCRAFT_LAYOUT_SWITCH_RESERVED_ROW_V1" "$HEADER_RS"
           ! grep -Fq "layout_switch_row(" "$HEADER_RS"
           ! grep -Fq 'Icon::Code, "EffectCraft on GitHub", "help.github"' "$HOME_RS"
@@ -2448,6 +2504,11 @@ jobs:
           grep -Fq "DeepSeek 本地推理 · 已集成在当前 APK" "$AI_ASSISTANT_SRC"
           grep -Fq "内置 AI 引擎已就绪；首次使用请先下载模型。" "$AI_ASSISTANT_SRC"
           grep -Fq "模型管理" "$AI_ASSISTANT_SRC"
+          grep -Fq 'EFFECTCRAFT_AI_GMV_MANGA_AUTOCUT_V1' "$AI_ASSISTANT_SRC"
+          grep -Fq 'GMV 高燃代剪' "$AI_ASSISTANT_SRC"
+          grep -Fq '漫画编辑风格' "$AI_ASSISTANT_SRC"
+          grep -Fq 'script.run' "$AI_ASSISTANT_SRC"
+          grep -Fq '应用到当前工程' "$AI_ASSISTANT_SRC"
           if grep -Eq "导入 AI 插件|DeepSeek AI 插件 ZIP|import_plugin" "$AI_ASSISTANT_SRC"; then
             echo "Retired companion-plugin import UI must not be present; DeepSeek models are imported by the in-app manager." >&2
             exit 1
