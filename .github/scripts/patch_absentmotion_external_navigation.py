@@ -76,34 +76,34 @@ def patch_update_dialog(root: Path) -> None:
         return
     source = replace_exact(
         source,
-        "import androidx.compose.ui.platform.LocalUriHandler\\n",
+        "import androidx.compose.ui.platform.LocalUriHandler\n",
         "",
         "remove external URI handler import from UpdateDialog",
     )
     source = replace_exact(
         source,
-        "    val links = LocalUriHandler.current\\n"
-        "    fun open(link: String) = runCatching { links.openUri(link) }.onFailure {\\n"
-        "        android.widget.Toast.makeText(context, context.getString(R.string.update_open_failed), android.widget.Toast.LENGTH_LONG).show()\\n"
-        "    }\\n",
+        "    val links = LocalUriHandler.current\n"
+        "    fun open(link: String) = runCatching { links.openUri(link) }.onFailure {\n"
+        "        android.widget.Toast.makeText(context, context.getString(R.string.update_open_failed), android.widget.Toast.LENGTH_LONG).show()\n"
+        "    }\n",
         "",
         "remove browser opener from UpdateDialog",
     )
     source = replace_exact(
         source,
-        "            onChangelog = { open(release.link) }, onLater = close, onDownload = {\\n",
-        "            onLater = close, onDownload = {\\n",
+        "            onChangelog = { open(release.link) }, onLater = close, onDownload = {\n",
+        "            onLater = close, onDownload = {\n",
         "remove external changelog action",
     )
     source = replace_exact(
         source,
-        "                if (release.apk != null) start(release) else { close(); open(release.link) }\\n",
-        "                if (release.apk != null) start(release) else close()\\n",
+        "                if (release.apk != null) start(release) else { close(); open(release.link) }\n",
+        "                if (release.apk != null) start(release) else close()\n",
         "remove external download-page fallback while retaining in-app APK download",
     )
     source = source.replace(
-        "@Composable\\ninternal fun UpdateDialog() {",
-        "// " + MARKER + "\\n@Composable\\ninternal fun UpdateDialog() {",
+        "@Composable\ninternal fun UpdateDialog() {",
+        "// " + MARKER + "\n@Composable\ninternal fun UpdateDialog() {",
         1,
     )
     if "LocalUriHandler" in source or "open(release.link)" in source or "links.openUri" in source:
