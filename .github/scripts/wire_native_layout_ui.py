@@ -56,7 +56,7 @@ def patch_header(root: Path) -> None:
         "    rx = native_layout_buttons(app, ui, p, rx, cy);\n    let mut rx = appearance_button(app, ui, rx, cy);\n",
         "native layout button placement",
     )
-    anchor = "/// The Discord pill and the GitHub and website buttons, right to left from rx; returns the new rx.\n"
+    anchor = "/// The Discord pill and the GitHub and website buttons, right to left from `rx`; returns the new `rx`.\n"
     helper = r'''/// Native Android editor layouts. The selected Ae surface remains the current host;
 /// AM and CapCraft are launched as their own native Activities, never as a visual imitation.
 fn native_layout_buttons(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, mut rx: f32, cy: f32) -> f32 {
@@ -65,7 +65,7 @@ fn native_layout_buttons(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::
         let r = Rect::from_min_max(pos2(rx - width, cy - 12.0), pos2(rx, cy + 12.0));
         let selected = layout == "Ae";
         let response = ui.interact(r, egui::Id::new(("native-layout", layout)), Sense::click());
-        p.rect_filled(r, 7.0, if selected { t.accent } else if response.hovered() { t.panel_hover } else { t.panel_bg });
+        p.rect_filled(r, 7.0, if selected { t.accent } else if response.hovered() { t.hover } else { t.panel_bg });
         p.text(r.center(), Align2::CENTER_CENTER, label, Tokens::semibold(10.0), t.text);
         if response.clicked() && !selected {
             match app.hooks.open_native_layout.as_ref() {
