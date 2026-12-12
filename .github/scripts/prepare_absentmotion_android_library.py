@@ -36,6 +36,8 @@ def transform_gradle(path: Path) -> None:
         raise SystemExit(f"product-flavor ABI filters: expected two, found {s.count(abi_filter)}")
     s = s.replace(abi_filter, "")
     s = replace_once(s, '        minSdk = 33\n', '        minSdk = 33\n        ndk { abiFilters += "arm64-v8a" }\n', "ARM64-only library ABI")
+    # Android library modules do not own targetSdk; the embedding Ae app controls it.
+    s = replace_once(s, '        targetSdk = 37\n', '', "remove application-only targetSdk")
     a = s.find('    val signingFile = rootProject.file("signing.properties")')
     b = s.find("\n    buildTypes {", a)
     if a < 0 or b < 0:
