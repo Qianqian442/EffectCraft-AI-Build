@@ -169,7 +169,6 @@ def patch_am_phone_toolbar(root: Path) -> None:
                 Box(cell.enterFade().buttonLabel(stringResource(R.string.structure_link_parent)).clickable { act { parentMenuOpen = true } }, contentAlignment = Alignment.Center) {
                     LayerParentIcon()
                     HoldName(stringResource(R.string.structure_link_parent))
-                    Presence(parentMenuOpen) { ParentMenu(state) { parentMenuOpen = false } }
                 }
                 Spacer(Modifier.width(6.dp))
                 BarButton(ChromeIcons.Trash, stringResource(R.string.topbar_delete_layer), cell.enterFade()) { act { state.deleteSelected() } }
@@ -179,6 +178,7 @@ def patch_am_phone_toolbar(root: Path) -> None:
                 BarButton(ChromeIcons.More, stringResource(R.string.topbar_layer_menu), cell.enterFade()) { act { phoneMenuOpen = true } }
             }
         }
+        Presence(parentMenuOpen) { ParentMenu(state) { parentMenuOpen = false } }
         Presence(phoneMenuOpen) {
             MenuPopup(RightEdge { it.bottom }, { phoneMenuOpen = false }) {
                 if (layer == null) {
