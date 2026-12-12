@@ -29,8 +29,6 @@ MODULES = {
     "ne_gradient_ramp": "org.effectcraft.necompat.gradient-ramp",
     "ne_camera_shake": "org.effectcraft.necompat.camera-shake",
     "ne_ripple": "org.effectcraft.necompat.ripple",
-    "gpuimage_cga": "org.effectcraft.gpuimage.cga-colorspace",
-    "gpuimage_false_color": "org.effectcraft.gpuimage.false-color",
     "gpuimage_glass_sphere": "org.effectcraft.gpuimage.glass-sphere",
     "gpuimage_kuwahara": "org.effectcraft.gpuimage.kuwahara",
     "gpuimage_adaptive_threshold": "org.effectcraft.gpuimage.adaptive-threshold",
@@ -39,8 +37,6 @@ MODULES = {
     "gpuimage_perlin": "org.effectcraft.gpuimage.perlin-noise",
     "gpuimage_threshold_sketch": "org.effectcraft.gpuimage.threshold-sketch",
     "gpuimage_tilt_shift": "org.effectcraft.gpuimage.tilt-shift",
-    "gpuimage_haze": "org.effectcraft.gpuimage.haze",
-    "gpuimage_sphere_refraction": "org.effectcraft.gpuimage.sphere-refraction",
 }
 MARKER = "EFFECTCRAFT_ANDROID_ADVANCED_MOBILE_EFFECTS_V1"
 ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
@@ -108,12 +104,11 @@ def load_manifest(source: str, name: str, expected_id: str) -> dict:
                           "cube3d": 8, "sphere3d": 8, "cylinder3d": 8, "particles": 25,
                           "ne_deep_glow": 5, "ne_radial_rays": 7, "ne_linear_streaks": 5,
                           "ne_magic_sharp": 4, "ne_gradient_ramp": 11, "ne_camera_shake": 6,
-                          "ne_ripple": 6, "gpuimage_cga": 4, "gpuimage_false_color": 14,
+                          "ne_ripple": 6,
                           "gpuimage_glass_sphere": 6, "gpuimage_kuwahara": 2,
                           "gpuimage_adaptive_threshold": 4, "gpuimage_lbp": 4,
                           "gpuimage_polka_dot": 5, "gpuimage_perlin": 13,
                           "gpuimage_threshold_sketch": 4, "gpuimage_tilt_shift": 6,
-                          "gpuimage_haze": 7, "gpuimage_sphere_refraction": 6}[name]
     if flattened != expected_flattened:
         raise SystemExit(f"参数布局不匹配：{name}，清单={flattened}，渲染器={expected_flattened}")
     return data
@@ -146,7 +141,7 @@ def main() -> None:
         records.append({"id": effect_id, "file": target.name, "bytes": len(blob),
                         "sha256": hashlib.sha256(blob).hexdigest(), "api": 1,
                         "name": manifest["name"], "parameter_count": len(manifest["params"])})
-    bundle = {"name": "高级移动视觉效果包", "version": "1.2.0",
+    bundle = {"name": "高级移动视觉效果包", "version": "1.3.0",
               "format": "效果工坊安全隔离效果模块", "desktop_binary_support": False, "effects": records}
     (output / "bundle.json").write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
