@@ -627,10 +627,10 @@ def main() -> None:
     )
     # Fail closed if any package did not produce both a manifest and executable shader.
     for slug in EFFECTS:
-        folder = packages / f"concat.gpuimage-{slug.replace('_','-')}"
+        folder = packages / f"gpuimage.{slug.replace('_','-')}"
         manifest = (folder / "effect.toml").read_text(encoding="utf-8")
         shader = (folder / "effect.wgsl").read_text(encoding="utf-8")
-        if f'id = "concat.gpuimage-{slug.replace("_","-")}"' not in manifest or "fn effect(uv: vec2<f32>) -> vec4<f32>" not in shader:
+        if f'id = "gpuimage.{slug.replace("_","-")}"' not in manifest or "fn effect(uv: vec2<f32>) -> vec4<f32>" not in shader:
             raise SystemExit(f"Incomplete CapCraft GPUImage WGSL package: {slug}")
     print(f"Generated {len(EFFECTS)} GPUImage-compatible native WGSL packages for CapCraft.")
     print("Every package is a distinct catalogue entry with parameter controls, a preview fixture and attribution.")
