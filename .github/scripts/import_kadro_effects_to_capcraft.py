@@ -366,11 +366,10 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str, str]
     # Probes belong in fixtures.toml, not the effect manifest.
     fixture_lines = ["# Transparent black is invariant for an alpha-preserving image effect."]
     for at in ("default", "min", "max"):
+        fixture_lines.extend(["", "[[probe]]", f'name = "transparent-black-{at}"'])
+        if at != "default":
+            fixture_lines.append(f'at = "{at}"')
         fixture_lines.extend([
-            "",
-            "[[probe]]",
-            f'name = "transparent-black-{at}"',
-            f'at = "{at}"',
             "input = [0.0, 0.0, 0.0, 0.0]",
             "expect = [0.0, 0.0, 0.0, 0.0]",
         ])
