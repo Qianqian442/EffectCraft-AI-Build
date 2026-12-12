@@ -32,11 +32,7 @@ def patch_java(path: Path) -> None:
     )
     s = replace_once(
         s,
-        "    @Override\n    protected void onActivityResult(int requestCode, int resultCode, Intent data) {\n"
-        "        super.onActivityResult(requestCode, resultCode, data);\n"
         "        if (requestCode != REQ_OPEN && requestCode != REQ_SAVE && requestCode != REQ_FOLDER) return;\n",
-        "    @Override\n    protected void onActivityResult(int requestCode, int resultCode, Intent data) {\n"
-        "        super.onActivityResult(requestCode, resultCode, data);\n"
         "        if (requestCode == REQ_NATIVE_LAYOUT) {\n"
         "            if (resultCode == RESULT_OK && data != null) {\n"
         "                String layout = data.getStringExtra(\"ae.layout.request\");\n"

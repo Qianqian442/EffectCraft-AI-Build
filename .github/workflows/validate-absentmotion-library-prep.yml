@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - ".github/scripts/prepare_absentmotion_android_library.py"
+      - ".github/scripts/prepare_absentmotion_maven_aar.py"
+      - ".github/scripts/enable_am_aar_host_dependency.py"
+      - ".github/scripts/trim_absentmotion_home.py"
+      - ".github/scripts/add_am_home_layout_handoff.py"
       - ".github/workflows/validate-absentmotion-library-prep.yml"
   workflow_dispatch:
 
@@ -13,7 +17,7 @@ permissions:
 jobs:
   prepare-library-source:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 120
     steps:
       - name: Check out Ae integration source
         uses: actions/checkout@v4
@@ -24,12 +28,120 @@ jobs:
           ref: 5eac10104630ba40706b825e6ff6878e0e804a61
           path: absentmotion
           fetch-depth: 1
-      - name: Transform upstream Android app into a library candidate
+          submodules: recursive
+      - name: Check out pinned Ae Android builder
+        uses: actions/checkout@v4
+        with:
+          repository: MostafaXS1/artcraft-android
+          ref: 14f7c46f22e1a055d0986c2a34122ad2e34d9126
+          path: artcraft
+          fetch-depth: 1
+      - name: Verify generated Ae host consumes the AM AAR
         run: |
           set -euo pipefail
-          python3 -m py_compile .github/scripts/prepare_absentmotion_android_library.py
+          python3 -m py_compile .github/scripts/enable_am_aar_host_dependency.py
+          python3 .github/scripts/enable_am_aar_host_dependency.py artcraft
+          python3 .github/scripts/enable_am_aar_host_dependency.py artcraft
+          grep -Fq "app.absentmotion:absentmotion-android:5.5.4" artcraft/lib/android_project.py
+          grep -Fq "compileSdk {max(target_sdk, 37)}" artcraft/lib/android_project.py
+          grep -Fq "compileSdkMinor = 0" artcraft/lib/android_project.py
+          grep -Fq 'GRADLE_PLUGIN_VERSION = "9.4.1"' artcraft/lib/android_project.py
+          grep -Fq "gradle-9.8.1-bin.zip" artcraft/templates/gradle/gradle/wrapper/gradle-wrapper.properties
+          grep -Fq "minSdk {max(min_sdk, 33)}" artcraft/lib/android_project.py
+      - name: Apply native AM home and cyclic-curve UI changes before AAR compilation
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/trim_absentmotion_home.py .github/scripts/add_am_home_layout_handoff.py
+          python3 .github/scripts/trim_absentmotion_home.py
+          python3 .github/scripts/add_am_home_layout_handoff.py
+          HOME_SOURCE="absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt"
+          CURVE_SOURCE="absentmotion/shared/kotlin/app/absentmotion/ui/editor/panels/EasingPanel.kt"
+          grep -Fq 'AE_AM_HOME_TRIM_V1' "$HOME_SOURCE"
+          grep -Fq 'AE_AM_HOME_LAYOUT_HANDOFF_V1' "$HOME_SOURCE"
+          grep -Fq 'AE_AM_REMOVE_DUPLICATE_CYCLIC_CHIPS_V1' "$CURVE_SOURCE"
+          ! grep -Fq 'RampChip(stringResource(R.string.loop_repeat)' "$CURVE_SOURCE"
+          ! grep -Fq 'RampChip(stringResource(R.string.loop_ping_pong)' "$CURVE_SOURCE"
+          # Keep the complete native AM export UI and Android renderer in the embedded AAR.
+          test -s "absentmotion/shared/kotlin/app/absentmotion/ui/export/ExportScreen.kt"
+          test -s "absentmotion/shared/kotlin/app/absentmotion/export/Exporter.kt"
+          test -s "absentmotion/android/src/main/kotlin/app/absentmotion/export/VideoExport.kt"
+          test -s "absentmotion/android/src/main/kotlin/app/absentmotion/export/ExportStore.kt"
+          grep -Fq 'internal fun ExportScreen(' "absentmotion/shared/kotlin/app/absentmotion/ui/export/ExportScreen.kt"
+          grep -Fq 'internal suspend fun exportVideo(' "absentmotion/android/src/main/kotlin/app/absentmotion/export/VideoExport.kt"
+      - name: Install Java and Android SDK for the native AAR build
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Configure the preinstalled Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="/usr/local/lib/android/sdk"
+          SDKMANAGER_DIR="$(dirname "$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)")"
+          test -x "$SDKMANAGER_DIR/sdkmanager"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          set +o pipefail
+          yes | "$SDKMANAGER_DIR/sdkmanager" --licenses >/dev/null
+          set -o pipefail
+      - name: Install AbsentMotion native build toolchain
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --channel=3 --install "platforms;android-37.0" "ndk;30.0.16248370" "cmake;3.31.6"
+      - name: Build pinned Skia C++ static libraries for the AM Android renderer
+        working-directory: absentmotion
+        run: |
+          set -euo pipefail
+          if ! command -v ninja >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ninja-build
+          fi
+          chmod +x tools/build_skia.sh tools/build_gn.sh
+          ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370" ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" ./tools/build_skia.sh
+          for lib in skparagraph skshaper skunicode_core skunicode_icu skia pathops skcms freetype2 harfbuzz icu png jpeg webp wuffs zlib expat cpu-features; do
+            test -s "third_party/skia/out/android-arm64/lib$lib.a"
+          done
+      - name: Transform and build upstream Android app as a Maven AAR
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/prepare_absentmotion_android_library.py .github/scripts/prepare_absentmotion_maven_aar.py
           python3 .github/scripts/prepare_absentmotion_android_library.py absentmotion
           python3 .github/scripts/prepare_absentmotion_android_library.py absentmotion
+          python3 .github/scripts/prepare_absentmotion_maven_aar.py absentmotion
+          python3 .github/scripts/prepare_absentmotion_maven_aar.py absentmotion
+          (cd absentmotion && ./gradlew --no-daemon :app:publishToMavenLocal)
+          test -s "$HOME/.m2/repository/app/absentmotion/absentmotion-android/5.5.4/absentmotion-android-5.5.4.aar"
+          test -s "$HOME/.m2/repository/app/absentmotion/absentmotion-android/5.5.4/absentmotion-android-5.5.4.pom"
+          python3 - <<'PY'
+          from io import BytesIO
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          aar = Path.home() / ".m2/repository/app/absentmotion/absentmotion-android/5.5.4/absentmotion-android-5.5.4.aar"
+          with ZipFile(aar) as archive:
+              names = set(archive.namelist())
+              required = {"classes.jar", "jni/arm64-v8a/libamengine.so"}
+              missing = required - names
+              if missing:
+                  raise SystemExit(f"AAR is missing required runtime entries: {sorted(missing)}")
+              with ZipFile(BytesIO(archive.read("classes.jar"))) as classes:
+                  class_names = set(classes.namelist())
+                  required_classes = {
+                      "app/absentmotion/MainActivity.class",
+                      "app/absentmotion/ui/export/ExportScreenKt.class",
+                      "app/absentmotion/export/Exporter.class",
+                  }
+                  missing_classes = required_classes - class_names
+                  if missing_classes:
+                      raise SystemExit(f"AAR is missing native AM entry classes: {sorted(missing_classes)}")
+          print("Verified AAR contains the real AM Activity, export UI/engine classes and ARM64 C++ renderer.")
+          PY
           python3 - <<'PY'
           from pathlib import Path
           import xml.etree.ElementTree as ET
@@ -46,6 +158,17 @@ jobs:
               'assets.directories += "src/foss/assets"',
               'val pack = packLanguages',
               'AE_ABSENTMOTION_LIBRARY_PREP_V1',
+              'AE_ABSENTMOTION_MAVEN_AAR_V1',
+              'AE_ABSENTMOTION_MAVEN_VARIANT_V1',
+              'manifestPlaceholders["variant"] = "foss"',
+              'compileSdk = 37',
+              'compileSdkMinor = 0',
+              'ndkVersion = "30.0.16248370"',
+              'val appVersion = Properties()',
+              'buildConfigField("int", "VERSION_CODE"',
+              'buildConfigField("String", "VERSION_NAME"',
+              'buildConfigField("String", "FLAVOR"',
+              'compilerOptions.allWarningsAsErrors.set(false)',
           )
           for token in required:
               if token not in gradle:
@@ -57,8 +180,8 @@ jobs:
               'signingConfigs.create("release")',
               'toolVerificationOff',
               'testCopy',
-              'appVersion',
-              'rootProject.file("version.properties")',
+              'versionCode = appVersion.getProperty("versionCode").toInt()',
+              'versionName = appVersion.getProperty("versionName")',
               'proguardFiles(',
               'isMinifyEnabled',
               'buildTypes {',
@@ -67,15 +190,21 @@ jobs:
           for token in forbidden:
               if token in gradle:
                   raise SystemExit(f"Application-only Gradle setting remains: {token}")
+          if "targetSdk" in gradle:
+              raise SystemExit("Library module must inherit targetSdk from the Ae host application")
           if 'android:name=".MainActivity"' not in manifest:
               raise SystemExit("Embedded MainActivity declaration is missing")
+          if 'android:theme="@android:style/Theme.DeviceDefault.NoActionBar"' not in manifest:
+              raise SystemExit("Embedded AM Activity must retain its native theme")
           if 'android.intent.action.MAIN' in manifest or 'android.intent.category.LAUNCHER' in manifest:
               raise SystemExit("Embedded module must not declare a second launcher entry")
-          if 'android.permission.CAMERA' in manifest or 'android.permission.RECORD_AUDIO' in manifest:
-              raise SystemExit("Camera/microphone permissions must not be inherited by the editor")
+          if 'android.permission.RECORD_AUDIO' in manifest:
+              raise SystemExit("Microphone permission must not be inherited by the Ae host")
+          if 'uses-permission android:name="android.permission.CAMERA"' not in manifest:
+              raise SystemExit("Camera permission must remain declared for user-initiated QR scanning")
           if 'android:required="false"' not in manifest:
               raise SystemExit("Vulkan feature must remain optional for GLES fallback devices")
           print("AbsentMotion source conversion is deterministic and manifest XML is valid.")
           PY
           git -C absentmotion diff --check
-          echo "Preflight only: host Gradle inclusion, Activity routing, native compilation and APK smoke tests are not yet covered."
+          echo "AM native AAR compilation and publication passed; final Ae APK assembly and on-device Activity launch still require the host build and device smoke test."

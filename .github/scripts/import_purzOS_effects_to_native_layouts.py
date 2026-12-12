@@ -80,14 +80,14 @@ half4 main(float2 coord) {
         "slug":"bloom","name":"柔光泛光","category":"光效",
         "description":"提取高光区域并向周围扩散，形成可调阈值、半径与强度的柔光泛光。",
         "aliases":["Bloom","辉光","purzOS OFX"],
-        "params":[("threshold","高光阈值",0,1,0.6,0.01),("radius","扩散半径",1,80,12,1),("intensity","泛光强度",0,4,1,0.01),("blend","混合强度",0,100,100,1)],
+        "params":[("threshold","高光阈值",0,1,0.6,0.01),("radius","扩散半径",1,80,12,1),("glow_amount","泛光强度",0,4,1,0.01),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let c=sample(uv); let r=params.radius/frame.size;
     let offsets=array<vec2<f32>,8>(vec2<f32>(1.0,0.0),vec2<f32>(-1.0,0.0),vec2<f32>(0.0,1.0),vec2<f32>(0.0,-1.0),vec2<f32>(0.707,0.707),vec2<f32>(-0.707,0.707),vec2<f32>(0.707,-0.707),vec2<f32>(-0.707,-0.707));
     var glow=vec3<f32>(0.0);
     for(var i=0;i<8;i=i+1){let s=sample(clamp(uv+offsets[i]*r,vec2<f32>(0.0),vec2<f32>(1.0)));glow+=max(s.rgb-vec3<f32>(params.threshold),vec3<f32>(0.0));}
-    let outc=c.rgb+glow*(params.intensity/8.0);
+    let outc=c.rgb+glow*(params.glow_amount/8.0);
     return vec4<f32>(mix(c.rgb,outc,clamp(params.blend/100.0,0.0,1.0)),c.a);
 }
 """,
@@ -101,7 +101,7 @@ half4 main(float2 coord) {
     g += max(image.eval(coord-float2(0,r.y)).rgb-float3(threshold),float3(0));
     g += max(image.eval(coord+float2(r.x,r.y)*0.707).rgb-float3(threshold),float3(0));
     g += max(image.eval(coord-float2(r.x,r.y)*0.707).rgb-float3(threshold),float3(0));
-    float3 outc=c.rgb+g*(intensity*0.25);
+    float3 outc=c.rgb+g*(glow_amount*0.25);
     return half4(mix(c.rgb,outc,clamp(blend,0.0,1.0)),c.a);
 }
 """,
@@ -303,7 +303,7 @@ def capcraft_manifest(effect: dict, order: int) -> str:
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {quote('purzos.' + slug)}",
+        f"id = {quote('capcraft.purzos-' + slug)}",
         f"name = {quote(effect['name'])}",
         "version = 1",
         'kind = "effect"',
@@ -361,23 +361,35 @@ def main() -> None:
     packages=capcraft/"src/crates/concat-effects/packages"
     packages.mkdir(parents=True,exist_ok=True)
     for order,effect in enumerate(EFFECTS, start=900):
-        folder=packages/("purzos."+effect["slug"])
+        folder=packages/("capcraft.purzos-"+effect["slug"])
         folder.mkdir(parents=True,exist_ok=True)
         manifest=capcraft_manifest(effect,order)
         shader="struct Params { "+", ".join(f"{p[0]}: f32" for p in effect["params"])+" }\n"+effect["wgsl"].strip()+"\n"
         (folder/"effect.toml").write_text(manifest,encoding="utf-8")
         (folder/"effect.wgsl").write_text(shader,encoding="utf-8")
         fixture='''[[probe]]
-name = "零强度保持原图"
-params = { blend = 0.0 }
-input = [0.2, 0.3, 0.4, 1.0]
-expect = [0.2, 0.3, 0.4, 1.0]
+name = "default, transparent black"
+input = [0.0, 0.0, 0.0, 0.0]
+expect = [0.0, 0.0, 0.0, 0.0]
+
+[[probe]]
+name = "minimum, transparent black"
+at = "min"
+input = [0.0, 0.0, 0.0, 0.0]
+expect = [0.0, 0.0, 0.0, 0.0]
+
+[[probe]]
+name = "maximum, transparent black"
+at = "max"
+input = [0.0, 0.0, 0.0, 0.0]
+expect = [0.0, 0.0, 0.0, 0.0]
 '''
         (folder/"fixtures.toml").write_text(fixture,encoding="utf-8")
         parsed=tomllib.loads(manifest)
-        assert parsed["effect"]["id"]=="purzos."+effect["slug"]
+        assert parsed["effect"]["id"]=="capcraft.purzos-"+effect["slug"]
         assert parsed["wgsl"]["entry"]=="effect.wgsl"
         assert all(p[0] in shader.split("fn effect")[0] for p in effect["params"])
+        assert all(p[0] != "intensity" for p in effect["params"]), "intensity is reserved for the outer effect mix"
     (capcraft/"LICENSE-PURZOS-MIT.txt").write_text(license_text,encoding="utf-8")
     (capcraft/"PURZOS-OFX-NOTICE.md").write_text(
         f"MIT-licensed effect algorithms ported from {UPSTREAM} at commit {COMMIT}.\n"

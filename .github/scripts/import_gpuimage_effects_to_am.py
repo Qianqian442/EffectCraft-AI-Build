@@ -348,27 +348,10 @@ def main() -> None:
         definition["aliases"] = current
         path.write_text(json.dumps(definition, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-        # Create a separate, visible catalogue card for every GPUImage filter.
-        # It reuses the matched AM effect's own SkSL passes and parameters, so
-        # selecting the card runs the native AM renderer, not an external plugin.
-        card_id = f"gpuimage_{slug}"
-        card = dict(definition)
-        card["id"] = card_id
-        card["name"] = aliases[-1]
-        card["description"] = (
-            f"GPUImage 兼容目录项；使用 AM 原生“{definition.get('name', effect_id)}”渲染路径。"
-            "参数和视觉效果按 AM 原生实现提供，并非逐像素复制上游滤镜。"
-        )
-        card_aliases = list(card.get("aliases", []))
-        for alias in aliases:
-            if alias not in card_aliases:
-                card_aliases.append(alias)
-        card["aliases"] = card_aliases
-        card_path = assets / f"{card_id}.json"
-        card_path.write_text(json.dumps(card, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        if card_id not in index:
-            index.append(card_id)
-        applied.append({"gpuimage_filter": slug, "native_effect": effect_id, "catalogue_card": card_id})
+        # Keep the real AM effect ID and renderer. GPUImage names are aliases,
+        # not synthetic duplicate effects: EffectDefinition parses aliases for
+        # search, while the native engine resolves the original effect ID.
+        applied.append({"gpuimage_filter": slug, "native_effect": effect_id})
 
     # Add independent native SkSL renderers only where AM has no close native match.
     for key, definition in NEW_EFFECTS.items():

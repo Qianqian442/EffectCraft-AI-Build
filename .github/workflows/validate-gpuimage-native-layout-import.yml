@@ -62,7 +62,7 @@ jobs:
           python3 -m py_compile .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
           python3 .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
           python3 .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
-          test "$(find capcraft/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage.*' | wc -l)" -eq 8
+          test "$(find capcraft/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.ae-gpuimage-*' | wc -l)" -eq 8
           test -s capcraft/LICENSE-GPUIMAGE-APACHE-2.0.txt
           test -s absentmotion/shared/assets/effects/licenses/GPUIMAGE-APACHE-2.0.txt
           python3 - <<'PY'
@@ -81,10 +81,10 @@ jobs:
               assert len(item["params"]) > 0
           cap_root = Path("capcraft/src/crates/concat-effects/packages")
           for slug in slugs:
-              folder = cap_root / f"ae.gpuimage-{slug}"
+              folder = cap_root / f"capcraft.ae-gpuimage-{slug}"
               meta = tomllib.loads((folder / "effect.toml").read_text())
               shader = (folder / "effect.wgsl").read_text()
-              assert meta["effect"]["id"] == f"ae.gpuimage-{slug}"
+              assert meta["effect"]["id"] == f"capcraft.ae-gpuimage-{slug}"
               assert "fn effect(" in shader and "struct Params" in shader
               assert meta["wgsl"]["entry"] == "effect.wgsl"
           print("Validated eight native AM SkSL and eight native CapCraft WGSL browser entries.")
@@ -106,7 +106,7 @@ jobs:
               let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("packages");
               let mut catalogue = Catalogue::new();
               for slug in ["glass-sphere","kuwahara","adaptive-threshold","local-binary-pattern","polka-dot","perlin-noise","threshold-sketch","tilt-shift"] {
-                  let folder = root.join(format!("ae.gpuimage-{slug}"));
+                  let folder = root.join(format!("capcraft.ae-gpuimage-{slug}"));
                   let package = Package::from_folder(&folder).unwrap_or_else(|e| panic!("{}: {e}", folder.display()));
                   assert!(package.shader().is_some(), "{slug} has no WGSL shader");
                   catalogue.add(package).unwrap_or_else(|e| panic!("{slug}: {e}"));
