@@ -1,6 +1,6 @@
 # Ae × AbsentMotion native integration work plan
 
-Pinned upstream: `Comett1225/AbsentMotion` v5.5.4, commit `5eac10104630ba40706b825e6ff6878e0e804a61` (GPL-3.0).
+Pinned upstream: `Comett1225/AbsentMotion` v5.5.4, commit `5eac10104630ba40706b825e6ff6878e0e804a61` (Apache-2.0).
 
 ## Non-negotiable acceptance rule
 
@@ -12,7 +12,7 @@ The completed Ae×am mode must launch the actual pinned AbsentMotion Android/Com
 
 1. **Vendor and build the upstream source**
    - Bring the complete pinned upstream source into the repository/build (not a screenshot, APK-only wrapper, or copied UI mock).
-   - Preserve GPL-3.0 LICENSE, NOTICE, THIRD_PARTY_NOTICES and corresponding source obligations.
+   - Preserve Apache-2.0 LICENSE, NOTICE, THIRD_PARTY_NOTICES and corresponding source obligations.
    - Integrate its Android Compose code, shared Kotlin code, assets, native C++/Skia engine and required dependencies into the same installable Ae package under a non-conflicting namespace.
    - Keep the launcher/application label as Ae.
 
