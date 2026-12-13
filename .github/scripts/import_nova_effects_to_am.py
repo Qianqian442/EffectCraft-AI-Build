@@ -3604,7 +3604,7 @@ SDF3D_SHAPES = [
 def build_sdf3d_effects():
     results=[]
     for slug,effect_id,name,alias,expression,shape_params in SDF3D_SHAPES:
-        shader=SDF3D_SHADER_TEMPLATE.replace("__MARKER__",MARKER).replace("__SDF_EXPR__",expression)
+        shader=SDF3D_SHADER_TEMPLATE.replace("__MARKER__",MARKER).replace("__SDF_EXPR__",expression.replace("vec2","float2").replace("vec3","float3"))
         results.append({
             "id":f"nova-s3d-{slug}",
             "name":name,
