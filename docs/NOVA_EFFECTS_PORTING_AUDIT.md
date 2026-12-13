@@ -320,3 +320,22 @@ Added eight independent source-backed native CPU renderers to the Ae registry:
 Each entry has a distinct Chinese name and localized parameter controls. Added regression tests for fade/strobe timing, alpha preservation, finite spatial output and per-pixel alpha preservation. The CI workflow now asserts all eight registry IDs and runs the native effect test target.
 
 Updated source-level Ae native registry total: 79 unique registrations. AM EffectCatalog, generated reference-photo covers, Ae browser cover embedding, Android APK packaging and device rendering have not yet been extended/verified for this batch; these eight are therefore counted as native-renderer integrations only, not fully surfaced effects. CI is queued/pending.
+
+
+## Native image-stage batch 18 — complete Ae/AM catalogue and cover wiring for batch 17
+
+The eight batch-17 effects are now also added to AM's native EffectCatalog with Chinese labels, effect descriptions, individual parameter schemas and SkSL preview implementations. Their reference-photo cover renderers and manifest entries have been added, as have Ae effect-browser ID mappings and build-time asset cfg registrations.
+
+New AM effect IDs:
+- `nova-capcut-fade-in`
+- `nova-capcut-fade-out`
+- `nova-capcut-strobe`
+- `nova-capcut-rolling-shutter`
+- `nova-capcut-heat-haze`
+- `nova-capcut-wiggle`
+- `nova-capcut-slit-scan`
+- `nova-capcut-butterfly`
+
+Updated source-level totals: 79 unique Ae native effect registrations; 63 AM EffectCatalog entries; 63 per-effect cover renderers, manifest outputs, Ae browser mappings and build asset registrations. The eight cover functions render distinct image transformations from the configured reference photo. Actual dog-photo output still depends on the private `AE_DOG_REFERENCE_IMAGE_B64` Actions secret.
+
+The validation workflow now expects 63 AM catalogue items and 63 cover outputs, checks the eight new Ae IDs, and asserts each new AM JSON definition and WebP thumbnail. CI has been triggered for the latest branch head but is still pending; compilation, APK packaging and device verification are not yet confirmed. The eight AM SkSL implementations are native preview counterparts; the Ae CPU renderers remain the time-aware implementations for the animated effects.
