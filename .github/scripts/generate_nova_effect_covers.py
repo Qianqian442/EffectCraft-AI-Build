@@ -131,6 +131,42 @@ def ae_mosaic(rgb: np.ndarray) -> np.ndarray:
     return rgb[sample_y, sample_x]
 
 
+def capcut_bleach_bypass(rgb: np.ndarray) -> np.ndarray:
+    amount, contrast = 0.8, 1.35
+    lum = np.sum(rgb * np.array([0.299, 0.587, 0.114], dtype=np.float32), axis=-1, keepdims=True)
+    screen = 1.0 - (1.0 - rgb) * (1.0 - lum)
+    bb = (screen - 0.5) * contrast + 0.5
+    bb = lum + (bb - lum) * 0.6
+    return np.clip(rgb + (bb - rgb) * amount, 0.0, 1.0)
+
+
+def capcut_cross_process(rgb: np.ndarray) -> np.ndarray:
+    c = rgb.copy()
+    c[..., 0] = np.where(c[..., 0] < 0.5, c[..., 0] * 0.8 + 0.05, 1.0 - (1.0 - c[..., 0]) * 0.6)
+    c[..., 1] = np.where(c[..., 1] < 0.5, c[..., 1] * 1.1 - 0.02, 1.0 - (1.0 - c[..., 1]) * 0.9)
+    c[..., 2] = np.where(c[..., 2] < 0.5, c[..., 2] * 0.7 + 0.15, 1.0 - (1.0 - c[..., 2]) * 0.7)
+    return np.clip(c, 0.0, 1.0)
+
+
+def capcut_clean(rgb: np.ndarray) -> np.ndarray:
+    clean = np.power(np.clip(rgb, 0.0, 1.0), 0.92)
+    y = np.sum(clean * np.array([0.299, 0.587, 0.114], dtype=np.float32), axis=-1, keepdims=True)
+    t = np.clip((y - 0.3) / 0.6, 0.0, 1.0)
+    smooth = t * t * (3.0 - 2.0 * t)
+    clean = clean + np.array([0.04, 0.03, 0.02], dtype=np.float32) * smooth
+    gray = np.sum(clean * np.array([0.299, 0.587, 0.114], dtype=np.float32), axis=-1, keepdims=True)
+    return np.clip(gray + (clean - gray) * 1.08, 0.0, 1.0)
+
+
+def capcut_cinema_bars(rgb: np.ndarray) -> np.ndarray:
+    height, width, _ = rgb.shape
+    yy = (np.arange(height, dtype=np.float32) + 0.5) / height
+    mask = (yy < 0.12) | (yy > 0.88)
+    result = rgb.copy()
+    result[mask, :, :] = 0.0
+    return result
+
+
 def decode_reference() -> bytes:
     value = os.environ.get("AE_DOG_REFERENCE_IMAGE_B64", "").strip()
     if not value:
@@ -171,6 +207,10 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.ae.exposure": ("nova-effect-ae-exposure.png", ae_exposure(base)),
         "nova.effect.ae.removecolormatting": ("nova-effect-ae-remove-color-matting.png", ae_remove_color_matting(base)),
         "nova.effect.ae.mosaic": ("nova-effect-ae-mosaic.png", ae_mosaic(base)),
+        "nova.effect.capcut.bleach-bypass": ("nova-effect-capcut-bleach-bypass.png", capcut_bleach_bypass(base)),
+        "nova.effect.capcut.cross.process": ("nova-effect-capcut-cross-process.png", capcut_cross_process(base)),
+        "nova.effect.capcut.clean": ("nova-effect-capcut-clean.png", capcut_clean(base)),
+        "nova.effect.capcut.cinema.bars": ("nova-effect-capcut-cinema-bars.png", capcut_cinema_bars(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -201,6 +241,10 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.ae.exposure": {"exposureStops": 1.0, "offset": 0.1, "gammaCorr": 1.5},
                 "nova.effect.ae.removecolormatting": {"backgroundColor": "#000000"},
                 "nova.effect.ae.mosaic": {"horizontalBlocks": 10, "verticalBlocks": 10, "sharpColors": 1},
+                "nova.effect.capcut.bleach-bypass": {"amount": 0.8, "contrast": 1.35},
+                "nova.effect.capcut.cross.process": {"intensity": 1.0},
+                "nova.effect.capcut.clean": {"intensity": 1.0},
+                "nova.effect.capcut.cinema.bars": {"size": 0.12},
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -224,6 +268,10 @@ def self_test() -> None:
     assert not np.allclose(ae_exposure(fixture), fixture)
     assert np.allclose(ae_remove_color_matting(fixture), fixture)
     assert not np.allclose(ae_mosaic(fixture), fixture)
+    assert not np.allclose(capcut_bleach_bypass(fixture), fixture)
+    assert not np.allclose(capcut_cross_process(fixture), fixture)
+    assert not np.allclose(capcut_clean(fixture), fixture)
+    assert not np.allclose(capcut_cinema_bars(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
