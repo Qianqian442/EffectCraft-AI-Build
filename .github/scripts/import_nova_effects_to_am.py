@@ -2645,6 +2645,186 @@ half4 main(float2 coord) {{
 """,
         "cover_file": "nova-effect-hologram.png",
     },
+    {
+        "id": "nova-neon-outline",
+        "name": "霓虹轮廓",
+        "category": "stylize",
+        "description": "以 Sobel 边缘生成霓虹灯管和外围彩色光晕。",
+        "aliases": ["Neon Outline", "nova.effect.neon-outline"],
+        "params": [
+            {"id": "tubeColor", "label": "霓虹灯管颜色", "type": "color", "default": "#FF55DDFF"},
+            {"id": "edgeStrength", "label": "边缘强度", "type": "float", "default": 2.0, "min": 0.1, "max": 8.0, "step": 0.1},
+            {"id": "haloRadius", "label": "光晕半径", "type": "float", "default": 8.0, "min": 0.0, "max": 40.0, "step": 0.5},
+            {"id": "haloStrength", "label": "光晕强度", "type": "float", "default": 1.5, "min": 0.0, "max": 4.0, "step": 0.05},
+            {"id": "darken", "label": "背景压暗", "type": "float", "default": 0.7, "min": 0.0, "max": 1.0, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied Nova neon-outline contract.
+uniform shader image; uniform float2 size; uniform float4 tubeColor; uniform float edgeStrength; uniform float haloRadius; uniform float haloStrength; uniform float darken;
+float neonLuma(float3 c) {{ return dot(c,float3(0.2126,0.7152,0.0722)); }}
+float neonSobel(float2 p) {{
+    float2 px=1.0/max(size,float2(1.0));
+    float tl=neonLuma(float3(image.eval(p+float2(-px.x,px.y)).rgb));
+    float t=neonLuma(float3(image.eval(p+float2(0.0,px.y)).rgb));
+    float tr=neonLuma(float3(image.eval(p+float2(px.x,px.y)).rgb));
+    float l=neonLuma(float3(image.eval(p+float2(-px.x,0.0)).rgb));
+    float r=neonLuma(float3(image.eval(p+float2(px.x,0.0)).rgb));
+    float bl=neonLuma(float3(image.eval(p+float2(-px.x,-px.y)).rgb));
+    float b=neonLuma(float3(image.eval(p+float2(0.0,-px.y)).rgb));
+    float br=neonLuma(float3(image.eval(p+float2(px.x,-px.y)).rgb));
+    float gx=-tl-2.0*l-bl+tr+2.0*r+br; float gy=-tl-2.0*t-tr+bl+2.0*b+br;
+    return length(float2(gx,gy));
+}}
+half4 main(float2 coord) {{
+    half4 src=image.eval(coord); float edge=clamp(neonSobel(coord)*edgeStrength,0.0,1.0);
+    float halo=0.0; float2 px=1.0/max(size,float2(1.0));
+    for(int i=0;i<8;i++) {{ float a=6.2831853*float(i)/8.0; halo+=neonSobel(coord+float2(cos(a),sin(a))*haloRadius*px)*edgeStrength; }}
+    halo=clamp(halo/8.0,0.0,1.0)*haloStrength;
+    float3 bg=mix(float3(src.rgb),float3(0.0),darken);
+    return half4(clamp(bg+tubeColor.rgb*(edge+halo),0.0,1.0),src.a);
+}}
+""",
+        "cover_file": "nova-effect-neon-outline.png",
+    },
+    {
+        "id": "nova-cross-hatch",
+        "name": "交叉排线",
+        "category": "stylize",
+        "description": "根据亮度叠加四个方向的交叉铅笔线条。",
+        "aliases": ["Cross Hatch", "nova.effect.cross-hatch"],
+        "params": [
+            {"id": "paperColor", "label": "画纸颜色", "type": "color", "default": "#F5F0E0FF"},
+            {"id": "inkColor", "label": "线条颜色", "type": "color", "default": "#1A1A1AFF"},
+            {"id": "density", "label": "线条密度", "type": "float", "default": 50.0, "min": 10.0, "max": 200.0, "step": 1.0},
+            {"id": "thickness", "label": "线条粗细", "type": "float", "default": 0.7, "min": 0.1, "max": 2.0, "step": 0.05},
+            {"id": "strength", "label": "原图混合强度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied Nova cross-hatch contract.
+uniform shader image; uniform float density; uniform float thickness; uniform float strength; uniform float4 paperColor; uniform float4 inkColor; uniform float aspect;
+float hatchLine(float2 p,float degrees) {{ float a=radians(degrees); float axis=p.x*cos(a)-p.y*sin(a); return smoothstep(0.95-0.05*thickness,1.0,sin(density*axis)); }}
+half4 main(float2 coord) {{
+    half4 src=image.eval(coord); float l=dot(float3(src.rgb),float3(0.2126,0.7152,0.0722));
+    float2 p=float2(coord.x/max(aspect,0.001),coord.y);
+    float hatch=0.0;
+    if(l<0.75) hatch=max(hatch,hatchLine(p,0.0));
+    if(l<0.55) hatch=max(hatch,hatchLine(p,45.0));
+    if(l<0.35) hatch=max(hatch,hatchLine(p,90.0));
+    if(l<0.15) hatch=max(hatch,hatchLine(p,135.0));
+    float3 drawing=mix(paperColor.rgb,inkColor.rgb,hatch);
+    return half4(mix(float3(src.rgb),drawing,strength),src.a);
+}}
+""",
+        "cover_file": "nova-effect-cross-hatch.png",
+    },
+    {
+        "id": "nova-oil-paint",
+        "name": "油画笔触（Kuwahara）",
+        "category": "stylize",
+        "description": "选择局部亮度方差最低的象限均值，形成保边缘的油画色块。",
+        "aliases": ["Oil Paint", "Kuwahara", "nova.effect.oil-paint"],
+        "params": [
+            {"id": "radius", "label": "笔触半径", "type": "float", "default": 4.0, "min": 1.0, "max": 12.0, "step": 0.5},
+            {"id": "strength", "label": "效果混合强度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied Nova Kuwahara oil-paint contract.
+uniform shader image; uniform float2 size; uniform float radius; uniform float strength;
+float oilLuma(float3 c) {{ return dot(c,float3(0.2126,0.7152,0.0722)); }}
+float4 oilQuadrant(float2 coord,float2 step,int ox,int oy) {{
+    float3 sum=0.0; float sumL=0.0; float sumL2=0.0;
+    for(int y=0;y<3;y++) for(int x=0;x<3;x++) {{
+        float3 c=float3(image.eval(coord+float2(float(ox+x),float(oy+y))*step).rgb);
+        sum+=c; float L=oilLuma(c); sumL+=L; sumL2+=L*L;
+    }}
+    float mean=sumL/9.0; return float4(sum/9.0,sumL2/9.0-mean*mean);
+}}
+half4 main(float2 coord) {{
+    half4 original=image.eval(coord); float2 step=radius/max(size,float2(1.0))/3.0;
+    float4 tl=oilQuadrant(coord,step,-3,-3); float4 tr=oilQuadrant(coord,step,1,-3);
+    float4 bl=oilQuadrant(coord,step,-3,1); float4 br=oilQuadrant(coord,step,1,1);
+    float3 chosen=tl.rgb; float variance=tl.a;
+    if(tr.a<variance) {{ chosen=tr.rgb; variance=tr.a; }}
+    if(bl.a<variance) {{ chosen=bl.rgb; variance=bl.a; }}
+    if(br.a<variance) {{ chosen=br.rgb; variance=br.a; }}
+    return half4(mix(float3(original.rgb),chosen,strength),original.a);
+}}
+""",
+        "cover_file": "nova-effect-oil-paint.png",
+    },
+    {
+        "id": "nova-digital-glitch",
+        "name": "数字故障",
+        "category": "stylize",
+        "description": "量化时间后随机错位横向切片，并分离 RGB 颜色通道。",
+        "aliases": ["Digital Glitch", "nova.effect.glitch"],
+        "params": [
+            {"id": "amount", "label": "切片位移量", "type": "float", "default": 0.5, "min": 0.0, "max": 3.0, "step": 0.01},
+            {"id": "blockCount", "label": "横向切片数量", "type": "float", "default": 24.0, "min": 2.0, "max": 120.0, "step": 1.0},
+            {"id": "density", "label": "受影响切片比例", "type": "float", "default": 0.35, "min": 0.0, "max": 1.0, "step": 0.01},
+            {"id": "rate", "label": "故障刷新速度", "type": "float", "default": 12.0, "min": 0.5, "max": 60.0, "step": 0.5},
+            {"id": "separation", "label": "RGB 通道分离", "type": "float", "default": 1.0, "min": 0.0, "max": 8.0, "step": 0.05},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied Nova digital-glitch contract.
+uniform shader image; uniform float2 size; uniform float time; uniform float amount; uniform float blockCount; uniform float density; uniform float rate; uniform float separation;
+float glitchHash(float n) {{ return fract(sin(n*12.9898)*43758.5453); }}
+half4 main(float2 coord) {{
+    float2 uv=coord/max(size,float2(1.0)); float row=floor(uv.y*max(blockCount,1.0));
+    float tick=floor(time*max(rate,0.01)); float seed=glitchHash(row*1.7+tick*17.3);
+    float active=seed>=1.0-density?1.0:0.0;
+    float shift=(glitchHash(seed*7.13)-0.5)*amount*0.2*active; float split=separation*0.004*active;
+    float2 base=clamp((uv+float2(shift,0.0))*size,float2(0.0),size);
+    float r=image.eval(clamp(base+float2(split*size.x,0.0),float2(0.0),size)).r;
+    float g=image.eval(base).g; float b=image.eval(clamp(base-float2(split*size.x,0.0),float2(0.0),size)).b;
+    return half4(r,g,b,image.eval(base).a);
+}}
+""",
+        "cover_file": "nova-effect-glitch.png",
+    },
+    {
+        "id": "nova-pixelate",
+        "name": "像素马赛克",
+        "category": "stylize",
+        "description": "将画面重采样为方块、圆形或菱形像素单元。",
+        "aliases": ["Pixelate", "nova.effect.pixelate"],
+        "params": [
+            {"id": "size", "label": "像素块尺寸", "type": "float", "default": 24.0, "min": 2.0, "max": 200.0, "step": 1.0},
+            {"id": "mode", "label": "像素块形状", "type": "float", "default": 0.0, "min": 0.0, "max": 2.0, "step": 1.0},
+            {"id": "gap", "label": "像素间距", "type": "float", "default": 0.0, "min": 0.0, "max": 0.5, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied Nova pixelate contract.
+uniform shader image; uniform float2 size; uniform float blockSize; uniform float mode; uniform float gap;
+half4 main(float2 coord) {{
+    float2 blocks=max(floor(size/max(blockSize,1.0)),float2(1.0));
+    float2 cell=floor(coord/size*blocks); float2 center=(cell+0.5)/blocks*size;
+    float2 local=(fract(coord/size*blocks)-0.5)*2.0;
+    float limit=1.0-gap; float mask=1.0;
+    if(mode>0.5&&mode<1.5) mask=1.0-smoothstep(limit-0.15,limit,length(local));
+    else if(mode>=1.5) mask=1.0-smoothstep(limit-0.15,limit,abs(local.x)+abs(local.y));
+    else if(gap>0.0) mask=1.0-smoothstep(limit-0.05,limit,max(abs(local.x),abs(local.y)));
+    half4 c=image.eval(center); return half4(c.rgb,c.a*mask);
+}}
+""",
+        "cover_file": "nova-effect-pixelate.png",
+    },
+    {
+        "id": "nova-posterize",
+        "name": "色调分离",
+        "category": "stylize",
+        "description": "减少颜色阶数，支持逐 RGB 通道或保持色相的亮度量化。",
+        "aliases": ["Posterize", "nova.effect.posterize"],
+        "params": [
+            {"id": "levels", "label": "颜色层级", "type": "float", "default": 6.0, "min": 2.0, "max": 32.0, "step": 1.0},
+            {"id": "perChannel", "label": "逐通道量化", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 1.0},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied Nova posterize contract.
+uniform shader image; uniform float levels; uniform float perChannel;
+half4 main(float2 coord) {{
+    half4 src=image.eval(coord); float n=max(floor(levels+0.5),2.0); float3 c=float3(src.rgb); float3 q;
+    if(perChannel>0.5) q=floor(c*n)/max(n-1.0,1.0);
+    else {{ float l=dot(c,float3(0.299,0.587,0.114)); float stepped=floor(l*n)/max(n-1.0,1.0); q=l>0.0?c*(stepped/l):c; }}
+    return half4(clamp(q,0.0,1.0),src.a);
+}}
+""",
+        "cover_file": "nova-effect-posterize.png",
+    },
 ])
 
 
@@ -2681,11 +2861,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported 190 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
+    print("Imported 196 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 190
+    assert len({item["id"] for item in EFFECTS}) == 196
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
