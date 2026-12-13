@@ -51,6 +51,10 @@ pub mod paint;
 mod perspective;
 mod perspective2;
 pub mod plugin;
+/// Validated GLSL ingestion bridge for Nova archive shader sources.
+pub mod nova_shader_import {
+    pub use effectcraft_nova_shaders::{fragment_glsl_to_wgsl, ShaderImportError};
+}
 pub mod psim;
 pub mod puppet;
 pub mod roto;
