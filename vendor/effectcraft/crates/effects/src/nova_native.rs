@@ -1529,7 +1529,40 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         render: ae_simple_choker, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.ae.noisealpha", name: "透明度噪波（AE）", category: "风格化",
-        params: vec![p("noiseType","噪波类型",num(0.0),slider(0.0,3.0,0.0,3.0,0)),p("amount","噪波强度",num(0.5),slider(0.0,1.0,0.0,1.0,2))
+        params: vec![p("noiseType","噪波类型",num(0.0),slider(0.0,3.0,0.0,3.0,0)),p("amount","噪波强度",num(0.5),slider(0.0,1.0,0.0,1.0,2))],
+        render: ae_noise_alpha, gpu: false, float: true,
+    },
+,p("randomSeed","随机种子",num(1.0),slider(1.0,999.0,1.0,999.0,0))],
+        render: ae_noise_alpha, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.venetianblinds", name: "百叶窗转场（AE）", category: "转场",
+        params: vec![p("completion","转场完成度",num(0.5),slider(0.0,1.0,0.0,1.0,3)),p("direction","转场方向",num(0.0),slider(-180.0,180.0,-180.0,180.0,0)),p("width","百叶宽度（像素）",num(20.0),slider(1.0,200.0,1.0,200.0,0)),p("feather","边缘柔化（像素）",num(0.0),slider(0.0,50.0,0.0,50.0,0))],
+        render: ae_venetian_blinds, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.solidcomposite", name: "纯色合成（AE）", category: "色彩校正",
+        params: vec![p("solidColor","合成颜色",col([1.0,0.31,0.31,1.0]),ParamUi::Color),p("sourceOpacity","原图混合强度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),p("blend","混合模式（0=正常，1=正片叠底，2=滤色，3=相加，4=叠加）",num(0.0),slider(0.0,4.0,0.0,4.0,0))],
+        render: ae_solid_composite, gpu: false, float: true,
+    }, EffectSpec {
+        id:"nova.effect.ae.maximum",name:"最大值（AE）",category:"风格化",
+        params:vec![p("radius","形态半径（像素）",num(1.0),slider(1.0,10.0,1.0,10.0,0)),p("channel","作用通道（0=颜色，1=透明度，2=RGB，3=红，4=绿，5=蓝）",num(0.0),slider(0.0,5.0,0.0,5.0,0))],
+        render:ae_maximum,gpu:false,float:true,
+    }, EffectSpec {
+        id:"nova.effect.ae.minimum",name:"最小值（AE）",category:"风格化",
+        params:vec![p("radius","形态半径（像素）",num(1.0),slider(1.0,10.0,1.0,10.0,0)),p("channel","作用通道（0=颜色，1=透明度，2=RGB，3=红，4=绿，5=蓝）",num(0.0),slider(0.0,5.0,0.0,5.0,0))],
+        render:ae_minimum,gpu:false,float:true,
+    }, EffectSpec {
+        id:"nova.effect.ae.tinthlsh",name:"高光与阴影着色（AE）",category:"色彩校正",
+        params:vec![p("shadowColor","阴影颜色",col([0.10,0.18,0.36,1.0]),ParamUi::Color),p("highlightColor","高光颜色",col([0.96,0.91,0.75,1.0]),ParamUi::Color),p("balance","明暗平衡",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("softness","过渡柔和度",num(0.1),slider(0.001,0.5,0.001,0.5,3)),p("preserveLuminance","保留亮度",num(0.0),slider(0.0,1.0,0.0,1.0,0)),p("amountToTint","着色强度",num(1.0),slider(0.0,1.0,0.0,1.0,2))],
+        render:ae_tint_highlights_shadows,gpu:false,float:true,
+    }, EffectSpec {
+        id: "nova.effect.ae.mirror",
+        name: "镜像（AE）",
+        category: "画面扭曲",
+        params: vec![
+            p("reflectionCenter", "镜像中心", Value::Vec2([0.5, 0.5]), ParamUi::Point),
+            p("reflectionAngle", "镜像角度", num(0.0), slider(-180.0, 180.0, -180.0, 180.0, 1)),
+        ],
+        render: ae_mirror, gpu: false, float: true,
     ,EffectSpec {
         id: "nova.effect.aetritone", name: "三色调（AE）", category: "色彩校正",
         params: vec![
@@ -1562,37 +1595,6 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("overBlack","透明底叠加",num(0.0),slider(0.0,1.0,0.0,1.0,0)),
         ], render: ae_grid, gpu: false, float: true,
     }
-,p("randomSeed","随机种子",num(1.0),slider(1.0,999.0,1.0,999.0,0))],
-        render: ae_noise_alpha, gpu: false, float: true,
-    }, EffectSpec {
-        id: "nova.effect.ae.venetianblinds", name: "百叶窗转场（AE）", category: "转场",
-        params: vec![p("completion","转场完成度",num(0.5),slider(0.0,1.0,0.0,1.0,3)),p("direction","转场方向",num(0.0),slider(-180.0,180.0,-180.0,180.0,0)),p("width","百叶宽度（像素）",num(20.0),slider(1.0,200.0,1.0,200.0,0)),p("feather","边缘柔化（像素）",num(0.0),slider(0.0,50.0,0.0,50.0,0))],
-        render: ae_venetian_blinds, gpu: false, float: true,
-    }, EffectSpec {
-        id: "nova.effect.ae.solidcomposite", name: "纯色合成（AE）", category: "色彩校正",
-        params: vec![p("solidColor","合成颜色",col([1.0,0.31,0.31,1.0]),ParamUi::Color),p("sourceOpacity","原图混合强度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),p("blend","混合模式（0=正常，1=正片叠底，2=滤色，3=相加，4=叠加）",num(0.0),slider(0.0,4.0,0.0,4.0,0))],
-        render: ae_solid_composite, gpu: false, float: true,
-    }, EffectSpec {
-        id:"nova.effect.ae.maximum",name:"最大值（AE）",category:"风格化",
-        params:vec![p("radius","形态半径（像素）",num(1.0),slider(1.0,10.0,1.0,10.0,0)),p("channel","作用通道（0=颜色，1=透明度，2=RGB，3=红，4=绿，5=蓝）",num(0.0),slider(0.0,5.0,0.0,5.0,0))],
-        render:ae_maximum,gpu:false,float:true,
-    }, EffectSpec {
-        id:"nova.effect.ae.minimum",name:"最小值（AE）",category:"风格化",
-        params:vec![p("radius","形态半径（像素）",num(1.0),slider(1.0,10.0,1.0,10.0,0)),p("channel","作用通道（0=颜色，1=透明度，2=RGB，3=红，4=绿，5=蓝）",num(0.0),slider(0.0,5.0,0.0,5.0,0))],
-        render:ae_minimum,gpu:false,float:true,
-    }, EffectSpec {
-        id:"nova.effect.ae.tinthlsh",name:"高光与阴影着色（AE）",category:"色彩校正",
-        params:vec![p("shadowColor","阴影颜色",col([0.10,0.18,0.36,1.0]),ParamUi::Color),p("highlightColor","高光颜色",col([0.96,0.91,0.75,1.0]),ParamUi::Color),p("balance","明暗平衡",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("softness","过渡柔和度",num(0.1),slider(0.001,0.5,0.001,0.5,3)),p("preserveLuminance","保留亮度",num(0.0),slider(0.0,1.0,0.0,1.0,0)),p("amountToTint","着色强度",num(1.0),slider(0.0,1.0,0.0,1.0,2))],
-        render:ae_tint_highlights_shadows,gpu:false,float:true,
-    }, EffectSpec {
-        id: "nova.effect.ae.mirror",
-        name: "镜像（AE）",
-        category: "画面扭曲",
-        params: vec![
-            p("reflectionCenter", "镜像中心", Value::Vec2([0.5, 0.5]), ParamUi::Point),
-            p("reflectionAngle", "镜像角度", num(0.0), slider(-180.0, 180.0, -180.0, 180.0, 1)),
-        ],
-        render: ae_mirror, gpu: false, float: true,
     }]
 }
 
