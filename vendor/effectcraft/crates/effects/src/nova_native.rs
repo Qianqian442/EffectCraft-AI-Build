@@ -1387,6 +1387,47 @@ fn capcut_dust(ctx:&EffectCtx,mut buf:Buf)->Buf{
  for y in 0..h{for x in 0..w{let u=x as f64/w as f64;let v=y as f64/h as f64;let mut dust=0.0_f32;for i in 0..4{let fi=i as f64;let hash=|a:f64,b:f64|((a*12.9898+b*78.233).sin()*43758.5453).rem_euclid(1.0);let px=hash(fi,1.0);let py=(hash(fi,2.0)+ctx.time*speed*0.05*(0.6+fi*0.2)).rem_euclid(1.0);let dx=u-px;let dy=v-py;let d=(dx*dx+dy*dy).sqrt();let twinkle=(ctx.time*speed*2.0+fi).sin() as f32;dust+=(-d*180.0).exp() as f32*(0.6+0.4*twinkle); }let amount=dust*density*1.2;let i=y*w+x;buf.img.data[i][0]=(buf.img.data[i][0]+amount).clamp(0.0,1.0);buf.img.data[i][1]=(buf.img.data[i][1]+amount*0.95).clamp(0.0,1.0);buf.img.data[i][2]=(buf.img.data[i][2]+amount*0.85).clamp(0.0,1.0);}}buf
 }
 
+
+fn capcut_anime_lines(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let center=ctx.params.v2("center");let density=ctx.params.f("density");let intensity=ctx.params.f("intensity").clamp(0.0,1.5) as f32;let inner=ctx.params.f("innerRadius");let color=ctx.params.color("lineColor");
+ let aspect=ctx.layer_size[0]/ctx.layer_size[1].max(1.0);
+ for y in 0..h{for x in 0..w{let u=(x as f64+0.5)/w as f64;let v=(y as f64+0.5)/h as f64;let dx=(u-center[0])*aspect;let dy=v-center[1];let r=(dx*dx+dy*dy).sqrt();let ang=dy.atan2(dx);let bucket=(ang*density/ std::f64::consts::TAU).floor();let hash=(bucket*12.9898).sin()*43758.5453;let hval=hash.rem_euclid(1.0);let bar=((hval-0.3)/0.6).clamp(0.0,1.0);let radial=((r-inner)/0.6).clamp(0.0,1.0);let mask=(radial*radial*(3.0-2.0*radial)*bar*intensity as f64).clamp(0.0,1.0) as f32;let i=y*w+x;for c in 0..3{buf.img.data[i][c]=buf.img.data[i][c]*(1.0-mask)+color[c]*mask;}}}buf
+}
+fn capcut_block_glitch(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let cols=ctx.params.f("cols").clamp(2.0,40.0);let rows=ctx.params.f("rows").clamp(2.0,30.0);let strength=ctx.params.f("strength").clamp(0.0,1.0);let tick=(ctx.time*ctx.params.f("rate").clamp(0.1,20.0)).floor();
+ for y in 0..h{for x in 0..w{let cx=(x as f64/w as f64*cols).floor();let cy=(y as f64/h as f64*rows).floor();let hash=|a:f64,b:f64|((a*12.9898+b*78.233).sin()*43758.5453).rem_euclid(1.0);let gate=hash(cx+tick,cy);let mut sx=x;let mut sy=y;if gate>0.65{let ox=(hash(cx+tick+1.3,cy)-0.5)*strength;let oy=(hash(cx+tick+2.7,cy)-0.5)*strength;sx=((x as f64+ox*w as f64).round()).clamp(0.0,(w-1) as f64) as usize;sy=((y as f64+oy*h as f64).round()).clamp(0.0,(h-1) as f64) as usize;}buf.img.data[y*w+x]=src[sy*w+sx];}}buf
+}
+fn capcut_crosshatch(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let scale=ctx.params.f("scale").clamp(2.0,40.0) as f64;let ink=ctx.params.color("inkColor");let paper=ctx.params.color("paperColor");
+ for y in 0..h{for x in 0..w{let p=buf.img.data[y*w+x];let lum=p[0]*0.299+p[1]*0.587+p[2]*0.114;let px=x as f64;let py=y as f64;let mut is_ink=lum<1.0&&(px+py).rem_euclid(scale)<1.0;if lum<0.75&&(px-py).rem_euclid(scale)<1.0{is_ink=true;}if lum<0.5&&(px+py-scale*0.5).rem_euclid(scale*0.5)<1.0{is_ink=true;}if lum<0.25&&(px-py-scale*0.5).rem_euclid(scale*0.5)<1.0{is_ink=true;}let c=if is_ink{ink}else{paper};buf.img.data[y*w+x][..3].copy_from_slice(&c[..3]);}}buf
+}
+fn capcut_edge_detect(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let strength=ctx.params.f("strength").clamp(0.0,4.0) as f32;let threshold=ctx.params.f("threshold").clamp(0.0,0.5) as f32;let invert=ctx.params.f("invert")>=0.5;
+ let lum=|x:usize,y:usize|{let p=src[y*w+x];p[0]*0.299+p[1]*0.587+p[2]*0.114};
+ for y in 0..h{for x in 0..w{let l=|dx:isize,dy:isize|lum((x as isize+dx).clamp(0,w as isize-1) as usize,(y as isize+dy).clamp(0,h as isize-1) as usize);let tl=l(-1,-1);let t=l(0,-1);let tr=l(1,-1);let le=l(-1,0);let r=l(1,0);let bl=l(-1,1);let b=l(0,1);let br=l(1,1);let gx=-tl-2.0*le-bl+tr+2.0*r+br;let gy=tl+2.0*t+tr-bl-2.0*b-br;let mut g=(gx*gx+gy*gy).sqrt()*strength;g=g.clamp(0.0,1.0);if g<threshold{g=0.0;}if invert{g=1.0-g;}let i=y*w+x;buf.img.data[i][0]=g;buf.img.data[i][1]=g;buf.img.data[i][2]=g;buf.img.data[i][3]=src[i][3];}}buf
+}
+fn capcut_edge_glow(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let strength=ctx.params.f("strength").clamp(0.0,3.0) as f32;let dim=ctx.params.f("dim").clamp(0.0,1.0) as f32;let color=ctx.params.color("edgeColor");
+ let lum=|x:usize,y:usize|{let p=src[y*w+x];p[0]*0.299+p[1]*0.587+p[2]*0.114};
+ for y in 0..h{for x in 0..w{let l=|dx:isize,dy:isize|lum((x as isize+dx).clamp(0,w as isize-1) as usize,(y as isize+dy).clamp(0,h as isize-1) as usize);let tl=l(-1,-1);let t=l(0,-1);let tr=l(1,-1);let le=l(-1,0);let r=l(1,0);let bl=l(-1,1);let b=l(0,1);let br=l(1,1);let gx=-tl-2.0*le-bl+tr+2.0*r+br;let gy=-tl-2.0*t-tr+bl+2.0*b+br;let g=(gx*gx+gy*gy).sqrt()*strength;let i=y*w+x;for c in 0..3{buf.img.data[i][c]=(src[i][c]*(1.0-dim)+color[c]*g).clamp(0.0,1.0);}buf.img.data[i][3]=src[i][3];}}buf
+}
+fn capcut_end_reel(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let rate=ctx.params.f("rate").clamp(0.05,2.0);let intensity=ctx.params.f("intensity").clamp(0.0,2.0) as f32;let t=(ctx.time*rate).rem_euclid(1.0);
+ for y in 0..h{for x in 0..w{let u=(x as f64/w as f64-0.5)*2.0;let v=(y as f64/h as f64-0.5)*2.0;let r=(u*u+v*v).sqrt();let hash=((x as f64*12.9898+y as f64*78.233+(ctx.time*10.0).floor()).sin()*43758.5453).rem_euclid(1.0);let edge=1.3-t*1.5;let burn=(((r-edge)/0.2).clamp(0.0,1.0) as f32)*(0.7+0.3*hash as f32)*intensity;let i=y*w+x;for c in 0..3{let paper=[1.0,0.95,0.85][c];buf.img.data[i][c]=(src_lerp(buf.img.data[i][c],paper,burn)).clamp(0.0,1.0);}}}buf
+}
+fn src_lerp(a:f32,b:f32,t:f32)->f32{a+(b-a)*t}
+fn capcut_engraving(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let density=ctx.params.f("density").clamp(40.0,400.0);
+ let w=buf.img.width as usize;let h=buf.img.height as usize;
+ for y in 0..h{for x in 0..w{let i=y*w+x;let p=buf.img.data[i];let lum=p[0]*0.299+p[1]*0.587+p[2]*0.114;let px=x as f64/w.max(1) as f64*density;let py=y as f64/h.max(1) as f64*density;let h1=((px+py).sin().abs()>=0.5);let h2=((px-py).sin().abs()>=0.5);let h3=((px*1.5).sin().abs()>=0.5);let h4=((py*1.5).sin().abs()>=0.5);let mut ink=1.0_f32;if lum<0.75&&!h1{ink=0.0;}if lum<0.5&&!h2{ink=0.0;}if lum<0.25&&!h3{ink=0.0;}if lum<0.1&&!h4{ink=0.0;}buf.img.data[i][0]=ink;buf.img.data[i][1]=ink;buf.img.data[i][2]=ink;}}buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -2004,6 +2045,27 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     EffectSpec { id:"nova.effect.capcut.dust", name:"胶片尘埃（CapCut）", category:"纹理",
         params:vec![p("density","密度",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("speed","速度",num(0.3),slider(0.0,2.0,0.0,2.0,2))],
         render:capcut_dust,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.anime.lines", name:"动漫速度线（CapCut）", category:"叠加",
+        params:vec![p("center","中心",Value::Vec2([0.5,0.5]),ParamUi::Point),p("density","密度",num(80.0),slider(20.0,200.0,20.0,200.0,0)),p("intensity","强度",num(0.7),slider(0.0,1.5,0.0,1.5,2)),p("innerRadius","中心留白",num(0.15),slider(0.0,0.5,0.0,0.5,2)),p("lineColor","线条颜色",col(1.0,1.0,1.0),ParamUi::Color)],
+        render:capcut_anime_lines,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.block.glitch", name:"方块故障（CapCut）", category:"画面扭曲",
+        params:vec![p("cols","列数",num(8.0),slider(2.0,40.0,2.0,40.0,0)),p("rows","行数",num(6.0),slider(2.0,30.0,2.0,30.0,0)),p("strength","强度",num(0.3),slider(0.0,1.0,0.0,1.0,2)),p("rate","速度",num(4.0),slider(0.1,20.0,0.1,20.0,1))],
+        render:capcut_block_glitch,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.crosshatch", name:"交叉排线（CapCut）", category:"风格化",
+        params:vec![p("scale","排线间距",num(10.0),slider(2.0,40.0,2.0,40.0,1)),p("inkColor","墨线颜色",col(0.0,0.0,0.0),ParamUi::Color),p("paperColor","纸张颜色",col(1.0,1.0,1.0),ParamUi::Color)],
+        render:capcut_crosshatch,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.edge-detect", name:"边缘检测（CapCut）", category:"风格化",
+        params:vec![p("strength","强度",num(1.0),slider(0.0,4.0,0.0,4.0,2)),p("threshold","阈值",num(0.05),slider(0.0,0.5,0.0,0.5,3)),p("invert","反相",num(0.0),slider(0.0,1.0,0.0,1.0,0))],
+        render:capcut_edge_detect,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.edge.glow", name:"边缘辉光（CapCut）", category:"光效",
+        params:vec![p("edgeColor","边缘颜色",col(0.33,0.97,1.0),ParamUi::Color),p("strength","强度",num(1.2),slider(0.0,3.0,0.0,3.0,2)),p("dim","原图压暗",num(0.5),slider(0.0,1.0,0.0,1.0,2))],
+        render:capcut_edge_glow,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.end.reel", name:"胶片烧灼收尾（CapCut）", category:"转场",
+        params:vec![p("rate","速度",num(0.3),slider(0.05,2.0,0.05,2.0,2)),p("intensity","强度",num(1.0),slider(0.0,2.0,0.0,2.0,2))],
+        render:capcut_end_reel,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.engraving", name:"版画雕刻（CapCut）", category:"风格化",
+        params:vec![p("density","密度",num(140.0),slider(40.0,400.0,40.0,400.0,0))],
+        render:capcut_engraving,gpu:false,float:true },
 
 
     ]
@@ -2813,6 +2875,22 @@ mod tests {
         let mut image=effectcraft_raster::Image::new(4,4);
         for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
         for render in [capcut_arcade,capcut_barcode,capcut_bloom,capcut_bokeh,capcut_chromatic_pulse,capcut_cyberpunk,capcut_diagonal_stripes,capcut_dust]{
+            let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+            assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
+        }
+    }
+
+    #[test]
+    fn capcut_anime_glitch_edges_and_engraving_return_finite_pixels() {
+        let params=Params{values:HashMap::from([
+            ("center".into(),Value::Vec2([0.5,0.5])),("density".into(),Value::Scalar(80.0)),("intensity".into(),Value::Scalar(0.7)),("innerRadius".into(),Value::Scalar(0.15)),("lineColor".into(),Value::Color([1.0,1.0,1.0,1.0])),
+            ("cols".into(),Value::Scalar(8.0)),("rows".into(),Value::Scalar(6.0)),("strength".into(),Value::Scalar(0.3)),("rate".into(),Value::Scalar(4.0)),("scale".into(),Value::Scalar(10.0)),("inkColor".into(),Value::Color([0.0,0.0,0.0,1.0])),("paperColor".into(),Value::Color([1.0,1.0,1.0,1.0])),
+            ("threshold".into(),Value::Scalar(0.05)),("invert".into(),Value::Scalar(0.0)),("edgeColor".into(),Value::Color([0.33,0.97,1.0,1.0])),("dim".into(),Value::Scalar(0.5))
+        ])};
+        let ctx=EffectCtx{params:&params,time:0.3,layer_size:[4.0,4.0],seed:11,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(4,4);
+        for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
+        for render in [capcut_anime_lines,capcut_block_glitch,capcut_crosshatch,capcut_edge_detect,capcut_edge_glow,capcut_end_reel,capcut_engraving]{
             let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
             assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
         }
