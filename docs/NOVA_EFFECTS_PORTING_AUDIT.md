@@ -344,3 +344,8 @@ The validation workflow now expects 63 AM catalogue items and 63 cover outputs, 
 ## Native image-stage batch 19 — four archive-defined color effects surfaced in AM
 
 The existing Ae native CPU renderers for AE Brightness & Contrast, AE Tint, Vegas Black & White and Vegas Brightness & Contrast are now surfaced in AM's native EffectCatalog. Added localized Chinese controls and SkSL previews following each renderer's parameter contract. Each effect has its own reference-photo transformation, cover manifest entry, Ae browser lookup and build-time asset registration; the Nova cover/import validation count is raised from 63 to 67 and checks all four IDs. This batch extends catalogue/cover/UI wiring; it does not add duplicate Ae CPU registrations. CI and Android/device verification remain pending.
+
+
+## Native image-stage batch 20 — eight color effects surfaced in AM
+
+The existing Ae native renderers for Vibrance, per-channel AM Invert, Solarize, AE Posterize, AE Threshold, CapCut Cold Fade, Pastel and Silver are now surfaced in AM's EffectCatalog. Added Chinese parameter controls and corresponding SkSL preview implementations, eight distinct reference-photo cover transforms, Ae browser mappings and build-time asset registrations. The validated AM catalogue/cover target increases from 67 to 75. This is AM surfacing for existing Ae renderers; no duplicate Ae CPU registrations are claimed. CI and Android/device verification remain pending.
