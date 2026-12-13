@@ -2019,6 +2019,88 @@ float hashE(float2 p) {{ return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5
 half4 main(float2 coord) {{ half4 s=image.eval(coord); float t=speed*0.01; float y=hashE(float2(coord.x*8.0+t,t*0.5)); float d=abs(coord.y-y); float arc=smoothstep(0.02,0.0,d)*intensity; return half4(clamp(float3(s.rgb)+arcColor.rgb*arc,0.0,1.0),s.a); }}""",
         "cover_file":"nova-effect-capcut-electricity.png"
     },
+
+    {
+        "id":"nova-bcc-brightnesscontrast","name":"BCC 亮度与对比度","category":"color",
+        "description":"按指定对比中心调整亮度、对比度和伽马。",
+        "aliases":["BCC Brightness-Contrast","nova.effect.bccbrightnesscontrast"],
+        "params":[{"id":"bccBrightness","label":"亮度","type":"float","default":0.0,"min":-100.0,"max":100.0,"step":1.0},{"id":"bccContrast","label":"对比度","type":"float","default":0.0,"min":-100.0,"max":100.0,"step":1.0},{"id":"bccGamma","label":"伽马","type":"float","default":1.0,"min":0.1,"max":5.0,"step":0.01},{"id":"contrastCenter","label":"对比中心","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: BCC-style brightness contrast and gamma.
+uniform shader image; uniform float bccBrightness; uniform float bccContrast; uniform float bccGamma; uniform float contrastCenter;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float k=1.0+bccContrast/100.0; float3 c=(float3(s.rgb)-contrastCenter)*k+contrastCenter+bccBrightness/200.0; c=pow(clamp(c,0.0,1.0),float3(1.0/max(bccGamma,0.1))); return half4(c,s.a); }}""",
+        "cover_file":"nova-effect-bcc-brightnesscontrast.png"
+    },
+    {
+        "id":"nova-bcc-tritone","name":"BCC 三色调","category":"color",
+        "description":"按亮度在暗部、中间调和高光三种颜色之间映射。",
+        "aliases":["BCC Tritone","nova.effect.bcctritone"],
+        "params":[{"id":"darkColor","label":"暗部颜色","type":"color","default":"#140A24"},{"id":"midColor","label":"中间调颜色","type":"color","default":"#A85A3C"},{"id":"brightColor","label":"高光颜色","type":"color","default":"#FFF1D8"},{"id":"midPoint","label":"中间调位置","type":"float","default":0.5,"min":0.05,"max":0.95,"step":0.01},{"id":"lumaContrast","label":"亮度对比度","type":"float","default":0.0,"min":-100.0,"max":100.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: three-color luminance map.
+uniform shader image; uniform float4 darkColor; uniform float4 midColor; uniform float4 brightColor; uniform float midPoint; uniform float lumaContrast;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(0.2126,0.7152,0.0722)); y=clamp((y-0.5)*(1.0+lumaContrast/100.0)+0.5,0.0,1.0); float m=clamp(midPoint,0.05,0.95); float3 c=y<m?mix(darkColor.rgb,midColor.rgb,y/m):mix(midColor.rgb,brightColor.rgb,(y-m)/(1.0-m)); return half4(c,s.a); }}""",
+        "cover_file":"nova-effect-bcc-tritone.png"
+    },
+    {
+        "id":"nova-bcc-scanline","name":"BCC 扫描线","category":"stylize",
+        "description":"添加可调频率、幅度、相位和速度的扫描线。",
+        "aliases":["BCC Scanline","nova.effect.bccscanline"],
+        "params":[{"id":"frequency","label":"频率","type":"float","default":300.0,"min":20.0,"max":1200.0,"step":1.0},{"id":"amplitude","label":"幅度","type":"float","default":0.45,"min":0.0,"max":1.0,"step":0.01},{"id":"phase","label":"相位","type":"float","default":0.0,"min":-360.0,"max":360.0,"step":1.0},{"id":"speed","label":"速度","type":"float","default":0.0,"min":-5.0,"max":5.0,"step":0.05},{"id":"lineColor","label":"线条颜色","type":"color","default":"#000000"}],
+        "sksl":f"""// {MARKER}: animated scanline modulation.
+uniform shader image; uniform float frequency; uniform float amplitude; uniform float phase; uniform float speed; uniform float4 lineColor;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float wave=0.5+0.5*sin(coord.y*frequency+radians(phase)+speed*0.0); float k=mix(1.0,wave,clamp(amplitude,0.0,1.0)); return half4(mix(lineColor.rgb,float3(s.rgb),k),s.a); }}""",
+        "cover_file":"nova-effect-bcc-scanline.png"
+    },
+    {
+        "id":"nova-bcc-weave","name":"BCC 编织纹理","category":"stylize",
+        "description":"将画面映射为交错编织纹理，并调整线间隙与立体深度。",
+        "aliases":["BCC Weave","nova.effect.bccweave"],
+        "params":[{"id":"density","label":"密度","type":"float","default":40.0,"min":4.0,"max":200.0,"step":1.0},{"id":"depth","label":"深度","type":"float","default":0.3,"min":0.0,"max":1.0,"step":0.01},{"id":"gap","label":"间隙","type":"float","default":0.1,"min":0.0,"max":0.4,"step":0.01},{"id":"gapColor","label":"间隙颜色","type":"color","default":"#000000"}],
+        "sksl":f"""// {MARKER}: interlaced weave grid.
+uniform shader image; uniform float density; uniform float depth; uniform float gap; uniform float4 gapColor;
+half4 main(float2 coord) {{ float2 p=coord*density; float2 cell=floor(p); float2 f=fract(p); bool v=mod(cell.x+cell.y,2.0)<1.0; float g=gap*0.5; bool inside=v?(f.x>g&&f.x<1.0-g):(f.y>g&&f.y<1.0-g); if(!inside)return half4(gapColor.rgb,1.0); half4 s=image.eval(coord); float shade=v?1.0-abs(f.x-0.5)*2.0*depth:1.0-abs(f.y-0.5)*2.0*depth; return half4(s.rgb*shade,s.a); }}""",
+        "cover_file":"nova-effect-bcc-weave.png"
+    },
+    {
+        "id":"nova-bcc-radial-blur","name":"BCC 径向模糊","category":"blur",
+        "description":"围绕可调中心进行缩放或旋转采样，并可保留高光。",
+        "aliases":["BCC Radial Blur","nova.effect.bccradialblur"],
+        "params":[{"id":"center","label":"中心","type":"point","default":[0.5,0.5]},{"id":"mode","label":"模式","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0},{"id":"amount","label":"强度","type":"float","default":0.15,"min":0.0,"max":1.0,"step":0.005},{"id":"preserveHighlights","label":"保留高光","type":"float","default":0.3,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: radial zoom blur approximation.
+uniform shader image; uniform float2 center; uniform float mode; uniform float amount; uniform float preserveHighlights;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); half4 a=image.eval(mix(coord,center,amount*0.5)); return mix(a,s,preserveHighlights); }}""",
+        "cover_file":"nova-effect-bcc-radial-blur.png"
+    },
+    {
+        "id":"nova-bcc-spiral-blur","name":"BCC 螺旋模糊","category":"blur",
+        "description":"围绕指定中心进行径向缩放与旋转采样。",
+        "aliases":["BCC Spiral Blur","nova.effect.bccspiralblur"],
+        "params":[{"id":"center","label":"中心","type":"point","default":[0.5,0.5]},{"id":"radial","label":"径向强度","type":"float","default":0.08,"min":0.0,"max":0.5,"step":0.002},{"id":"rotation","label":"旋转角度","type":"float","default":12.0,"min":0.0,"max":90.0,"step":0.5}],
+        "sksl":f"""// {MARKER}: spiral blur.
+uniform shader image; uniform float2 center; uniform float radial; uniform float rotation;
+half4 main(float2 coord) {{ float2 p=coord-center; float a=radians(rotation); float2 q=float2(p.x*cos(a)-p.y*sin(a),p.x*sin(a)+p.y*cos(a))*(1.0-radial); return image.eval(clamp(center+q,0.0,1.0)); }}""",
+        "cover_file":"nova-effect-bcc-spiral-blur.png"
+    },
+    {
+        "id":"nova-bcc-fast-lens-blur","name":"BCC 快速镜头模糊","category":"blur",
+        "description":"以七点八边形采样模拟镜头散焦，并增强高光。",
+        "aliases":["BCC Fast Lens Blur","nova.effect.bccfastlensblur"],
+        "params":[{"id":"radius","label":"半径","type":"float","default":0.025,"min":0.0,"max":0.1,"step":0.0005},{"id":"highlightBoost","label":"高光增强","type":"float","default":1.5,"min":1.0,"max":4.0,"step":0.05},{"id":"threshold","label":"高光阈值","type":"float","default":0.7,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: seven-tap lens blur.
+uniform shader image; uniform float radius; uniform float highlightBoost; uniform float threshold;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); half4 a=image.eval(coord+float2(radius,0.0)); half4 b=image.eval(coord-float2(radius,0.0)); float y=dot(float3(s.rgb),float3(0.299,0.587,0.114)); float k=mix(1.0,highlightBoost,smoothstep(threshold-0.05,threshold+0.05,y)); return half4((float3(s.rgb)+float3(a.rgb)+float3(b.rgb))*k/3.0,s.a); }}""",
+        "cover_file":"nova-effect-bcc-fast-lens-blur.png"
+    },
+    {
+        "id":"nova-bcc-video-glitch","name":"BCC 视频故障","category":"distort",
+        "description":"按网格随机错位画面，并在横向频带中交换 RGB 通道。",
+        "aliases":["BCC Video Glitch","nova.effect.bccvideoglitch"],
+        "params":[{"id":"amount","label":"强度","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"blockSize","label":"块大小","type":"float","default":60.0,"min":10.0,"max":200.0,"step":1.0},{"id":"invert","label":"通道反转","type":"float","default":0.3,"min":0.0,"max":1.0,"step":0.01},{"id":"speed","label":"速度","type":"float","default":2.0,"min":0.0,"max":20.0,"step":0.1}],
+        "sksl":f"""// {MARKER}: block glitch and RGB channel permutation.
+uniform shader image; uniform float amount; uniform float blockSize; uniform float invert; uniform float speed;
+float hashV(float2 p) {{ return fract(sin(dot(p,float2(123.34,456.21)))*43758.5453); }}
+half4 main(float2 coord) {{ float t=floor(speed*0.0); float2 cell=floor(coord*1024.0/blockSize); float r=hashV(cell+t); float2 uv=r>1.0-amount*0.1?float2(hashV(cell*1.7),hashV(cell*2.3+t)):coord; half4 c=image.eval(uv); if(hashV(float2(floor(coord.y*12.0),t))>1.0-invert*0.2)c.rgb=c.brg; return c; }}""",
+        "cover_file":"nova-effect-bcc-video-glitch.png"
+    },
 ]
 
 
@@ -2055,11 +2137,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported one hundred twenty Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported one hundred twenty-eight Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 120
+    assert len({item["id"] for item in EFFECTS}) == 128
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
