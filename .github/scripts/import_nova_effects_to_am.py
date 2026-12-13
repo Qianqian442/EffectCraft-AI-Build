@@ -1966,6 +1966,59 @@ uniform shader image; uniform float2 center; uniform float radius; uniform float
 half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 d=coord-center; float r=length(d); float ring=1.0-smoothstep(thickness*0.5,thickness,abs(r-radius)); return half4(mix(float3(s.rgb),ringColor.rgb,ring),s.a); }}""",
         "cover_file":"nova-effect-capcut-countdown-ring.png"
     },
+
+    {
+        "id":"nova-capcut-ascii","name":"ASCII 字符画（CapCut）","category":"stylize",
+        "description":"按网格采样亮度并生成点、线、交叉线和实心块字符图案。",
+        "aliases":["ASCII","nova.effect.capcut.ascii"],
+        "params":[{"id":"size","label":"字符密度","type":"float","default":80.0,"min":20.0,"max":200.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: luminance-driven ASCII-like glyph cells.
+uniform shader image; uniform float size;
+half4 main(float2 coord) {{ float2 grid=float2(size,size); float2 cell=floor(coord*grid); float2 inner=fract(coord*grid); half4 s=image.eval((cell+0.5)/grid); float y=dot(float3(s.rgb),float3(0.299,0.587,0.114)); float d=length(inner-0.5); float v=y>0.8?1.0:(y>0.6?step(d,0.25):(y>0.4?step(abs(inner.y-0.5),0.2):step(d,0.08))); return half4(v,v,v,s.a); }}""",
+        "cover_file":"nova-effect-capcut-ascii.png"
+    },
+    {
+        "id":"nova-capcut-comic","name":"漫画（CapCut）","category":"stylize",
+        "description":"对颜色进行分层量化，并以 Sobel 轮廓加强漫画线稿。",
+        "aliases":["Comic","nova.effect.capcut.comic"],
+        "params":[{"id":"levels","label":"色彩层级","type":"float","default":5.0,"min":2.0,"max":10.0,"step":1.0},{"id":"edge","label":"轮廓强度","type":"float","default":0.8,"min":0.0,"max":2.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: posterized comic colors and edge ink.
+uniform shader image; uniform float levels; uniform float edge;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 d=float2(0.001); float a=dot(float3(image.eval(coord+d).rgb),float3(0.299,0.587,0.114)); float b=dot(float3(image.eval(coord-d).rgb),float3(0.299,0.587,0.114)); float g=clamp(abs(a-b)*edge,0.0,1.0); float3 c=floor(float3(s.rgb)*levels)/levels; return half4(mix(c,float3(0.0),g),s.a); }}""",
+        "cover_file":"nova-effect-capcut-comic.png"
+    },
+    {
+        "id":"nova-capcut-color-splash","name":"彩色飞溅（CapCut）","category":"color",
+        "description":"保留指定色相范围，其余颜色转为灰度。",
+        "aliases":["Color Splash","nova.effect.capcut.color.splash"],
+        "params":[{"id":"hue","label":"目标色相","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01},{"id":"tolerance","label":"色相范围","type":"float","default":0.08,"min":0.01,"max":0.5,"step":0.01}],
+        "sksl":f"""// {MARKER}: isolate a selected hue.
+uniform shader image; uniform float hue; uniform float tolerance;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float3 c=float3(s.rgb); float mx=max(max(c.r,c.g),c.b); float mn=min(min(c.r,c.g),c.b); float d=mx-mn; float h=0.0; if(d>0.0001)h=mx==c.r?fract((c.g-c.b)/d/6.0):mx==c.g?(c.b-c.r)/d/6.0+1.0/3.0:(c.r-c.g)/d/6.0+2.0/3.0; float dist=min(abs(h-hue),1.0-abs(h-hue)); float keep=1.0-smoothstep(tolerance*0.5,tolerance,dist); float y=dot(c,float3(0.299,0.587,0.114)); return half4(mix(float3(y),c,keep),s.a); }}""",
+        "cover_file":"nova-effect-capcut-color-splash.png"
+    },
+    {
+        "id":"nova-capcut-circles-overlay","name":"动态圆环叠加（CapCut）","category":"stylize",
+        "description":"叠加多组缓慢漂移的彩色圆环。",
+        "aliases":["Circles Overlay","nova.effect.capcut.circles.overlay"],
+        "params":[{"id":"count","label":"数量","type":"float","default":8.0,"min":1.0,"max":20.0,"step":1.0},{"id":"speed","label":"速度","type":"float","default":0.3,"min":0.0,"max":2.0,"step":0.05},{"id":"opacity","label":"不透明度","type":"float","default":0.6,"min":0.0,"max":1.5,"step":0.01}],
+        "sksl":f"""// {MARKER}: animated translucent ring overlays.
+uniform shader image; uniform float count; uniform float speed; uniform float opacity;
+float hashC(float2 p) {{ return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5453); }}
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float3 c=float3(s.rgb); for(int i=0;i<20;i++){{if(float(i)>=count)break;float fi=float(i);float2 p=fract(float2(hashC(float2(fi,1.0)),hashC(float2(fi,2.0)))+float2(0.0,speed*0.01));float d=distance(coord,p);float r=0.04+hashC(float2(fi,5.0))*0.08;float ring=smoothstep(r,r*0.7,d)*(1.0-smoothstep(r*0.9,r,d));c+=float3(hashC(float2(fi,7.0)),hashC(float2(fi,11.0)),hashC(float2(fi,13.0)))*ring*opacity;}} return half4(clamp(c,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-capcut-circles-overlay.png"
+    },
+    {
+        "id":"nova-capcut-electricity","name":"电流闪电（CapCut）","category":"stylize",
+        "description":"生成沿画面横向游动的蓝白噪声闪电弧。",
+        "aliases":["Electricity","nova.effect.capcut.electricity"],
+        "params":[{"id":"intensity","label":"强度","type":"float","default":0.8,"min":0.0,"max":2.0,"step":0.01},{"id":"speed","label":"速度","type":"float","default":2.0,"min":0.1,"max":8.0,"step":0.1},{"id":"arcColor","label":"闪电颜色","type":"color","default":"#80D0FF"}],
+        "sksl":f"""// {MARKER}: procedural electric arc overlay.
+uniform shader image; uniform float intensity; uniform float speed; uniform float4 arcColor;
+float hashE(float2 p) {{ return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5453); }}
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float t=speed*0.01; float y=hashE(float2(coord.x*8.0+t,t*0.5)); float d=abs(coord.y-y); float arc=smoothstep(0.02,0.0,d)*intensity; return half4(clamp(float3(s.rgb)+arcColor.rgb*arc,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-capcut-electricity.png"
+    },
 ]
 
 
@@ -2002,11 +2055,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported one hundred fifteen Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported one hundred twenty Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 115
+    assert len({item["id"] for item in EFFECTS}) == 120
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
