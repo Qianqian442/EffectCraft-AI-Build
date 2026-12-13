@@ -3458,6 +3458,15 @@ def build_sdf3d_effects():
 EFFECTS.extend(build_sdf3d_effects())
 
 def self_test() -> None:
+    sdf_effects = [effect for effect in EFFECTS if effect["id"].startswith("com.alightcreative.effects.")]
+    assert len(sdf_effects) == 15, f"Expected 15 native SDF effects, got {len(sdf_effects)}"
+    for effect in sdf_effects:
+        param_ids = [param["id"] for param in effect["params"]]
+        assert len(param_ids) == len(set(param_ids)), f"Duplicate SDF parameter in {effect['id']}"
+        assert len(param_ids) <= 32, f"Too many SDF controls in {effect['id']}"
+        assert MARKER in effect["sksl"], f"Missing shader source marker in {effect['id']}"
+        assert "__SDF_EXPR__" not in effect["sksl"], f"Unexpanded SDF body in {effect['id']}"
+        assert effect["cover_file"].endswith(".png"), f"Missing individual SDF cover in {effect['id']}"
     assert len({item["id"] for item in EFFECTS}) == 223
     for item in EFFECTS:
         assert len(item["params"]) <= 32
