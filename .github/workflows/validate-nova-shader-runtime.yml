@@ -63,7 +63,7 @@ jobs:
           raw = BytesIO()
           image.save(raw, format="PNG")
           manifest = render_covers(raw.getvalue(), root)
-          assert len(manifest["covers"]) == 52
+          assert len(manifest["covers"]) == 55
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
@@ -93,6 +93,9 @@ jobs:
           grep -Fq 'nova.effect.capcut.zoom.out' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.pop' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.flash' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.aetritone' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.lumakey' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.grid' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ae.maximum' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ae.minimum' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ae.tinthlsh' "$TMP/engine/crates/effects/src/nova_native.rs"
