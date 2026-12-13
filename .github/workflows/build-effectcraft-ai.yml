@@ -1084,8 +1084,8 @@ jobs:
           python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
           test -s absentmotion/shared/assets/effects/nova-vignette.json
           test -s absentmotion/shared/assets/effects/nova-capcut-posterize.json
-          test -s absentmotion/shared/assets/effects/covers/nova-effect-vignette.png
-          test -s absentmotion/shared/assets/effects/covers/nova-effect-capcut-posterize.png
+          test -s absentmotion/shared/assets/effects/thumb/nova-vignette.webp
+          test -s absentmotion/shared/assets/effects/thumb/nova-capcut-posterize.webp
           grep -Fq 'nova-vignette' absentmotion/shared/assets/effects/index.json
           grep -Fq 'nova-capcut-posterize' absentmotion/shared/assets/effects/index.json
           echo "AM now has two native SkSL Nova effects and their processed dog-photo covers."
