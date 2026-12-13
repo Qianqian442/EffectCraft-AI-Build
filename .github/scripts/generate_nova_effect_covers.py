@@ -285,6 +285,32 @@ def ae_mirror(rgb: np.ndarray) -> np.ndarray:
     return rgb[iy,ix]
 
 
+def ae_motion_tile(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]; px=xx.astype(np.float32)/w*2.0; py=yy.astype(np.float32)/h*2.0
+    qx=np.mod(px,1.0); qy=np.mod(py,1.0); return rgb[np.clip((qy*h).astype(int),0,h-1),np.clip((qx*w).astype(int),0,w-1)]
+
+def ae_polar_coordinates(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]; u=(xx+0.5)/w; v=(yy+0.5)/h
+    theta=u*2*np.pi-np.pi; radius=(1-v)*0.5; sx=0.5+radius*np.sin(theta); sy=0.5-radius*np.cos(theta)
+    ix=np.clip((sx*w).astype(int),0,w-1); iy=np.clip((sy*h).astype(int),0,h-1); return rgb[iy,ix]
+
+def ae_simple_choker(rgb: np.ndarray) -> np.ndarray:
+    # Dog-cover source is opaque; show the matte operation as a subtle RGB edge contraction proxy.
+    h,w,_=rgb.shape; p=np.pad(rgb,((1,1),(1,1),(0,0)),mode="edge")
+    return np.minimum.reduce([rgb,p[:-2,1:-1],p[2:,1:-1],p[1:-1,:-2],p[1:-1,2:]])
+
+def ae_noise_alpha(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]; n=np.mod(np.sin(xx*12.9898+yy*78.233+4.0)*43758.5453,1.0)
+    return np.clip(rgb*(0.78+0.22*n[...,None]),0.0,1.0)
+
+def ae_venetian_blinds(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]; mask=(np.mod(yy,18)<9).astype(np.float32)
+    return np.clip(rgb*(0.25+0.75*mask[...,None]),0.0,1.0)
+
+def ae_solid_composite(rgb: np.ndarray) -> np.ndarray:
+    color=np.array([1.0,0.31,0.31],dtype=np.float32); return np.clip((color+rgb)*0.5,0.0,1.0)
+
+
 def ae_find_edges(rgb: np.ndarray) -> np.ndarray:
     padded = np.pad(rgb, ((1, 1), (1, 1), (0, 0)), mode="edge")
     center = padded[1:-1, 1:-1]
@@ -366,6 +392,12 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.aeinvert": ("nova-effect-ae-invert.png", ae_invert(base)),
         "nova.effect.ae.findedges": ("nova-effect-ae-find-edges.png", ae_find_edges(base)),
         "nova.effect.ae.mirror": ("nova-effect-ae-mirror.png", ae_mirror(base)),
+        "nova.effect.ae.motiontile": ("nova-effect-ae-motion-tile.png", ae_motion_tile(base)),
+        "nova.effect.ae.polarcoord": ("nova-effect-ae-polar-coordinates.png", ae_polar_coordinates(base)),
+        "nova.effect.ae.simplechoker": ("nova-effect-ae-simple-choker.png", ae_simple_choker(base)),
+        "nova.effect.ae.noisealpha": ("nova-effect-ae-noise-alpha.png", ae_noise_alpha(base)),
+        "nova.effect.ae.venetianblinds": ("nova-effect-ae-venetian-blinds.png", ae_venetian_blinds(base)),
+        "nova.effect.ae.solidcomposite": ("nova-effect-ae-solid-composite.png", ae_solid_composite(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -459,6 +491,10 @@ def self_test() -> None:
     assert not np.allclose(ae_invert(fixture), fixture)
     assert not np.allclose(ae_find_edges(fixture), fixture)
     assert not np.allclose(ae_mirror(fixture), fixture)
+    assert not np.allclose(ae_polar_coordinates(fixture), fixture)
+    assert not np.allclose(ae_noise_alpha(fixture), fixture)
+    assert not np.allclose(ae_venetian_blinds(fixture), fixture)
+    assert not np.allclose(ae_solid_composite(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
