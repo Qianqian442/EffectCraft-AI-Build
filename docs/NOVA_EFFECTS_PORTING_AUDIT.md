@@ -468,3 +468,11 @@ These changes are on ae/nova-effects-audit and are part of draft PR #95. Relativ
 
 The latest GitHub Actions validation runs are queued/pending; previous runs for older commits were cancelled by the workflow's concurrency rule. No passing CI, APK, or Android device verification is claimed yet. The PR remains a draft and is not merged. Actual cover assets using the private dog reference depend on the configured Actions secret; synthetic fixtures in the workflow are test-only.
 
+### BCC 3D Image Shatter motion and lighting regression — 2026-12-13
+
+- The native adapter now preserves the sign of the selected automation mode. Fast/normal/slow reverse settings invert the fragment force rather than being reduced to their absolute values.
+- The velocity mode maps to inward/outward, clockwise/counter-clockwise, and stationary motion choices; rotation-axis selection maps to the native shatter tumble-axis controls.
+- BCC light angle is mapped into the native 3D light position. Light intensity, colour, ambient, diffuse and specular controls are now mapped into the native material/lighting parameters.
+- BCC's scene-camera/light dependency is declared in READS_COMP_SCENE; animated shatter remains TIME_DEPENDENT.
+- Added sim2::tests::bcc_image_shatter_forward_and_reverse_modes_change_fragment_motion to assert that both modes visibly change pixels, produce finite output, and do not collapse into the same result.
+- The targeted test is added to the Nova validation workflow. It remains pending until GitHub Actions reports success.
