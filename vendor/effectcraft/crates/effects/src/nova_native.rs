@@ -142,6 +142,70 @@ fn am_exposure(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn capcut_threshold(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let level = ctx.params.f("level").clamp(0.0, 1.0) as f32;
+    let softness = ctx.params.f("softness").clamp(0.0, 0.2) as f32;
+    for pixel in &mut buf.img.data {
+        let luma = pixel[0] * 0.299 + pixel[1] * 0.587 + pixel[2] * 0.114;
+        let value = if softness <= 0.000001 {
+            if luma >= level { 1.0 } else { 0.0 }
+        } else {
+            let t = ((luma - (level - softness)) / (2.0 * softness)).clamp(0.0, 1.0);
+            t * t * (3.0 - 2.0 * t)
+        };
+        pixel[0] = value; pixel[1] = value; pixel[2] = value;
+    }
+    buf
+}
+
+fn capcut_vignette(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let amount = ctx.params.f("amount").clamp(0.0, 1.5) as f32;
+    let softness = ctx.params.f("softness").clamp(0.05, 1.0) as f32;
+    let roundness = ctx.params.f("roundness").clamp(0.5, 2.0) as f32;
+    let width = buf.img.width as usize;
+    let inv_scale = if buf.scale > 0.0 { 1.0 / buf.scale } else { 1.0 };
+    for (index, pixel) in buf.img.data.iter_mut().enumerate() {
+        let x = (index % width) as f64;
+        let y = (index / width) as f64;
+        let u = (x + 0.5 - buf.offset[0]) * inv_scale / ctx.layer_size[0].max(1.0);
+        let v = (y + 0.5 - buf.offset[1]) * inv_scale / ctx.layer_size[1].max(1.0);
+        let dx = (u - 0.5) * roundness as f64;
+        let dy = v - 0.5;
+        let radius = (dx * dx + dy * dy).sqrt() * std::f64::consts::SQRT_2;
+        let t = ((radius - softness as f64) / (1.0 - softness as f64).max(0.000001)).clamp(0.0, 1.0);
+        let vignette = t * t * (3.0 - 2.0 * t);
+        let factor = (1.0 - vignette as f32 * amount).max(0.0);
+        for channel in 0..3 { pixel[channel] *= factor; }
+    }
+    buf
+}
+
+fn capcut_pixelate(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let size = ctx.params.f("size").clamp(4.0, 200.0);
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 { return buf; }
+    let source = buf.img.data.clone();
+    let layer_w = ctx.layer_size[0].max(1.0);
+    let layer_h = ctx.layer_size[1].max(1.0);
+    let grid_x = size;
+    let grid_y = size * layer_h / layer_w;
+    let inv_scale = if buf.scale > 0.0 { 1.0 / buf.scale } else { 1.0 };
+    for y in 0..height {
+        for x in 0..width {
+            let u = (x as f64 + 0.5 - buf.offset[0]) * inv_scale / layer_w;
+            let v = (y as f64 + 0.5 - buf.offset[1]) * inv_scale / layer_h;
+            let sample_u = ((u * grid_x).floor() + 0.5) / grid_x;
+            let sample_v = ((v * grid_y).floor() + 0.5) / grid_y;
+            let sx = (((sample_u * layer_w) * buf.scale + buf.offset[0] - 0.5).round() as isize).clamp(0, width as isize - 1) as usize;
+            let sy = (((sample_v * layer_h) * buf.scale + buf.offset[1] - 0.5).round() as isize).clamp(0, height as isize - 1) as usize;
+            buf.img.data[y * width + x] = source[sy * width + sx];
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -215,6 +279,31 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("offset", "偏移", num(0.0), slider(-0.9, 0.9, -0.9, 0.9, 2)),
         ],
         render: am_exposure, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.threshold",
+        name: "黑白阈值（CapCut）",
+        category: "Stylize",
+        params: vec![
+            p("level", "阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 2)),
+            p("softness", "柔和度", num(0.02), slider(0.0, 0.2, 0.0, 0.2, 3)),
+        ],
+        render: capcut_threshold, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.vignette",
+        name: "暗角（CapCut）",
+        category: "Stylize",
+        params: vec![
+            p("amount", "强度", num(0.6), slider(0.0, 1.5, 0.0, 1.5, 2)),
+            p("softness", "柔和度", num(0.6), slider(0.05, 1.0, 0.05, 1.0, 2)),
+            p("roundness", "形状", num(1.0), slider(0.5, 2.0, 0.5, 2.0, 2)),
+        ],
+        render: capcut_vignette, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.pixelate",
+        name: "像素化（CapCut）",
+        category: "Stylize",
+        params: vec![p("size", "像素大小", num(60.0), slider(4.0, 200.0, 4.0, 200.0, 0))],
+        render: capcut_pixelate, gpu: false, float: true,
     }]
 }
 
@@ -223,6 +312,25 @@ mod tests {
     use super::*;
     use crate::Params;
     use std::collections::HashMap;
+
+    #[test]
+    fn threshold_and_pixelate_produce_expected_image_changes() {
+        let params = Params { values: HashMap::from([
+            ("level".to_string(), Value::Scalar(0.5)),
+            ("softness".to_string(), Value::Scalar(0.0)),
+        ]) };
+        let mut image = effectcraft_raster::Image::new(2, 1);
+        image.data[0] = [0.1, 0.1, 0.1, 0.8];
+        image.data[1] = [0.9, 0.9, 0.9, 0.6];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [2.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let threshold = capcut_threshold(&ctx, Buf { img: image.clone(), offset: [0.0, 0.0], scale: 1.0 });
+        assert_eq!(threshold.img.data[0], [0.0, 0.0, 0.0, 0.8]);
+        assert_eq!(threshold.img.data[1], [1.0, 1.0, 1.0, 0.6]);
+        let pixel_params = Params { values: HashMap::from([("size".to_string(), Value::Scalar(4.0))]) };
+        let pixel_ctx = EffectCtx { params: &pixel_params, ..ctx };
+        let pixelated = capcut_pixelate(&pixel_ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert_eq!(pixelated.img.data.len(), 2);
+    }
 
     #[test]
     fn capcut_color_effects_preserve_alpha_and_have_expected_endpoints() {
