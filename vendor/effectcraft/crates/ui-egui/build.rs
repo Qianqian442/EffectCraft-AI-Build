@@ -38,6 +38,10 @@ fn main() {
         ("nova_ae_black_white_cover", "nova-effect-ae-black-and-white.png"),
         ("nova_capcut_matte_cover", "nova-effect-capcut-matte.png"),
         ("nova_ae_offset_cover", "nova-effect-ae-offset.png"),
+        ("nova_capcut_thermal_cover", "nova-effect-capcut-thermal.png"),
+        ("nova_capcut_duotone_pink_teal_cover", "nova-effect-capcut-duotone-pink-teal.png"),
+        ("nova_capcut_duotone_red_cyan_cover", "nova-effect-capcut-duotone-red-cyan.png"),
+        ("nova_capcut_pop_art_cover", "nova-effect-capcut-pop-art.png"),
     ] {
         println!("cargo:rustc-check-cfg=cfg({cfg})");
         let path = cover_dir.join(file);
