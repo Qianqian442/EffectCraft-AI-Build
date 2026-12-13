@@ -63,7 +63,7 @@ jobs:
           raw = BytesIO()
           image.save(raw, format="PNG")
           manifest = render_covers(raw.getvalue(), root)
-          assert len(manifest["covers"]) == 82
+          assert len(manifest["covers"]) == 90
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
@@ -144,7 +144,7 @@ jobs:
           grep -Fq 'nova.effect.am-invert' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.solarize' "$TMP/engine/crates/effects/src/nova_native.rs"
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
-          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 82
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 90
           test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-posterize.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-gm-scanlines.webp"
@@ -223,6 +223,15 @@ jobs:
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-emboss.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-fastboxblur.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-sharpen.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-bleach-bypass.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cross-process.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-clean.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cinema-bars.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-thermal.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-duotone-pinkteal.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-duotone-redcyan.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-pop-art.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-alpha-levels.webp"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-vignette.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-posterize.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-gm-scanlines.json"
@@ -346,7 +355,10 @@ jobs:
             nova.effect.ae.posterize nova.effect.ae.threshold nova.effect.capcut.cold.fade \
             nova.effect.capcut.pastel nova.effect.capcut.silver nova.effect.ae.alphafrommax nova.effect.capcut.warm.fade \
             nova.effect.aefill nova.effect.capcut.gradient.map nova.effect.ae.emboss \
-            nova.effect.ae.fastboxblur nova.effect.ae.sharpen; do
+            nova.effect.ae.fastboxblur nova.effect.ae.sharpen nova.effect.capcut.bleach-bypass \
+            nova.effect.capcut.cross.process nova.effect.capcut.clean nova.effect.capcut.cinema.bars \
+            nova.effect.capcut.thermal nova.effect.capcut.duotone.pinkteal nova.effect.capcut.duotone.redcyan \
+            nova.effect.capcut.pop.art nova.effect.ae.alphalevels; do
             grep -Fq "$effect_id" crates/ui-egui/src/panels/effects_presets.rs
           done
           cargo check -p effectcraft-ui-egui --lib
