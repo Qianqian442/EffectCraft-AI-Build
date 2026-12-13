@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Add the three implemented archive image effects to AbsentMotion's native SkSL EffectCatalog."""
+"""Import validated Nova image effects into AbsentMotion's native SkSL EffectCatalog."""
 from __future__ import annotations
 
 import json
