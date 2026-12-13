@@ -268,6 +268,17 @@ def ae_cc_threshold(rgb: np.ndarray) -> np.ndarray:
     return np.repeat(binary[...,None],3,axis=2)
 
 
+
+def ae_cc_threshold_rgb(rgb: np.ndarray) -> np.ndarray:
+    thresholds = np.array([0.45,0.5,0.55],dtype=np.float32)
+    return (rgb >= thresholds).astype(np.float32)
+
+
+def ae_exposure_native(rgb: np.ndarray) -> np.ndarray:
+    linear = np.power(np.clip(rgb,0.0,1.0),2.2)
+    return np.clip(np.power(np.maximum(linear*1.6,0.0),1.0/1.1),0.0,1.0)
+
+
 def decode_reference() -> bytes:
     value = os.environ.get("AE_DOG_REFERENCE_IMAGE_B64", "").strip()
     if not value:
@@ -324,6 +335,8 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.pop.art": ("nova-effect-capcut-pop-art.png", capcut_pop_art(base)),
         "nova.effect.aelevels": ("nova-effect-ae-levels.png", ae_levels(base)),
         "nova.effect.ae.ccthreshold": ("nova-effect-ae-cc-threshold.png", ae_cc_threshold(base)),
+        "nova.effect.ae.ccthresholdrgb": ("nova-effect-ae-cc-threshold-rgb.png", ae_cc_threshold_rgb(base)),
+        "nova.effect.ae.exposure": ("nova-effect-ae-exposure-native.png", ae_exposure_native(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -370,6 +383,8 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.pop.art": {},
                 "nova.effect.aelevels": {"inputBlack": 0.2, "inputWhite": 0.7, "gamma": 1.0},
                 "nova.effect.ae.ccthreshold": {"threshold": 0.5},
+                "nova.effect.ae.ccthresholdrgb": {"redThreshold": 0.45, "greenThreshold": 0.5, "blueThreshold": 0.55},
+                "nova.effect.ae.exposure": {"exposureStops": 0.7, "gammaCorr": 1.1},
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -410,6 +425,8 @@ def self_test() -> None:
     assert not np.allclose(capcut_pop_art(fixture), fixture)
     assert not np.allclose(ae_levels(fixture), fixture)
     assert not np.allclose(ae_cc_threshold(fixture), fixture)
+    assert not np.allclose(ae_cc_threshold_rgb(fixture), fixture)
+    assert not np.allclose(ae_exposure_native(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
