@@ -178,4 +178,16 @@ jobs:
           for name in ("nova-effect-vignette.png", "nova-effect-capcut-posterize.png", "nova-effect-gm-scanlines.png", "nova-effect-capcut-invert.png", "nova-effect-capcut-sepia.png", "nova-effect-capcut-temperature.png", "nova-effect-capcut-saturation.png", "nova-effect-am-exposure.png", "nova-effect-capcut-threshold.png", "nova-effect-capcut-vignette.png", "nova-effect-capcut-pixelate.png", "nova-effect-ae-exposure.png", "nova-effect-ae-remove-color-matting.png", "nova-effect-ae-mosaic.png", "nova-effect-capcut-bleach-bypass.png", "nova-effect-capcut-cross-process.png", "nova-effect-capcut-clean.png", "nova-effect-capcut-cinema-bars.png", "nova-effect-ae-alpha-add.png", "nova-effect-ae-alpha-levels.png", "nova-effect-ae-color-balance-hls.png", "nova-effect-ae-black-and-white.png", "nova-effect-capcut-matte.png", "nova-effect-ae-offset.png"):
               Image.new("RGB", (4, 4), (120, 80, 40)).save(root / name)
           PY
+
+          for effect_id in \
+            nova.effect.vignette nova.effect.capcut.posterize gm.custom.scanlines \
+            nova.effect.capcut.invert nova.effect.capcut.sepia nova.effect.capcut.temperature \
+            nova.effect.capcut.saturation nova.effect.am-exposure nova.effect.capcut.threshold \
+            nova.effect.capcut.vignette nova.effect.capcut.pixelate nova.effect.ae.exposure \
+            nova.effect.ae.removecolormatting nova.effect.ae.mosaic nova.effect.capcut.bleach-bypass \
+            nova.effect.capcut.cross.process nova.effect.capcut.clean nova.effect.capcut.cinema.bars \
+            nova.effect.ae.alphaadd nova.effect.ae.alphalevels nova.effect.ae.colorbalancehls \
+            nova.effect.aeblackandwhite nova.effect.capcut.matte nova.effect.ae.offset; do
+            grep -Fq "\\"$effect_id\\"" crates/ui-egui/src/panels/effects_presets.rs
+          done
           cargo check -p effectcraft-ui-egui --lib
