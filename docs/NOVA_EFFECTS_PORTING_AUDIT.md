@@ -254,3 +254,11 @@ Added the archive's `nova.effect.aeinvert` as a native CPU renderer with its 13 
 Added the matching AM-native SkSL EffectCatalog entry with Chinese labels, a separate cover transform from the reference dog photo, Ae build-time cover embedding and browser lookup. The Nova validation workflow now expects 32 AM catalogue entries and 32 generated cover assets; the earlier AM count assertion (24) was stale and has been corrected.
 
 Source-level totals: 48 Ae native CPU image-effect registrations, 32 AM EffectCatalog entries and 32 cover-generation/browser wiring entries. GitHub Actions for the latest commit are queued, so no passing CI, APK, or device-rendering result is claimed yet.
+
+## Native image-stage batch 14 — AE Mirror
+
+Added the archive definition `nova.effect.ae.mirror` as a native CPU image renderer. It uses the XML-defined reflection center and angle to reflect only the half-plane on the positive side of the reflection line; the opposite side remains unchanged. The source is sampled from an immutable copy to avoid feedback while pixels are rewritten. A regression test covers the vertical reflection line and the unchanged/reflected halves.
+
+Added the matching AM-native SkSL EffectCatalog entry with Chinese point and angle controls, a dog-reference-photo cover transform, Ae build-time cover embedding, effect-browser mapping and validation assertions. The AM importer now contains 33 unique entries; the Nova cover workflow checks 33 generated cover files.
+
+Source-level totals: 49 Ae native CPU image-effect registrations, 33 AM EffectCatalog entries and 33 cover-generation/browser wiring entries. GitHub Actions for the latest branch head must complete before this batch is considered CI-verified; APK and device rendering remain separate checks.
