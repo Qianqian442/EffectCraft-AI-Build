@@ -1569,6 +1569,64 @@ half4 main(float2 coord) {{
 """,
         "cover_file": "nova-effect-capcut-gradient-map.png"
     },
+
+    {
+        "id": "nova-ae-emboss",
+        "name": "浮雕（AE）",
+        "category": "stylize",
+        "description": "按方向采样前后像素差生成浮雕光照，并可混合原图。",
+        "aliases": ["Emboss (AE)", "nova.effect.ae.emboss"],
+        "params": [
+            {"id":"direction","label":"方向","type":"float","default":45.0,"min":0.0,"max":360.0,"step":1.0},
+            {"id":"relief","label":"浮雕深度","type":"float","default":1.0,"min":0.0,"max":10.0,"step":0.1},
+            {"id":"contrast","label":"对比度","type":"float","default":100.0,"min":0.0,"max":500.0,"step":1.0},
+            {"id":"blendWithOriginal","label":"与原图混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}
+        ],
+        "sksl": f"""// {MARKER}: directional emboss based on neighboring image samples.
+uniform shader image; uniform float direction; uniform float relief; uniform float contrast; uniform float blendWithOriginal;
+half4 main(float2 coord) {{
+    float a=radians(direction); float2 d=float2(cos(a),-sin(a))*relief;
+    half4 src=image.eval(coord); float3 f=float3(image.eval(coord+d).rgb); float3 b=float3(image.eval(coord-d).rgb);
+    float3 embossed=clamp(0.5+(f-b)*(contrast/100.0),0.0,1.0);
+    return half4(mix(embossed,float3(src.rgb),clamp(blendWithOriginal,0.0,1.0)),src.a);
+}}""",
+        "cover_file": "nova-effect-ae-emboss.png"
+    },
+    {
+        "id": "nova-ae-fastboxblur",
+        "name": "快速方框模糊（AE）",
+        "category": "blur",
+        "description": "使用均匀多点采样快速柔化画面。",
+        "aliases": ["Fast Box Blur", "nova.effect.ae.fastboxblur"],
+        "params": [
+            {"id":"blurRadius","label":"模糊半径","type":"float","default":2.0,"min":0.0,"max":40.0,"step":0.5},
+            {"id":"repeatEdge","label":"重复边缘像素","type":"float","default":1.0,"min":0.0,"max":1.0,"step":1.0}
+        ],
+        "sksl": f"""// {MARKER}: compact 5x5 box blur approximation.
+uniform shader image; uniform float blurRadius; uniform float repeatEdge;
+half4 main(float2 coord) {{
+    float2 px=blurRadius/float2(5.0,5.0); half4 acc=half4(0.0); float n=0.0;
+    for(int y=-2;y<=2;y++){{for(int x=-2;x<=2;x++){{float2 uv=coord+float2(float(x),float(y))*px*0.5;if(repeatEdge>0.5)uv=clamp(uv,0.0,1.0);acc+=image.eval(uv);n+=1.0;}}}}
+    return acc/max(n,1.0);
+}}""",
+        "cover_file": "nova-effect-ae-fastboxblur.png"
+    },
+    {
+        "id": "nova-ae-sharpen",
+        "name": "锐化（AE）",
+        "category": "blur",
+        "description": "通过四邻域拉普拉斯差分增强边缘细节。",
+        "aliases": ["Sharpen", "nova.effect.ae.sharpen"],
+        "params": [{"id":"sharpenAmount","label":"锐化强度","type":"float","default":20.0,"min":0.0,"max":400.0,"step":1.0}],
+        "sksl": f"""// {MARKER}: four-neighbor Laplacian sharpen.
+uniform shader image; uniform float sharpenAmount;
+half4 main(float2 coord) {{
+    half4 c=image.eval(coord); float2 px=float2(1.0)/float2(1024.0,1024.0);
+    float3 n=float3(image.eval(coord+float2(0.0,px.y)).rgb)+float3(image.eval(coord-float2(0.0,px.y)).rgb)+float3(image.eval(coord+float2(px.x,0.0)).rgb)+float3(image.eval(coord-float2(px.x,0.0)).rgb);
+    float k=sharpenAmount/100.0; return half4(clamp((1.0+4.0*k)*float3(c.rgb)-k*n,0.0,1.0),c.a);
+}}""",
+        "cover_file": "nova-effect-ae-sharpen.png"
+    },
 ]
 
 
@@ -1605,11 +1663,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported fifty-four Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported fifty-seven Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 54
+    assert len({item["id"] for item in EFFECTS}) == 57
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
