@@ -1034,6 +1034,80 @@ half4 main(float2 coord){{half4 src=image.eval(coord);float l=dot(float3(src.rgb
 ""","cover_file":"nova-effect-ae-tint-highlights-shadows.png"
     },
 
+
+    {
+        "id":"nova-capcut-wave","name":"波浪扭曲（CapCut）","category":"distort","description":"按原始 Nova XML 参数进行水平正弦波位移。","aliases":["Wave (CapCut)","nova.effect.capcut.wave"],
+        "params":[{"id":"amount","label":"振幅","type":"float","default":0.02,"min":0.0,"max":0.1,"step":0.001},{"id":"frequency","label":"频率","type":"float","default":10.0,"min":1.0,"max":50.0,"step":0.5},{"id":"speed","label":"速度","type":"float","default":2.0,"min":0.0,"max":10.0,"step":0.1}],
+        "sksl":f"""// {MARKER}: Nova CapCut wave shader port.
+uniform shader image;uniform float2 size;uniform float amount,frequency,speed,time;
+half4 main(float2 coord){{float2 uv=coord;float2 n=uv/max(size,float2(1.0));uv.x+=sin(n.y*frequency+time*speed)*amount*size.x;return image.eval(clamp(uv,0.0,size));}}
+""","cover_file":"nova-effect-capcut-wave.png"
+    },
+    {
+        "id":"nova-capcut-scan-lines","name":"扫描线（CapCut）","category":"stylize","description":"按密度、强度和宽度生成 CRT 横向暗线。","aliases":["Scan Lines (CapCut)","nova.effect.capcut.scan-lines"],
+        "params":[{"id":"density","label":"密度","type":"float","default":240.0,"min":40.0,"max":900.0,"step":2.0},{"id":"intensity","label":"强度","type":"float","default":0.35,"min":0.0,"max":1.0,"step":0.01},{"id":"thickness","label":"线条宽度","type":"float","default":0.5,"min":0.05,"max":0.95,"step":0.01}],
+        "sksl":f"""// {MARKER}: Nova CapCut scan-lines shader port.
+uniform shader image;uniform float2 size;uniform float density,intensity,thickness;
+half4 main(float2 coord){{half4 c=image.eval(coord);float line=fract(coord.y/max(size.y,1.0)*density);float band=step(thickness,line);float dark=1.0-intensity*(1.0-band);return half4(float3(c.rgb)*dark,c.a);}}
+""","cover_file":"nova-effect-capcut-scan-lines.png"
+    },
+    {
+        "id":"nova-capcut-chromatic","name":"色差（CapCut）","category":"distort","description":"按离中心距离分离 RGB 通道，模拟镜头色差。","aliases":["Chromatic (CapCut)","nova.effect.capcut.chromatic"],
+        "params":[{"id":"amount","label":"色差强度","type":"float","default":0.015,"min":0.0,"max":0.08,"step":0.0005}],
+        "sksl":f"""// {MARKER}: Nova CapCut radial chromatic aberration.
+uniform shader image;uniform float2 size;uniform float amount;
+half4 main(float2 coord){{float2 d=(coord/max(size,float2(1.0))-0.5)*amount*size;half4 c=image.eval(coord);half4 r=image.eval(clamp(coord+d,0.0,size));half4 b=image.eval(clamp(coord-d,0.0,size));return half4(r.r,c.g,b.b,c.a);}}
+""","cover_file":"nova-effect-capcut-chromatic.png"
+    },
+    {
+        "id":"nova-capcut-bulge","name":"膨胀（CapCut）","category":"distort","description":"围绕可调中心进行径向膨胀或反向收缩。","aliases":["Bulge (CapCut)","nova.effect.capcut.bulge"],
+        "params":[{"id":"centerX","label":"中心 X","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"centerY","label":"中心 Y","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"radius","label":"半径","type":"float","default":0.45,"min":0.05,"max":1.0,"step":0.01},{"id":"strength","label":"强度","type":"float","default":0.5,"min":-1.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: Nova CapCut radial bulge shader port.
+uniform shader image;uniform float2 size;uniform float centerX,centerY,radius,strength;
+half4 main(float2 coord){{float2 c=float2(centerX,centerY)*size;float2 d=coord-c;float r=length(d)/max(radius*min(size.x,size.y),0.001);if(r<1.0){{float k=1.0-pow(1.0-r,2.0)*strength;return image.eval(clamp(c+d*k,0.0,size));}}return image.eval(coord);}}
+""","cover_file":"nova-effect-capcut-bulge.png"
+    },
+    {
+        "id":"nova-capcut-zigzag","name":"锯齿波（CapCut）","category":"distort","description":"使用三角波对画面进行水平周期位移。","aliases":["Zigzag (CapCut)","nova.effect.capcut.zigzag"],
+        "params":[{"id":"amount","label":"振幅","type":"float","default":0.015,"min":0.0,"max":0.08,"step":0.001},{"id":"frequency","label":"频率","type":"float","default":18.0,"min":1.0,"max":60.0,"step":0.5},{"id":"speed","label":"速度","type":"float","default":1.5,"min":0.0,"max":8.0,"step":0.05}],
+        "sksl":f"""// {MARKER}: Nova CapCut triangular wave shader port.
+uniform shader image;uniform float2 size;uniform float amount,frequency,speed,time;
+half4 main(float2 coord){{float2 n=coord/max(size,float2(1.0));float p=n.y*frequency+time*speed;float tri=abs(fract(p)*2.0-1.0)*2.0-1.0;return image.eval(clamp(coord+float2(tri*amount*size.x,0.0),0.0,size));}}
+""","cover_file":"nova-effect-capcut-zigzag.png"
+    },
+    {
+        "id":"nova-capcut-zoom-in","name":"推进变焦（CapCut）","category":"distort","description":"以可调焦点和速度持续推进画面。","aliases":["Zoom In (CapCut)","nova.effect.capcut.zoom.in"],
+        "params":[{"id":"focus","label":"焦点","type":"point","default":[0.5,0.5]},{"id":"speed","label":"速度","type":"float","default":0.05,"min":0.0,"max":0.3,"step":0.005}],
+        "sksl":f"""// {MARKER}: Nova CapCut zoom-in shader port.
+uniform shader image;uniform float2 size,focus;uniform float speed,time;
+half4 main(float2 coord){{float s=1.0+time*speed;float2 uv=(coord/max(size,float2(1.0))-focus)/s+focus;return image.eval(clamp(uv*size,0.0,size));}}
+""","cover_file":"nova-effect-capcut-zoom-in.png"
+    },
+    {
+        "id":"nova-capcut-zoom-out","name":"拉远变焦（CapCut）","category":"distort","description":"以可调焦点和速度持续拉远画面。","aliases":["Zoom Out (CapCut)","nova.effect.capcut.zoom.out"],
+        "params":[{"id":"focus","label":"焦点","type":"point","default":[0.5,0.5]},{"id":"speed","label":"速度","type":"float","default":0.05,"min":0.0,"max":0.3,"step":0.005}],
+        "sksl":f"""// {MARKER}: Nova CapCut zoom-out shader port.
+uniform shader image;uniform float2 size,focus;uniform float speed,time;
+half4 main(float2 coord){{float s=1.0/(1.0+time*speed);float2 uv=(coord/max(size,float2(1.0))-focus)/s+focus;return image.eval(clamp(uv*size,0.0,size));}}
+""","cover_file":"nova-effect-capcut-zoom-out.png"
+    },
+    {
+        "id":"nova-capcut-pop","name":"节拍弹跳（CapCut）","category":"stylize","description":"按节拍频率产生快速缩放脉冲。","aliases":["Pop (CapCut)","nova.effect.capcut.pop"],
+        "params":[{"id":"rate","label":"节拍频率","type":"float","default":2.0,"min":0.2,"max":10.0,"step":0.05},{"id":"amount","label":"缩放幅度","type":"float","default":0.1,"min":0.0,"max":0.5,"step":0.01}],
+        "sksl":f"""// {MARKER}: Nova CapCut beat pop shader port.
+uniform shader image;uniform float2 size;uniform float rate,amount,time;
+half4 main(float2 coord){{float t=fract(time*rate);float pulse=pow(1.0-t,3.0);float s=1.0+amount*pulse;float2 uv=(coord/max(size,float2(1.0))-0.5)/s+0.5;return image.eval(uv*size);}}
+""","cover_file":"nova-effect-capcut-pop.png"
+    },
+    {
+        "id":"nova-capcut-flash","name":"闪光脉冲（CapCut）","category":"stylize","description":"按节拍频率将画面与可调颜色进行脉冲混合。","aliases":["Flash (CapCut)","nova.effect.capcut.flash"],
+        "params":[{"id":"rate","label":"闪光频率","type":"float","default":2.0,"min":0.2,"max":10.0,"step":0.05},{"id":"strength","label":"强度","type":"float","default":0.6,"min":0.0,"max":1.0,"step":0.01},{"id":"color","label":"闪光颜色","type":"color","default":"#FFFFFF"}],
+        "sksl":f"""// {MARKER}: Nova CapCut flash pulse shader port.
+uniform shader image;uniform float rate,strength,time;uniform float4 color;
+half4 main(float2 coord){{half4 src=image.eval(coord);float pulse=pow(1.0-fract(time*rate),3.0)*strength;return half4(mix(float3(src.rgb),color.rgb,pulse),src.a);}}
+""","cover_file":"nova-effect-capcut-flash.png"
+    },
+
 ]
 
 
@@ -1070,11 +1144,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported forty-three Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported fifty-two Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 43
+    assert len({item["id"] for item in EFFECTS}) == 52
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
