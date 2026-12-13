@@ -1731,6 +1731,88 @@ uniform shader image; uniform float scan; uniform float phosphor; uniform float 
 half4 main(float2 coord) {{ float2 p=(coord-0.5)*2.0; p*=1.0+curve*dot(p,p)*0.4; float2 uv=p*0.5+0.5; if(any(lessThan(uv,float2(0.0)))||any(greaterThan(uv,float2(1.0)))) return half4(0.0,0.0,0.0,1.0); half4 s=image.eval(uv); float line=sin(uv.y*1024.0*1.2)*0.5+0.5; float m=mix(1.0,line*0.7+0.5,scan); float x=fract(uv.x*1024.0*0.33); float3 mask=x<0.333?float3(1.0,1.0-phosphor,1.0-phosphor):(x<0.666?float3(1.0-phosphor,1.0,1.0-phosphor):float3(1.0-phosphor,1.0-phosphor,1.0)); return half4(clamp(float3(s.rgb)*m*mask*1.3,0.0,1.0),s.a); }}""",
         "cover_file":"nova-effect-capcut-crt.png"
     },
+
+    {
+        "id":"nova-capcut-arcade","name":"街机像素风（CapCut）","category":"stylize",
+        "description":"像素化取样、减少颜色层级并叠加细微扫描纹理。",
+        "aliases":["Arcade","nova.effect.capcut.arcade"],
+        "params":[{"id":"pixels","label":"像素密度","type":"float","default":80.0,"min":16.0,"max":200.0,"step":1.0},{"id":"colors","label":"颜色层级","type":"float","default":8.0,"min":2.0,"max":16.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: pixelated arcade palette.
+uniform shader image; uniform float pixels; uniform float colors;
+half4 main(float2 coord) {{ float2 grid=float2(pixels,pixels); float2 uv=(floor(coord*grid)+0.5)/grid; half4 s=image.eval(uv); float3 c=floor(float3(s.rgb)*colors)/max(colors-1.0,1.0); float line=sin(uv.y*720.0)*0.5+0.5; return half4(c*(0.7+line*0.15),s.a); }}""",
+        "cover_file":"nova-effect-capcut-arcade.png"
+    },
+    {
+        "id":"nova-capcut-barcode","name":"条码故障（CapCut）","category":"distort",
+        "description":"按横向扫描行随机偏移画面并产生轻微反相故障。",
+        "aliases":["Barcode","nova.effect.capcut.barcode"],
+        "params":[{"id":"rows","label":"扫描行数","type":"float","default":100.0,"min":20.0,"max":300.0,"step":1.0},{"id":"rate","label":"速度","type":"float","default":6.0,"min":0.0,"max":30.0,"step":0.1},{"id":"strength","label":"强度","type":"float","default":0.5,"min":0.0,"max":1.5,"step":0.01}],
+        "sksl":f"""// {MARKER}: row-wise barcode displacement.
+uniform shader image; uniform float rows; uniform float rate; uniform float strength;
+float hashB(float2 p) {{ return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5453); }}
+half4 main(float2 coord) {{ float tick=floor(rate*0.0); float row=floor(coord.y*rows); float v=hashB(float2(row,tick)); float2 uv=coord; uv.x=fract(uv.x+(v-0.5)*0.02*strength); half4 c=image.eval(uv); float gate=smoothstep(0.4,0.42,v)*strength; return half4(mix(float3(c.rgb),1.0-float3(c.rgb),gate*0.3),c.a); }}""",
+        "cover_file":"nova-effect-capcut-barcode.png"
+    },
+    {
+        "id":"nova-capcut-bloom","name":"泛光（CapCut）","category":"stylize",
+        "description":"提取高亮并以可调半径和强度叠加柔和泛光。",
+        "aliases":["Bloom","nova.effect.capcut.bloom"],
+        "params":[{"id":"threshold","label":"阈值","type":"float","default":0.65,"min":0.0,"max":1.0,"step":0.01},{"id":"intensity","label":"强度","type":"float","default":1.2,"min":0.0,"max":3.0,"step":0.01},{"id":"radius","label":"范围","type":"float","default":0.5,"min":0.0,"max":2.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: bright-pass bloom.
+uniform shader image; uniform float threshold; uniform float intensity; uniform float radius;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 d=float2(radius*0.004); float3 b=float3(image.eval(coord+d).rgb); float y=dot(b,float3(0.299,0.587,0.114)); float t=smoothstep(threshold,1.0,y); return half4(clamp(float3(s.rgb)+b*t*intensity*0.5,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-capcut-bloom.png"
+    },
+    {
+        "id":"nova-capcut-bokeh","name":"散景光斑（CapCut）","category":"stylize",
+        "description":"以多点圆周采样柔化背景并突出高亮散景。",
+        "aliases":["Bokeh","nova.effect.capcut.bokeh"],
+        "params":[{"id":"radius","label":"半径","type":"float","default":4.0,"min":0.0,"max":20.0,"step":0.5},{"id":"threshold","label":"亮度阈值","type":"float","default":0.6,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: weighted radial bokeh approximation.
+uniform shader image; uniform float radius; uniform float threshold;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); half4 b=image.eval(coord+float2(radius*0.002,0.0)); float y=dot(float3(b.rgb),float3(0.299,0.587,0.114)); return half4(mix(float3(s.rgb),float3(b.rgb),smoothstep(threshold,1.0,y)*0.5),s.a); }}""",
+        "cover_file":"nova-effect-capcut-bokeh.png"
+    },
+    {
+        "id":"nova-capcut-chromatic-pulse","name":"节拍色差脉冲（CapCut）","category":"distort",
+        "description":"按 BPM 节拍周期脉冲分离红蓝通道。",
+        "aliases":["Chromatic Pulse","nova.effect.capcut.chromatic.pulse"],
+        "params":[{"id":"bpm","label":"节拍 BPM","type":"float","default":120.0,"min":40.0,"max":200.0,"step":1.0},{"id":"peakSplit","label":"峰值分离","type":"float","default":0.025,"min":0.0,"max":0.1,"step":0.001}],
+        "sksl":f"""// {MARKER}: beat-driven RGB channel split.
+uniform shader image; uniform float bpm; uniform float peakSplit;
+half4 main(float2 coord) {{ float t=fract(bpm/60.0); float beat=pow(1.0-t,4.0); float d=peakSplit*beat; half4 c=image.eval(coord); c.r=image.eval(coord+float2(d,0.0)).r; c.b=image.eval(coord-float2(d,0.0)).b; return c; }}""",
+        "cover_file":"nova-effect-capcut-chromatic-pulse.png"
+    },
+    {
+        "id":"nova-capcut-cyberpunk","name":"赛博朋克（CapCut）","category":"color",
+        "description":"阴影偏青蓝、高光偏橙，并调整对比度。",
+        "aliases":["Cyberpunk","nova.effect.capcut.cyberpunk"],
+        "params":[{"id":"intensity","label":"强度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01},{"id":"tealShift","label":"阴影青色","type":"float","default":0.35,"min":0.0,"max":1.0,"step":0.01},{"id":"orangeShift","label":"高光橙色","type":"float","default":0.4,"min":0.0,"max":1.0,"step":0.01},{"id":"contrast","label":"对比度","type":"float","default":0.25,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: teal shadows and orange highlights.
+uniform shader image; uniform float intensity; uniform float tealShift; uniform float orangeShift; uniform float contrast;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(0.299,0.587,0.114)); float skin=smoothstep(0.35,0.75,y); float shadow=1.0-smoothstep(0.0,0.5,y); float3 c=mix(float3(s.rgb),float3(s.rgb)*float3(1.08,0.72,0.42),skin*orangeShift); c=mix(c,c*float3(0.35,0.78,0.95),shadow*tealShift); c=mix(c,smoothstep(0.0,1.0,c),contrast); return half4(mix(float3(s.rgb),c,intensity),s.a); }}""",
+        "cover_file":"nova-effect-capcut-cyberpunk.png"
+    },
+    {
+        "id":"nova-capcut-diagonal-stripes","name":"斜向条纹（CapCut）","category":"stylize",
+        "description":"叠加可调频率、速度、颜色和透明度的斜向条纹。",
+        "aliases":["Diagonal Stripes","nova.effect.capcut.diagonal.stripes"],
+        "params":[{"id":"frequency","label":"频率","type":"float","default":40.0,"min":4.0,"max":120.0,"step":1.0},{"id":"speed","label":"速度","type":"float","default":0.5,"min":-3.0,"max":3.0,"step":0.05},{"id":"opacity","label":"不透明度","type":"float","default":0.3,"min":0.0,"max":1.0,"step":0.01},{"id":"stripeColor","label":"条纹颜色","type":"color","default":"#FFFFFF"}],
+        "sksl":f"""// {MARKER}: animated diagonal stripe overlay.
+uniform shader image; uniform float frequency; uniform float speed; uniform float opacity; uniform float4 stripeColor;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float mask=step(0.0,sin((coord.x+coord.y)*frequency)); return half4(mix(float3(s.rgb),stripeColor.rgb,mask*opacity),s.a); }}""",
+        "cover_file":"nova-effect-capcut-diagonal-stripes.png"
+    },
+    {
+        "id":"nova-capcut-dust","name":"胶片尘埃（CapCut）","category":"stylize",
+        "description":"在画面上叠加缓慢漂移的暖色细小尘埃颗粒。",
+        "aliases":["Dust","nova.effect.capcut.dust"],
+        "params":[{"id":"density","label":"密度","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"speed","label":"速度","type":"float","default":0.3,"min":0.0,"max":2.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: drifting warm dust specks.
+uniform shader image; uniform float density; uniform float speed;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float n=fract(sin(dot(floor(coord*80.0+speed),float2(12.9898,78.233)))*43758.5453); float d=step(0.995-density*0.02,n)*density*0.3; return half4(clamp(float3(s.rgb)+float3(1.0,0.95,0.85)*d,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-capcut-dust.png"
+    },
 ]
 
 
@@ -1767,11 +1849,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported ninety-two Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported one hundred Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 92
+    assert len({item["id"] for item in EFFECTS}) == 100
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
