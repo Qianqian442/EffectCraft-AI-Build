@@ -2503,6 +2503,148 @@ half4 main(float2 coord) {{
 }}""",
         "cover_file": "nova-effect-crt.png",
     },
+    {
+        "id": "nova-ascii-art",
+        "name": "ASCII 字符画",
+        "category": "stylize",
+        "description": "以亮度量化的圆点网格构建终端字符画风格。",
+        "aliases": ["ASCII Art", "nova.effect.ascii-art"],
+        "params": [
+            {"id": "cellSize", "label": "字符格尺寸", "type": "float", "default": 10.0, "min": 4.0, "max": 32.0, "step": 1.0},
+            {"id": "levels", "label": "明暗密度级数", "type": "float", "default": 5.0, "min": 2.0, "max": 8.0, "step": 1.0},
+            {"id": "inkColor", "label": "字符颜色", "type": "color", "default": "#FF00FFFF"},
+            {"id": "bgColor", "label": "背景颜色", "type": "color", "default": "#001100FF"},
+            {"id": "useImageColor", "label": "保留原图颜色", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied Nova ASCII Art contract.
+uniform shader image; uniform float2 size; uniform float cellSize; uniform float levels; uniform float4 inkColor; uniform float4 bgColor; uniform float useImageColor;
+half4 main(float2 coord) {{
+    float2 grid = size / max(cellSize, 1.0);
+    float2 cell = floor(coord / max(cellSize, 1.0));
+    float2 local = fract(coord / max(cellSize, 1.0)) - 0.5;
+    float2 center = (cell + 0.5) / grid * size;
+    half4 src = image.eval(center);
+    float lum = dot(float3(src.rgb), float3(0.2126, 0.7152, 0.0722));
+    float n = clamp(floor(levels + 0.5), 2.0, 8.0);
+    float q = clamp(floor(lum * n) / (n - 1.0), 0.0, 1.0);
+    float radius = q * 0.5;
+    float mark = 1.0 - smoothstep(radius - 0.05, radius + 0.05, length(local));
+    float3 ink = mix(inkColor.rgb, float3(src.rgb), clamp(useImageColor, 0.0, 1.0));
+    return half4(mix(bgColor.rgb, ink, mark), mix(bgColor.a, inkColor.a, mark));
+}}
+""",
+        "cover_file": "nova-effect-ascii-art.png",
+    },
+    {
+        "id": "nova-pointillism",
+        "name": "印象派点彩",
+        "category": "stylize",
+        "description": "将每个网格单元绘制为按图像亮度控制半径的彩色圆点。",
+        "aliases": ["Pointillism", "nova.effect.pointillism"],
+        "params": [
+            {"id": "dotSize", "label": "画笔点尺寸", "type": "float", "default": 10.0, "min": 2.0, "max": 40.0, "step": 0.5},
+            {"id": "radius", "label": "点半径", "type": "float", "default": 0.75, "min": 0.1, "max": 1.2, "step": 0.01},
+            {"id": "softness", "label": "边缘柔和度", "type": "float", "default": 0.15, "min": 0.0, "max": 0.5, "step": 0.01},
+            {"id": "paperColor", "label": "画纸颜色", "type": "color", "default": "#F5F0E0FF"},
+            {"id": "paperAlpha", "label": "画纸不透明度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied Nova Pointillism contract.
+uniform shader image; uniform float2 size; uniform float dotSize; uniform float radius; uniform float softness; uniform float4 paperColor; uniform float paperAlpha;
+half4 main(float2 coord) {{
+    half4 original = image.eval(coord);
+    float2 grid = size / max(dotSize, 1.0);
+    float2 cell = floor(coord / max(dotSize, 1.0));
+    float2 local = fract(coord / max(dotSize, 1.0)) - 0.5;
+    half4 dotColor = image.eval((cell + 0.5) / grid * size);
+    float lum = dot(float3(dotColor.rgb), float3(0.2126, 0.7152, 0.0722));
+    float r = lum * radius * 0.5;
+    float softnessPx = max(softness * 0.25, 0.0001);
+    float mark = 1.0 - smoothstep(r - softnessPx, r + softnessPx, length(local));
+    half4 paper = mix(original, half4(paperColor.rgb, 1.0), clamp(paperAlpha * paperColor.a, 0.0, 1.0));
+    return mix(paper, half4(dotColor.rgb, 1.0), mark);
+}}
+""",
+        "cover_file": "nova-effect-pointillism.png",
+    },
+    {
+        "id": "nova-hexagons",
+        "name": "蜂巢六边形",
+        "category": "stylize",
+        "description": "按旋转的六边形网格对图像取样，并可添加单元边缘。",
+        "aliases": ["Hexagons", "nova.effect.hexagons"],
+        "params": [
+            {"id": "cellSize", "label": "六边形尺寸", "type": "float", "default": 40.0, "min": 6.0, "max": 200.0, "step": 1.0},
+            {"id": "rotation", "label": "网格旋转", "type": "float", "default": 0.0, "min": -180.0, "max": 180.0, "step": 1.0},
+            {"id": "edgeWidth", "label": "边缘宽度", "type": "float", "default": 0.05, "min": 0.0, "max": 0.4, "step": 0.005},
+            {"id": "edgeColor", "label": "边缘颜色", "type": "color", "default": "#000000FF"},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied Nova hexagonal tiling contract.
+uniform shader image; uniform float2 size; uniform float cellSize; uniform float rotation; uniform float edgeWidth; uniform float4 edgeColor;
+half4 main(float2 coord) {{
+    float2 halfSize = size * 0.5;
+    float a = radians(rotation); float cs = cos(a); float sn = sin(a);
+    float2 p = float2(cs*(coord.x-halfSize.x)-sn*(coord.y-halfSize.y), sn*(coord.x-halfSize.x)+cs*(coord.y-halfSize.y))+halfSize;
+    float s = max(cellSize, 2.0);
+    float2 stepSize = float2(s, s*1.7320508);
+    float2 ca = (floor(p/stepSize)+0.5)*stepSize;
+    float2 q = p-stepSize*0.5;
+    float2 cb = (floor(q/stepSize)+0.5)*stepSize+stepSize*0.5;
+    float da = length(p-ca); float db = length(p-cb);
+    float2 center = da < db ? ca : cb;
+    float2 reverse = float2(cs*(center.x-halfSize.x)+sn*(center.y-halfSize.y), -sn*(center.x-halfSize.x)+cs*(center.y-halfSize.y))+halfSize;
+    half4 hex = image.eval(clamp(reverse, float2(0.0), size));
+    float edge = edgeWidth > 0.0 ? smoothstep(0.0, max(edgeWidth,0.001)*s, abs(da-db)) : 1.0;
+    return half4(mix(edgeColor.rgb, float3(hex.rgb), edge), hex.a);
+}}
+""",
+        "cover_file": "nova-effect-hexagons.png",
+    },
+    {
+        "id": "nova-hologram",
+        "name": "全息投影",
+        "category": "stylize",
+        "description": "叠加青色扫描线、随机闪烁、横向干扰带和 Sobel 轮廓发光。",
+        "aliases": ["Hologram", "nova.effect.hologram"],
+        "params": [
+            {"id": "hologramColor", "label": "全息光颜色", "type": "color", "default": "#66DDFFFF"},
+            {"id": "scanlineDensity", "label": "扫描线密度", "type": "float", "default": 200.0, "min": 20.0, "max": 800.0, "step": 5.0},
+            {"id": "scanlineStrength", "label": "扫描线强度", "type": "float", "default": 0.6, "min": 0.0, "max": 1.0, "step": 0.02},
+            {"id": "flickerStrength", "label": "闪烁强度", "type": "float", "default": 0.15, "min": 0.0, "max": 0.6, "step": 0.01},
+            {"id": "interferenceSpeed", "label": "干扰速度", "type": "float", "default": 0.4, "min": 0.0, "max": 3.0, "step": 0.05},
+            {"id": "edgeStrength", "label": "轮廓发光强度", "type": "float", "default": 2.0, "min": 0.0, "max": 6.0, "step": 0.1},
+            {"id": "darken", "label": "背景压暗", "type": "float", "default": 0.7, "min": 0.0, "max": 1.0, "step": 0.01},
+            {"id": "seed", "label": "随机种子", "type": "float", "default": 0.0, "min": 0.0, "max": 99.0, "step": 1.0},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied Nova hologram contract.
+uniform shader image; uniform float2 size; uniform float time; uniform float4 hologramColor; uniform float scanlineDensity; uniform float scanlineStrength; uniform float flickerStrength; uniform float interferenceSpeed; uniform float edgeStrength; uniform float darken; uniform float seed;
+float hashHolo(float x) {{ return fract(sin(x*127.1+seed*13.7)*43758.5453); }}
+float lumaHolo(float3 c) {{ return dot(c,float3(0.2126,0.7152,0.0722)); }}
+float sobelHolo(float2 p) {{
+    float2 px=1.0/max(size,float2(1.0));
+    float tl=lumaHolo(float3(image.eval(p+float2(-px.x,px.y)).rgb));
+    float t=lumaHolo(float3(image.eval(p+float2(0.0,px.y)).rgb));
+    float tr=lumaHolo(float3(image.eval(p+float2(px.x,px.y)).rgb));
+    float l=lumaHolo(float3(image.eval(p+float2(-px.x,0.0)).rgb));
+    float r=lumaHolo(float3(image.eval(p+float2(px.x,0.0)).rgb));
+    float bl=lumaHolo(float3(image.eval(p+float2(-px.x,-px.y)).rgb));
+    float b=lumaHolo(float3(image.eval(p+float2(0.0,-px.y)).rgb));
+    float br=lumaHolo(float3(image.eval(p+float2(px.x,-px.y)).rgb));
+    float gx=-tl-2.0*l-bl+tr+2.0*r+br; float gy=-tl-2.0*t-tr+bl+2.0*b+br;
+    return length(float2(gx,gy));
+}}
+half4 main(float2 coord) {{
+    half4 src=image.eval(coord); float2 uv=coord/max(size,float2(1.0));
+    float lum=lumaHolo(float3(src.rgb)); float3 mono=hologramColor.rgb*lum;
+    float scan= mix(1.0,0.5+0.5*sin(uv.y*scanlineDensity),scanlineStrength);
+    float frame=floor(time*15.0); float flick=1.0+(hashHolo(frame)-0.5)*flickerStrength*2.0;
+    float band=sin(uv.y*8.0-time*interferenceSpeed*6.0); float weight=smoothstep(0.7,1.0,band);
+    mono*=scan*flick*mix(1.0,1.4,weight); mono+=hologramColor.rgb*sobelHolo(coord)*edgeStrength;
+    float3 bg=mix(float3(src.rgb),float3(0.0),darken);
+    return half4(clamp(bg+mono*hologramColor.a,0.0,1.0),src.a);
+}}
+""",
+        "cover_file": "nova-effect-hologram.png",
+    },
 ])
 
 
@@ -2539,11 +2681,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported 186 Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported 190 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 186
+    assert len({item["id"] for item in EFFECTS}) == 190
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
