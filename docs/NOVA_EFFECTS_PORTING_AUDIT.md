@@ -552,3 +552,10 @@ The AM importer now generates matching per-shape SkSL records from the same shar
 Added five more per-effect native renderers and matching AM SkSL catalog records: 8×8 Ordered Dither, Vertical Pixel Sort, Holo Matrix II, Dead Pixel and Synthwave. Each has a dedicated Chinese control set and its own effect-browser cover. Holo Matrix II and Synthwave animate from the timeline time input and are included in time-dependent cache invalidation. The native AM importer count is now 228 and the cover manifest validation target is 232. These are individual ports of the corresponding archive effect contracts; they are not represented as exact plugin binaries.
 
 Validation remains pending the current GitHub Actions run and Android preview/playback/export checks.
+
+
+## 3D City AM renderer entry (2026-12-13)
+
+Added a matching AM EffectCatalog effect `nova-city-3d` for the native Ae 3D City renderer. It uses a bounded ray-marched procedural skyline with per-block building density and height, street width, camera yaw/pitch/height/distance, deterministic city seed, night-window emission, environment lighting, fog and source-image blend. The AM entry has a dedicated skyline cover. The importer target is now 229 catalog records and the cover validation target is 233 mappings.
+
+The Ae `city_sdf.rs` renderer was already present and remains copied into the pinned engine checkout by the native integration script; this addition makes the 3D City effect visible in the AM catalog too. Shader compilation and runtime validation remain subject to the workflow.
