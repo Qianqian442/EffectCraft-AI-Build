@@ -68,7 +68,7 @@ jobs:
           raw = BytesIO()
           image.save(raw, format="PNG")
           manifest = render_covers(raw.getvalue(), root)
-          assert len(manifest["covers"]) == 190
+          assert len(manifest["covers"]) == 194
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
@@ -102,6 +102,10 @@ jobs:
           test -s "$TMP/covers/nova-effect-crystallize.png"
           test -s "$TMP/covers/nova-effect-dotmatrix.png"
           test -s "$TMP/covers/nova-effect-crt.png"
+          test -s "$TMP/covers/nova-effect-ascii-art.png"
+          test -s "$TMP/covers/nova-effect-pointillism.png"
+          test -s "$TMP/covers/nova-effect-hexagons.png"
+          test -s "$TMP/covers/nova-effect-hologram.png"
           test -s "$TMP/covers/nova-effect-vox-pattern.png"
           test -s "$TMP/covers/nova-effect-voxel-sorter.png"
           test -s "$TMP/covers/nova-effect-card-dance.png"
@@ -388,6 +392,10 @@ jobs:
           test -s "$TMP/am/shared/assets/effects/thumb/nova-crystallize.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-dotmatrix.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-crt.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ascii-art.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-pointillism.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-hexagons.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-hologram.webp"
           grep -Fq "NOVA_ARCHIVE_EFFECT_PORT_V1" "$TMP/am/shared/assets/effects/nova-crystallize.json"
           grep -Fq "NOVA_ARCHIVE_EFFECT_PORT_V1" "$TMP/am/shared/assets/effects/nova-dotmatrix.json"
           grep -Fq "NOVA_ARCHIVE_EFFECT_PORT_V1" "$TMP/am/shared/assets/effects/nova-crt.json"
