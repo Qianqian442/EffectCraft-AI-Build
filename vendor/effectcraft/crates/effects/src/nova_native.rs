@@ -1540,6 +1540,36 @@ fn bcc_video_glitch(ctx:&EffectCtx,mut buf:Buf)->Buf{
  for y in 0..h{for x in 0..w{let cx=(x as f64/block).floor();let cy=(y as f64/block).floor();let r=hash(cx+tick,cy);let mut sx=x;let mut sy=y;if r>1.0-amount*0.1{sx=(hash(cx*1.7,cy)*w as f64).floor() as usize%w;sy=(hash(cx*2.3+tick,cy)*h as f64).floor() as usize%h;}let mut p=src[sy*w+sx];let band=(y as f64/h as f64*12.0).floor();if hash(band,tick)>1.0-invert*0.2{p.swap(0,2);let g=p[0];p[0]=p[1];p[1]=g;}buf.img.data[y*w+x]=p;}}buf
 }
 
+
+fn nv_gaussian_blur(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let amount=ctx.params.f("_amount").clamp(0.0,10.0)*buf.scale.max(0.01);let radius=amount.round() as isize;
+ let weights=[0.06136_f32,0.24477,0.38774,0.24477,0.06136];
+ for y in 0..h{for x in 0..w{let mut acc=[0.0_f32;4];for ky in -2_isize..=2{for kx in -2_isize..=2{let sx=(x as isize+kx*radius/2).clamp(0,w as isize-1) as usize;let sy=(y as isize+ky*radius/2).clamp(0,h as isize-1) as usize;let p=src[sy*w+sx];let weight=weights[(kx+2) as usize]*weights[(ky+2) as usize];for c in 0..4{acc[c]+=p[c]*weight;}}}buf.img.data[y*w+x]=acc;}}buf
+}
+fn nv_luma_key(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let intensity=ctx.params.f("_intensity").clamp(-20.0,30.0) as f32;let interpolation=ctx.params.f("_interpolation").clamp(0.0,1.0) as f32;let show=ctx.params.f("_show_mask")>=0.5;let invert=ctx.params.f("_invert")>=0.5;
+ for p in &mut buf.img.data{let mut c=[p[0],p[1],p[2],p[3]];for i in 0..4{c[i]=c[i]*(1.0-interpolation)+c[i]*interpolation;}let mag=(c.iter().map(|v|v*v).sum::<f32>()).sqrt();let mut mask=mag.max(0.000001).powf(intensity).min(1.0);if invert{mask=1.0-mask;}if show{p[0]=1.0;p[1]=0.0;p[2]=1.0;}p[3]*=mask;}buf
+}
+fn nv_rgb_radial(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let center=ctx.params.v2("_center");let spread=ctx.params.f("_spread").clamp(0.0,1.0);let blend=ctx.params.f("_blend").clamp(0.0,1.0);let scale=1.0-spread*spread*blend*0.5;
+ for y in 0..h{for x in 0..w{let u=x as f64/w as f64;let v=y as f64/h as f64;let su=center[0]+(u-center[0])*scale;let sv=center[1]+(v-center[1])*scale;let sx=(su.clamp(0.0,1.0)*(w-1) as f64).round() as usize;let sy=(sv.clamp(0.0,1.0)*(h-1) as f64).round() as usize;let p=src[sy*w+sx];let dx=((u-center[0]).abs()*spread*2.0*w as f64).round() as isize;let xr=(sx as isize+dx).clamp(0,w as isize-1) as usize;let xb=(sx as isize-dx).clamp(0,w as isize-1) as usize;let i=y*w+x;buf.img.data[i][0]=p[0]*0.95+src[sy*w+xr][0]*0.05;buf.img.data[i][1]=p[1]*0.95+src[sy*w+sx][1]*0.05;buf.img.data[i][2]=p[2]*0.95+src[sy*w+xb][2]*0.05;buf.img.data[i][3]=p[3];}}buf
+}
+fn nv_vignette(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let amount=ctx.params.f("_amount").clamp(-1.0,1.0);let keep=ctx.params.f("_keep_aspect")>=0.5;let aspect=if keep{1.0}else{ctx.layer_size[0]/ctx.layer_size[1].max(1.0)};
+ let w=buf.img.width as usize;let h=buf.img.height as usize;
+ for y in 0..h{for x in 0..w{let dx=(x as f64/w.max(1) as f64-0.5)*2.0*aspect;let dy=(y as f64/h.max(1) as f64-0.5)*2.0;let k=(1.0-amount*(dx*dx+dy*dy)).clamp(0.0,2.0) as f32;let i=y*w+x;for c in 0..3{buf.img.data[i][c]=(buf.img.data[i][c]*k).clamp(0.0,1.0);}}}buf
+}
+fn nv_depth_generator(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let black=ctx.params.f("_black_point").clamp(-1.0,2.0);let white=ctx.params.f("_white_point").clamp(-1.0,2.0);let offset=ctx.params.f("_curve_offset").clamp(0.0,10.0);let mode=ctx.params.f("_curve_calculation")>=0.5;let lo=(white-0.0001).min(black);let hi=(lo+0.0001).max(white);let den=(hi-lo).max(0.0001);
+ for p in &mut buf.img.data{let x=p[0] as f64;let t=((x-lo)/den+offset).clamp(0.0,1.0);let v=if mode{t}else{(t*x).clamp(0.0,1.0)} as f32;p[0]=v;p[1]=v;p[2]=v;p[3]=1.0;}buf
+}
+fn nv_luma_fade(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let intensity=ctx.params.f("_intensity").clamp(-20.0,20.0) as f32;let interpolation=ctx.params.f("_interpolation").clamp(0.0,1.0) as f32;
+ for p in &mut buf.img.data{let mut sum=0.0_f32;for c in 0..4{let v=p[c]*(1.0-interpolation)+p[c]*interpolation;sum+=v*v;}let mask=sum.sqrt().max(0.000001).powf(intensity).min(1.0);for c in 0..3{p[c]*=mask;}p[3]*=mask;}buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -2241,6 +2271,24 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     EffectSpec { id:"nova.effect.bccvideoglitch", name:"BCC 视频故障", category:"画面扭曲",
         params:vec![p("amount","强度",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("blockSize","块大小",num(60.0),slider(10.0,200.0,10.0,200.0,0)),p("invert","通道反转",num(0.3),slider(0.0,1.0,0.0,1.0,2)),p("speed","速度",num(2.0),slider(0.0,20.0,0.0,20.0,1))],
         render:bcc_video_glitch,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-blur-gaussian-blur", name:"NV 高斯模糊", category:"模糊",
+        params:vec![p("_z","归一化系数",num(1.0),slider(0.01,10.0,0.01,10.0,2)),p("_amount","模糊强度",num(1.0),slider(0.0,10.0,0.0,10.0,2))],
+        render:nv_gaussian_blur,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-luma-key", name:"NV 亮度键控", category:"抠像",
+        params:vec![p("_intensity","强度",num(30.0),slider(-20.0,30.0,-20.0,30.0,0)),p("_interpolation","插值",num(0.0),slider(0.0,1.0,0.0,1.0,2)),p("_show_mask","显示遮罩",num(0.0),slider(0.0,1.0,0.0,1.0,0)),p("_invert","反相",num(0.0),slider(0.0,1.0,0.0,1.0,0))],
+        render:nv_luma_key,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-rgb-radial", name:"NV RGB 径向分离", category:"色彩",
+        params:vec![p("_center","中心",Value::Vec2([0.5,0.5]),ParamUi::Point),p("_spread","分离范围",num(0.2),slider(0.0,1.0,0.0,1.0,2)),p("_blend","混合",num(1.0),slider(0.0,1.0,0.0,1.0,2))],
+        render:nv_rgb_radial,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-stylize-vignette", name:"NV 暗角", category:"色彩",
+        params:vec![p("_amount","强度",num(0.5),slider(-1.0,1.0,-1.0,1.0,2)),p("_keep_aspect","保持比例",num(0.0),slider(0.0,1.0,0.0,1.0,0))],
+        render:nv_vignette,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-depth-generator", name:"NV 深度生成", category:"风格化",
+        params:vec![p("_black_point","黑场",num(0.5),slider(-1.0,2.0,-1.0,2.0,2)),p("_white_point","白场",num(0.5),slider(-1.0,2.0,-1.0,2.0,2)),p("_curve_offset","曲线偏移",num(1.0),slider(0.0,10.0,0.0,10.0,2)),p("_curve_calculation","曲线计算",num(0.0),slider(0.0,1.0,0.0,1.0,0))],
+        render:nv_depth_generator,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-assetstore-luma-fade", name:"NV 亮度淡化", category:"抠像",
+        params:vec![p("_intensity","强度",num(10.0),slider(-20.0,20.0,-20.0,20.0,2)),p("_interpolation","插值",num(0.0),slider(0.0,1.0,0.0,1.0,2))],
+        render:nv_luma_fade,gpu:false,float:true },
 
 
     ]
@@ -3117,6 +3165,22 @@ mod tests {
         let mut image=effectcraft_raster::Image::new(4,4);
         for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
         for render in [bcc_brightness_contrast,bcc_tritone,bcc_scanline,bcc_weave,bcc_radial_blur,bcc_spiral_blur,bcc_fast_lens_blur,bcc_video_glitch]{
+            let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+            assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
+        }
+    }
+
+    #[test]
+    fn nodevideo_gaussian_key_radial_and_depth_batch_returns_finite_pixels() {
+        let params=Params{values:HashMap::from([
+            ("_z".into(),Value::Scalar(1.0)),("_amount".into(),Value::Scalar(1.0)),("_intensity".into(),Value::Scalar(10.0)),("_interpolation".into(),Value::Scalar(0.0)),("_show_mask".into(),Value::Scalar(0.0)),("_invert".into(),Value::Scalar(0.0)),
+            ("_center".into(),Value::Vec2([0.5,0.5])),("_spread".into(),Value::Scalar(0.2)),("_blend".into(),Value::Scalar(1.0)),("_keep_aspect".into(),Value::Scalar(0.0)),
+            ("_black_point".into(),Value::Scalar(0.5)),("_white_point".into(),Value::Scalar(0.5)),("_curve_offset".into(),Value::Scalar(1.0)),("_curve_calculation".into(),Value::Scalar(0.0))
+        ])};
+        let ctx=EffectCtx{params:&params,time:0.3,layer_size:[4.0,4.0],seed:11,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(4,4);
+        for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
+        for render in [nv_gaussian_blur,nv_luma_key,nv_rgb_radial,nv_vignette,nv_depth_generator,nv_luma_fade]{
             let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
             assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
         }
