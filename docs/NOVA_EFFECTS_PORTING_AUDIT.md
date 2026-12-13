@@ -85,7 +85,7 @@ The current Ae build workflow checks out the EffectCraft Rust engine and builds 
 
 ## Native image-stage batches (2026-12-13)
 
-Eleven source-level effects are now implemented from the supplied archive contracts and registered in the Ae EffectCraft CPU registry:
+Thirteen source-level effects are now implemented from the supplied archive contracts and registered in the Ae EffectCraft CPU registry:
 - `nova.effect.vignette`: centre, radius, softness, amount and tint.
 - `nova.effect.capcut.posterize`: per-channel level quantization.
 - `gm.custom.scanlines`: animated horizontal scanlines with density, strength, roll speed and mix.
@@ -97,6 +97,8 @@ Eleven source-level effects are now implemented from the supplied archive contra
 - `nova.effect.capcut.threshold`: luminance threshold with adjustable transition softness.
 - `nova.effect.capcut.vignette`: radial edge darkening with amount, softness and roundness.
 - `nova.effect.capcut.pixelate`: square pixel grid sampling with adjustable block size.
+- `nova.effect.ae.brightnesscontrast`: Adobe's documented non-legacy/legacy brightness curve and contrast pivot, with three native controls.
+- `nova.effect.aetint`: luminance-based black/white colour mapping with two colour controls and tint amount.
 
 The same eleven effects are added to the AM EffectCatalog as native SkSL entries. Each entry has Chinese labels, typed controls and an alias back to the source effect ID. The original effect-browser layout and parameter-panel interaction are retained: Ae uses its existing parameter widgets; AM uses its native sliders. The AM vignette retains point and color controls.
 
@@ -105,3 +107,8 @@ The Ae browser cover renderer is extended to recognize all eleven IDs. The build
 The Android build workflow now checks all eleven renderers, cover files, AM JSON definitions, WebP thumbnails and catalogue registrations. The dedicated validation workflow also tests cover generation, AM import, native Rust effect regression tests and the Ae effect-browser compilation.
 
 Status remains **source-integrated, pending CI and handset verification**. These eleven effects are not yet APK-verified or device-tested. This batch does not yet include host-dependent 3D shatter, multipass Deep Glow, temporal Posterize Time, JavaScript effects, or the remaining archive catalogue. The count is eleven actual source-level implementations, not a claim that the full 1,631/1,997 catalogue is complete.
+
+
+## Native image-stage batch 2 (2026-12-13)
+
+Added two more independent CPU renderers to `crates/effects/src/nova_native.rs` from the archive XML contracts: `nova.effect.ae.brightnesscontrast` (legacy and non-legacy brightness math plus contrast) and `nova.effect.aetint` (luma interpolation between Map Black To and Map White To). Both preserve source alpha and have unit coverage for endpoint/alpha behavior. This raises the source-registered native batch from eleven to thirteen. They are not yet confirmed in the Android package, AM browser catalogue, or dog-photo cover pipeline; CI and UI integration remain gates.
