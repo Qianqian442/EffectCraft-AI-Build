@@ -1357,16 +1357,20 @@ mod tests {
         ])};
         let mut image = effectcraft_raster::Image::new(1,1);
         image.data[0] = [0.2,0.4,0.6,0.3];
-        let ctx = EffectCtx { params: &make(0.0,0.0), time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
+        let p_rgb = make(0.0,0.0);
+        let ctx = EffectCtx { params: &p_rgb, time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
         let rgb = ae_invert(&ctx, Buf { img:image.clone(), offset:[0.0,0.0], scale:1.0 });
         assert_eq!(&rgb.img.data[0][0..3], &[0.8,0.6,0.4]);
-        let ctx = EffectCtx { params: &make(1.0,0.0), time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
+        let p_red = make(1.0,0.0);
+        let ctx = EffectCtx { params: &p_red, time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
         let red = ae_invert(&ctx, Buf { img:image.clone(), offset:[0.0,0.0], scale:1.0 });
         assert_eq!(&red.img.data[0][0..3], &[0.8,0.4,0.6]);
-        let ctx = EffectCtx { params: &make(12.0,0.0), time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
+        let p_alpha = make(12.0,0.0);
+        let ctx = EffectCtx { params: &p_alpha, time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
         let alpha = ae_invert(&ctx, Buf { img:image.clone(), offset:[0.0,0.0], scale:1.0 });
         assert!((alpha.img.data[0][3]-0.7).abs()<1e-6);
-        let ctx = EffectCtx { params: &make(0.0,50.0), time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
+        let p_mix = make(0.0,50.0);
+        let ctx = EffectCtx { params: &p_mix, time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
         let mixed = ae_invert(&ctx, Buf { img:image, offset:[0.0,0.0], scale:1.0 });
         assert!((mixed.img.data[0][0]-0.5).abs()<1e-6);
     }
