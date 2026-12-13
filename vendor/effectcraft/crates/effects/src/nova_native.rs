@@ -874,21 +874,6 @@ fn ae_cc_threshold_rgb(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
-fn ae_exposure(ctx: &EffectCtx, mut buf: Buf) -> Buf {
-    let stops = ctx.params.f("exposureStops").clamp(-6.0, 6.0) as f32;
-    let offset = ctx.params.f("offset").clamp(-0.5, 0.5) as f32;
-    let gamma = ctx.params.f("gammaCorr").clamp(0.1, 3.0) as f32;
-    let gain = 2.0_f32.powf(stops);
-    for pixel in &mut buf.img.data {
-        for c in 0..3 {
-            let linear = pixel[c].clamp(0.0, 1.0).powf(2.2);
-            let gained = (linear + offset) * gain;
-            pixel[c] = gained.max(0.0).powf(1.0 / gamma).clamp(0.0, 1.0);
-        }
-    }
-    buf
-}
-
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1305,16 +1290,6 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("blendWithOriginal", "与原图混合", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
         ],
         render: ae_cc_threshold_rgb, gpu: false, float: true,
-    }, EffectSpec {
-        id: "nova.effect.ae.exposure",
-        name: "曝光（AE）",
-        category: "色彩校正",
-        params: vec![
-            p("exposureStops", "曝光档位", num(0.0), slider(-6.0, 6.0, -6.0, 6.0, 2)),
-            p("offset", "偏移", num(0.0), slider(-0.5, 0.5, -0.5, 0.5, 3)),
-            p("gammaCorr", "伽马校正", num(1.0), slider(0.1, 3.0, 0.1, 3.0, 2)),
-        ],
-        render: ae_exposure, gpu: false, float: true,
     }]
 }
 
@@ -1343,22 +1318,6 @@ mod tests {
         let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0,1.0], seed: 0, adjustment: false, env: Default::default() };
         let out = ae_cc_threshold_rgb(&ctx, Buf { img: image, offset: [0.0,0.0], scale: 1.0 });
         assert_eq!(out.img.data[0], [1.0,1.0,0.0,0.3]);
-    }
-
-    #[test]
-    fn ae_exposure_applies_stops_offset_and_gamma_without_changing_alpha() {
-        let params = Params { values: HashMap::from([
-            ("exposureStops".to_string(), Value::Scalar(1.0)),
-            ("offset".to_string(), Value::Scalar(0.0)),
-            ("gammaCorr".to_string(), Value::Scalar(1.0)),
-        ])};
-        let mut image = effectcraft_raster::Image::new(1,1);
-        image.data[0] = [0.5,0.25,0.0,0.62];
-        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0,1.0], seed: 0, adjustment: false, env: Default::default() };
-        let out = ae_exposure(&ctx, Buf { img: image, offset: [0.0,0.0], scale: 1.0 });
-        assert!((out.img.data[0][0] - (0.5_f32.powf(2.2)*2.0).powf(1.0/1.0)).abs() < 1e-6);
-        assert!(out.img.data[0][1] > 0.25);
-        assert_eq!(out.img.data[0][3], 0.62);
     }
 
     #[test]
