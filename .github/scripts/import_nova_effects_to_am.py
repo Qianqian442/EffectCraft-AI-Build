@@ -1629,80 +1629,6 @@ half4 main(float2 coord) {{
     },
 
     {
-        "id":"nova-capcut-bleach-bypass","name":"漂白旁路（CapCut）","category":"color",
-        "description":"降低饱和度并提高对比度，模拟电影漂白旁路质感。",
-        "aliases":["Bleach Bypass","nova.effect.capcut.bleach-bypass"],
-        "params":[{"id":"amount","label":"强度","type":"float","default":0.8,"min":0.0,"max":1.0,"step":0.01},{"id":"contrast","label":"对比度","type":"float","default":1.35,"min":0.5,"max":2.5,"step":0.01}],
-        "sksl":f"""// {MARKER}: bleach bypass image look.
-uniform shader image; uniform float amount; uniform float contrast;
-half4 main(float2 coord) {{
- half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(0.299,0.587,0.114));
- float3 g=float3(y); float3 screen=1.0-(1.0-float3(s.rgb))*(1.0-y);
- float3 bb=clamp((screen-0.5)*contrast+0.5,0.0,1.0); bb=mix(g,bb,0.6);
- return half4(mix(float3(s.rgb),bb,clamp(amount,0.0,1.0)),s.a);
-}}""",
-        "cover_file":"nova-effect-capcut-bleach-bypass.png"
-    },
-    {
-        "id":"nova-capcut-cross-process","name":"交叉冲洗（CapCut）","category":"color",
-        "description":"对 RGB 通道施加不同的暗部与高光曲线，形成青紫交叉冲洗色调。",
-        "aliases":["Cross Process","nova.effect.capcut.cross.process"],
-        "params":[{"id":"intensity","label":"强度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01}],
-        "sksl":f"""// {MARKER}: channel-specific cross-process curves.
-uniform shader image; uniform float intensity;
-half4 main(float2 coord) {{
- half4 s=image.eval(coord); float3 c=float3(s.rgb);
- c.r=c.r<0.5?c.r*0.8+0.05:1.0-(1.0-c.r)*0.6;
- c.g=c.g<0.5?c.g*1.1-0.02:1.0-(1.0-c.g)*0.9;
- c.b=c.b<0.5?c.b*0.7+0.15:1.0-(1.0-c.b)*0.7;
- return half4(mix(float3(s.rgb),clamp(c,0.0,1.0),clamp(intensity,0.0,1.0)),s.a);
-}}""",
-        "cover_file":"nova-effect-capcut-cross-process.png"
-    },
-    {
-        "id":"nova-capcut-clean","name":"清透（CapCut）","category":"color",
-        "description":"轻微提亮白色区域并增强自然饱和度。",
-        "aliases":["Clean","nova.effect.capcut.clean"],
-        "params":[{"id":"intensity","label":"强度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01}],
-        "sksl":f"""// {MARKER}: clean bright correction.
-uniform shader image; uniform float intensity;
-half4 main(float2 coord) {{
- half4 s=image.eval(coord); float3 c=pow(max(float3(s.rgb),float3(0.0)),float3(0.92));
- float y=dot(c,float3(0.299,0.587,0.114)); c+=float3(0.04,0.03,0.02)*smoothstep(0.3,0.9,y);
- float gray=dot(c,float3(0.299,0.587,0.114)); c=mix(float3(gray),c,1.08);
- return half4(mix(float3(s.rgb),clamp(c,0.0,1.0),clamp(intensity,0.0,1.0)),s.a);
-}}""",
-        "cover_file":"nova-effect-capcut-clean.png"
-    },
-    {
-        "id":"nova-capcut-cinema-bars","name":"电影宽银幕黑边","category":"stylize",
-        "description":"在画面上下方添加可调高度的电影宽银幕黑边。",
-        "aliases":["Cinema Bars","nova.effect.capcut.cinema.bars"],
-        "params":[{"id":"size","label":"黑边高度","type":"float","default":0.12,"min":0.0,"max":0.3,"step":0.005}],
-        "sksl":f"""// {MARKER}: cinematic letterbox bars.
-uniform shader image; uniform float size;
-half4 main(float2 coord) {{ half4 s=image.eval(coord); return (coord.y<size||coord.y>1.0-size)?half4(0.0,0.0,0.0,1.0):s; }}""",
-        "cover_file":"nova-effect-capcut-cinema-bars.png"
-    },
-    {
-        "id":"nova-capcut-thermal","name":"热成像（CapCut）","category":"stylize",
-        "description":"将画面亮度映射为蓝紫、红、黄的热成像伪彩色。",
-        "aliases":["Thermal","nova.effect.capcut.thermal"],
-        "params":[],
-        "sksl":f"""// {MARKER}: thermal false-color map.
-uniform shader image;
-half4 main(float2 coord) {{
- half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(0.299,0.587,0.114));
- float3 c;
- if(y<0.25)c=mix(float3(0.0,0.0,0.3),float3(0.3,0.0,0.6),y/0.25);
- else if(y<0.5)c=mix(float3(0.3,0.0,0.6),float3(0.9,0.1,0.1),(y-0.25)/0.25);
- else if(y<0.75)c=mix(float3(0.9,0.1,0.1),float3(1.0,0.7,0.0),(y-0.5)/0.25);
- else c=mix(float3(1.0,0.7,0.0),float3(1.0,1.0,0.8),(y-0.75)/0.25);
- return half4(c,s.a);
-}}""",
-        "cover_file":"nova-effect-capcut-thermal.png"
-    },
-    {
         "id":"nova-capcut-duotone-pinkteal","name":"粉青双色调（CapCut）","category":"color",
         "description":"以暗部粉紫与高光青绿色之间的渐变重映射画面。",
         "aliases":["Duotone Pink Teal","nova.effect.capcut.duotone.pinkteal"],
@@ -1722,40 +1648,7 @@ uniform shader image; uniform float intensity;
 half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(0.299,0.587,0.114)); float3 c=mix(float3(0.70,0.10,0.15),float3(0.30,0.95,1.0),y); return half4(mix(float3(s.rgb),c,clamp(intensity,0.0,1.0)),s.a); }}""",
         "cover_file":"nova-effect-capcut-duotone-redcyan.png"
     },
-    {
-        "id":"nova-capcut-pop-art","name":"波普艺术（CapCut）","category":"stylize",
-        "description":"将画面拆分为四个色彩不同的波普艺术分区。",
-        "aliases":["Pop Art","nova.effect.capcut.pop.art"],
-        "params":[],
-        "sksl":f"""// {MARKER}: four-quadrant pop art approximation.
-uniform shader image;
-half4 main(float2 coord) {{
- float2 q=fract(coord*2.0); float2 which=step(float2(0.5),coord); half4 s=image.eval(q);
- float y=dot(float3(s.rgb),float3(0.299,0.587,0.114)); float3 lo; float3 hi;
- if(which.x<0.5&&which.y<0.5){{lo=float3(0.9,0.1,0.4);hi=float3(1.0,0.95,0.7);}}
- else if(which.x>=0.5&&which.y<0.5){{lo=float3(0.0,0.3,0.7);hi=float3(1.0,0.9,0.1);}}
- else if(which.x<0.5&&which.y>=0.5){{lo=float3(0.1,0.5,0.2);hi=float3(1.0,0.8,0.9);}}
- else{{lo=float3(0.5,0.0,0.5);hi=float3(1.0,0.7,0.3);}}
- return half4(mix(lo,hi,y),s.a);
-}}""",
-        "cover_file":"nova-effect-capcut-pop-art.png"
-    },
-    {
-        "id":"nova-ae-alpha-levels","name":"Alpha 色阶（AE）","category":"key",
-        "description":"仅调整 Alpha 通道的输入黑白场、伽马和输出黑白场。",
-        "aliases":["Alpha Levels","nova.effect.ae.alphalevels"],
-        "params":[
-            {"id":"inputBlack","label":"输入黑场","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.005},
-            {"id":"inputWhite","label":"输入白场","type":"float","default":1.0,"min":0.0001,"max":1.0,"step":0.005},
-            {"id":"gamma","label":"伽马","type":"float","default":1.0,"min":0.1,"max":9.99,"step":0.01},
-            {"id":"outputBlack","label":"输出黑场","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.005},
-            {"id":"outputWhite","label":"输出白场","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.005}
-        ],
-        "sksl":f"""// {MARKER}: levels transform on alpha channel only.
-uniform shader image; uniform float inputBlack; uniform float inputWhite; uniform float gamma; uniform float outputBlack; uniform float outputWhite;
-half4 main(float2 coord) {{ half4 s=image.eval(coord); float t=clamp((s.a-inputBlack)/max(inputWhite-inputBlack,0.0001),0.0,1.0); t=pow(t,1.0/max(gamma,0.0001)); return half4(s.rgb,mix(outputBlack,outputWhite,t)); }}""",
-        "cover_file":"nova-effect-ae-alpha-levels.png"
-    },
+
 ]
 
 
@@ -1792,11 +1685,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported sixty-five Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported eighty-four Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 65
+    assert len({item["id"] for item in EFFECTS}) == 84
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
