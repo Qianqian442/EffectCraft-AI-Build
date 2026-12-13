@@ -1686,6 +1686,119 @@ def rotate_3d_cover(rgb: np.ndarray) -> np.ndarray:
     return np.asarray(background,dtype=np.float32)/255.0
 
 
+def low_poly_cover(rgb: np.ndarray) -> np.ndarray:
+    """Flat-shaded triangular low-poly mosaic."""
+    h, w, _ = rgb.shape
+    canvas = Image.new("RGB", (w, h), (10, 12, 18))
+    draw = ImageDraw.Draw(canvas)
+    cell = max(6, min(w,h)//16)
+    for y in range(-cell, h+cell, cell):
+        for x in range(-cell, w+cell, cell):
+            for triangle in [[(x,y),(x+cell,y),(x,y+cell)],[(x+cell,y),(x+cell,y+cell),(x,y+cell)]]:
+                cx=int(np.clip(sum(p[0] for p in triangle)/3,0,w-1))
+                cy=int(np.clip(sum(p[1] for p in triangle)/3,0,h-1))
+                color=np.mean(rgb[max(0,cy-2):min(h,cy+3),max(0,cx-2):min(w,cx+3)],axis=(0,1))
+                c=tuple(int(np.clip(v*255,0,255)) for v in color)
+                draw.polygon(triangle,fill=c)
+    return np.asarray(canvas,dtype=np.float32)/255.0
+
+
+def um_oil_paint_cover(rgb: np.ndarray) -> np.ndarray:
+    """Bold oil-paint brush blocks with locally averaged colour."""
+    h,w,_=rgb.shape
+    image=Image.fromarray(np.uint8(np.clip(rgb*255.0,0,255)))
+    small=image.resize((max(1,w//7),max(1,h//7)),Image.Resampling.BILINEAR)
+    painter=small.resize((w,h),Image.Resampling.BICUBIC)
+    arr=np.asarray(painter,dtype=np.float32)/255.0
+    return np.clip(arr*0.9+rgb*0.1,0.0,1.0)
+
+
+def bayer_dither_cover(rgb: np.ndarray) -> np.ndarray:
+    """Ordered 4x4 Bayer dither with visibly stepped colour."""
+    matrix=np.array([[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]],dtype=np.float32)/16.0-0.5
+    h,w,_=rgb.shape
+    yy,xx=np.mgrid[0:h,0:w]
+    threshold=matrix[(yy//2)%4,(xx//2)%4][...,None]
+    levels=4.0
+    return np.clip(np.floor(rgb*(levels-1.0)+threshold*0.9+0.5)/(levels-1.0),0.0,1.0).astype(np.float32)
+
+
+def halftone_plus_cover(rgb: np.ndarray) -> np.ndarray:
+    """Rotated print-screen circles growing with image darkness."""
+    h,w,_=rgb.shape
+    canvas=Image.new("RGB",(w,h),(245,242,235))
+    draw=ImageDraw.Draw(canvas)
+    size=max(5,int(min(w,h)/13))
+    angle=np.deg2rad(28.0)
+    cs,sn=np.cos(angle),np.sin(angle)
+    for ry in np.arange(-size,h+size,size):
+        for rx in np.arange(-size,w+size,size):
+            cx=rx+size*0.5
+            cy=ry+size*0.5
+            sx=int(np.clip(cs*cx+sn*cy,0,w-1))
+            sy=int(np.clip(-sn*cx+cs*cy,0,h-1))
+            lum=float(np.mean(rgb[sy,sx]))
+            radius=np.sqrt(max(0.0,1.0-lum))*size*0.48
+            if radius>0.6:
+                qx=cs*cx-sn*cy
+                qy=sn*cx+cs*cy
+                color=tuple(int(np.clip(v*255,0,255)) for v in rgb[sy,sx])
+                draw.ellipse((qx-radius,qy-radius,qx+radius,qy+radius),fill=color)
+    return np.asarray(canvas,dtype=np.float32)/255.0
+
+
+def cartoon_outline_cover(rgb: np.ndarray) -> np.ndarray:
+    """Dark cartoon contours over smoothed high-colour regions."""
+    gy,gx=np.gradient(rgb.mean(axis=2))
+    edge=np.clip(np.sqrt(gx*gx+gy*gy)*4.0,0.0,1.0)
+    edge=np.clip((edge-0.10)*5.0,0.0,1.0)
+    return np.clip(rgb*(1.0-edge[...,None]),0.0,1.0).astype(np.float32)
+
+
+def pixel_sort_glitch_cover(rgb: np.ndarray) -> np.ndarray:
+    """Bright horizontal streaks sliced through a saturated image."""
+    h,w,_=rgb.shape
+    out=rgb.copy()
+    luma=rgb.mean(axis=2)
+    for y in range(h):
+        row=rgb[y].copy()
+        bright=np.where(luma[y]>np.quantile(luma[y],0.72))[0]
+        if len(bright)>0:
+            shift=max(1,w//10)
+            out[y]=np.roll(row,shift,axis=0)
+            out[y,bright]=row[bright]
+    out[:,:,0]=np.roll(out[:,:,0],2,axis=1)
+    out[:,:,2]=np.roll(out[:,:,2],-2,axis=1)
+    return np.clip(out,0.0,1.0).astype(np.float32)
+
+
+def vhs_scanline_cover(rgb: np.ndarray) -> np.ndarray:
+    """VHS tube look with scanlines, rolling bright band and chroma fringing."""
+    h,w,_=rgb.shape
+    yy=np.arange(h,dtype=np.float32)[:,None]
+    line=0.76+0.24*(0.5+0.5*np.sin(yy*np.pi*0.75))
+    roll=np.exp(-((np.mod(yy+float(h)*0.37,float(h))-float(h)*0.5)/(float(h)*0.035))**2)*0.15
+    red=np.roll(rgb[:,:,0],2,axis=1)
+    blue=np.roll(rgb[:,:,2],-2,axis=1)
+    out=np.stack((red,rgb[:,:,1],blue),axis=2)*line[...,None]+roll[...,None]
+    return np.clip(out,0.0,1.0).astype(np.float32)
+
+
+def starfield_cover(rgb: np.ndarray) -> np.ndarray:
+    """Three parallax star layers across a darkened starfield image."""
+    h,w,_=rgb.shape
+    rng=np.random.default_rng(42)
+    out=rgb*0.2
+    for count,radius,brightness in [(50,1,0.45),(100,1,0.7),(150,2,1.0)]:
+        xs=rng.integers(0,w,size=count)
+        ys=rng.integers(0,h,size=count)
+        for x,y in zip(xs,ys):
+            rr=int(radius)
+            value=float(brightness*rng.uniform(0.55,1.0))
+            out[max(0,y-rr):min(h,y+rr+1),max(0,x-rr):min(w,x+rr+1)] += value
+    return np.clip(out,0.0,1.0).astype(np.float32)
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1718,6 +1831,14 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.bccpinart3d": ("nova-effect-bcc-pin-art-3d.png", pin_art_3d_cover(base)),
         "nova.effect.ultramotion.hyperspace_3d": ("nova-effect-hyperspace-3d.png", hyperspace_3d_cover(base)),
         "nova.effect.ultramotion.rotate_3d": ("nova-effect-rotate-3d.png", rotate_3d_cover(base)),
+        "nova.effect.ultramotion.low_poly_triangulate": ("nova-effect-low-poly-triangulate.png", low_poly_cover(base)),
+        "nova.effect.ultramotion.oil_painting": ("nova-effect-oil-painting.png", um_oil_paint_cover(base)),
+        "nova.effect.ultramotion.bayerdither": ("nova-effect-bayer-dither.png", bayer_dither_cover(base)),
+        "nova.effect.ultramotion.halftoneplus": ("nova-effect-halftone-plus.png", halftone_plus_cover(base)),
+        "nova.effect.ultramotion.cartoon_outline": ("nova-effect-cartoon-outline.png", cartoon_outline_cover(base)),
+        "nova.effect.ultramotion.pixel_sort_glitch": ("nova-effect-pixel-sort-glitch.png", pixel_sort_glitch_cover(base)),
+        "nova.effect.ultramotion.vhsscanline": ("nova-effect-vhs-scanline.png", vhs_scanline_cover(base)),
+        "nova.effect.ultramotion.starfield": ("nova-effect-starfield.png", starfield_cover(base)),
         "nova.effect.ultramotion.galaxy": ("nova-effect-ultramotion-galaxy.png", ultramotion_galaxy_cover(base)),
         "nova.effect.ultramotion.neon_grid": ("nova-effect-ultramotion-neon-grid.png", ultramotion_neon_grid_cover(base)),
         "nova.effect.ultramotion.neonedges": ("nova-effect-ultramotion-neon-edges.png", ultramotion_neon_edges_cover(base)),
@@ -2138,6 +2259,10 @@ def self_test() -> None:
         assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
         assert not np.allclose(rendered, fixture)
     for transform in (pin_art_3d_cover, hyperspace_3d_cover, rotate_3d_cover):
+        rendered = transform(fixture)
+        assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
+        assert not np.allclose(rendered, fixture)
+    for transform in (low_poly_cover, um_oil_paint_cover, bayer_dither_cover, halftone_plus_cover, cartoon_outline_cover, pixel_sort_glitch_cover, vhs_scanline_cover, starfield_cover):
         rendered = transform(fixture)
         assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
         assert not np.allclose(rendered, fixture)
