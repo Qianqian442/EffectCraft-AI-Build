@@ -57,6 +57,16 @@ fn main() {
         ("nova_ae_venetian_blinds_cover", "nova-effect-ae-venetian-blinds.png"),
         ("nova_ae_solid_composite_cover", "nova-effect-ae-solid-composite.png"),
         ("nova_ae_find_edges_cover", "nova-effect-ae-find-edges.png"),
+
+        ("nova_capcut_wave_cover", "nova-effect-capcut-wave.png"),
+        ("nova_capcut_scan_lines_cover", "nova-effect-capcut-scan-lines.png"),
+        ("nova_capcut_chromatic_cover", "nova-effect-capcut-chromatic.png"),
+        ("nova_capcut_bulge_cover", "nova-effect-capcut-bulge.png"),
+        ("nova_capcut_zigzag_cover", "nova-effect-capcut-zigzag.png"),
+        ("nova_capcut_zoom_in_cover", "nova-effect-capcut-zoom-in.png"),
+        ("nova_capcut_zoom_out_cover", "nova-effect-capcut-zoom-out.png"),
+        ("nova_capcut_pop_cover", "nova-effect-capcut-pop.png"),
+        ("nova_capcut_flash_cover", "nova-effect-capcut-flash.png"),
     ] {
         println!("cargo:rustc-check-cfg=cfg({cfg})");
         let path = cover_dir.join(file);
