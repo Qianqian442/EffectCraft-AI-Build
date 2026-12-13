@@ -238,6 +238,24 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         #[cfg(nova_capcut_engraving_cover)]
         "nova.effect.capcut.engraving" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-engraving.png"))[..]),
 
+        #[cfg(nova_capcut_anamorphic_cover)]
+        "nova.effect.capcut.anamorphic" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-anamorphic.png"))[..]),
+        #[cfg(nova_capcut_aura_cover)]
+        "nova.effect.capcut.aura" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-aura.png"))[..]),
+        #[cfg(nova_capcut_bokeh_hearts_cover)]
+        "nova.effect.capcut.bokeh.hearts" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-bokeh-hearts.png"))[..]),
+        #[cfg(nova_capcut_dream_blur_cover)]
+        "nova.effect.capcut.dream.blur" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-dream-blur.png"))[..]),
+        #[cfg(nova_capcut_drop_shadow_cover)]
+        "nova.effect.capcut.drop.shadow" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-drop-shadow.png"))[..]),
+        #[cfg(nova_capcut_echo_triple_cover)]
+        "nova.effect.capcut.echo.triple" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-echo-triple.png"))[..]),
+        #[cfg(nova_capcut_cross_zoom_cover)]
+        "nova.effect.capcut.cross-zoom" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-cross-zoom.png"))[..]),
+        #[cfg(nova_capcut_countdown_ring_cover)]
+        "nova.effect.capcut.countdown.ring" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-countdown-ring.png"))[..]),
+
+
 
 
 
