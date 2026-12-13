@@ -207,3 +207,8 @@ Added two archive-backed effects to the Ae CPU registry:
 - AE Offset: wraps shifted image coordinates across opposite edges and supports blending with the original, with Chinese controls “偏移中心” and “与原图混合”.
 
 Both have native regression tests. Matching AM SkSL catalogue entries, Chinese control metadata, dog-reference cover renderers and CI asset assertions were added. Native source registration is now forty-one; AM catalogue/cover generation now includes twenty-four entries. CI and Android verification remain pending.
+
+
+## Localization follow-up
+
+Localized the native renderer's visible effect categories across the Nova native registry: Color Correction → 色彩校正, Stylize → 风格化, Keying → 抠像与透明度, and Distort → 画面扭曲. The new Matte and Offset entries already use Chinese effect names, descriptions and parameter labels.
