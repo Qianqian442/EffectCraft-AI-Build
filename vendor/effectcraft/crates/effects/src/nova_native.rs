@@ -738,6 +738,78 @@ fn ae_offset(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn capcut_thermal(_ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    for pixel in &mut buf.img.data {
+        let y = pixel[0] * 0.299 + pixel[1] * 0.587 + pixel[2] * 0.114;
+        let t = if y < 0.25 {
+            let k = (y / 0.25).clamp(0.0, 1.0);
+            [0.3*k, 0.0, 0.3 + 0.3*k]
+        } else if y < 0.5 {
+            let k = ((y - 0.25) / 0.25).clamp(0.0, 1.0);
+            [0.3 + 0.6*k, 0.0 + 0.1*k, 0.6 - 0.5*k]
+        } else if y < 0.75 {
+            let k = ((y - 0.5) / 0.25).clamp(0.0, 1.0);
+            [0.9 + 0.1*k, 0.1 + 0.6*k, 0.1 - 0.1*k]
+        } else {
+            let k = ((y - 0.75) / 0.25).clamp(0.0, 1.0);
+            [1.0, 0.7 + 0.3*k, 0.0 + 0.8*k]
+        };
+        pixel[..3].copy_from_slice(&t);
+    }
+    buf
+}
+
+fn capcut_duotone_pink_teal(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let intensity = ctx.params.f("intensity").clamp(0.0, 1.0) as f32;
+    for pixel in &mut buf.img.data {
+        let y = pixel[0] * 0.299 + pixel[1] * 0.587 + pixel[2] * 0.114;
+        let mapped = [0.55 + (0.60-0.55)*y, 0.10 + 0.90*y, 0.45 + 0.50*y];
+        for c in 0..3 { pixel[c] += (mapped[c] - pixel[c]) * intensity; }
+    }
+    buf
+}
+
+fn capcut_duotone_red_cyan(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let intensity = ctx.params.f("intensity").clamp(0.0, 1.0) as f32;
+    for pixel in &mut buf.img.data {
+        let y = pixel[0] * 0.299 + pixel[1] * 0.587 + pixel[2] * 0.114;
+        let mapped = [0.70 - 0.40*y, 0.10 + 0.85*y, 0.15 + 0.85*y];
+        for c in 0..3 { pixel[c] += (mapped[c] - pixel[c]) * intensity; }
+    }
+    buf
+}
+
+fn capcut_pop_art(_ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 { return buf; }
+    let source = buf.img.data.clone();
+    let inv_scale = if buf.scale > 0.0 { 1.0 / buf.scale } else { 1.0 };
+    for y in 0..height {
+        for x in 0..width {
+            let u = (x as f64 + 0.5 - buf.offset[0]) * inv_scale / (width as f64).max(1.0);
+            let v = (y as f64 + 0.5 - buf.offset[1]) * inv_scale / (height as f64).max(1.0);
+            let qu = (u * 2.0).rem_euclid(1.0);
+            let qv = (v * 2.0).rem_euclid(1.0);
+            let sx = (qu * width as f64).floor().clamp(0.0, (width-1) as f64) as usize;
+            let sy = (qv * height as f64).floor().clamp(0.0, (height-1) as f64) as usize;
+            let src = source[sy * width + sx];
+            let luma = src[0] * 0.299 + src[1] * 0.587 + src[2] * 0.114;
+            let (low, high) = match (u >= 0.5, v >= 0.5) {
+                (false, false) => ([0.9,0.1,0.4],[1.0,0.95,0.7]),
+                (true, false) => ([0.0,0.3,0.7],[1.0,0.9,0.1]),
+                (false, true) => ([0.1,0.5,0.2],[1.0,0.8,0.9]),
+                (true, true) => ([0.5,0.0,0.5],[1.0,0.7,0.3]),
+            };
+            let index = y * width + x;
+            for c in 0..3 { buf.img.data[index][c] = low[c] + (high[c]-low[c]) * luma; }
+            buf.img.data[index][3] = src[3];
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1092,7 +1164,32 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("shiftCenterTo", "偏移中心", Value::Vec2([0.5, 0.5]), ParamUi::Point),
             p("blendWithOriginal", "与原图混合", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
         ],
+
         render: ae_offset, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.thermal",
+        name: "热成像（CapCut）",
+        category: "风格化",
+        params: vec![],
+        render: capcut_thermal, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.duotone.pinkteal",
+        name: "粉青双色调（CapCut）",
+        category: "色彩校正",
+        params: vec![p("intensity", "效果强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
+        render: capcut_duotone_pink_teal, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.duotone.redcyan",
+        name: "红青双色调（CapCut）",
+        category: "色彩校正",
+        params: vec![p("intensity", "效果强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
+        render: capcut_duotone_red_cyan, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.pop.art",
+        name: "波普艺术（CapCut）",
+        category: "风格化",
+        params: vec![],
+        render: capcut_pop_art, gpu: false, float: true,
     }]
 }
 
@@ -1103,6 +1200,46 @@ mod tests {
     use std::collections::HashMap;
 
 
+
+
+    #[test]
+    fn capcut_thermal_maps_luma_to_infrared_palette() {
+        let params = Params { values: HashMap::new() };
+        let mut image = effectcraft_raster::Image::new(4, 1);
+        image.data = vec![[0.0,0.0,0.0,0.3],[0.3,0.3,0.3,0.4],[0.6,0.6,0.6,0.5],[1.0,1.0,1.0,0.6]];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [4.0,1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = capcut_thermal(&ctx, Buf { img: image, offset: [0.0,0.0], scale: 1.0 });
+        assert!(out.img.data[0][2] > out.img.data[0][0]);
+        assert!(out.img.data[3][1] > out.img.data[0][1]);
+        assert_eq!(out.img.data[0][3], 0.3);
+    }
+
+    #[test]
+    fn capcut_duotones_mix_at_full_and_zero_intensity() {
+        let params = Params { values: HashMap::from([("intensity".to_string(), Value::Scalar(1.0))]) };
+        let mut image = effectcraft_raster::Image::new(1,1);
+        image.data[0] = [0.5,0.5,0.5,0.45];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0,1.0], seed: 0, adjustment: false, env: Default::default() };
+        let pink = capcut_duotone_pink_teal(&ctx, Buf { img: image.clone(), offset: [0.0,0.0], scale: 1.0 });
+        let red = capcut_duotone_red_cyan(&ctx, Buf { img: image, offset: [0.0,0.0], scale: 1.0 });
+        assert!((pink.img.data[0][1] - 0.55).abs() < 1e-5);
+        assert!((red.img.data[0][2] - 0.575).abs() < 1e-5);
+        assert_eq!(pink.img.data[0][3], 0.45);
+        assert_eq!(red.img.data[0][3], 0.45);
+    }
+
+    #[test]
+    fn capcut_pop_art_creates_four_distinct_quadrant_palettes() {
+        let params = Params { values: HashMap::new() };
+        let mut image = effectcraft_raster::Image::new(4,4);
+        for px in &mut image.data { *px = [0.5,0.5,0.5,0.8]; }
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [4.0,4.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = capcut_pop_art(&ctx, Buf { img: image, offset: [0.0,0.0], scale: 1.0 });
+        let corners = [out.img.data[0],out.img.data[3],out.img.data[12],out.img.data[15]];
+        assert_ne!(corners[0][0],corners[1][0]);
+        assert_ne!(corners[0][1],corners[2][1]);
+        assert_eq!(corners[0][3],0.8);
+    }
 
     #[test]
     fn ae_posterize_quantizes_to_level_steps_and_preserves_alpha() {
