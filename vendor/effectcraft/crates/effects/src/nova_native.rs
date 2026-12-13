@@ -1229,7 +1229,7 @@ fn capcut_bw_film(ctx:&EffectCtx,mut buf:Buf)->Buf {
     let sum=(r+g+b).max(0.001);
     for (i,p) in buf.img.data.iter_mut().enumerate(){
         let y=(p[0]*r+p[1]*g+p[2]*b)/sum;
-        let h=((i as f64*12.9898+ctx.time*60.0+ctx.seed as f64*78.233).sin()*43758.5453).fract() as f32;
+        let h=((i as f64*12.9898+ctx.time*60.0+ctx.seed as f64*78.233).sin()*43758.5453).rem_euclid(1.0) as f32;
         let noise=(h-0.5)*grain;
         p[0]=(y+noise).clamp(0.0,1.0);p[1]=p[0];p[2]=p[0];
     } buf
@@ -1349,7 +1349,8 @@ fn capcut_arcade(ctx:&EffectCtx,mut buf:Buf)->Buf{
  let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
  let src=buf.img.data.clone();let pixels=ctx.params.f("pixels").clamp(16.0,200.0) as usize;let colors=ctx.params.f("colors").clamp(2.0,16.0) as f32;
  let cols=pixels.max(1);let rows=((cols as f64*h as f64/w as f64).round() as usize).max(1);
- for y in 0..h{for x in 0..w{let sx=(((x/((w+cols-1)/cols))*w/cols)+w/(cols*2).max(1)).min(w-1);let sy=(((y/((h+rows-1)/rows))*h/rows)+h/(rows*2).max(1)).min(h-1);let mut p=src[sy*w+sx];for c in 0..3{p[c]=(p[c]*colors).floor()/colors;}let line=((y as f32/h as f32*ctx.layer_size[1] as f32).sin()*0.5+0.5);let shade=0.7+line*0.15;for c in 0..3{buf.img.data[y*w+x][c]=(p[c]*shade).clamp(0.0,1.0);}}}buf
+ let cellw=((w+cols-1)/cols).max(1);let cellh=((h+rows-1)/rows).max(1);
+ for y in 0..h{for x in 0..w{let sx=((x/cellw)*cellw+cellw/2).min(w-1);let sy=((y/cellh)*cellh+cellh/2).min(h-1);let mut p=src[sy*w+sx];for c in 0..3{p[c]=(p[c]*colors).floor()/colors;}let line=((y as f32/h as f32*ctx.layer_size[1] as f32).sin()*0.5+0.5);let shade=0.7+line*0.15;for c in 0..3{buf.img.data[y*w+x][c]=(p[c]*shade).clamp(0.0,1.0);}}}buf
 }
 fn capcut_barcode(ctx:&EffectCtx,mut buf:Buf)->Buf{
  let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
