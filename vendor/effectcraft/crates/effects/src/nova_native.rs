@@ -1234,13 +1234,25 @@ fn capcut_bw_film(ctx:&EffectCtx,mut buf:Buf)->Buf {
         p[0]=(y+noise).clamp(0.0,1.0);p[1]=p[0];p[2]=p[0];
     } buf
 }
+
+fn nova_rgb_to_hsv(c:[f32;3])->[f32;3]{
+    let mx=c[0].max(c[1]).max(c[2]);let mn=c[0].min(c[1]).min(c[2]);let d=mx-mn;
+    let h=if d<1e-6{0.0}else if mx==c[0]{((c[1]-c[2])/d).rem_euclid(6.0)/6.0}else if mx==c[1]{((c[2]-c[0])/d+2.0)/6.0}else{((c[0]-c[1])/d+4.0)/6.0};
+    [h,d/mx.max(1e-6),mx]
+}
+fn nova_hsv_to_rgb(hsv:[f32;3])->[f32;3]{
+    let h=(hsv[0].rem_euclid(1.0)*6.0);let i=h.floor() as i32;let f=h-i as f32;
+    let p=hsv[2]*(1.0-hsv[1]);let q=hsv[2]*(1.0-f*hsv[1]);let t=hsv[2]*(1.0-(1.0-f)*hsv[1]);
+    match i.rem_euclid(6){0=>[hsv[2],t,p],1=>[q,hsv[2],p],2=>[p,hsv[2],t],3=>[p,q,hsv[2]],4=>[t,p,hsv[2]],_=>[hsv[2],p,q]}
+}
+
 fn capcut_cel_shade(ctx:&EffectCtx,mut buf:Buf)->Buf {
     let steps=ctx.params.f("steps").clamp(2.0,10.0) as f32;
     for p in &mut buf.img.data{
-        let hsl=rgb_to_hsl_native([p[0],p[1],p[2]]);
+        let mut hsv=nova_rgb_to_hsv([p[0],p[1],p[2]]);
         let levels=(steps-1.0).max(1.0);
-        let value=(hsl[2]*steps).floor()/levels;
-        let rgb=hsl_to_rgb_native([hsl[0],hsl[1],value.clamp(0.0,1.0)]);
+        hsv[2]=(hsv[2]*steps).floor()/levels;
+        let rgb=nova_hsv_to_rgb(hsv);
         p[..3].copy_from_slice(&rgb);
     } buf
 }
@@ -1311,7 +1323,7 @@ fn capcut_digital_noise(ctx:&EffectCtx,mut buf:Buf)->Buf {
     let amount=ctx.params.f("amount").clamp(0.0,0.5) as f32;
     for (i,p) in buf.img.data.iter_mut().enumerate(){for c in 0..3{
         let seed=i as f64*12.9898+(c as f64+1.0)*78.233+ctx.time*100.0+ctx.seed as f64;
-        let noise=(seed.sin()*43758.5453).fract() as f32-0.5;
+        let noise=(seed.sin()*43758.5453).rem_euclid(1.0) as f32-0.5;
         p[c]=(p[c]+noise*amount).clamp(0.0,1.0);
     }}buf
 }
