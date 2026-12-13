@@ -72,6 +72,76 @@ fn scanlines(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn capcut_invert(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let amount = ctx.params.f("amount").clamp(0.0, 1.0) as f32;
+    for pixel in &mut buf.img.data {
+        for channel in 0..3 {
+            pixel[channel] += (1.0 - 2.0 * pixel[channel]) * amount;
+        }
+    }
+    buf
+}
+
+fn capcut_sepia(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let amount = ctx.params.f("amount").clamp(0.0, 1.0) as f32;
+    for pixel in &mut buf.img.data {
+        let c = [pixel[0], pixel[1], pixel[2]];
+        let sepia = [
+            c[0] * 0.393 + c[1] * 0.769 + c[2] * 0.189,
+            c[0] * 0.349 + c[1] * 0.686 + c[2] * 0.168,
+            c[0] * 0.272 + c[1] * 0.534 + c[2] * 0.131,
+        ];
+        for channel in 0..3 {
+            pixel[channel] = c[channel] + (sepia[channel] - c[channel]) * amount;
+        }
+    }
+    buf
+}
+
+fn capcut_temperature(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let temp = ctx.params.f("temp").clamp(-1.0, 1.0) as f32;
+    let tint = ctx.params.f("tint").clamp(-1.0, 1.0) as f32;
+    for pixel in &mut buf.img.data {
+        pixel[0] = (pixel[0] + temp * 0.15 - tint * 0.075).clamp(0.0, 1.0);
+        pixel[1] = (pixel[1] + tint * 0.15).clamp(0.0, 1.0);
+        pixel[2] = (pixel[2] - temp * 0.15 - tint * 0.075).clamp(0.0, 1.0);
+    }
+    buf
+}
+
+fn capcut_saturation(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let amount = ctx.params.f("amount").clamp(-1.0, 2.0) as f32;
+    let gain = 1.0 + amount;
+    for pixel in &mut buf.img.data {
+        let gray = pixel[0] * 0.299 + pixel[1] * 0.587 + pixel[2] * 0.114;
+        for channel in 0..3 {
+            pixel[channel] = (gray + (pixel[channel] - gray) * gain).clamp(0.0, 1.0);
+        }
+    }
+    buf
+}
+
+fn am_exposure(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let exposure = ctx.params.f("exposure").clamp(-2.0, 2.0) as f32;
+    let gamma = ctx.params.f("gamma").clamp(0.01, 9.99) as f32;
+    let offset = ctx.params.f("offset").clamp(-0.9, 0.9) as f32;
+    let gain = 2.0_f32.powf(exposure);
+    for pixel in &mut buf.img.data {
+        let alpha = pixel[3].clamp(0.0, 1.0);
+        if alpha <= 0.0 {
+            pixel[0] = 0.0; pixel[1] = 0.0; pixel[2] = 0.0;
+            continue;
+        }
+        for channel in 0..3 {
+            let premul = ((pixel[channel] * alpha * 255.0 + 0.5).floor() / 255.0 + offset * alpha).max(0.0);
+            let corrected = (premul.powf(1.0 / gamma) * gain).clamp(0.0, 1.0);
+            pixel[channel] = (corrected / alpha).min(1.0);
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -108,6 +178,43 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         render: scanlines,
         gpu: false,
         float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.invert",
+        name: "反相（CapCut）",
+        category: "Color Correction",
+        params: vec![p("amount", "强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
+        render: capcut_invert, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.sepia",
+        name: "棕褐色（CapCut）",
+        category: "Color Correction",
+        params: vec![p("amount", "强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
+        render: capcut_sepia, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.temperature",
+        name: "色温（CapCut）",
+        category: "Color Correction",
+        params: vec![
+            p("temp", "冷暖", num(0.0), slider(-1.0, 1.0, -1.0, 1.0, 2)),
+            p("tint", "绿/洋红", num(0.0), slider(-1.0, 1.0, -1.0, 1.0, 2)),
+        ],
+        render: capcut_temperature, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.saturation",
+        name: "饱和度（CapCut）",
+        category: "Color Correction",
+        params: vec![p("amount", "饱和度", num(0.3), slider(-1.0, 2.0, -1.0, 2.0, 2))],
+        render: capcut_saturation, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.am-exposure",
+        name: "曝光/伽马（AM）",
+        category: "Color Correction",
+        params: vec![
+            p("exposure", "曝光", num(0.0), slider(-2.0, 2.0, -2.0, 2.0, 2)),
+            p("gamma", "伽马", num(1.0), slider(0.01, 9.99, 0.01, 9.99, 3)),
+            p("offset", "偏移", num(0.0), slider(-0.9, 0.9, -0.9, 0.9, 2)),
+        ],
+        render: am_exposure, gpu: false, float: true,
     }]
 }
 
@@ -116,6 +223,20 @@ mod tests {
     use super::*;
     use crate::Params;
     use std::collections::HashMap;
+
+    #[test]
+    fn capcut_color_effects_preserve_alpha_and_have_expected_endpoints() {
+        let params = Params { values: HashMap::from([("amount".to_string(), Value::Scalar(1.0))]) };
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.2, 0.4, 0.6, 0.37];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let inverted = capcut_invert(&ctx, Buf { img: image.clone(), offset: [0.0, 0.0], scale: 1.0 });
+        assert!((inverted.img.data[0][0] - 0.8).abs() < 1e-6);
+        assert_eq!(inverted.img.data[0][3], 0.37);
+        let sepia = capcut_sepia(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert!((sepia.img.data[0][0] - (0.2*0.393 + 0.4*0.769 + 0.6*0.189)).abs() < 1e-6);
+        assert_eq!(sepia.img.data[0][3], 0.37);
+    }
 
     #[test]
     fn scanlines_preserve_alpha_and_follow_the_vertical_wave() {
