@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from pathlib import Path
 
 from PIL import Image
@@ -3213,7 +3214,12 @@ half4 main(float2 coord) {{
 ])
 
 
-def import_effects(am_root: Path, covers: Path) -> None:
+def import_effects(am_root: Path, covers: Path, effects: list[dict] | None = None) -> None:
+    """Import by immutable source ID. Equal display names are intentionally retained."""
+    records = list(EFFECTS if effects is None else effects)
+    ids = [effect["id"] for effect in records]
+    if len(ids) != len(set(ids)):
+        raise SystemExit("AM effect import contains a duplicate ID; source IDs must be unique")
     assets = am_root / "shared/assets/effects"
     index_path = assets / "index.json"
     if not index_path.is_file():
@@ -3223,10 +3229,10 @@ def import_effects(am_root: Path, covers: Path) -> None:
         raise SystemExit("AM effects/index.json must be a string array")
     thumb_dest = assets / "thumb"
     thumb_dest.mkdir(parents=True, exist_ok=True)
-    for effect in EFFECTS:
+    for effect in records:
         cover_src = covers / effect["cover_file"]
         if not cover_src.is_file():
-            raise SystemExit(f"Rendered dog-photo cover is missing: {cover_src}")
+            raise SystemExit(f"Individual effect cover is missing: {cover_src}")
         with Image.open(cover_src) as source:
             source.convert("RGB").save(thumb_dest / f"{effect['id']}.webp", format="WEBP", quality=88, method=6)
         definition = {
@@ -3246,7 +3252,7 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported 231 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
+    print(f"Imported {len(records)} Nova image effects into AM EffectCatalog with individual ID-based thumbnails.")
 
 
 
@@ -3843,6 +3849,40 @@ def build_sdf3d_effects():
 EFFECTS.extend(build_sdf3d_effects())
 
 def self_test() -> None:
+    # Same-name archive entries with different immutable IDs must remain separate records.
+    with tempfile.TemporaryDirectory(prefix="nova-duplicate-name-") as temp_dir:
+        root = Path(temp_dir)
+        covers = root / "covers"
+        assets = root / "am/shared/assets/effects"
+        covers.mkdir(parents=True)
+        assets.mkdir(parents=True)
+        (assets / "index.json").write_text("[]\n", encoding="utf-8")
+        duplicate_fixture = []
+        for effect_id, cover_name in [
+            ("nova.effect.aurora", "aurora-a.png"),
+            ("gm.custom.aurora", "aurora-b.png"),
+        ]:
+            Image.new("RGB", (8, 8), (40, 120, 210)).save(covers / cover_name)
+            duplicate_fixture.append({
+                "id": effect_id,
+                "name": "Aurora",
+                "category": "stylize",
+                "description": f"Separate source record: {effect_id}",
+                "aliases": ["Aurora"],
+                "params": [],
+                "sksl": f"// {MARKER}\nhalf4 main(float2 coord) {{ return half4(1.0); }}",
+                "cover_file": cover_name,
+            })
+        import_effects(root / "am", covers, duplicate_fixture)
+        imported_ids = json.loads((assets / "index.json").read_text(encoding="utf-8"))
+        assert "nova.effect.aurora" in imported_ids
+        assert "gm.custom.aurora" in imported_ids
+        for effect_id in ("nova.effect.aurora", "gm.custom.aurora"):
+            definition = json.loads((assets / f"{effect_id}.json").read_text(encoding="utf-8"))
+            assert definition["name"] == "Aurora"
+            assert (assets / "thumb" / f"{effect_id}.webp").is_file()
+        assert len([item for item in imported_ids if item in {"nova.effect.aurora", "gm.custom.aurora"}]) == 2
+
     sdf_effects = [effect for effect in EFFECTS if effect["id"].startswith("nova-s3d-")]
     assert len(sdf_effects) == 15, f"Expected 15 native SDF effects, got {len(sdf_effects)}"
     for effect in sdf_effects:
@@ -3852,7 +3892,7 @@ def self_test() -> None:
         assert MARKER in effect["sksl"], f"Missing shader source marker in {effect['id']}"
         assert "__SDF_EXPR__" not in effect["sksl"], f"Unexpanded SDF body in {effect['id']}"
         assert effect["cover_file"].endswith(".png"), f"Missing individual SDF cover in {effect['id']}"
-    assert len({item["id"] for item in EFFECTS}) == 231
+    assert len({item["id"] for item in EFFECTS}) == len(EFFECTS)
     for item in EFFECTS:
         assert len(item["params"]) <= 32
         assert item["sksl"].count("half4 main(float2 coord)") == 1
