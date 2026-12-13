@@ -47,6 +47,7 @@ mod nova_native;
 mod city_sdf;
 mod point_cloud3d;
 mod stylize_port;
+mod sdf3d;
 mod vox_advanced;
 pub mod object_matte;
 mod obsolete;
@@ -705,6 +706,7 @@ pub fn registry() -> &'static [EffectSpec] {
         v.extend(city_sdf::specs());
         v.extend(point_cloud3d::specs());
         v.extend(stylize_port::specs());
+        v.extend(sdf3d::specs());
         v.extend(vox_advanced::specs());
         v.extend(color3::specs());
         v.extend(obsolete::specs());
