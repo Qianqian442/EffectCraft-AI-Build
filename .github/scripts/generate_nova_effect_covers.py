@@ -401,6 +401,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.ae.ccthreshold": {"threshold": 0.5},
                 "nova.effect.ae.ccthresholdrgb": {"redThreshold": 0.45, "greenThreshold": 0.5, "blueThreshold": 0.55},
                 "nova.effect.aeinvert": {"channel": 0},
+                "nova.effect.ae.mirror": {"reflectionCenter": [0.5,0.5], "reflectionAngle": 0.0},
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
