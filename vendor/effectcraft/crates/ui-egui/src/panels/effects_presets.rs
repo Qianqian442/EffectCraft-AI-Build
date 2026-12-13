@@ -206,6 +206,24 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         #[cfg(nova_capcut_crt_cover)]
         "nova.effect.capcut.crt" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-crt.png"))[..]),
 
+        #[cfg(nova_capcut_arcade_cover)]
+        "nova.effect.capcut.arcade" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-arcade.png"))[..]),
+        #[cfg(nova_capcut_barcode_cover)]
+        "nova.effect.capcut.barcode" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-barcode.png"))[..]),
+        #[cfg(nova_capcut_bloom_cover)]
+        "nova.effect.capcut.bloom" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-bloom.png"))[..]),
+        #[cfg(nova_capcut_bokeh_cover)]
+        "nova.effect.capcut.bokeh" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-bokeh.png"))[..]),
+        #[cfg(nova_capcut_chromatic_pulse_cover)]
+        "nova.effect.capcut.chromatic.pulse" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-chromatic-pulse.png"))[..]),
+        #[cfg(nova_capcut_cyberpunk_cover)]
+        "nova.effect.capcut.cyberpunk" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-cyberpunk.png"))[..]),
+        #[cfg(nova_capcut_diagonal_stripes_cover)]
+        "nova.effect.capcut.diagonal.stripes" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-diagonal-stripes.png"))[..]),
+        #[cfg(nova_capcut_dust_cover)]
+        "nova.effect.capcut.dust" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-dust.png"))[..]),
+
+
 
         #[cfg(nova_capcut_bleach_bypass_cover)]
         #[cfg(nova_capcut_cross_process_cover)]
