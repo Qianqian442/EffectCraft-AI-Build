@@ -722,6 +722,143 @@ fn posterize(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     }
     buf
 }
+
+const PIN_ART_3D_ID: &str = "nova.effect.bccpinart3d";
+const HYPERSPACE_3D_ID: &str = "nova.effect.ultramotion.hyperspace_3d";
+const ROTATE_3D_ID: &str = "nova.effect.ultramotion.rotate_3d";
+
+fn pin_art_3d(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || buf.img.data.len() != width.saturating_mul(height) { return buf; }
+    let layer_w = ctx.layer_size[0].max(1.0);
+    let layer_h = ctx.layer_size[1].max(1.0);
+    let scale = buf.scale.max(0.01);
+    let density = ctx.params.f("density").clamp(10.0, 300.0);
+    let pin_size = ctx.params.f("pinSize").clamp(0.1, 1.0);
+    let height_kick = ctx.params.f("heightKick").clamp(0.0, 1.0);
+    let bg = ctx.params.color("bgColor");
+    let tint = ctx.params.color("pinTint");
+    let original = buf.img.data.clone();
+    let mut output = vec![[0.0f32; 4]; original.len()];
+    let aspect = layer_w / layer_h;
+    for y in 0..height {
+        let layer_y = (y as f64 + 0.5 - buf.offset[1]) / scale;
+        let py = layer_y / layer_h * density;
+        let cell_y = py.floor() + 0.5;
+        for x in 0..width {
+            let layer_x = (x as f64 + 0.5 - buf.offset[0]) / scale;
+            let px = layer_x / layer_h * density * aspect;
+            let cell_x = px.floor() + 0.5;
+            let sample_u = (cell_x / (density * aspect)).clamp(0.0, 1.0);
+            let sample_v = (cell_y / density).clamp(0.0, 1.0);
+            let source = sample_layer(&original, width, height, layer_w, layer_h, scale, buf.offset, sample_u, sample_v);
+            let mut pin_color = [0.0f32; 4];
+            for channel in 0..3 { pin_color[channel] = source[channel] * tint[channel]; }
+            pin_color[3] = 1.0;
+            let lum = image_luma(pin_color);
+            let shifted_y = cell_y - height_kick * lum * 0.4;
+            let distance = (px - cell_x).hypot(py - shifted_y);
+            let radius = pin_size * 0.45;
+            let mask = 1.0 - smoothstep(radius, radius + 0.05, distance);
+            let mut out = [0.0f32; 4];
+            for channel in 0..3 {
+                out[channel] = (bg[channel] as f64 * (1.0 - mask) + pin_color[channel] as f64 * mask) as f32;
+            }
+            out[3] = 1.0;
+            output[y * width + x] = out;
+        }
+    }
+    buf.img.data = output;
+    buf
+}
+
+fn hyperspace_3d(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || buf.img.data.len() != width.saturating_mul(height) { return buf; }
+    let speed = ctx.params.f("speed").clamp(0.0, 10.0);
+    let density = ctx.params.f("density").clamp(50.0, 800.0);
+    let intensity = ctx.params.f("intensity").clamp(0.0, 3.0);
+    let time = ctx.time * speed;
+    let original = buf.img.data.clone();
+    let mut output = vec![[0.0f32; 4]; original.len()];
+    for y in 0..height {
+        let v = (y as f64 + 0.5) / height as f64 - 0.5;
+        for x in 0..width {
+            let u = (x as f64 + 0.5) / width as f64 - 0.5;
+            let radius = u.hypot(v);
+            let angle = v.atan2(u);
+            let mut acc = 0.0f64;
+            for i in 0..6 {
+                let fi = i as f64;
+                let z = fract(fi * 0.17 + time * 0.1 + fi);
+                let star_radius = z * 1.2;
+                let random = fract((((angle * density * 0.1).floor() + 1.0) * 12.9898 + fi * 78.233).sin() * 43_758.5453);
+                let distance = radius - star_radius;
+                let trail = (-distance.abs() * 30.0 * (1.0 - z + 0.1)).exp()
+                    * if random >= 0.5 { 1.0 } else { 0.0 }
+                    * (1.0 - z);
+                acc += trail;
+            }
+            let source = original[y * width + x];
+            let glow = (acc * intensity) as f32;
+            output[y * width + x] = [
+                (source[0] + glow).clamp(0.0, 1.0),
+                (source[1] + glow).clamp(0.0, 1.0),
+                (source[2] + glow).clamp(0.0, 1.0),
+                source[3],
+            ];
+        }
+    }
+    buf.img.data = output;
+    buf
+}
+
+fn rotate_3d(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || buf.img.data.len() != width.saturating_mul(height) { return buf; }
+    let angle = ctx.params.f("angleY").clamp(-1.4, 1.4);
+    let perspective = ctx.params.f("perspective").clamp(0.0, 1.0);
+    let layer_w = ctx.layer_size[0].max(1.0);
+    let layer_h = ctx.layer_size[1].max(1.0);
+    let scale = buf.scale.max(0.01);
+    let (ca, sa) = angle.sin_cos();
+    let original = buf.img.data.clone();
+    let mut output = vec![[0.0f32; 4]; original.len()];
+    for y in 0..height {
+        let layer_y = (y as f64 + 0.5 - buf.offset[1]) / scale;
+        let uv_y = layer_y / layer_h - 0.5;
+        for x in 0..width {
+            let layer_x = (x as f64 + 0.5 - buf.offset[0]) / scale;
+            let uv_x = layer_x / layer_w - 0.5;
+            let z = sa * uv_x;
+            let denominator = 1.0 + z * perspective;
+            if denominator.abs() < 1e-8 {
+                output[y * width + x] = [0.0; 4];
+                continue;
+            }
+            let persp = 1.0 / denominator;
+            let sample_u = ca * uv_x * persp + 0.5;
+            let sample_v = uv_y * persp + 0.5;
+            if !(0.0..=1.0).contains(&sample_u) || !(0.0..=1.0).contains(&sample_v) {
+                output[y * width + x] = [0.0; 4];
+                continue;
+            }
+            output[y * width + x] = sample_bilinear(
+                &original,
+                width,
+                height,
+                sample_u * width as f64 - 0.5,
+                sample_v * height as f64 - 0.5,
+            );
+        }
+    }
+    buf.img.data = output;
+    buf
+}
+
 pub fn specs() -> Vec<EffectSpec> {
     vec![
         EffectSpec {
@@ -865,6 +1002,46 @@ pub fn specs() -> Vec<EffectSpec> {
                 p("gap", "像素间距", num(0.0), slider(0.0, 0.5, 0.0, 0.5, 2)),
             ],
             render: pixelate,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: PIN_ART_3D_ID,
+            name: "三维针阵浮雕",
+            category: "三维",
+            params: vec![
+                p("density", "针阵密度", num(60.0), slider(10.0, 300.0, 10.0, 300.0, 0)),
+                p("pinSize", "针体尺寸", num(0.7), slider(0.1, 1.0, 0.1, 1.0, 2)),
+                p("heightKick", "高度起伏", num(0.3), slider(0.0, 1.0, 0.0, 1.0, 2)),
+                p("bgColor", "背景颜色", col(0.063, 0.063, 0.063), ParamUi::Color),
+                p("pinTint", "针体颜色", col(1.0, 1.0, 1.0), ParamUi::Color),
+            ],
+            render: pin_art_3d,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: HYPERSPACE_3D_ID,
+            name: "三维超空间跃迁",
+            category: "风格化",
+            params: vec![
+                p("speed", "跃迁速度", num(2.0), slider(0.0, 10.0, 0.0, 10.0, 1)),
+                p("density", "星流密度", num(200.0), slider(50.0, 800.0, 50.0, 800.0, 0)),
+                p("intensity", "星光强度", num(1.3), slider(0.0, 3.0, 0.0, 3.0, 2)),
+            ],
+            render: hyperspace_3d,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: ROTATE_3D_ID,
+            name: "三维透视旋转",
+            category: "三维",
+            params: vec![
+                p("angleY", "Y 轴旋转", num(0.5), slider(-1.4, 1.4, -1.4, 1.4, 2)),
+                p("perspective", "透视强度", num(0.3), slider(0.0, 1.0, 0.0, 1.0, 2)),
+            ],
+            render: rotate_3d,
             gpu: false,
             float: true,
         },
@@ -1036,6 +1213,29 @@ mod tests {
         let a = (spec.render)(&context(&params, 0.0), Buf { img: image.clone(), offset: [0.0, 0.0], scale: 1.0 });
         let b = (spec.render)(&context(&params, 0.173), Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
         assert_ne!(a.img.data, b.img.data);
+    }
+
+    #[test]
+    fn pin_art_hyperspace_and_3d_rotate_render_effects() {
+        for id in [PIN_ART_3D_ID, HYPERSPACE_3D_ID, ROTATE_3D_ID] {
+            let Some(spec) = crate::find(id) else {
+                assert!(false, "{id} not registered");
+                continue;
+            };
+            let image = fixture();
+            let original = image.data.clone();
+            let output = (spec.render)(&context(&params_for(id), 0.19), Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+            assert!(output.img.data.iter().flatten().all(|value| value.is_finite()), "{id} produced a non-finite pixel");
+            assert_ne!(output.img.data, original, "{id} must visibly transform the image");
+            if id == PIN_ART_3D_ID || id == ROTATE_3D_ID {
+                assert_eq!(spec.category, "三维");
+            }
+        }
+    }
+
+    #[test]
+    fn hyperspace_is_declared_time_dependent() {
+        assert!(crate::is_time_dependent(HYPERSPACE_3D_ID));
     }
 
     #[test]
