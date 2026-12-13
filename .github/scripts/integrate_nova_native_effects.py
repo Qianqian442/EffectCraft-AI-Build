@@ -472,7 +472,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if time_end < 0:
         raise SystemExit("EffectCraft TIME_DEPENDENT list is malformed")
     time_block = current[time_start:time_end]
-    for effect_id in ("nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch", "nova.effect.ultramotion.hyperspace_3d"):
+    for effect_id in ("nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch", "nova.effect.ultramotion.hyperspace_3d", "nova.effect.ultramotion.vhsscanline", "nova.effect.ultramotion.starfield"):
         line = f'    "{effect_id}",\n'
         if line not in time_block:
             time_block += line
@@ -493,7 +493,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     time_start = check.find("pub const TIME_DEPENDENT:")
     time_end = check.find("];", time_start)
     time_block = check[time_start:time_end]
-    for effect_id in ("com.alightcreative.effects.city_sdf", "nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch", "nova.effect.ultramotion.hyperspace_3d"):
+    for effect_id in ("com.alightcreative.effects.city_sdf", "nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch", "nova.effect.ultramotion.hyperspace_3d", "nova.effect.ultramotion.vhsscanline", "nova.effect.ultramotion.starfield"):
         if f'"{effect_id}"' not in time_block:
             raise SystemExit(f"Time-driven effect is missing cache invalidation declaration: {effect_id}")
     ui = (effectcraft / "crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
