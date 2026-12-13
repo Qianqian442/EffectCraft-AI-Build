@@ -255,6 +255,18 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         #[cfg(nova_capcut_countdown_ring_cover)]
         "nova.effect.capcut.countdown.ring" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-countdown-ring.png"))[..]),
 
+        #[cfg(nova_capcut_ascii_cover)]
+        "nova.effect.capcut.ascii" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-ascii.png"))[..]),
+        #[cfg(nova_capcut_comic_cover)]
+        "nova.effect.capcut.comic" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-comic.png"))[..]),
+        #[cfg(nova_capcut_color_splash_cover)]
+        "nova.effect.capcut.color.splash" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-color-splash.png"))[..]),
+        #[cfg(nova_capcut_circles_overlay_cover)]
+        "nova.effect.capcut.circles.overlay" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-circles-overlay.png"))[..]),
+        #[cfg(nova_capcut_electricity_cover)]
+        "nova.effect.capcut.electricity" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-electricity.png"))[..]),
+
+
 
 
 
