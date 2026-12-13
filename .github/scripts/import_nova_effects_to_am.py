@@ -2467,7 +2467,7 @@ half4 main(float2 coord) {{
     float2 grid=coord/max(ledSize,1.0); float2 cell=floor(grid); float2 local=fract(grid);
     float2 sampleCoord=(cell+0.5)*ledSize; half4 src=image.eval(clamp(sampleCoord,float2(0.0),size));
     float2 d=abs(local-0.5)*2.0; float dist=length(d); float lamp=1.0-smoothstep(1.0-gap,1.0,dist);
-    float3 mask=float3(1.0); if(rgbSubpixels>0.5) {{ float sub=floor(local.x*3.0); mask=float3(float(sub<0.5),float(sub>=0.5&&sub<1.5),float(sub>=1.5)); }}
+    float3 mask=float3(1.0); if(rgbSubpixels>0.5) {{ float sub=floor(local.x*3.0); mask=float3(1.0-step(0.5,sub),step(0.5,sub)*(1.0-step(1.5,sub)),step(1.5,sub)); }}
     float lum=dot(float3(src.rgb),float3(0.299,0.587,0.114)); lamp=clamp(lamp+lum*glowF*(1.0-lamp),0.0,1.0);
     return half4(mix(panelColor.rgb,float3(src.rgb)*mask*1.6,lamp),src.a);
 }}""",
