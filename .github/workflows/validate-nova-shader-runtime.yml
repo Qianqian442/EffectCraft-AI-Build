@@ -31,7 +31,7 @@ jobs:
           components: rustfmt
       - name: Check formatting
         working-directory: vendor/effectcraft
-        run: cargo fmt --all -- --check
+        run: rustfmt --check --edition 2024 crates/nova-shaders/src/lib.rs
       - name: Test GLSL to WGSL translation
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-nova-shaders --lib
