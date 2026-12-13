@@ -569,6 +569,55 @@ def ae_sharpen_cover(rgb: np.ndarray) -> np.ndarray:
     lap = np.roll(rgb,1,axis=0)+np.roll(rgb,-1,axis=0)+np.roll(rgb,1,axis=1)+np.roll(rgb,-1,axis=1)
     return np.clip(5.0*rgb-lap,0.0,1.0)
 
+
+def capcut_bleach_bypass_cover(rgb: np.ndarray) -> np.ndarray:
+    y=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2,keepdims=True)
+    screen=1.0-(1.0-rgb)*(1.0-y)
+    bb=np.clip((screen-0.5)*1.35+0.5,0.0,1.0)
+    return np.clip(rgb*0.2+(y+(bb-y)*0.6)*0.8,0.0,1.0)
+
+def capcut_cross_process_cover(rgb: np.ndarray) -> np.ndarray:
+    c=rgb.copy()
+    for i,(lo,hi) in enumerate(((0.8,0.6),(1.1,0.9),(0.7,0.7))):
+        v=c[:,:,i]; c[:,:,i]=np.where(v<0.5,v*lo+0.05,1.0-(1.0-v)*hi)
+    return np.clip(c,0.0,1.0)
+
+def capcut_clean_cover(rgb: np.ndarray) -> np.ndarray:
+    c=np.power(np.clip(rgb,0.0,1.0),0.92)
+    y=np.sum(c*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2,keepdims=True)
+    c=np.clip(c+np.array([0.04,0.03,0.02],dtype=np.float32)*np.clip((y-0.3)/0.6,0.0,1.0),0.0,1.0)
+    gray=np.sum(c*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2,keepdims=True)
+    return np.clip(gray+(c-gray)*1.08,0.0,1.0)
+
+def capcut_cinema_bars_cover(rgb: np.ndarray) -> np.ndarray:
+    out=rgb.copy(); h=out.shape[0]; n=int(h*0.12)
+    out[:n,:,:]=0.0; out[h-n:,:,:]=0.0
+    return out
+
+def capcut_thermal_cover(rgb: np.ndarray) -> np.ndarray:
+    y=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2)
+    stops=np.array([[0.0,0.0,0.3],[0.3,0.0,0.6],[0.9,0.1,0.1],[1.0,0.7,0.0],[1.0,1.0,0.8]],dtype=np.float32)
+    return np.stack([np.interp(y.ravel(),[0.0,0.25,0.5,0.75,1.0],stops[:,c]).reshape(y.shape) for c in range(3)],axis=2)
+
+def capcut_duotone_cover(rgb: np.ndarray, low: tuple, high: tuple) -> np.ndarray:
+    y=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2,keepdims=True)
+    return np.clip(np.array(low,dtype=np.float32)+(np.array(high,dtype=np.float32)-np.array(low,dtype=np.float32))*y,0.0,1.0)
+
+def capcut_pop_art_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2]; out=np.zeros_like(rgb)
+    palettes=[((0.9,0.1,0.4),(1.0,0.95,0.7)),((0.0,0.3,0.7),(1.0,0.9,0.1)),((0.1,0.5,0.2),(1.0,0.8,0.9)),((0.5,0.0,0.5),(1.0,0.7,0.3))]
+    for qy in range(2):
+        for qx in range(2):
+            crop=rgb[qy*h//2:(qy+1)*h//2,qx*w//2:(qx+1)*w//2]
+            lum=np.sum(crop*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2,keepdims=True)
+            lo,hi=palettes[qy*2+qx]
+            out[qy*h//2:(qy+1)*h//2,qx*w//2:(qx+1)*w//2]=np.array(lo,dtype=np.float32)+(np.array(hi,dtype=np.float32)-np.array(lo,dtype=np.float32))*lum
+    return np.clip(out,0.0,1.0)
+
+def ae_alpha_levels_cover(rgb: np.ndarray) -> np.ndarray:
+    y=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2,keepdims=True)
+    return np.repeat(np.clip((y-0.08)/0.84,0.0,1.0),3,axis=2)
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -663,6 +712,15 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.ae.emboss": ("nova-effect-ae-emboss.png", ae_emboss_cover(base)),
         "nova.effect.ae.fastboxblur": ("nova-effect-ae-fastboxblur.png", ae_fast_box_blur_cover(base)),
         "nova.effect.ae.sharpen": ("nova-effect-ae-sharpen.png", ae_sharpen_cover(base)),
+        "nova.effect.capcut.bleach-bypass": ("nova-effect-capcut-bleach-bypass.png", capcut_bleach_bypass_cover(base)),
+        "nova.effect.capcut.cross.process": ("nova-effect-capcut-cross-process.png", capcut_cross_process_cover(base)),
+        "nova.effect.capcut.clean": ("nova-effect-capcut-clean.png", capcut_clean_cover(base)),
+        "nova.effect.capcut.cinema.bars": ("nova-effect-capcut-cinema-bars.png", capcut_cinema_bars_cover(base)),
+        "nova.effect.capcut.thermal": ("nova-effect-capcut-thermal.png", capcut_thermal_cover(base)),
+        "nova.effect.capcut.duotone.pinkteal": ("nova-effect-capcut-duotone-pinkteal.png", capcut_duotone_cover(base,(0.55,0.10,0.45),(0.60,1.0,0.95))),
+        "nova.effect.capcut.duotone.redcyan": ("nova-effect-capcut-duotone-redcyan.png", capcut_duotone_cover(base,(0.70,0.10,0.15),(0.30,0.95,1.0))),
+        "nova.effect.capcut.pop.art": ("nova-effect-capcut-pop-art.png", capcut_pop_art_cover(base)),
+        "nova.effect.ae.alphalevels": ("nova-effect-ae-alpha-levels.png", ae_alpha_levels_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -764,6 +822,15 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.ae.emboss": {"direction": 45.0, "relief": 1.0, "contrast": 100.0},
                 "nova.effect.ae.fastboxblur": {"blurRadius": 2.0, "repeatEdge": 1.0},
                 "nova.effect.ae.sharpen": {"sharpenAmount": 80.0},
+                "nova.effect.capcut.bleach-bypass": {"amount": 0.8, "contrast": 1.35},
+                "nova.effect.capcut.cross.process": {"intensity": 1.0},
+                "nova.effect.capcut.clean": {"intensity": 1.0},
+                "nova.effect.capcut.cinema.bars": {"size": 0.12},
+                "nova.effect.capcut.thermal": {},
+                "nova.effect.capcut.duotone.pinkteal": {"intensity": 1.0},
+                "nova.effect.capcut.duotone.redcyan": {"intensity": 1.0},
+                "nova.effect.capcut.pop.art": {},
+                "nova.effect.ae.alphalevels": {"inputBlack": 0.0, "inputWhite": 1.0, "gamma": 1.0, "outputBlack": 0.0, "outputWhite": 1.0},
 
             }[effect_id],
         }
@@ -838,7 +905,7 @@ def self_test() -> None:
         result = transform(fixture)
         assert result.shape == fixture.shape and np.isfinite(result).all()
         assert not np.allclose(result, fixture)
-    for transform in (ae_alpha_from_max, capcut_warm_fade, ae_fill, capcut_gradient_map, ae_emboss_cover, ae_fast_box_blur_cover, ae_sharpen_cover):
+    for transform in (ae_alpha_from_max, capcut_warm_fade, ae_fill, capcut_gradient_map, ae_emboss_cover, ae_fast_box_blur_cover, ae_sharpen_cover, capcut_bleach_bypass_cover, capcut_cross_process_cover, capcut_clean_cover, capcut_cinema_bars_cover, capcut_thermal_cover, capcut_pop_art_cover, ae_alpha_levels_cover):
         result = transform(fixture)
         assert result.shape == fixture.shape and np.isfinite(result).all()
         assert not np.allclose(result, fixture)
@@ -849,6 +916,13 @@ def self_test() -> None:
 
     assert not np.allclose(ae_maximum(fixture), fixture)
     assert not np.allclose(ae_minimum(fixture), fixture)
+    assert not np.allclose(capcut_bleach_bypass_cover(fixture), fixture)
+    assert not np.allclose(capcut_cross_process_cover(fixture), fixture)
+    assert not np.allclose(capcut_clean_cover(fixture), fixture)
+    assert not np.allclose(capcut_cinema_bars_cover(fixture), fixture)
+    assert not np.allclose(capcut_thermal_cover(fixture), fixture)
+    assert not np.allclose(capcut_pop_art_cover(fixture), fixture)
+    assert not np.allclose(ae_alpha_levels_cover(fixture), fixture)
     assert not np.allclose(ae_tint_highlights_shadows(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
