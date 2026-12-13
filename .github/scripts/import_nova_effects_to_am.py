@@ -618,7 +618,6 @@ half4 main(float2 coord) {{
 }}
 """,
         "cover_file": "nova-effect-ae-black-and-white.png",
-    }
     },
     {
         "id": "nova-capcut-matte",
