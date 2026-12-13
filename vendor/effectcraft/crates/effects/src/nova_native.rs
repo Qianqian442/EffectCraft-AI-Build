@@ -1499,6 +1499,47 @@ fn capcut_electricity(ctx:&EffectCtx,mut buf:Buf)->Buf{
  for y in 0..h{for x in 0..w{let u=x as f64/w as f64;let v=y as f64/h as f64;let mut arc=0.0_f32;for i in 0..3{let fi=i as f64;let yy=capcut_noise2(u*8.0+t*1.5+fi*10.0,t*0.5);let d=(v-yy).abs();let mask=(1.0-d/0.02).clamp(0.0,1.0) as f32;arc+=mask*(0.7+0.3*fi as f32);}arc*=intensity;let i=y*w+x;for c in 0..3{buf.img.data[i][c]=(buf.img.data[i][c]+color[c]*arc).clamp(0.0,1.0);}}}buf
 }
 
+
+fn bcc_brightness_contrast(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let brightness=(ctx.params.f("bccBrightness").clamp(-100.0,100.0)/200.0) as f32;let contrast=(1.0+ctx.params.f("bccContrast").clamp(-100.0,100.0)/100.0) as f32;let gamma=ctx.params.f("bccGamma").clamp(0.1,5.0) as f32;let center=ctx.params.f("contrastCenter").clamp(0.0,1.0) as f32;
+ for p in &mut buf.img.data{for c in 0..3{let v=((p[c]-center)*contrast+center+brightness).clamp(0.0,1.0);p[c]=v.powf(1.0/gamma);}}buf
+}
+fn bcc_tritone(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let dark=ctx.params.color("darkColor");let mid=ctx.params.color("midColor");let bright=ctx.params.color("brightColor");let point=ctx.params.f("midPoint").clamp(0.05,0.95) as f32;let contrast=(1.0+ctx.params.f("lumaContrast").clamp(-100.0,100.0)/100.0) as f32;
+ for p in &mut buf.img.data{let mut y=p[0]*0.2126+p[1]*0.7152+p[2]*0.0722;y=((y-0.5)*contrast+0.5).clamp(0.0,1.0);for c in 0..3{p[c]=if y<point{dark[c]+(mid[c]-dark[c])*(y/point)}else{mid[c]+(bright[c]-mid[c])*((y-point)/(1.0-point))};}}buf
+}
+fn bcc_scanline(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let frequency=ctx.params.f("frequency");let amp=ctx.params.f("amplitude").clamp(0.0,1.0) as f32;let phase=ctx.params.f("phase").to_radians();let speed=ctx.params.f("speed");let color=ctx.params.color("lineColor");let h=buf.img.height as usize;if h==0{return buf;}
+ for (i,p) in buf.img.data.iter_mut().enumerate(){let y=(i/(buf.img.width as usize).max(1)) as f64/h as f64;let wave=(y*frequency+phase+ctx.time*speed*2.0).sin()*0.5+0.5;let mix=1.0-amp+amp*wave as f32;for c in 0..3{p[c]=color[c]*(1.0-mix)+p[c]*mix;}}buf
+}
+fn bcc_weave(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let density=ctx.params.f("density").clamp(4.0,200.0);let depth=ctx.params.f("depth").clamp(0.0,1.0) as f32;let gap=ctx.params.f("gap").clamp(0.0,0.4);let color=ctx.params.color("gapColor");let aspect=ctx.layer_size[0]/ctx.layer_size[1].max(1.0);
+ for y in 0..h{for x in 0..w{let u=x as f64/w as f64;let v=y as f64/h as f64;let px=u*density*aspect;let py=v*density;let cx=px.floor();let cy=py.floor();let fx=px.fract();let fy=py.fract();let vertical=(cx+cy).rem_euclid(2.0)<1.0;let g=gap*0.5;let inside=if vertical{fx>g&&fx<1.0-g}else{fy>g&&fy<1.0-g};let i=y*w+x;if !inside{for c in 0..3{buf.img.data[i][c]=color[c];}buf.img.data[i][3]=1.0;}else{let shade=if vertical{1.0-(fx-0.5).abs()*2.0*depth}else{1.0-(fy-0.5).abs()*2.0*depth};for c in 0..3{buf.img.data[i][c]=src[i][c]*shade;}}}}buf
+}
+fn bcc_radial_blur(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let center=ctx.params.v2("center");let mode=ctx.params.f("mode");let amount=ctx.params.f("amount").clamp(0.0,1.0);let preserve=ctx.params.f("preserveHighlights").clamp(0.0,1.0) as f32;
+ let sample=|u:f64,v:f64|src[(v.clamp(0.0,1.0)*(h-1) as f64).round() as usize*w+(u.clamp(0.0,1.0)*(w-1) as f64).round() as usize];
+ for y in 0..h{for x in 0..w{let u=x as f64/w as f64;let v=y as f64/h as f64;let px=(u-center[0])*ctx.layer_size[0]/ctx.layer_size[1].max(1.0);let py=v-center[1];let mut acc=[0.0_f32;4];let mut maxp=src[y*w+x];for j in 0..16{let t=j as f64/15.0;let (ox,oy)=if mode<0.5{(px*(1.0-amount*t),py*(1.0-amount*t))}else{let a=amount*1.5*t;(px*a.cos()-py*a.sin(),px*a.sin()+py*a.cos())};let p=sample(center[0]+ox*ctx.layer_size[1]/ctx.layer_size[0].max(1.0),center[1]+oy);for c in 0..4{acc[c]+=p[c]/16.0;}if p[0]*0.299+p[1]*0.587+p[2]*0.114>maxp[0]*0.299+maxp[1]*0.587+maxp[2]*0.114{maxp=p;}}let i=y*w+x;for c in 0..4{buf.img.data[i][c]=acc[c]*(1.0-preserve)+maxp[c]*preserve;}}}buf
+}
+fn bcc_spiral_blur(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let center=ctx.params.v2("center");let radial=ctx.params.f("radial").clamp(0.0,0.5);let rotation=ctx.params.f("rotation").clamp(0.0,90.0).to_radians();
+ for y in 0..h{for x in 0..w{let u=x as f64/w as f64;let v=y as f64/h as f64;let px=(u-center[0])*ctx.layer_size[0]/ctx.layer_size[1].max(1.0);let py=v-center[1];let mut acc=[0.0_f32;4];for j in 0..16{let t=j as f64/15.0;let prx=px*(1.0-radial*t);let pry=py*(1.0-radial*t);let a=rotation*t;let sx=center[0]+(prx*a.cos()-pry*a.sin())*ctx.layer_size[1]/ctx.layer_size[0].max(1.0);let sy=center[1]+prx*a.sin()+pry*a.cos();let ix=(sx.clamp(0.0,1.0)*(w-1) as f64).round() as usize;let iy=(sy.clamp(0.0,1.0)*(h-1) as f64).round() as usize;let p=src[iy*w+ix];for c in 0..4{acc[c]+=p[c]/16.0;}}buf.img.data[y*w+x]=acc;}}buf
+}
+fn bcc_fast_lens_blur(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let radius=ctx.params.f("radius").clamp(0.0,0.1);let boost=ctx.params.f("highlightBoost").clamp(1.0,4.0) as f32;let threshold=ctx.params.f("threshold").clamp(0.0,1.0) as f32;let offsets=[(0.0,0.0),(1.0,0.0),(0.5,0.866),(-0.5,0.866),(-1.0,0.0),(-0.5,-0.866),(0.5,-0.866)];
+ for y in 0..h{for x in 0..w{let mut acc=[0.0_f32;4];for (dx,dy) in offsets{let sx=(x as f64+dx*radius*w as f64).round().clamp(0.0,(w-1) as f64) as usize;let sy=(y as f64+dy*radius*h as f64).round().clamp(0.0,(h-1) as f64) as usize;let mut p=src[sy*w+sx];let lum=p[0]*0.299+p[1]*0.587+p[2]*0.114;let t=((lum-threshold+0.05)/0.1).clamp(0.0,1.0) as f32;let k=1.0+(boost-1.0)*t;for c in 0..3{acc[c]+=p[c]*k/7.0;}acc[3]+=p[3]/7.0;}buf.img.data[y*w+x]=acc;}}buf
+}
+fn bcc_video_glitch(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let amount=ctx.params.f("amount").clamp(0.0,1.0);let block=ctx.params.f("blockSize").clamp(10.0,200.0);let invert=ctx.params.f("invert").clamp(0.0,1.0);let speed=ctx.params.f("speed").clamp(0.0,20.0);let tick=(ctx.time*speed).floor();
+ let hash=|x:f64,y:f64|{let a=(x*123.34).rem_euclid(1.0);let b=(y*456.21).rem_euclid(1.0);let p=a+b*(a+b+45.32);(p*123.34).rem_euclid(1.0)};
+ for y in 0..h{for x in 0..w{let cx=(x as f64/block).floor();let cy=(y as f64/block).floor();let r=hash(cx+tick,cy);let mut sx=x;let mut sy=y;if r>1.0-amount*0.1{sx=(hash(cx*1.7,cy)*w as f64).floor() as usize%w;sy=(hash(cx*2.3+tick,cy)*h as f64).floor() as usize%h;}let mut p=src[sy*w+sx];let band=(y as f64/h as f64*12.0).floor();if hash(band,tick)>1.0-invert*0.2{p.swap(0,2);let g=p[0];p[0]=p[1];p[1]=g;}buf.img.data[y*w+x]=p;}}buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -2176,6 +2217,30 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     EffectSpec { id:"nova.effect.capcut.electricity", name:"电流闪电（CapCut）", category:"光效",
         params:vec![p("intensity","强度",num(0.8),slider(0.0,2.0,0.0,2.0,2)),p("speed","速度",num(2.0),slider(0.1,8.0,0.1,8.0,1)),p("arcColor","闪电颜色",col(0.5,0.82,1.0),ParamUi::Color)],
         render:capcut_electricity,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.bccbrightnesscontrast", name:"BCC 亮度与对比度", category:"色彩",
+        params:vec![p("bccBrightness","亮度",num(0.0),slider(-100.0,100.0,-100.0,100.0,0)),p("bccContrast","对比度",num(0.0),slider(-100.0,100.0,-100.0,100.0,0)),p("bccGamma","伽马",num(1.0),slider(0.1,5.0,0.1,5.0,2)),p("contrastCenter","对比中心",num(0.5),slider(0.0,1.0,0.0,1.0,2))],
+        render:bcc_brightness_contrast,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.bcctritone", name:"BCC 三色调", category:"色彩",
+        params:vec![p("darkColor","暗部颜色",col(0.08,0.04,0.14),ParamUi::Color),p("midColor","中间调颜色",col(0.66,0.35,0.24),ParamUi::Color),p("brightColor","高光颜色",col(1.0,0.95,0.85),ParamUi::Color),p("midPoint","中间调位置",num(0.5),slider(0.05,0.95,0.05,0.95,2)),p("lumaContrast","亮度对比度",num(0.0),slider(-100.0,100.0,-100.0,100.0,0))],
+        render:bcc_tritone,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.bccscanline", name:"BCC 扫描线", category:"复古",
+        params:vec![p("frequency","频率",num(300.0),slider(20.0,1200.0,20.0,1200.0,0)),p("amplitude","幅度",num(0.45),slider(0.0,1.0,0.0,1.0,2)),p("phase","相位",num(0.0),slider(-360.0,360.0,-360.0,360.0,0)),p("speed","速度",num(0.0),slider(-5.0,5.0,-5.0,5.0,2)),p("lineColor","线条颜色",col(0.0,0.0,0.0),ParamUi::Color)],
+        render:bcc_scanline,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.bccweave", name:"BCC 编织纹理", category:"纹理",
+        params:vec![p("density","密度",num(40.0),slider(4.0,200.0,4.0,200.0,0)),p("depth","深度",num(0.3),slider(0.0,1.0,0.0,1.0,2)),p("gap","间隙",num(0.1),slider(0.0,0.4,0.0,0.4,2)),p("gapColor","间隙颜色",col(0.0,0.0,0.0),ParamUi::Color)],
+        render:bcc_weave,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.bccradialblur", name:"BCC 径向模糊", category:"模糊",
+        params:vec![p("center","中心",Value::Vec2([0.5,0.5]),ParamUi::Point),p("mode","模式",num(0.0),slider(0.0,1.0,0.0,1.0,0)),p("amount","强度",num(0.15),slider(0.0,1.0,0.0,1.0,3)),p("preserveHighlights","保留高光",num(0.3),slider(0.0,1.0,0.0,1.0,2))],
+        render:bcc_radial_blur,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.bccspiralblur", name:"BCC 螺旋模糊", category:"模糊",
+        params:vec![p("center","中心",Value::Vec2([0.5,0.5]),ParamUi::Point),p("radial","径向强度",num(0.08),slider(0.0,0.5,0.0,0.5,3)),p("rotation","旋转角度",num(12.0),slider(0.0,90.0,0.0,90.0,1))],
+        render:bcc_spiral_blur,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.bccfastlensblur", name:"BCC 快速镜头模糊", category:"模糊",
+        params:vec![p("radius","半径",num(0.025),slider(0.0,0.1,0.0,0.1,4)),p("highlightBoost","高光增强",num(1.5),slider(1.0,4.0,1.0,4.0,2)),p("threshold","高光阈值",num(0.7),slider(0.0,1.0,0.0,1.0,2))],
+        render:bcc_fast_lens_blur,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.bccvideoglitch", name:"BCC 视频故障", category:"画面扭曲",
+        params:vec![p("amount","强度",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("blockSize","块大小",num(60.0),slider(10.0,200.0,10.0,200.0,0)),p("invert","通道反转",num(0.3),slider(0.0,1.0,0.0,1.0,2)),p("speed","速度",num(2.0),slider(0.0,20.0,0.0,20.0,1))],
+        render:bcc_video_glitch,gpu:false,float:true },
 
 
     ]
@@ -3032,6 +3097,26 @@ mod tests {
         let mut image=effectcraft_raster::Image::new(4,4);
         for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
         for render in [capcut_ascii,capcut_comic,capcut_color_splash,capcut_circles_overlay,capcut_electricity]{
+            let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+            assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
+        }
+    }
+
+    #[test]
+    fn bcc_color_blur_texture_and_glitch_batch_returns_finite_pixels() {
+        let params=Params{values:HashMap::from([
+            ("bccBrightness".into(),Value::Scalar(0.0)),("bccContrast".into(),Value::Scalar(0.0)),("bccGamma".into(),Value::Scalar(1.0)),("contrastCenter".into(),Value::Scalar(0.5)),
+            ("darkColor".into(),Value::Color([0.08,0.04,0.14,1.0])),("midColor".into(),Value::Color([0.66,0.35,0.24,1.0])),("brightColor".into(),Value::Color([1.0,0.95,0.85,1.0])),("midPoint".into(),Value::Scalar(0.5)),("lumaContrast".into(),Value::Scalar(0.0)),
+            ("frequency".into(),Value::Scalar(300.0)),("amplitude".into(),Value::Scalar(0.45)),("phase".into(),Value::Scalar(0.0)),("lineColor".into(),Value::Color([0.0,0.0,0.0,1.0])),
+            ("density".into(),Value::Scalar(40.0)),("depth".into(),Value::Scalar(0.3)),("gap".into(),Value::Scalar(0.1)),("gapColor".into(),Value::Color([0.0,0.0,0.0,1.0])),
+            ("center".into(),Value::Vec2([0.5,0.5])),("mode".into(),Value::Scalar(0.0)),("amount".into(),Value::Scalar(0.15)),("preserveHighlights".into(),Value::Scalar(0.3)),
+            ("radial".into(),Value::Scalar(0.08)),("rotation".into(),Value::Scalar(12.0)),("radius".into(),Value::Scalar(0.025)),("highlightBoost".into(),Value::Scalar(1.5)),("threshold".into(),Value::Scalar(0.7)),
+            ("blockSize".into(),Value::Scalar(60.0)),("invert".into(),Value::Scalar(0.3)),("speed".into(),Value::Scalar(2.0))
+        ])};
+        let ctx=EffectCtx{params:&params,time:0.3,layer_size:[4.0,4.0],seed:11,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(4,4);
+        for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
+        for render in [bcc_brightness_contrast,bcc_tritone,bcc_scanline,bcc_weave,bcc_radial_blur,bcc_spiral_blur,bcc_fast_lens_blur,bcc_video_glitch]{
             let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
             assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
         }
