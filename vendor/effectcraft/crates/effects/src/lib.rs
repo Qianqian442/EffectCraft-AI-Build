@@ -1435,6 +1435,8 @@ pub const TIME_DEPENDENT: &[&str] = &[
     "nova.effect.ultramotion.vhsscanline",
     "nova.effect.ultramotion.starfield",
     "com.alightcreative.effects.star_tunnel_camera",
+    "nova.effect.ultramotion.holomatrix_ii",
+    "nova.effect.ultramotion.synthwave",
 ];
 
 /// See [`TIME_DEPENDENT`].
