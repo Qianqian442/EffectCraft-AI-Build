@@ -566,3 +566,10 @@ The Ae `city_sdf.rs` renderer was already present and remains copied into the pi
 Added a matching AM catalog effect `nova-bcc-3d-image-shatter`, with Chinese controls for fragment grid density, 3D scatter/depth, rotation, gravity, fragment shape, edge glow, lighting, seed and blend. Its SkSL projects source-image fragments with deterministic cell-based offsets and perspective scaling; the Ae path continues to use the native 3D `PiecePlan`/polygon-shatter renderer adapter. Both use a dedicated BCC 3D Image Shatter cover. The AM importer target is now 230 records; the 3D cover count remains 233 because the BCC cover was added in the previous cover batch.
 
 This is a clean-room renderer/adapter for the described effect behavior, not a copy of a proprietary BCC binary. Runtime shader and Android playback tests remain required.
+
+
+## Card Dance in AM (2026-12-13)
+
+Added an AM-native `nova-card-dance-3d` shader effect that partitions the source into a controllable row/column card grid, samples each card's brightness driver, applies XYZ rotation and position/depth offsets, perspective scaling, back-face tint, edge glow and original-frame blend. It uses its own localized controls while reusing the existing individual Card Dance cover. The previously added Ae Card Dance source remains the full native 3D polygon `PiecePlan` renderer with source-gradient layers and lighting/material support. The AM importer target is now 231 records; cover mappings remain at 233.
+
+Shader validation is still required before this entry can be marked runtime-tested.
