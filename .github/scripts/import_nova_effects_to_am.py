@@ -3437,7 +3437,7 @@ EFFECTS.append({
         {"id":"skyColor","label":"天空颜色","type":"color","default":"#101A36FF"},
         {"id":"blend","label":"与原画混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}
     ],
-    "sksl": f"""// {MARKER}}: clean native SkSL port of the 3D City signed-distance renderer.
+    "sksl": f"""// {MARKER}: clean native SkSL port of the 3D City signed-distance renderer.
 uniform shader image; uniform float2 size; uniform float time;
 uniform float cityScale; uniform float blockSpacing; uniform float buildingDensity;
 uniform float minHeight; uniform float maxHeight; uniform float streetWidth;
@@ -3533,7 +3533,7 @@ EFFECTS.append({
         {"id":"seed","label":"随机种子","type":"float","default":17.0,"min":0.0,"max":10000.0,"step":1.0},
         {"id":"blend","label":"原图混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}
     ],
-    "sksl": f"""// {MARKER}}: native image-stage 3D fragment projection inspired by the documented adapter contract.
+    "sksl": f"""// {MARKER}: native image-stage 3D fragment projection inspired by the documented adapter contract.
 uniform shader image; uniform float2 size; uniform float grid; uniform float scatter; uniform float depth;
 uniform float rotation; uniform float gravity; uniform float pattern; uniform float edgeGlow; uniform float lighting;
 uniform float seed; uniform float blend;
@@ -3587,7 +3587,7 @@ EFFECTS.append({
         {"id":"backColor","label":"卡片背面颜色","type":"color","default":"#202B4CFF"},
         {"id":"blend","label":"原图混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}
     ],
-    "sksl": f"""// {MARKER}}: native image-stage 3D Card Dance grid renderer.
+    "sksl": f"""// {MARKER}: native image-stage 3D Card Dance grid renderer.
 uniform shader image;uniform float2 size;uniform float rows;uniform float columns;
 uniform float xOffset;uniform float yOffset;uniform float zOffset;
 uniform float xRotation;uniform float yRotation;uniform float zRotation;
