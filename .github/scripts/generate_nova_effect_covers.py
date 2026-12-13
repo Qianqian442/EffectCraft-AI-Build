@@ -1938,6 +1938,87 @@ def sdf3d_cover(rgb: np.ndarray, shape: str) -> np.ndarray:
     return np.asarray(canvas, dtype=np.float32) / 255.0
 
 
+def ordered_dither_cover(rgb: np.ndarray) -> np.ndarray:
+    """8x8 Bayer ordered dither preview."""
+    matrix=np.array([
+        [0,32,8,40,2,34,10,42],[48,16,56,24,50,18,58,26],
+        [12,44,4,36,14,46,6,38],[60,28,52,20,62,30,54,22],
+        [3,35,11,43,1,33,9,41],[51,19,59,27,49,17,57,25],
+        [15,47,7,39,13,45,5,37],[63,31,55,23,61,29,53,21]
+    ],dtype=np.float32)/64.0-0.5
+    h,w,_=rgb.shape
+    yy,xx=np.mgrid[0:h,0:w]
+    threshold=matrix[(yy//2)%8,(xx//2)%8][...,None]
+    return np.clip(np.floor(rgb*4.0+threshold*0.9+0.5)/4.0,0.0,1.0).astype(np.float32)
+
+
+def pixel_sort_vertical_cover(rgb: np.ndarray) -> np.ndarray:
+    """Vertical glitch streaks and RGB channel misalignment."""
+    h,w,_=rgb.shape
+    out=rgb.copy()
+    luma=rgb.mean(axis=2)
+    for x in range(w):
+        col=rgb[:,x].copy()
+        bright=np.where(luma[:,x]>np.quantile(luma[:,x],0.70))[0]
+        if len(bright)>0:
+            out[:,x]=np.roll(col,max(1,h//9),axis=0)
+            out[bright,x]=col[bright]
+    out[:,:,0]=np.roll(out[:,:,0],2,axis=0)
+    out[:,:,2]=np.roll(out[:,:,2],-2,axis=0)
+    return np.clip(out,0.0,1.0).astype(np.float32)
+
+
+def holomatrix_ii_cover(rgb: np.ndarray) -> np.ndarray:
+    """Green-cyan holographic matrix columns over a dark scanline plate."""
+    h,w,_=rgb.shape
+    yy,xx=np.mgrid[0:h,0:w]
+    cell=np.sin((xx//8)*12.9898+(yy//12)*78.233)
+    glyph=(np.sin(xx*0.38+yy*0.21)>0.25).astype(np.float32)
+    columns=(0.5+0.5*np.sin((xx//8)*2.1))
+    scan=0.82+0.18*np.sin(yy*np.pi*0.75)
+    glow=np.clip((glyph*0.62+columns*0.18)*0.85,0.0,1.0)
+    effect=np.stack((glow*0.05,glow*(0.55+0.45*np.abs(cell)),glow*0.75),axis=2)
+    return np.clip(rgb*0.18*scan[...,None]+effect,0.0,1.0).astype(np.float32)
+
+
+def dead_pixel_cover(rgb: np.ndarray) -> np.ndarray:
+    """Sparse dead-pixel clusters and bright stuck pixels."""
+    h,w,_=rgb.shape
+    out=rgb.copy()
+    rng=np.random.default_rng(2026)
+    count=max(14,(w*h)//260)
+    for i in range(count):
+        x=int(rng.integers(0,w));y=int(rng.integers(0,h))
+        radius=int(rng.choice([1,1,2,3]))
+        color=np.array([0.0,0.0,0.0],dtype=np.float32) if i%3 else np.array([0.8,0.1,0.9],dtype=np.float32)
+        out[max(0,y-radius):min(h,y+radius+1),max(0,x-radius):min(w,x+radius+1)]=color
+    return np.clip(out,0.0,1.0).astype(np.float32)
+
+
+def synthwave_cover(rgb: np.ndarray) -> np.ndarray:
+    """Neon synthwave sunset, striped sun and perspective grid."""
+    h,w,_=rgb.shape
+    yy,xx=np.mgrid[0:h,0:w]
+    u=(xx+0.5)/w;v=(yy+0.5)/h
+    horizon=0.62
+    sky=np.zeros((h,w,3),dtype=np.float32)
+    sky[:,:,0]=0.05+0.24*v
+    sky[:,:,1]=0.02+0.015*v
+    sky[:,:,2]=0.22+0.34*v
+    dx=(u-0.5)*2.0
+    dy=(v-horizon)/max(1.0-horizon,0.01)
+    dist=np.sqrt(dx*dx+(dy-0.25)**2*0.8)
+    sun=np.clip(1.0-dist/0.43,0.0,1.0)
+    stripes=(np.sin(dy*68.0)>-0.3).astype(np.float32)
+    sun_rgb=np.stack((sun*1.0,sun*0.09,sun*0.52),axis=2)*stripes[...,None]
+    vertical=1.0-np.clip(np.abs(np.sin((dx/np.maximum(dy,0.04))*24.0))/0.06,0.0,1.0)
+    horizontal=1.0-np.clip(np.abs(np.sin(np.maximum(dy,0.0)*52.0))/0.08,0.0,1.0)
+    grid=np.maximum(vertical,horizontal)*np.clip(dy*2.6,0.0,1.0)
+    neon=np.stack((grid*0.02,grid*0.78,grid*1.0),axis=2)
+    effect=np.clip(sky+sun_rgb+neon,0.0,1.0)
+    return np.clip(rgb*0.12+effect*0.88,0.0,1.0).astype(np.float32)
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1979,6 +2060,11 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.ultramotion.vhsscanline": ("nova-effect-vhs-scanline.png", vhs_scanline_cover(base)),
         "nova.effect.ultramotion.starfield": ("nova-effect-starfield.png", starfield_cover(base)),
         "com.alightcreative.effects.star_tunnel_camera": ("nova-effect-star-tunnel-3d.png", star_tunnel_3d_cover(base)),
+        "nova.effect.ultramotion.ordereddither": ("nova-effect-ordered-dither.png", ordered_dither_cover(base)),
+        "nova.effect.ultramotion.pixelsortvert": ("nova-effect-pixel-sort-vertical.png", pixel_sort_vertical_cover(base)),
+        "nova.effect.ultramotion.holomatrix_ii": ("nova-effect-holomatrix-ii.png", holomatrix_ii_cover(base)),
+        "nova.effect.ultramotion.dead_pixel": ("nova-effect-dead-pixel.png", dead_pixel_cover(base)),
+        "nova.effect.ultramotion.synthwave": ("nova-effect-synthwave.png", synthwave_cover(base)),
         "com.alightcreative.effects.box": ("nova-effect-s3d-box.png", sdf3d_cover(base, "box")),
         "com.alightcreative.effects.octahedron": ("nova-effect-s3d-octahedron.png", sdf3d_cover(base, "octahedron")),
         "com.alightcreative.effects.torus": ("nova-effect-s3d-torus.png", sdf3d_cover(base, "torus")),
@@ -2424,6 +2510,10 @@ def self_test() -> None:
     tunnel_cover = star_tunnel_3d_cover(fixture)
     assert tunnel_cover.shape == fixture.shape and np.isfinite(tunnel_cover).all()
     assert not np.allclose(tunnel_cover, fixture)
+    for transform in (ordered_dither_cover,pixel_sort_vertical_cover,holomatrix_ii_cover,dead_pixel_cover,synthwave_cover):
+        rendered=transform(fixture)
+        assert rendered.shape==fixture.shape and np.isfinite(rendered).all()
+        assert not np.allclose(rendered,fixture)
     for shape in ("box","octahedron","torus","cylinder","hexprism","triprism","hollowbox","ellipsoid","starpoly","pyramid","plus","starprism","ring","heart","heart2"):
         rendered = sdf3d_cover(fixture, shape)
         assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
