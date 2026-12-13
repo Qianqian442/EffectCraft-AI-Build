@@ -94,11 +94,11 @@ def render_covers(raw: bytes, output: Path) -> dict:
         image.save(path, format="PNG", optimize=True)
         manifest["covers"][effect_id] = {
             "file": filename,
-            "effect_params": (
-                {"center": [0.5, 0.5], "radius": 0.45, "softness": 0.5, "amount": 1.0, "tint": "#000000"}
-                if effect_id == "nova.effect.vignette"
-                else {"levels": 6}
-            ),
+            "effect_params": {
+                "nova.effect.vignette": {"center": [0.5, 0.5], "radius": 0.45, "softness": 0.5, "amount": 1.0, "tint": "#000000"},
+                "nova.effect.capcut.posterize": {"levels": 6},
+                "gm.custom.scanlines": {"density": 60.0, "strength": 0.8, "roll": 6.0, "mixAmt": 1.0, "time": 0.0},
+            }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest
