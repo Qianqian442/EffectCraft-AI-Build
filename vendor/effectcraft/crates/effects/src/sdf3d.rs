@@ -10,7 +10,7 @@ use effectcraft_project::ParamUi;
 
 use crate::{Buf, EffectCtx, EffectSpec, col, num, p, popup, slider};
 
-const MAX_SDF_PIXELS: usize = 96_000;
+const MAX_SDF_PIXELS: usize = 60_000;
 const PI: f64 = std::f64::consts::PI;
 type V3 = [f64; 3];
 
