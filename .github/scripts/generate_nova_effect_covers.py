@@ -364,6 +364,58 @@ def decode_reference() -> bytes:
     return raw
 
 
+
+def capcut_wave(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]
+    uvx=(xx+0.5)/w; uvy=(yy+0.5)/h
+    sample_x=np.clip(np.round((uvx+np.sin(uvy*10.0)*0.02)*w-0.5).astype(int),0,w-1)
+    return rgb[np.arange(h)[:,None],sample_x]
+
+def capcut_scan_lines(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy=np.arange(h,dtype=np.float32)[:,None]
+    line=np.mod((yy+0.5)/h*240.0,1.0); band=(line>=0.5).astype(np.float32)
+    return np.clip(rgb*(1.0-0.35*(1.0-band))[...,None],0.0,1.0)
+
+def capcut_chromatic(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]
+    dx=(xx/w-0.5)*0.015*w; dy=(yy/h-0.5)*0.015*h
+    def sample(x,y):
+        xi=np.clip(np.round(x).astype(int),0,w-1); yi=np.clip(np.round(y).astype(int),0,h-1)
+        return rgb[yi,xi]
+    r=sample(xx+dx,yy+dy)[...,0]; g=rgb[...,1]; b=sample(xx-dx,yy-dy)[...,2]
+    return np.stack((r,g,b),axis=-1)
+
+def capcut_bulge(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]
+    u=(xx+0.5)/w; v=(yy+0.5)/h; dx=u-0.5; dy=v-0.5
+    radius=np.sqrt(dx*dx+dy*dy)/0.45
+    k=1.0-np.maximum(1.0-radius,0.0)**2*0.5
+    active=radius<1.0
+    sx=np.where(active,0.5+dx*k,u); sy=np.where(active,0.5+dy*k,v)
+    xi=np.clip(np.round(sx*w-0.5).astype(int),0,w-1); yi=np.clip(np.round(sy*h-0.5).astype(int),0,h-1)
+    return rgb[yi,xi]
+
+def capcut_zigzag(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]
+    v=(yy+0.5)/h; phase=v*18.0
+    tri=np.abs(np.mod(phase,1.0)*2.0-1.0)*2.0-1.0
+    xi=np.clip(np.round(xx+tri*0.015*w).astype(int),0,w-1)
+    return rgb[np.arange(h)[:,None],xi]
+
+def capcut_zoom(rgb: np.ndarray, zoom_in: bool) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]
+    scale=1.0+0.05 if zoom_in else 1.0/(1.0+0.05)
+    u=(xx+0.5)/w; v=(yy+0.5)/h
+    xi=np.clip(np.round(((u-0.5)/scale+0.5)*w-0.5).astype(int),0,w-1)
+    yi=np.clip(np.round(((v-0.5)/scale+0.5)*h-0.5).astype(int),0,h-1)
+    return rgb[yi,xi]
+
+def capcut_pop(rgb: np.ndarray) -> np.ndarray:
+    return capcut_zoom(rgb,True)
+
+def capcut_flash(rgb: np.ndarray) -> np.ndarray:
+    return np.clip(rgb*0.4+0.6,0.0,1.0)
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -416,6 +468,16 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.ae.noisealpha": ("nova-effect-ae-noise-alpha.png", ae_noise_alpha(base)),
         "nova.effect.ae.venetianblinds": ("nova-effect-ae-venetian-blinds.png", ae_venetian_blinds(base)),
         "nova.effect.ae.solidcomposite": ("nova-effect-ae-solid-composite.png", ae_solid_composite(base)),
+
+        "nova.effect.capcut.wave": ("nova-effect-capcut-wave.png", capcut_wave(base)),
+        "nova.effect.capcut.scan-lines": ("nova-effect-capcut-scan-lines.png", capcut_scan_lines(base)),
+        "nova.effect.capcut.chromatic": ("nova-effect-capcut-chromatic.png", capcut_chromatic(base)),
+        "nova.effect.capcut.bulge": ("nova-effect-capcut-bulge.png", capcut_bulge(base)),
+        "nova.effect.capcut.zigzag": ("nova-effect-capcut-zigzag.png", capcut_zigzag(base)),
+        "nova.effect.capcut.zoom.in": ("nova-effect-capcut-zoom-in.png", capcut_zoom(base, True)),
+        "nova.effect.capcut.zoom.out": ("nova-effect-capcut-zoom-out.png", capcut_zoom(base, False)),
+        "nova.effect.capcut.pop": ("nova-effect-capcut-pop.png", capcut_pop(base)),
+        "nova.effect.capcut.flash": ("nova-effect-capcut-flash.png", capcut_flash(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -465,6 +527,29 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.ae.ccthresholdrgb": {"redThreshold": 0.45, "greenThreshold": 0.5, "blueThreshold": 0.55},
                 "nova.effect.aeinvert": {"channel": 0},
                 "nova.effect.ae.mirror": {"reflectionCenter": [0.5,0.5], "reflectionAngle": 0.0},
+
+                "nova.effect.ae.maximum": {"radius": 3.0, "channel": 0},
+                "nova.effect.ae.minimum": {"radius": 3.0, "channel": 0},
+                "nova.effect.ae.tinthlsh": {"balance": 0.5, "softness": 0.1, "amountToTint": 1.0},
+                "nova.effect.ae.motiontile": {"tileCenter": [0.5,0.5], "tileWidth": 1.5, "tileHeight": 1.5},
+                "nova.effect.ae.polarcoord": {"interpolation": 0.5},
+                "nova.effect.ae.simplechoker": {"chokeMatte": -1.0},
+                "nova.effect.ae.noisealpha": {"noiseType": 0, "amount": 0.4, "randomSeed": 7},
+                "nova.effect.ae.venetianblinds": {"completion": 0.5, "direction": 0.0, "width": 20.0, "feather": 2.0},
+                "nova.effect.ae.solidcomposite": {"solidColor": "#FF5050", "sourceOpacity": 0.5, "blend": 0},
+                "nova.effect.ae.findedges": {"invert": 0, "blendWithOriginal": 0.0},
+                "nova.effect.aetritone": {"blendWithOriginal": 0.0},
+                "nova.effect.ae.lumakey": {"mode": 0, "threshold": 0.5, "tolerance": 0.1, "softness": 0.1, "pedestal": 0.0},
+                "nova.effect.ae.grid": {"sizeX": 40.0, "sizeY": 40.0, "border": 2.0, "opacity": 0.8},
+                "nova.effect.capcut.wave": {"amount": 0.02, "frequency": 10.0, "speed": 2.0},
+                "nova.effect.capcut.scan-lines": {"density": 240.0, "intensity": 0.35, "thickness": 0.5},
+                "nova.effect.capcut.chromatic": {"amount": 0.015},
+                "nova.effect.capcut.bulge": {"centerX": 0.5, "centerY": 0.5, "radius": 0.45, "strength": 0.5},
+                "nova.effect.capcut.zigzag": {"amount": 0.015, "frequency": 18.0, "speed": 1.5},
+                "nova.effect.capcut.zoom.in": {"focus": [0.5,0.5], "speed": 0.05},
+                "nova.effect.capcut.zoom.out": {"focus": [0.5,0.5], "speed": 0.05},
+                "nova.effect.capcut.pop": {"rate": 2.0, "amount": 0.1},
+                "nova.effect.capcut.flash": {"rate": 2.0, "strength": 0.6, "color": "#FFFFFF"},
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -514,7 +599,17 @@ def self_test() -> None:
     assert np.all(np.isfinite(ae_simple_choker(fixture)))
     assert not np.allclose(ae_noise_alpha(fixture), fixture)
     assert not np.allclose(ae_venetian_blinds(fixture), fixture)
-    assert not np.allclose(ae_solid_composite(fixture), fixture)
+    assert not np.allclose(ae_solid_composite(fixture), fixture) 
+    assert not np.allclose(capcut_wave(fixture), fixture)
+    assert not np.allclose(capcut_scan_lines(fixture), fixture)
+    assert not np.allclose(capcut_chromatic(fixture), fixture)
+    assert not np.allclose(capcut_bulge(fixture), fixture)
+    assert not np.allclose(capcut_zigzag(fixture), fixture)
+    assert not np.allclose(capcut_zoom(fixture, True), fixture)
+    assert not np.allclose(capcut_zoom(fixture, False), fixture)
+    assert not np.allclose(capcut_pop(fixture), fixture)
+    assert not np.allclose(capcut_flash(fixture), fixture)
+
     assert not np.allclose(ae_maximum(fixture), fixture)
     assert not np.allclose(ae_minimum(fixture), fixture)
     assert not np.allclose(ae_tint_highlights_shadows(fixture), fixture)
