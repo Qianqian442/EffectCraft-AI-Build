@@ -322,6 +322,61 @@ fn solarize(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn ae_posterize(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let levels = ctx.params.f("level").round().clamp(2.0, 255.0) as f32;
+    let divisor = (levels - 1.0).max(1.0);
+    for px in &mut buf.img.data {
+        for c in 0..3 {
+            px[c] = ((px[c] * levels).floor() / divisor).clamp(0.0, 1.0);
+        }
+    }
+    buf
+}
+
+fn ae_alpha_from_max(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let preserve_rgb = ctx.params.f("preserveRGB") >= 0.5;
+    let invert = ctx.params.f("invertColors") >= 0.5;
+    for px in &mut buf.img.data {
+        let c = if invert { [1.0-px[0], 1.0-px[1], 1.0-px[2]] } else { [px[0], px[1], px[2]] };
+        let alpha = c[0].max(c[1]).max(c[2]).clamp(0.0, 1.0);
+        if !preserve_rgb && alpha >= 1e-5 {
+            for channel in 0..3 { px[channel] = (px[channel] / alpha).clamp(0.0, 1.0); }
+        }
+        px[3] = alpha;
+    }
+    buf
+}
+
+fn ae_cc_threshold_rgb(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let thresholds = [
+        ctx.params.f("redThreshold") as f32,
+        ctx.params.f("greenThreshold") as f32,
+        ctx.params.f("blueThreshold") as f32,
+    ];
+    let invert = ctx.params.f("invert") >= 0.5;
+    let blend = ctx.params.f("blendWithOriginal").clamp(0.0, 1.0) as f32;
+    for px in &mut buf.img.data {
+        let source = [px[0], px[1], px[2]];
+        for c in 0..3 {
+            let mut value = if source[c] >= thresholds[c] { 1.0 } else { 0.0 };
+            if invert { value = 1.0 - value; }
+            px[c] = value + (source[c] - value) * blend;
+        }
+    }
+    buf
+}
+
+fn ae_threshold(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let level = ctx.params.f("level").clamp(0.0, 1.0) as f32;
+    for px in &mut buf.img.data {
+        let luma = px[0] * 0.299 + px[1] * 0.587 + px[2] * 0.114;
+        let value = if luma >= level { 1.0 } else { 0.0 };
+        px[0] = value; px[1] = value; px[2] = value;
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -486,6 +541,39 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("channels", "作用范围", Value::Enum(0), ParamUi::Popup { options: vec!["亮度".into(), "逐通道".into(), "仅红色".into(), "仅绿色".into(), "仅蓝色".into()] }),
         ],
         render: solarize, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.posterize",
+        name: "色调分离（AE）",
+        category: "Color Correction",
+        params: vec![p("level", "色阶数量", num(4.0), slider(2.0, 255.0, 2.0, 255.0, 0))],
+        render: ae_posterize, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.alphafrommax",
+        name: "最大颜色生成 Alpha（AE）",
+        category: "Keying",
+        params: vec![
+            p("preserveRGB", "保留原始 RGB", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 0)),
+            p("invertColors", "反转颜色", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 0)),
+        ],
+        render: ae_alpha_from_max, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.ccthresholdrgb",
+        name: "RGB 独立阈值（AE）",
+        category: "Keying",
+        params: vec![
+            p("redThreshold", "红色阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 3)),
+            p("greenThreshold", "绿色阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 3)),
+            p("blueThreshold", "蓝色阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 3)),
+            p("invert", "反转", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 0)),
+            p("blendWithOriginal", "与原图混合", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
+        ],
+        render: ae_cc_threshold_rgb, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.threshold",
+        name: "黑白阈值（AE）",
+        category: "Color Correction",
+        params: vec![p("level", "阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 3))],
+        render: ae_threshold, gpu: false, float: true,
     }]
 }
 
@@ -496,6 +584,62 @@ mod tests {
     use std::collections::HashMap;
 
 
+
+    #[test]
+    fn ae_posterize_quantizes_to_level_steps_and_preserves_alpha() {
+        let params = Params { values: HashMap::from([("level".to_string(), Value::Scalar(4.0))]) };
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.6, 0.3, 0.9, 0.42];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_posterize(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert!((out.img.data[0][0] - 2.0/3.0).abs() < 1e-6);
+        assert!((out.img.data[0][1] - 1.0/3.0).abs() < 1e-6);
+        assert_eq!(out.img.data[0][3], 0.42);
+    }
+
+    #[test]
+    fn alpha_from_max_uses_max_channel_and_optional_rgb_normalization() {
+        let params = Params { values: HashMap::from([
+            ("preserveRGB".to_string(), Value::Scalar(0.0)),
+            ("invertColors".to_string(), Value::Scalar(0.0)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.2, 0.6, 0.4, 0.9];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_alpha_from_max(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert!((out.img.data[0][3] - 0.6).abs() < 1e-6);
+        assert!((out.img.data[0][0] - 1.0/3.0).abs() < 1e-6);
+        assert_eq!(out.img.data[0][1], 1.0);
+        assert!((out.img.data[0][2] - 2.0/3.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn cc_threshold_rgb_uses_independent_thresholds_and_blend() {
+        let params = Params { values: HashMap::from([
+            ("redThreshold".to_string(), Value::Scalar(0.5)),
+            ("greenThreshold".to_string(), Value::Scalar(0.2)),
+            ("blueThreshold".to_string(), Value::Scalar(0.8)),
+            ("invert".to_string(), Value::Scalar(0.0)),
+            ("blendWithOriginal".to_string(), Value::Scalar(0.0)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.7, 0.3, 0.6, 0.31];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_cc_threshold_rgb(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert_eq!(out.img.data[0], [1.0, 1.0, 0.0, 0.31]);
+    }
+
+    #[test]
+    fn ae_threshold_binarizes_rec601_luma() {
+        let params = Params { values: HashMap::from([("level".to_string(), Value::Scalar(0.5))]) };
+        let mut image = effectcraft_raster::Image::new(2, 1);
+        image.data[0] = [0.1, 0.2, 0.3, 0.4];
+        image.data[1] = [0.9, 0.8, 0.7, 0.6];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [2.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_threshold(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert_eq!(out.img.data[0], [0.0, 0.0, 0.0, 0.4]);
+        assert_eq!(out.img.data[1], [1.0, 1.0, 1.0, 0.6]);
+    }
 
     #[test]
     fn am_invert_toggles_channels_and_preserves_alpha() {
