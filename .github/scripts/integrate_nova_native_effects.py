@@ -262,6 +262,20 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
             missing_categories = [name for name in extra_categories if f'"{name}"' not in current]
             if missing_categories:
                 raise SystemExit(f"Could not extend EffectCraft categories: {missing_categories}")
+
+    # Galaxy and Neon Grid read EffectCtx.time directly; keep the layer cache time-aware.
+    time_start = current.find("pub const TIME_DEPENDENT:")
+    if time_start < 0:
+        raise SystemExit("EffectCraft TIME_DEPENDENT cache declaration is missing")
+    time_end = current.find("];", time_start)
+    if time_end < 0:
+        raise SystemExit("EffectCraft TIME_DEPENDENT list is malformed")
+    time_block = current[time_start:time_end]
+    for effect_id in ("nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid"):
+        line = f'    "{effect_id}",\\n'
+        if line not in time_block:
+            time_block += line
+    current = current[:time_start] + time_block + current[time_end:]
     registry.write_text(current, encoding="utf-8")
     check = registry.read_text(encoding="utf-8")
     for token in ("mod nova_native;", "mod city_sdf;", "v.extend(nova_native::specs());", "v.extend(city_sdf::specs());"):
@@ -271,6 +285,12 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     gpu_end = check.find("];", gpu_start)
     if 'com.alightcreative.effects.city_sdf' in check[gpu_start:gpu_end]:
         raise SystemExit("3D City CPU renderer is incorrectly marked as GPU-capable")
+    time_start = check.find("pub const TIME_DEPENDENT:")
+    time_end = check.find("];", time_start)
+    time_block = check[time_start:time_end]
+    for effect_id in ("com.alightcreative.effects.city_sdf", "nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid"):
+        if f'"{effect_id}"' not in time_block:
+            raise SystemExit(f"Time-driven effect is missing cache invalidation declaration: {effect_id}")
     ui = (effectcraft / "crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
     build = (effectcraft / "crates/ui-egui/build.rs").read_text(encoding="utf-8")
     if "paint_effect_cover(&ctx, lp" not in ui or "NOVA_EFFECT_COVERS_BUILD_CFG_V1" not in build:
