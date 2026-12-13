@@ -2,7 +2,10 @@
 """Install audited Nova image effects and their cover hooks into the pinned Android source."""
 from __future__ import annotations
 
+import hashlib
+import json
 import os
+import re
 from pathlib import Path
 
 
@@ -113,6 +116,80 @@ BUILD_COVER_CFG = '''    // NOVA_EFFECT_COVERS_BUILD_CFG_V1
 '''
 
 
+def load_cover_manifest(manifest_path: Path) -> list[tuple[str, str, str]]:
+    if not manifest_path.is_file():
+        raise SystemExit(f"Generated Nova cover manifest is missing: {manifest_path}")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"Could not read generated Nova cover manifest: {exc}") from exc
+    covers = manifest.get("covers")
+    if not isinstance(covers, dict) or not covers:
+        raise SystemExit("Generated Nova cover manifest has no covers")
+    result: list[tuple[str, str, str]] = []
+    seen_files: set[str] = set()
+    seen_cfg: set[str] = set()
+    for effect_id, record in sorted(covers.items()):
+        filename = record.get("file") if isinstance(record, dict) else None
+        if not isinstance(effect_id, str) or not effect_id or not isinstance(filename, str):
+            raise SystemExit(f"Invalid generated cover record: {effect_id!r}")
+        if Path(filename).name != filename or not filename.lower().endswith(".png"):
+            raise SystemExit(f"Unsafe or unsupported generated cover filename: {filename!r}")
+        if filename in seen_files:
+            raise SystemExit(f"Duplicate generated cover filename: {filename}")
+        seen_files.add(filename)
+        if not (manifest_path.parent / filename).is_file():
+            raise SystemExit(f"Generated cover image is missing: {manifest_path.parent / filename}")
+        digest = hashlib.sha1(effect_id.encode("utf-8")).hexdigest()[:10]
+        cfg = f"nova_effect_cover_{digest}"
+        if cfg in seen_cfg:
+            raise SystemExit(f"Generated cover cfg collision for {effect_id}")
+        seen_cfg.add(cfg)
+        result.append((effect_id, filename, cfg))
+    return result
+
+
+def build_cover_helper(manifest_path: Path) -> str:
+    covers = load_cover_manifest(manifest_path)
+    arms = []
+    for effect_id, filename, cfg in covers:
+        arms.append(
+            f'        #[cfg({cfg})]\\n'
+            f'        {json.dumps(effect_id)} => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), '
+            f'{json.dumps("/assets/nova-effect-covers/" + filename)}))[..]),'
+        )
+    return (
+        "fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {\\n"
+        "    match id {\\n"
+        + "\\n".join(arms)
+        + "\\n        _ => None,\\n"
+        "    }\\n"
+        "}\\n"
+    )
+
+
+def build_cover_cfg(manifest_path: Path) -> str:
+    covers = load_cover_manifest(manifest_path)
+    entries = [
+        f"        ({json.dumps(cfg)}, {json.dumps(filename)}),"
+        for _effect_id, filename, cfg in covers
+    ]
+    return (
+        "    // NOVA_EFFECT_COVERS_BUILD_CFG_V1\\n"
+        '    let cover_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/nova-effect-covers");\\n'
+        "    for (cfg, file) in [\\n"
+        + "\\n".join(entries)
+        + "\\n    ] {\\n"
+        "        println!(\\"cargo:rustc-check-cfg=cfg({cfg})\\");\\n"
+        "        let path = cover_dir.join(file);\\n"
+        "        println!(\\"cargo:rerun-if-changed={}\\", path.display());\\n"
+        "        if path.is_file() {\\n"
+        "            println!(\\"cargo:rustc-cfg={cfg}\\");\\n"
+        "        }\\n"
+        "    }\\n"
+    )
+
+
 def replace_once(source: str, old: str, new: str, label: str) -> str:
     if new in source:
         return source
@@ -122,23 +199,41 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
     return source.replace(old, new, 1)
 
 
-def patch_effect_browser(path: Path) -> None:
+def patch_effect_browser(path: Path, manifest_path: Path) -> None:
     source = path.read_text(encoding="utf-8")
-    if "fn nova_effect_cover_bytes" not in source:
+    generated = build_cover_helper(manifest_path)
+    if "fn nova_effect_cover_bytes" in source:
+        start = source.index("fn nova_effect_cover_bytes")
+        end = source.find("/// Draw a processed reference-photo cover", start)
+        if end < 0:
+            raise SystemExit("Could not isolate existing Nova effect cover lookup")
+        source = source[:start] + generated + "\n" + source[end:]
+    else:
         anchor = 'pub(crate) const REVEAL_PRESETS_ID: &str = "fx-reveal-presets";\n'
-        source = replace_once(source, anchor, anchor + COVER_HELPER + "\n", "add Nova effect cover renderer")
+        painter = COVER_HELPER[COVER_HELPER.index("/// Draw a processed reference-photo cover"):]
+        source = replace_once(source, anchor, anchor + generated + "\n" + painter + "\n", "add Nova effect cover renderer")
     old_icon = '    icons::paint(lp, Rect::from_center_size(pos2(r.min.x + 44.0 + indent, r.center().y), vec2(12.0, 12.0)), Icon::Fx, t.text_dim);'
     new_icon = '    paint_effect_cover(&ctx, lp, Rect::from_center_size(pos2(r.min.x + 44.0 + indent, r.center().y), vec2(18.0, 18.0)), e.id, t.text_dim);'
     source = replace_once(source, old_icon, new_icon, "replace only the effect glyph with its cover")
     path.write_text(source, encoding="utf-8")
 
 
-def patch_build_script(path: Path) -> None:
+def patch_build_script(path: Path, manifest_path: Path) -> None:
     source = path.read_text(encoding="utf-8")
-    if "NOVA_EFFECT_COVERS_BUILD_CFG_V1" not in source:
-        source = replace_once(source, "fn main() {\n", "fn main() {\n" + BUILD_COVER_CFG, "gate generated Nova cover assets")
+    generated = build_cover_cfg(manifest_path)
+    marker = "    // NOVA_EFFECT_COVERS_BUILD_CFG_V1"
+    if marker in source:
+        start = source.index(marker)
+        loop_start = source.find("    for (cfg, file) in [", start)
+        if loop_start < 0:
+            raise SystemExit("Could not isolate existing Nova cover build cfg list")
+        close = source.find("    }\n", loop_start)
+        if close < 0:
+            raise SystemExit("Could not find end of Nova cover build cfg list")
+        source = source[:start] + generated + source[close + len("    }\n"):]
+    else:
+        source = replace_once(source, "fn main() {\n", "fn main() {\n" + generated, "gate generated Nova cover assets")
     path.write_text(source, encoding="utf-8")
-
 
 
 def patch_bcc_adapter(effectcraft: Path, assets_repo: Path) -> None:
@@ -215,9 +310,12 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
         to_path.parent.mkdir(parents=True, exist_ok=True)
         if not to_path.exists():
             to_path.write_text(from_path.read_text(encoding="utf-8"), encoding="utf-8")
+    cover_manifest = effectcraft / "crates/ui-egui/assets/nova-effect-covers/manifest.json"
+    cover_records = load_cover_manifest(cover_manifest)
     patch_bcc_adapter(effectcraft, assets_repo)
-    patch_effect_browser(effectcraft / "crates/ui-egui/src/panels/effects_presets.rs")
-    patch_build_script(effectcraft / "crates/ui-egui/build.rs")
+    patch_effect_browser(effectcraft / "crates/ui-egui/src/panels/effects_presets.rs", cover_manifest)
+    patch_build_script(effectcraft / "crates/ui-egui/build.rs", cover_manifest)
+    print(f"Generated {len(cover_records)} effect-browser cover mappings and build cfg entries.")
 
     current = registry.read_text(encoding="utf-8")
     current = replace_once(
