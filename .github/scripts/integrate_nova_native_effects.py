@@ -154,17 +154,17 @@ def build_cover_helper(manifest_path: Path) -> str:
     arms = []
     for effect_id, filename, cfg in covers:
         arms.append(
-            f'        #[cfg({cfg})]\\n'
+            f'        #[cfg({cfg})]\n'
             f'        {json.dumps(effect_id)} => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), '
             f'{json.dumps("/assets/nova-effect-covers/" + filename)}))[..]),'
         )
     return (
-        "fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {\\n"
-        "    match id {\\n"
-        + "\\n".join(arms)
-        + "\\n        _ => None,\\n"
-        "    }\\n"
-        "}\\n"
+        "fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {\n"
+        "    match id {\n"
+        + "\n".join(arms)
+        + "\n        _ => None,\n"
+        "    }\n"
+        "}\n"
     )
 
 
@@ -175,18 +175,18 @@ def build_cover_cfg(manifest_path: Path) -> str:
         for _effect_id, filename, cfg in covers
     ]
     return (
-        "    // NOVA_EFFECT_COVERS_BUILD_CFG_V1\\n"
-        '    let cover_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/nova-effect-covers");\\n'
-        "    for (cfg, file) in [\\n"
-        + "\\n".join(entries)
-        + "\\n    ] {\\n"
-        "        println!(\\"cargo:rustc-check-cfg=cfg({cfg})\\");\\n"
-        "        let path = cover_dir.join(file);\\n"
-        "        println!(\\"cargo:rerun-if-changed={}\\", path.display());\\n"
-        "        if path.is_file() {\\n"
-        "            println!(\\"cargo:rustc-cfg={cfg}\\");\\n"
-        "        }\\n"
-        "    }\\n"
+        "    // NOVA_EFFECT_COVERS_BUILD_CFG_V1\n"
+        '    let cover_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/nova-effect-covers");\n'
+        "    for (cfg, file) in [\n"
+        + "\n".join(entries)
+        + "\n    ] {\n"
+        "        println!(\"cargo:rustc-check-cfg=cfg({cfg})\");\n"
+        "        let path = cover_dir.join(file);\n"
+        "        println!(\"cargo:rerun-if-changed={}\", path.display());\n"
+        "        if path.is_file() {\n"
+        "            println!(\"cargo:rustc-cfg={cfg}\");\n"
+        "        }\n"
+        "    }\n"
     )
 
 
