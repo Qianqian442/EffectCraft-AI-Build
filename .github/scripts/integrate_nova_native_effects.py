@@ -22,7 +22,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if not source.is_file():
         raise SystemExit(f"Nova native effect source is missing: {source}")
     text = source.read_text(encoding="utf-8")
-    required = ('nova.effect.vignette', 'nova.effect.capcut.posterize', 'fn vignette(', 'fn capcut_posterize(')
+    required = ('nova.effect.vignette', 'nova.effect.capcut.posterize', 'gm.custom.scanlines', 'fn vignette(', 'fn capcut_posterize(', 'fn scanlines(')
     missing = [token for token in required if token not in text]
     if missing:
         raise SystemExit(f"Nova native effect source is incomplete: {missing}")
@@ -50,7 +50,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     for token in ("mod nova_native;", "v.extend(nova_native::specs());"):
         if check.count(token) != 1:
             raise SystemExit(f"Nova native effects were not registered exactly once: {token}")
-    print("Integrated two native Nova archive image effects: Vignette and CapCut Posterize.")
+    print("Integrated three native archive image effects: Vignette, CapCut Posterize and GM Scanlines.")
 
 
 if __name__ == "__main__":
