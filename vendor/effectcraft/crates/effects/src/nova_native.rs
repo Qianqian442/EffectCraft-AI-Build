@@ -601,6 +601,103 @@ fn ae_alpha_add(_ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn ae_alpha_levels(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let input_black = ctx.params.f("inputBlack").clamp(0.0, 1.0) as f32;
+    let input_white = ctx.params.f("inputWhite").clamp(input_black + 1e-5, 1.0) as f32;
+    let gamma = ctx.params.f("gamma").clamp(0.01, 9.99) as f32;
+    let output_black = ctx.params.f("outputBlack").clamp(0.0, 1.0) as f32;
+    let output_white = ctx.params.f("outputWhite").clamp(0.0, 1.0) as f32;
+    for px in &mut buf.img.data {
+        let t = ((px[3] - input_black) / (input_white - input_black).max(1e-5)).clamp(0.0, 1.0);
+        let adjusted = output_black + t.powf(1.0 / gamma.max(0.01)) * (output_white - output_black);
+        px[3] = adjusted.clamp(0.0, 1.0);
+    }
+    buf
+}
+
+fn rgb_to_hsl_native(c: [f32; 3]) -> [f32; 3] {
+    let mx = c[0].max(c[1]).max(c[2]);
+    let mn = c[0].min(c[1]).min(c[2]);
+    let light = (mx + mn) * 0.5;
+    let d = mx - mn;
+    if d < 1e-4 { return [0.0, 0.0, light]; }
+    let sat = d / (1.0 - (2.0 * light - 1.0).abs()).max(1e-6);
+    let mut hue = if mx == c[0] {
+        ((c[1] - c[2]) / d).rem_euclid(6.0)
+    } else if mx == c[1] {
+        (c[2] - c[0]) / d + 2.0
+    } else {
+        (c[0] - c[1]) / d + 4.0
+    };
+    hue /= 6.0;
+    [hue.rem_euclid(1.0), sat.clamp(0.0, 1.0), light]
+}
+
+fn hue_to_rgb_native(p: f32, q: f32, mut t: f32) -> f32 {
+    if t < 0.0 { t += 1.0; }
+    if t > 1.0 { t -= 1.0; }
+    if t < 1.0 / 6.0 { p + (q - p) * 6.0 * t }
+    else if t < 0.5 { q }
+    else if t < 2.0 / 3.0 { p + (q - p) * (2.0 / 3.0 - t) * 6.0 }
+    else { p }
+}
+
+fn hsl_to_rgb_native(hsl: [f32; 3]) -> [f32; 3] {
+    let [h, s, l] = hsl;
+    if s < 1e-4 { return [l, l, l]; }
+    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let p = 2.0 * l - q;
+    [
+        hue_to_rgb_native(p, q, h + 1.0 / 3.0),
+        hue_to_rgb_native(p, q, h),
+        hue_to_rgb_native(p, q, h - 1.0 / 3.0),
+    ]
+}
+
+fn ae_color_balance_hls(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let hue = (ctx.params.f("hue") / 360.0) as f32;
+    let lightness = (ctx.params.f("lightness") / 200.0) as f32;
+    let saturation = (ctx.params.f("saturation") / 100.0) as f32;
+    for px in &mut buf.img.data {
+        let mut hsl = rgb_to_hsl_native([px[0], px[1], px[2]]);
+        hsl[0] = (hsl[0] + hue).rem_euclid(1.0);
+        hsl[1] = (hsl[1] + saturation).clamp(0.0, 1.0);
+        hsl[2] = (hsl[2] + lightness).clamp(0.0, 1.0);
+        let rgb = hsl_to_rgb_native(hsl);
+        px[0] = rgb[0]; px[1] = rgb[1]; px[2] = rgb[2];
+    }
+    buf
+}
+
+fn ae_black_white(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let sliders = [
+        ctx.params.f("reds") as f32,
+        ctx.params.f("yellows") as f32,
+        ctx.params.f("greens") as f32,
+        ctx.params.f("cyans") as f32,
+        ctx.params.f("blues") as f32,
+        ctx.params.f("magentas") as f32,
+    ];
+    let tint = ctx.params.b("tint");
+    let tint_color = ctx.params.color("tintColor");
+    for px in &mut buf.img.data {
+        let alpha = px[3];
+        let rgb = if alpha > 1e-6 { [px[0] / alpha, px[1] / alpha, px[2] / alpha] } else { [0.0; 3] };
+        let hsl = rgb_to_hsl_native(rgb);
+        let sector = (hsl[0] * 6.0).rem_euclid(6.0);
+        let bin = sector.floor() as usize;
+        let t = sector.fract();
+        let weight = (sliders[bin.min(5)] * (1.0 - t) + sliders[(bin + 1) % 6] * t) * 0.01;
+        let gray = (hsl[2] + (weight - 0.4) * hsl[1]).clamp(0.0, 1.0);
+        for c in 0..3 {
+            let out = if tint { gray * tint_color[c] * 2.0 * 0.5 + gray * 0.5 } else { gray };
+            px[c] = out * alpha;
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -901,6 +998,43 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         category: "Keying",
         params: vec![],
         render: ae_alpha_add, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.alphalevels",
+        name: "Alpha 色阶（AE）",
+        category: "Keying",
+        params: vec![
+            p("inputBlack", "输入黑场", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 3)),
+            p("inputWhite", "输入白场", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 3)),
+            p("gamma", "伽马", num(1.0), slider(0.1, 9.99, 0.1, 9.99, 2)),
+            p("outputBlack", "输出黑场", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 3)),
+            p("outputWhite", "输出白场", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 3)),
+        ],
+        render: ae_alpha_levels, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.colorbalancehls",
+        name: "色彩平衡（HLS，AE）",
+        category: "Color Correction",
+        params: vec![
+            p("hue", "色相", num(0.0), slider(-180.0, 180.0, -180.0, 180.0, 0)),
+            p("lightness", "亮度", num(0.0), slider(-100.0, 100.0, -100.0, 100.0, 0)),
+            p("saturation", "饱和度", num(0.0), slider(-100.0, 100.0, -100.0, 100.0, 0)),
+        ],
+        render: ae_color_balance_hls, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.aeblackandwhite",
+        name: "黑白（AE）",
+        category: "Color Correction",
+        params: vec![
+            p("reds", "红色", num(40.0), slider(-200.0, 300.0, -200.0, 300.0, 0)),
+            p("yellows", "黄色", num(60.0), slider(-200.0, 300.0, -200.0, 300.0, 0)),
+            p("greens", "绿色", num(40.0), slider(-200.0, 300.0, -200.0, 300.0, 0)),
+            p("cyans", "青色", num(60.0), slider(-200.0, 300.0, -200.0, 300.0, 0)),
+            p("blues", "蓝色", num(20.0), slider(-200.0, 300.0, -200.0, 300.0, 0)),
+            p("magentas", "洋红色", num(80.0), slider(-200.0, 300.0, -200.0, 300.0, 0)),
+            p("tint", "启用着色", Value::Bool(false), ParamUi::Checkbox),
+            p("tintColor", "着色颜色", col(0.914, 0.835, 0.690), ParamUi::Color),
+        ],
+        render: ae_black_white, gpu: false, float: true,
     }]
 }
 
@@ -1121,6 +1255,59 @@ mod tests {
         let out = ae_alpha_add(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
         assert_eq!(out.img.data[0][0..3], [0.2, 0.3, 0.4]);
         assert!((out.img.data[0][3] - 0.75).abs() < 1e-6);
+    }
+
+
+    #[test]
+    fn ae_alpha_levels_changes_alpha_only() {
+        let params = Params { values: HashMap::from([
+            ("inputBlack".to_string(), Value::Scalar(0.0)),
+            ("inputWhite".to_string(), Value::Scalar(1.0)),
+            ("gamma".to_string(), Value::Scalar(1.0)),
+            ("outputBlack".to_string(), Value::Scalar(0.2)),
+            ("outputWhite".to_string(), Value::Scalar(0.8)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.1, 0.2, 0.3, 0.5];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_alpha_levels(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert_eq!(&out.img.data[0][0..3], &[0.1, 0.2, 0.3]);
+        assert!((out.img.data[0][3] - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn ae_hls_adjustment_rotates_hue_and_preserves_alpha() {
+        let params = Params { values: HashMap::from([
+            ("hue".to_string(), Value::Scalar(120.0)),
+            ("lightness".to_string(), Value::Scalar(0.0)),
+            ("saturation".to_string(), Value::Scalar(0.0)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [1.0, 0.0, 0.0, 0.7];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_color_balance_hls(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert!(out.img.data[0][1] > 0.9);
+        assert_eq!(out.img.data[0][3], 0.7);
+    }
+
+    #[test]
+    fn ae_black_white_maps_hue_weighted_gray_and_keeps_alpha() {
+        let params = Params { values: HashMap::from([
+            ("reds".to_string(), Value::Scalar(40.0)),
+            ("yellows".to_string(), Value::Scalar(60.0)),
+            ("greens".to_string(), Value::Scalar(40.0)),
+            ("cyans".to_string(), Value::Scalar(60.0)),
+            ("blues".to_string(), Value::Scalar(20.0)),
+            ("magentas".to_string(), Value::Scalar(80.0)),
+            ("tint".to_string(), Value::Bool(false)),
+            ("tintColor".to_string(), Value::Color([0.914, 0.835, 0.690])),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.8, 0.2, 0.1, 1.0];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_black_white(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert!((out.img.data[0][0] - out.img.data[0][1]).abs() < 1e-6);
+        assert_eq!(out.img.data[0][3], 1.0);
     }
 
     #[test]
