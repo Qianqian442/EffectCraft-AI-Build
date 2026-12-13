@@ -6,6 +6,7 @@ Only effects with an implemented renderer are rendered. Archive thumbnails are n
 from __future__ import annotations
 
 import base64
+import colorsys
 import hashlib
 import io
 import json
@@ -172,6 +173,41 @@ def ae_alpha_add(rgb: np.ndarray) -> np.ndarray:
     return rgb.copy()
 
 
+
+def ae_alpha_levels(rgb: np.ndarray) -> np.ndarray:
+    height, width, _ = rgb.shape
+    alpha = np.broadcast_to(np.linspace(0.15, 0.95, width, dtype=np.float32)[None, :], (height, width))
+    t = np.clip(alpha, 0.0, 1.0)
+    adjusted = 0.0 + np.power(t, 1.0 / 1.0) * (1.0 - 0.0)
+    yy, xx = np.mgrid[0:height, 0:width]
+    checker = np.where(((xx // 24 + yy // 24) % 2)[..., None] == 0, 0.78, 0.58).astype(np.float32)
+    return np.clip(rgb * adjusted[..., None] + checker * (1.0 - adjusted[..., None]), 0.0, 1.0)
+
+
+def ae_color_balance_hls(rgb: np.ndarray) -> np.ndarray:
+    flat = rgb.reshape(-1, 3)
+    result = np.empty_like(flat)
+    for i, pixel in enumerate(flat):
+        h, l, sat = colorsys.rgb_to_hls(*(float(v) for v in pixel))
+        result[i] = colorsys.hls_to_rgb((h + 28.0 / 360.0) % 1.0, min(1.0, max(0.0, l + 0.04)), min(1.0, max(0.0, sat + 0.12)))
+    return np.clip(result.reshape(rgb.shape), 0.0, 1.0)
+
+
+def ae_black_white(rgb: np.ndarray) -> np.ndarray:
+    sliders = np.array([40.0, 60.0, 40.0, 60.0, 20.0, 80.0], dtype=np.float32)
+    flat = rgb.reshape(-1, 3)
+    result = np.empty_like(flat)
+    for i, pixel in enumerate(flat):
+        h, light, sat = colorsys.rgb_to_hls(*(float(v) for v in pixel))
+        sector = (h * 6.0) % 6.0
+        index = int(sector) % 6
+        t = sector - int(sector)
+        weight = (sliders[index] * (1.0 - t) + sliders[(index + 1) % 6] * t) * 0.01
+        gray = min(1.0, max(0.0, light + (weight - 0.4) * sat))
+        result[i] = [gray, gray, gray]
+    return result.reshape(rgb.shape)
+
+
 def decode_reference() -> bytes:
     value = os.environ.get("AE_DOG_REFERENCE_IMAGE_B64", "").strip()
     if not value:
@@ -217,6 +253,9 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.clean": ("nova-effect-capcut-clean.png", capcut_clean(base)),
         "nova.effect.capcut.cinema.bars": ("nova-effect-capcut-cinema-bars.png", capcut_cinema_bars(base)),
         "nova.effect.ae.alphaadd": ("nova-effect-ae-alpha-add.png", ae_alpha_add(base)),
+        "nova.effect.ae.alphalevels": ("nova-effect-ae-alpha-levels.png", ae_alpha_levels(base)),
+        "nova.effect.ae.colorbalancehls": ("nova-effect-ae-color-balance-hls.png", ae_color_balance_hls(base)),
+        "nova.effect.aeblackandwhite": ("nova-effect-ae-black-and-white.png", ae_black_white(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -252,6 +291,9 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.clean": {"intensity": 1.0},
                 "nova.effect.capcut.cinema.bars": {"size": 0.12},
                 "nova.effect.ae.alphaadd": {},
+                "nova.effect.ae.alphalevels": {"inputBlack": 0.0, "inputWhite": 1.0, "gamma": 1.0, "outputBlack": 0.0, "outputWhite": 1.0, "previewAlphaRamp": True},
+                "nova.effect.ae.colorbalancehls": {"hue": 28.0, "lightness": 8.0, "saturation": 12.0},
+                "nova.effect.aeblackandwhite": {"reds": 40.0, "yellows": 60.0, "greens": 40.0, "cyans": 60.0, "blues": 20.0, "magentas": 80.0, "tint": False},
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -280,6 +322,10 @@ def self_test() -> None:
     assert not np.allclose(capcut_clean(fixture), fixture)
     assert not np.allclose(capcut_cinema_bars(fixture), fixture)
     assert np.allclose(ae_alpha_add(fixture), fixture)
+    assert not np.allclose(ae_alpha_levels(fixture), fixture)
+    assert not np.allclose(ae_color_balance_hls(fixture), fixture)
+    bw = ae_black_white(fixture)
+    assert np.allclose(bw[..., 0], bw[..., 1]) and np.allclose(bw[..., 1], bw[..., 2])
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
