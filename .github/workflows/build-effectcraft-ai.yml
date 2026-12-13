@@ -136,6 +136,7 @@ on:
       - '.github/scripts/patch_absentmotion_external_navigation.py'
       - '.github/scripts/trim_absentmotion_home.py'
       - '.github/scripts/import_kadro_effects_to_am.py'
+      - '.github/scripts/import_nova_effects_to_am.py'
       - '.github/scripts/import_gpuimage_effects_to_am.py'
       - '.github/scripts/import_gpuimage_effects_to_capcraft.py'
       - '.github/workflows/validate-gpuimage-capcraft-catalog.yml'
@@ -1072,6 +1073,22 @@ jobs:
           print("Validated 26 indexed Kadro-to-AM effect definitions and MIT notices.")
           PY
           echo "Kadro effects are now real AM EffectCatalog entries; SkSL compilation and render verification remain required."
+
+      - name: Import Nova native effects and dog-photo covers into AM
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          NOVA_EFFECT_COVERS_DIR: ${{ github.workspace }}/artcraft/source/effectcraft/crates/ui-egui/assets/nova-effect-covers
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_am.py
+          python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
+          test -s absentmotion/shared/assets/effects/nova-vignette.json
+          test -s absentmotion/shared/assets/effects/nova-capcut-posterize.json
+          test -s absentmotion/shared/assets/effects/covers/nova-effect-vignette.png
+          test -s absentmotion/shared/assets/effects/covers/nova-effect-capcut-posterize.png
+          grep -Fq 'nova-vignette' absentmotion/shared/assets/effects/index.json
+          grep -Fq 'nova-capcut-posterize' absentmotion/shared/assets/effects/index.json
+          echo "AM now has two native SkSL Nova effects and their processed dog-photo covers."
 
       - name: Patch native AM external navigation and trim home navigation
         env:
