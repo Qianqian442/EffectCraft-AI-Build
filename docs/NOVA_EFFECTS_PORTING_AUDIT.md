@@ -386,3 +386,8 @@ Added native CPU renderers and localized controls for Anime Lines, Block Glitch,
 ## Native image-stage batch 28 — eight CapCut lens and glow effects
 
 Added native CPU renderers and localized controls for Anamorphic, Aura, Bokeh Hearts, Dream Blur, Drop Shadow, Triple Echo, Cross Zoom and Countdown Ring. Each has an AM catalog entry and SkSL preview, a distinct cover transform, Ae browser mapping, build-time asset registration and CI checks. The source-level totals after this batch are 112 unique Ae native registrations, 115 AM importer definitions, 113 unique cover renderers, 112 Ae browser mappings and 115 build cfg registrations. These are not yet CI/device-verified counts.
+
+
+## Native image-stage batch 29 — five CapCut ASCII/comic/energy effects
+
+Added native CPU renderers and localized controls for ASCII, Comic, Color Splash, Circles Overlay and Electricity. Each is wired into the AM EffectCatalog with a SkSL preview, a distinct cover transform, Ae browser mapping, build-time asset registration and CI checks. The audited source-level totals are 117 unique Ae native registrations, 120 AM importer definitions, 118 unique cover renderers, 117 Ae browser mappings and 120 build cfg registrations. These figures are pending CI and device validation.
