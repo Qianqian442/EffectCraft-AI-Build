@@ -434,3 +434,37 @@ Implementation caveats:
 - The 192 / 194 counts are unique source registrations and generated metadata/assets, not device-verified runtime effects.
 
 The source archive still contains 1,997 XML definitions. Multi-pass pipelines, auxiliary inputs, host-managed geometry/particles, 3D stages, and JavaScript effects remain a separate compatibility track. The PR is still a draft until CI, Android packaging, and device rendering tests pass.
+
+
+
+## High-priority 3D and stylize follow-up — 2026-12-13
+
+The next implementation priority is advanced 3D and visually distinctive stylize effects rather than ordinary filters.
+
+### 3D
+
+- **BCC 3D Image Shatter** remains a clean-room compatibility implementation. Its native effect ID is nova.effect.bcc3dimageshatter, placed in the 三维 category and routed to the existing perspective polygon-shatter simulation (ec.sim.shatter) through sim2::bcc_image_shatter. This does not bundle Boris FX binaries or claim pixel-identical BCC parity.
+- **3D City** uses com.alightcreative.effects.city_sdf. Its dedicated renderer now lives in vendor/effectcraft/crates/effects/src/city_sdf.rs; the earlier duplicate prototype was removed from nova_native.rs, so only one effect registration remains. The new SDF scene has camera X/Y/Z, yaw/pitch, automatic 360° rotation, building density/height, night-window brightness, quality levels, and a source-layer billboard placed in the scene. The renderer is CPU-backed and is deliberately not listed as a GPU kernel. It remains in TIME_DEPENDENT so playback does not reuse stale frames.
+- The repository already has reusable polygon shatter / Card Dance 3D piece simulation and mesh extrusion primitives. Full arbitrary OBJ/GLB scene authoring is a separate capability and is not implied by these effects.
+
+### Stylize
+
+Three archive-backed single-pass image effects have been added to the Ae native CPU catalogue and AM native EffectCatalog:
+
+- **银河星云 / Galaxy** (nova.effect.ultramotion.galaxy): animated spiral arms, core glow, swirl and colour blending.
+- **霓虹网格 / Neon Grid** (nova.effect.ultramotion.neon_grid): animated perspective grid with density, line width, speed and colour.
+- **霓虹轮廓 / Neon Edges** (nova.effect.ultramotion.neonedges): eight-neighbour Sobel edge detection, separate inner/outer glow colours, sensitivity, thickness and dark-background mode.
+
+All three have individual Chinese controls, separate effect IDs, matching AM SkSL preview definitions, and their own reference-photo cover transforms and Ae browser resource mappings. Existing effects such as CapCut Electricity, Cyberpunk, Comic, Halftone and the BCC-style glitch/blur effects are reused rather than duplicated.
+
+### Deferred host-stage effects
+
+- **Datamosh Pro** remains archive-special-stage-pending: its shader contract needs previous-frame data, residual/motion inputs and temporal scheduling. It must not be presented as a simple single-frame filter.
+- Other multi-pass glow, 3D extrusion, optical-flare, particle and auxiliary-texture effects remain gated on their required host stages. The archive's pass-through shader is not a runnable implementation.
+
+### Current source branch and verification boundary
+
+These changes are on ae/nova-effects-audit and are part of draft PR #95. Relative to the previously recorded audit-branch totals, the three new stylize effects add three Ae native registrations and three AM catalogue definitions. The City implementation is a replacement under its existing ID, not a second registration. The City plus three stylize effects add four cover transforms, four browser mappings and four build-time cover registrations. The AM importer self-test now expects 183 Nova definitions and the cover-generation workflow expects 183 generated image covers.
+
+The latest GitHub Actions validation runs are queued/pending; previous runs for older commits were cancelled by the workflow's concurrency rule. No passing CI, APK, or Android device verification is claimed yet. The PR remains a draft and is not merged. Actual cover assets using the private dog reference depend on the configured Actions secret; synthetic fixtures in the workflow are test-only.
+
