@@ -26,6 +26,8 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.vignette" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-vignette.png"))[..]),
         #[cfg(nova_capcut_posterize_cover)]
         "nova.effect.capcut.posterize" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-posterize.png"))[..]),
+        #[cfg(nova_gm_scanlines_cover)]
+        "gm.custom.scanlines" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-gm-scanlines.png"))[..]),
         _ => None,
     }
 }
