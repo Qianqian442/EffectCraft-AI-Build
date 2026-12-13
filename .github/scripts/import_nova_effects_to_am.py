@@ -1009,6 +1009,31 @@ half4 main(float2 coord){{half4 src=image.eval(coord);float3 a=solidColor.rgb;fl
 ""","cover_file":"nova-effect-ae-solid-composite.png"
     },
 
+    {
+        "id":"nova-ae-maximum","name":"最大值（AE）","category":"stylize","description":"在指定半径的方形邻域内取最大通道值，实现颜色或透明度膨胀。","aliases":["Maximum (AE)","nova.effect.ae.maximum"],
+        "params":[{"id":"radius","label":"形态半径（像素）","type":"float","default":1.0,"min":1.0,"max":10.0,"step":1.0},{"id":"channel","label":"作用通道（0=颜色，1=透明度，2=RGB，3=红，4=绿，5=蓝）","type":"float","default":0.0,"min":0.0,"max":5.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: square-neighborhood maximum filter.
+uniform shader image;uniform float2 size;uniform float radius,channel;
+half4 main(float2 coord){{half4 src=image.eval(coord);float4 m=float4(0.0);int r=int(clamp(radius,1.0,10.0));for(int y=-10;y<=10;y++){{for(int x=-10;x<=10;x++){{if(abs(x)<=r&&abs(y)<=r){{float4 c=float4(image.eval(clamp(coord+float2(float(x),float(y)),0.0,size)));m=max(m,c);}}}}}}int ch=int(clamp(channel,0.0,5.0));float4 o=float4(src);if(ch==0||ch==2)o.rgb=m.rgb;else if(ch==1)o.a=m.a;else if(ch==3)o.r=m.r;else if(ch==4)o.g=m.g;else o.b=m.b;return half4(o);}}
+""","cover_file":"nova-effect-ae-maximum.png"
+    },
+    {
+        "id":"nova-ae-minimum","name":"最小值（AE）","category":"stylize","description":"在指定半径的方形邻域内取最小通道值，实现颜色或透明度腐蚀。","aliases":["Minimum (AE)","nova.effect.ae.minimum"],
+        "params":[{"id":"radius","label":"形态半径（像素）","type":"float","default":1.0,"min":1.0,"max":10.0,"step":1.0},{"id":"channel","label":"作用通道（0=颜色，1=透明度，2=RGB，3=红，4=绿，5=蓝）","type":"float","default":0.0,"min":0.0,"max":5.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: square-neighborhood minimum filter.
+uniform shader image;uniform float2 size;uniform float radius,channel;
+half4 main(float2 coord){{half4 src=image.eval(coord);float4 m=float4(1.0);int r=int(clamp(radius,1.0,10.0));for(int y=-10;y<=10;y++){{for(int x=-10;x<=10;x++){{if(abs(x)<=r&&abs(y)<=r){{float4 c=float4(image.eval(clamp(coord+float2(float(x),float(y)),0.0,size)));m=min(m,c);}}}}}}int ch=int(clamp(channel,0.0,5.0));float4 o=float4(src);if(ch==0||ch==2)o.rgb=m.rgb;else if(ch==1)o.a=m.a;else if(ch==3)o.r=m.r;else if(ch==4)o.g=m.g;else o.b=m.b;return half4(o);}}
+""","cover_file":"nova-effect-ae-minimum.png"
+    },
+    {
+        "id":"nova-ae-tint-highlights-shadows","name":"高光与阴影着色（AE）","category":"color","description":"按亮度在阴影色和高光色之间渐变映射，支持保留亮度和混合强度。","aliases":["Tint Highlights & Shadows (AE)","nova.effect.ae.tinthlsh"],
+        "params":[{"id":"shadowColor","label":"阴影颜色","type":"color","default":"#1A2E5C"},{"id":"highlightColor","label":"高光颜色","type":"color","default":"#F5E8C0"},{"id":"balance","label":"明暗平衡","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"softness","label":"过渡柔和度","type":"float","default":0.1,"min":0.001,"max":0.5,"step":0.005},{"id":"preserveLuminance","label":"保留亮度","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0},{"id":"amountToTint","label":"着色强度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: luminance-based highlight/shadow tint.
+uniform shader image;uniform float4 shadowColor,highlightColor;uniform float balance,softness,preserveLuminance,amountToTint;
+half4 main(float2 coord){{half4 src=image.eval(coord);float l=dot(float3(src.rgb),float3(0.299,0.587,0.114));float t=smoothstep(balance-max(softness,0.001),balance+max(softness,0.001),l);float3 c=mix(shadowColor.rgb,highlightColor.rgb,t);if(preserveLuminance>0.5)c+=l-dot(c,float3(0.299,0.587,0.114));return half4(mix(float3(src.rgb),clamp(c,0.0,1.0),clamp(amountToTint,0.0,1.0)),src.a);}}
+""","cover_file":"nova-effect-ae-tint-highlights-shadows.png"
+    },
+
 ]
 
 
@@ -1045,11 +1070,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported forty Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported forty-three Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 40
+    assert len({item["id"] for item in EFFECTS}) == 43
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
