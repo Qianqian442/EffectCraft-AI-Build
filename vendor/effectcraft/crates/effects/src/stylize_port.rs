@@ -473,6 +473,255 @@ fn hologram(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+const NEON_OUTLINE_ID: &str = "nova.effect.neon-outline";
+const CROSS_HATCH_ID: &str = "nova.effect.cross-hatch";
+const OIL_PAINT_ID: &str = "nova.effect.oil-paint";
+const GLITCH_ID: &str = "nova.effect.glitch";
+const PIXELATE_ID: &str = "nova.effect.pixelate";
+const POSTERIZE_ID: &str = "nova.effect.posterize";
+
+fn sobel_at(image: &[[f32; 4]], width: usize, height: usize, x: f64, y: f64) -> f64 {
+    let c = |dx: f64, dy: f64| image_luma(sample_bilinear(image, width, height, x + dx, y + dy));
+    let tl = c(-1.0, -1.0);
+    let t = c(0.0, -1.0);
+    let tr = c(1.0, -1.0);
+    let l = c(-1.0, 0.0);
+    let r = c(1.0, 0.0);
+    let bl = c(-1.0, 1.0);
+    let b = c(0.0, 1.0);
+    let br = c(1.0, 1.0);
+    let gx = -tl - 2.0 * l - bl + tr + 2.0 * r + br;
+    let gy = -tl - 2.0 * t - tr + bl + 2.0 * b + br;
+    gx.hypot(gy)
+}
+
+fn neon_outline(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || buf.img.data.len() != width.saturating_mul(height) { return buf; }
+    let tube = ctx.params.color("tubeColor");
+    let edge_strength = ctx.params.f("edgeStrength").clamp(0.1, 8.0);
+    let radius = (ctx.params.f("haloRadius").clamp(0.0, 40.0) * buf.scale.max(0.01)).round() as isize;
+    let halo_strength = ctx.params.f("haloStrength").clamp(0.0, 4.0);
+    let darken = ctx.params.f("darken").clamp(0.0, 1.0);
+    let original = buf.img.data.clone();
+    let mut edges = vec![0.0f32; original.len()];
+    for y in 0..height {
+        for x in 0..width {
+            edges[y * width + x] = (sobel_at(&original, width, height, x as f64, y as f64) * edge_strength).clamp(0.0, 1.0) as f32;
+        }
+    }
+    let mut output = vec![[0.0f32; 4]; original.len()];
+    for y in 0..height {
+        for x in 0..width {
+            let index = y * width + x;
+            let edge = edges[index] as f64;
+            let mut halo = 0.0;
+            if radius > 0 {
+                for i in 0..8 {
+                    let angle = std::f64::consts::TAU * i as f64 / 8.0;
+                    let sx = (x as isize + (angle.cos() * radius as f64).round() as isize).clamp(0, width as isize - 1) as usize;
+                    let sy = (y as isize + (angle.sin() * radius as f64).round() as isize).clamp(0, height as isize - 1) as usize;
+                    halo += edges[sy * width + sx] as f64;
+                }
+                halo = (halo / 8.0).clamp(0.0, 1.0) * halo_strength;
+            }
+            let mut out = [0.0; 4];
+            for channel in 0..3 {
+                let background = original[index][channel] as f64 * (1.0 - darken);
+                out[channel] = (background + tube[channel] as f64 * (edge + halo)).clamp(0.0, 1.0) as f32;
+            }
+            out[3] = original[index][3];
+            output[index] = out;
+        }
+    }
+    buf.img.data = output;
+    buf
+}
+
+fn cross_hatch(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || buf.img.data.len() != width.saturating_mul(height) { return buf; }
+    let paper = ctx.params.color("paperColor");
+    let ink = ctx.params.color("inkColor");
+    let density = ctx.params.f("density").clamp(10.0, 200.0);
+    let thickness = ctx.params.f("thickness").clamp(0.1, 2.0);
+    let strength = ctx.params.f("strength").clamp(0.0, 1.0) as f32;
+    let original = buf.img.data.clone();
+    let mut output = vec![[0.0f32; 4]; original.len()];
+    for y in 0..height {
+        for x in 0..width {
+            let index = y * width + x;
+            let source = original[index];
+            let luma = image_luma(source);
+            let px = x as f64 / width as f64 * (width as f64 / height as f64);
+            let py = y as f64 / height as f64;
+            let mut hatch = 0.0f64;
+            for (threshold, degrees) in [(0.75, 0.0), (0.55, 45.0), (0.35, 90.0), (0.15, 135.0)] {
+                if luma < threshold {
+                    let angle = degrees.to_radians();
+                    let axis = px * angle.cos() - py * angle.sin();
+                    let wave = (density * axis).sin();
+                    hatch = hatch.max(smoothstep(0.95 - 0.05 * thickness, 1.0, wave));
+                }
+            }
+            let mut out = [0.0; 4];
+            for channel in 0..3 {
+                let drawing = paper[channel] * (1.0 - hatch as f32) + ink[channel] * hatch as f32;
+                out[channel] = source[channel] * (1.0 - strength) + drawing * strength;
+            }
+            out[3] = source[3];
+            output[index] = out;
+        }
+    }
+    buf.img.data = output;
+    buf
+}
+
+fn quadrant_stats(image: &[[f32; 4]], width: usize, height: usize, cx: isize, cy: isize, radius: f64, ox: isize, oy: isize) -> ([f64; 3], f64) {
+    let mut color = [0.0; 3];
+    let mut sum = 0.0;
+    let mut sum_sq = 0.0;
+    let mut count = 0.0;
+    for yy in 0..3 {
+        for xx in 0..3 {
+            let sx = (cx as f64 + (ox + xx - 1) as f64 * radius / 3.0).clamp(0.0, width.saturating_sub(1) as f64);
+            let sy = (cy as f64 + (oy + yy - 1) as f64 * radius / 3.0).clamp(0.0, height.saturating_sub(1) as f64);
+            let pixel = sample_bilinear(image, width, height, sx, sy);
+            for channel in 0..3 { color[channel] += pixel[channel] as f64; }
+            let lum = image_luma(pixel);
+            sum += lum;
+            sum_sq += lum * lum;
+            count += 1.0;
+        }
+    }
+    let mean = sum / count;
+    (color.map(|c| c / count), (sum_sq / count - mean * mean).max(0.0))
+}
+
+fn oil_paint(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || buf.img.data.len() != width.saturating_mul(height) { return buf; }
+    let radius = ctx.params.f("radius").clamp(1.0, 12.0) * buf.scale.max(0.01);
+    let strength = ctx.params.f("strength").clamp(0.0, 1.0) as f32;
+    let original = buf.img.data.clone();
+    let mut output = vec![[0.0f32; 4]; original.len()];
+    for y in 0..height {
+        for x in 0..width {
+            let source = original[y * width + x];
+            let quadrants = [
+                quadrant_stats(&original, width, height, x as isize, y as isize, radius, -3, -3),
+                quadrant_stats(&original, width, height, x as isize, y as isize, radius, 1, -3),
+                quadrant_stats(&original, width, height, x as isize, y as isize, radius, -3, 1),
+                quadrant_stats(&original, width, height, x as isize, y as isize, radius, 1, 1),
+            ];
+            let selected = quadrants.iter().min_by(|a, b| a.1.total_cmp(&b.1)).map(|q| q.0).unwrap_or([0.0; 3]);
+            let mut out = [0.0; 4];
+            for channel in 0..3 { out[channel] = source[channel] * (1.0 - strength) + selected[channel] as f32 * strength; }
+            out[3] = source[3];
+            output[y * width + x] = out;
+        }
+    }
+    buf.img.data = output;
+    buf
+}
+
+fn glitch_hash(value: f64) -> f64 {
+    fract((value * 12.9898).sin() * 43_758.5453)
+}
+
+fn digital_glitch(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || buf.img.data.len() != width.saturating_mul(height) { return buf; }
+    let amount = ctx.params.f("amount").clamp(0.0, 3.0);
+    let rows = ctx.params.f("blockCount").clamp(2.0, 120.0);
+    let density = ctx.params.f("density").clamp(0.0, 1.0);
+    let rate = ctx.params.f("rate").clamp(0.5, 60.0);
+    let separation = ctx.params.f("separation").clamp(0.0, 8.0);
+    let tick = (ctx.time * rate).floor();
+    let original = buf.img.data.clone();
+    let mut output = vec![[0.0f32; 4]; original.len()];
+    for y in 0..height {
+        let row = ((y as f64 + 0.5) / height as f64 * rows).floor();
+        let seed = glitch_hash(row * 1.7 + tick * 17.3);
+        let active = if seed >= 1.0 - density { 1.0 } else { 0.0 };
+        let shift = (glitch_hash(seed * 7.13) - 0.5) * amount * 0.2 * active;
+        let split = separation * 0.004 * active;
+        for x in 0..width {
+            let u = (x as f64 + 0.5) / width as f64;
+            let v = (y as f64 + 0.5) / height as f64;
+            let base_x = ((u + shift) * width as f64 - 0.5).clamp(0.0, width.saturating_sub(1) as f64);
+            let red = sample_bilinear(&original, width, height, (base_x + split * width as f64).clamp(0.0, width.saturating_sub(1) as f64), v * height as f64 - 0.5);
+            let green = sample_bilinear(&original, width, height, base_x, v * height as f64 - 0.5);
+            let blue = sample_bilinear(&original, width, height, (base_x - split * width as f64).clamp(0.0, width.saturating_sub(1) as f64), v * height as f64 - 0.5);
+            output[y * width + x] = [red[0], green[1], blue[2], green[3]];
+        }
+    }
+    buf.img.data = output;
+    buf
+}
+
+fn pixelate(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || buf.img.data.len() != width.saturating_mul(height) { return buf; }
+    let size = (ctx.params.f("size").round().clamp(2.0, 200.0) * buf.scale.max(0.01)).max(1.0);
+    let mode = ctx.params.e("mode").min(2);
+    let gap = ctx.params.f("gap").clamp(0.0, 0.5);
+    let original = buf.img.data.clone();
+    let mut output = vec![[0.0f32; 4]; original.len()];
+    let blocks_x = (width as f64 / size).floor().max(1.0);
+    let blocks_y = (height as f64 / size).floor().max(1.0);
+    for y in 0..height {
+        for x in 0..width {
+            let uvx = (x as f64 + 0.5) / width as f64;
+            let uvy = (y as f64 + 0.5) / height as f64;
+            let bx = (uvx * blocks_x).floor();
+            let by = (uvy * blocks_y).floor();
+            let cx = (bx + 0.5) / blocks_x * width as f64;
+            let cy = (by + 0.5) / blocks_y * height as f64;
+            let lx = (fract(uvx * blocks_x) - 0.5) * 2.0;
+            let ly = (fract(uvy * blocks_y) - 0.5) * 2.0;
+            let limit = 1.0 - gap;
+            let mask = match mode {
+                1 => 1.0 - smoothstep(limit - 0.15, limit, lx.hypot(ly)),
+                2 => 1.0 - smoothstep(limit - 0.15, limit, lx.abs() + ly.abs()),
+                _ if gap > 0.0 => 1.0 - smoothstep(limit - 0.05, limit, lx.abs().max(ly.abs())),
+                _ => 1.0,
+            };
+            let mut pixel = sample_bilinear(&original, width, height, cx - 0.5, cy - 0.5);
+            pixel[3] *= mask as f32;
+            output[y * width + x] = pixel;
+        }
+    }
+    buf.img.data = output;
+    buf
+}
+
+fn posterize(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let levels = ctx.params.f("levels").round().clamp(2.0, 32.0);
+    let per_channel = ctx.params.b("perChannel");
+    for pixel in &mut buf.img.data {
+        let rgb = [pixel[0] as f64, pixel[1] as f64, pixel[2] as f64];
+        if per_channel {
+            for channel in 0..3 {
+                pixel[channel] = ((rgb[channel] * levels).floor() / (levels - 1.0)).clamp(0.0, 1.0) as f32;
+            }
+        } else {
+            let lum = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114;
+            let stepped = (lum * levels).floor() / (levels - 1.0);
+            let factor = if lum > 0.0 { stepped / lum } else { 1.0 };
+            for channel in 0..3 {
+                pixel[channel] = (rgb[channel] * factor).clamp(0.0, 1.0) as f32;
+            }
+        }
+    }
+    buf
+}
 pub fn specs() -> Vec<EffectSpec> {
     vec![
         EffectSpec {
@@ -546,6 +795,88 @@ pub fn specs() -> Vec<EffectSpec> {
                 p("edgeColor", "边缘颜色", col(0.0, 0.0, 0.0), ParamUi::Color),
             ],
             render: hexagons,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: NEON_OUTLINE_ID,
+            name: "霓虹轮廓",
+            category: "风格化",
+            params: vec![
+                p("tubeColor", "霓虹灯管颜色", col(1.0, 0.33, 0.87), ParamUi::Color),
+                p("edgeStrength", "边缘强度", num(2.0), slider(0.1, 8.0, 0.1, 8.0, 1)),
+                p("haloRadius", "光晕半径", num(8.0), slider(0.0, 40.0, 0.0, 40.0, 1)),
+                p("haloStrength", "光晕强度", num(1.5), slider(0.0, 4.0, 0.0, 4.0, 2)),
+                p("darken", "背景压暗", num(0.7), slider(0.0, 1.0, 0.0, 1.0, 2)),
+            ],
+            render: neon_outline,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: CROSS_HATCH_ID,
+            name: "交叉排线",
+            category: "风格化",
+            params: vec![
+                p("paperColor", "画纸颜色", col(0.96, 0.94, 0.88), ParamUi::Color),
+                p("inkColor", "线条颜色", col(0.1, 0.1, 0.1), ParamUi::Color),
+                p("density", "线条密度", num(50.0), slider(10.0, 200.0, 10.0, 200.0, 0)),
+                p("thickness", "线条粗细", num(0.7), slider(0.1, 2.0, 0.1, 2.0, 2)),
+                p("strength", "原图混合强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
+            ],
+            render: cross_hatch,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: OIL_PAINT_ID,
+            name: "油画笔触（Kuwahara）",
+            category: "风格化",
+            params: vec![
+                p("radius", "笔触半径", num(4.0), slider(1.0, 12.0, 1.0, 12.0, 1)),
+                p("strength", "效果混合强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
+            ],
+            render: oil_paint,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: GLITCH_ID,
+            name: "数字故障",
+            category: "风格化",
+            params: vec![
+                p("amount", "切片位移量", num(0.5), slider(0.0, 3.0, 0.0, 3.0, 2)),
+                p("blockCount", "横向切片数量", num(24.0), slider(2.0, 120.0, 2.0, 120.0, 0)),
+                p("density", "受影响切片比例", num(0.35), slider(0.0, 1.0, 0.0, 1.0, 2)),
+                p("rate", "故障刷新速度", num(12.0), slider(0.5, 60.0, 0.5, 60.0, 1)),
+                p("separation", "RGB 通道分离", num(1.0), slider(0.0, 8.0, 0.0, 8.0, 2)),
+            ],
+            render: digital_glitch,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: PIXELATE_ID,
+            name: "像素马赛克",
+            category: "风格化",
+            params: vec![
+                p("size", "像素块尺寸", num(24.0), slider(2.0, 200.0, 2.0, 200.0, 0)),
+                p("mode", "像素块形状", Value::Enum(0), crate::popup(&["方块", "圆形", "菱形"])),
+                p("gap", "像素间距", num(0.0), slider(0.0, 0.5, 0.0, 0.5, 2)),
+            ],
+            render: pixelate,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: POSTERIZE_ID,
+            name: "色调分离",
+            category: "风格化",
+            params: vec![
+                p("levels", "颜色层级", num(6.0), slider(2.0, 32.0, 2.0, 32.0, 0)),
+                p("perChannel", "逐通道量化", Value::Bool(true), ParamUi::Checkbox),
+            ],
+            render: posterize,
             gpu: false,
             float: true,
         },
@@ -677,6 +1008,34 @@ mod tests {
     #[test]
     fn hologram_is_declared_time_dependent() {
         assert!(crate::is_time_dependent(HOLOGRAM_ID));
+    }
+
+    #[test]
+    fn six_additional_stylizers_are_registered_and_transform_images() {
+        for id in [NEON_OUTLINE_ID, CROSS_HATCH_ID, OIL_PAINT_ID, GLITCH_ID, PIXELATE_ID, POSTERIZE_ID] {
+            let Some(spec) = crate::find(id) else {
+                assert!(false, "{id} not registered");
+                continue;
+            };
+            assert_eq!(spec.category, "风格化");
+            assert!(spec.params.iter().all(|param| !param.name.is_empty()));
+            let image = fixture();
+            let original = image.data.clone();
+            let output = (spec.render)(&context(&params_for(id), 0.17), Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+            assert!(output.img.data.iter().flatten().all(|value| value.is_finite()), "{id} produced a non-finite pixel");
+            assert_ne!(output.img.data, original, "{id} must visibly transform the image");
+        }
+    }
+
+    #[test]
+    fn digital_glitch_is_declared_time_dependent_and_animated() {
+        assert!(crate::is_time_dependent(GLITCH_ID));
+        let Some(spec) = crate::find(GLITCH_ID) else { return };
+        let params = params_for(GLITCH_ID);
+        let image = fixture();
+        let a = (spec.render)(&context(&params, 0.0), Buf { img: image.clone(), offset: [0.0, 0.0], scale: 1.0 });
+        let b = (spec.render)(&context(&params, 0.173), Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert_ne!(a.img.data, b.img.data);
     }
 
     #[test]
