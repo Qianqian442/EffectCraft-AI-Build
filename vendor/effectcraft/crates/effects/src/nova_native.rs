@@ -235,6 +235,49 @@ fn ae_tint(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn vegas_black_white(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let blend = ctx.params.f("blend").clamp(0.0, 1.0) as f32;
+    for px in &mut buf.img.data {
+        let gray = (px[0] + px[1] + px[2]) / 3.0;
+        for c in 0..3 { px[c] += (gray - px[c]) * blend; }
+    }
+    buf
+}
+
+fn vegas_brightness_contrast(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let brightness = ctx.params.f("brightness") as f32;
+    let contrast = ctx.params.f("contrast") as f32;
+    let center = ctx.params.f("center") as f32;
+    let k = if contrast >= 0.0 { 1.0 / (1.0 - contrast).max(1e-6) } else { 1.0 + contrast };
+    for px in &mut buf.img.data {
+        for c in 0..3 { px[c] = ((px[c] + brightness - center) * k + center).clamp(0.0, 1.0); }
+    }
+    buf
+}
+
+fn nova_vibrance(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let vibrance = ctx.params.f("vibranceF") as f32;
+    let saturation = ctx.params.f("saturationF") as f32;
+    let skin_protect = ctx.params.f("skinProtect").clamp(0.0, 1.0) as f32;
+    for px in &mut buf.img.data {
+        let r=px[0]; let g=px[1]; let b=px[2];
+        let max_c=r.max(g).max(b); let min_c=r.min(g).min(b);
+        let current_sat=max_c-min_c;
+        let luma=0.299*r+0.587*g+0.114*b;
+        let mut weight=(1.0-current_sat)*vibrance;
+        if skin_protect>0.0 && r>g && g>b {
+            let skinness=((r-b)*2.0).clamp(0.0,1.0);
+            weight *= 1.0-skinness*skin_protect;
+        }
+        let mut result=[0.0;3];
+        for c in 0..3 { result[c]=luma+(px[c]-luma)*(1.0+weight); }
+        let result_luma=0.299*result[0]+0.587*result[1]+0.114*result[2];
+        for c in 0..3 { px[c]=(result_luma+(result[c]-result_luma)*(1.0+saturation)).clamp(0.0,1.0); }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -353,6 +396,32 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("amountToTint", "着色强度", num(100.0), slider(0.0, 100.0, 0.0, 100.0, 1)),
         ],
         render: ae_tint, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.vegasblackandwhite",
+        name: "黑白（VEGAS）",
+        category: "Color Correction",
+        params: vec![p("blend", "混合量", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
+        render: vegas_black_white, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.vegasbrightnesscontrast",
+        name: "亮度与对比度（VEGAS）",
+        category: "Color Correction",
+        params: vec![
+            p("brightness", "亮度", num(0.0), slider(-1.0, 1.0, -1.0, 1.0, 2)),
+            p("contrast", "对比度", num(0.0), slider(-1.0, 1.0, -1.0, 1.0, 2)),
+            p("center", "中心", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 2)),
+        ],
+        render: vegas_brightness_contrast, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.vibrance",
+        name: "自然饱和度",
+        category: "Color Correction",
+        params: vec![
+            p("vibranceF", "自然饱和度", num(0.4), slider(-1.0, 2.0, -1.0, 2.0, 2)),
+            p("saturationF", "整体饱和度", num(0.0), slider(-1.0, 1.0, -1.0, 1.0, 2)),
+            p("skinProtect", "肤色保护", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 2)),
+        ],
+        render: nova_vibrance, gpu: false, float: true,
     }]
 }
 
@@ -362,6 +431,43 @@ mod tests {
     use crate::Params;
     use std::collections::HashMap;
 
+
+
+    #[test]
+    fn vegas_color_effects_follow_xml_math_and_preserve_alpha() {
+        let mut image=effectcraft_raster::Image::new(1,1);
+        image.data[0]=[0.2,0.5,0.8,0.33];
+        let bw=Params { values: HashMap::from([("blend".to_string(),Value::Scalar(1.0))]) };
+        let ctx=EffectCtx { params:&bw,time:0.0,layer_size:[1.0,1.0],seed:0,adjustment:false,env:Default::default() };
+        let mono=vegas_black_white(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+        let avg=(0.2+0.5+0.8)/3.0;
+        for c in 0..3 { assert!((mono.img.data[0][c]-avg).abs()<1e-6); }
+        assert_eq!(mono.img.data[0][3],0.33);
+        let bc=Params { values: HashMap::from([
+            ("brightness".to_string(),Value::Scalar(-0.25)),
+            ("contrast".to_string(),Value::Scalar(-0.5)),
+            ("center".to_string(),Value::Scalar(0.5)),
+        ])};
+        let bc_ctx=EffectCtx { params:&bc,..ctx };
+        let out=vegas_brightness_contrast(&bc_ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});
+        assert!((out.img.data[0][0]-0.125).abs()<1e-6);
+        assert_eq!(out.img.data[0][3],0.33);
+    }
+
+    #[test]
+    fn vibrance_zero_settings_are_identity_and_keep_alpha() {
+        let params=Params { values: HashMap::from([
+            ("vibranceF".to_string(),Value::Scalar(0.0)),
+            ("saturationF".to_string(),Value::Scalar(0.0)),
+            ("skinProtect".to_string(),Value::Scalar(0.5)),
+        ])};
+        let mut image=effectcraft_raster::Image::new(1,1);
+        image.data[0]=[0.3,0.5,0.7,0.61];
+        let ctx=EffectCtx { params:&params,time:0.0,layer_size:[1.0,1.0],seed:0,adjustment:false,env:Default::default() };
+        let out=nova_vibrance(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+        for c in 0..3 { assert!((out.img.data[0][c]-image.data[0][c]).abs()<1e-6); }
+        assert_eq!(out.img.data[0][3],0.61);
+    }
 
     #[test]
     fn ae_brightness_contrast_and_tint_preserve_alpha() {
