@@ -1629,6 +1629,32 @@ fn nv_hexagon(ctx:&EffectCtx,mut buf:Buf)->Buf{
  for y in 0..h{for x in 0..w{let px=x as f64/cell;let py=y as f64/cell;let row=py.floor();let shift=if (row as i64).rem_euclid(2)==0{0.0}else{0.5};let cx=(px-shift).round()+shift;let cy=py.round();let dx=(px-cx).abs();let dy=(py-cy).abs();let d=dx.max(dy*0.866+dx*0.5);let mask=(1.0-(d-0.35).abs()*edge*2.0).clamp(0.0,1.0) as f32;let i=y*w+x;for c in 0..3{let v=src[i][c]*(1.0-mask*0.5)+color[c]*mask*0.5;buf.img.data[i][c]=src[i][c]*(1.0-blend)+v*blend;}}}buf
 }
 
+
+fn nova_hash2(x:f64,y:f64)->f64 { let v=(x*12.9898+y*78.233).sin()*43758.5453; v-v.floor() }
+fn capcut_tv_static(ctx:&EffectCtx,mut buf:Buf)->Buf {
+ let amount=ctx.params.f("amount").clamp(0.0,1.0) as f32;let w=buf.img.width as usize;if w==0{return buf;}
+ for(i,p) in buf.img.data.iter_mut().enumerate(){let x=(i%w) as f64+0.5+ctx.time*100.0;let y=(i/w) as f64+0.5+ctx.time*100.0;let q=nova_hash2(x,y) as f32;for c in 0..3{p[c]+=(q-p[c])*amount;}}buf
+}
+fn capcut_film_grain(ctx:&EffectCtx,mut buf:Buf)->Buf {
+ let amount=ctx.params.f("amount").clamp(0.0,0.5) as f32;let size=ctx.params.f("size").max(0.5);let w=buf.img.width as usize;if w==0{return buf;}
+ for(i,p) in buf.img.data.iter_mut().enumerate(){let x=((i%w) as f64/size).floor()+ctx.time*60.0;let y=((i/w) as f64/size).floor()+ctx.time*60.0;let g=(nova_hash2(x,y) as f32-0.5)*amount;for c in 0..3{p[c]=(p[c]+g).clamp(0.0,1.0);}}buf
+}
+fn capcut_mosaic(ctx:&EffectCtx,mut buf:Buf)->Buf {
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let src=buf.img.data.clone();let cell=(ctx.params.f("size").clamp(0.002,0.15)*h as f64).max(1.0);
+ for y in 0..h{for x in 0..w{let sx=((((x as f64+0.5)/cell).floor()+0.5)*cell-0.5).round().clamp(0.0,(w-1) as f64) as usize;let sy=((((y as f64+0.5)/cell).floor()+0.5)*cell-0.5).round().clamp(0.0,(h-1) as f64) as usize;buf.img.data[y*w+x]=src[sy*w+sx];}}buf
+}
+fn capcut_synthwave(ctx:&EffectCtx,mut buf:Buf)->Buf {
+ let intensity=ctx.params.f("intensity").clamp(0.0,1.0) as f32;
+ for p in &mut buf.img.data{let y=p[0]*0.299+p[1]*0.587+p[2]*0.114;let t=((y-0.1)/0.8).clamp(0.0,1.0);let t=t*t*(3.0-2.0*t);let tint=[0.85+(0.30-0.85)*t,0.15+(0.95-0.15)*t,0.55+(1.05-0.55)*t];for c in 0..3{let g=p[c]*tint[c]*1.25;p[c]+=(g-p[c])*intensity;}}buf
+}
+fn capcut_shaking(ctx:&EffectCtx,mut buf:Buf)->Buf {
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let src=buf.img.data.clone();let t=ctx.time*ctx.params.f("speed");let a=ctx.params.f("amount");let dx=((t*1.3).sin()+(t*3.1).sin()*0.4)*a*w as f64;let dy=((t*1.7).cos()+(t*2.3).sin()*0.3)*a*h as f64;
+ for y in 0..h{for x in 0..w{let sx=(x as f64+dx).round().clamp(0.0,(w-1) as f64) as usize;let sy=(y as f64+dy).round().clamp(0.0,(h-1) as f64) as usize;buf.img.data[y*w+x]=src[sy*w+sx];}}buf
+}
+fn capcut_ripple(ctx:&EffectCtx,mut buf:Buf)->Buf {
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let src=buf.img.data.clone();let o=ctx.params.v2("origin");let a=ctx.params.f("amount");let f=ctx.params.f("frequency");let speed=ctx.params.f("speed");let aspect=(if ctx.layer_size[1]>0.0{ctx.layer_size[0]/ctx.layer_size[1]}else{w as f64/h as f64}).max(0.0001);
+ for y in 0..h{for x in 0..w{let u=(x as f64+0.5)/w as f64;let v=(y as f64+0.5)/h as f64;let dx=(u-o[0])*aspect;let dy=v-o[1];let r=(dx*dx+dy*dy).sqrt();let wave=(r*f-ctx.time*speed).sin()*a;let(nx,ny)=if r>0.0001{(dx/r/aspect,dy/r)}else{(1.0/aspect,0.0)};let su=(u+nx*wave).clamp(0.0,1.0);let sv=(v+ny*wave).clamp(0.0,1.0);let sx=(su*w as f64-0.5).round().clamp(0.0,(w-1) as f64) as usize;let sy=(sv*h as f64-0.5).round().clamp(0.0,(h-1) as f64) as usize;buf.img.data[y*w+x]=src[sy*w+sx];}}buf
+}
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -2386,6 +2412,13 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         render:nv_hexagon,gpu:false,float:true },
 
 
+
+    EffectSpec { id:"nova.effect.capcut.tv.static",name:"电视雪花（CapCut）",category:"风格化",params:vec![p("amount","噪点强度",num(0.4),slider(0.0,1.0,0.0,1.0,2))],render:capcut_tv_static,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.film.grain",name:"胶片颗粒（CapCut）",category:"噪点与颗粒",params:vec![p("amount","颗粒强度",num(0.15),slider(0.0,0.5,0.0,0.5,3)),p("size","颗粒尺寸",num(1.0),slider(0.5,4.0,0.5,4.0,1))],render:capcut_film_grain,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.mosaic",name:"马赛克（CapCut）",category:"风格化",params:vec![p("size","色块尺寸",num(0.03),slider(0.002,0.15,0.002,0.15,3))],render:capcut_mosaic,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.synthwave",name:"合成波（CapCut）",category:"色彩校正",params:vec![p("intensity","强度",num(1.0),slider(0.0,1.0,0.0,1.0,2))],render:capcut_synthwave,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.shaking",name:"手持抖动（CapCut）",category:"扭曲",params:vec![p("amount","抖动幅度",num(0.008),slider(0.0,0.04,0.0,0.04,4)),p("speed","抖动速度",num(4.5),slider(0.5,15.0,0.5,15.0,1))],render:capcut_shaking,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.ripple",name:"水波纹（CapCut）",category:"扭曲",params:vec![p("origin","波纹中心",Value::Vec2([0.5,0.5]),ParamUi::Point),p("amount","振幅",num(0.015),slider(0.0,0.05,0.0,0.05,3)),p("frequency","频率",num(25.0),slider(2.0,60.0,2.0,60.0,1)),p("speed","速度",num(3.0),slider(0.0,10.0,0.0,10.0,1))],render:capcut_ripple,gpu:false,float:true },
     ]
 }
 
@@ -3312,6 +3345,23 @@ mod tests {
             let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
             assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
         }
+    }
+
+
+    #[test]
+    fn capcut_static_grain_mosaic_synthwave_shake_and_ripple_are_finite() {
+        let params=Params{values:HashMap::from([("amount".into(),Value::Scalar(0.4)),("size".into(),Value::Scalar(0.15)),("intensity".into(),Value::Scalar(1.0)),("speed".into(),Value::Scalar(4.5)),("origin".into(),Value::Vec2([0.5,0.5])),("frequency".into(),Value::Scalar(25.0))])};
+        let ctx=EffectCtx{params:&params,time:0.37,layer_size:[8.0,8.0],seed:7,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(8,8);
+        for(i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/64.0,0.35,1.0-i as f32/64.0,0.63];}
+        let original=image.data.clone();
+        for render in [capcut_tv_static,capcut_film_grain,capcut_mosaic,capcut_synthwave,capcut_shaking,capcut_ripple] {
+            let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+            assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
+            assert!(out.img.data.iter().all(|p|(p[3]-0.63).abs()<1e-6));
+        }
+        assert_ne!(capcut_tv_static(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0}).img.data,original);
+        assert_ne!(capcut_mosaic(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0}).img.data,original);
     }
 
 }
