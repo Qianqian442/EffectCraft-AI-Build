@@ -217,3 +217,14 @@ Localized the native renderer's visible effect categories across the Nova native
 ## Ae browser cover wiring — all 24 entries
 
 The Ae effects browser previously compiled only the first three generated Nova covers. Updated the UI build script to enable conditional embedding for all twenty-four generated cover files and extended the effect-row lookup table for all twenty-four effect IDs. The validation workflow now supplies temporary test images for every cover and asserts all twenty-four IDs are wired to the Ae browser before compiling `effectcraft-ui-egui`. These workflow fixtures are compile tests only; production covers still require the private dog reference secret.
+
+
+## Native image-stage batch 15 — four CapCut effects
+
+The supplied archive XML was used as the implementation source for four additional image-stage effects:
+- Thermal: four-band blue/purple/red/yellow false-colour mapping.
+- Pink/Teal Duotone: luminance-mapped two-colour treatment with an intensity control.
+- Red/Cyan Duotone: luminance-mapped red-to-cyan treatment with an intensity control.
+- Pop Art: four-quadrant Warhol-style palette mapping.
+
+All four are registered in Ae's native CPU effect registry with regression tests and Chinese labels. Matching AM SkSL EffectCatalog definitions, parameter metadata, dog-reference cover renderers, Ae build-time cover embedding and effect-browser lookup entries have been added. The source-level Ae registry count is now forty-five; the AM catalogue and cover pipeline now include twenty-eight effects. The archive still contains 1,997 definitions; this batch does not imply the remaining definitions are ported. CI and Android/device verification are pending.
