@@ -3407,7 +3407,7 @@ half4 main(float2 coord){
 
 
 SDF3D_SHAPES = [
-    ("box","com.alightcreative.effects.box","3D 立方体","Box","vec3 b=max(vec3(width,height,depth),vec3(0.01)); return sdBox3(p,b);",
+    ("box","com.alightcreative.effects.box","3D 立方体","Box","vec3 b=max(vec3(width,height,depth)-vec3(smooth),vec3(0.01)); return sdBox3(p,b)-smooth;",
      [{"id":"width","label":"物体宽度","type":"float","default":1.0,"min":0.01,"max":10.0,"step":0.01},{"id":"height","label":"物体高度","type":"float","default":3.0,"min":0.01,"max":10.0,"step":0.01},{"id":"depth","label":"物体厚度","type":"float","default":1.0,"min":0.01,"max":10.0,"step":0.01}]),
     ("octahedron","com.alightcreative.effects.octahedron","3D 八面体","Octahedron","p.y/=max(height,0.1); return sdOct3(p,sizeShape);",
      [{"id":"sizeShape","label":"形体尺寸","type":"float","default":3.0,"min":0.01,"max":10.0,"step":0.01},{"id":"height","label":"纵向比例","type":"float","default":1.0,"min":0.15,"max":10.0,"step":0.01}]),
@@ -3417,11 +3417,11 @@ SDF3D_SHAPES = [
      [{"id":"radius","label":"圆柱半径","type":"float","default":1.0,"min":0.01,"max":10.0,"step":0.01},{"id":"height","label":"圆柱高度","type":"float","default":3.0,"min":0.01,"max":10.0,"step":0.01}]),
     ("hexprism","com.alightcreative.effects.hexprism","3D 六棱柱","HexPrism","p=rotX3(p,1.57079632679); return sdHex3(p,vec2(radius,height));",
      [{"id":"radius","label":"棱柱宽度","type":"float","default":1.5,"min":0.01,"max":10.0,"step":0.01},{"id":"height","label":"棱柱高度","type":"float","default":3.0,"min":0.01,"max":10.0,"step":0.01}]),
-    ("triprism","com.alightcreative.effects.triprism","3D 三棱柱","TriPrism","p=rotX3(p,1.57079632679); return sdTri3(p,vec2(radius,height));",
+    ("triprism","com.alightcreative.effects.triprism","3D 三棱柱","TriPrism","p=rotX3(p,1.57079632679); return sdTri3(p,vec2(radius,height))-smooth;",
      [{"id":"radius","label":"棱柱宽度","type":"float","default":2.0,"min":0.01,"max":10.0,"step":0.01},{"id":"height","label":"棱柱高度","type":"float","default":3.0,"min":0.01,"max":10.0,"step":0.01}]),
     ("hollowbox","com.alightcreative.effects.hollowbox","3D 空心立方体","HollowBox","float outer=sdBox3(p,vec3(width,height,depth)); float inner=sdBox3(p,max(vec3(width,height,depth)-vec3(wallThickness),vec3(0.001))); return max(outer,-inner);",
      [{"id":"width","label":"物体宽度","type":"float","default":2.0,"min":0.1,"max":10.0,"step":0.01},{"id":"height","label":"物体高度","type":"float","default":2.0,"min":0.1,"max":10.0,"step":0.01},{"id":"depth","label":"物体厚度","type":"float","default":2.0,"min":0.1,"max":10.0,"step":0.01},{"id":"wallThickness","label":"空心壁厚","type":"float","default":0.15,"min":0.01,"max":3.0,"step":0.01}]),
-    ("ellipsoid","com.alightcreative.effects.ellipsoid","3D 椭球体","Ellipsoid","return sdEllipsoid3(p,vec3(radius*squeeze,radius*flatten,radius));",
+    ("ellipsoid","com.alightcreative.effects.ellipsoid","3D 椭球体","Ellipsoid","return sdEllipsoid3(p,vec3(radius*squeeze,radius*flatten,radius))-smooth;",
      [{"id":"radius","label":"椭球基础半径","type":"float","default":2.0,"min":0.01,"max":10.0,"step":0.01},{"id":"squeeze","label":"横向压缩","type":"float","default":1.0,"min":0.1,"max":5.0,"step":0.01},{"id":"flatten","label":"纵向压扁","type":"float","default":1.0,"min":0.1,"max":5.0,"step":0.01}]),
     ("starpoly","com.alightcreative.effects.starpoly","3D 星形多面体","StarPoly","return sdStarPoly3(p,sizeShape,pointCount,pointLength);",
      [{"id":"sizeShape","label":"星形尺寸","type":"float","default":2.0,"min":0.01,"max":10.0,"step":0.01},{"id":"pointCount","label":"星角数量","type":"float","default":5.0,"min":3.0,"max":16.0,"step":1.0},{"id":"pointLength","label":"星角长度","type":"float","default":0.4,"min":0.1,"max":1.0,"step":0.01}]),
@@ -3433,7 +3433,7 @@ SDF3D_SHAPES = [
      [{"id":"sizeShape","label":"星柱尺寸","type":"float","default":2.0,"min":0.01,"max":10.0,"step":0.01},{"id":"thickness","label":"星柱厚度","type":"float","default":0.5,"min":0.01,"max":10.0,"step":0.01},{"id":"pointCount","label":"星角数量","type":"float","default":5.0,"min":3.0,"max":16.0,"step":1.0}]),
     ("ring","com.alightcreative.effects.ring","3D 环形模型","Ring","float outer=sdCappedCylinder3(p,radius,height); float inner=sdCappedCylinder3(p,max(radius-thickness,0.001),height+0.1); return max(outer,-inner);",
      [{"id":"radius","label":"圆环半径","type":"float","default":1.0,"min":0.01,"max":10.0,"step":0.01},{"id":"height","label":"圆环高度","type":"float","default":0.5,"min":0.01,"max":10.0,"step":0.01},{"id":"thickness","label":"环壁厚度","type":"float","default":0.1,"min":0.01,"max":10.0,"step":0.01}]),
-    ("heart","com.alightcreative.effects.heart","3D 爱心模型","Heart","float d=sdHeart3(p,sizeShape,shape); float bounds=sdBox3(p,vec3(1.5*sizeShape,1.5*sizeShape,0.4*sizeShape)); return smax3(d,bounds,0.1*sizeShape);",
+    ("heart","com.alightcreative.effects.heart","3D 爱心模型","Heart","float d=sdHeart3(p,sizeShape,shape); float bounds=sdBox3(p,vec3(1.5*sizeShape,1.5*sizeShape,0.4*sizeShape)); return smax3(d,bounds,0.1*sizeShape)-smooth;",
      [{"id":"sizeShape","label":"爱心尺寸","type":"float","default":2.5,"min":0.01,"max":5.0,"step":0.01},{"id":"shape","label":"爱心曲线","type":"float","default":1.0,"min":0.01,"max":1.5,"step":0.01}]),
     ("heart2","com.alightcreative.effects.heart2","3D 爱心模型（二）","HeartTwo","float d=sdHeart3(p,sizeShape,shape); float bounds=sdBox3(p,vec3(1.5*sizeShape,1.5*sizeShape,0.4*sizeShape)); return smax3(d,bounds,0.1*sizeShape);",
      [{"id":"sizeShape","label":"爱心尺寸","type":"float","default":2.5,"min":0.01,"max":5.0,"step":0.01},{"id":"shape","label":"爱心曲线","type":"float","default":1.0,"min":0.01,"max":1.5,"step":0.01}]),
