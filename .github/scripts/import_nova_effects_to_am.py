@@ -664,7 +664,94 @@ half4 main(float2 coord) {{
     return mix(shifted, src, clamp(blendWithOriginal, 0.0, 1.0));
 }}
 """,
+
         "cover_file": "nova-effect-ae-offset.png",
+    },
+    {
+        "id": "nova-capcut-thermal",
+        "name": "热成像（CapCut）",
+        "category": "stylize",
+        "description": "按亮度映射蓝紫、红、黄的红外热成像色谱。",
+        "aliases": ["Thermal (CapCut)", "nova.effect.capcut.thermal"],
+        "params": [],
+        "sksl": f"""// {MARKER}: native SkSL port of the supplied CapCut Thermal shader.
+uniform shader image;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float y = dot(float3(src.rgb), float3(0.299, 0.587, 0.114));
+    float3 col;
+    if (y < 0.25) col = mix(float3(0.0,0.0,0.3), float3(0.3,0.0,0.6), y/0.25);
+    else if (y < 0.5) col = mix(float3(0.3,0.0,0.6), float3(0.9,0.1,0.1), (y-0.25)/0.25);
+    else if (y < 0.75) col = mix(float3(0.9,0.1,0.1), float3(1.0,0.7,0.0), (y-0.5)/0.25);
+    else col = mix(float3(1.0,0.7,0.0), float3(1.0,1.0,0.8), (y-0.75)/0.25);
+    return half4(col, src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-thermal.png",
+    },
+    {
+        "id": "nova-capcut-duotone-pink-teal",
+        "name": "粉青双色调（CapCut）",
+        "category": "color",
+        "description": "将暗部映射为粉紫、亮部映射为青绿色，可调节混合强度。",
+        "aliases": ["Duotone Pink/Teal (CapCut)", "nova.effect.capcut.duotone.pinkteal"],
+        "params": [{"id":"intensity","label":"效果强度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl": f"""// {MARKER}: native SkSL port of the supplied CapCut Pink/Teal Duotone shader.
+uniform shader image;
+uniform float intensity;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float y = dot(float3(src.rgb), float3(0.299,0.587,0.114));
+    float3 mapped = mix(float3(0.55,0.10,0.45), float3(0.60,1.00,0.95), y);
+    return half4(mix(float3(src.rgb), mapped, clamp(intensity,0.0,1.0)), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-duotone-pink-teal.png",
+    },
+    {
+        "id": "nova-capcut-duotone-red-cyan",
+        "name": "红青双色调（CapCut）",
+        "category": "color",
+        "description": "将暗部映射为红色、亮部映射为青色，可调节混合强度。",
+        "aliases": ["Duotone Red/Cyan (CapCut)", "nova.effect.capcut.duotone.redcyan"],
+        "params": [{"id":"intensity","label":"效果强度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl": f"""// {MARKER}: native SkSL port of the supplied CapCut Red/Cyan Duotone shader.
+uniform shader image;
+uniform float intensity;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float y = dot(float3(src.rgb), float3(0.299,0.587,0.114));
+    float3 mapped = mix(float3(0.70,0.10,0.15), float3(0.30,0.95,1.00), y);
+    return half4(mix(float3(src.rgb), mapped, clamp(intensity,0.0,1.0)), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-duotone-red-cyan.png",
+    },
+    {
+        "id": "nova-capcut-pop-art",
+        "name": "波普艺术（CapCut）",
+        "category": "stylize",
+        "description": "将原图拆分为四个象限，分别映射不同的高饱和双色调。",
+        "aliases": ["Pop Art (CapCut)", "nova.effect.capcut.pop.art"],
+        "params": [],
+        "sksl": f"""// {MARKER}: native SkSL port of the supplied four-quadrant CapCut Pop Art shader.
+uniform shader image;
+uniform float2 size;
+half4 main(float2 coord) {{
+    float2 uv = coord / size;
+    float2 q = fract(uv * 2.0);
+    half4 src = image.eval(q * size);
+    float y = dot(float3(src.rgb), float3(0.299,0.587,0.114));
+    float2 which = step(float2(0.5), uv);
+    float3 low, high;
+    if (which.x < 0.5 && which.y < 0.5) {{ low=float3(0.9,0.1,0.4); high=float3(1.0,0.95,0.7); }}
+    else if (which.x >= 0.5 && which.y < 0.5) {{ low=float3(0.0,0.3,0.7); high=float3(1.0,0.9,0.1); }}
+    else if (which.x < 0.5 && which.y >= 0.5) {{ low=float3(0.1,0.5,0.2); high=float3(1.0,0.8,0.9); }}
+    else {{ low=float3(0.5,0.0,0.5); high=float3(1.0,0.7,0.3); }}
+    return half4(mix(low,high,y), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-pop-art.png",
     }
 ]
 
@@ -702,11 +789,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported twenty-four Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported twenty-eight Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 24
+    assert len({item["id"] for item in EFFECTS}) == 28
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
