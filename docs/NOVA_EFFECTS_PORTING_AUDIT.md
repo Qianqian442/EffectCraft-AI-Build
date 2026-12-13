@@ -339,3 +339,8 @@ New AM effect IDs:
 Updated source-level totals: 79 unique Ae native effect registrations; 63 AM EffectCatalog entries; 63 per-effect cover renderers, manifest outputs, Ae browser mappings and build asset registrations. The eight cover functions render distinct image transformations from the configured reference photo. Actual dog-photo output still depends on the private `AE_DOG_REFERENCE_IMAGE_B64` Actions secret.
 
 The validation workflow now expects 63 AM catalogue items and 63 cover outputs, checks the eight new Ae IDs, and asserts each new AM JSON definition and WebP thumbnail. CI has been triggered for the latest branch head but is still pending; compilation, APK packaging and device verification are not yet confirmed. The eight AM SkSL implementations are native preview counterparts; the Ae CPU renderers remain the time-aware implementations for the animated effects.
+
+
+## Native image-stage batch 19 — four archive-defined color effects surfaced in AM
+
+The existing Ae native CPU renderers for AE Brightness & Contrast, AE Tint, Vegas Black & White and Vegas Brightness & Contrast are now surfaced in AM's native EffectCatalog. Added localized Chinese controls and SkSL previews following each renderer's parameter contract. Each effect has its own reference-photo transformation, cover manifest entry, Ae browser lookup and build-time asset registration; the Nova cover/import validation count is raised from 63 to 67 and checks all four IDs. This batch extends catalogue/cover/UI wiring; it does not add duplicate Ae CPU registrations. CI and Android/device verification remain pending.
