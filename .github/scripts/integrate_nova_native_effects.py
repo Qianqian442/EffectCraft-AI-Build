@@ -173,6 +173,28 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
 
+    # The procedural 3D City generator is a separate native effect module. Copy its actual
+    # renderer into the pinned engine checkout; do not register an archive thumbnail or a stub.
+    city_source = assets_repo / "vendor/effectcraft/crates/effects/src/city_sdf.rs"
+    city_target = effectcraft / "crates/effects/src/city_sdf.rs"
+    if not city_source.is_file():
+        raise SystemExit(f"3D City renderer source is missing: {city_source}")
+    city_text = city_source.read_text(encoding="utf-8")
+    city_required = (
+        'CITY_SDF_EFFECT_ID: &str = "com.alightcreative.effects.city_sdf"',
+        'name: "3D 城市"',
+        'category: "三维"',
+        "fn city_trace(",
+        "fn city_sdf(",
+        "fn city_scene_pixel(",
+        "night_lights.clamp(0.0, 1.0)",
+    )
+    missing_city = [token for token in city_required if token not in city_text]
+    if missing_city:
+        raise SystemExit(f"3D City renderer source is incomplete: {missing_city}")
+    city_target.parent.mkdir(parents=True, exist_ok=True)
+    city_target.write_text(city_text, encoding="utf-8")
+
     for relative in ("crates/ui-egui/src/panels/effects_presets.rs", "crates/ui-egui/build.rs"):
         from_path = assets_repo / "vendor/effectcraft" / relative
         to_path = effectcraft / relative
@@ -186,18 +208,46 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     patch_build_script(effectcraft / "crates/ui-egui/build.rs")
 
     current = registry.read_text(encoding="utf-8")
-    current = replace_once(current, "mod noise3;\n", "mod noise3;\nmod nova_native;\n", "declare Nova native effect module")
-    current = replace_once(current, "        v.extend(noise3::specs());\n", "        v.extend(noise3::specs());\n        v.extend(nova_native::specs());\n", "register Nova native effects")
+    current = replace_once(
+        current,
+        "mod noise3;\n",
+        "mod noise3;\nmod nova_native;\nmod city_sdf;\n",
+        "declare Nova native and 3D City effect modules",
+    )
+    current = replace_once(
+        current,
+        "        v.extend(noise3::specs());\n",
+        "        v.extend(noise3::specs());\n        v.extend(nova_native::specs());\n        v.extend(city_sdf::specs());\n",
+        "register Nova native and 3D City effects",
+    )
+
+    # The city renderer currently uses a bounded CPU ray marcher, not a WGSL compute kernel.
+    # Remove the stale GPU-capability entry but retain its time-dependence cache declaration.
+    gpu_start = current.find("pub const GPU_EFFECTS:")
+    if gpu_start < 0:
+        raise SystemExit("EffectCraft GPU_EFFECTS registry is missing")
+    gpu_end = current.find("];", gpu_start)
+    if gpu_end < 0:
+        raise SystemExit("EffectCraft GPU_EFFECTS registry is malformed")
+    gpu_block = current[gpu_start:gpu_end]
+    city_gpu_line = '    "com.alightcreative.effects.city_sdf",\n'
+    if city_gpu_line in gpu_block:
+        gpu_block = gpu_block.replace(city_gpu_line, "", 1)
+        current = current[:gpu_start] + gpu_block + current[gpu_end:]
     registry.write_text(current, encoding="utf-8")
     check = registry.read_text(encoding="utf-8")
-    for token in ("mod nova_native;", "v.extend(nova_native::specs());"):
+    for token in ("mod nova_native;", "mod city_sdf;", "v.extend(nova_native::specs());", "v.extend(city_sdf::specs());"):
         if check.count(token) != 1:
-            raise SystemExit(f"Nova native effects were not registered exactly once: {token}")
+            raise SystemExit(f"Nova/3D City effects were not registered exactly once: {token}")
+    gpu_start = check.find("pub const GPU_EFFECTS:")
+    gpu_end = check.find("];", gpu_start)
+    if 'com.alightcreative.effects.city_sdf' in check[gpu_start:gpu_end]:
+        raise SystemExit("3D City CPU renderer is incorrectly marked as GPU-capable")
     ui = (effectcraft / "crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
     build = (effectcraft / "crates/ui-egui/build.rs").read_text(encoding="utf-8")
     if "paint_effect_cover(&ctx, lp" not in ui or "NOVA_EFFECT_COVERS_BUILD_CFG_V1" not in build:
         raise SystemExit("Nova effect cover renderer/build flags were not installed")
-    print("Integrated native Nova image effects, BCC 3D shatter adapter and their dog-photo cover hooks.")
+    print("Integrated native Nova image effects, BCC 3D shatter adapter, clean-room 3D City renderer and effect-cover hooks.")
 
 
 if __name__ == "__main__":
