@@ -85,7 +85,7 @@ The current Ae build workflow checks out the EffectCraft Rust engine and builds 
 
 ## Native image-stage batches (2026-12-13)
 
-Eight source-level effects are now implemented from the supplied archive contracts and registered in the Ae EffectCraft CPU registry:
+Eleven source-level effects are now implemented from the supplied archive contracts and registered in the Ae EffectCraft CPU registry:
 - `nova.effect.vignette`: centre, radius, softness, amount and tint.
 - `nova.effect.capcut.posterize`: per-channel level quantization.
 - `gm.custom.scanlines`: animated horizontal scanlines with density, strength, roll speed and mix.
@@ -94,11 +94,14 @@ Eight source-level effects are now implemented from the supplied archive contrac
 - `nova.effect.capcut.temperature`: temperature and green/magenta tint.
 - `nova.effect.capcut.saturation`: saturation gain.
 - `nova.effect.am-exposure`: offset, gamma and exposure in the order documented by the archive shader.
+- `nova.effect.capcut.threshold`: luminance threshold with adjustable transition softness.
+- `nova.effect.capcut.vignette`: radial edge darkening with amount, softness and roundness.
+- `nova.effect.capcut.pixelate`: square pixel grid sampling with adjustable block size.
 
-The same eight effects are added to the AM EffectCatalog as native SkSL entries. Each entry has Chinese labels, typed controls and an alias back to the source effect ID. The original effect-browser layout and parameter-panel interaction are retained: Ae uses its existing parameter widgets; AM uses its native sliders. The AM vignette retains point and color controls.
+The same eleven effects are added to the AM EffectCatalog as native SkSL entries. Each entry has Chinese labels, typed controls and an alias back to the source effect ID. The original effect-browser layout and parameter-panel interaction are retained: Ae uses its existing parameter widgets; AM uses its native sliders. The AM vignette retains point and color controls.
 
-The Ae browser cover renderer is extended to recognize all eight IDs. The build renders eight separate PNG covers from the private `AE_DOG_REFERENCE_IMAGE_B64` dog photo, applying each matching effect algorithm; AM receives the corresponding WebP thumbnails in its real `thumb/<effect-id>.webp` lookup paths. The original photo and the archive's old thumbnails are not copied into the APK.
+The Ae browser cover renderer is extended to recognize all eleven IDs. The build renders eleven separate PNG covers from the private `AE_DOG_REFERENCE_IMAGE_B64` dog photo, applying each matching effect algorithm; AM receives the corresponding WebP thumbnails in its real `thumb/<effect-id>.webp` lookup paths. The original photo and the archive's old thumbnails are not copied into the APK.
 
-The Android build workflow now checks all eight renderers, cover files, AM JSON definitions, WebP thumbnails and catalogue registrations. The dedicated validation workflow also tests cover generation, AM import, native Rust effect regression tests and the Ae effect-browser compilation.
+The Android build workflow now checks all eleven renderers, cover files, AM JSON definitions, WebP thumbnails and catalogue registrations. The dedicated validation workflow also tests cover generation, AM import, native Rust effect regression tests and the Ae effect-browser compilation.
 
-Status remains **source-integrated, pending CI and handset verification**. These eight effects are not yet APK-verified or device-tested. This batch does not yet include host-dependent 3D shatter, multipass Deep Glow, temporal Posterize Time, JavaScript effects, or the remaining archive catalogue. The count is eight actual source-level implementations, not a claim that the full 1,631/1,997 catalogue is complete.
+Status remains **source-integrated, pending CI and handset verification**. These eleven effects are not yet APK-verified or device-tested. This batch does not yet include host-dependent 3D shatter, multipass Deep Glow, temporal Posterize Time, JavaScript effects, or the remaining archive catalogue. The count is eleven actual source-level implementations, not a claim that the full 1,631/1,997 catalogue is complete.
