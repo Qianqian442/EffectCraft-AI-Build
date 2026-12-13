@@ -44,6 +44,7 @@ mod noise;
 mod noise2;
 mod noise3;
 mod nova_native;
+mod city_sdf;
 pub mod object_matte;
 mod obsolete;
 mod ocio;
@@ -672,6 +673,7 @@ pub fn registry() -> &'static [EffectSpec] {
         v.extend(noise2::specs());
         v.extend(noise3::specs());
         v.extend(nova_native::specs());
+        v.extend(city_sdf::specs());
         v.extend(color3::specs());
         v.extend(obsolete::specs());
         v.extend(ocio::specs());
@@ -1320,7 +1322,6 @@ pub const GPU_EFFECTS: &[&str] = &[
     "ec.generate.audiowaveform",
     "ec.obsolete.basictext",
     "ec.obsolete.pathtext",
-    "com.alightcreative.effects.city_sdf",
 ];
 
 /// Effects that can read [`EffectHost::comp_scene`] (the comp camera or the first comp light):
