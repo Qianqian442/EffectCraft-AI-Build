@@ -38,6 +38,18 @@ def capcut_posterize(rgb: np.ndarray) -> np.ndarray:
     return np.clip(np.floor(rgb * levels) / max(levels - 1.0, 1.0), 0.0, 1.0)
 
 
+def gm_scanlines(rgb: np.ndarray) -> np.ndarray:
+    height, width, _ = rgb.shape
+    yy, _xx = np.mgrid[0:height, 0:width]
+    uv_y = (yy.astype(np.float32) + 0.5) / height
+    density, strength, roll, mix_amount, time = 60.0, 0.8, 6.0, 1.0, 0.0
+    phase = uv_y * density + time * roll
+    wave = 0.5 + 0.5 * np.sin(phase * 2.0 * np.pi)
+    line = (1.0 - strength) + strength * wave
+    factor = 1.0 + (line - 1.0) * mix_amount
+    return np.clip(rgb * factor[..., None], 0.0, 1.0)
+
+
 def decode_reference() -> bytes:
     value = os.environ.get("AE_DOG_REFERENCE_IMAGE_B64", "").strip()
     if not value:
@@ -66,6 +78,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
     outputs = {
         "nova.effect.vignette": ("nova-effect-vignette.png", vignette(base)),
         "nova.effect.capcut.posterize": ("nova-effect-capcut-posterize.png", capcut_posterize(base)),
+        "gm.custom.scanlines": ("nova-effect-gm-scanlines.png", gm_scanlines(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -96,6 +109,7 @@ def self_test() -> None:
     fixture = np.stack((xx / 31.0, yy / 31.0, np.full_like(xx, 0.6)), axis=-1).astype(np.float32)
     assert not np.allclose(vignette(fixture), fixture)
     assert not np.allclose(capcut_posterize(fixture), fixture)
+    assert not np.allclose(gm_scanlines(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
