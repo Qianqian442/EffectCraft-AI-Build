@@ -117,3 +117,13 @@ Added two more independent CPU renderers to `crates/effects/src/nova_native.rs` 
 ## Native image-stage batch 3 (2026-12-13)
 
 Added three more image-stage implementations based on the archive XML contracts: `nova.effect.vegasblackandwhite` (simple RGB mean with linear blend), `nova.effect.vegasbrightnesscontrast` (VEGAS contrast pivot formula), and `nova.effect.vibrance` (saturation-weighted vibrance with optional orange/skin-range protection). Each is registered with its own native controls; tests cover formula endpoints/identity and alpha preservation. Source-registered total is now sixteen. Android APK inclusion, AM catalogue registration and generated dog-reference covers are still unverified and remain separate integration tasks.
+
+
+
+## Native image-stage batch 4 (2026-12-13)
+
+Added two further native CPU image effects from the supplied XML contracts:
+- `nova.effect.am-invert`: three independent RGB inversion switches, leaving alpha unchanged.
+- `nova.effect.solarize`: threshold/softness solarization with luminance, all-channel, or per-channel modes.
+
+Both are registered through `nova_native::specs()` in the EffectCraft registry and have regression tests for channel behavior and alpha preservation. Source-registered native image-stage count is now eighteen. This does not imply the complete archive has been ported: these two new entries have not yet been added to the AM EffectCatalog or the per-effect dog-reference cover pipeline, and CI is pending. No APK/device verification is claimed.
