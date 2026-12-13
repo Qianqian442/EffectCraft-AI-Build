@@ -3246,9 +3246,170 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported 223 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
+    print("Imported 228 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
 
 
+
+EFFECTS.extend([
+    {
+        "id": "nova-ultramotion-ordereddither",
+        "name": "8×8 有序抖动",
+        "category": "stylize",
+        "description": "使用 8×8 Bayer 矩阵和多级量化形成高质量有序抖动。",
+        "aliases": ["Ordered Dither", "nova.effect.ultramotion.ordereddither"],
+        "params": [
+            {"id":"levels","label":"色彩层级","type":"float","default":5.0,"min":2.0,"max":32.0,"step":1.0},
+            {"id":"scale","label":"抖动网格尺寸","type":"float","default":2.0,"min":1.0,"max":16.0,"step":0.5},
+            {"id":"strength","label":"抖动强度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01}
+        ],
+        "sksl": f"""// {MARKER}: native 8x8 Bayer ordered dither.
+uniform shader image; uniform float2 size; uniform float levels; uniform float scale; uniform float strength;
+float bayer8(int i){
+    if(i==0)return 0.0/64.0;if(i==1)return 32.0/64.0;if(i==2)return 8.0/64.0;if(i==3)return 40.0/64.0;
+    if(i==4)return 2.0/64.0;if(i==5)return 34.0/64.0;if(i==6)return 10.0/64.0;if(i==7)return 42.0/64.0;
+    if(i==8)return 48.0/64.0;if(i==9)return 16.0/64.0;if(i==10)return 56.0/64.0;if(i==11)return 24.0/64.0;
+    if(i==12)return 50.0/64.0;if(i==13)return 18.0/64.0;if(i==14)return 58.0/64.0;if(i==15)return 26.0/64.0;
+    if(i==16)return 12.0/64.0;if(i==17)return 44.0/64.0;if(i==18)return 4.0/64.0;if(i==19)return 36.0/64.0;
+    if(i==20)return 14.0/64.0;if(i==21)return 46.0/64.0;if(i==22)return 6.0/64.0;if(i==23)return 38.0/64.0;
+    if(i==24)return 60.0/64.0;if(i==25)return 28.0/64.0;if(i==26)return 52.0/64.0;if(i==27)return 20.0/64.0;
+    if(i==28)return 62.0/64.0;if(i==29)return 30.0/64.0;if(i==30)return 54.0/64.0;if(i==31)return 22.0/64.0;
+    if(i==32)return 3.0/64.0;if(i==33)return 35.0/64.0;if(i==34)return 11.0/64.0;if(i==35)return 43.0/64.0;
+    if(i==36)return 1.0/64.0;if(i==37)return 33.0/64.0;if(i==38)return 9.0/64.0;if(i==39)return 41.0/64.0;
+    if(i==40)return 51.0/64.0;if(i==41)return 19.0/64.0;if(i==42)return 59.0/64.0;if(i==43)return 27.0/64.0;
+    if(i==44)return 49.0/64.0;if(i==45)return 17.0/64.0;if(i==46)return 57.0/64.0;if(i==47)return 25.0/64.0;
+    if(i==48)return 15.0/64.0;if(i==49)return 47.0/64.0;if(i==50)return 7.0/64.0;if(i==51)return 39.0/64.0;
+    if(i==52)return 13.0/64.0;if(i==53)return 45.0/64.0;if(i==54)return 5.0/64.0;if(i==55)return 37.0/64.0;
+    if(i==56)return 63.0/64.0;if(i==57)return 31.0/64.0;if(i==58)return 55.0/64.0;if(i==59)return 23.0/64.0;
+    if(i==60)return 61.0/64.0;if(i==61)return 29.0/64.0;if(i==62)return 53.0/64.0;return 21.0/64.0;
+}
+half4 main(float2 coord){
+    half4 src=image.eval(coord);float2 p=floor(coord/max(scale,1.0));
+    int ix=int(mod(p.x,8.0));int iy=int(mod(p.y,8.0));float threshold=bayer8(iy*8+ix)-0.5;
+    float n=max(floor(levels+0.5)-1.0,1.0);
+    float3 c=floor(float3(src.rgb)*n+threshold*strength+0.5)/n;
+    return half4(c,src.a);
+}
+""",
+        "cover_file": "nova-effect-ordered-dither.png"
+    },
+    {
+        "id": "nova-ultramotion-pixelsortvert",
+        "name": "垂直亮度像素排序",
+        "category": "stylize",
+        "description": "以垂直方向搜索高亮像素，形成纵向拖影故障效果。",
+        "aliases": ["Pixel Sort Vertical", "nova.effect.ultramotion.pixelsortvert"],
+        "params": [
+            {"id":"threshold","label":"亮度阈值","type":"float","default":0.6,"min":0.0,"max":1.0,"step":0.01},
+            {"id":"comprimento","label":"拖拽长度","type":"float","default":0.08,"min":0.0,"max":0.4,"step":0.005},
+            {"id":"axis","label":"排序方向","type":"float","default":1.0,"min":0.0,"max":1.0,"step":1.0}
+        ],
+        "sksl": f"""// {MARKER}: native vertical brightness pixel sorting.
+uniform shader image;uniform float2 size;uniform float threshold;uniform float comprimento;
+half4 main(float2 coord){
+    half4 src=image.eval(coord);float3 L=float3(0.2126,0.7152,0.0722);float bestL=dot(float3(src.rgb),L);half4 best=src;
+    float maxN=min(comprimento*size.y,60.0);
+    for(int i=1;i<=60;i++){if(float(i)>maxN)break;half4 c=image.eval(clamp(coord-float2(0.0,float(i)),float2(0.0),size));float l=dot(float3(c.rgb),L);if(l>threshold&&l>bestL){best=c;bestL=l;}}
+    return best;
+}
+""",
+        "cover_file": "nova-effect-pixel-sort-vertical.png"
+    },
+    {
+        "id": "nova-ultramotion-holomatrix-ii",
+        "name": "全息矩阵 II",
+        "category": "stylize",
+        "description": "字符网格、扫描线、流动亮度与青绿色辉光组成的全息矩阵。",
+        "aliases": ["Holo Matrix II", "nova.effect.ultramotion.holomatrix_ii"],
+        "params": [
+            {"id":"cellWidth","label":"字符单元宽度","type":"float","default":10.0,"min":2.0,"max":32.0,"step":1.0},
+            {"id":"cellHeight","label":"字符单元高度","type":"float","default":16.0,"min":4.0,"max":48.0,"step":1.0},
+            {"id":"speed","label":"矩阵流速","type":"float","default":1.0,"min":0.0,"max":5.0,"step":0.05},
+            {"id":"glow","label":"字符辉光","type":"float","default":1.4,"min":0.0,"max":3.0,"step":0.01},
+            {"id":"scanline","label":"扫描线强度","type":"float","default":0.4,"min":0.0,"max":1.0,"step":0.01},
+            {"id":"tint","label":"矩阵颜色","type":"color","default":"#19F2D9FF"},
+            {"id":"darken","label":"背景压暗","type":"float","default":0.65,"min":0.0,"max":1.0,"step":0.01}
+        ],
+        "sksl": f"""// {MARKER}: native animated Holo Matrix II overlay.
+uniform shader image;uniform float2 size;uniform float time;uniform float cellWidth;uniform float cellHeight;uniform float speed;uniform float glow;uniform float scanline;uniform float4 tint;uniform float darken;
+float holoHash(float2 p){return fract(sin(dot(p,float2(127.1,311.7)))*43758.5453);}
+half4 main(float2 coord){
+    float2 cell=floor(coord/float2(cellWidth,cellHeight));float2 f=fract(coord/float2(cellWidth,cellHeight));
+    float phase=fract(time*speed*0.27+holoHash(cell)*3.0);
+    float bar=(1.0-smoothstep(0.2,0.35,abs(f.x-0.5)))*(1.0-smoothstep(0.43,0.5,abs(f.y-0.5)));
+    float glyph=step(0.42,holoHash(cell+float2(floor(time*speed),7.13)));
+    float pulse=0.5+0.5*cos(phase*6.2831853);
+    float matrix=clamp(bar*glyph*pulse*glow,0.0,1.0);
+    float line=1.0-scanline*(1.0-(0.5+0.5*sin(coord.y*0.24))*0.45);
+    half4 src=image.eval(coord);
+    return half4(clamp(float3(src.rgb)*(1.0-darken)*line+tint.rgb*matrix,0.0,1.0),src.a);
+}
+""",
+        "cover_file": "nova-effect-holomatrix-ii.png"
+    },
+    {
+        "id": "nova-ultramotion-dead-pixel",
+        "name": "坏点故障",
+        "category": "stylize",
+        "description": "通过随机块状坏点覆盖原图，控制密度、尺寸、随机种子和边缘柔和度。",
+        "aliases": ["Dead Pixel", "nova.effect.ultramotion.dead_pixel"],
+        "params": [
+            {"id":"density","label":"坏点密度","type":"float","default":0.08,"min":0.0,"max":1.0,"step":0.001},
+            {"id":"size","label":"坏点簇尺寸","type":"float","default":2.0,"min":1.0,"max":12.0,"step":1.0},
+            {"id":"seed","label":"随机种子","type":"float","default":13.0,"min":0.0,"max":10000.0,"step":1.0},
+            {"id":"deadColor","label":"坏点颜色","type":"color","default":"#000000FF"},
+            {"id":"softness","label":"边缘柔和度","type":"float","default":0.1,"min":0.0,"max":1.0,"step":0.01}
+        ],
+        "sksl": f"""// {MARKER}: native seeded dead-pixel and cluster overlay.
+uniform shader image;uniform float2 size;uniform float density;uniform float blockSize;uniform float seed;uniform float4 deadColor;uniform float softness;
+float deadHash(float2 p){return fract(sin(dot(p+seed,float2(127.1,311.7)))*43758.5453);}
+half4 main(float2 coord){
+    float2 cell=floor(coord/max(blockSize,1.0));float2 f=fract(coord/max(blockSize,1.0));
+    float alive=step(density,deadHash(cell));float edge=1.0-smoothstep(0.35,0.5,max(abs(f.x-0.5),abs(f.y-0.5)));
+    float amount=(1.0-softness)+softness*edge;half4 src=image.eval(coord);
+    return half4(mix(deadColor.rgb,float3(src.rgb),alive*amount),src.a);
+}
+""",
+        "cover_file": "nova-effect-dead-pixel.png"
+    },
+    {
+        "id": "nova-ultramotion-synthwave",
+        "name": "合成波霓虹",
+        "category": "stylize",
+        "description": "复古霓虹太阳、渐变天空和随时间滚动的透视网格。",
+        "aliases": ["Synthwave", "nova.effect.ultramotion.synthwave"],
+        "params": [
+            {"id":"horizon","label":"地平线位置","type":"float","default":0.62,"min":0.1,"max":0.9,"step":0.01},
+            {"id":"gridDensity","label":"网格密度","type":"float","default":26.0,"min":4.0,"max":80.0,"step":1.0},
+            {"id":"sunSize","label":"太阳尺寸","type":"float","default":0.4,"min":0.1,"max":0.9,"step":0.01},
+            {"id":"glow","label":"霓虹辉光","type":"float","default":1.6,"min":0.0,"max":3.0,"step":0.01},
+            {"id":"speed","label":"动画速度","type":"float","default":0.8,"min":0.0,"max":4.0,"step":0.01},
+            {"id":"amount","label":"效果混合","type":"float","default":0.8,"min":0.0,"max":1.0,"step":0.01},
+            {"id":"topColor","label":"天空上部颜色","type":"color","default":"#0F0333FF"},
+            {"id":"bottomColor","label":"天空下部颜色","type":"color","default":"#330866FF"},
+            {"id":"neonColor","label":"网格霓虹颜色","type":"color","default":"#00D9FFFF"},
+            {"id":"sunColor","label":"太阳颜色","type":"color","default":"#FF1F8CFF"}
+        ],
+        "sksl": f"""// {MARKER}: native animated synthwave sunset and perspective neon grid.
+uniform shader image;uniform float2 size;uniform float time;uniform float horizon;uniform float gridDensity;uniform float sunSize;uniform float glow;uniform float speed;uniform float amount;
+uniform float4 topColor;uniform float4 bottomColor;uniform float4 neonColor;uniform float4 sunColor;
+half4 main(float2 coord){
+    float2 uv=coord/max(size,float2(1.0));float yy=(uv.y-horizon)/max(1.0-horizon,0.01);float x=(uv.x-0.5)*2.0;
+    float dist=length(float2(x,yy-0.25)*float2(1.0,0.9));float sunMask=1.0-smoothstep(sunSize,sunSize+0.05,dist);
+    float stripe=step(0.08,fract(yy*18.0+time*speed*0.12));
+    float vertical=1.0-smoothstep(0.018,0.045,abs(fract((x/max(yy,0.03)*2.0+1.0)*gridDensity*0.5)-0.5));
+    float horizontal=1.0-smoothstep(0.015,0.05,abs(fract(max(yy,0.0)*gridDensity*0.5+time*speed)-0.5));
+    float grid=max(vertical,horizontal)*smoothstep(0.0,0.18,max(yy,0.0));
+    float skyMix=smoothstep(horizon-0.25,horizon,uv.y);
+    float3 sky=mix(topColor.rgb,bottomColor.rgb,skyMix)*0.25;
+    float3 sun=sunColor.rgb*(1.0-smoothstep(sunSize*0.35,sunSize,dist))*sunMask*stripe;
+    float3 neon=neonColor.rgb*grid*glow;
+    float3 effect=clamp(sky+sun+neon,0.0,1.0);half4 src=image.eval(coord);
+    return half4(mix(float3(src.rgb),effect,amount),src.a);
+}
+""",
+        "cover_file": "nova-effect-synthwave.png"
+    }
+])
 
 SDF3D_COMMON_PARAMS = [
     {"id":"positionX","label":"世界位置 X","type":"float","default":0.0,"min":-1000.0,"max":1000.0,"step":1.0},
@@ -3468,7 +3629,7 @@ def self_test() -> None:
         assert MARKER in effect["sksl"], f"Missing shader source marker in {effect['id']}"
         assert "__SDF_EXPR__" not in effect["sksl"], f"Unexpanded SDF body in {effect['id']}"
         assert effect["cover_file"].endswith(".png"), f"Missing individual SDF cover in {effect['id']}"
-    assert len({item["id"] for item in EFFECTS}) == 223
+    assert len({item["id"] for item in EFFECTS}) == 228
     for item in EFFECTS:
         assert len(item["params"]) <= 32
         assert item["sksl"].count("half4 main(float2 coord)") == 1
