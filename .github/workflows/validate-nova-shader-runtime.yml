@@ -73,7 +73,6 @@ jobs:
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
           cp vendor/effectcraft/crates/effects/src/sim2.rs "$TMP/engine/crates/effects/src/sim2.rs"
-          cp vendor/effectcraft/crates/effects/src/sim2.rs "$TMP/engine/crates/effects/src/sim2.rs"
           EFFECTCRAFT_DIR="$TMP/engine" BUILD_ASSETS_DIR="${GITHUB_WORKSPACE}" python3 .github/scripts/integrate_nova_native_effects.py
           grep -Fq 'com.alightcreative.effects.city_sdf' "$TMP/engine/crates/effects/src/city_sdf.rs"
           grep -Fq 'v.extend(city_sdf::specs());' "$TMP/engine/crates/effects/src/lib.rs"
