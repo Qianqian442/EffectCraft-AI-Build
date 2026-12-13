@@ -1033,6 +1033,25 @@ fn ae_solid_composite(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     for p in &mut buf.img.data{let src=[p[0],p[1],p[2]];for c in 0..3{let a=color[c] as f32;let b=src[c];p[c]=match mode{0=>a*(1.0-op)+b*op,1=>a*(1.0-op)+a*b*op,2=>a*(1.0-op)+(1.0-(1.0-a)*(1.0-b))*op,3=>(a+b*op).min(1.0),_=>{let v=if a<=0.5{2.0*a*b}else{1.0-2.0*(1.0-a)*(1.0-b)};a*(1.0-op)+v*op}}.clamp(0.0,1.0);}}buf
 }
 
+fn ae_morphology(ctx:&EffectCtx,mut buf:Buf,dilate:bool)->Buf{
+ let radius=ctx.params.f("radius").round().clamp(1.0,10.0) as usize;let channel=ctx.params.f("channel").round().clamp(0.0,5.0) as usize;
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let src=buf.img.data.clone();
+ for y in 0..h{for x in 0..w{let mut m=if dilate{[0.0f32;4]}else{[1.0f32;4]};
+  for yy in y.saturating_sub(radius)..=(y+radius).min(h-1){for xx in x.saturating_sub(radius)..=(x+radius).min(w-1){let p=src[yy*w+xx];for c in 0..4{m[c]=if dilate{m[c].max(p[c])}else{m[c].min(p[c])};}}}
+  let p=&mut buf.img.data[y*w+x];match channel{0|2=>{p[0]=m[0];p[1]=m[1];p[2]=m[2];},1=>p[3]=m[3],3=>p[0]=m[0],4=>p[1]=m[1],_=>p[2]=m[2]}
+ }}buf
+}
+fn ae_maximum(ctx:&EffectCtx,buf:Buf)->Buf{ae_morphology(ctx,buf,true)}
+fn ae_minimum(ctx:&EffectCtx,buf:Buf)->Buf{ae_morphology(ctx,buf,false)}
+fn ae_tint_highlights_shadows(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let shadow=ctx.params.color("shadowColor");let highlight=ctx.params.color("highlightColor");let balance=ctx.params.f("balance");let softness=ctx.params.f("softness").max(0.001);let preserve=ctx.params.f("preserveLuminance")>0.5;let amount=ctx.params.f("amountToTint").clamp(0.0,1.0) as f32;
+ for p in &mut buf.img.data{let src=[p[0],p[1],p[2]];let l=src[0] as f64*0.299+src[1] as f64*0.587+src[2] as f64*0.114;let t=((l-(balance-softness))/(2.0*softness)).clamp(0.0,1.0);let t=t*t*(3.0-2.0*t);
+  let mut out=[0.0f32;3];for c in 0..3{out[c]=(shadow[c]*(1.0-t)+highlight[c]*t) as f32;}
+  if preserve{let lo=out[0] as f64*0.299+out[1] as f64*0.587+out[2] as f64*0.114;let delta=(l-lo) as f32;for c in 0..3{out[c]=(out[c]+delta).clamp(0.0,1.0);}}
+  for c in 0..3{p[c]=src[c]+(out[c]-src[c])*amount;}
+ }buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1479,6 +1498,18 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         id: "nova.effect.ae.solidcomposite", name: "纯色合成（AE）", category: "色彩校正",
         params: vec![p("solidColor","合成颜色",col([1.0,0.31,0.31,1.0]),ParamUi::Color),p("sourceOpacity","原图混合强度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),p("blend","混合模式（0=正常，1=正片叠底，2=滤色，3=相加，4=叠加）",num(0.0),slider(0.0,4.0,0.0,4.0,0))],
         render: ae_solid_composite, gpu: false, float: true,
+    }, EffectSpec {
+        id:"nova.effect.ae.maximum",name:"最大值（AE）",category:"风格化",
+        params:vec![p("radius","形态半径（像素）",num(1.0),slider(1.0,10.0,1.0,10.0,0)),p("channel","作用通道（0=颜色，1=透明度，2=RGB，3=红，4=绿，5=蓝）",num(0.0),slider(0.0,5.0,0.0,5.0,0))],
+        render:ae_maximum,gpu:false,float:true,
+    }, EffectSpec {
+        id:"nova.effect.ae.minimum",name:"最小值（AE）",category:"风格化",
+        params:vec![p("radius","形态半径（像素）",num(1.0),slider(1.0,10.0,1.0,10.0,0)),p("channel","作用通道（0=颜色，1=透明度，2=RGB，3=红，4=绿，5=蓝）",num(0.0),slider(0.0,5.0,0.0,5.0,0))],
+        render:ae_minimum,gpu:false,float:true,
+    }, EffectSpec {
+        id:"nova.effect.ae.tinthlsh",name:"高光与阴影着色（AE）",category:"色彩校正",
+        params:vec![p("shadowColor","阴影颜色",col([0.10,0.18,0.36,1.0]),ParamUi::Color),p("highlightColor","高光颜色",col([0.96,0.91,0.75,1.0]),ParamUi::Color),p("balance","明暗平衡",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("softness","过渡柔和度",num(0.1),slider(0.001,0.5,0.001,0.5,3)),p("preserveLuminance","保留亮度",num(0.0),slider(0.0,1.0,0.0,1.0,0)),p("amountToTint","着色强度",num(1.0),slider(0.0,1.0,0.0,1.0,2))],
+        render:ae_tint_highlights_shadows,gpu:false,float:true,
     }, EffectSpec {
         id: "nova.effect.ae.mirror",
         name: "镜像（AE）",
@@ -2102,6 +2133,8 @@ mod tests {
     #[test] fn ae_noise_alpha_preserves_rgb(){let params=Params{values:HashMap::from([("noiseType".into(),Value::Scalar(0.0)),("amount".into(),Value::Scalar(1.0)),("randomSeed".into(),Value::Scalar(2.0))])};let mut image=effectcraft_raster::Image::new(2,2);for p in &mut image.data{*p=[0.2,0.4,0.6,0.5];}let ctx=EffectCtx{params:&params,time:0.0,layer_size:[2.0,2.0],seed:0,adjustment:false,env:Default::default()};let out=ae_noise_alpha(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});assert_eq!(&out.img.data[0][0..3],&[0.2,0.4,0.6]);}
     #[test] fn ae_motion_tile_default_is_identity(){let params=Params{values:HashMap::from([("tileCenter".into(),Value::Vec2([0.5,0.5])),("tileWidth".into(),Value::Scalar(1.0)),("tileHeight".into(),Value::Scalar(1.0)),("mirrorEdges".into(),Value::Scalar(0.0)),("phase".into(),Value::Scalar(0.0)),("horizontalPhaseShift".into(),Value::Scalar(0.0))])};let mut image=effectcraft_raster::Image::new(2,2);image.data=vec![[0.1,0.0,0.0,1.0],[0.2,0.0,0.0,1.0],[0.3,0.0,0.0,1.0],[0.4,0.0,0.0,1.0]];let ctx=EffectCtx{params:&params,time:0.0,layer_size:[2.0,2.0],seed:0,adjustment:false,env:Default::default()};let out=ae_motion_tile(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});assert_eq!(out.img.data,image.data);}
     #[test] fn ae_venetian_blinds_zero_completion_keeps_alpha(){let params=Params{values:HashMap::from([("completion".into(),Value::Scalar(0.0)),("direction".into(),Value::Scalar(0.0)),("width".into(),Value::Scalar(10.0)),("feather".into(),Value::Scalar(0.0))])};let mut image=effectcraft_raster::Image::new(2,1);for p in &mut image.data{*p=[0.2,0.3,0.4,0.7];}let ctx=EffectCtx{params:&params,time:0.0,layer_size:[2.0,1.0],seed:0,adjustment:false,env:Default::default()};let out=ae_venetian_blinds(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});assert!(out.img.data.iter().all(|p|p[3]>0.69));}
+    #[test] fn ae_maximum_dilates_and_minimum_erodes(){let params=Params{values:HashMap::from([("radius".into(),Value::Scalar(1.0)),("channel".into(),Value::Scalar(0.0))])};let mut image=effectcraft_raster::Image::new(3,3);image.data[4]=[1.0,1.0,1.0,1.0];let ctx=EffectCtx{params:&params,time:0.0,layer_size:[3.0,3.0],seed:0,adjustment:false,env:Default::default()};let max=ae_maximum(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});let min=ae_minimum(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});assert!(max.img.data[0][0]>0.99);assert!(min.img.data[0][0]<0.01);}
+    #[test] fn ae_tint_hlsh_preserves_alpha_and_blends(){let params=Params{values:HashMap::from([("shadowColor".into(),Value::Color([0.0,0.0,0.0,1.0])),("highlightColor".into(),Value::Color([1.0,1.0,1.0,1.0])),("balance".into(),Value::Scalar(0.5)),("softness".into(),Value::Scalar(0.1)),("preserveLuminance".into(),Value::Scalar(0.0)),("amountToTint".into(),Value::Scalar(1.0))])};let mut image=effectcraft_raster::Image::new(1,1);image.data[0]=[0.9,0.2,0.1,0.37];let ctx=EffectCtx{params:&params,time:0.0,layer_size:[1.0,1.0],seed:0,adjustment:false,env:Default::default()};let out=ae_tint_highlights_shadows(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});assert!(out.img.data[0][0]>0.99);assert_eq!(out.img.data[0][3],0.37);}
     #[test]
     fn vignette_preserves_center_and_tints_outer_edge() {
         let params = Params {
