@@ -119,7 +119,7 @@ fn card_dance_params() -> Vec<crate::ParamSpec> {
                 "先定位再旋转 YZX".into(), "先定位再旋转 ZXY".into(), "先定位再旋转 ZYX".into(),
             ] };
         } else if param.id == "lighting/lightType" {
-            param.ui = ParamUi::Popup { options: vec!["点光源".into(), "平行光".into(), "合成第一盏灯".into()] };
+            param.ui = ParamUi::Popup { options: vec!["平行光".into(), "点光源".into(), "合成第一盏灯".into()] };
         }
     }
     v
