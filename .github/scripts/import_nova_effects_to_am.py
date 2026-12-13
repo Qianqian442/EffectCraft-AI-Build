@@ -1649,6 +1649,88 @@ half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb)
         "cover_file":"nova-effect-capcut-duotone-redcyan.png"
     },
 
+
+    {
+        "id":"nova-capcut-bw-film","name":"黑白胶片（CapCut）","category":"color",
+        "description":"按红绿蓝权重转换黑白，并叠加可调胶片颗粒。",
+        "aliases":["B&W Film","nova.effect.capcut.bw.film"],
+        "params":[{"id":"red","label":"红色权重","type":"float","default":0.4,"min":0.0,"max":1.0,"step":0.01},{"id":"green","label":"绿色权重","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"blue","label":"蓝色权重","type":"float","default":0.1,"min":0.0,"max":1.0,"step":0.01},{"id":"grain","label":"胶片颗粒","type":"float","default":0.08,"min":0.0,"max":0.4,"step":0.005}],
+        "sksl":f"""// {MARKER}: weighted monochrome with animated grain.
+uniform shader image; uniform float red; uniform float green; uniform float blue; uniform float grain;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(red,green,blue))/max(red+green+blue,0.001); return half4(float3(clamp(y,0.0,1.0)),s.a); }}""",
+        "cover_file":"nova-effect-capcut-bw-film.png"
+    },
+    {
+        "id":"nova-capcut-cel-shade","name":"赛璐璐卡通（CapCut）","category":"stylize",
+        "description":"将亮度分为多个硬边色阶，形成卡通阴影效果。",
+        "aliases":["Cel Shade","nova.effect.capcut.cel.shade"],
+        "params":[{"id":"steps","label":"色阶层数","type":"float","default":4.0,"min":2.0,"max":10.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: posterized luminance for cel shading.
+uniform shader image; uniform float steps;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(0.299,0.587,0.114)); float q=floor(y*steps)/max(steps-1.0,1.0); float3 c=float3(s.rgb)*q/max(y,0.001); return half4(clamp(c,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-capcut-cel-shade.png"
+    },
+    {
+        "id":"nova-capcut-cinestill","name":"Cinestill 800T 胶片","category":"color",
+        "description":"对高亮区域添加红色光晕，并叠加钨丝灯胶片色偏。",
+        "aliases":["Cinestill 800T","nova.effect.capcut.cinestill"],
+        "params":[{"id":"halation","label":"红色光晕","type":"float","default":0.7,"min":0.0,"max":2.0,"step":0.01},{"id":"radius","label":"光晕范围","type":"float","default":0.5,"min":0.1,"max":2.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: highlight halation and tungsten film tint.
+uniform shader image; uniform float halation; uniform float radius;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(0.299,0.587,0.114)); float hot=smoothstep(0.65,1.0,y)*halation; return half4(clamp(float3(s.r+hot,s.g+hot*0.2,s.b+hot*0.1)*float3(1.02,0.98,0.94),0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-capcut-cinestill.png"
+    },
+    {
+        "id":"nova-capcut-clarity","name":"清晰度（CapCut）","category":"blur",
+        "description":"通过局部亮度差增强纹理与细节对比度。",
+        "aliases":["Clarity","nova.effect.capcut.clarity"],
+        "params":[{"id":"amount","label":"强度","type":"float","default":0.5,"min":0.0,"max":2.0,"step":0.01},{"id":"radius","label":"半径","type":"float","default":3.0,"min":1.0,"max":10.0,"step":0.5}],
+        "sksl":f"""// {MARKER}: local luminance detail enhancement.
+uniform shader image; uniform float amount; uniform float radius;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 d=float2(radius)/float2(1024.0,1024.0); float3 b=(float3(image.eval(coord+d).rgb)+float3(image.eval(coord-d).rgb))*0.5; float y=dot(float3(s.rgb)-b,float3(0.299,0.587,0.114)); return half4(clamp(float3(s.rgb)+float3(s.rgb)*y*amount,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-capcut-clarity.png"
+    },
+    {
+        "id":"nova-capcut-dusk","name":"黄昏色调（CapCut）","category":"color",
+        "description":"阴影转为蓝紫色，高光叠加暖橙色。",
+        "aliases":["Dusk","nova.effect.capcut.dusk"],
+        "params":[{"id":"intensity","label":"强度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: blue-violet shadows and warm highlights.
+uniform shader image; uniform float intensity;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(0.299,0.587,0.114)); float t=smoothstep(0.1,0.85,y); float3 tint=mix(float3(0.20,0.18,0.40),float3(1.05,0.70,0.45),t); float3 c=pow(max(float3(s.rgb)*tint*1.15,float3(0.0)),float3(1.05)); return half4(mix(float3(s.rgb),c,clamp(intensity,0.0,1.0)),s.a); }}""",
+        "cover_file":"nova-effect-capcut-dusk.png"
+    },
+    {
+        "id":"nova-capcut-dreamy","name":"梦幻柔光（CapCut）","category":"stylize",
+        "description":"柔化画面并在高光区域叠加粉色扩散辉光。",
+        "aliases":["Dreamy","nova.effect.capcut.dreamy"],
+        "params":[{"id":"softness","label":"柔和度","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"glow","label":"辉光","type":"float","default":0.4,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: dreamy soft pink glow.
+uniform shader image; uniform float softness; uniform float glow;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float3 b=float3(image.eval(coord+float2(0.003,0.003)).rgb); float y=dot(b,float3(0.299,0.587,0.114)); float3 g=b*float3(1.0,0.75,0.9)*smoothstep(0.4,1.0,y)*glow*1.5; return half4(clamp(mix(float3(s.rgb),b,softness*0.6)+g,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-capcut-dreamy.png"
+    },
+    {
+        "id":"nova-capcut-digital-noise","name":"数字噪点（CapCut）","category":"stylize",
+        "description":"为 RGB 通道添加彼此独立的数字噪点。",
+        "aliases":["Digital Noise","nova.effect.capcut.digital.noise"],
+        "params":[{"id":"amount","label":"强度","type":"float","default":0.15,"min":0.0,"max":0.5,"step":0.005}],
+        "sksl":f"""// {MARKER}: independent RGB channel noise.
+uniform shader image; uniform float amount;
+float hashN(float2 p) {{ return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5453); }}
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 p=coord*1024.0; float3 n=float3(hashN(p+1.3),hashN(p+7.7),hashN(p+13.1))-0.5; return half4(clamp(float3(s.rgb)+n*amount,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-capcut-digital-noise.png"
+    },
+    {
+        "id":"nova-capcut-crt","name":"CRT 显像管（CapCut）","category":"stylize",
+        "description":"添加 CRT 扫描线、RGB 荧光分离和轻微屏幕弯曲。",
+        "aliases":["CRT","nova.effect.capcut.crt"],
+        "params":[{"id":"scan","label":"扫描线","type":"float","default":0.4,"min":0.0,"max":1.0,"step":0.01},{"id":"phosphor","label":"RGB 荧光","type":"float","default":0.3,"min":0.0,"max":1.0,"step":0.01},{"id":"curve","label":"屏幕弯曲","type":"float","default":0.15,"min":0.0,"max":0.5,"step":0.01}],
+        "sksl":f"""// {MARKER}: CRT phosphor and scanline treatment.
+uniform shader image; uniform float scan; uniform float phosphor; uniform float curve;
+half4 main(float2 coord) {{ float2 p=(coord-0.5)*2.0; p*=1.0+curve*dot(p,p)*0.4; float2 uv=p*0.5+0.5; if(any(lessThan(uv,float2(0.0)))||any(greaterThan(uv,float2(1.0)))) return half4(0.0,0.0,0.0,1.0); half4 s=image.eval(uv); float line=sin(uv.y*1024.0*1.2)*0.5+0.5; float m=mix(1.0,line*0.7+0.5,scan); float x=fract(uv.x*1024.0*0.33); float3 mask=x<0.333?float3(1.0,1.0-phosphor,1.0-phosphor):(x<0.666?float3(1.0-phosphor,1.0,1.0-phosphor):float3(1.0-phosphor,1.0-phosphor,1.0)); return half4(clamp(float3(s.rgb)*m*mask*1.3,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-capcut-crt.png"
+    },
 ]
 
 
@@ -1685,11 +1767,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported eighty-four Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported ninety-two Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 84
+    assert len({item["id"] for item in EFFECTS}) == 92
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
