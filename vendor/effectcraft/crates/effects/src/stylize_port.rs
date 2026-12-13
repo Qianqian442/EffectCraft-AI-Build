@@ -1144,6 +1144,117 @@ fn starfield(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+const STAR_TUNNEL_3D_ID: &str = "com.alightcreative.effects.star_tunnel_camera";
+
+fn star_random(value: f64) -> f64 {
+    fract((value*123.456).sin()*23.4567+(value*345.678).sin()*45.6789+(value*456.789).sin()*56.789)
+}
+
+fn rotate_x3(v: [f64;3], a: f64) -> [f64;3] {
+    let (s,c)=a.sin_cos();
+    [v[0],c*v[1]+s*v[2],-s*v[1]+c*v[2]]
+}
+fn rotate_y3(v: [f64;3], a: f64) -> [f64;3] {
+    let (s,c)=a.sin_cos();
+    [c*v[0]+s*v[2],v[1],-s*v[0]+c*v[2]]
+}
+fn rotate_z3(v: [f64;3], a: f64) -> [f64;3] {
+    let (s,c)=a.sin_cos();
+    [c*v[0]+s*v[1],-s*v[0]+c*v[1],v[2]]
+}
+
+fn star_particle_shade(ray: [f64;3], z_pos: f64, seed: f64, size: f64, trail: f64, brightness: f64) -> ([f64;3], f64) {
+    const STEPS: f64=121.0;
+    let angle=ray[0].atan2(ray[1]);
+    let angle_fraction=fract(angle/(2.0*std::f64::consts::PI));
+    let segment=(angle_fraction*STEPS+seed).floor()+0.5-seed;
+    let particle_angle=segment/STEPS*(2.0*std::f64::consts::PI);
+    let segment_pos=segment/STEPS;
+    let radius=0.8+star_random(segment_pos+seed)*(5.0-0.8);
+    let ray_xy_len=ray[0].hypot(ray[1]).max(1e-5);
+    let tunnel_z=ray[2]/(ray_xy_len/radius)+z_pos;
+    let repeat=1.0+star_random(segment_pos+0.1+seed);
+    let ring=(tunnel_z/repeat).ceil()-0.5;
+    let particle_z=ring*repeat-z_pos;
+    let particle_id=segment.floor()+4096.0*ring.floor();
+    let particle=[particle_angle.sin()*radius,particle_angle.cos()*radius,particle_z];
+
+    let norm_xy=[ray[0]/ray_xy_len,ray[1]/ray_xy_len];
+    let d1=(particle[0]*norm_xy[0]+particle[1]*norm_xy[1])/ray_xy_len;
+    let closest2d=[ray[0]*d1,ray[1]*d1,ray[2]*d1];
+    let mut clamped=particle;
+    clamped[2]=closest2d[2].clamp(particle[2]-trail,particle[2]+trail);
+    let d=clamped[0]*ray[0]+clamped[1]*ray[1]+clamped[2]*ray[2];
+    let closest=[ray[0]*d,ray[1]*d,ray[2]*d];
+    let delta=[clamped[0]-closest[0],clamped[1]-closest[1],clamped[2]-closest[2]];
+    let dist=(delta[0]*delta[0]+delta[1]*delta[1]+delta[2]*delta[2]).sqrt()/size.max(1e-5);
+    let shade=(1.0-dist).clamp(0.0,1.0)*2.0f64.powf(-d*0.8)*brightness;
+    (particle, if shade.is_finite(){shade.max(0.0)}else{0.0} + particle_id*0.0)
+}
+
+fn star_tunnel_3d(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width=buf.img.width as usize;
+    let height=buf.img.height as usize;
+    if width==0||height==0||buf.img.data.len()!=width.saturating_mul(height){return buf;}
+    let cam_x=ctx.params.f("camX");
+    let cam_y=ctx.params.f("camY");
+    let cam_z=ctx.params.f("camZ");
+    let rot=[ctx.params.f("rotX").to_radians(),ctx.params.f("rotY").to_radians(),ctx.params.f("rotZ").to_radians()];
+    let z_speed=ctx.params.f("zSpeed").clamp(-10.0,10.0);
+    let z_pos=cam_z+ctx.time*z_speed;
+    let auto_blur=ctx.params.b("autoBlur");
+    let blur_factor=ctx.params.f("blurFactor").clamp(0.0,2.0);
+    let rot_blur=ctx.params.f("rotBlurSpeed").clamp(0.0,3600.0)*0.002;
+    let manual_trail=ctx.params.f("manualTrail").clamp(0.0,0.1);
+    let particle_length=if auto_blur{blur_factor*(z_speed.abs()+rot_blur+0.001)}else{manual_trail};
+    let brightness=ctx.params.f("brightness").clamp(0.0,6.0);
+    let particle_size=ctx.params.f("particleSize").clamp(0.001,0.06);
+    let passes=ctx.params.e("particleCount").min(2)+1;
+    let color_a=ctx.params.color("colorA");
+    let color_b=ctx.params.color("colorB");
+    let alpha=ctx.params.f("alpha").clamp(0.0,1.0);
+    let system_rot=[ctx.params.f("sysRotX").to_radians()+ctx.params.f("sysRotSpeedX").to_radians()*ctx.time,
+                    ctx.params.f("sysRotY").to_radians()+ctx.params.f("sysRotSpeedY").to_radians()*ctx.time,
+                    ctx.params.f("sysRotZ").to_radians()+ctx.params.f("sysRotSpeedZ").to_radians()*ctx.time];
+    let aspect=ctx.layer_size[0].max(1.0)/ctx.layer_size[1].max(1.0);
+    for y in 0..height {
+        let v=((y as f64+0.5)/height as f64)*2.0-1.0;
+        for x in 0..width {
+            let u=(((x as f64+0.5)/width as f64)*2.0-1.0)*aspect;
+            let mut ray=[u+cam_x*0.2,v+cam_y*0.2,1.0];
+            let length=(ray[0]*ray[0]+ray[1]*ray[1]+ray[2]*ray[2]).sqrt().max(1e-9);
+            for c in &mut ray{*c/=length;}
+            ray=rotate_x3(ray,rot[0]); ray=rotate_y3(ray,rot[1]); ray=rotate_z3(ray,rot[2]);
+            let mut result=[0.0f64;3];
+            for pass in 0..passes {
+                let mut object_ray=rotate_x3(ray,-system_rot[0]);
+                object_ray=rotate_y3(object_ray,-system_rot[1]);
+                object_ray=rotate_z3(object_ray,-system_rot[2]);
+                let (_particle,shade)=star_particle_shade(object_ray,z_pos,pass as f64*1.234,particle_size,particle_length,brightness);
+                let angle=object_ray[0].atan2(object_ray[1]);
+                let fraction=fract(angle/(2.0*std::f64::consts::PI));
+                let segment=(fraction*121.0+pass as f64*1.234).floor()+0.5-pass as f64*1.234;
+                let segment_pos=segment/121.0;
+                let radius=0.8+star_random(segment_pos+pass as f64*1.234)*4.2;
+                let ray_xy_len=object_ray[0].hypot(object_ray[1]).max(1e-5);
+                let tunnel_z=object_ray[2]/(ray_xy_len/radius)+z_pos;
+                let repeat=1.0+star_random(segment_pos+0.1+pass as f64*1.234);
+                let ring=(tunnel_z/repeat).ceil()-0.5;
+                let pid=segment.floor()+4096.0*ring.floor();
+                let h=fract((pid*123.456+pass as f64*1.234*7.123).sin()*43758.5453);
+                let color=if h<0.5{color_a}else{color_b};
+                for channel in 0..3{result[channel]+=shade*color[channel] as f64;}
+            }
+            let mut out=[0.0f32;4];
+            for channel in 0..3{out[channel]=result[channel].max(0.0).sqrt().clamp(0.0,1.0) as f32;}
+            out[3]=out[0].max(out[1]).max(out[2])*alpha as f32;
+            buf.img.data[y*width+x]=out;
+        }
+    }
+    buf
+}
+
 pub fn specs() -> Vec<EffectSpec> {
     vec![
         EffectSpec {
@@ -1287,6 +1398,39 @@ pub fn specs() -> Vec<EffectSpec> {
                 p("gap", "像素间距", num(0.0), slider(0.0, 0.5, 0.0, 0.5, 2)),
             ],
             render: pixelate,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: STAR_TUNNEL_3D_ID,
+            name: "星际隧道（三维）",
+            category: "三维",
+            params: vec![
+                p("camX","相机位置 X",num(0.0),slider(-5.0,500.0,-5.0,500.0,2)),
+                p("camY","相机位置 Y",num(0.0),slider(-5.0,500.0,-5.0,500.0,2)),
+                p("camZ","相机位置 Z",num(0.0),slider(-50.0,500.0,-50.0,500.0,2)),
+                p("rotX","相机旋转 X",num(0.0),ParamUi::Angle),
+                p("rotY","相机旋转 Y",num(0.0),ParamUi::Angle),
+                p("rotZ","相机旋转 Z",num(0.0),ParamUi::Angle),
+                p("zSpeed","前进速度",num(1.0),slider(-10.0,10.0,-10.0,10.0,2)),
+                p("autoBlur","自动运动模糊",Value::Bool(true),ParamUi::Checkbox),
+                p("blurFactor","自动拖尾强度",num(0.25),slider(0.0,2.0,0.0,2.0,2)),
+                p("rotBlurSpeed","旋转模糊速度",num(0.0),slider(0.0,3600.0,0.0,3600.0,1)),
+                p("manualTrail","手动拖尾长度",num(0.008),slider(0.0,0.1,0.0,0.1,4)),
+                p("brightness","星光亮度",num(2.5),slider(0.0,6.0,0.0,6.0,2)),
+                p("particleSize","粒子尺寸",num(0.015),slider(0.001,0.06,0.001,0.06,3)),
+                p("particleCount","星层数量",Value::Enum(0),crate::popup(&["1 层","2 层","3 层"])),
+                p("colorA","星光颜色 A",col(1.0,1.0,1.0),ParamUi::Color),
+                p("colorB","星光颜色 B",col(0.8,0.0,0.0),ParamUi::Color),
+                p("alpha","整体透明度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),
+                p("sysRotX","星系旋转 X",num(0.0),ParamUi::Angle),
+                p("sysRotY","星系旋转 Y",num(0.0),ParamUi::Angle),
+                p("sysRotZ","星系旋转 Z",num(0.0),ParamUi::Angle),
+                p("sysRotSpeedX","星系旋转速度 X",num(0.0),slider(0.0,3600.0,0.0,3600.0,1)),
+                p("sysRotSpeedY","星系旋转速度 Y",num(0.0),slider(0.0,3600.0,0.0,3600.0,1)),
+                p("sysRotSpeedZ","星系旋转速度 Z",num(0.0),slider(0.0,3600.0,0.0,3600.0,1)),
+            ],
+            render: star_tunnel_3d,
             gpu: false,
             float: true,
         },
@@ -1646,6 +1790,20 @@ mod tests {
     fn vhs_and_starfield_are_declared_time_dependent() {
         assert!(crate::is_time_dependent(VHS_SCANLINE_ID));
         assert!(crate::is_time_dependent(STARFIELD_ID));
+    }
+
+    #[test]
+    fn star_tunnel_3d_has_localized_camera_and_motion_controls() {
+        let Some(spec)=crate::find(STAR_TUNNEL_3D_ID) else {assert!(false,"Star Tunnel not registered");return;};
+        assert_eq!(spec.category,"三维");
+        assert_eq!(spec.params.len(),23);
+        assert!(spec.params.iter().all(|p|!p.name.is_empty()));
+        let image=fixture();
+        let original=image.data.clone();
+        let output=(spec.render)(&context(&params_for(STAR_TUNNEL_3D_ID),0.4),Buf{img:image,offset:[0.0,0.0],scale:1.0});
+        assert!(output.img.data.iter().flatten().all(|v|v.is_finite()));
+        assert_ne!(output.img.data,original);
+        assert!(crate::is_time_dependent(STAR_TUNNEL_3D_ID));
     }
 
     #[test]
