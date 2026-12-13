@@ -247,3 +247,48 @@ mod archive_xml_tests {
         assert!(parse_effect_xml("<effects/>").is_err());
     }
 }
+
+/// A deterministic parsed catalog. Duplicate IDs are rejected so a bad archive
+/// cannot silently replace an existing effect definition.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct NovaEffectCatalog {
+    pub effects: Vec<NovaEffectDefinition>,
+    pub runnable_fragment_candidates: usize,
+    pub metadata_only_count: usize,
+}
+
+pub fn parse_effect_catalog<'a, I>(documents: I) -> Result<NovaEffectCatalog, ShaderImportError>
+where
+    I: IntoIterator<Item = &'a str>,
+{
+    let mut effects = Vec::new();
+    let mut ids = std::collections::BTreeSet::new();
+    for document in documents {
+        let effect = parse_effect_xml(document)?;
+        if effect.id.is_empty() {
+            return Err(ShaderImportError::Parse("effect manifest is missing id".into()));
+        }
+        if !ids.insert(effect.id.clone()) {
+            return Err(ShaderImportError::Parse(format!("duplicate effect id: {}", effect.id)));
+        }
+        effects.push(effect);
+    }
+    let metadata_only_count = effects.iter().filter(|e| e.metadata_only).count();
+    let runnable_fragment_candidates = effects.len() - metadata_only_count;
+    Ok(NovaEffectCatalog { effects, runnable_fragment_candidates, metadata_only_count })
+}
+
+#[cfg(test)]
+mod catalog_tests {
+    use super::*;
+
+    #[test]
+    fn catalog_rejects_duplicate_ids_and_counts_host_stages() {
+        let ordinary = r#"<effect id="fx.a" name="A"><shader>void main(){}</shader></effect>"#;
+        let host = r#"<effect id="fx.b" name="B" stage="extrude3d"><shader>void main(){}</shader></effect>"#;
+        let catalog = parse_effect_catalog([ordinary, host]).unwrap();
+        assert_eq!(catalog.runnable_fragment_candidates, 1);
+        assert_eq!(catalog.metadata_only_count, 1);
+        assert!(parse_effect_catalog([ordinary, ordinary]).is_err());
+    }
+}
