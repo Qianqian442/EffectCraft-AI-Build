@@ -89,6 +89,15 @@ jobs:
           grep -Fq 'nova.effect.capcut.gradient.map' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ae.exposure' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ae.removecolormatting' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.vignette' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'gm.custom.scanlines' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.brightnesscontrast' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.aetint' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.vegasblackandwhite' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.vegasbrightnesscontrast' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.vibrance' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.am-invert' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.solarize' "$TMP/engine/crates/effects/src/nova_native.rs"
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
           test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 13
           test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
@@ -132,7 +141,7 @@ jobs:
           from pathlib import Path
           from PIL import Image
           root = Path("crates/ui-egui/assets/nova-effect-covers")
-          for name in ("nova-effect-vignette.png", "nova-effect-capcut-posterize.png", "nova-effect-gm-scanlines.png", "nova-effect-capcut-invert.png", "nova-effect-capcut-sepia.png", "nova-effect-capcut-temperature.png", "nova-effect-capcut-saturation.png", "nova-effect-am-exposure.png", "nova-effect-capcut-threshold.png", "nova-effect-capcut-vignette.png", "nova-effect-capcut-pixelate.png"):
+          for name in ("nova-effect-vignette.png", "nova-effect-capcut-posterize.png", "nova-effect-gm-scanlines.png", "nova-effect-capcut-invert.png", "nova-effect-capcut-sepia.png", "nova-effect-capcut-temperature.png", "nova-effect-capcut-saturation.png", "nova-effect-am-exposure.png", "nova-effect-capcut-threshold.png", "nova-effect-capcut-vignette.png", "nova-effect-capcut-pixelate.png", "nova-effect-ae-exposure.png", "nova-effect-ae-remove-color-matting.png"):
               Image.new("RGB", (4, 4), (120, 80, 40)).save(root / name)
           PY
           cargo check -p effectcraft-ui-egui --lib
