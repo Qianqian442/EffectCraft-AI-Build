@@ -1692,75 +1692,6 @@ fn ae_noise_hls(ctx:&EffectCtx,mut buf:Buf)->Buf{let hue=ctx.params.f("noiseHue"
 fn ae_radial_wipe(ctx:&EffectCtx,mut buf:Buf)->Buf{let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let comp=ctx.params.f("completion").clamp(0.0,1.0);let start=ctx.params.f("startAngle").to_radians()-std::f64::consts::FRAC_PI_2;let mode=ctx.params.f("wipe").round()as i32;let feather=ctx.params.f("feather").to_radians();let cx=ctx.params.f("centerX");let cy=ctx.params.f("centerY");for y in 0..h{for x in 0..w{let rx=((x as f64+0.5)/w as f64-cx)*(ctx.layer_size[0]/ctx.layer_size[1].max(1e-6));let ry=(y as f64+0.5)/h as f64-cy;let a=(ry.atan2(rx)-start).rem_euclid(std::f64::consts::TAU);let inv=std::f64::consts::TAU-a;let d=if mode==1{inv}else if mode==2{a.min(inv)}else{a};let cutoff=comp*if mode==2{std::f64::consts::PI}else{std::f64::consts::TAU};let reveal=if feather>0.0{1.0-nova_smoothstep(cutoff-feather,cutoff+feather,d)}else if d<=cutoff{1.0}else{0.0};buf.img.data[y*w+x][3]*=(1.0-reveal)as f32;}}buf}
 fn ae_ramp(ctx:&EffectCtx,mut buf:Buf)->Buf{let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let a=ctx.params.v2("startPt");let b=ctx.params.v2("endPt");let ca=ctx.params.color("startColor");let cb=ctx.params.color("endColor");let radial=ctx.params.f("shape")>=0.5;let scatter=ctx.params.f("scatter");let blend=ctx.params.f("blend").clamp(0.0,1.0)as f32;let dx=b[0]-a[0];let dy=b[1]-a[1];let l=(dx*dx+dy*dy).max(1e-6);for y in 0..h{for x in 0..w{let u=(x as f64+0.5)/w as f64;let v=(y as f64+0.5)/h as f64;let t=if radial{u.hypot(v)/l.sqrt()}else{((u-a[0])*dx+(v-a[1])*dy)/l};let t=(t+(nova_hash2(x as f64,y as f64)-0.5)*scatter*0.1).clamp(0.0,1.0)as f32;let i=y*w+x;for k in 0..3{let c=ca[k]*(1.0-t)+cb[k]*t;buf.img.data[i][k]=c*(1.0-blend)+buf.img.data[i][k]*blend;}}}buf}
 
-fn cityx_hash(x:f64,z:f64)->f64{nova_hash2(x*17.17+3.1,z*29.73+9.2)}
-fn cityx_box(p:[f64;3],b:[f64;3])->f64{
- let q=[p[0].abs()-b[0],p[1].abs()-b[1],p[2].abs()-b[2]];
- q[0].max(0.0).hypot(q[1].max(0.0)).hypot(q[2].max(0.0))+q[0].max(q[1]).max(q[2]).min(0.0)
-}
-fn cityx_map(p:[f64;3])->(f64,f64){
- let ix=(p[0]/4.0).floor();let iz=(p[2]/4.0).floor();
- let h=2.8+cityx_hash(ix+2.0,iz-7.0)*9.5;let half=0.95+cityx_hash(ix-4.0,iz+5.0)*0.32;
- let d=cityx_box([p[0]-(ix+0.5)*4.0,p[1]-h*0.5,p[2]-(iz+0.5)*4.0],[half,h*0.5,half]);
- if d<p[1]{(d,1.0+cityx_hash(ix,iz)*4.0)}else{(p[1],0.0)}
-}
-fn cityx_norm(p:[f64;3])->[f64;3]{
- let e=0.002;let x=cityx_map([p[0]+e,p[1],p[2]]).0-cityx_map([p[0]-e,p[1],p[2]]).0;
- let y=cityx_map([p[0],p[1]+e,p[2]]).0-cityx_map([p[0],p[1]-e,p[2]]).0;
- let z=cityx_map([p[0],p[1],p[2]+e]).0-cityx_map([p[0],p[1],p[2]-e]).0;
- let l=x.hypot(y).hypot(z).max(1e-8);[x/l,y/l,z/l]
-}
-fn cityx_norm3(v:[f64;3])->[f64;3]{let l=v[0].hypot(v[1]).hypot(v[2]).max(1e-8);[v[0]/l,v[1]/l,v[2]/l]}
-fn cityx_cross(a:[f64;3],b:[f64;3])->[f64;3]{[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
-fn cityx_add(a:[f64;3],b:[f64;3])->[f64;3]{[a[0]+b[0],a[1]+b[1],a[2]+b[2]]}
-fn cityx_mul(a:[f64;3],s:f64)->[f64;3]{[a[0]*s,a[1]*s,a[2]*s]}
-fn cityx_sky(ray:[f64;3],time:f64)->[f64;3]{
- let t=(ray[1]*0.5+0.5).clamp(0.0,1.0);let twilight=0.5+0.5*(time*0.025).sin();
- let low=[0.018+twilight*0.025,0.035+twilight*0.01,0.075+twilight*0.06];let high=[0.22+twilight*0.16,0.43+twilight*0.10,0.72+twilight*0.08];
- let sun=cityx_norm3([0.45,0.72,-0.5]);let d=(ray[0]*sun[0]+ray[1]*sun[1]+ray[2]*sun[2]).clamp(0.0,1.0);let g=d.powi(80)*1.7+d.powi(12)*0.12;
- [low[0]*(1.0-t)+high[0]*t+g,low[1]*(1.0-t)+high[1]*t+g*0.82,low[2]*(1.0-t)+high[2]*t+g*0.54]
-}
-fn cityx_shade(p:[f64;3],normal:[f64;3],mat:f64,ray:[f64;3],distance:f64,time:f64)->[f64;3]{
- let l=cityx_norm3([0.35,0.82,-0.44]);let ndl=(normal[0]*l[0]+normal[1]*l[1]+normal[2]*l[2]).max(0.0);let fog=(-distance*0.018).exp();let sky=cityx_sky(ray,time);
- if mat<0.5{
-  let fx=(p[0]+0.5).rem_euclid(4.0);let fz=(p[2]+0.5).rem_euclid(4.0);let road=fx.min(4.0-fx).min(fz.min(4.0-fz));
-  let stripe=if road<0.045{0.26}else{0.0};let side=if road>1.48{0.10}else{0.0};let ground=[0.035+stripe+side,0.045+stripe+side,0.065+stripe+side];
-  return [ground[0]*fog+sky[0]*(1.0-fog),ground[1]*fog+sky[1]*(1.0-fog),ground[2]*fog+sky[2]*(1.0-fog)];
- }
- let cellx=(p[0]/4.0).floor();let cellz=(p[2]/4.0).floor();let r=cityx_hash(cellx,cellz);
- let base=[0.075+r*0.08,0.09+r*0.10,0.14+r*0.12];let wall=normal[1].abs()<0.5;
- let fu=if normal[0].abs()>normal[2].abs(){p[2]}else{p[0]};let lv=(p[1]*1.9).fract();let lu=(fu*1.15).fract();
- let win=wall&&lv>0.18&&lv<0.82&&lu>0.12&&lu<0.74&&cityx_hash((fu*3.0).floor()+time*0.7,(p[1]*5.0).floor())>0.34;
- let glow=if win{0.35+cityx_hash((p[0]*9.0).floor(),(p[2]*7.0).floor())*0.8}else{0.0};
- let ambient=0.20+normal[1].max(0.0)*0.22+ndl*0.62;
- [(base[0]*ambient+glow*0.25)*fog+sky[0]*(1.0-fog),(base[1]*ambient+glow*0.68)*fog+sky[1]*(1.0-fog),(base[2]*ambient+glow*0.95)*fog+sky[2]*(1.0-fog)]
-}
-fn cityx_pixel(ctx:&EffectCtx,src:&[[f32;4]],w:usize,h:usize,u:f64,v:f64)->[f32;4]{
- let cam=[ctx.params.f("camX"),ctx.params.f("camY"),ctx.params.f("camZ")];let time=ctx.params.f("time");
- let yaw=(ctx.params.f("yawDeg")+if ctx.params.b("autoRotate"){time*ctx.params.f("rotateSpeed")}else{0.0}).to_radians();
- let pitch=ctx.params.f("pitchDeg").to_radians();let forward=cityx_norm3([pitch.cos()*yaw.cos(),pitch.sin(),pitch.cos()*yaw.sin()]);
- let right=cityx_norm3(cityx_cross([0.0,1.0,0.0],forward));let up=cityx_cross(forward,right);
- let aspect=w as f64/h.max(1) as f64;let sx=(u*2.0-1.0)*aspect;let sy=1.0-v*2.0;let ray=cityx_norm3(cityx_add(forward,cityx_add(cityx_mul(right,sx),cityx_mul(up,sy))));
- let mut distance=0.04;let mut hit=false;let mut mat=0.0;let mut pos=cam;
- let steps=48+ctx.params.e("quality").min(2) as usize*32;
- for _ in 0..steps{pos=cityx_add(cam,cityx_mul(ray,distance));let(d,m)=cityx_map(pos);mat=m;if d.abs()<0.004{hit=true;break;}distance+=d.abs().max(0.018)*0.82;if distance>70.0{break;}}
- let mut rgb=if hit{cityx_shade(pos,cityx_norm(pos),mat,ray,distance,time)}else{cityx_sky(ray,time)};
- if ctx.params.e("placeLayer")!=0&&ray[1].abs()>1e-5{
-  let t=(ctx.params.f("objPosY")-cam[1])/ray[1];
-  if t>0.0&&t<distance{
-   let p=cityx_add(cam,cityx_mul(ray,t));let a=(ctx.params.f("objYaw")+ctx.params.f("objRoll")).to_radians();
-   let dx=p[0]-ctx.params.f("objPosX");let dz=p[2]-ctx.params.f("objPosZ");let lx=dx*a.cos()-dz*a.sin();let lz=dx*a.sin()+dz*a.cos();
-   let hw=(ctx.params.f("objWidth")*ctx.params.f("objScale")*0.5).max(0.001);let hh=(ctx.params.f("objHeight")*ctx.params.f("objScale")*0.5).max(0.001);
-   if lx.abs()<=hw&&lz.abs()<=hh{let tex=nova_sample(src,w,h,lx/(2.0*hw)+0.5,lz/(2.0*hh)+0.5);let alpha=(tex[3] as f64*ctx.params.f("objOpacity").clamp(0.0,1.0)).clamp(0.0,1.0);if tex[3]>1e-6{for c in 0..3{rgb[c]=rgb[c]*(1.0-alpha)+(tex[c] as f64/tex[3] as f64)*alpha;}}}
-  }
- }
- let vig=(1.0-(((u-0.5)*0.75).powi(2)+((v-0.5)*0.75).powi(2)).sqrt()*0.22).clamp(0.0,1.0);
- [(rgb[0]*vig).clamp(0.0,1.0) as f32,(rgb[1]*vig).clamp(0.0,1.0) as f32,(rgb[2]*vig).clamp(0.0,1.0) as f32,1.0]
-}
-fn nova_city(ctx:&EffectCtx,mut buf:Buf)->Buf{
- let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let src=buf.img.data.clone();
- for y in 0..h{for x in 0..w{buf.img.data[y*w+x]=cityx_pixel(ctx,&src,w,h,(x as f64+0.5)/w as f64,(y as f64+0.5)/h as f64);}}
- buf
-}
 fn ht_cell(u:f64,v:f64,w:usize,h:usize,dot:f64,angle:f64,phase:f64,scale:f64,lines:bool)->([f64;2],[f64;2]){
  let aspect=w as f64/h.max(1) as f64;let factor=h as f64/(dot.max(1.0)*scale.max(0.0001));
  let px=u*aspect*factor;let py=v*factor;let a=angle.to_radians();let c=a.cos();let s=a.sin();
@@ -2645,31 +2576,6 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     EffectSpec{id:"nova.effect.ae.radialwipe",name:"径向擦除（AE）",category:"转场",params:vec![p("completion","完成度",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("startAngle","起始角度",num(0.0),slider(-360.0,360.0,-360.0,360.0,1)),p("wipe","擦除方向",num(0.0),slider(0.0,2.0,0.0,2.0,0)),p("feather","羽化角度",num(0.0),slider(0.0,30.0,0.0,30.0,1)),p("centerX","中心 X",num(0.5),slider(0.0,1.0,0.0,1.0,3)),p("centerY","中心 Y",num(0.5),slider(0.0,1.0,0.0,1.0,3))],render:ae_radial_wipe,gpu:false,float:true},
     EffectSpec{id:"nova.effect.ae.ramp",name:"渐变（AE）",category:"生成",params:vec![p("startPt","起始点",Value::Vec2([0.0,0.0]),ParamUi::Point),p("endPt","结束点",Value::Vec2([1.0,1.0]),ParamUi::Point),p("startColor","起始颜色",col(0.0,0.0,0.0),ParamUi::Color),p("endColor","结束颜色",col(1.0,1.0,1.0),ParamUi::Color),p("shape","渐变形状",num(0.0),slider(0.0,1.0,0.0,1.0,0)),p("scatter","渐变散射",num(0.0),slider(0.0,1.0,0.0,1.0,2)),p("blend","原图混合",num(0.0),slider(0.0,1.0,0.0,1.0,2))],render:ae_ramp,gpu:false,float:true},
 
-    EffectSpec {
-        id:"com.alightcreative.effects.city_sdf",name:"3D City（程序化城市）",category:"3D",
-        params:vec![
-            p("time","场景时间",num(0.0),slider(0.0,600.0,0.0,600.0,2)),
-            p("camX","摄像机 X",num(13.0),slider(-100.0,100.0,-100.0,100.0,2)),
-            p("camY","摄像机高度",num(3.3),slider(-100.0,100.0,-10.0,10.0,2)),
-            p("camZ","摄像机 Z",num(-3.5),slider(-100.0,100.0,-100.0,100.0,2)),
-            p("yawDeg","水平视角",num(0.0),slider(-360.0,360.0,-360.0,360.0,1)),
-            p("pitchDeg","俯仰角",num(0.0),slider(-89.9,89.9,-89.9,89.9,1)),
-            p("autoRotate","自动 360° 旋转",Value::Bool(false),ParamUi::Checkbox),
-            p("rotateSpeed","旋转速度",num(30.0),slider(-360.0,360.0,-360.0,360.0,1)),
-            p("quality","渲染质量",Value::Enum(1),popup(&["快速预览","标准","高质量"])),
-            p("placeLayer","将素材放入场景",Value::Enum(1),popup(&["关闭","开启"])),
-            p("objPosX","素材位置 X",num(0.0),slider(-20.0,20.0,-20.0,20.0,2)),
-            p("objPosY","素材高度",num(0.02),slider(-2.0,5.0,-2.0,5.0,3)),
-            p("objPosZ","素材位置 Z",num(0.0),slider(-20.0,20.0,-20.0,20.0,2)),
-            p("objYaw","素材旋转 Y",num(0.0),slider(-180.0,180.0,-180.0,180.0,1)),
-            p("objPitch","素材旋转 X",num(0.0),slider(-180.0,180.0,-180.0,180.0,1)),
-            p("objRoll","素材旋转 Z",num(0.0),slider(-180.0,180.0,-180.0,180.0,1)),
-            p("objWidth","素材宽度",num(0.64),slider(0.01,5.0,0.01,5.0,2)),
-            p("objHeight","素材高度",num(0.36),slider(0.01,5.0,0.01,5.0,2)),
-            p("objScale","素材缩放",num(1.0),slider(0.05,10.0,0.05,10.0,2)),
-            p("objOpacity","素材不透明度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),
-        ],render:nova_city,gpu:false,float:true,
-    },
     EffectSpec {
         id:"nova.effect.halftone",name:"网点印刷（Halftone）",category:"风格化",
         params:vec![
