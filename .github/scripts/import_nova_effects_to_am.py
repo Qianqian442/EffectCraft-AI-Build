@@ -3132,6 +3132,84 @@ half4 main(float2 coord) {{
 """,
         "cover_file": "nova-effect-starfield.png",
     },
+    {
+        "id": "nova-star-tunnel-camera",
+        "name": "星际隧道（三维）",
+        "category": "3d",
+        "description": "以相机姿态、星粒环带、前进速度和星系旋转构建程序化三维星际隧道。",
+        "aliases": ["Star Tunnel", "Star Tunnel Camera", "com.alightcreative.effects.star_tunnel_camera"],
+        "params": [
+            {"id":"camX","label":"相机位置 X","type":"float","default":0.0,"min":-5.0,"max":500.0,"step":0.001},
+            {"id":"camY","label":"相机位置 Y","type":"float","default":0.0,"min":-5.0,"max":500.0,"step":0.001},
+            {"id":"camZ","label":"相机位置 Z","type":"float","default":0.0,"min":-50.0,"max":500.0,"step":0.01},
+            {"id":"rotX","label":"相机旋转 X","type":"float","default":0.0,"min":-3600.0,"max":3600.0,"step":0.1},
+            {"id":"rotY","label":"相机旋转 Y","type":"float","default":0.0,"min":-3600.0,"max":3600.0,"step":0.1},
+            {"id":"rotZ","label":"相机旋转 Z","type":"float","default":0.0,"min":-3600.0,"max":3600.0,"step":0.1},
+            {"id":"zSpeed","label":"前进速度","type":"float","default":1.0,"min":-10.0,"max":10.0,"step":0.01},
+            {"id":"autoBlur","label":"自动运动模糊","type":"float","default":1.0,"min":0.0,"max":1.0,"step":1.0},
+            {"id":"blurFactor","label":"自动拖尾强度","type":"float","default":0.25,"min":0.0,"max":2.0,"step":0.01},
+            {"id":"rotBlurSpeed","label":"旋转模糊速度","type":"float","default":0.0,"min":0.0,"max":3600.0,"step":0.1},
+            {"id":"manualTrail","label":"手动拖尾长度","type":"float","default":0.008,"min":0.0,"max":0.1,"step":0.0005},
+            {"id":"brightness","label":"星光亮度","type":"float","default":2.5,"min":0.0,"max":6.0,"step":0.01},
+            {"id":"particleSize","label":"粒子尺寸","type":"float","default":0.015,"min":0.001,"max":0.06,"step":0.001},
+            {"id":"particleCount","label":"星层数量","type":"float","default":1.0,"min":1.0,"max":3.0,"step":1.0},
+            {"id":"colorA","label":"星光颜色 A","type":"color","default":"#FFFFFFFF"},
+            {"id":"colorB","label":"星光颜色 B","type":"color","default":"#CC0000FF"},
+            {"id":"alpha","label":"整体透明度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01},
+            {"id":"sysRotX","label":"星系旋转 X","type":"float","default":0.0,"min":-3600.0,"max":3600.0,"step":0.1},
+            {"id":"sysRotY","label":"星系旋转 Y","type":"float","default":0.0,"min":-3600.0,"max":3600.0,"step":0.1},
+            {"id":"sysRotZ","label":"星系旋转 Z","type":"float","default":0.0,"min":-3600.0,"max":3600.0,"step":0.1},
+            {"id":"sysRotSpeedX","label":"星系旋转速度 X","type":"float","default":0.0,"min":0.0,"max":3600.0,"step":0.1},
+            {"id":"sysRotSpeedY","label":"星系旋转速度 Y","type":"float","default":0.0,"min":0.0,"max":3600.0,"step":0.1},
+            {"id":"sysRotSpeedZ","label":"星系旋转速度 Z","type":"float","default":0.0,"min":0.0,"max":3600.0,"step":0.1}
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied 3D Star Tunnel particle field.
+uniform shader image; uniform float2 size; uniform float time;
+uniform float camX; uniform float camY; uniform float camZ; uniform float rotX; uniform float rotY; uniform float rotZ;
+uniform float zSpeed; uniform float autoBlur; uniform float blurFactor; uniform float rotBlurSpeed; uniform float manualTrail;
+uniform float brightness; uniform float particleSize; uniform float particleCount; uniform float4 colorA; uniform float4 colorB; uniform float alpha;
+uniform float sysRotX; uniform float sysRotY; uniform float sysRotZ; uniform float sysRotSpeedX; uniform float sysRotSpeedY; uniform float sysRotSpeedZ;
+float starRand(float x) {{ return fract(sin(x*123.456)*23.4567+sin(x*345.678)*45.6789+sin(x*456.789)*56.789); }}
+float3 rx(float3 v,float a) {{ float s=sin(a),c=cos(a); return float3(v.x,c*v.y+s*v.z,-s*v.y+c*v.z); }}
+float3 ry(float3 v,float a) {{ float s=sin(a),c=cos(a); return float3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z); }}
+float3 rz(float3 v,float a) {{ float s=sin(a),c=cos(a); return float3(c*v.x+s*v.y,-s*v.x+c*v.y,v.z); }}
+float3 tunnelStar(float3 ray,float zPos,float seed) {{
+    float angle=atan(ray.x,ray.y); float f=fract(angle/6.28318530718);
+    float segment=floor(f*121.0+seed)+0.5-seed; float theta=segment/121.0*6.28318530718;
+    float segmentPos=segment/121.0; float radius=0.8+starRand(segmentPos+seed)*4.2;
+    float xy=max(length(ray.xy),0.00001); float tunnelZ=ray.z/(xy/radius)+zPos;
+    float repeat=1.0+starRand(segmentPos+0.1+seed); float ring=ceil(tunnelZ/repeat)-0.5;
+    float particleZ=ring*repeat-zPos; float pid=floor(segment)+4096.0*floor(ring);
+    float3 particle=float3(sin(theta)*radius,cos(theta)*radius,particleZ);
+    float2 normXY=normalize(ray.xy); float d1=dot(particle.xy,normXY)/xy;
+    float3 closest2d=ray*d1; float3 clampedPos=particle;
+    float trail=autoBlur>0.5?blurFactor*(abs(zSpeed)+rotBlurSpeed*0.002+0.001):manualTrail;
+    clampedPos.z=clamp(closest2d.z,particle.z-trail,particle.z+trail);
+    float d=dot(clampedPos,ray); float3 delta=clampedPos-ray*d;
+    float shade=clamp(1.0-length(delta)/max(particleSize,0.00001),0.0,1.0)*exp2(-d*0.8)*brightness;
+    float h=fract(sin(pid*123.456+seed*7.123)*43758.5453);
+    return max(shade,0.0)*(h<0.5?colorA.rgb:colorB.rgb);
+}}
+half4 main(float2 coord) {{
+    float2 uv=coord/max(size,float2(1.0)); float2 screen=(uv*2.0-1.0);
+    screen.x*=size.x/max(size.y,1.0); screen+=float2(camX,camY)*0.2;
+    float3 ray=normalize(float3(screen,1.0));
+    ray=rx(ray,radians(rotX)); ray=ry(ray,radians(rotY)); ray=rz(ray,radians(rotZ));
+    float zPos=camZ+time*zSpeed;
+    float3 result=float3(0.0);
+    float3 sys=float3(radians(sysRotX)+radians(sysRotSpeedX)*time,radians(sysRotY)+radians(sysRotSpeedY)*time,radians(sysRotZ)+radians(sysRotSpeedZ)*time);
+    for(int i=0;i<3;i++) {{
+        if(float(i)>=clamp(particleCount,1.0,3.0)) break;
+        float3 objectRay=rx(ray,-sys.x); objectRay=ry(objectRay,-sys.y); objectRay=rz(objectRay,-sys.z);
+        result+=tunnelStar(objectRay,zPos,float(i)*1.234);
+    }}
+    float3 c=sqrt(max(result,float3(0.0)));
+    float a=clamp(max(c.r,max(c.g,c.b)),0.0,1.0)*alpha;
+    return half4(c,a);
+}}
+""",
+        "cover_file": "nova-effect-star-tunnel-3d.png",
+    },
 ])
 
 
@@ -3168,11 +3246,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported 207 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
+    print("Imported 208 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 207
+    assert len({item["id"] for item in EFFECTS}) == 208
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
