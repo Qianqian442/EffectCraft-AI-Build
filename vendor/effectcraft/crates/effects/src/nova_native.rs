@@ -742,7 +742,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
         name: "暗角",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("center", "中心", Value::Vec2([0.5, 0.5]), ParamUi::Point),
             p("radius", "半径", num(0.75), slider(0.0, 2.0, 0.0, 2.0, 2)),
@@ -756,7 +756,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.capcut.posterize",
         name: "色调分离（CapCut）",
-        category: "Stylize",
+        category: "风格化",
         params: vec![p("levels", "颜色层级", num(6.0), slider(2.0, 16.0, 2.0, 16.0, 0))],
         render: capcut_posterize,
         gpu: false,
@@ -764,7 +764,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "gm.custom.scanlines",
         name: "扫描线",
-        category: "Stylize",
+        category: "风格化",
         params: vec![
             p("density", "密度", num(400.0), slider(50.0, 2000.0, 50.0, 2000.0, 0)),
             p("strength", "强度", num(0.35), slider(0.0, 1.0, 0.0, 1.0, 2)),
@@ -777,19 +777,19 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.capcut.invert",
         name: "反相（CapCut）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![p("amount", "强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
         render: capcut_invert, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.capcut.sepia",
         name: "棕褐色（CapCut）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![p("amount", "强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
         render: capcut_sepia, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.capcut.temperature",
         name: "色温（CapCut）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("temp", "冷暖", num(0.0), slider(-1.0, 1.0, -1.0, 1.0, 2)),
             p("tint", "绿/洋红", num(0.0), slider(-1.0, 1.0, -1.0, 1.0, 2)),
@@ -798,13 +798,13 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.capcut.saturation",
         name: "饱和度（CapCut）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![p("amount", "饱和度", num(0.3), slider(-1.0, 2.0, -1.0, 2.0, 2))],
         render: capcut_saturation, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.am-exposure",
         name: "曝光/伽马（AM）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("exposure", "曝光", num(0.0), slider(-2.0, 2.0, -2.0, 2.0, 2)),
             p("gamma", "伽马", num(1.0), slider(0.01, 9.99, 0.01, 9.99, 3)),
@@ -814,7 +814,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.capcut.threshold",
         name: "黑白阈值（CapCut）",
-        category: "Stylize",
+        category: "风格化",
         params: vec![
             p("level", "阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 2)),
             p("softness", "柔和度", num(0.02), slider(0.0, 0.2, 0.0, 0.2, 3)),
@@ -823,7 +823,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.capcut.vignette",
         name: "暗角（CapCut）",
-        category: "Stylize",
+        category: "风格化",
         params: vec![
             p("amount", "强度", num(0.6), slider(0.0, 1.5, 0.0, 1.5, 2)),
             p("softness", "柔和度", num(0.6), slider(0.05, 1.0, 0.05, 1.0, 2)),
@@ -833,13 +833,13 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.capcut.pixelate",
         name: "像素化（CapCut）",
-        category: "Stylize",
+        category: "风格化",
         params: vec![p("size", "像素大小", num(60.0), slider(4.0, 200.0, 4.0, 200.0, 0))],
         render: capcut_pixelate, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.ae.brightnesscontrast",
         name: "亮度与对比度（AE）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("brightness", "亮度", num(0.0), slider(-150.0, 150.0, -150.0, 150.0, 1)),
             p("contrast", "对比度", num(0.0), slider(-50.0, 100.0, -50.0, 100.0, 1)),
@@ -849,7 +849,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.aetint",
         name: "双色映射（AE Tint）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("mapBlackTo", "黑色映射", col(0.0, 0.0, 0.0), ParamUi::Color),
             p("mapWhiteTo", "白色映射", col(1.0, 1.0, 1.0), ParamUi::Color),
@@ -859,13 +859,13 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.vegasblackandwhite",
         name: "黑白（VEGAS）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![p("blend", "混合量", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
         render: vegas_black_white, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.vegasbrightnesscontrast",
         name: "亮度与对比度（VEGAS）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("brightness", "亮度", num(0.0), slider(-1.0, 1.0, -1.0, 1.0, 2)),
             p("contrast", "对比度", num(0.0), slider(-1.0, 1.0, -1.0, 1.0, 2)),
@@ -875,7 +875,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.vibrance",
         name: "自然饱和度",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("vibranceF", "自然饱和度", num(0.4), slider(-1.0, 2.0, -1.0, 2.0, 2)),
             p("saturationF", "整体饱和度", num(0.0), slider(-1.0, 1.0, -1.0, 1.0, 2)),
@@ -885,7 +885,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.am-invert",
         name: "反相（AM）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("invertRed", "反相红色", Value::Bool(true), ParamUi::Checkbox),
             p("invertGreen", "反相绿色", Value::Bool(true), ParamUi::Checkbox),
@@ -895,7 +895,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.solarize",
         name: "曝光反转（Solarize）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("level", "阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 2)),
             p("softness", "过渡柔和度", num(0.15), slider(0.001, 0.6, 0.001, 0.6, 3)),
@@ -905,13 +905,13 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.ae.posterize",
         name: "色调分离（AE）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![p("level", "色阶数量", num(4.0), slider(2.0, 255.0, 2.0, 255.0, 0))],
         render: ae_posterize, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.ae.alphafrommax",
         name: "最大颜色生成 Alpha（AE）",
-        category: "Keying",
+        category: "抠像与透明度",
         params: vec![
             p("preserveRGB", "保留原始 RGB", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 0)),
             p("invertColors", "反转颜色", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 0)),
@@ -920,7 +920,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.ae.ccthresholdrgb",
         name: "RGB 独立阈值（AE）",
-        category: "Keying",
+        category: "抠像与透明度",
         params: vec![
             p("redThreshold", "红色阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 3)),
             p("greenThreshold", "绿色阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 3)),
@@ -932,37 +932,37 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.ae.threshold",
         name: "黑白阈值（AE）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![p("level", "阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 3))],
         render: ae_threshold, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.capcut.cold.fade",
         name: "冷调褪色（CapCut）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![p("fade", "褪色强度", num(0.3), slider(0.0, 0.6, 0.0, 0.6, 2))],
         render: capcut_cold_fade, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.capcut.pastel",
         name: "柔和粉彩（CapCut）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![p("intensity", "强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
         render: capcut_pastel, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.capcut.silver",
         name: "银色调（CapCut）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![p("intensity", "强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
         render: capcut_silver, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.capcut.warm.fade",
         name: "暖调褪色（CapCut）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![p("fade", "褪色强度", num(0.3), slider(0.0, 0.6, 0.0, 0.6, 2))],
         render: capcut_warm_fade, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.aefill",
         name: "填充（AE）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("color", "填充颜色", col(1.0, 0.0, 0.0), ParamUi::Color),
             p("invert", "反转透明区域", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 0)),
@@ -972,7 +972,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.capcut.gradient.map",
         name: "渐变映射（CapCut）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("low", "暗部颜色", col(0.07, 0.0, 0.2), ParamUi::Color),
             p("high", "亮部颜色", col(1.0, 0.75, 0.44), ParamUi::Color),
@@ -982,7 +982,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.ae.exposure",
         name: "曝光（AE）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("exposureStops", "曝光档位", num(0.0), slider(-6.0, 6.0, -6.0, 6.0, 2)),
             p("offset", "偏移", num(0.0), slider(-0.5, 0.5, -0.5, 0.5, 3)),
@@ -992,13 +992,13 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.ae.removecolormatting",
         name: "去除颜色杂边（AE）",
-        category: "Keying",
+        category: "抠像与透明度",
         params: vec![p("backgroundColor", "背景颜色", col(0.0, 0.0, 0.0), ParamUi::Color)],
         render: ae_remove_color_matting, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.ae.mosaic",
         name: "马赛克（AE）",
-        category: "Stylize",
+        category: "风格化",
         params: vec![
             p("horizontalBlocks", "横向色块", num(10.0), slider(1.0, 300.0, 1.0, 300.0, 0)),
             p("verticalBlocks", "纵向色块", num(10.0), slider(1.0, 300.0, 1.0, 300.0, 0)),
@@ -1008,7 +1008,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.capcut.bleach-bypass",
         name: "漂白旁路（CapCut）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("amount", "强度", num(0.8), slider(0.0, 1.0, 0.0, 1.0, 2)),
             p("contrast", "对比度", num(1.35), slider(0.5, 2.5, 0.5, 2.5, 2)),
@@ -1017,31 +1017,31 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.capcut.cross.process",
         name: "交叉冲印（CapCut）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![p("intensity", "强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
         render: capcut_cross_process, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.capcut.clean",
         name: "清透（CapCut）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![p("intensity", "强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
         render: capcut_clean, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.capcut.cinema.bars",
         name: "电影黑边（CapCut）",
-        category: "Stylize",
+        category: "风格化",
         params: vec![p("size", "黑边高度", num(0.12), slider(0.0, 0.3, 0.0, 0.3, 3))],
         render: capcut_cinema_bars, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.ae.alphaadd",
         name: "Alpha 增加（AE）",
-        category: "Keying",
+        category: "抠像与透明度",
         params: vec![],
         render: ae_alpha_add, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.ae.alphalevels",
         name: "Alpha 色阶（AE）",
-        category: "Keying",
+        category: "抠像与透明度",
         params: vec![
             p("inputBlack", "输入黑场", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 3)),
             p("inputWhite", "输入白场", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 3)),
@@ -1053,7 +1053,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.ae.colorbalancehls",
         name: "色彩平衡（HLS，AE）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("hue", "色相", num(0.0), slider(-180.0, 180.0, -180.0, 180.0, 0)),
             p("lightness", "亮度", num(0.0), slider(-100.0, 100.0, -100.0, 100.0, 0)),
@@ -1063,7 +1063,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.aeblackandwhite",
         name: "黑白（AE）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("reds", "红色", num(40.0), slider(-200.0, 300.0, -200.0, 300.0, 0)),
             p("yellows", "黄色", num(60.0), slider(-200.0, 300.0, -200.0, 300.0, 0)),
@@ -1078,7 +1078,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.capcut.matte",
         name: "哑光（CapCut）",
-        category: "Color Correction",
+        category: "色彩校正",
         params: vec![
             p("lift", "黑场抬升", num(0.08), slider(0.0, 0.3, 0.0, 0.3, 2)),
             p("gain", "白场压低", num(0.92), slider(0.6, 1.0, 0.6, 1.0, 2)),
@@ -1087,7 +1087,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     }, EffectSpec {
         id: "nova.effect.ae.offset",
         name: "偏移（AE）",
-        category: "Distort",
+        category: "画面扭曲",
         params: vec![
             p("shiftCenterTo", "偏移中心", Value::Vec2([0.5, 0.5]), ParamUi::Point),
             p("blendWithOriginal", "与原图混合", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
