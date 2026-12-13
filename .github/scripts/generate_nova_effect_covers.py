@@ -1555,6 +1555,83 @@ def hologram_cover(rgb: np.ndarray) -> np.ndarray:
     return np.clip(background + cyan, 0.0, 1.0).astype(np.float32)
 
 
+def neon_outline_cover(rgb: np.ndarray) -> np.ndarray:
+    """Neon tube edges and a soft coloured glow."""
+    gray = rgb.mean(axis=2)
+    gy, gx = np.gradient(gray)
+    edge = np.clip(np.sqrt(gx*gx + gy*gy) * 5.2, 0.0, 1.0)
+    glow = np.zeros_like(edge)
+    for dy, dx, weight in [(-2,0,0.70),(2,0,0.70),(0,-2,0.70),(0,2,0.70),(-4,-4,0.35),(-4,4,0.35),(4,-4,0.35),(4,4,0.35)]:
+        glow += np.roll(np.roll(edge, dy, axis=0), dx, axis=1) * weight
+    cyan = np.stack((edge*0.95 + glow*0.15, edge*0.22 + glow*0.75, edge*0.85 + glow*0.85), axis=2)
+    return np.clip(rgb*0.13 + cyan, 0.0, 1.0).astype(np.float32)
+
+
+def cross_hatch_cover(rgb: np.ndarray) -> np.ndarray:
+    """Four density-gated pencil hatch directions on warm paper."""
+    h, w, _ = rgb.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    luma = rgb.mean(axis=2)
+    density = max(10.0, min(w, h) * 0.34)
+    p = xx / max(h, 1)
+    ink = np.zeros((h, w), dtype=np.float32)
+    for threshold, angle in [(0.75,0.0),(0.55,45.0),(0.35,90.0),(0.15,135.0)]:
+        if np.any(luma < threshold):
+            a = np.deg2rad(angle)
+            axis = p*np.cos(a) - (yy/max(h,1))*np.sin(a)
+            wave = np.sin(density*axis)
+            lines = (1.0 - np.clip((1.0-wave)/0.08,0.0,1.0)) * (luma < threshold)
+            ink = np.maximum(ink, lines)
+    paper = np.empty_like(rgb); paper[:] = (0.96,0.94,0.88)
+    pencil = np.empty_like(rgb); pencil[:] = (0.08,0.07,0.06)
+    return np.clip(paper*(1.0-ink[...,None])+pencil*ink[...,None],0.0,1.0).astype(np.float32)
+
+
+def oil_paint_cover(rgb: np.ndarray) -> np.ndarray:
+    """Kuwahara-like painterly blocks from locally smoothed colour regions."""
+    image = Image.fromarray(np.uint8(np.clip(rgb*255.0,0,255)))
+    small = image.resize((max(1,rgb.shape[1]//5), max(1,rgb.shape[0]//5)), Image.Resampling.BILINEAR)
+    painterly = small.resize((rgb.shape[1],rgb.shape[0]), Image.Resampling.NEAREST)
+    result = np.asarray(painterly,dtype=np.float32)/255.0
+    return np.clip(result*0.82 + rgb*0.18,0.0,1.0)
+
+
+def glitch_cover(rgb: np.ndarray) -> np.ndarray:
+    """Horizontal signal tearing with channel separation."""
+    h, w, _ = rgb.shape
+    out = rgb.copy()
+    band = max(3, h//18)
+    for row in range(0,h,band):
+        if (row//band)%3 == 1:
+            shift = max(1,w//18)
+            out[row:min(h,row+band)] = np.roll(rgb[row:min(h,row+band)],shift,axis=1)
+    out[:,:,0] = np.roll(out[:,:,0],2,axis=1)
+    out[:,:,2] = np.roll(out[:,:,2],-2,axis=1)
+    return np.clip(out,0.0,1.0).astype(np.float32)
+
+
+def pixelate_cover(rgb: np.ndarray) -> np.ndarray:
+    """Coarse mosaic blocks, with alternating cut-out tile silhouettes."""
+    h, w, _ = rgb.shape
+    cell = max(5, min(w,h)//16)
+    image = Image.fromarray(np.uint8(np.clip(rgb*255.0,0,255)))
+    low = image.resize((max(1,w//cell),max(1,h//cell)),Image.Resampling.BOX)
+    mosaic = low.resize((w,h),Image.Resampling.NEAREST)
+    arr = np.asarray(mosaic,dtype=np.float32)/255.0
+    yy,xx=np.mgrid[0:h,0:w]
+    lx=np.mod(xx,cell)/cell
+    ly=np.mod(yy,cell)/cell
+    mask=(np.maximum(np.abs(lx-0.5),np.abs(ly-0.5))<0.44)[...,None]
+    return np.clip(arr*mask + rgb*(~mask),0.0,1.0).astype(np.float32)
+
+
+def posterize_cover(rgb: np.ndarray) -> np.ndarray:
+    """Six-level channel posterization with a bold illustrated palette."""
+    n=6.0
+    quant=np.floor(np.clip(rgb,0.0,1.0)*n)/(n-1.0)
+    return np.clip(quant,0.0,1.0).astype(np.float32)
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1578,6 +1655,12 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.pointillism": ("nova-effect-pointillism.png", pointillism_cover(base)),
         "nova.effect.hexagons": ("nova-effect-hexagons.png", hexagons_cover(base)),
         "nova.effect.hologram": ("nova-effect-hologram.png", hologram_cover(base)),
+        "nova.effect.neon-outline": ("nova-effect-neon-outline.png", neon_outline_cover(base)),
+        "nova.effect.cross-hatch": ("nova-effect-cross-hatch.png", cross_hatch_cover(base)),
+        "nova.effect.oil-paint": ("nova-effect-oil-paint.png", oil_paint_cover(base)),
+        "nova.effect.glitch": ("nova-effect-glitch.png", glitch_cover(base)),
+        "nova.effect.pixelate": ("nova-effect-pixelate.png", pixelate_cover(base)),
+        "nova.effect.posterize": ("nova-effect-posterize.png", posterize_cover(base)),
         "nova.effect.ultramotion.galaxy": ("nova-effect-ultramotion-galaxy.png", ultramotion_galaxy_cover(base)),
         "nova.effect.ultramotion.neon_grid": ("nova-effect-ultramotion-neon-grid.png", ultramotion_neon_grid_cover(base)),
         "nova.effect.ultramotion.neonedges": ("nova-effect-ultramotion-neon-edges.png", ultramotion_neon_edges_cover(base)),
@@ -1990,6 +2073,10 @@ def self_test() -> None:
     assert card_cover.shape == fixture.shape and np.isfinite(card_cover).all()
     assert not np.allclose(card_cover, fixture)
     for transform in (ascii_art_cover, pointillism_cover, hexagons_cover, hologram_cover):
+        rendered = transform(fixture)
+        assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
+        assert not np.allclose(rendered, fixture)
+    for transform in (neon_outline_cover, cross_hatch_cover, oil_paint_cover, glitch_cover, pixelate_cover, posterize_cover):
         rendered = transform(fixture)
         assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
         assert not np.allclose(rendered, fixture)
