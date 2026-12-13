@@ -712,15 +712,6 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.ae.emboss": ("nova-effect-ae-emboss.png", ae_emboss_cover(base)),
         "nova.effect.ae.fastboxblur": ("nova-effect-ae-fastboxblur.png", ae_fast_box_blur_cover(base)),
         "nova.effect.ae.sharpen": ("nova-effect-ae-sharpen.png", ae_sharpen_cover(base)),
-        "nova.effect.capcut.bleach-bypass": ("nova-effect-capcut-bleach-bypass.png", capcut_bleach_bypass_cover(base)),
-        "nova.effect.capcut.cross.process": ("nova-effect-capcut-cross-process.png", capcut_cross_process_cover(base)),
-        "nova.effect.capcut.clean": ("nova-effect-capcut-clean.png", capcut_clean_cover(base)),
-        "nova.effect.capcut.cinema.bars": ("nova-effect-capcut-cinema-bars.png", capcut_cinema_bars_cover(base)),
-        "nova.effect.capcut.thermal": ("nova-effect-capcut-thermal.png", capcut_thermal_cover(base)),
-        "nova.effect.capcut.duotone.pinkteal": ("nova-effect-capcut-duotone-pinkteal.png", capcut_duotone_cover(base,(0.55,0.10,0.45),(0.60,1.0,0.95))),
-        "nova.effect.capcut.duotone.redcyan": ("nova-effect-capcut-duotone-redcyan.png", capcut_duotone_cover(base,(0.70,0.10,0.15),(0.30,0.95,1.0))),
-        "nova.effect.capcut.pop.art": ("nova-effect-capcut-pop-art.png", capcut_pop_art_cover(base)),
-        "nova.effect.ae.alphalevels": ("nova-effect-ae-alpha-levels.png", ae_alpha_levels_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -822,15 +813,6 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.ae.emboss": {"direction": 45.0, "relief": 1.0, "contrast": 100.0},
                 "nova.effect.ae.fastboxblur": {"blurRadius": 2.0, "repeatEdge": 1.0},
                 "nova.effect.ae.sharpen": {"sharpenAmount": 80.0},
-                "nova.effect.capcut.bleach-bypass": {"amount": 0.8, "contrast": 1.35},
-                "nova.effect.capcut.cross.process": {"intensity": 1.0},
-                "nova.effect.capcut.clean": {"intensity": 1.0},
-                "nova.effect.capcut.cinema.bars": {"size": 0.12},
-                "nova.effect.capcut.thermal": {},
-                "nova.effect.capcut.duotone.pinkteal": {"intensity": 1.0},
-                "nova.effect.capcut.duotone.redcyan": {"intensity": 1.0},
-                "nova.effect.capcut.pop.art": {},
-                "nova.effect.ae.alphalevels": {"inputBlack": 0.0, "inputWhite": 1.0, "gamma": 1.0, "outputBlack": 0.0, "outputWhite": 1.0},
 
             }[effect_id],
         }
