@@ -483,7 +483,7 @@ fn voxel_sorter(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let bevel = ctx.params.b("bevel");
     let depth_falloff = (ctx.params.f("depthFalloff") / 100.0).clamp(0.0, 1.0);
     let saturation = ctx.params.f("saturation") / 100.0;
-    let blend = (ctx.params.f("blend") / 100.0).clamp(0.0, 1.0);
+    let blend = (ctx.params.f("blend") / 100.0).clamp(0.0, 1.0) as f32;
     let rotation = rotation_xyz([
         ctx.params.f("rotationX"),
         ctx.params.f("rotationY"),
