@@ -68,7 +68,7 @@ jobs:
           raw = BytesIO()
           image.save(raw, format="PNG")
           manifest = render_covers(raw.getvalue(), root)
-          assert len(manifest["covers"]) == 187
+          assert len(manifest["covers"]) == 189
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
@@ -102,6 +102,11 @@ jobs:
           test -s "$TMP/covers/nova-effect-crystallize.png"
           test -s "$TMP/covers/nova-effect-dotmatrix.png"
           test -s "$TMP/covers/nova-effect-crt.png"
+          test -s "$TMP/covers/nova-effect-vox-pattern.png"
+          test -s "$TMP/covers/nova-effect-voxel-sorter.png"
+          grep -Fq "nova.effect.voxpattern" "$TMP/engine/crates/effects/src/vox_advanced.rs"
+          grep -Fq "nova.effect.voxelsorter" "$TMP/engine/crates/effects/src/vox_advanced.rs"
+          grep -Fq "v.extend(vox_advanced::specs());" "$TMP/engine/crates/effects/src/lib.rs"
           grep -Fq 'v.extend(nova_native::specs());' "$TMP/engine/crates/effects/src/lib.rs"
           grep -Fq 'nova.effect.capcut.posterize' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.invert' "$TMP/engine/crates/effects/src/nova_native.rs"
@@ -587,6 +592,9 @@ jobs:
       - name: Test native crystallize LED and CRT stylization
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-effects stylize_port::tests --lib
+      - name: Test Vox Pattern and Voxel Sorter native 3D renderers
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects vox_advanced::tests --lib
       - name: Test BCC 3D Image Shatter forward/reverse motion
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-effects sim2::tests::bcc_image_shatter_forward_and_reverse_modes_change_fragment_motion --lib
