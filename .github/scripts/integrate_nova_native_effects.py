@@ -362,6 +362,14 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
         "fn crystallize(",
         "fn dot_matrix(",
         "fn crt(",
+        'const ASCII_ART_ID: &str = "nova.effect.ascii-art"',
+        'const POINTILLISM_ID: &str = "nova.effect.pointillism"',
+        'const HEXAGONS_ID: &str = "nova.effect.hexagons"',
+        'const HOLOGRAM_ID: &str = "nova.effect.hologram"',
+        "fn ascii_art(",
+        "fn pointillism(",
+        "fn hexagons(",
+        "fn hologram(",
     )
     missing_stylize = [token for token in stylize_required if token not in stylize_text]
     if missing_stylize:
