@@ -984,6 +984,55 @@ fn ae_find_edges(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+fn ae_motion_tile(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let center=ctx.params.v2("tileCenter"); let tw=ctx.params.f("tileWidth").clamp(0.05,2.0); let th=ctx.params.f("tileHeight").clamp(0.05,2.0);
+    let mirror=ctx.params.f("mirrorEdges")>0.5; let phase=ctx.params.f("phase")/360.0; let horizontal=ctx.params.f("horizontalPhaseShift")>0.5;
+    let w=buf.img.width as usize; let h=buf.img.height as usize; if w==0||h==0||ctx.layer_size[0]<=0.0||ctx.layer_size[1]<=0.0{return buf;}
+    let source=buf.img.data.clone(); let inv=if buf.scale>0.0{1.0/buf.scale}else{1.0};
+    for y in 0..h {for x in 0..w {
+        let u=(x as f64+0.5-buf.offset[0])*inv/ctx.layer_size[0]; let v=(y as f64+0.5-buf.offset[1])*inv/ctx.layer_size[1];
+        let mut px=(u-center[0])/tw+0.5; let mut py=(v-center[1])/th+0.5;
+        if horizontal {if (py.floor() as i64).rem_euclid(2)==1{px+=phase;}} else if (px.floor() as i64).rem_euclid(2)==1{py+=phase;}
+        let cx=px.floor() as i64; let cy=py.floor() as i64; let mut fx=px.fract(); let mut fy=py.fract();
+        if mirror&&cx.rem_euclid(2)==1{fx=1.0-fx;} if mirror&&cy.rem_euclid(2)==1{fy=1.0-fy;}
+        let sx=(fx.clamp(0.0,1.0)*ctx.layer_size[0]/inv+buf.offset[0]).floor().clamp(0.0,(w-1) as f64) as usize;
+        let sy=(fy.clamp(0.0,1.0)*ctx.layer_size[1]/inv+buf.offset[1]).floor().clamp(0.0,(h-1) as f64) as usize;
+        buf.img.data[y*w+x]=source[sy*w+sx];
+    }} buf
+}
+fn ae_polar_coordinates(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let amount=(ctx.params.f("interpolation")/100.0).clamp(0.0,1.0); let reverse=ctx.params.f("type")>=0.5;
+    let w=buf.img.width as usize; let h=buf.img.height as usize; if w==0||h==0{return buf;} let src=buf.img.data.clone();
+    for y in 0..h {for x in 0..w {let u=(x as f64+0.5)/w as f64; let v=(y as f64+0.5)/h as f64;
+        let (pu,pv)=if !reverse {let t=u*std::f64::consts::TAU-std::f64::consts::PI;let r=(1.0-v)*0.5;(0.5+r*t.sin(),0.5-r*t.cos())}
+        else {let dx=u-0.5;let dy=v-0.5;let r=(dx*dx+dy*dy).sqrt();let t=dx.atan2(-dy);((t+std::f64::consts::PI)/std::f64::consts::TAU,1.0-r/0.5)};
+        let sx=((u+(pu-u)*amount).clamp(0.0,1.0)*w as f64).floor().min((w-1) as f64) as usize;
+        let sy=((v+(pv-v)*amount).clamp(0.0,1.0)*h as f64).floor().min((h-1) as f64) as usize;buf.img.data[y*w+x]=src[sy*w+sx];
+    }} buf
+}
+fn ae_simple_choker(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let choke=ctx.params.f("chokeMatte");if choke.abs()<1e-6{return buf;}let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+    let src=buf.img.data.clone();let d=((choke.abs()*buf.scale.max(0.01)).round() as usize).max(1);
+    for y in 0..h {for x in 0..w {let mut a=src[y*w+x][3];for (sx,sy) in [(x.saturating_sub(d),y),(x.saturating_add(d).min(w-1),y),(x,y.saturating_sub(d)),(x,y.saturating_add(d).min(h-1))] {if choke>0.0{a=a.min(src[sy*w+sx][3]);}else{a=a.max(src[sy*w+sx][3]);}}buf.img.data[y*w+x][3]=a;}}buf
+}
+fn ae_noise_alpha(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let kind=ctx.params.f("noiseType").round().clamp(0.0,3.0) as i32;let amount=ctx.params.f("amount").clamp(0.0,1.0) as f32;let seed=ctx.params.f("randomSeed");let w=buf.img.width as usize;if w==0{return buf;}
+    for (i,p) in buf.img.data.iter_mut().enumerate(){let x=(i%w) as f64;let y=(i/w) as f64;let t=if kind>=2{(ctx.time*30.0).floor()}else{0.0};
+        let mut qx=(x+seed+t)*123.34;let mut qy=(y+seed+t)*456.21;qx=qx.fract();qy=qy.fract();let d=qx*(qx+qy+45.32)+qy*(qx+qy+45.32);let mut n=(qx*d).fract();if kind==1||kind==3{n*=n;}p[3]=(p[3]+((n-0.5)*2.0*amount as f64) as f32).clamp(0.0,1.0);
+    }buf
+}
+fn ae_venetian_blinds(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let completion=ctx.params.f("completion").clamp(0.0,1.0);let angle=ctx.params.f("direction").to_radians();let nx=-angle.sin();let ny=angle.cos();let width=ctx.params.f("width").max(1.0);let feather=ctx.params.f("feather").max(0.0);
+    let w=buf.img.width as usize;if w==0{return buf;}let inv=if buf.scale>0.0{1.0/buf.scale}else{1.0};
+    for (i,p) in buf.img.data.iter_mut().enumerate(){let x=(i%w) as f64;let y=(i/w) as f64;let proj=(x+0.5-buf.offset[0])*inv*nx+(y+0.5-buf.offset[1])*inv*ny;let local=proj.rem_euclid(width);let cut=completion*width;
+        let reveal=if feather>0.0{let t=((local-(cut-feather))/(2.0*feather)).clamp(0.0,1.0);t*t*(3.0-2.0*t)}else if local<=cut{1.0}else{0.0};p[3]*=(1.0-reveal) as f32;
+    }buf
+}
+fn ae_solid_composite(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let color=ctx.params.color("solidColor");let op=ctx.params.f("sourceOpacity").clamp(0.0,1.0) as f32;let mode=ctx.params.f("blend").round().clamp(0.0,4.0) as i32;
+    for p in &mut buf.img.data{let src=[p[0],p[1],p[2]];for c in 0..3{let a=color[c] as f32;let b=src[c];p[c]=match mode{0=>a*(1.0-op)+b*op,1=>a*(1.0-op)+a*b*op,2=>a*(1.0-op)+(1.0-(1.0-a)*(1.0-b))*op,3=>(a+b*op).min(1.0),_=>{let v=if a<=0.5{2.0*a*b}else{1.0-2.0*(1.0-a)*(1.0-b)};a*(1.0-op)+v*op}}.clamp(0.0,1.0);}}buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1406,6 +1455,30 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("blendWithOriginal", "与原图混合", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
         ],
         render: ae_find_edges, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.motiontile", name: "动态拼贴（AE）", category: "画面扭曲",
+        params: vec![p("tileCenter","拼贴中心",Value::Vec2([0.5,0.5]),ParamUi::Point),p("tileWidth","水平拼贴宽度",num(1.0),slider(0.05,2.0,0.05,2.0,2)),p("tileHeight","垂直拼贴高度",num(1.0),slider(0.05,2.0,0.05,2.0,2)),p("mirrorEdges","镜像边缘",num(0.0),slider(0.0,1.0,0.0,1.0,0)),p("phase","拼贴相位",num(0.0),slider(0.0,360.0,0.0,360.0,0)),p("horizontalPhaseShift","水平相位偏移",num(0.0),slider(0.0,1.0,0.0,1.0,0))],
+        render: ae_motion_tile, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.polarcoord", name: "极坐标（AE）", category: "画面扭曲",
+        params: vec![p("interpolation","转换程度",num(100.0),slider(0.0,100.0,0.0,100.0,0)),p("type","转换类型（0=矩形转极坐标，1=极坐标转矩形）",num(0.0),slider(0.0,1.0,0.0,1.0,0))],
+        render: ae_polar_coordinates, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.simplechoker", name: "简单遮罩收缩（AE）", category: "抠像与遮罩",
+        params: vec![p("chokeMatte","遮罩收缩/扩张（像素）",num(0.0),slider(-10.0,10.0,-10.0,10.0,1))],
+        render: ae_simple_choker, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.noisealpha", name: "透明度噪波（AE）", category: "风格化",
+        params: vec![p("noiseType","噪波类型",num(0.0),slider(0.0,3.0,0.0,3.0,0)),p("amount","噪波强度",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("randomSeed","随机种子",num(1.0),slider(1.0,999.0,1.0,999.0,0))],
+        render: ae_noise_alpha, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.venetianblinds", name: "百叶窗转场（AE）", category: "转场",
+        params: vec![p("completion","转场完成度",num(0.5),slider(0.0,1.0,0.0,1.0,3)),p("direction","转场方向",num(0.0),slider(-180.0,180.0,-180.0,180.0,0)),p("width","百叶宽度（像素）",num(20.0),slider(1.0,200.0,1.0,200.0,0)),p("feather","边缘柔化（像素）",num(0.0),slider(0.0,50.0,0.0,50.0,0))],
+        render: ae_venetian_blinds, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.solidcomposite", name: "纯色合成（AE）", category: "色彩校正",
+        params: vec![p("solidColor","合成颜色",col([1.0,0.31,0.31,1.0]),ParamUi::Color),p("sourceOpacity","原图混合强度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),p("blend","混合模式（0=正常，1=正片叠底，2=滤色，3=相加，4=叠加）",num(0.0),slider(0.0,4.0,0.0,4.0,0))],
+        render: ae_solid_composite, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.ae.mirror",
         name: "镜像（AE）",
@@ -2024,6 +2097,11 @@ mod tests {
         assert_eq!(&out.img.data[0][0..3], &[0.0,0.0,0.0]);
     }
 
+    #[test] fn ae_polar_zero_interpolation_is_identity(){let params=Params{values:HashMap::from([("interpolation".into(),Value::Scalar(0.0)),("type".into(),Value::Scalar(0.0))])};let mut image=effectcraft_raster::Image::new(2,2);image.data=vec![[0.1,0.0,0.0,0.2],[0.2,0.0,0.0,0.3],[0.3,0.0,0.0,0.4],[0.4,0.0,0.0,0.5]];let ctx=EffectCtx{params:&params,time:0.0,layer_size:[2.0,2.0],seed:0,adjustment:false,env:Default::default()};let out=ae_polar_coordinates(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});assert_eq!(out.img.data,image.data);}
+    #[test] fn ae_simple_choker_erodes_alpha(){let params=Params{values:HashMap::from([("chokeMatte".into(),Value::Scalar(1.0))])};let mut image=effectcraft_raster::Image::new(3,3);for p in &mut image.data{*p=[0.4,0.5,0.6,1.0];}image.data[4][3]=0.0;let ctx=EffectCtx{params:&params,time:0.0,layer_size:[3.0,3.0],seed:0,adjustment:false,env:Default::default()};let out=ae_simple_choker(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});assert_eq!(out.img.data[1][3],0.0);assert_eq!(out.img.data[1][0],0.4);}
+    #[test] fn ae_noise_alpha_preserves_rgb(){let params=Params{values:HashMap::from([("noiseType".into(),Value::Scalar(0.0)),("amount".into(),Value::Scalar(1.0)),("randomSeed".into(),Value::Scalar(2.0))])};let mut image=effectcraft_raster::Image::new(2,2);for p in &mut image.data{*p=[0.2,0.4,0.6,0.5];}let ctx=EffectCtx{params:&params,time:0.0,layer_size:[2.0,2.0],seed:0,adjustment:false,env:Default::default()};let out=ae_noise_alpha(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});assert_eq!(&out.img.data[0][0..3],&[0.2,0.4,0.6]);}
+    #[test] fn ae_motion_tile_default_is_identity(){let params=Params{values:HashMap::from([("tileCenter".into(),Value::Vec2([0.5,0.5])),("tileWidth".into(),Value::Scalar(1.0)),("tileHeight".into(),Value::Scalar(1.0)),("mirrorEdges".into(),Value::Scalar(0.0)),("phase".into(),Value::Scalar(0.0)),("horizontalPhaseShift".into(),Value::Scalar(0.0))])};let mut image=effectcraft_raster::Image::new(2,2);image.data=vec![[0.1,0.0,0.0,1.0],[0.2,0.0,0.0,1.0],[0.3,0.0,0.0,1.0],[0.4,0.0,0.0,1.0]];let ctx=EffectCtx{params:&params,time:0.0,layer_size:[2.0,2.0],seed:0,adjustment:false,env:Default::default()};let out=ae_motion_tile(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});assert_eq!(out.img.data,image.data);}
+    #[test] fn ae_venetian_blinds_zero_completion_keeps_alpha(){let params=Params{values:HashMap::from([("completion".into(),Value::Scalar(0.0)),("direction".into(),Value::Scalar(0.0)),("width".into(),Value::Scalar(10.0)),("feather".into(),Value::Scalar(0.0))])};let mut image=effectcraft_raster::Image::new(2,1);for p in &mut image.data{*p=[0.2,0.3,0.4,0.7];}let ctx=EffectCtx{params:&params,time:0.0,layer_size:[2.0,1.0],seed:0,adjustment:false,env:Default::default()};let out=ae_venetian_blinds(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});assert!(out.img.data.iter().all(|p|p[3]>0.69));}
     #[test]
     fn vignette_preserves_center_and_tints_outer_edge() {
         let params = Params {
