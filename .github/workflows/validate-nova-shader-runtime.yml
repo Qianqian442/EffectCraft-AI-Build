@@ -105,6 +105,7 @@ jobs:
           grep -Fq 'nova.effect.ae.noisealpha' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ae.venetianblinds' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ae.solidcomposite' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.alphafrommax' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ae.threshold' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.cold.fade' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.pastel' "$TMP/engine/crates/effects/src/nova_native.rs"
