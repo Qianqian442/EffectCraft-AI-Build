@@ -79,6 +79,10 @@ fn main() {
         ("nova_capcut_wiggle_cover", "nova-effect-capcut-wiggle.png"),
         ("nova_capcut_slit_scan_cover", "nova-effect-capcut-slit-scan.png"),
         ("nova_capcut_butterfly_cover", "nova-effect-capcut-butterfly.png"),
+        ("nova_ae_brightness_contrast_cover", "nova-effect-ae-brightness-contrast.png"),
+        ("nova_ae_tint_cover", "nova-effect-ae-tint.png"),
+        ("nova_vegas_black_white_cover", "nova-effect-vegas-black-white.png"),
+        ("nova_vegas_brightness_contrast_cover", "nova-effect-vegas-brightness-contrast.png"),
 
     ] {
         println!("cargo:rustc-check-cfg=cfg({cfg})");
