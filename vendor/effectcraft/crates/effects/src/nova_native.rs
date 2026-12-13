@@ -2358,4 +2358,55 @@ mod tests {
         assert!(out.img.data[0][0] < 0.01);
         assert_eq!(out.img.data[0][3], 1.0);
     }
+    #[test]
+    fn capcut_scan_lines_and_flash_match_source_parameter_contracts() {
+        let scan=Params{values:HashMap::from([
+            ("density".to_string(),Value::Scalar(1.0)),
+            ("intensity".to_string(),Value::Scalar(0.5)),
+            ("thickness".to_string(),Value::Scalar(0.5)),
+        ])};
+        let ctx=EffectCtx{params:&scan,time:0.0,layer_size:[1.0,2.0],seed:0,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(1,2);
+        image.data=vec![[1.0,1.0,1.0,1.0],[1.0,1.0,1.0,1.0]];
+        let out=capcut_scan_lines(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});
+        assert!(out.img.data[0][0]<0.7);
+        assert!((out.img.data[1][0]-1.0).abs()<1e-6);
+
+        let flash=Params{values:HashMap::from([
+            ("rate".to_string(),Value::Scalar(2.0)),
+            ("strength".to_string(),Value::Scalar(0.5)),
+            ("color".to_string(),Value::Color([1.0,1.0,1.0,1.0])),
+        ])};
+        let ctx=EffectCtx{params:&flash,time:0.0,layer_size:[1.0,1.0],seed:0,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(1,1);
+        image.data[0]=[0.0,0.0,0.0,1.0];
+        let out=capcut_flash(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});
+        assert!((out.img.data[0][0]-0.5).abs()<1e-6);
+    }
+
+    #[test]
+    fn capcut_spatial_effects_sample_the_source_and_preserve_finite_pixels() {
+        let mut image=effectcraft_raster::Image::new(4,4);
+        for y in 0..4 { for x in 0..4 { image.data[y*4+x]=[x as f32/3.0,y as f32/3.0,0.25,1.0]; } }
+        let params=Params{values:HashMap::from([
+            ("amount".to_string(),Value::Scalar(0.5)),
+            ("frequency".to_string(),Value::Scalar(1.0)),
+            ("speed".to_string(),Value::Scalar(0.0)),
+            ("centerX".to_string(),Value::Scalar(0.5)),
+            ("centerY".to_string(),Value::Scalar(0.5)),
+            ("radius".to_string(),Value::Scalar(0.8)),
+            ("strength".to_string(),Value::Scalar(0.5)),
+            ("focus".to_string(),Value::Vec2([0.5,0.5])),
+        ])};
+        let ctx=EffectCtx{params:&params,time:1.0,layer_size:[4.0,4.0],seed:0,adjustment:false,env:Default::default()};
+        for render in [capcut_wave,capcut_chromatic,capcut_bulge,capcut_zigzag] {
+            let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+            assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
+        }
+        let zoom=capcut_zoom(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0},true);
+        let pop=capcut_pop(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});
+        assert!(zoom.img.data.iter().flatten().all(|v|v.is_finite()));
+        assert!(pop.img.data.iter().flatten().all(|v|v.is_finite()));
+    }
+
 }
