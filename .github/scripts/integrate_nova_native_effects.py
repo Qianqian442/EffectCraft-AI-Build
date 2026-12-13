@@ -381,7 +381,13 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
         "fn oil_paint(",
         "fn digital_glitch(",
         "fn pixelate(",
-        "fn posterize(", "fn pin_art_3d(", "fn hyperspace_3d(", "fn rotate_3d(",
+        "fn posterize(",
+        'const PIN_ART_3D_ID: &str = "nova.effect.bccpinart3d"',
+        'const HYPERSPACE_3D_ID: &str = "nova.effect.ultramotion.hyperspace_3d"',
+        'const ROTATE_3D_ID: &str = "nova.effect.ultramotion.rotate_3d"',
+        "fn pin_art_3d(",
+        "fn hyperspace_3d(",
+        "fn rotate_3d(",
     )
     missing_stylize = [token for token in stylize_required if token not in stylize_text]
     if missing_stylize:
@@ -487,7 +493,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     time_start = check.find("pub const TIME_DEPENDENT:")
     time_end = check.find("];", time_start)
     time_block = check[time_start:time_end]
-    for effect_id in ("com.alightcreative.effects.city_sdf", "nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch"):
+    for effect_id in ("com.alightcreative.effects.city_sdf", "nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch", "nova.effect.ultramotion.hyperspace_3d"):
         if f'"{effect_id}"' not in time_block:
             raise SystemExit(f"Time-driven effect is missing cache invalidation declaration: {effect_id}")
     ui = (effectcraft / "crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
