@@ -162,3 +162,8 @@ Added two AE image-stage effects from the archive XML contracts:
 - `nova.effect.ae.removecolormatting`: removes the configured background contribution from premultiplied RGB and preserves source alpha.
 
 Both have dedicated controls and regression tests for formula behavior and alpha preservation. Source-registered native image-stage count is now thirty. AM catalogue entries, dog-reference covers, CI and Android verification remain pending for this batch.
+
+
+## Native image-stage batch 9 — AM catalogues and covers
+
+The AE Exposure and Remove Color Matting effects have now also been added to the AM EffectCatalog importer with matching SkSL implementations, parameter schemas and cover filenames. The dog-reference cover generator now renders both effects and records their exact preview parameters. The dedicated validation workflow checks thirteen AM catalogue entries and thumbnails and asserts all thirty native renderer IDs. Actual private-photo generation still depends on the configured repository secret; the workflow's synthetic image is only a unit-test fixture, not a production cover.
