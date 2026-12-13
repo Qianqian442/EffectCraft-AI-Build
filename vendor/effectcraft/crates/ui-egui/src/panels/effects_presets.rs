@@ -223,6 +223,22 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         #[cfg(nova_capcut_dust_cover)]
         "nova.effect.capcut.dust" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-dust.png"))[..]),
 
+        #[cfg(nova_capcut_anime_lines_cover)]
+        "nova.effect.capcut.anime.lines" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-anime-lines.png"))[..]),
+        #[cfg(nova_capcut_block_glitch_cover)]
+        "nova.effect.capcut.block.glitch" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-block-glitch.png"))[..]),
+        #[cfg(nova_capcut_crosshatch_cover)]
+        "nova.effect.capcut.crosshatch" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-crosshatch.png"))[..]),
+        #[cfg(nova_capcut_edge_detect_cover)]
+        "nova.effect.capcut.edge-detect" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-edge-detect.png"))[..]),
+        #[cfg(nova_capcut_edge_glow_cover)]
+        "nova.effect.capcut.edge.glow" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-edge-glow.png"))[..]),
+        #[cfg(nova_capcut_end_reel_cover)]
+        "nova.effect.capcut.end.reel" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-end-reel.png"))[..]),
+        #[cfg(nova_capcut_engraving_cover)]
+        "nova.effect.capcut.engraving" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-engraving.png"))[..]),
+
+
 
 
         #[cfg(nova_capcut_bleach_bypass_cover)]
