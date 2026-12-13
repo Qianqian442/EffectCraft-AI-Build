@@ -841,6 +841,62 @@ half4 main(float2 coord) {{
         "cover_file": "nova-effect-ae-cc-threshold-rgb.png",
     },
 
+    {
+        "id": "nova-ae-invert",
+        "name": "反相（AE）",
+        "category": "color",
+        "description": "支持 RGB、单独颜色通道、HLS 色相/亮度/色度、YIQ 分量和透明度反相，并可与原图混合。",
+        "aliases": ["Invert (AE)", "nova.effect.aeinvert"],
+        "params": [
+            {"id":"channel","label":"反相通道（0=RGB，1=红，2=绿，3=蓝，4=HLS，5=色相，6=亮度，7=色度，8=YIQ RGB，9=亮度Y，10=同相色度，11=正交色度，12=透明度）","type":"float","default":0.0,"min":0.0,"max":12.0,"step":1.0},
+            {"id":"blendWithOriginal","label":"与原图混合","type":"float","default":0.0,"min":0.0,"max":100.0,"step":1.0}
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of the supplied AE Invert channel modes.
+uniform shader image;
+uniform float channel, blendWithOriginal;
+float hueOf(float3 c, float mx, float d) {
+    if (d < 0.000000001) return 0.0;
+    float h = mx == c.r ? mod((c.g-c.b)/d,6.0) : (mx == c.g ? (c.b-c.r)/d+2.0 : (c.r-c.g)/d+4.0);
+    return h/6.0;
+}
+float hlsChannel(float p,float q,float t) {
+    t=fract(t);
+    if(t<1.0/6.0) return p+(q-p)*6.0*t;
+    if(t<0.5) return q;
+    if(t<2.0/3.0) return p+(q-p)*(2.0/3.0-t)*6.0;
+    return p;
+}
+float3 fromHlc(float h,float l,float d) {
+    float q=l+0.5*d, p=l-0.5*d;
+    return float3(hlsChannel(p,q,h+1.0/3.0),hlsChannel(p,q,h),hlsChannel(p,q,h-1.0/3.0));
+}
+half4 main(float2 coord) {
+    half4 src=image.eval(coord);
+    float3 c=float3(src.rgb), o=c;
+    float mx=max(c.r,max(c.g,c.b)), mn=min(c.r,min(c.g,c.b));
+    float d=mx-mn, l=0.5*(mx+mn), h=hueOf(c,mx,d);
+    if(channel<0.5 || (channel>=7.5 && channel<8.5)) o=1.0-c;
+    else if(channel<1.5) o.r=1.0-c.r;
+    else if(channel<2.5) o.g=1.0-c.g;
+    else if(channel<3.5) o.b=1.0-c.b;
+    else if(channel<7.5) {
+        if(channel<4.5 || channel<5.5) h=fract(0.5-h);
+        if(channel<4.5 || (channel>=5.5 && channel<6.5)) l=1.0-l;
+        float ceiling=1.0-abs(2.0*l-1.0);
+        if(channel<4.5 || channel>=6.5) d=1.0-d;
+        d=min(d,ceiling);
+        o=fromHlc(h,l,d);
+    } else if(channel<9.5) o=c+(1.0-2.0*dot(c,float3(0.299,0.587,0.114)));
+    else if(channel<10.5) o=float3(dot(c,float3(-0.13937,0.52492,0.61442)),dot(c,float3(0.32419,0.85063,-0.17484)),dot(c,float3(1.31888,-0.60762,0.28872)));
+    else if(channel<11.5) o=float3(dot(c,float3(0.73735,0.64906,-0.38643)),dot(c,float3(0.27379,0.32335,0.40283)),dot(c,float3(-0.72089,1.78160,-0.06072)));
+    float a=channel>=11.5 ? 1.0-float(src.a) : float(src.a);
+    float mixAmount=clamp(blendWithOriginal/100.0,0.0,1.0);
+    return half4(mix(clamp(o,0.0,1.0),c,mixAmount),mix(a,float(src.a),mixAmount));
+}
+""",
+        "cover_file": "nova-effect-ae-invert.png",
+    },
+
 ]
 
 
