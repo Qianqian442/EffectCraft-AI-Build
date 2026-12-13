@@ -396,6 +396,8 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
         'const PIXEL_SORT_GLITCH_ID: &str = "nova.effect.ultramotion.pixel_sort_glitch"',
         'const VHS_SCANLINE_ID: &str = "nova.effect.ultramotion.vhsscanline"',
         'const STARFIELD_ID: &str = "nova.effect.ultramotion.starfield"',
+        'const STAR_TUNNEL_3D_ID: &str = "com.alightcreative.effects.star_tunnel_camera"',
+        "fn star_tunnel_3d(",
         "fn low_poly(",
         "fn um_oil_paint(",
         "fn bayer_dither(",
@@ -488,7 +490,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if time_end < 0:
         raise SystemExit("EffectCraft TIME_DEPENDENT list is malformed")
     time_block = current[time_start:time_end]
-    for effect_id in ("nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch", "nova.effect.ultramotion.hyperspace_3d", "nova.effect.ultramotion.vhsscanline", "nova.effect.ultramotion.starfield"):
+    for effect_id in ("nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch", "nova.effect.ultramotion.hyperspace_3d", "nova.effect.ultramotion.vhsscanline", "nova.effect.ultramotion.starfield", "com.alightcreative.effects.star_tunnel_camera"):
         line = f'    "{effect_id}",\n'
         if line not in time_block:
             time_block += line
