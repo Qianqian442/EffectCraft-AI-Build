@@ -401,3 +401,8 @@ Added native CPU renderers and localized controls for BCC Brightness/Contrast, T
 ## Native image-stage batch 31 — six NodeVideo-compatible effects
 
 Added native CPU implementations for NV Gaussian Blur, Luma Key, RGB Radial, Vignette, Depth Generator and Luma Fade, plus Chinese parameter controls, AM catalog definitions and SkSL previews, distinct cover transforms, Ae browser mappings, build assets and CI assertions. Three of these preserve documented host limitations: Gaussian Blur uses a local Gaussian kernel rather than NodeVideo's external runtime kernel; RGB Radial approximates the unavailable previous-frame buffer; Vignette omits optional external inner-mask input. Source-level totals after this batch are 131 unique Ae native registrations, 134 AM importer definitions, 132 unique cover renderers, 131 Ae browser mappings and 134 build cfg registrations.
+
+
+## Native image-stage batch 32 — six more NodeVideo effects
+
+Added NodeVideo Channel Invert, Stylize Invert, Find Edges, Emboss, Tint and Noise Grain, reusing native CPU processing where appropriate and adding Chinese controls, AM catalog definitions, SkSL previews, unique reference-photo cover transforms, Ae browser mappings, build assets and CI assertions. Current source-level totals are 137 unique native registrations, 140 AM importer definitions, 138 unique cover renderers, 137 Ae browser mappings and 140 build cfg registrations. These NV effects omit the optional external inner-mask texture path in the decompiled host shader where noted by the importer description.
