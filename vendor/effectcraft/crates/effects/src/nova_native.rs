@@ -377,6 +377,52 @@ fn ae_threshold(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn capcut_cold_fade(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let fade = ctx.params.f("fade").clamp(0.0, 0.6) as f32;
+    for px in &mut buf.img.data {
+        px[0] = px[0] * (1.0 - fade) + 0.06 * fade;
+        px[1] = px[1] * (1.0 - fade) + 0.10 * fade;
+        px[2] = px[2] * (1.0 - fade) + 0.18 * fade + 0.04 * fade;
+    }
+    buf
+}
+
+fn capcut_pastel(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let intensity = ctx.params.f("intensity").clamp(0.0, 1.0) as f32;
+    for px in &mut buf.img.data {
+        let gray = px[0] * 0.299 + px[1] * 0.587 + px[2] * 0.114;
+        for c in 0..3 {
+            let desat = gray + (px[c] - gray) * 0.7;
+            let pastel = desat * 0.75 + [0.18, 0.15, 0.20][c];
+            px[c] += (pastel - px[c]) * intensity;
+        }
+    }
+    buf
+}
+
+fn capcut_silver(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let intensity = ctx.params.f("intensity").clamp(0.0, 1.0) as f32;
+    for px in &mut buf.img.data {
+        let luma = px[0] * 0.299 + px[1] * 0.587 + px[2] * 0.114;
+        for c in 0..3 {
+            let silver = (luma * [0.95, 0.97, 1.05][c]).max(0.0).powf(0.9);
+            px[c] += (silver - px[c]) * intensity;
+        }
+    }
+    buf
+}
+
+fn capcut_warm_fade(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let fade = ctx.params.f("fade").clamp(0.0, 0.6) as f32;
+    for px in &mut buf.img.data {
+        px[0] = px[0] * (1.0 - fade) + 0.18 * fade + 0.04 * fade;
+        px[1] = px[1] * (1.0 - fade) + 0.12 * fade + 0.02 * fade;
+        px[2] = px[2] * (1.0 - fade) + 0.05 * fade;
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -574,6 +620,30 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         category: "Color Correction",
         params: vec![p("level", "阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 3))],
         render: ae_threshold, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.cold.fade",
+        name: "冷调褪色（CapCut）",
+        category: "Color Correction",
+        params: vec![p("fade", "褪色强度", num(0.3), slider(0.0, 0.6, 0.0, 0.6, 2))],
+        render: capcut_cold_fade, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.pastel",
+        name: "柔和粉彩（CapCut）",
+        category: "Color Correction",
+        params: vec![p("intensity", "强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
+        render: capcut_pastel, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.silver",
+        name: "银色调（CapCut）",
+        category: "Color Correction",
+        params: vec![p("intensity", "强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
+        render: capcut_silver, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.warm.fade",
+        name: "暖调褪色（CapCut）",
+        category: "Color Correction",
+        params: vec![p("fade", "褪色强度", num(0.3), slider(0.0, 0.6, 0.0, 0.6, 2))],
+        render: capcut_warm_fade, gpu: false, float: true,
     }]
 }
 
@@ -639,6 +709,29 @@ mod tests {
         let out = ae_threshold(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
         assert_eq!(out.img.data[0], [0.0, 0.0, 0.0, 0.4]);
         assert_eq!(out.img.data[1], [1.0, 1.0, 1.0, 0.6]);
+    }
+
+    #[test]
+    fn capcut_film_tones_follow_xml_and_preserve_alpha() {
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.3, 0.4, 0.5, 0.46];
+        let full = Params { values: HashMap::from([
+            ("fade".to_string(), Value::Scalar(0.3)),
+            ("intensity".to_string(), Value::Scalar(1.0)),
+        ])};
+        let ctx = EffectCtx { params: &full, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let cold = capcut_cold_fade(&ctx, Buf { img: image.clone(), offset: [0.0, 0.0], scale: 1.0 });
+        assert!((cold.img.data[0][0] - (0.3*0.7+0.06*0.3)).abs() < 1e-6);
+        assert_eq!(cold.img.data[0][3], 0.46);
+        let pastel = capcut_pastel(&ctx, Buf { img: image.clone(), offset: [0.0, 0.0], scale: 1.0 });
+        assert_ne!(pastel.img.data[0][0], image.data[0][0]);
+        assert_eq!(pastel.img.data[0][3], 0.46);
+        let silver = capcut_silver(&ctx, Buf { img: image.clone(), offset: [0.0, 0.0], scale: 1.0 });
+        assert_ne!(silver.img.data[0][2], image.data[0][2]);
+        assert_eq!(silver.img.data[0][3], 0.46);
+        let warm = capcut_warm_fade(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert!((warm.img.data[0][0] - (0.3*0.7+0.18*0.3+0.04*0.3)).abs() < 1e-6);
+        assert_eq!(warm.img.data[0][3], 0.46);
     }
 
     #[test]
