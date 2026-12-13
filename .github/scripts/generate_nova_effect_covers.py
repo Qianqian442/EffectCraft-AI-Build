@@ -492,6 +492,8 @@ def self_test() -> None:
     assert not np.allclose(ae_find_edges(fixture), fixture)
     assert not np.allclose(ae_mirror(fixture), fixture)
     assert not np.allclose(ae_polar_coordinates(fixture), fixture)
+    assert not np.allclose(ae_motion_tile(fixture), fixture)
+    assert np.all(np.isfinite(ae_simple_choker(fixture)))
     assert not np.allclose(ae_noise_alpha(fixture), fixture)
     assert not np.allclose(ae_venetian_blinds(fixture), fixture)
     assert not np.allclose(ae_solid_composite(fixture), fixture)
