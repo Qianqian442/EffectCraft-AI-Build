@@ -324,6 +324,37 @@ half4 main(float2 coord) {{
 }}
 """,
         "cover_file": "nova-effect-ae-remove-color-matting.png",
+    },
+    {
+        "id": "nova-ae-mosaic",
+        "name": "马赛克（AE）",
+        "category": "stylize",
+        "description": "将画面划分为横纵色块，并从每个色块中心取样；可启用柔和色块采样。",
+        "aliases": ["Mosaic (AE)", "nova.effect.ae.mosaic"],
+        "params": [
+            {"id": "horizontalBlocks", "label": "横向色块", "type": "float", "default": 10.0, "min": 1.0, "max": 300.0, "step": 1.0},
+            {"id": "verticalBlocks", "label": "纵向色块", "type": "float", "default": 10.0, "min": 1.0, "max": 300.0, "step": 1.0},
+            {"id": "sharpColors", "label": "清晰色块", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 1.0},
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of AE Mosaic.
+uniform shader image;
+uniform float2 size;
+uniform float horizontalBlocks;
+uniform float verticalBlocks;
+uniform float sharpColors;
+half4 main(float2 coord) {{
+    float2 blocks = max(float2(horizontalBlocks, verticalBlocks), float2(1.0));
+    float2 uv = coord / max(size, float2(1.0));
+    float2 sampleUv = (floor(uv * blocks) + 0.5) / blocks;
+    half4 color = image.eval(sampleUv * size);
+    if (sharpColors < 0.5) {{
+        float2 px = 1.0 / max(size, float2(1.0));
+        color = (color + image.eval(sampleUv * size + float2(px.x * size.x, 0.0)) + image.eval(sampleUv * size + float2(0.0, px.y * size.y))) / 3.0;
+    }}
+    return color;
+}}
+""",
+        "cover_file": "nova-effect-ae-mosaic.png",
     }
 ]
 
@@ -361,11 +392,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported thirteen Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported fourteen Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 13
+    assert len({item["id"] for item in EFFECTS}) == 14
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
