@@ -862,7 +862,7 @@ def nv_luma_fade_cover(rgb: np.ndarray) -> np.ndarray:
 def nv_channel_invert_cover(rgb: np.ndarray) -> np.ndarray:
     return 1.0-rgb
 def nv_stylize_invert_cover(rgb: np.ndarray) -> np.ndarray:
-    return np.clip(1.0-rgb,0.0,1.0)
+    return np.clip(np.floor((1.0-rgb)*5.0)/4.0,0.0,1.0)
 def nv_find_edges_cover(rgb: np.ndarray) -> np.ndarray:
     y=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2)
     gx=np.roll(y,-1,axis=1)-np.roll(y,1,axis=1);gy=np.roll(y,-1,axis=0)-np.roll(y,1,axis=0)
