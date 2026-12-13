@@ -189,6 +189,24 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         #[cfg(nova_ae_sharpen_cover)]
         "nova.effect.ae.sharpen" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-sharpen.png"))[..]),
 
+        #[cfg(nova_capcut_bw_film_cover)]
+        "nova.effect.capcut.bw.film" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-bw-film.png"))[..]),
+        #[cfg(nova_capcut_cel_shade_cover)]
+        "nova.effect.capcut.cel.shade" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-cel-shade.png"))[..]),
+        #[cfg(nova_capcut_cinestill_cover)]
+        "nova.effect.capcut.cinestill" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-cinestill.png"))[..]),
+        #[cfg(nova_capcut_clarity_cover)]
+        "nova.effect.capcut.clarity" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-clarity.png"))[..]),
+        #[cfg(nova_capcut_dusk_cover)]
+        "nova.effect.capcut.dusk" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-dusk.png"))[..]),
+        #[cfg(nova_capcut_dreamy_cover)]
+        "nova.effect.capcut.dreamy" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-dreamy.png"))[..]),
+        #[cfg(nova_capcut_digital_noise_cover)]
+        "nova.effect.capcut.digital.noise" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-digital-noise.png"))[..]),
+        #[cfg(nova_capcut_crt_cover)]
+        "nova.effect.capcut.crt" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-crt.png"))[..]),
+
+
         #[cfg(nova_capcut_bleach_bypass_cover)]
         #[cfg(nova_capcut_cross_process_cover)]
         #[cfg(nova_capcut_clean_cover)]
