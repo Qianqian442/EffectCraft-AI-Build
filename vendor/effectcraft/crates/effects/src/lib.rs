@@ -45,6 +45,7 @@ mod noise2;
 mod noise3;
 mod nova_native;
 mod city_sdf;
+mod point_cloud3d;
 pub mod object_matte;
 mod obsolete;
 mod ocio;
@@ -700,6 +701,7 @@ pub fn registry() -> &'static [EffectSpec] {
         v.extend(noise3::specs());
         v.extend(nova_native::specs());
         v.extend(city_sdf::specs());
+        v.extend(point_cloud3d::specs());
         v.extend(color3::specs());
         v.extend(obsolete::specs());
         v.extend(ocio::specs());
