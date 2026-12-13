@@ -1134,13 +1134,12 @@ float lineMask(float v,float cell){{float d=mod(v,cell);float dist=min(d,cell-d)
 half4 main(float2 coord){{half4 src=image.eval(coord);float2 p=coord-anchor*size;float m=max(lineMask(p.x,max(sizeX,1.0)),lineMask(p.y,max(sizeY,1.0)))*clamp(opacity,0.0,1.0);float4 base=mix(float4(src),float4(0.0),step(0.5,overBlack));return half4(mix(base,float4(gridColor.rgb,1.0),m));}}
 ""","cover_file":"nova-effect-ae-grid.png"
     },
-,
     {
         "id": "nova-capcut-fade-in", "name": "淡入（CapCut）", "category": "transition", "description": "按时间逐渐显现画面。",
         "aliases": ["淡入（CapCut）", "nova-capcut-fade-in"],
         "params": [{"id":"duration","label":"持续时间","type":"float","default":1,"min":0.05,"max":10,"step":0.05}],
         "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL preview for the matching Ae CPU effect.
-uniform shader image; uniform float progress; half4 main(float2 coord) { half4 c=image.eval(coord); return half4(c.rgb*clamp(progress,0.0,1.0),c.a); }
+uniform shader image; uniform float duration; uniform float time; half4 main(float2 coord) { half4 c=image.eval(coord); return half4(c.rgb*clamp(time/max(duration,0.001),0.0,1.0),c.a); }
 """,
         "cover_file": "nova-effect-capcut-fade-in.png"
     },
@@ -1149,7 +1148,7 @@ uniform shader image; uniform float progress; half4 main(float2 coord) { half4 c
         "aliases": ["淡出（CapCut）", "nova-capcut-fade-out"],
         "params": [{"id":"duration","label":"持续时间","type":"float","default":1,"min":0.05,"max":10,"step":0.05}],
         "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL preview for the matching Ae CPU effect.
-uniform shader image; uniform float progress; half4 main(float2 coord) { half4 c=image.eval(coord); return half4(c.rgb*(1.0-clamp(progress,0.0,1.0)),c.a); }
+uniform shader image; uniform float duration; uniform float time; half4 main(float2 coord) { half4 c=image.eval(coord); return half4(c.rgb*(1.0-clamp(time/max(duration,0.001),0.0,1.0)),c.a); }
 """,
         "cover_file": "nova-effect-capcut-fade-out.png"
     },
@@ -1158,7 +1157,7 @@ uniform shader image; uniform float progress; half4 main(float2 coord) { half4 c
         "aliases": ["频闪（CapCut）", "nova-capcut-strobe"],
         "params": [{"id":"rate","label":"频率","type":"float","default":8,"min":0.1,"max":60,"step":0.1},{"id":"duty","label":"亮灯占比","type":"float","default":0.5,"min":0,"max":1,"step":0.01}],
         "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL preview for the matching Ae CPU effect.
-uniform shader image; uniform float duty; half4 main(float2 coord) { half4 c=image.eval(coord); return half4(c.rgb*(duty>=0.5?1.0:0.0),c.a); }
+uniform shader image; uniform float rate; uniform float duty; uniform float time; half4 main(float2 coord) { half4 c=image.eval(coord); float phase=fract(time*rate); return half4(c.rgb*(phase<=duty?1.0:0.0),c.a); }
 """,
         "cover_file": "nova-effect-capcut-strobe.png"
     },
@@ -1167,7 +1166,7 @@ uniform shader image; uniform float duty; half4 main(float2 coord) { half4 c=ima
         "aliases": ["滚动快门（CapCut）", "nova-capcut-rolling-shutter"],
         "params": [{"id":"speed","label":"速度","type":"float","default":2,"min":0,"max":10,"step":0.1},{"id":"skew","label":"倾斜幅度","type":"float","default":0.05,"min":-0.3,"max":0.3,"step":0.005}],
         "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL preview for the matching Ae CPU effect.
-uniform shader image; uniform float2 size; uniform float skew; half4 main(float2 coord) { float shift=(coord.y/max(size.y,1.0)-0.5)*skew*size.x; return image.eval(coord+float2(shift,0.0)); }
+uniform shader image; uniform float2 size; uniform float speed; uniform float skew; uniform float time; half4 main(float2 coord) { float shift=(coord.y/max(size.y,1.0)-0.5)*skew*size.x*sin(time*speed); return image.eval(coord+float2(shift,0.0)); }
 """,
         "cover_file": "nova-effect-capcut-rolling-shutter.png"
     },
@@ -1176,7 +1175,7 @@ uniform shader image; uniform float2 size; uniform float skew; half4 main(float2
         "aliases": ["热浪扭曲（CapCut）", "nova-capcut-heat-haze"],
         "params": [{"id":"amount","label":"扭曲强度","type":"float","default":0.01,"min":0,"max":0.08,"step":0.001},{"id":"frequency","label":"频率","type":"float","default":12,"min":1,"max":50,"step":0.5},{"id":"speed","label":"速度","type":"float","default":2,"min":0,"max":10,"step":0.1}],
         "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL preview for the matching Ae CPU effect.
-uniform shader image; uniform float2 size; uniform float amount; uniform float frequency; half4 main(float2 coord) { float2 uv=coord/max(size,float2(1.0)); float wave=sin(uv.y*frequency)*sin(uv.x*frequency*0.5); return image.eval(coord+float2(wave*amount*size.x,0.0)); }
+uniform shader image; uniform float2 size; uniform float amount; uniform float frequency; uniform float speed; uniform float time; half4 main(float2 coord) { float2 uv=coord/max(size,float2(1.0)); float wave=sin(uv.y*frequency+time*speed)*sin(uv.x*frequency*0.5-time*speed*0.7); return image.eval(coord+float2(wave*amount*size.x,0.0)); }
 """,
         "cover_file": "nova-effect-capcut-heat-haze.png"
     },
@@ -1185,7 +1184,7 @@ uniform shader image; uniform float2 size; uniform float amount; uniform float f
         "aliases": ["摇摆扭曲（CapCut）", "nova-capcut-wiggle"],
         "params": [{"id":"amount","label":"扭曲强度","type":"float","default":0.01,"min":0,"max":0.08,"step":0.001},{"id":"frequency","label":"频率","type":"float","default":12,"min":1,"max":50,"step":0.5},{"id":"speed","label":"速度","type":"float","default":2,"min":0,"max":10,"step":0.1}],
         "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL preview for the matching Ae CPU effect.
-uniform shader image; uniform float2 size; uniform float amount; uniform float frequency; half4 main(float2 coord) { float2 uv=coord/max(size,float2(1.0)); return image.eval(coord+float2(sin(uv.y*frequency)*amount*size.x,cos(uv.x*frequency)*amount*size.y)); }
+uniform shader image; uniform float2 size; uniform float amount; uniform float frequency; uniform float speed; uniform float time; half4 main(float2 coord) { float2 uv=coord/max(size,float2(1.0)); return image.eval(coord+float2(sin(uv.y*frequency+time*speed)*amount*size.x,cos(uv.x*frequency+time*speed)*amount*size.y)); }
 """,
         "cover_file": "nova-effect-capcut-wiggle.png"
     },
