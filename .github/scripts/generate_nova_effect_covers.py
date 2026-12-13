@@ -838,6 +838,26 @@ def bcc_video_glitch_cover(rgb: np.ndarray) -> np.ndarray:
     out[:,:,0],out[:,:,2]=out[:,:,2].copy(),out[:,:,0].copy()
     return out
 
+
+def nv_gaussian_blur_cover(rgb: np.ndarray) -> np.ndarray:
+    return sum(np.roll(np.roll(rgb,dy,axis=0),dx,axis=1)*w for dx,dy,w in ((0,0,0.39),(2,0,0.24),(-2,0,0.24),(0,2,0.06),(0,-2,0.06)))/0.99
+def nv_luma_key_cover(rgb: np.ndarray) -> np.ndarray:
+    m=np.clip(np.linalg.norm(rgb,axis=2),0.0,1.0)[...,None]
+    return np.concatenate((rgb,m),axis=2)[:,:,:3]
+def nv_rgb_radial_cover(rgb: np.ndarray) -> np.ndarray:
+    out=rgb.copy();d=max(1,rgb.shape[1]//60);out[:,:,0]=np.roll(rgb[:,:,0],d,axis=1);out[:,:,2]=np.roll(rgb[:,:,2],-d,axis=1)
+    return out
+def nv_vignette_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];yy,xx=np.mgrid[0:h,0:w];x=(xx/w-0.5)*2;y=(yy/h-0.5)*2
+    k=np.clip(1.0-0.5*(x*x+y*y),0.0,2.0)[...,None]
+    return np.clip(rgb*k,0.0,1.0)
+def nv_depth_generator_cover(rgb: np.ndarray) -> np.ndarray:
+    v=np.clip((rgb[:,:,0]-0.5)+1.0,0.0,1.0)
+    return np.repeat(v[...,None],3,axis=2)
+def nv_luma_fade_cover(rgb: np.ndarray) -> np.ndarray:
+    m=np.clip(np.linalg.norm(rgb,axis=2),0.0,1.0)[...,None]
+    return np.clip(rgb*m,0.0,1.0)
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -976,6 +996,12 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.bccspiralblur": ("nova-effect-bcc-spiral-blur.png", bcc_spiral_blur_cover(base)),
         "nova.effect.bccfastlensblur": ("nova-effect-bcc-fast-lens-blur.png", bcc_fast_lens_blur_cover(base)),
         "nova.effect.bccvideoglitch": ("nova-effect-bcc-video-glitch.png", bcc_video_glitch_cover(base)),
+        "nv.effect.nodevideo-effect-blur-gaussian-blur": ("nova-effect-nv-gaussian-blur.png", nv_gaussian_blur_cover(base)),
+        "nv.effect.nodevideo-effect-luma-key": ("nova-effect-nv-luma-key.png", nv_luma_key_cover(base)),
+        "nv.effect.nodevideo-effect-rgb-radial": ("nova-effect-nv-rgb-radial.png", nv_rgb_radial_cover(base)),
+        "nv.effect.nodevideo-effect-stylize-vignette": ("nova-effect-nv-vignette.png", nv_vignette_cover(base)),
+        "nv.effect.nodevideo-effect-depth-generator": ("nova-effect-nv-depth-generator.png", nv_depth_generator_cover(base)),
+        "nv.effect.nodevideo-assetstore-luma-fade": ("nova-effect-nv-luma-fade.png", nv_luma_fade_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -1057,6 +1083,12 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.bccspiralblur": {"center": [0.5,0.5], "radial": 0.08, "rotation": 12.0},
                 "nova.effect.bccfastlensblur": {"radius": 0.025, "highlightBoost": 1.5, "threshold": 0.7},
                 "nova.effect.bccvideoglitch": {"amount": 0.5, "blockSize": 60.0, "invert": 0.3, "speed": 2.0},
+                "nv.effect.nodevideo-effect-blur-gaussian-blur": {"_z": 1.0, "_amount": 1.0},
+                "nv.effect.nodevideo-effect-luma-key": {"_intensity": 30.0, "_interpolation": 0.0, "_show_mask": 0.0, "_invert": 0.0},
+                "nv.effect.nodevideo-effect-rgb-radial": {"_center": [0.5,0.5], "_spread": 0.2, "_blend": 1.0},
+                "nv.effect.nodevideo-effect-stylize-vignette": {"_amount": 0.5, "_keep_aspect": 0.0},
+                "nv.effect.nodevideo-effect-depth-generator": {"_black_point": 0.5, "_white_point": 0.5, "_curve_offset": 1.0, "_curve_calculation": 0.0},
+                "nv.effect.nodevideo-assetstore-luma-fade": {"_intensity": 10.0, "_interpolation": 0.0},
                 "nova.effect.ae.colorbalancehls": {"hue": 28.0, "lightness": 8.0, "saturation": 12.0},
                 "nova.effect.aeblackandwhite": {"reds": 40.0, "yellows": 60.0, "greens": 40.0, "cyans": 60.0, "blues": 20.0, "magentas": 80.0, "tint": False},
                 "nova.effect.capcut.matte": {"lift": 0.08, "gain": 0.92},
@@ -1250,6 +1282,13 @@ def self_test() -> None:
     assert not np.allclose(bcc_spiral_blur_cover(fixture), fixture)
     assert not np.allclose(bcc_fast_lens_blur_cover(fixture), fixture)
     assert not np.allclose(bcc_video_glitch_cover(fixture), fixture)
+    assert not np.allclose(nv_gaussian_blur_cover(fixture), fixture)
+    assert not np.allclose(nv_luma_key_cover(fixture), fixture)
+    assert not np.allclose(nv_rgb_radial_cover(fixture), fixture)
+    assert not np.allclose(nv_vignette_cover(fixture), fixture)
+    assert not np.allclose(nv_depth_generator_cover(fixture), fixture)
+    assert not np.allclose(nv_luma_fade_cover(fixture), fixture)
+
 
 
 
