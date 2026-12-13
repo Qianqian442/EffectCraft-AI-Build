@@ -32,6 +32,11 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest source-validation run while large batches are being integrated.
+concurrency:
+  group: nova-effect-validation-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-22.04
