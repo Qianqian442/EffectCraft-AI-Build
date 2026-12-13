@@ -1789,31 +1789,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     EffectSpec { id:"nova.effect.ae.sharpen", name:"锐化（AE）", category:"模糊",
         params:vec![p("sharpenAmount","锐化强度",num(20.0),slider(0.0,400.0,0.0,400.0,0))],
         render:ae_sharpen,gpu:false,float:true },
-    EffectSpec { id:"nova.effect.capcut.bleach-bypass", name:"漂白旁路（CapCut）", category:"色彩",
-        params:vec![p("amount","强度",num(0.8),slider(0.0,1.0,0.0,1.0,2)),p("contrast","对比度",num(1.35),slider(0.5,2.5,0.5,2.5,2))],
-        render:capcut_bleach_bypass,gpu:false,float:true },
-    EffectSpec { id:"nova.effect.capcut.cross.process", name:"交叉冲洗（CapCut）", category:"色彩",
-        params:vec![p("intensity","强度",num(1.0),slider(0.0,1.0,0.0,1.0,2))],
-        render:capcut_cross_process,gpu:false,float:true },
-    EffectSpec { id:"nova.effect.capcut.clean", name:"清透（CapCut）", category:"色彩",
-        params:vec![p("intensity","强度",num(1.0),slider(0.0,1.0,0.0,1.0,2))],
-        render:capcut_clean,gpu:false,float:true },
-    EffectSpec { id:"nova.effect.capcut.cinema.bars", name:"电影宽银幕黑边", category:"画面",
-        params:vec![p("size","黑边高度",num(0.12),slider(0.0,0.3,0.0,0.3,3))],
-        render:capcut_cinema_bars,gpu:false,float:true },
-    EffectSpec { id:"nova.effect.capcut.thermal", name:"热成像（CapCut）", category:"风格化",
-        params:vec![],render:capcut_thermal,gpu:false,float:true },
-    EffectSpec { id:"nova.effect.capcut.duotone.pinkteal", name:"粉青双色调（CapCut）", category:"色彩",
-        params:vec![p("intensity","强度",num(1.0),slider(0.0,1.0,0.0,1.0,2))],
-        render:capcut_duotone_pink_teal,gpu:false,float:true },
-    EffectSpec { id:"nova.effect.capcut.duotone.redcyan", name:"红青双色调（CapCut）", category:"色彩",
-        params:vec![p("intensity","强度",num(1.0),slider(0.0,1.0,0.0,1.0,2))],
-        render:capcut_duotone_red_cyan,gpu:false,float:true },
-    EffectSpec { id:"nova.effect.capcut.pop.art", name:"波普艺术（CapCut）", category:"风格化",
-        params:vec![],render:capcut_pop_art,gpu:false,float:true },
-    EffectSpec { id:"nova.effect.ae.alphalevels", name:"Alpha 色阶（AE）", category:"抠像",
-        params:vec![p("inputBlack","输入黑场",num(0.0),slider(0.0,1.0,0.0,1.0,3)),p("inputWhite","输入白场",num(1.0),slider(0.0001,1.0,0.0001,1.0,3)),p("gamma","伽马",num(1.0),slider(0.1,9.99,0.1,9.99,2)),p("outputBlack","输出黑场",num(0.0),slider(0.0,1.0,0.0,1.0,3)),p("outputWhite","输出白场",num(1.0),slider(0.0,1.0,0.0,1.0,3))],
-        render:ae_alpha_levels,gpu:false,float:true }
+
 
     ]
 }
