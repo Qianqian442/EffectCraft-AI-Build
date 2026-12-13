@@ -270,3 +270,18 @@ Added `nova.effect.ae.findedges` from the supplied XML definition. The CPU rende
 The AM catalogue receives a native SkSL port with Chinese controls for edge inversion and original-image blending. A separate dog-reference cover transform, Ae build-time cover embedding and effect-browser mapping are wired. Validation now expects 34 AM catalogue entries and checks the new effect and cover.
 
 Current source-level counts: 50 Ae native image-effect registrations, 34 AM EffectCatalog entries and 34 cover-generation/browser wiring entries. CI, APK packaging and physical-device rendering remain unverified until the corresponding Actions jobs complete.
+
+## Native image-stage batch 15 — six AE effects
+
+Added six further image-stage effects from the supplied archive, with distinct implementations rather than catalogue-only entries:
+
+- `nova.effect.ae.motiontile`: tiled sampling, mirror-edge mode, phase and center/scale controls.
+- `nova.effect.ae.polarcoord`: rectangular-to-polar and polar-to-rectangular mapping with interpolation.
+- `nova.effect.ae.simplechoker`: four-neighbor alpha erosion/dilation.
+- `nova.effect.ae.noisealpha`: seeded static/animated and squared noise applied to alpha only.
+- `nova.effect.ae.venetianblinds`: angle/width/completion/feather alpha transition.
+- `nova.effect.ae.solidcomposite`: solid-color normal, multiply, screen, add and overlay blend modes.
+
+All six now have Ae CPU renderer registrations and parameter controls, AM SkSL catalogue definitions with Chinese controls, separate reference-photo cover transforms, Ae browser/build embedding, and workflow fixture/registration checks. Regression tests cover identity/default behavior, alpha-only behavior and transition boundaries.
+
+Current source-level counts after this batch: 56 Ae native image-effect registrations, 40 AM EffectCatalog entries and 40 cover-generation/browser wiring entries. These are source integration counts, not a claim that all 1,997 archive definitions are already ported. CI and APK packaging must still pass before calling this batch build-verified.
