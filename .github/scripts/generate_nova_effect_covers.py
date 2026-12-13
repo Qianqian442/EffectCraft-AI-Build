@@ -692,6 +692,45 @@ def capcut_dust_cover(rgb: np.ndarray) -> np.ndarray:
     dust=(noise>0.996).astype(np.float32)[...,None]*0.4
     return np.clip(rgb+dust*np.array([1.0,0.95,0.85],dtype=np.float32),0.0,1.0)
 
+
+def capcut_anime_lines_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2]; yy,xx=np.mgrid[0:h,0:w]; u=(xx/w-0.5);v=(yy/h-0.5); ang=np.arctan2(v,u); bucket=np.floor(ang*80.0/(2*np.pi)); bar=(np.sin(bucket*12.9898)*43758.5453)%1.0>0.5
+    mask=(np.sqrt(u*u+v*v)>0.15)&bar
+    return np.clip(rgb*(~mask[...,None])+mask[...,None]*0.7+mask[...,None]*0.3,0.0,1.0)
+def capcut_block_glitch_cover(rgb: np.ndarray) -> np.ndarray:
+    out=rgb.copy(); h,w=out.shape[:2]
+    for y in range(0,h,5):
+        if (y//5)%3==0: out[y:min(y+3,h)]=np.roll(out[y:min(y+3,h)],(y*7)%max(w,1),axis=1)
+    return out
+def capcut_crosshatch_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];yy,xx=np.mgrid[0:h,0:w]; lum=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2)
+    mask=((lum<1.0)&(np.mod(xx+yy,10)<1))|((lum<0.75)&(np.mod(xx-yy,10)<1))|((lum<0.5)&(np.mod(xx+yy-5,5)<1))
+    return np.where(mask[...,None],0.0,1.0).astype(np.float32)*np.ones_like(rgb)
+def capcut_edge_detect_cover(rgb: np.ndarray) -> np.ndarray:
+    lum=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2)
+    gx=np.roll(lum,-1,axis=1)-np.roll(lum,1,axis=1);gy=np.roll(lum,-1,axis=0)-np.roll(lum,1,axis=0)
+    edge=np.clip(np.sqrt(gx*gx+gy*gy)*4.0,0.0,1.0)
+    return np.repeat(edge[...,None],3,axis=2)
+def capcut_edge_glow_cover(rgb: np.ndarray) -> np.ndarray:
+    lum=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2)
+    gx=np.roll(lum,-1,axis=1)-np.roll(lum,1,axis=1);gy=np.roll(lum,-1,axis=0)-np.roll(lum,1,axis=0)
+    edge=np.clip(np.sqrt(gx*gx+gy*gy)*2.5,0.0,1.0)[...,None]
+    return np.clip(rgb*0.5+edge*np.array([0.33,0.97,1.0],dtype=np.float32),0.0,1.0)
+def capcut_end_reel_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];yy,xx=np.mgrid[0:h,0:w];r=np.sqrt(((xx/w-0.5)*2)**2+((yy/h-0.5)*2)**2)
+    burn=np.clip((r-0.85)/0.45,0.0,1.0)[...,None]
+    return np.clip(rgb*(1.0-burn)+np.array([1.0,0.95,0.85],dtype=np.float32)*burn,0.0,1.0)
+def capcut_engraving_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];yy,xx=np.mgrid[0:h,0:w];lum=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2)
+    ink=np.ones((h,w),dtype=np.float32)
+    for mask in (lum<0.75,lum<0.5,lum<0.25,lum<0.1):
+        pass
+    ink[(lum<0.75)&(np.abs(np.sin(xx+yy))<0.5)]=0.0
+    ink[(lum<0.5)&(np.abs(np.sin(xx-yy))<0.5)]=0.0
+    ink[(lum<0.25)&(np.abs(np.sin(xx*1.5))<0.5)]=0.0
+    ink[(lum<0.1)&(np.abs(np.sin(yy*1.5))<0.5)]=0.0
+    return np.repeat(ink[...,None],3,axis=2)
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -802,6 +841,13 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.cyberpunk": ("nova-effect-capcut-cyberpunk.png", capcut_cyberpunk_cover(base)),
         "nova.effect.capcut.diagonal.stripes": ("nova-effect-capcut-diagonal-stripes.png", capcut_diagonal_stripes_cover(base)),
         "nova.effect.capcut.dust": ("nova-effect-capcut-dust.png", capcut_dust_cover(base)),
+        "nova.effect.capcut.anime.lines": ("nova-effect-capcut-anime-lines.png", capcut_anime_lines_cover(base)),
+        "nova.effect.capcut.block.glitch": ("nova-effect-capcut-block-glitch.png", capcut_block_glitch_cover(base)),
+        "nova.effect.capcut.crosshatch": ("nova-effect-capcut-crosshatch.png", capcut_crosshatch_cover(base)),
+        "nova.effect.capcut.edge-detect": ("nova-effect-capcut-edge-detect.png", capcut_edge_detect_cover(base)),
+        "nova.effect.capcut.edge.glow": ("nova-effect-capcut-edge-glow.png", capcut_edge_glow_cover(base)),
+        "nova.effect.capcut.end.reel": ("nova-effect-capcut-end-reel.png", capcut_end_reel_cover(base)),
+        "nova.effect.capcut.engraving": ("nova-effect-capcut-engraving.png", capcut_engraving_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -855,6 +901,13 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.cyberpunk": {"intensity": 1.0, "tealShift": 0.35, "orangeShift": 0.4, "contrast": 0.25},
                 "nova.effect.capcut.diagonal.stripes": {"frequency": 40.0, "speed": 0.5, "opacity": 0.3, "stripeColor": "#FFFFFF"},
                 "nova.effect.capcut.dust": {"density": 0.5, "speed": 0.3},
+                "nova.effect.capcut.anime.lines": {"center": [0.5,0.5], "density": 80.0, "intensity": 0.7, "innerRadius": 0.15, "lineColor": "#FFFFFF"},
+                "nova.effect.capcut.block.glitch": {"cols": 8.0, "rows": 6.0, "strength": 0.3, "rate": 4.0},
+                "nova.effect.capcut.crosshatch": {"scale": 10.0, "inkColor": "#000000", "paperColor": "#FFFFFF"},
+                "nova.effect.capcut.edge-detect": {"strength": 1.0, "threshold": 0.05, "invert": 0.0},
+                "nova.effect.capcut.edge.glow": {"edgeColor": "#55F7FF", "strength": 1.2, "dim": 0.5},
+                "nova.effect.capcut.end.reel": {"rate": 0.3, "intensity": 1.0},
+                "nova.effect.capcut.engraving": {"density": 140.0},
                 "nova.effect.ae.colorbalancehls": {"hue": 28.0, "lightness": 8.0, "saturation": 12.0},
                 "nova.effect.aeblackandwhite": {"reds": 40.0, "yellows": 60.0, "greens": 40.0, "cyans": 60.0, "blues": 20.0, "magentas": 80.0, "tint": False},
                 "nova.effect.capcut.matte": {"lift": 0.08, "gain": 0.92},
@@ -1020,6 +1073,14 @@ def self_test() -> None:
     assert not np.allclose(capcut_cyberpunk_cover(fixture), fixture)
     assert not np.allclose(capcut_diagonal_stripes_cover(fixture), fixture)
     assert not np.allclose(capcut_dust_cover(fixture), fixture)
+    assert not np.allclose(capcut_anime_lines_cover(fixture), fixture)
+    assert not np.allclose(capcut_block_glitch_cover(fixture), fixture)
+    assert not np.allclose(capcut_crosshatch_cover(fixture), fixture)
+    assert not np.allclose(capcut_edge_detect_cover(fixture), fixture)
+    assert not np.allclose(capcut_edge_glow_cover(fixture), fixture)
+    assert not np.allclose(capcut_end_reel_cover(fixture), fixture)
+    assert not np.allclose(capcut_engraving_cover(fixture), fixture)
+
 
 
     assert not np.allclose(capcut_bleach_bypass_cover(fixture), fixture)
