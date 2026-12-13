@@ -7,6 +7,8 @@ import os
 import shutil
 from pathlib import Path
 
+from PIL import Image
+
 MARKER = "NOVA_ARCHIVE_EFFECT_PORT_V1"
 
 EFFECTS = [
@@ -82,13 +84,14 @@ def import_effects(am_root: Path, covers: Path) -> None:
     index = json.loads(index_path.read_text(encoding="utf-8"))
     if not isinstance(index, list) or not all(isinstance(item, str) for item in index):
         raise SystemExit("AM effects/index.json must be a string array")
-    cover_dest = assets / "covers"
-    cover_dest.mkdir(parents=True, exist_ok=True)
+    thumb_dest = assets / "thumb"
+    thumb_dest.mkdir(parents=True, exist_ok=True)
     for effect in EFFECTS:
         cover_src = covers / effect["cover_file"]
         if not cover_src.is_file():
             raise SystemExit(f"Rendered dog-photo cover is missing: {cover_src}")
-        shutil.copy2(cover_src, cover_dest / effect["cover_file"])
+        with Image.open(cover_src) as source:
+            source.convert("RGB").save(thumb_dest / f"{effect['id']}.webp", format="WEBP", quality=88, method=6)
         definition = {
             "id": effect["id"],
             "name": effect["name"],
@@ -100,14 +103,13 @@ def import_effects(am_root: Path, covers: Path) -> None:
             "source": "Nova effect archive image-stage contract; clean native SkSL implementation",
             "params": effect["params"],
             "sksl": effect["sksl"],
-            "cover": f"covers/{effect['cover_file']}",
         }
         target = assets / f"{effect['id']}.json"
         target.write_text(json.dumps(definition, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported two Nova image effects into AM EffectCatalog with dog-photo cover assets.")
+    print("Imported two Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
