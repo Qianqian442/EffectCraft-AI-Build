@@ -423,6 +423,22 @@ fn capcut_warm_fade(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn ae_fill(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let color = ctx.params.color("color");
+    let invert = ctx.params.f("invert") >= 0.5;
+    let opacity = ctx.params.f("opacity").clamp(0.0, 1.0) as f32;
+    for px in &mut buf.img.data {
+        let source_alpha = px[3].clamp(0.0, 1.0);
+        let mask = if invert { 1.0 - source_alpha } else { source_alpha };
+        px[0] = color[0];
+        px[1] = color[1];
+        px[2] = color[2];
+        px[3] = mask * opacity;
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -644,6 +660,16 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         category: "Color Correction",
         params: vec![p("fade", "褪色强度", num(0.3), slider(0.0, 0.6, 0.0, 0.6, 2))],
         render: capcut_warm_fade, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.aefill",
+        name: "填充（AE）",
+        category: "Color Correction",
+        params: vec![
+            p("color", "填充颜色", col(1.0, 0.0, 0.0), ParamUi::Color),
+            p("invert", "反转透明区域", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 0)),
+            p("opacity", "不透明度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
+        ],
+        render: ae_fill, gpu: false, float: true,
     }]
 }
 
@@ -732,6 +758,21 @@ mod tests {
         let warm = capcut_warm_fade(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
         assert!((warm.img.data[0][0] - (0.3*0.7+0.18*0.3+0.04*0.3)).abs() < 1e-6);
         assert_eq!(warm.img.data[0][3], 0.46);
+    }
+
+
+    #[test]
+    fn ae_fill_replaces_rgb_and_uses_source_alpha_as_mask() {
+        let params = Params { values: HashMap::from([
+            ("color".to_string(), Value::Color([0.1, 0.7, 0.3, 1.0])),
+            ("invert".to_string(), Value::Scalar(0.0)),
+            ("opacity".to_string(), Value::Scalar(0.5)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.8, 0.4, 0.2, 0.6];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_fill(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert_eq!(out.img.data[0], [0.1, 0.7, 0.3, 0.3]);
     }
 
     #[test]
