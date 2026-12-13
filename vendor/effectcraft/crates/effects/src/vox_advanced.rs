@@ -309,7 +309,7 @@ fn vox_pattern(ctx: &EffectCtx, mut buf: Buf) -> Buf {
                     for axis in 0..3 {
                         deviation[axis] = random_cell(cell, seed, 7.0 + axis as f64, phase) * 2.0 - 1.0;
                     }
-                    center = add(center, mul(deviation, random_position.min(100.0) / 100.0 * (0.5 * spacing - radius).max(0.0)));
+                    center = add(center, mul(deviation, random_position / 100.0 * (0.5 * spacing - radius).max(0.0)));
                     if random_rotation > 0.0 {
                         let angles = std::array::from_fn(|axis| {
                             (random_cell(cell, seed, 10.0 + axis as f64, phase) * 2.0 - 1.0) * random_rotation * 2.0
@@ -337,7 +337,7 @@ fn vox_pattern(ctx: &EffectCtx, mut buf: Buf) -> Buf {
                         } else if crop_cut[i] >= 0.0 { 1.0 } else { 0.0 };
                     }
                 }
-                let depth_amount = ((depth - world_z) / depth_fade.max(1e-3)).clamp(0.0, 1.0);
+                let depth_amount = if depth_fade > 1e-3 { ((depth - world_z) / depth_fade).clamp(0.0, 1.0) } else { 1.0 };
                 let visible_alpha = element_alpha * crop_amount * depth_amount;
                 if !hidden && world_z > 0.0 && world_z < depth && visible_alpha > 0.0 {
                     let local_origin = add(mat_vec(&transpose(&element_rotation), sub(grid_origin, center)), center);
@@ -348,8 +348,11 @@ fn vox_pattern(ctx: &EffectCtx, mut buf: Buf) -> Buf {
                             composite_front_to_back(&mut accum, &mut alpha, element_color, coverage);
                         }
                         4 => {
-                            if let Some((_, _, _)) = ray_box(local_origin, local_direction, center, [radius; 3]) {
-                                composite_front_to_back(&mut accum, &mut alpha, element_color, visible_alpha);
+                            let cell_exit = next[0].min(next[1]).min(next[2]);
+                            if let Some((hit_t, _, _)) = ray_box(local_origin, local_direction, center, [radius; 3]) {
+                                if hit_t >= cell_t && hit_t <= cell_exit + 1e-4 {
+                                    composite_front_to_back(&mut accum, &mut alpha, element_color, visible_alpha);
+                                }
                             }
                         }
                         3 if world_distance < depth => {
@@ -466,7 +469,7 @@ fn voxel_sorter(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let (low_w, low_h) = reduced_size(out_w, out_h, MAX_PREVIEW_PIXELS);
     let layer_w = ctx.layer_size[0].max(1.0);
     let layer_h = ctx.layer_size[1].max(1.0);
-    let grid = ctx.params.f("gridSize").round().clamp(16.0, 512.0);
+    let grid = ctx.params.f("gridSize").round().clamp(32.0, 512.0);
     let cell_size = (layer_w / grid).max(1e-4);
     let columns = grid as usize;
     let rows = ((layer_h / cell_size).ceil() as usize).clamp(1, 1024);
@@ -506,12 +509,13 @@ fn voxel_sorter(ctx: &EffectCtx, mut buf: Buf) -> Buf {
             let screen_x = (x as f64 + 0.5) * layer_w / low_w as f64;
             let screen_y = (y as f64 + 0.5) * layer_h / low_h as f64;
             let direction_world = normalize(sub([screen_x, screen_y, 0.0], eye));
-            let mut origin_world = sub(sub(eye, camera_center), position);
-            origin_world[2] /= z_scale;
-            let mut direction_world = direction_world;
-            direction_world[2] /= z_scale;
-            let origin = add(mat_vec(&inverse_rotation, origin_world), camera_center);
-            let direction = normalize(mat_vec(&inverse_rotation, direction_world));
+            let origin_world = sub(sub(eye, camera_center), position);
+            let origin_unscaled = mat_vec(&inverse_rotation, origin_world);
+            let mut direction_unscaled = mat_vec(&inverse_rotation, direction_world);
+            let mut origin = add(origin_unscaled, camera_center);
+            origin[2] /= z_scale;
+            direction_unscaled[2] /= z_scale;
+            let direction = normalize(direction_unscaled);
 
             let bounds_min = [0.0, 0.0, 0.0];
             let bounds_max = [columns as f64 * cell_size, rows as f64 * cell_size, z_max];
