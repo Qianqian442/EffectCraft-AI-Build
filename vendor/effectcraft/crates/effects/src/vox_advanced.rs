@@ -13,7 +13,6 @@ use crate::{Buf, EffectCtx, EffectSpec, col, num, p, popup, slider};
 const VOX_PATTERN_ID: &str = "nova.effect.voxpattern";
 const VOXEL_SORTER_ID: &str = "nova.effect.voxelsorter";
 const MAX_PREVIEW_PIXELS: usize = 55_000;
-const PI: f64 = std::f64::consts::PI;
 
 type V3 = [f64; 3];
 type M3 = [[f64; 3]; 3];
@@ -254,8 +253,8 @@ fn vox_pattern(ctx: &EffectCtx, mut buf: Buf) -> Buf {
             let px = (x as f64 + 0.5) * layer_w / low_w as f64;
             let py = (y as f64 + 0.5) * layer_h / low_h as f64;
             let origin = [0.0, 0.0, 0.0];
-            let mut direction = normalize([px - 0.5 * layer_w, py - 0.5 * layer_h, 0.866_025_4 * layer_h]);
-            let mut grid_origin = add(hadamard(mat_vec(&inverse_rotation, sub(origin, pivot)), [
+            let direction = normalize([px - 0.5 * layer_w, py - 0.5 * layer_h, 0.866_025_4 * layer_h]);
+            let grid_origin = add(hadamard(mat_vec(&inverse_rotation, sub(origin, pivot)), [
                 1.0 / scale[0], 1.0 / scale[1], 1.0 / scale[2],
             ]), pivot);
             let mut grid_direction = hadamard(mat_vec(&inverse_rotation, direction), [
@@ -353,14 +352,14 @@ fn vox_pattern(ctx: &EffectCtx, mut buf: Buf) -> Buf {
                                 composite_front_to_back(&mut accum, &mut alpha, element_color, visible_alpha);
                             }
                         }
-                        3 => {
+                        3 if world_distance < depth => {
                             for axis in 0..3 {
                                 let mut direction_axis = [0.0; 3];
                                 direction_axis[axis] = 1.0;
                                 let half_width = 0.5 * cross_width;
                                 let (coverage, _) = ray_segment_coverage(
                                     local_origin, local_direction, center, direction_axis, radius,
-                                    half_width.max(0.585 * pixel_angle_grid * spacing),
+                                    half_width,
                                     pixel_angle_grid, 0.0,
                                 );
                                 composite_front_to_back(&mut accum, &mut alpha, element_color, coverage * visible_alpha);
@@ -516,7 +515,7 @@ fn voxel_sorter(ctx: &EffectCtx, mut buf: Buf) -> Buf {
 
             let bounds_min = [0.0, 0.0, 0.0];
             let bounds_max = [columns as f64 * cell_size, rows as f64 * cell_size, z_max];
-            let Some((t_enter, t_exit, entry_axis, entry_sign)) =
+            let Some((t_enter, t_exit, entry_axis)) =
                 ray_grid_bounds(origin, direction, bounds_min, bounds_max)
             else {
                 low[y * low_w + x] = source;
@@ -590,8 +589,9 @@ fn voxel_sorter(ctx: &EffectCtx, mut buf: Buf) -> Buf {
                         let entry = t.max(z_enter);
                         let exit = cell_end.min(z_exit);
                         if entry <= exit && voxel_fraction > 0.995 {
-                            let normal_z = if z_enter > t { if dz < 0.0 { 1.0 } else { -1.0 } } else { normal[2] };
-                            normal = [0.0, 0.0, normal_z];
+                            if z_enter > t {
+                                normal = [0.0, 0.0, if dz < 0.0 { 1.0 } else { -1.0 }];
+                            }
                             let q = add(origin, mul(direction, entry));
                             hit = Some((entry, pixel, q));
                             break;
@@ -679,10 +679,9 @@ fn voxel_sorter(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
-fn ray_grid_bounds(origin: V3, direction: V3, min_bound: V3, max_bound: V3) -> Option<(f64, f64, usize, f64)> {
+fn ray_grid_bounds(origin: V3, direction: V3, min_bound: V3, max_bound: V3) -> Option<(f64, f64, usize)> {
     let mut near = [f64::NEG_INFINITY; 3];
     let mut far = [f64::INFINITY; 3];
-    let mut signs = [1.0; 3];
     for axis in 0..3 {
         if direction[axis].abs() < 1e-10 {
             if origin[axis] < min_bound[axis] || origin[axis] > max_bound[axis] { return None; }
@@ -691,7 +690,6 @@ fn ray_grid_bounds(origin: V3, direction: V3, min_bound: V3, max_bound: V3) -> O
             let b = (max_bound[axis] - origin[axis]) / direction[axis];
             near[axis] = a.min(b);
             far[axis] = a.max(b);
-            signs[axis] = if direction[axis] > 0.0 { -1.0 } else { 1.0 };
         }
     }
     let mut enter = near[0];
@@ -699,7 +697,7 @@ fn ray_grid_bounds(origin: V3, direction: V3, min_bound: V3, max_bound: V3) -> O
     if near[1] > enter { enter = near[1]; axis = 1; }
     if near[2] > enter { enter = near[2]; axis = 2; }
     let exit = far[0].min(far[1]).min(far[2]);
-    if exit < enter.max(0.0) { None } else { Some((enter.max(0.0), exit, axis, signs[axis])) }
+    if exit < enter.max(0.0) { None } else { Some((enter.max(0.0), exit, axis)) }
 }
 
 pub fn specs() -> Vec<EffectSpec> {
@@ -833,7 +831,7 @@ mod tests {
             return;
         };
         assert_eq!(spec.category, "三维");
-        assert_eq!(spec.params.len(), 39);
+        assert_eq!(spec.params.len(), 40);
         assert!(spec.params.iter().all(|param| !param.name.is_empty()));
     }
 
@@ -845,6 +843,7 @@ mod tests {
         params.values.insert("elementScale".into(), Value::Scalar(8.0));
         params.values.insert("depth".into(), Value::Scalar(280.0));
         params.values.insert("patternType".into(), Value::Enum(2));
+        params.values.insert("offsetXY".into(), Value::Vec2([0.888_888_9, 1.333_333_3]));
         let image = fixture();
         let base = (spec.render)(&test_context(&params, 72.0, 48.0), Buf { img: image.clone(), offset: [0.0, 0.0], scale: 1.0 });
         assert!(base.img.data.iter().flatten().all(|value| value.is_finite()));
