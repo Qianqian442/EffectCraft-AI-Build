@@ -262,3 +262,11 @@ Added the archive definition `nova.effect.ae.mirror` as a native CPU image rende
 Added the matching AM-native SkSL EffectCatalog entry with Chinese point and angle controls, a dog-reference-photo cover transform, Ae build-time cover embedding, effect-browser mapping and validation assertions. The AM importer now contains 33 unique entries; the Nova cover workflow checks 33 generated cover files.
 
 Source-level totals: 49 Ae native CPU image-effect registrations, 33 AM EffectCatalog entries and 33 cover-generation/browser wiring entries. GitHub Actions for the latest branch head must complete before this batch is considered CI-verified; APK and device rendering remain separate checks.
+
+## Native image-stage batch 14 — AE Find Edges
+
+Added `nova.effect.ae.findedges` from the supplied XML definition. The CPU renderer follows the source shader's four-cardinal-neighbor RGB difference sum, clamps each channel, supports the default inverted-edge mode and blends with the original image while preserving alpha. A regression test covers the center-pixel edge response and alpha preservation.
+
+The AM catalogue receives a native SkSL port with Chinese controls for edge inversion and original-image blending. A separate dog-reference cover transform, Ae build-time cover embedding and effect-browser mapping are wired. Validation now expects 34 AM catalogue entries and checks the new effect and cover.
+
+Current source-level counts: 50 Ae native image-effect registrations, 34 AM EffectCatalog entries and 34 cover-generation/browser wiring entries. CI, APK packaging and physical-device rendering remain unverified until the corresponding Actions jobs complete.
