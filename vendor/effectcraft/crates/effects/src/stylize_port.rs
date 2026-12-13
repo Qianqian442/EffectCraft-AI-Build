@@ -1301,7 +1301,7 @@ fn holo_matrix_ii(ctx: &EffectCtx, mut buf: Buf) -> Buf {
             let phase=fract(time*0.27+seed*3.0);
             let bar=(1.0-smoothstep(0.2,0.35,(fx-0.5).abs()))
                 *(1.0-smoothstep(0.43,0.5,(fy-0.5).abs()));
-            let glyph=(star_hash(cx+floor(time*speed),cy+7.13)>0.42) as u8 as f64;
+            let glyph=(star_hash(cx+(time*speed).floor(),cy+7.13)>0.42) as u8 as f64;
             let pulse=(0.5+0.5*(phase*std::f64::consts::TAU).cos());
             let matrix=(bar*glyph*pulse*glow).clamp(0.0,1.0);
             let index=y*width+x;
@@ -2014,7 +2014,7 @@ mod tests {
         for id in [ORDERED_DITHER_ID,PIXEL_SORT_VERT_ID,HOLOMATRIX_II_ID,DEAD_PIXEL_ID,SYNTHWAVE_ID] {
             let Some(spec)=crate::find(id) else {assert!(false,"{id} not registered");continue;};
             assert_eq!(spec.category,"风格化");
-            let mut image=fixture();
+            let image=fixture();
             let original=image.data.clone();
             let mut params=params_for(id);
             if id==DEAD_PIXEL_ID { params.values.insert("density".into(),Value::Scalar(0.8)); }
