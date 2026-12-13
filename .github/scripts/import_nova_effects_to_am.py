@@ -1205,8 +1205,7 @@ uniform shader image; uniform float2 size; uniform float amount; uniform float f
 uniform shader image; uniform float2 size; uniform float2 center; half4 main(float2 coord) { float2 uv=coord/max(size,float2(1.0)); return image.eval(clamp(2.0*center-uv,0.0,1.0)*size); }
 """,
         "cover_file": "nova-effect-capcut-butterfly.png"
-    }
-
+    },
     {
         "id":"nova-ae-brightness-contrast","name":"亮度与对比度（AE）","category":"color","description":"按 AE 亮度与对比度公式调整 RGB，可切换传统亮度模式。",
         "aliases":["Brightness & Contrast (AE)","nova.effect.ae.brightnesscontrast"],
