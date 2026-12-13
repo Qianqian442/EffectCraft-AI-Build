@@ -922,6 +922,39 @@ fn ae_invert(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+fn ae_mirror(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let center = ctx.params.v2("reflectionCenter");
+    let angle = ctx.params.f("reflectionAngle").to_radians();
+    let normal = [angle.cos(), angle.sin()];
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || ctx.layer_size[0] <= 0.0 || ctx.layer_size[1] <= 0.0 {
+        return buf;
+    }
+    let source = buf.img.data.clone();
+    let inv_scale = if buf.scale > 0.0 { 1.0 / buf.scale } else { 1.0 };
+    for y in 0..height {
+        for x in 0..width {
+            let u = (x as f64 + 0.5 - buf.offset[0]) * inv_scale / ctx.layer_size[0];
+            let v = (y as f64 + 0.5 - buf.offset[1]) * inv_scale / ctx.layer_size[1];
+            let px = u - center[0];
+            let py = v - center[1];
+            let d = px * normal[0] + py * normal[1];
+            let (su, sv) = if d > 0.0 {
+                (u - 2.0 * d * normal[0], v - 2.0 * d * normal[1])
+            } else {
+                (u, v)
+            };
+            let sx = (su.clamp(0.0, 1.0) * ctx.layer_size[0] / inv_scale + buf.offset[0])
+                .floor().clamp(0.0, (width - 1) as f64) as usize;
+            let sy = (sv.clamp(0.0, 1.0) * ctx.layer_size[1] / inv_scale + buf.offset[1])
+                .floor().clamp(0.0, (height - 1) as f64) as usize;
+            buf.img.data[y * width + x] = source[sy * width + sx];
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1335,6 +1368,15 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("blendWithOriginal", "与原图混合", num(0.0), slider(0.0, 100.0, 0.0, 100.0, 0)),
         ],
         render: ae_invert, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.mirror",
+        name: "镜像（AE）",
+        category: "画面扭曲",
+        params: vec![
+            p("reflectionCenter", "镜像中心", Value::Vec2([0.5, 0.5]), ParamUi::Point),
+            p("reflectionAngle", "镜像角度", num(0.0), slider(-180.0, 180.0, -180.0, 180.0, 1)),
+        ],
+        render: ae_mirror, gpu: false, float: true,
     }]
 }
 
@@ -1348,6 +1390,22 @@ mod tests {
 
 
 
+
+    #[test]
+    fn ae_mirror_reflects_only_the_side_across_the_selected_line() {
+        let params = Params { values: HashMap::from([
+            ("reflectionCenter".to_string(), Value::Vec2([0.5,0.5])),
+            ("reflectionAngle".to_string(), Value::Scalar(0.0)),
+        ])};
+        let ctx = EffectCtx { params: &params, time:0.0, layer_size:[4.0,1.0], seed:0, adjustment:false, env:Default::default() };
+        let mut image = effectcraft_raster::Image::new(4,1);
+        image.data = vec![[0.1,0.0,0.0,1.0],[0.3,0.0,0.0,1.0],[0.6,0.0,0.0,1.0],[0.9,0.0,0.0,1.0]];
+        let out = ae_mirror(&ctx, Buf { img:image, offset:[0.0,0.0], scale:1.0 });
+        assert!((out.img.data[0][0]-0.1).abs()<1e-6);
+        assert!((out.img.data[1][0]-0.3).abs()<1e-6);
+        assert!((out.img.data[2][0]-0.3).abs()<1e-6);
+        assert!((out.img.data[3][0]-0.1).abs()<1e-6);
+    }
 
     #[test]
     fn ae_invert_supports_rgb_channel_hls_yiq_alpha_and_blend_modes() {
