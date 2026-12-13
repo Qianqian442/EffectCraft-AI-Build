@@ -31,6 +31,8 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.capcut.vignette" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-vignette.png"))[..]),
         #[cfg(nova_capcut_pixelate_cover)]
         "nova.effect.capcut.pixelate" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pixelate.png"))[..]),
+        #[cfg(nova_bcc3d_image_shatter_cover)]
+        "nova.effect.bcc3dimageshatter" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-3d-image-shatter.png"))[..]),
         _ => None,
     }
 }
@@ -87,6 +89,7 @@ BUILD_COVER_CFG = '''    // NOVA_EFFECT_COVERS_BUILD_CFG_V1
         ("nova_capcut_threshold_cover", "nova-effect-capcut-threshold.png"),
         ("nova_capcut_vignette_cover", "nova-effect-capcut-vignette.png"),
         ("nova_capcut_pixelate_cover", "nova-effect-capcut-pixelate.png"),
+        ("nova_bcc3d_image_shatter_cover", "nova-effect-bcc-3d-image-shatter.png"),
     ] {
         println!("cargo:rustc-check-cfg=cfg({cfg})");
         let path = cover_dir.join(file);
@@ -136,19 +139,19 @@ def patch_bcc_adapter(effectcraft: Path, assets_repo: Path) -> None:
     if source.count(marker) != 1 or "pub(crate) fn bcc_image_shatter" not in source:
         raise SystemExit("Nova BCC 3D shatter adapter marker/function is missing or duplicated")
     start = source.index(marker)
-    end_anchor = "\\n#[cfg(test)]\\nmod tests;"
+    end_anchor = "\n#[cfg(test)]\nmod tests;"
     end = source.find(end_anchor, start)
     if end < 0:
         raise SystemExit("Could not isolate the BCC 3D shatter adapter block")
-    adapter = source[start:end].rstrip() + "\\n"
+    adapter = source[start:end].rstrip() + "\n"
 
     target = target_path.read_text(encoding="utf-8")
     if marker not in target:
-        target = replace_once(target, "use rayon::prelude::*;\\n", "use rayon::prelude::*;\\nuse std::collections::HashMap;\\n", "import adapter HashMap dependency")
+        target = replace_once(target, "use rayon::prelude::*;\n", "use rayon::prelude::*;\nuse std::collections::HashMap;\n", "import adapter HashMap dependency")
         old_imports = "use crate::{Buf, EffectCtx, EffectSpec, col, num, p, popup, slider};"
         new_imports = "use crate::{Buf, EffectCtx, EffectEnv, EffectSpec, Params, col, num, p, popup, slider};"
         target = replace_once(target, old_imports, new_imports, "import adapter effect context types")
-        target = replace_once(target, end_anchor, "\\n" + adapter + end_anchor, "install BCC 3D shatter renderer adapter")
+        target = replace_once(target, end_anchor, "\n" + adapter + end_anchor, "install BCC 3D shatter renderer adapter")
     if target.count(marker) != 1 or target.count("pub(crate) fn bcc_image_shatter") != 1:
         raise SystemExit("BCC 3D shatter adapter overlay did not produce exactly one renderer")
     for token in ("EffectEnv{", "Params{values}", "shatter::shatter(&mapped,buf)"):
