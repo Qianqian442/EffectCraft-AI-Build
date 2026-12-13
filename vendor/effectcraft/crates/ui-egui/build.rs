@@ -148,6 +148,12 @@ fn main() {
         ("nova_nv_vignette_cover", "nova-effect-nv-vignette.png"),
         ("nova_nv_depth_generator_cover", "nova-effect-nv-depth-generator.png"),
         ("nova_nv_luma_fade_cover", "nova-effect-nv-luma-fade.png"),
+        ("nova_nv_channel_invert_cover", "nova-effect-nv-channel-invert.png"),
+        ("nova_nv_stylize_invert_cover", "nova-effect-nv-stylize-invert.png"),
+        ("nova_nv_find_edges_cover", "nova-effect-nv-find-edges.png"),
+        ("nova_nv_emboss_cover", "nova-effect-nv-emboss.png"),
+        ("nova_nv_tint_cover", "nova-effect-nv-tint.png"),
+        ("nova_nv_grain_cover", "nova-effect-nv-grain.png"),
         ("nova_capcut_duotone_pinkteal_cover", "nova-effect-capcut-duotone-pinkteal.png"),
         ("nova_capcut_duotone_redcyan_cover", "nova-effect-capcut-duotone-redcyan.png"),
 
