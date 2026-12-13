@@ -343,6 +343,18 @@ mod archive_xml_tests {
     }
 
     #[test]
+    fn parses_pipe_delimited_selector_options_from_archive_xml() {
+        let xml = r#"<effect id="fx.selector" name="Selector"><params>
+          <selector id="shape" default="2" options="Rectangles|Triangles|Shredded|Random Cut|Spiral Cut"/>
+        </params><shader>void main(){ fragColor=vec4(1.0); }</shader></effect>"#;
+        let effect = parse_effect_xml(xml).unwrap();
+        let options = &effect.parameters[0].choices;
+        assert_eq!(options.len(), 5);
+        assert_eq!(options[2].label.as_deref(), Some("Shredded"));
+        assert_eq!(options[2].value.as_deref(), Some("2"));
+    }
+
+    #[test]
     fn rejects_non_effect_xml() {
         assert!(parse_effect_xml("<effects/>").is_err());
     }
