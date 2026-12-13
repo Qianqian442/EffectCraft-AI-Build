@@ -58,6 +58,10 @@ fn main() {
         ("nova_ae_solid_composite_cover", "nova-effect-ae-solid-composite.png"),
         ("nova_ae_find_edges_cover", "nova-effect-ae-find-edges.png"),
 
+        ("nova_ae_tritone_cover", "nova-effect-ae-tritone.png"),
+        ("nova_ae_luma_key_cover", "nova-effect-ae-luma-key.png"),
+        ("nova_ae_grid_cover", "nova-effect-ae-grid.png"),
+
         ("nova_capcut_wave_cover", "nova-effect-capcut-wave.png"),
         ("nova_capcut_scan_lines_cover", "nova-effect-capcut-scan-lines.png"),
         ("nova_capcut_chromatic_cover", "nova-effect-capcut-chromatic.png"),
