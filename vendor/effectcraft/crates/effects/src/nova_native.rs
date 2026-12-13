@@ -1178,6 +1178,48 @@ fn capcut_butterfly(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     }} buf
 }
 
+
+fn ae_emboss(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w=buf.img.width as usize; let h=buf.img.height as usize;
+    if w==0||h==0{return buf;}
+    let src=buf.img.data.clone();
+    let a=(ctx.params.f("direction") as f64).to_radians();
+    let r=ctx.params.f("relief").clamp(0.0,10.0) as f64;
+    let k=(ctx.params.f("contrast")/100.0).clamp(0.0,5.0) as f32;
+    let blend=ctx.params.f("blendWithOriginal").clamp(0.0,1.0) as f32;
+    let dx=a.cos()*r; let dy=-a.sin()*r;
+    for y in 0..h { for x in 0..w {
+        let sample=|sx:f64,sy:f64| { let ix=sx.round().clamp(0.0,(w-1) as f64) as usize; let iy=sy.round().clamp(0.0,(h-1) as f64) as usize; src[iy*w+ix] };
+        let f=sample(x as f64+dx,y as f64+dy); let b=sample(x as f64-dx,y as f64-dy); let i=y*w+x;
+        for c in 0..3 { let v=(0.5+(f[c]-b[c])*k).clamp(0.0,1.0); buf.img.data[i][c]=v*(1.0-blend)+src[i][c]*blend; }
+    }} buf
+}
+fn ae_fast_box_blur(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w=buf.img.width as usize; let h=buf.img.height as usize;
+    if w==0||h==0{return buf;}
+    let src=buf.img.data.clone(); let r=(ctx.params.f("blurRadius").clamp(0.0,40.0)*buf.scale.max(0.01)).round() as isize; let repeat=ctx.params.f("repeatEdge")>=0.5;
+    for y in 0..h { for x in 0..w {
+        let mut sum=[0.0_f32;4]; let mut n=0.0;
+        for oy in -2_isize..=2 { for ox in -2_isize..=2 {
+            let sx=x as isize+ox*r/2; let sy=y as isize+oy*r/2;
+            if !repeat&&(sx<0||sy<0||sx>=w as isize||sy>=h as isize){continue;}
+            let p=src[sy.clamp(0,h as isize-1) as usize*w+sx.clamp(0,w as isize-1) as usize];
+            for c in 0..4{sum[c]+=p[c];} n+=1.0;
+        }}
+        for c in 0..4{buf.img.data[y*w+x][c]=sum[c]/n.max(1.0);}
+    }} buf
+}
+fn ae_sharpen(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w=buf.img.width as usize; let h=buf.img.height as usize;
+    if w==0||h==0{return buf;}
+    let src=buf.img.data.clone(); let k=(ctx.params.f("sharpenAmount")/100.0).clamp(0.0,4.0) as f32;
+    for y in 0..h { for x in 0..w {
+        let at=|sx:isize,sy:isize|src[sy.clamp(0,h as isize-1) as usize*w+sx.clamp(0,w as isize-1) as usize];
+        let c=src[y*w+x]; let n=[at(x as isize,y as isize-1),at(x as isize,y as isize+1),at(x as isize-1,y as isize),at(x as isize+1,y as isize)];
+        for ch in 0..3{buf.img.data[y*w+x][ch]=((1.0+4.0*k)*c[ch]-k*n.iter().map(|p|p[ch]).sum::<f32>()).clamp(0.0,1.0);}
+    }} buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1737,7 +1779,16 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         render:capcut_slit_scan,gpu:false,float:true },
     EffectSpec { id:"nova.effect.capcut.butterfly", name:"蝴蝶镜像（CapCut）", category:"画面扭曲",
         params:vec![p("center","镜像中心",Value::Vec2([0.5,0.5]),ParamUi::Point)],
-        render:capcut_butterfly,gpu:false,float:true }
+        render:capcut_butterfly,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.ae.emboss", name:"浮雕（AE）", category:"风格化",
+        params:vec![p("direction","方向",num(45.0),slider(0.0,360.0,0.0,360.0,1)),p("relief","浮雕深度",num(1.0),slider(0.0,10.0,0.0,10.0,1)),p("contrast","对比度",num(100.0),slider(0.0,500.0,0.0,500.0,0)),p("blendWithOriginal","与原图混合",num(0.0),slider(0.0,1.0,0.0,1.0,2))],
+        render:ae_emboss,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.ae.fastboxblur", name:"快速方框模糊（AE）", category:"模糊",
+        params:vec![p("blurRadius","模糊半径",num(2.0),slider(0.0,40.0,0.0,40.0,1)),p("repeatEdge","重复边缘像素",num(1.0),slider(0.0,1.0,0.0,1.0,0))],
+        render:ae_fast_box_blur,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.ae.sharpen", name:"锐化（AE）", category:"模糊",
+        params:vec![p("sharpenAmount","锐化强度",num(20.0),slider(0.0,400.0,0.0,400.0,0))],
+        render:ae_sharpen,gpu:false,float:true }
 
     ]
 }
@@ -2498,6 +2549,23 @@ mod tests {
         assert!((out.img.data[1][0]-0.75).abs()<1e-6);
         assert!((out.img.data[0][3]-0.3).abs()<1e-6);
         assert!((out.img.data[1][3]-0.7).abs()<1e-6);
+    }
+
+    #[test]
+    fn ae_emboss_blur_and_sharpen_return_finite_pixels() {
+        let params=Params{values:HashMap::from([
+            ("direction".to_string(),Value::Scalar(45.0)),("relief".to_string(),Value::Scalar(2.0)),
+            ("contrast".to_string(),Value::Scalar(100.0)),("blendWithOriginal".to_string(),Value::Scalar(0.0)),
+            ("blurRadius".to_string(),Value::Scalar(2.0)),("repeatEdge".to_string(),Value::Scalar(1.0)),
+            ("sharpenAmount".to_string(),Value::Scalar(80.0))
+        ])};
+        let ctx=EffectCtx{params:&params,time:0.0,layer_size:[3.0,3.0],seed:0,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(3,3);
+        for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/8.0,0.25,1.0-i as f32/8.0,0.7];}
+        for render in [ae_emboss,ae_fast_box_blur,ae_sharpen] {
+            let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+            assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
+        }
     }
 
 }
