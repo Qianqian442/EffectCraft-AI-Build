@@ -904,18 +904,17 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/generate_nova_effect_covers.py
           python3 build-assets/.github/scripts/generate_nova_effect_covers.py --self-test
           python3 build-assets/.github/scripts/generate_nova_effect_covers.py
-          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-vignette.png"
-          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-posterize.png"
-          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-gm-scanlines.png"
-          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-invert.png"
-          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-sepia.png"
-          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-temperature.png"
-          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-saturation.png"
-          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-am-exposure.png"
-          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-threshold.png"
-          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-vignette.png"
-          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-pixelate.png"
-          echo "Eleven dog-photo covers rendered from the matching native effects; no archive thumbnails used."
+          python3 - "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers" <<'PY'
+          import json, sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+          covers = manifest.get("covers", {})
+          assert len(covers) == 183, f"expected 183 generated effect covers, found {len(covers)}"
+          missing = [record["file"] for record in covers.values() if not (root / record["file"]).is_file()]
+          assert not missing, f"generated cover assets are missing: {missing[:5]}"
+          print(f"Generated and verified {len(covers)} reference-photo effect covers.")
+          PY
 
       - name: Integrate audited Nova native image-stage effects
         env:
