@@ -1071,113 +1071,35 @@ fn ae_luma_key(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let pedestal=ctx.params.f("pedestal").clamp(0.0,1.0);
     for px in &mut buf.img.data {
         let y=(0.299*px[0]+0.587*px[1]+0.114*px[2]).clamp(0.0,1.0);
-        let a=match mode { 0=>1.0-((y-threshold+tolerance-pedestal)/softness).clamp(0.0,1.0), 1=>((y-threshold+tolerance-pedestal)/softness).clamp(0.0,1.0), 2=>1.0-(((y-threshold).abs()-tolerance)/softness).clamp(0.0,1.0), _=>(((y-threshold).abs()-tolerance)/softness).clamp(0.0,1.0) };
+        let distance=(y-threshold).abs();
+        let a=match mode {
+            0=>1.0-((y-threshold+tolerance)/softness).clamp(0.0,1.0),
+            1=>((y-threshold+tolerance)/softness).clamp(0.0,1.0),
+            2=>((distance-tolerance)/softness).clamp(0.0,1.0),
+            _=>1.0-((distance-tolerance)/softness).clamp(0.0,1.0),
+        }*(1.0-pedestal);
         px[3]=(px[3] as f64*a) as f32;
     } buf
 }
+
 fn ae_grid(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let anchor=ctx.params.v2("anchor"); let sx=ctx.params.f("sizeX").max(1.0);
     let sy=ctx.params.f("sizeY").max(1.0); let border=ctx.params.f("border").max(0.1);
-    let feather=ctx.params.f("feather").max(0.0001); let opacity=ctx.params.f("opacity").clamp(0.0,1.0) as f32;
+    let feather=ctx.params.f("feather").max(0.001); let opacity=ctx.params.f("opacity").clamp(0.0,1.0) as f32;
     let color=ctx.params.color("gridColor"); let over_black=ctx.params.f("overBlack")>=0.5;
-    let width=buf.img.width.max(1) as usize;
+    let width=buf.img.width.max(1) as usize; let inv=if buf.scale>0.0 {1.0/buf.scale}else{1.0};
     for (i,px) in buf.img.data.iter_mut().enumerate() {
-        let x=(i%width) as f64-anchor[0]*ctx.layer_size[0]; let y=(i/width) as f64-anchor[1]*ctx.layer_size[1];
-        let rx=x.rem_euclid(sx); let ry=y.rem_euclid(sy);
+        let x=(i%width) as f64; let y=(i/width) as f64;
+        let px_x=(x+0.5-buf.offset[0])*inv-anchor[0]*ctx.layer_size[0];
+        let px_y=(y+0.5-buf.offset[1])*inv-anchor[1]*ctx.layer_size[1];
+        let rx=px_x.rem_euclid(sx); let ry=px_y.rem_euclid(sy);
         let dx=rx.min(sx-rx); let dy=ry.min(sy-ry);
-        let lx=(1.0-((dx-border*0.5+feather)/(2.0*feather)).clamp(0.0,1.0)) as f32;
-        let ly=(1.0-((dy-border*0.5+feather)/(2.0*feather)).clamp(0.0,1.0)) as f32;
-        let a=lx.max(ly)*opacity;
-        for ch in 0..3 { px[ch]=px[ch]*(1.0-a)+color[ch]*a; }
-        if over_black { px[3]=px[3]*(1.0-a)+a; }
+        let smooth=|d:f64| { let t=((d-(border-feather))/((border+feather)-(border-feather)).max(0.0001)).clamp(0.0,1.0); t*t*(3.0-2.0*t) };
+        let mask=(1.0-smooth(dx)).max(1.0-smooth(dy))*opacity;
+        let base=if over_black {[0.0,0.0,0.0,0.0]} else {*px};
+        for ch in 0..3 { px[ch]=base[ch]*(1.0-mask)+color[ch]*mask; }
+        px[3]=base[3]*(1.0-mask)+mask;
     } buf
-}
-
-
-fn nova_sample(source: &[[f32; 4]], width: usize, height: usize, offset: [f64; 2], scale: f64, layer_size: [f64; 2], uv: [f64; 2]) -> [f32; 4] {
-    let w=width.max(1) as isize; let h=height.max(1) as isize;
-    let x=(((uv[0]*layer_size[0])*scale+offset[0]-0.5).round() as isize).clamp(0,w-1);
-    let y=(((uv[1]*layer_size[1])*scale+offset[1]-0.5).round() as isize).clamp(0,h-1);
-    source[(y*w+x) as usize]
-}
-fn capcut_wave(ctx:&EffectCtx,mut buf:Buf)->Buf {
-    let src=buf.img.data.clone(); let bw=buf.img.width; let bh=buf.img.height; let offset=buf.offset; let scale=buf.scale; let amount=ctx.params.f("amount"); let frequency=ctx.params.f("frequency"); let speed=ctx.params.f("speed");
-    let inv=if buf.scale>0.0 {1.0/buf.scale} else {1.0}; let w=buf.img.width as usize;
-    for (i,p) in buf.img.data.iter_mut().enumerate() {
-        let u=(i%w) as f64; let v=(i/w) as f64;
-        let uv=[(u+0.5-buf.offset[0])*inv/ctx.layer_size[0].max(1.0),(v+0.5-buf.offset[1])*inv/ctx.layer_size[1].max(1.0)];
-        let mut sample=uv; sample[0]+=(uv[1]*frequency+ctx.time*speed).sin()*amount;
-        *p=nova_sample(&src,bw,bh,offset,scale,ctx.layer_size,sample);
-    } buf
-}
-fn capcut_scan_lines(ctx:&EffectCtx,mut buf:Buf)->Buf {
-    let density=ctx.params.f("density"); let intensity=ctx.params.f("intensity").clamp(0.0,1.0) as f32;
-    let thickness=ctx.params.f("thickness").clamp(0.05,0.95); let inv=if buf.scale>0.0 {1.0/buf.scale}else{1.0};
-    let w=buf.img.width as usize;
-    for (i,p) in buf.img.data.iter_mut().enumerate() {
-        let v=((i/w) as f64+0.5-buf.offset[1])*inv/ctx.layer_size[1].max(1.0);
-        let line=(v*density).rem_euclid(1.0); let band=if line>=thickness {1.0} else {0.0};
-        let dark=1.0-intensity*(1.0-band as f32); for c in 0..3 {p[c]*=dark;}
-    } buf
-}
-fn capcut_chromatic(ctx:&EffectCtx,mut buf:Buf)->Buf {
-    let src=buf.img.data.clone(); let bw=buf.img.width; let bh=buf.img.height; let offset=buf.offset; let scale=buf.scale; let amount=ctx.params.f("amount"); let inv=if buf.scale>0.0 {1.0/buf.scale}else{1.0}; let w=buf.img.width as usize;
-    for (i,p) in buf.img.data.iter_mut().enumerate() {
-        let u=((i%w) as f64+0.5-buf.offset[0])*inv/ctx.layer_size[0].max(1.0);
-        let v=((i/w) as f64+0.5-buf.offset[1])*inv/ctx.layer_size[1].max(1.0);
-        let dx=(u-0.5)*amount; let dy=(v-0.5)*amount;
-        let red=nova_sample(&src,bw,bh,offset,scale,ctx.layer_size,[u+dx,v+dy]);
-        let green=nova_sample(&src,bw,bh,offset,scale,ctx.layer_size,[u,v]);
-        let blue=nova_sample(&src,bw,bh,offset,scale,ctx.layer_size,[u-dx,v-dy]);
-        p[0]=red[0]; p[1]=green[1]; p[2]=blue[2]; p[3]=green[3];
-    } buf
-}
-fn capcut_bulge(ctx:&EffectCtx,mut buf:Buf)->Buf {
-    let src=buf.img.data.clone(); let bw=buf.img.width; let bh=buf.img.height; let offset=buf.offset; let scale=buf.scale; let center=[ctx.params.f("centerX"),ctx.params.f("centerY")];
-    let radius=ctx.params.f("radius").max(0.001); let strength=ctx.params.f("strength");
-    let inv=if buf.scale>0.0 {1.0/buf.scale}else{1.0}; let w=buf.img.width as usize;
-    for (i,p) in buf.img.data.iter_mut().enumerate() {
-        let u=((i%w) as f64+0.5-buf.offset[0])*inv/ctx.layer_size[0].max(1.0);
-        let v=((i/w) as f64+0.5-buf.offset[1])*inv/ctx.layer_size[1].max(1.0);
-        let dx=u-center[0]; let dy=v-center[1]; let r=(dx*dx+dy*dy).sqrt()/radius;
-        let uv=if r<1.0 {let k=1.0-(1.0-r).powi(2)*strength; [center[0]+dx*k,center[1]+dy*k]} else {[u,v]};
-        *p=nova_sample(&src,bw,bh,offset,scale,ctx.layer_size,uv);
-    } buf
-}
-fn capcut_zigzag(ctx:&EffectCtx,mut buf:Buf)->Buf {
-    let src=buf.img.data.clone(); let bw=buf.img.width; let bh=buf.img.height; let offset=buf.offset; let scale=buf.scale; let amount=ctx.params.f("amount"); let frequency=ctx.params.f("frequency"); let speed=ctx.params.f("speed");
-    let inv=if buf.scale>0.0 {1.0/buf.scale}else{1.0}; let w=buf.img.width as usize;
-    for (i,p) in buf.img.data.iter_mut().enumerate() {
-        let u=((i%w) as f64+0.5-buf.offset[0])*inv/ctx.layer_size[0].max(1.0);
-        let v=((i/w) as f64+0.5-buf.offset[1])*inv/ctx.layer_size[1].max(1.0);
-        let phase=v*frequency+ctx.time*speed; let tri=((phase.rem_euclid(1.0)*2.0-1.0).abs()*2.0)-1.0;
-        *p=nova_sample(&src,bw,bh,offset,scale,ctx.layer_size,[u+tri*amount,v]);
-    } buf
-}
-fn capcut_zoom(ctx:&EffectCtx,mut buf:Buf,zoom_in:bool)->Buf {
-    let src=buf.img.data.clone(); let bw=buf.img.width; let bh=buf.img.height; let offset=buf.offset; let scale0=buf.scale; let focus=ctx.params.v2("focus"); let speed=ctx.params.f("speed");
-    let scale=if zoom_in {1.0+ctx.time*speed} else {1.0/(1.0+ctx.time*speed)};
-    let inv=if buf.scale>0.0 {1.0/buf.scale}else{1.0}; let w=buf.img.width as usize;
-    for (i,p) in buf.img.data.iter_mut().enumerate() {
-        let u=((i%w) as f64+0.5-buf.offset[0])*inv/ctx.layer_size[0].max(1.0);
-        let v=((i/w) as f64+0.5-buf.offset[1])*inv/ctx.layer_size[1].max(1.0);
-        *p=nova_sample(&src,bw,bh,offset,scale0,ctx.layer_size,[(u-focus[0])/scale+focus[0],(v-focus[1])/scale+focus[1]]);
-    } buf
-}
-fn capcut_pop(ctx:&EffectCtx,mut buf:Buf)->Buf {
-    let src=buf.img.data.clone(); let bw=buf.img.width; let bh=buf.img.height; let offset=buf.offset; let scale0=buf.scale; let rate=ctx.params.f("rate"); let amount=ctx.params.f("amount");
-    let pulse=(1.0-(ctx.time*rate).rem_euclid(1.0)).powi(3); let scale=1.0+amount*pulse;
-    let inv=if buf.scale>0.0 {1.0/buf.scale}else{1.0}; let w=buf.img.width as usize;
-    for (i,p) in buf.img.data.iter_mut().enumerate() {
-        let u=((i%w) as f64+0.5-buf.offset[0])*inv/ctx.layer_size[0].max(1.0);
-        let v=((i/w) as f64+0.5-buf.offset[1])*inv/ctx.layer_size[1].max(1.0);
-        *p=nova_sample(&src,bw,bh,offset,scale0,ctx.layer_size,[(u-0.5)/scale+0.5,(v-0.5)/scale+0.5]);
-    } buf
-}
-fn capcut_flash(ctx:&EffectCtx,mut buf:Buf)->Buf {
-    let rate=ctx.params.f("rate"); let strength=ctx.params.f("strength").clamp(0.0,1.0) as f32;
-    let color=ctx.params.color("color"); let pulse=(1.0-(ctx.time*rate).rem_euclid(1.0)).powi(3) as f32*strength;
-    for p in &mut buf.img.data {for c in 0..3 {p[c]=p[c]*(1.0-pulse)+color[c]*pulse;}} buf
 }
 
 pub(crate) fn specs() -> Vec<EffectSpec> {
