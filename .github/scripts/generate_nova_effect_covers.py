@@ -208,6 +208,18 @@ def ae_black_white(rgb: np.ndarray) -> np.ndarray:
     return result.reshape(rgb.shape)
 
 
+
+def capcut_matte(rgb: np.ndarray) -> np.ndarray:
+    lift, gain = 0.08, 0.92
+    return np.clip(lift + rgb * (gain - lift), 0.0, 1.0)
+
+
+def ae_offset(rgb: np.ndarray) -> np.ndarray:
+    height, width, _ = rgb.shape
+    shift_x, shift_y = int(round(width * 0.2)), int(round(-height * 0.1))
+    return np.roll(rgb, shift=(shift_y, shift_x), axis=(0, 1))
+
+
 def decode_reference() -> bytes:
     value = os.environ.get("AE_DOG_REFERENCE_IMAGE_B64", "").strip()
     if not value:
@@ -256,6 +268,8 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.ae.alphalevels": ("nova-effect-ae-alpha-levels.png", ae_alpha_levels(base)),
         "nova.effect.ae.colorbalancehls": ("nova-effect-ae-color-balance-hls.png", ae_color_balance_hls(base)),
         "nova.effect.aeblackandwhite": ("nova-effect-ae-black-and-white.png", ae_black_white(base)),
+        "nova.effect.capcut.matte": ("nova-effect-capcut-matte.png", capcut_matte(base)),
+        "nova.effect.ae.offset": ("nova-effect-ae-offset.png", ae_offset(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -294,6 +308,8 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.ae.alphalevels": {"inputBlack": 0.0, "inputWhite": 1.0, "gamma": 1.0, "outputBlack": 0.0, "outputWhite": 1.0, "previewAlphaRamp": True},
                 "nova.effect.ae.colorbalancehls": {"hue": 28.0, "lightness": 8.0, "saturation": 12.0},
                 "nova.effect.aeblackandwhite": {"reds": 40.0, "yellows": 60.0, "greens": 40.0, "cyans": 60.0, "blues": 20.0, "magentas": 80.0, "tint": False},
+                "nova.effect.capcut.matte": {"lift": 0.08, "gain": 0.92},
+                "nova.effect.ae.offset": {"shiftCenterTo": [0.7, 0.4], "blendWithOriginal": 0.0},
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -326,6 +342,8 @@ def self_test() -> None:
     assert not np.allclose(ae_color_balance_hls(fixture), fixture)
     bw = ae_black_white(fixture)
     assert np.allclose(bw[..., 0], bw[..., 1]) and np.allclose(bw[..., 1], bw[..., 2])
+    assert not np.allclose(capcut_matte(fixture), fixture)
+    assert not np.allclose(ae_offset(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
