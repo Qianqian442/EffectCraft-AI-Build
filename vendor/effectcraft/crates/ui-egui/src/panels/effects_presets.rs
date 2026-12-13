@@ -150,6 +150,14 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.capcut.slit-scan" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-slit-scan.png"))[..]),
         #[cfg(nova_capcut_butterfly_cover)]
         "nova.effect.capcut.butterfly" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-butterfly.png"))[..]),
+        #[cfg(nova_ae_brightness_contrast_cover)]
+        "nova.effect.ae.brightnesscontrast" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-brightness-contrast.png"))[..]),
+        #[cfg(nova_ae_tint_cover)]
+        "nova.effect.aetint" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-tint.png"))[..]),
+        #[cfg(nova_vegas_black_white_cover)]
+        "nova.effect.vegasblackandwhite" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-vegas-black-white.png"))[..]),
+        #[cfg(nova_vegas_brightness_contrast_cover)]
+        "nova.effect.vegasbrightnesscontrast" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-vegas-brightness-contrast.png"))[..]),
         _ => None,
     }
 }
