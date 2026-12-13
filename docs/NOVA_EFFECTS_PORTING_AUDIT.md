@@ -198,3 +198,12 @@ Added three more archive-backed single-image implementations with Chinese contro
 - AE Black & White: six hue-band controls (red/yellow/green/cyan/blue/magenta), optional tint switch and tint color.
 
 All three are registered in the Ae EffectCraft CPU renderer with regression tests. Matching AM EffectCatalog entries, localized parameters, SkSL implementations and dog-reference cover renderers were added. AM catalogue/cover pipeline now contains twenty-two effects; native source registry now contains thirty-nine effects. The workflow asserts the three registrations and cover assets. CI and Android verification are pending.
+
+
+## Native image-stage batch 14 — CapCut Matte and AE Offset
+
+Added two archive-backed effects to the Ae CPU registry:
+- CapCut Matte: exact XML formula `lift + rgb * (gain - lift)`, with Chinese controls “黑场抬升” and “白场压低”.
+- AE Offset: wraps shifted image coordinates across opposite edges and supports blending with the original, with Chinese controls “偏移中心” and “与原图混合”.
+
+Both have native regression tests. Matching AM SkSL catalogue entries, Chinese control metadata, dog-reference cover renderers and CI asset assertions were added. Native source registration is now forty-one; AM catalogue/cover generation now includes twenty-four entries. CI and Android verification remain pending.
