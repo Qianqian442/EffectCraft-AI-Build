@@ -304,3 +304,19 @@ Each has a native CPU renderer and Chinese parameter controls. Matching AM Effec
 This batch also completed the prior native-only AE Tritone, Luma Key and Grid entries across AM catalogue, dog-reference cover generation and Ae browser embedding. Their CPU formulas were corrected against the exact supplied XML definitions: Tritone uses the archive's Rec.601 three-tone mapping, Luma Key uses all four documented modes and pedestal, and Grid uses the XML border/feather/transparent-background behavior.
 
 Current source-level totals: 71 unique Ae native effect registrations, 55 AM EffectCatalog entries and 55 reference-photo cover-generation/browser mappings. These counts are not the total archive size and do not imply all 1,997 XML definitions are already runnable. The new GitHub Actions validation is queued; CI, APK packaging and device rendering are not yet verified.
+
+
+## Native image-stage batch 17 — eight additional CapCut effects
+
+Added eight independent source-backed native CPU renderers to the Ae registry:
+- Fade In and Fade Out: time-based RGB fade using a duration control.
+- Strobe: adjustable frequency and duty-cycle pulse.
+- Rolling Shutter: time-varying row-dependent horizontal skew.
+- Heat Haze: two-axis sinusoidal heat distortion.
+- Wiggle: combined horizontal and vertical sinusoidal displacement.
+- Slit Scan: selectable horizontal/vertical sinusoidal scan displacement.
+- Butterfly: mirrored sampling around a configurable center.
+
+Each entry has a distinct Chinese name and localized parameter controls. Added regression tests for fade/strobe timing, alpha preservation, finite spatial output and per-pixel alpha preservation. The CI workflow now asserts all eight registry IDs and runs the native effect test target.
+
+Updated source-level Ae native registry total: 79 unique registrations. AM EffectCatalog, generated reference-photo covers, Ae browser cover embedding, Android APK packaging and device rendering have not yet been extended/verified for this batch; these eight are therefore counted as native-renderer integrations only, not fully surfaced effects. CI is queued/pending.
