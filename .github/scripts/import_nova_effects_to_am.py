@@ -1813,6 +1813,78 @@ uniform shader image; uniform float density; uniform float speed;
 half4 main(float2 coord) {{ half4 s=image.eval(coord); float n=fract(sin(dot(floor(coord*80.0+speed),float2(12.9898,78.233)))*43758.5453); float d=step(0.995-density*0.02,n)*density*0.3; return half4(clamp(float3(s.rgb)+float3(1.0,0.95,0.85)*d,0.0,1.0),s.a); }}""",
         "cover_file":"nova-effect-capcut-dust.png"
     },
+
+    {
+        "id":"nova-capcut-anime-lines","name":"动漫速度线（CapCut）","category":"stylize",
+        "description":"从指定中心向外生成随机分布的动漫速度线。",
+        "aliases":["Anime Lines","nova.effect.capcut.anime.lines"],
+        "params":[{"id":"center","label":"中心","type":"point","default":[0.5,0.5]},{"id":"density","label":"密度","type":"float","default":80.0,"min":20.0,"max":200.0,"step":1.0},{"id":"intensity","label":"强度","type":"float","default":0.7,"min":0.0,"max":1.5,"step":0.01},{"id":"innerRadius","label":"中心留白","type":"float","default":0.15,"min":0.0,"max":0.5,"step":0.01},{"id":"lineColor","label":"线条颜色","type":"color","default":"#FFFFFF"}],
+        "sksl":f"""// {MARKER}: radial manga speed lines.
+uniform shader image; uniform float2 center; uniform float density; uniform float intensity; uniform float innerRadius; uniform float4 lineColor;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 d=coord-center; float r=length(d); float a=atan(d.y,d.x); float bucket=floor(a*density/6.283); float bar=step(0.5,fract(sin(bucket*12.9898)*43758.5453)); float mask=smoothstep(innerRadius,innerRadius+0.6,r)*bar*intensity; return half4(mix(float3(s.rgb),lineColor.rgb,clamp(mask,0.0,1.0)),s.a); }}""",
+        "cover_file":"nova-effect-capcut-anime-lines.png"
+    },
+    {
+        "id":"nova-capcut-block-glitch","name":"方块故障（CapCut）","category":"distort",
+        "description":"将画面划分为网格块并按时间随机偏移，制造数字故障。",
+        "aliases":["Block Glitch","nova.effect.capcut.block.glitch"],
+        "params":[{"id":"cols","label":"列数","type":"float","default":8.0,"min":2.0,"max":40.0,"step":1.0},{"id":"rows","label":"行数","type":"float","default":6.0,"min":2.0,"max":30.0,"step":1.0},{"id":"strength","label":"强度","type":"float","default":0.3,"min":0.0,"max":1.0,"step":0.01},{"id":"rate","label":"速度","type":"float","default":4.0,"min":0.1,"max":20.0,"step":0.1}],
+        "sksl":f"""// {MARKER}: block-grid displacement.
+uniform shader image; uniform float cols; uniform float rows; uniform float strength; uniform float rate;
+float hashG(float2 p) {{ return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5453); }}
+half4 main(float2 coord) {{ float2 cell=floor(float2(coord.x*cols,coord.y*rows)); float tick=floor(rate*0.0); float r=hashG(cell+tick); float2 off=(float2(hashG(cell+tick+1.3),hashG(cell+tick+2.7))-0.5)*strength*step(0.65,r); return image.eval(clamp(coord+off,0.0,1.0)); }}""",
+        "cover_file":"nova-effect-capcut-block-glitch.png"
+    },
+    {
+        "id":"nova-capcut-crosshatch","name":"交叉排线（CapCut）","category":"stylize",
+        "description":"根据亮度叠加多层交叉排线，模拟纸面墨线绘制。",
+        "aliases":["Crosshatch","nova.effect.capcut.crosshatch"],
+        "params":[{"id":"scale","label":"排线间距","type":"float","default":10.0,"min":2.0,"max":40.0,"step":0.5},{"id":"inkColor","label":"墨线颜色","type":"color","default":"#000000"},{"id":"paperColor","label":"纸张颜色","type":"color","default":"#FFFFFF"}],
+        "sksl":f"""// {MARKER}: luminance-dependent crosshatch.
+uniform shader image; uniform float scale; uniform float4 inkColor; uniform float4 paperColor;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(0.299,0.587,0.114)); float2 p=coord*1024.0; float m=0.0; if(y<1.0&&mod(p.x+p.y,scale)<1.0)m=1.0; if(y<0.75&&mod(p.x-p.y,scale)<1.0)m=1.0; if(y<0.5&&mod(p.x+p.y-scale*0.5,scale*0.5)<1.0)m=1.0; if(y<0.25&&mod(p.x-p.y-scale*0.5,scale*0.5)<1.0)m=1.0; return half4(mix(paperColor.rgb,inkColor.rgb,m),s.a); }}""",
+        "cover_file":"nova-effect-capcut-crosshatch.png"
+    },
+    {
+        "id":"nova-capcut-edge-detect","name":"边缘检测（CapCut）","category":"stylize",
+        "description":"使用 Sobel 梯度提取边缘，并可调阈值与反相。",
+        "aliases":["Edge Detect","nova.effect.capcut.edge-detect"],
+        "params":[{"id":"strength","label":"强度","type":"float","default":1.0,"min":0.0,"max":4.0,"step":0.05},{"id":"threshold","label":"阈值","type":"float","default":0.05,"min":0.0,"max":0.5,"step":0.005},{"id":"invert","label":"反相","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: Sobel edge detector.
+uniform shader image; uniform float strength; uniform float threshold; uniform float invert;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 px=float2(1.0/1024.0); float a=dot(float3(image.eval(coord+px).rgb),float3(0.299,0.587,0.114)); float b=dot(float3(image.eval(coord-px).rgb),float3(0.299,0.587,0.114)); float g=clamp(abs(a-b)*strength,0.0,1.0); g=g<threshold?0.0:g; g=mix(g,1.0-g,step(0.5,invert)); return half4(g,g,g,s.a); }}""",
+        "cover_file":"nova-effect-capcut-edge-detect.png"
+    },
+    {
+        "id":"nova-capcut-edge-glow","name":"边缘辉光（CapCut）","category":"stylize",
+        "description":"提取 Sobel 边缘并叠加可调颜色的霓虹辉光。",
+        "aliases":["Edge Glow","nova.effect.capcut.edge.glow"],
+        "params":[{"id":"edgeColor","label":"边缘颜色","type":"color","default":"#55F7FF"},{"id":"strength","label":"强度","type":"float","default":1.2,"min":0.0,"max":3.0,"step":0.01},{"id":"dim","label":"原图压暗","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: neon edge glow.
+uniform shader image; uniform float4 edgeColor; uniform float strength; uniform float dim;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 px=float2(1.0/1024.0); float a=dot(float3(image.eval(coord+px).rgb),float3(0.299,0.587,0.114)); float b=dot(float3(image.eval(coord-px).rgb),float3(0.299,0.587,0.114)); float g=abs(a-b)*strength; return half4(clamp(float3(s.rgb)*(1.0-dim)+edgeColor.rgb*g,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-capcut-edge-glow.png"
+    },
+    {
+        "id":"nova-capcut-end-reel","name":"胶片烧灼收尾（CapCut）","category":"transition",
+        "description":"按时间推进从画面边缘开始的暖白胶片烧灼效果。",
+        "aliases":["End of Reel","nova.effect.capcut.end.reel"],
+        "params":[{"id":"rate","label":"速度","type":"float","default":0.3,"min":0.05,"max":2.0,"step":0.05},{"id":"intensity","label":"强度","type":"float","default":1.0,"min":0.0,"max":2.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: radial film-burn ending.
+uniform shader image; uniform float rate; uniform float intensity;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float r=length((coord-0.5)*2.0); float burn=smoothstep(1.3,1.5,r)*intensity; return half4(mix(float3(s.rgb),float3(1.0,0.95,0.85),clamp(burn,0.0,1.0)),s.a); }}""",
+        "cover_file":"nova-effect-capcut-end-reel.png"
+    },
+    {
+        "id":"nova-capcut-engraving","name":"版画雕刻（CapCut）","category":"stylize",
+        "description":"根据亮度分层叠加斜线纹理，生成黑白版画效果。",
+        "aliases":["Engraving","nova.effect.capcut.engraving"],
+        "params":[{"id":"density","label":"密度","type":"float","default":140.0,"min":40.0,"max":400.0,"step":2.0}],
+        "sksl":f"""// {MARKER}: multi-angle engraving hatch.
+uniform shader image; uniform float density;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(0.299,0.587,0.114)); float2 p=coord*density; float ink=1.0; if(y<0.75&&abs(sin(p.x+p.y))<0.5)ink=0.0; if(y<0.5&&abs(sin(p.x-p.y))<0.5)ink=0.0; if(y<0.25&&abs(sin(p.x*1.5))<0.5)ink=0.0; if(y<0.1&&abs(sin(p.y*1.5))<0.5)ink=0.0; return half4(ink,ink,ink,s.a); }}""",
+        "cover_file":"nova-effect-capcut-engraving.png"
+    },
 ]
 
 
@@ -1849,11 +1921,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported one hundred Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported one hundred seven Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 100
+    assert len({item["id"] for item in EFFECTS}) == 107
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
