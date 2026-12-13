@@ -96,6 +96,116 @@ half4 main(float2 coord) {{
 """,
         "cover_file": "nova-effect-gm-scanlines.png",
     },
+    {
+        "id": "nova-capcut-invert",
+        "name": "反相（CapCut）",
+        "category": "color",
+        "description": "将 RGB 颜色反相，并可混合原始画面。",
+        "aliases": ["Invert (CapCut)", "nova.effect.capcut.invert"],
+        "params": [{"id": "amount", "label": "强度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}],
+        "sksl": f"""// {MARKER}: clean native SkSL port of CapCut invert.
+uniform shader image;
+uniform float amount;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    return half4(mix(float3(src.rgb), 1.0 - float3(src.rgb), clamp(amount, 0.0, 1.0)), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-invert.png",
+    },
+    {
+        "id": "nova-capcut-sepia",
+        "name": "棕褐色（CapCut）",
+        "category": "color",
+        "description": "使用棕褐色矩阵进行复古色调处理。",
+        "aliases": ["Sepia (CapCut)", "nova.effect.capcut.sepia"],
+        "params": [{"id": "amount", "label": "强度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}],
+        "sksl": f"""// {MARKER}: clean native SkSL port of CapCut sepia.
+uniform shader image;
+uniform float amount;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float3 c = float3(src.rgb);
+    float3 sepia = float3(dot(c, float3(0.393, 0.769, 0.189)), dot(c, float3(0.349, 0.686, 0.168)), dot(c, float3(0.272, 0.534, 0.131)));
+    return half4(mix(c, sepia, clamp(amount, 0.0, 1.0)), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-sepia.png",
+    },
+    {
+        "id": "nova-capcut-temperature",
+        "name": "色温（CapCut）",
+        "category": "color",
+        "description": "调整画面冷暖和绿色/洋红色偏移。",
+        "aliases": ["Temperature (CapCut)", "nova.effect.capcut.temperature"],
+        "params": [
+            {"id": "temp", "label": "冷暖", "type": "float", "default": 0.0, "min": -1.0, "max": 1.0, "step": 0.01},
+            {"id": "tint", "label": "绿/洋红", "type": "float", "default": 0.0, "min": -1.0, "max": 1.0, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of CapCut temperature.
+uniform shader image;
+uniform float temp;
+uniform float tint;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float3 c = float3(src.rgb);
+    c.r += temp * 0.15 - tint * 0.075;
+    c.g += tint * 0.15;
+    c.b -= temp * 0.15 + tint * 0.075;
+    return half4(clamp(c, 0.0, 1.0), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-temperature.png",
+    },
+    {
+        "id": "nova-capcut-saturation",
+        "name": "饱和度（CapCut）",
+        "category": "color",
+        "description": "按亮度混合灰度与原始颜色，调整饱和度。",
+        "aliases": ["Saturation (CapCut)", "nova.effect.capcut.saturation"],
+        "params": [{"id": "amount", "label": "饱和度", "type": "float", "default": 0.3, "min": -1.0, "max": 2.0, "step": 0.01}],
+        "sksl": f"""// {MARKER}: clean native SkSL port of CapCut saturation.
+uniform shader image;
+uniform float amount;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float3 c = float3(src.rgb);
+    float gray = dot(c, float3(0.299, 0.587, 0.114));
+    return half4(clamp(mix(float3(gray), c, 1.0 + amount), 0.0, 1.0), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-saturation.png",
+    },
+    {
+        "id": "nova-am-exposure",
+        "name": "曝光/伽马（AM）",
+        "category": "color",
+        "description": "依次调整偏移、伽马曲线和曝光增益。",
+        "aliases": ["Exposure / Gamma (AM)", "nova.effect.am-exposure"],
+        "params": [
+            {"id": "exposure", "label": "曝光", "type": "float", "default": 0.0, "min": -2.0, "max": 2.0, "step": 0.01},
+            {"id": "gamma", "label": "伽马", "type": "float", "default": 1.0, "min": 0.01, "max": 9.99, "step": 0.005},
+            {"id": "offset", "label": "偏移", "type": "float", "default": 0.0, "min": -0.9, "max": 0.9, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: native SkSL implementation of the AM exposure/gamma order.
+uniform shader image;
+uniform float exposure;
+uniform float gamma;
+uniform float offset;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float a = float(src.a);
+    if (a <= 0.0) return half4(0.0);
+    float3 c = floor(float3(src.rgb) * a * 255.0 + 0.5) / 255.0;
+    c = c + float3(offset) * a;
+    c = pow(max(c, float3(0.0)), float3(1.0 / clamp(gamma, 0.01, 9.99)));
+    c *= exp2(exposure);
+    float3 outColor = min(clamp(c, 0.0, 1.0) / a, 1.0);
+    return half4(outColor, a);
+}}
+""",
+        "cover_file": "nova-effect-am-exposure.png",
+    }
 ]
 
 
@@ -132,11 +242,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported three Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported eight Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 3
+    assert len({item["id"] for item in EFFECTS}) == 8
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
