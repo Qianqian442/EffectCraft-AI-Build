@@ -604,7 +604,7 @@ fn ae_alpha_add(_ctx: &EffectCtx, mut buf: Buf) -> Buf {
 
 fn ae_alpha_levels(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let input_black = ctx.params.f("inputBlack").clamp(0.0, 0.99999) as f32;
-    let input_white = ctx.params.f("inputWhite").clamp(input_black + 1e-5, 1.0) as f32;
+    let input_white = (ctx.params.f("inputWhite") as f32).clamp(input_black + 1e-5, 1.0);
     let gamma = ctx.params.f("gamma").clamp(0.01, 9.99) as f32;
     let output_black = ctx.params.f("outputBlack").clamp(0.0, 1.0) as f32;
     let output_white = ctx.params.f("outputWhite").clamp(0.0, 1.0) as f32;
