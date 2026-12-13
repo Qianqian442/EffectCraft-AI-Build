@@ -167,3 +167,8 @@ Both have dedicated controls and regression tests for formula behavior and alpha
 ## Native image-stage batch 9 — AM catalogues and covers
 
 The AE Exposure and Remove Color Matting effects have now also been added to the AM EffectCatalog importer with matching SkSL implementations, parameter schemas and cover filenames. The dog-reference cover generator now renders both effects and records their exact preview parameters. The dedicated validation workflow checks thirteen AM catalogue entries and thumbnails and asserts all thirty native renderer IDs. Actual private-photo generation still depends on the configured repository secret; the workflow's synthetic image is only a unit-test fixture, not a production cover.
+
+
+## Native image-stage batch 10 — AE Mosaic
+
+Added the AE Mosaic renderer using the XML's horizontal/vertical block-center sampling rule, including the optional soft-color sampling mode. Added a regression test covering block sampling and alpha behavior. AM now has a matching SkSL EffectCatalog entry, three parameter controls, a dog-reference cover renderer, and validation assertions. Native source-registered count is now thirty-one; AM catalogue/cover paths cover fourteen effects. CI and Android verification remain pending.
