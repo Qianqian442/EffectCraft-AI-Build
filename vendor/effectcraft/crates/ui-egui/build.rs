@@ -129,6 +129,11 @@ fn main() {
         ("nova_capcut_echo_triple_cover", "nova-effect-capcut-echo-triple.png"),
         ("nova_capcut_cross_zoom_cover", "nova-effect-capcut-cross-zoom.png"),
         ("nova_capcut_countdown_ring_cover", "nova-effect-capcut-countdown-ring.png"),
+        ("nova_capcut_ascii_cover", "nova-effect-capcut-ascii.png"),
+        ("nova_capcut_comic_cover", "nova-effect-capcut-comic.png"),
+        ("nova_capcut_color_splash_cover", "nova-effect-capcut-color-splash.png"),
+        ("nova_capcut_circles_overlay_cover", "nova-effect-capcut-circles-overlay.png"),
+        ("nova_capcut_electricity_cover", "nova-effect-capcut-electricity.png"),
         ("nova_capcut_duotone_pinkteal_cover", "nova-effect-capcut-duotone-pinkteal.png"),
         ("nova_capcut_duotone_redcyan_cover", "nova-effect-capcut-duotone-redcyan.png"),
 
