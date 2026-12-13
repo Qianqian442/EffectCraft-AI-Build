@@ -814,6 +814,55 @@ half4 main(float2 coord) {{
 }}
 """,
         "cover_file": "nova-effect-ae-cc-threshold.png",
+    },
+    {
+        "id": "nova-ae-cc-threshold-rgb",
+        "name": "CC RGB 阈值（AE）",
+        "category": "color",
+        "description": "红、绿、蓝三个通道分别设定阈值，可反转并与原图混合。",
+        "aliases": ["CC Threshold RGB", "nova.effect.ae.ccthresholdrgb"],
+        "params": [
+            {"id":"redThreshold","label":"红色阈值","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.005},
+            {"id":"greenThreshold","label":"绿色阈值","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.005},
+            {"id":"blueThreshold","label":"蓝色阈值","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.005},
+            {"id":"invert","label":"反转结果","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0},
+            {"id":"blendWithOriginal","label":"与原图混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of the supplied AE CC Threshold RGB shader.
+uniform shader image;
+uniform float redThreshold, greenThreshold, blueThreshold, invert, blendWithOriginal;
+half4 main(float2 coord) {{
+    half4 src=image.eval(coord);
+    float3 binary=float3(step(redThreshold,src.r),step(greenThreshold,src.g),step(blueThreshold,src.b));
+    if (invert>0.5) binary=1.0-binary;
+    return half4(mix(binary,float3(src.rgb),clamp(blendWithOriginal,0.0,1.0)),src.a);
+}}
+""",
+        "cover_file": "nova-effect-ae-cc-threshold-rgb.png",
+    },
+    {
+        "id": "nova-ae-exposure",
+        "name": "曝光（AE）",
+        "category": "color",
+        "description": "使用曝光档位、偏移和伽马校正调整亮度。",
+        "aliases": ["Exposure (AE)", "nova.effect.ae.exposure"],
+        "params": [
+            {"id":"exposureStops","label":"曝光档位","type":"float","default":0.0,"min":-6.0,"max":6.0,"step":0.01},
+            {"id":"offset","label":"偏移","type":"float","default":0.0,"min":-0.5,"max":0.5,"step":0.001},
+            {"id":"gammaCorr","label":"伽马校正","type":"float","default":1.0,"min":0.1,"max":3.0,"step":0.01}
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of the supplied AE Exposure shader.
+uniform shader image;
+uniform float exposureStops, offset, gammaCorr;
+half4 main(float2 coord) {{
+    half4 src=image.eval(coord);
+    float3 linear=pow(float3(src.rgb),float3(2.2));
+    float3 gained=(linear+offset)*exp2(exposureStops);
+    float3 result=pow(max(gained,float3(0.0)),float3(1.0/max(gammaCorr,0.01)));
+    return half4(clamp(result,0.0,1.0),src.a);
+}}
+""",
+        "cover_file": "nova-effect-ae-exposure-native.png",
     }
 ]
 
@@ -851,11 +900,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported thirty Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported thirty-two Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 30
+    assert len({item["id"] for item in EFFECTS}) == 32
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
