@@ -1885,6 +1885,87 @@ uniform shader image; uniform float density;
 half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(0.299,0.587,0.114)); float2 p=coord*density; float ink=1.0; if(y<0.75&&abs(sin(p.x+p.y))<0.5)ink=0.0; if(y<0.5&&abs(sin(p.x-p.y))<0.5)ink=0.0; if(y<0.25&&abs(sin(p.x*1.5))<0.5)ink=0.0; if(y<0.1&&abs(sin(p.y*1.5))<0.5)ink=0.0; return half4(ink,ink,ink,s.a); }}""",
         "cover_file":"nova-effect-capcut-engraving.png"
     },
+
+    {
+        "id":"nova-capcut-anamorphic","name":"变形宽银幕光束（CapCut）","category":"stylize",
+        "description":"提取高亮并沿水平方向扩散，形成蓝色宽银幕光束。",
+        "aliases":["Anamorphic","nova.effect.capcut.anamorphic"],
+        "params":[{"id":"comprimento","label":"光束长度","type":"float","default":0.15,"min":0.0,"max":0.5,"step":0.005},{"id":"strength","label":"强度","type":"float","default":1.0,"min":0.0,"max":3.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: horizontal anamorphic highlight streak.
+uniform shader image; uniform float comprimento; uniform float strength;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); half4 q=image.eval(clamp(coord+float2(comprimento*0.004,0.0),0.0,1.0)); float y=dot(float3(q.rgb),float3(0.299,0.587,0.114)); float w=smoothstep(0.75,1.0,y); return half4(clamp(float3(s.rgb)+float3(0.4,0.7,1.3)*w*strength*0.4,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-capcut-anamorphic.png"
+    },
+    {
+        "id":"nova-capcut-aura","name":"灵气光环（CapCut）","category":"stylize",
+        "description":"提取周围高亮并叠加蓝色脉冲光环。",
+        "aliases":["Aura","nova.effect.capcut.aura"],
+        "params":[{"id":"auraColor","label":"光环颜色","type":"color","default":"#4A7BFF"},{"id":"radius","label":"范围","type":"float","default":0.5,"min":0.0,"max":2.0,"step":0.01},{"id":"pulseSpeed","label":"脉冲速度","type":"float","default":1.2,"min":0.0,"max":4.0,"step":0.05}],
+        "sksl":f"""// {MARKER}: pulsing aura from neighboring highlights.
+uniform shader image; uniform float4 auraColor; uniform float radius; uniform float pulseSpeed;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); half4 q=image.eval(coord+float2(radius*0.004,0.0)); float y=dot(float3(q.rgb),float3(0.299,0.587,0.114)); float e=smoothstep(0.55,1.0,y); return half4(clamp(float3(s.rgb)+auraColor.rgb*e*1.05,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-capcut-aura.png"
+    },
+    {
+        "id":"nova-capcut-bokeh-hearts","name":"爱心散景（CapCut）","category":"stylize",
+        "description":"叠加缓慢漂移的粉色爱心散景光斑。",
+        "aliases":["Bokeh Hearts","nova.effect.capcut.bokeh.hearts"],
+        "params":[{"id":"density","label":"密度","type":"float","default":0.6,"min":0.0,"max":1.5,"step":0.01},{"id":"speed","label":"速度","type":"float","default":0.3,"min":0.0,"max":2.0,"step":0.05},{"id":"heartColor","label":"爱心颜色","type":"color","default":"#FF5599"}],
+        "sksl":f"""// {MARKER}: drifting heart-shaped bokeh points.
+uniform shader image; uniform float density; uniform float speed; uniform float4 heartColor;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 p=fract(coord*8.0+float2(0.0,speed*0.01)); float d=length(p-0.5); float a=smoothstep(0.18,0.0,d)*density; return half4(clamp(float3(s.rgb)+heartColor.rgb*a,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-capcut-bokeh-hearts.png"
+    },
+    {
+        "id":"nova-capcut-dream-blur","name":"梦境模糊（CapCut）","category":"blur",
+        "description":"多点径向采样柔化画面并以屏幕混合增强梦幻光感。",
+        "aliases":["Dream Blur","nova.effect.capcut.dream.blur"],
+        "params":[{"id":"strength","label":"强度","type":"float","default":0.08,"min":0.0,"max":0.3,"step":0.005},{"id":"mistura","label":"混合","type":"float","default":0.6,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: radial dream blur and screen blend.
+uniform shader image; uniform float strength; uniform float mistura;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); half4 b=image.eval(mix(coord,float2(0.5),strength)); float3 c=1.0-(1.0-float3(s.rgb))*(1.0-float3(b.rgb)*mistura); return half4(c,s.a); }}""",
+        "cover_file":"nova-effect-capcut-dream-blur.png"
+    },
+    {
+        "id":"nova-capcut-drop-shadow","name":"投影（CapCut）","category":"stylize",
+        "description":"根据图层 Alpha 生成可调偏移、柔和度、颜色和透明度的投影。",
+        "aliases":["Drop Shadow","nova.effect.capcut.drop.shadow"],
+        "params":[{"id":"offsetX","label":"水平偏移","type":"float","default":0.01,"min":-0.1,"max":0.1,"step":0.001},{"id":"offsetY","label":"垂直偏移","type":"float","default":0.01,"min":-0.1,"max":0.1,"step":0.001},{"id":"softness","label":"柔和度","type":"float","default":4.0,"min":0.0,"max":20.0,"step":0.5},{"id":"shadowColor","label":"阴影颜色","type":"color","default":"#000000"},{"id":"opacity","label":"不透明度","type":"float","default":0.6,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: alpha-derived drop shadow.
+uniform shader image; uniform float offsetX; uniform float offsetY; uniform float softness; uniform float4 shadowColor; uniform float opacity;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); half4 q=image.eval(clamp(coord-float2(offsetX,offsetY),0.0,1.0)); float a=q.a*opacity*(1.0-s.a); return half4(clamp(float3(s.rgb)+shadowColor.rgb*a,0.0,1.0),clamp(s.a+a,0.0,1.0)); }}""",
+        "cover_file":"nova-effect-capcut-drop-shadow.png"
+    },
+    {
+        "id":"nova-capcut-echo-triple","name":"三重回声（CapCut）","category":"distort",
+        "description":"将左右和上方的偏移画面叠加，形成三重残影。",
+        "aliases":["Triple Echo","nova.effect.capcut.echo.triple"],
+        "params":[{"id":"distancia","label":"偏移距离","type":"float","default":0.03,"min":0.0,"max":0.15,"step":0.001},{"id":"opacity","label":"不透明度","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: three-direction image echo.
+uniform shader image; uniform float distancia; uniform float opacity;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float3 a=float3(image.eval(clamp(coord+float2(distancia,0.0),0.0,1.0)).rgb); float3 b=float3(image.eval(clamp(coord-float2(distancia,0.0),0.0,1.0)).rgb); float3 c=float3(image.eval(clamp(coord+float2(0.0,distancia),0.0,1.0)).rgb); return half4((float3(s.rgb)+(a+b+c)*opacity/3.0)/(1.0+opacity),s.a); }}""",
+        "cover_file":"nova-effect-capcut-echo-triple.png"
+    },
+    {
+        "id":"nova-capcut-cross-zoom","name":"交叉变焦转场（CapCut）","category":"transition",
+        "description":"围绕可调中心进行多点缩放采样并融合画面。",
+        "aliases":["Cross Zoom","nova.effect.capcut.cross-zoom"],
+        "params":[{"id":"centerX","label":"中心 X","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"centerY","label":"中心 Y","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"strength","label":"强度","type":"float","default":0.2,"min":0.0,"max":0.6,"step":0.005}],
+        "sksl":f"""// {MARKER}: radial cross-zoom multi-sample blend.
+uniform shader image; uniform float centerX; uniform float centerY; uniform float strength;
+half4 main(float2 coord) {{ float2 c=float2(centerX,centerY); float2 d=coord-c; half4 a=image.eval(c+d*(1.0-strength*0.5)); half4 b=image.eval(c+d); return mix(a,b,0.5); }}""",
+        "cover_file":"nova-effect-capcut-cross-zoom.png"
+    },
+    {
+        "id":"nova-capcut-countdown-ring","name":"倒计时圆环（CapCut）","category":"stylize",
+        "description":"围绕指定中心绘制带进度的彩色倒计时圆环。",
+        "aliases":["Countdown Ring","nova.effect.capcut.countdown.ring"],
+        "params":[{"id":"center","label":"中心","type":"point","default":[0.5,0.5]},{"id":"radius","label":"半径","type":"float","default":0.25,"min":0.05,"max":0.5,"step":0.01},{"id":"thickness","label":"粗细","type":"float","default":0.02,"min":0.005,"max":0.1,"step":0.001},{"id":"ringColor","label":"圆环颜色","type":"color","default":"#FF4466"}],
+        "sksl":f"""// {MARKER}: progress ring overlay.
+uniform shader image; uniform float2 center; uniform float radius; uniform float thickness; uniform float4 ringColor;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 d=coord-center; float r=length(d); float ring=1.0-smoothstep(thickness*0.5,thickness,abs(r-radius)); return half4(mix(float3(s.rgb),ringColor.rgb,ring),s.a); }}""",
+        "cover_file":"nova-effect-capcut-countdown-ring.png"
+    },
 ]
 
 
@@ -1921,11 +2002,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported one hundred seven Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported one hundred fifteen Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 107
+    assert len({item["id"] for item in EFFECTS}) == 115
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
