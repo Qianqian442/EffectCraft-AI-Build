@@ -1102,6 +1102,82 @@ fn ae_grid(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     } buf
 }
 
+
+fn capcut_fade(ctx: &EffectCtx, mut buf: Buf, fade_in: bool) -> Buf {
+    let duration = ctx.params.f("duration").clamp(0.001, 10.0);
+    let progress = (ctx.time / duration).clamp(0.0, 1.0);
+    let amount = if fade_in { progress } else { 1.0 - progress };
+    for px in &mut buf.img.data { for c in 0..3 { px[c] *= amount as f32; } }
+    buf
+}
+fn capcut_strobe(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let rate=ctx.params.f("rate").clamp(0.1,60.0);
+    let duty=ctx.params.f("duty").clamp(0.0,1.0);
+    let t=(ctx.time*rate).rem_euclid(1.0);
+    let gate=if t<=duty {1.0f32}else{0.0};
+    for px in &mut buf.img.data { for c in 0..3 {px[c]*=gate;} }
+    buf
+}
+fn capcut_rolling_shutter(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let speed=ctx.params.f("speed");
+    let skew=ctx.params.f("skew");
+    let w=buf.img.width as usize; let h=buf.img.height as usize;
+    if w==0||h==0{return buf;}
+    let src=buf.img.data.clone();
+    let phase=(ctx.time*speed).sin();
+    for y in 0..h { for x in 0..w {
+        let shift=((y as f64+0.5)/h as f64-0.5)*skew*phase;
+        let sx=((x as f64+0.5+shift*w as f64).round() as isize).clamp(0,w as isize-1) as usize;
+        buf.img.data[y*w+x]=src[y*w+sx];
+    }} buf
+}
+fn capcut_heat_haze(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let amount=ctx.params.f("amount"); let frequency=ctx.params.f("frequency"); let speed=ctx.params.f("speed");
+    let w=buf.img.width as usize; let h=buf.img.height as usize;
+    if w==0||h==0{return buf;} let src=buf.img.data.clone();
+    for y in 0..h {for x in 0..w {
+        let u=(x as f64+0.5)/w as f64; let v=(y as f64+0.5)/h as f64;
+        let wave=(v*frequency+ctx.time*speed).sin()*(u*frequency*0.5-ctx.time*speed*0.7).sin();
+        let sx=((x as f64+wave*amount*w as f64).round() as isize).clamp(0,w as isize-1) as usize;
+        buf.img.data[y*w+x]=src[y*w+sx];
+    }} buf
+}
+fn capcut_wiggle(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let amount=ctx.params.f("amount"); let frequency=ctx.params.f("frequency"); let speed=ctx.params.f("speed");
+    let w=buf.img.width as usize; let h=buf.img.height as usize;
+    if w==0||h==0{return buf;} let src=buf.img.data.clone();
+    for y in 0..h {for x in 0..w {
+        let u=(x as f64+0.5)/w as f64; let v=(y as f64+0.5)/h as f64; let t=ctx.time*speed;
+        let dx=((v*frequency+t*1.3).sin()+(v*frequency*3.1+t*3.1).sin()*0.4)*amount;
+        let dy=((u*frequency*0.9+t*1.7).cos()+(u*frequency*2.3+t*2.3).sin()*0.3)*amount;
+        let sx=((x as f64+dx*w as f64).round() as isize).clamp(0,w as isize-1) as usize;
+        let sy=((y as f64+dy*h as f64).round() as isize).clamp(0,h as isize-1) as usize;
+        buf.img.data[y*w+x]=src[sy*w+sx];
+    }} buf
+}
+fn capcut_slit_scan(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let amount=ctx.params.f("amount"); let frequency=ctx.params.f("frequency");
+    let vertical=ctx.params.f("direction")>=0.5;
+    let w=buf.img.width as usize; let h=buf.img.height as usize;
+    if w==0||h==0{return buf;} let src=buf.img.data.clone();
+    for y in 0..h {for x in 0..w {
+        let phase=if vertical {(y as f64/h as f64*frequency*std::f64::consts::TAU).sin()}else{(x as f64/w as f64*frequency*std::f64::consts::TAU).sin()};
+        let (sx,sy)=if vertical {(x as f64+phase*amount*w as f64).round() as isize,y as isize}else{x as isize,(y as f64+phase*amount*h as f64).round() as isize};
+        let sx=sx.clamp(0,w as isize-1) as usize; let sy=sy.clamp(0,h as isize-1) as usize;
+        buf.img.data[y*w+x]=src[sy*w+sx];
+    }} buf
+}
+fn capcut_butterfly(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let center=ctx.params.v2("center"); let w=buf.img.width as usize; let h=buf.img.height as usize;
+    if w==0||h==0{return buf;} let src=buf.img.data.clone();
+    for y in 0..h {for x in 0..w {
+        let u=(x as f64+0.5)/w as f64; let v=(y as f64+0.5)/h as f64;
+        let su=(2.0*center[0]-u).clamp(0.0,1.0); let sv=(2.0*center[1]-v).clamp(0.0,1.0);
+        let sx=(su*w as f64).floor().min((w-1) as f64) as usize; let sy=(sv*h as f64).floor().min((h-1) as f64) as usize;
+        buf.img.data[y*w+x]=src[sy*w+sx];
+    }} buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1637,12 +1713,70 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         id:"nova.effect.capcut.flash",name:"闪光脉冲（CapCut）",category:"节奏效果",
         params:vec![p("rate","闪光频率",num(2.0),slider(0.2,10.0,0.2,10.0,2)),p("strength","强度",num(0.6),slider(0.0,1.0,0.0,1.0,2)),p("color","闪光颜色",col([1.0,1.0,1.0,1.0]),ParamUi::Color)],
         render:capcut_flash,gpu:false,float:true,
-    }
+    },
+    EffectSpec { id:"nova.effect.capcut.fade.in", name:"淡入（CapCut）", category:"转场",
+        params:vec![p("duration","持续时间（秒）",num(1.0),slider(0.05,10.0,0.05,10.0,2))],
+        render:|ctx,buf|capcut_fade(ctx,buf,true),gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.fade.out", name:"淡出（CapCut）", category:"转场",
+        params:vec![p("duration","持续时间（秒）",num(1.0),slider(0.05,10.0,0.05,10.0,2))],
+        render:|ctx,buf|capcut_fade(ctx,buf,false),gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.strobe", name:"频闪（CapCut）", category:"节奏效果",
+        params:vec![p("rate","频率",num(8.0),slider(0.1,60.0,0.1,60.0,1)),p("duty","亮灯占比",num(0.5),slider(0.0,1.0,0.0,1.0,2))],
+        render:capcut_strobe,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.rolling.shutter", name:"滚动快门（CapCut）", category:"画面扭曲",
+        params:vec![p("speed","速度",num(2.0),slider(0.0,10.0,0.0,10.0,2)),p("skew","倾斜幅度",num(0.05),slider(-0.3,0.3,-0.3,0.3,3))],
+        render:capcut_rolling_shutter,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.heat.haze", name:"热浪扭曲（CapCut）", category:"画面扭曲",
+        params:vec![p("amount","扭曲强度",num(0.01),slider(0.0,0.08,0.0,0.08,3)),p("frequency","频率",num(12.0),slider(1.0,50.0,1.0,50.0,1)),p("speed","速度",num(2.0),slider(0.0,10.0,0.0,10.0,2))],
+        render:capcut_heat_haze,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.wiggle", name:"摇摆扭曲（CapCut）", category:"画面扭曲",
+        params:vec![p("amount","扭曲强度",num(0.01),slider(0.0,0.08,0.0,0.08,3)),p("frequency","频率",num(12.0),slider(1.0,50.0,1.0,50.0,1)),p("speed","速度",num(2.0),slider(0.0,10.0,0.0,10.0,2))],
+        render:capcut_wiggle,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.slit-scan", name:"狭缝扫描（CapCut）", category:"画面扭曲",
+        params:vec![p("amount","位移强度",num(0.02),slider(0.0,0.1,0.0,0.1,3)),p("frequency","频率",num(6.0),slider(1.0,30.0,1.0,30.0,1)),p("direction","扫描方向",Value::Enum(0),ParamUi::Popup{options:vec!["横向".into(),"纵向".into()]})],
+        render:capcut_slit_scan,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.butterfly", name:"蝴蝶镜像（CapCut）", category:"画面扭曲",
+        params:vec![p("center","镜像中心",Value::Vec2([0.5,0.5]),ParamUi::Point)],
+        render:capcut_butterfly,gpu:false,float:true }
+
     ]
 }
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn capcut_fades_and_strobe_obey_time_and_keep_alpha() {
+        let mut image=effectcraft_raster::Image::new(1,1);
+        image.data[0]=[0.8,0.4,0.2,0.63];
+        let fade=Params{values:HashMap::from([("duration".into(),Value::Scalar(2.0))])};
+        let ctx=EffectCtx{params:&fade,time:1.0,layer_size:[1.0,1.0],seed:0,adjustment:false,env:Default::default()};
+        let fi=capcut_fade(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0},true);
+        let fo=capcut_fade(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0},false);
+        assert!((fi.img.data[0][0]-0.4).abs()<1e-6);
+        assert!((fo.img.data[0][0]-0.4).abs()<1e-6);
+        assert_eq!(fi.img.data[0][3],0.63);
+        let st=Params{values:HashMap::from([("rate".into(),Value::Scalar(2.0)),("duty".into(),Value::Scalar(0.25))])};
+        let stctx=EffectCtx{params:&st,time:0.2,layer_size:[1.0,1.0],seed:0,adjustment:false,env:Default::default()};
+        let out=capcut_strobe(&stctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});
+        assert_eq!(out.img.data[0][0],0.0); assert_eq!(out.img.data[0][3],0.63);
+    }
+    #[test]
+    fn capcut_spatial_batch_produces_finite_pixels_and_preserves_alpha() {
+        let params=Params{values:HashMap::from([
+            ("speed".into(),Value::Scalar(2.0)),("skew".into(),Value::Scalar(0.1)),
+            ("amount".into(),Value::Scalar(0.02)),("frequency".into(),Value::Scalar(12.0)),
+            ("direction".into(),Value::Enum(0)),("center".into(),Value::Vec2([0.5,0.5])),
+        ])};
+        let ctx=EffectCtx{params:&params,time:0.7,layer_size:[3.0,3.0],seed:0,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(3,3);
+        for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/9.0,0.3,0.7,0.41];}
+        for render in [capcut_rolling_shutter,capcut_heat_haze,capcut_wiggle,capcut_slit_scan,capcut_butterfly] {
+            let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+            assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
+            assert!(out.img.data.iter().all(|p|(p[3]-0.41).abs()<1e-6));
+        }
+    }
     use super::*;
     use crate::Params;
     use std::collections::HashMap;
