@@ -108,6 +108,25 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.ae.solidcomposite" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-solid-composite.png"))[..]),
         #[cfg(nova_ae_find_edges_cover)]
         "nova.effect.ae.findedges" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-find-edges.png"))[..]),
+
+        #[cfg(nova_capcut_wave_cover)]
+        "nova.effect.capcut.wave" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-wave.png"))[..]),
+        #[cfg(nova_capcut_scan_lines_cover)]
+        "nova.effect.capcut.scan-lines" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-scan-lines.png"))[..]),
+        #[cfg(nova_capcut_chromatic_cover)]
+        "nova.effect.capcut.chromatic" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-chromatic.png"))[..]),
+        #[cfg(nova_capcut_bulge_cover)]
+        "nova.effect.capcut.bulge" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-bulge.png"))[..]),
+        #[cfg(nova_capcut_zigzag_cover)]
+        "nova.effect.capcut.zigzag" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-zigzag.png"))[..]),
+        #[cfg(nova_capcut_zoom_in_cover)]
+        "nova.effect.capcut.zoom.in" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-zoom-in.png"))[..]),
+        #[cfg(nova_capcut_zoom_out_cover)]
+        "nova.effect.capcut.zoom.out" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-zoom-out.png"))[..]),
+        #[cfg(nova_capcut_pop_cover)]
+        "nova.effect.capcut.pop" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pop.png"))[..]),
+        #[cfg(nova_capcut_flash_cover)]
+        "nova.effect.capcut.flash" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-flash.png"))[..]),
         _ => None,
     }
 }
