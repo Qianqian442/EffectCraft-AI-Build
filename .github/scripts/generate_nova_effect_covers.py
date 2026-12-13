@@ -78,6 +78,38 @@ def am_exposure(rgb: np.ndarray) -> np.ndarray:
     return np.clip(np.power(np.clip(rgb + 0.06, 0.0, 1.0), 1.0 / 0.82) * (2.0 ** 0.65), 0.0, 1.0)
 
 
+
+def capcut_threshold(rgb: np.ndarray) -> np.ndarray:
+    level, softness = 0.5, 0.02
+    luma = np.sum(rgb * np.array([0.299, 0.587, 0.114], dtype=np.float32), axis=-1)
+    t = np.clip((luma - (level - softness)) / (2.0 * softness), 0.0, 1.0)
+    value = t * t * (3.0 - 2.0 * t)
+    return np.repeat(value[..., None], 3, axis=-1)
+
+
+def capcut_vignette(rgb: np.ndarray) -> np.ndarray:
+    height, width, _ = rgb.shape
+    yy, xx = np.mgrid[0:height, 0:width]
+    u = (xx.astype(np.float32) + 0.5) / width
+    v = (yy.astype(np.float32) + 0.5) / height
+    amount, softness, roundness = 0.6, 0.6, 1.0
+    dx, dy = (u - 0.5) * roundness, v - 0.5
+    radius = np.sqrt(dx * dx + dy * dy) * 1.4142
+    t = np.clip((radius - softness) / (1.0 - softness), 0.0, 1.0)
+    vignette = t * t * (3.0 - 2.0 * t)
+    return np.clip(rgb * (1.0 - vignette[..., None] * amount), 0.0, 1.0)
+
+
+def capcut_pixelate(rgb: np.ndarray) -> np.ndarray:
+    height, width, _ = rgb.shape
+    size = 60.0
+    grid_x, grid_y = size, size * height / width
+    yy, xx = np.mgrid[0:height, 0:width]
+    sample_x = np.clip(((np.floor((xx + 0.5) / width * grid_x) + 0.5) / grid_x * width).astype(int), 0, width - 1)
+    sample_y = np.clip(((np.floor((yy + 0.5) / height * grid_y) + 0.5) / grid_y * height).astype(int), 0, height - 1)
+    return rgb[sample_y, sample_x]
+
+
 def decode_reference() -> bytes:
     value = os.environ.get("AE_DOG_REFERENCE_IMAGE_B64", "").strip()
     if not value:
@@ -112,6 +144,9 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.temperature": ("nova-effect-capcut-temperature.png", capcut_temperature(base)),
         "nova.effect.capcut.saturation": ("nova-effect-capcut-saturation.png", capcut_saturation(base)),
         "nova.effect.am-exposure": ("nova-effect-am-exposure.png", am_exposure(base)),
+        "nova.effect.capcut.threshold": ("nova-effect-capcut-threshold.png", capcut_threshold(base)),
+        "nova.effect.capcut.vignette": ("nova-effect-capcut-vignette.png", capcut_vignette(base)),
+        "nova.effect.capcut.pixelate": ("nova-effect-capcut-pixelate.png", capcut_pixelate(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -136,6 +171,9 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.temperature": {"temp": 0.65, "tint": 0.18},
                 "nova.effect.capcut.saturation": {"amount": 0.9},
                 "nova.effect.am-exposure": {"exposure": 0.65, "gamma": 0.82, "offset": 0.06},
+                "nova.effect.capcut.threshold": {"level": 0.5, "softness": 0.02},
+                "nova.effect.capcut.vignette": {"amount": 0.6, "softness": 0.6, "roundness": 1.0},
+                "nova.effect.capcut.pixelate": {"size": 60.0},
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -153,6 +191,9 @@ def self_test() -> None:
     assert not np.allclose(capcut_temperature(fixture), fixture)
     assert not np.allclose(capcut_saturation(fixture), fixture)
     assert not np.allclose(am_exposure(fixture), fixture)
+    assert not np.allclose(capcut_threshold(fixture), fixture)
+    assert not np.allclose(capcut_vignette(fixture), fixture)
+    assert not np.allclose(capcut_pixelate(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
