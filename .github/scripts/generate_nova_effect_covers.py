@@ -50,6 +50,34 @@ def gm_scanlines(rgb: np.ndarray) -> np.ndarray:
     return np.clip(rgb * factor[..., None], 0.0, 1.0)
 
 
+
+def capcut_invert(rgb: np.ndarray) -> np.ndarray:
+    return 1.0 - rgb
+
+
+def capcut_sepia(rgb: np.ndarray) -> np.ndarray:
+    matrix = np.array([[0.393, 0.769, 0.189], [0.349, 0.686, 0.168], [0.272, 0.534, 0.131]], dtype=np.float32)
+    return np.clip(rgb @ matrix.T, 0.0, 1.0)
+
+
+def capcut_temperature(rgb: np.ndarray) -> np.ndarray:
+    result = rgb.copy()
+    temp, tint = 0.65, 0.18
+    result[..., 0] += temp * 0.15 - tint * 0.075
+    result[..., 1] += tint * 0.15
+    result[..., 2] -= temp * 0.15 + tint * 0.075
+    return np.clip(result, 0.0, 1.0)
+
+
+def capcut_saturation(rgb: np.ndarray) -> np.ndarray:
+    gray = np.sum(rgb * np.array([0.299, 0.587, 0.114], dtype=np.float32), axis=-1, keepdims=True)
+    return np.clip(gray + (rgb - gray) * 1.9, 0.0, 1.0)
+
+
+def am_exposure(rgb: np.ndarray) -> np.ndarray:
+    return np.clip(np.power(np.clip(rgb + 0.06, 0.0, 1.0), 1.0 / 0.82) * (2.0 ** 0.65), 0.0, 1.0)
+
+
 def decode_reference() -> bytes:
     value = os.environ.get("AE_DOG_REFERENCE_IMAGE_B64", "").strip()
     if not value:
@@ -79,6 +107,11 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.vignette": ("nova-effect-vignette.png", vignette(base)),
         "nova.effect.capcut.posterize": ("nova-effect-capcut-posterize.png", capcut_posterize(base)),
         "gm.custom.scanlines": ("nova-effect-gm-scanlines.png", gm_scanlines(base)),
+        "nova.effect.capcut.invert": ("nova-effect-capcut-invert.png", capcut_invert(base)),
+        "nova.effect.capcut.sepia": ("nova-effect-capcut-sepia.png", capcut_sepia(base)),
+        "nova.effect.capcut.temperature": ("nova-effect-capcut-temperature.png", capcut_temperature(base)),
+        "nova.effect.capcut.saturation": ("nova-effect-capcut-saturation.png", capcut_saturation(base)),
+        "nova.effect.am-exposure": ("nova-effect-am-exposure.png", am_exposure(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -98,6 +131,11 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.vignette": {"center": [0.5, 0.5], "radius": 0.45, "softness": 0.5, "amount": 1.0, "tint": "#000000"},
                 "nova.effect.capcut.posterize": {"levels": 6},
                 "gm.custom.scanlines": {"density": 60.0, "strength": 0.8, "roll": 6.0, "mixAmt": 1.0, "time": 0.0},
+                "nova.effect.capcut.invert": {"amount": 1.0},
+                "nova.effect.capcut.sepia": {"amount": 1.0},
+                "nova.effect.capcut.temperature": {"temp": 0.65, "tint": 0.18},
+                "nova.effect.capcut.saturation": {"amount": 0.9},
+                "nova.effect.am-exposure": {"exposure": 0.65, "gamma": 0.82, "offset": 0.06},
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -110,6 +148,11 @@ def self_test() -> None:
     assert not np.allclose(vignette(fixture), fixture)
     assert not np.allclose(capcut_posterize(fixture), fixture)
     assert not np.allclose(gm_scanlines(fixture), fixture)
+    assert not np.allclose(capcut_invert(fixture), fixture)
+    assert not np.allclose(capcut_sepia(fixture), fixture)
+    assert not np.allclose(capcut_temperature(fixture), fixture)
+    assert not np.allclose(capcut_saturation(fixture), fixture)
+    assert not np.allclose(am_exposure(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
