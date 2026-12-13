@@ -906,6 +906,7 @@ jobs:
           python3 build-assets/.github/scripts/generate_nova_effect_covers.py
           test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-vignette.png"
           test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-posterize.png"
+          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-gm-scanlines.png"
           echo "Dog-photo covers rendered from the matching native effects; no archive thumbnails used."
 
       - name: Integrate audited Nova native image-stage effects
@@ -918,6 +919,7 @@ jobs:
           python3 build-assets/.github/scripts/integrate_nova_native_effects.py
           grep -Fq 'nova.effect.vignette' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.posterize' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
+          grep -Fq 'gm.custom.scanlines' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
           grep -Fq 'v.extend(nova_native::specs());' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
 
       - name: Expand the actual Android EffectCraft runtime to 256 effect plug-ins
@@ -1084,11 +1086,14 @@ jobs:
           python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
           test -s absentmotion/shared/assets/effects/nova-vignette.json
           test -s absentmotion/shared/assets/effects/nova-capcut-posterize.json
+          test -s absentmotion/shared/assets/effects/nova-gm-scanlines.json
           test -s absentmotion/shared/assets/effects/thumb/nova-vignette.webp
           test -s absentmotion/shared/assets/effects/thumb/nova-capcut-posterize.webp
+          test -s absentmotion/shared/assets/effects/thumb/nova-gm-scanlines.webp
           grep -Fq 'nova-vignette' absentmotion/shared/assets/effects/index.json
           grep -Fq 'nova-capcut-posterize' absentmotion/shared/assets/effects/index.json
-          echo "AM now has two native SkSL Nova effects and their processed dog-photo covers."
+          grep -Fq 'nova-gm-scanlines' absentmotion/shared/assets/effects/index.json
+          echo "AM now has three native SkSL Nova/archive effects and their processed dog-photo covers."
 
       - name: Patch native AM external navigation and trim home navigation
         env:
