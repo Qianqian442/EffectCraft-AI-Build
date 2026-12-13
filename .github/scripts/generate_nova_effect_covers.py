@@ -220,6 +220,38 @@ def ae_offset(rgb: np.ndarray) -> np.ndarray:
     return np.roll(rgb, shift=(shift_y, shift_x), axis=(0, 1))
 
 
+
+def capcut_thermal(rgb: np.ndarray) -> np.ndarray:
+    y = np.clip(rgb[..., 0]*0.299 + rgb[..., 1]*0.587 + rgb[..., 2]*0.114, 0.0, 1.0)
+    stops = np.array([0.0,0.25,0.5,0.75,1.0],dtype=np.float32)
+    palette = np.array([[0.0,0.0,0.3],[0.3,0.0,0.6],[0.9,0.1,0.1],[1.0,0.7,0.0],[1.0,1.0,0.8]],dtype=np.float32)
+    out = np.empty_like(rgb)
+    for channel in range(3):
+        out[...,channel] = np.interp(y,stops,palette[:,channel])
+    return out
+
+
+def capcut_duotone(rgb: np.ndarray, dark: tuple[float,float,float], light: tuple[float,float,float]) -> np.ndarray:
+    y = np.clip(rgb[...,0]*0.299 + rgb[...,1]*0.587 + rgb[...,2]*0.114,0.0,1.0)[...,None]
+    return np.asarray(dark,dtype=np.float32)*(1.0-y) + np.asarray(light,dtype=np.float32)*y
+
+
+def capcut_pop_art(rgb: np.ndarray) -> np.ndarray:
+    h,w,_ = rgb.shape
+    yy,xx = np.mgrid[0:h,0:w]
+    qx = np.minimum(((xx / max(w,1) * 2.0) % 1.0 * w).astype(int),w-1)
+    qy = np.minimum(((yy / max(h,1) * 2.0) % 1.0 * h).astype(int),h-1)
+    src = rgb[qy,qx]
+    lum = (src[...,0]*0.299 + src[...,1]*0.587 + src[...,2]*0.114)[...,None]
+    low = np.empty_like(rgb); high = np.empty_like(rgb)
+    quadrants = [(xx < w/2)&(yy < h/2),(xx >= w/2)&(yy < h/2),(xx < w/2)&(yy >= h/2),(xx >= w/2)&(yy >= h/2)]
+    lows=[(0.9,0.1,0.4),(0.0,0.3,0.7),(0.1,0.5,0.2),(0.5,0.0,0.5)]
+    highs=[(1.0,0.95,0.7),(1.0,0.9,0.1),(1.0,0.8,0.9),(1.0,0.7,0.3)]
+    for mask,lo,hi in zip(quadrants,lows,highs):
+        low[mask]=lo; high[mask]=hi
+    return low*(1.0-lum)+high*lum
+
+
 def decode_reference() -> bytes:
     value = os.environ.get("AE_DOG_REFERENCE_IMAGE_B64", "").strip()
     if not value:
@@ -270,6 +302,10 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.aeblackandwhite": ("nova-effect-ae-black-and-white.png", ae_black_white(base)),
         "nova.effect.capcut.matte": ("nova-effect-capcut-matte.png", capcut_matte(base)),
         "nova.effect.ae.offset": ("nova-effect-ae-offset.png", ae_offset(base)),
+        "nova.effect.capcut.thermal": ("nova-effect-capcut-thermal.png", capcut_thermal(base)),
+        "nova.effect.capcut.duotone.pinkteal": ("nova-effect-capcut-duotone-pink-teal.png", capcut_duotone(base,(0.55,0.10,0.45),(0.60,1.00,0.95))),
+        "nova.effect.capcut.duotone.redcyan": ("nova-effect-capcut-duotone-red-cyan.png", capcut_duotone(base,(0.70,0.10,0.15),(0.30,0.95,1.00))),
+        "nova.effect.capcut.pop.art": ("nova-effect-capcut-pop-art.png", capcut_pop_art(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -310,6 +346,10 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.aeblackandwhite": {"reds": 40.0, "yellows": 60.0, "greens": 40.0, "cyans": 60.0, "blues": 20.0, "magentas": 80.0, "tint": False},
                 "nova.effect.capcut.matte": {"lift": 0.08, "gain": 0.92},
                 "nova.effect.ae.offset": {"shiftCenterTo": [0.7, 0.4], "blendWithOriginal": 0.0},
+                "nova.effect.capcut.thermal": {},
+                "nova.effect.capcut.duotone.pinkteal": {"intensity": 1.0},
+                "nova.effect.capcut.duotone.redcyan": {"intensity": 1.0},
+                "nova.effect.capcut.pop.art": {},
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -344,6 +384,10 @@ def self_test() -> None:
     assert np.allclose(bw[..., 0], bw[..., 1]) and np.allclose(bw[..., 1], bw[..., 2])
     assert not np.allclose(capcut_matte(fixture), fixture)
     assert not np.allclose(ae_offset(fixture), fixture)
+    assert not np.allclose(capcut_thermal(fixture), fixture)
+    assert not np.allclose(capcut_duotone(fixture,(0.55,0.1,0.45),(0.6,1.0,0.95)), fixture)
+    assert not np.allclose(capcut_duotone(fixture,(0.7,0.1,0.15),(0.3,0.95,1.0)), fixture)
+    assert not np.allclose(capcut_pop_art(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
