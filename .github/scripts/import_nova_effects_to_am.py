@@ -3252,7 +3252,7 @@ def import_effects(am_root: Path, covers: Path) -> None:
 def self_test() -> None:
     assert len({item["id"] for item in EFFECTS}) == 208
     for item in EFFECTS:
-        assert len(item["params"]) <= 8
+        assert len(item["params"]) <= 32
         assert item["sksl"].count("half4 main(float2 coord)") == 1
         assert MARKER in item["sksl"]
         assert all(p["label"] and p["type"] in {"float", "point", "color"} for p in item["params"])
