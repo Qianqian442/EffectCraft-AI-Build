@@ -70,6 +70,14 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.capcut.matte" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-matte.png"))[..]),
         #[cfg(nova_ae_offset_cover)]
         "nova.effect.ae.offset" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-offset.png"))[..]),
+        #[cfg(nova_capcut_thermal_cover)]
+        "nova.effect.capcut.thermal" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-thermal.png"))[..]),
+        #[cfg(nova_capcut_duotone_pink_teal_cover)]
+        "nova.effect.capcut.duotone.pinkteal" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-duotone-pink-teal.png"))[..]),
+        #[cfg(nova_capcut_duotone_red_cyan_cover)]
+        "nova.effect.capcut.duotone.redcyan" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-duotone-red-cyan.png"))[..]),
+        #[cfg(nova_capcut_pop_art_cover)]
+        "nova.effect.capcut.pop.art" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pop-art.png"))[..]),
         _ => None,
     }
 }
