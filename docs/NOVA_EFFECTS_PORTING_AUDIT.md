@@ -349,3 +349,8 @@ The existing Ae native CPU renderers for AE Brightness & Contrast, AE Tint, Vega
 ## Native image-stage batch 20 — eight color effects surfaced in AM
 
 The existing Ae native renderers for Vibrance, per-channel AM Invert, Solarize, AE Posterize, AE Threshold, CapCut Cold Fade, Pastel and Silver are now surfaced in AM's EffectCatalog. Added Chinese parameter controls and corresponding SkSL preview implementations, eight distinct reference-photo cover transforms, Ae browser mappings and build-time asset registrations. The validated AM catalogue/cover target increases from 67 to 75. This is AM surfacing for existing Ae renderers; no duplicate Ae CPU registrations are claimed. CI and Android/device verification remain pending.
+
+
+## Native image-stage batch 21 — final four existing Ae-native effects surfaced in AM
+
+Added the four remaining Ae native registrations that were not yet represented by AM archive aliases: AE Alpha From Max Color, CapCut Warm Fade, AE Fill and CapCut Gradient Map. Each receives localized controls matching the Ae native parameter contract, an AM SkSL preview, a distinct reference-photo cover transform, a manifest entry, Ae browser cover mapping, build-time asset registration and CI checks. The AM catalogue and cover target now reaches 79 entries, matching the current 79 Ae native registrations. This is a source-level coverage target only; shader/host compilation and Android/device verification remain pending.
