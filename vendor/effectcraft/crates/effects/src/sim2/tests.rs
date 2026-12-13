@@ -337,6 +337,37 @@ fn card_dance_lighting_and_material() {
 }
 
 #[test]
+fn bcc_image_shatter_forward_and_reverse_modes_change_fragment_motion() {
+    let src = ramp(48, 32);
+    let common = [
+        ("particleX", Value::Enum(3)),
+        ("shatter", Value::Enum(3)),
+        ("density", num(220.0)),
+        ("grid", num(4.0)),
+        ("shatterExtra", num(12.0)),
+        ("speed", num(6000.0)),
+        ("scatter", num(35.0)),
+        ("size", num(500.0)),
+        ("light", num(75.0)),
+        ("lightAngle", num(125.0)),
+        ("velocity", Value::Enum(1)),
+        ("mixWithOriginal", num(0.0)),
+    ];
+    let run_mode = |automate| {
+        let mut values = common.to_vec();
+        values.push(("automate", Value::Enum(automate)));
+        run("nova.effect.bcc3dimageshatter", &values, src.clone(), 0.72)
+    };
+    let forward = run_mode(2);
+    let reverse = run_mode(5);
+    assert!(forward.data.iter().flatten().all(|v| v.is_finite()));
+    assert!(reverse.data.iter().flatten().all(|v| v.is_finite()));
+    assert!(sum_diff(&forward, &src) > 1.0, "BCC adapter must visibly displace source fragments");
+    assert!(sum_diff(&reverse, &src) > 1.0, "reverse BCC mode must visibly displace source fragments");
+    assert!(sum_diff(&forward, &reverse) > 0.1, "reverse automation must not collapse to forward motion");
+}
+
+#[test]
 fn shatter_custom_map_gradient_textures_and_extrusion() {
     let src = ramp(32, 32);
     let base = [("view", Value::Enum(0)), ("force1/force1Position", pt(16.0, 16.0)), ("force1/force1Radius", num(2.0)), ("shape/origin", pt(16.0, 16.0))];
