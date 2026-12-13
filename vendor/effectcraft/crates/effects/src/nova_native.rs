@@ -856,24 +856,6 @@ fn ae_cc_threshold(ctx: &EffectCtx, mut buf: Buf) -> Buf {
 }
 
 
-fn ae_cc_threshold_rgb(ctx: &EffectCtx, mut buf: Buf) -> Buf {
-    let thresholds = [
-        ctx.params.f("redThreshold").clamp(0.0, 1.0) as f32,
-        ctx.params.f("greenThreshold").clamp(0.0, 1.0) as f32,
-        ctx.params.f("blueThreshold").clamp(0.0, 1.0) as f32,
-    ];
-    let invert = ctx.params.f("invert") >= 0.5;
-    let blend = ctx.params.f("blendWithOriginal").clamp(0.0, 1.0) as f32;
-    for pixel in &mut buf.img.data {
-        for c in 0..3 {
-            let mut value = if pixel[c] >= thresholds[c] { 1.0 } else { 0.0 };
-            if invert { value = 1.0 - value; }
-            pixel[c] += (value - pixel[c]) * blend;
-        }
-    }
-    buf
-}
-
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1278,18 +1260,6 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("blendWithOriginal", "与原图混合", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
         ],
         render: ae_cc_threshold, gpu: false, float: true,
-    }, EffectSpec {
-        id: "nova.effect.ae.ccthresholdrgb",
-        name: "CC RGB 阈值（AE）",
-        category: "色彩校正",
-        params: vec![
-            p("redThreshold", "红色阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 3)),
-            p("greenThreshold", "绿色阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 3)),
-            p("blueThreshold", "蓝色阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 3)),
-            p("invert", "反转结果", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 0)),
-            p("blendWithOriginal", "与原图混合", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
-        ],
-        render: ae_cc_threshold_rgb, gpu: false, float: true,
     }]
 }
 
@@ -1303,22 +1273,6 @@ mod tests {
 
 
 
-
-    #[test]
-    fn ae_cc_threshold_rgb_uses_independent_channel_cuts() {
-        let params = Params { values: HashMap::from([
-            ("redThreshold".to_string(), Value::Scalar(0.4)),
-            ("greenThreshold".to_string(), Value::Scalar(0.5)),
-            ("blueThreshold".to_string(), Value::Scalar(0.7)),
-            ("invert".to_string(), Value::Scalar(0.0)),
-            ("blendWithOriginal".to_string(), Value::Scalar(0.0)),
-        ])};
-        let mut image = effectcraft_raster::Image::new(1,1);
-        image.data[0] = [0.6,0.6,0.6,0.3];
-        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0,1.0], seed: 0, adjustment: false, env: Default::default() };
-        let out = ae_cc_threshold_rgb(&ctx, Buf { img: image, offset: [0.0,0.0], scale: 1.0 });
-        assert_eq!(out.img.data[0], [1.0,1.0,0.0,0.3]);
-    }
 
     #[test]
     fn ae_levels_adjusts_rgb_and_selected_alpha_channel() {
