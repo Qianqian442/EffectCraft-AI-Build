@@ -1065,6 +1065,52 @@ def ae_radialwipe_cover(rgb):
 def ae_ramp_cover(rgb):
  h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w];t=np.clip((xx/w+yy/h)*.5,0,1);return np.repeat(t[...,None],3,axis=-1).astype(np.float32)
 
+
+def bcc_3d_image_shatter_cover(rgb):
+    """Deterministic fractured 3D-tile preview; artwork is generated from the supplied reference image."""
+    h, w, _ = rgb.shape
+    short = float(min(h, w))
+    rows, cols = 7, 8
+    background = np.clip(np.mean(rgb.reshape(-1, 3), axis=0) * 0.10, 0.015, 0.09)
+    out = np.broadcast_to(background, rgb.shape).copy()
+    for gy in range(rows):
+        y0, y1 = round(gy * h / rows), round((gy + 1) * h / rows)
+        if y1 <= y0:
+            continue
+        for gx in range(cols):
+            x0, x1 = round(gx * w / cols), round((gx + 1) * w / cols)
+            if x1 <= x0:
+                continue
+            yy, xx = np.mgrid[y0:y1, x0:x1]
+            u = (xx - x0 + 0.5) / max(1, x1 - x0)
+            v = (yy - y0 + 0.5) / max(1, y1 - y0)
+            for tri in (0, 1):
+                mask = (u + v < 1.0) if tri == 0 else (u + v >= 1.0)
+                if not np.any(mask):
+                    continue
+                cu, cv = ((1.0 / 3.0, 1.0 / 3.0) if tri == 0 else (2.0 / 3.0, 2.0 / 3.0))
+                cx, cy = x0 + cu * (x1 - x0), y0 + cv * (y1 - y0)
+                vx, vy = cx - w * 0.5, cy - h * 0.5
+                length = max(1.0, float(np.hypot(vx, vy)))
+                jitter = np.sin((gx + 1) * 12.9898 + (gy + 1) * 78.233 + tri * 4.17)
+                dx = int(round(vx / length * short * (0.075 + 0.025 * jitter)))
+                dy = int(round(vy / length * short * (0.075 + 0.025 * jitter)))
+                tx, ty = xx[mask] + dx, yy[mask] + dy
+                valid = (tx >= 0) & (tx < w) & (ty >= 0) & (ty < h)
+                if not np.any(valid):
+                    continue
+                sx, sy = xx[mask][valid], yy[mask][valid]
+                tx, ty = tx[valid], ty[valid]
+                face_light = 0.72 + 0.22 * (0.5 + 0.5 * np.cos((gx - gy + tri) * 0.8))
+                out[ty, tx] = rgb[sy, sx] * face_light
+                edge = ((u[mask][valid] < 0.035) | (v[mask][valid] < 0.035)
+                        | (np.abs(u[mask][valid] - v[mask][valid]) < 0.025))
+                if np.any(edge):
+                    out[ty[edge], tx[edge]] = np.clip(out[ty[edge], tx[edge]] * 0.48 + 0.035, 0.0, 1.0)
+    # Retain a little of the source silhouette behind the floating fragments.
+    out = out * 0.94 + rgb * 0.06
+    return np.clip(out, 0.0, 1.0).astype(np.float32)
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1075,6 +1121,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
     base = np.asarray(reference, dtype=np.float32) / 255.0
     outputs = {
         "nova.effect.vignette": ("nova-effect-vignette.png", vignette(base)),
+        "nova.effect.bcc3dimageshatter": ("nova-effect-bcc-3d-image-shatter.png", bcc_3d_image_shatter_cover(base)),
         "nova.effect.capcut.posterize": ("nova-effect-capcut-posterize.png", capcut_posterize(base)),
         "gm.custom.scanlines": ("nova-effect-gm-scanlines.png", gm_scanlines(base)),
         "nova.effect.capcut.invert": ("nova-effect-capcut-invert.png", capcut_invert(base)),
@@ -1463,6 +1510,9 @@ def self_test() -> None:
     yy, xx = np.mgrid[0:32, 0:32]
     fixture = np.stack((xx / 31.0, yy / 31.0, np.full_like(xx, 0.6)), axis=-1).astype(np.float32)
     assert not np.allclose(vignette(fixture), fixture)
+    shatter_cover = bcc_3d_image_shatter_cover(fixture)
+    assert shatter_cover.shape == fixture.shape and np.isfinite(shatter_cover).all()
+    assert not np.allclose(shatter_cover, fixture)
     assert not np.allclose(capcut_posterize(fixture), fixture)
     assert not np.allclose(gm_scanlines(fixture), fixture)
     assert not np.allclose(capcut_invert(fixture), fixture)
