@@ -12,7 +12,9 @@ on:
   pull_request:
     paths:
       - 'vendor/effectcraft/crates/nova-shaders/**'
+      - 'vendor/effectcraft/crates/effects/**'
       - 'vendor/effectcraft/Cargo.toml'
+      - 'vendor/effectcraft/Cargo.lock'
       - '.github/workflows/validate-nova-shader-runtime.yml'
   workflow_dispatch:
 
