@@ -1235,6 +1235,244 @@ uniform shader image; uniform float2 size; uniform float2 center; half4 main(flo
         "sksl":"// NOVA_ARCHIVE_EFFECT_PORT_V1: Vegas brightness contrast.\nuniform shader image;uniform float brightness,contrast,center;half4 main(float2 coord){half4 c=image.eval(coord);float k=contrast>=0.0?1.0/max(1.0-contrast,0.000001):1.0+contrast;return half4(clamp((float3(c.rgb)+brightness-center)*k+center,0.0,1.0),c.a);}",
         "cover_file":"nova-effect-vegas-brightness-contrast.png"
     },
+    {
+        "id": "nova-vibrance",
+        "name": "自然饱和度",
+        "category": "color",
+        "description": "增强低饱和区域并提供肤色保护，同时可微调整体饱和度。",
+        "aliases": [
+            "Vibrance",
+            "nova.effect.vibrance"
+        ],
+        "params": [
+            {
+                "id": "vibranceF",
+                "label": "自然饱和度",
+                "type": "float",
+                "default": 0.4,
+                "min": -1,
+                "max": 2,
+                "step": 0.01
+            },
+            {
+                "id": "saturationF",
+                "label": "整体饱和度",
+                "type": "float",
+                "default": 0,
+                "min": -1,
+                "max": 1,
+                "step": 0.01
+            },
+            {
+                "id": "skinProtect",
+                "label": "肤色保护",
+                "type": "float",
+                "default": 0.5,
+                "min": 0,
+                "max": 1,
+                "step": 0.01
+            }
+        ],
+        "sksl": "// NOVA_ARCHIVE_EFFECT_PORT_V1: vibrance with skin protection.\nuniform shader image;uniform float vibranceF,saturationF,skinProtect;half4 main(float2 coord){half4 c=image.eval(coord);float3 v=float3(c.rgb);float mx=max(v.r,max(v.g,v.b)),mn=min(v.r,min(v.g,v.b));float sat=mx-mn;float y=dot(v,float3(0.299,0.587,0.114));float w=(1.0-sat)*vibranceF;if(skinProtect>0.0&&v.r>v.g&&v.g>v.b){w*=1.0-clamp((v.r-v.b)*2.0,0.0,1.0)*skinProtect;}float3 q=float3(y)+(v-y)*(1.0+w);float qy=dot(q,float3(0.299,0.587,0.114));q=mix(float3(qy),q,1.0+saturationF);return half4(clamp(q,0.0,1.0),c.a);}",
+        "cover_file": "nova-effect-vibrance.png"
+    },
+    {
+        "id": "nova-am-invert",
+        "name": "通道反相（AM）",
+        "category": "color",
+        "description": "分别控制红、绿、蓝通道的反相开关。",
+        "aliases": [
+            "AM Invert",
+            "nova.effect.am-invert"
+        ],
+        "params": [
+            {
+                "id": "invertRed",
+                "label": "反相红色",
+                "type": "float",
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 1
+            },
+            {
+                "id": "invertGreen",
+                "label": "反相绿色",
+                "type": "float",
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 1
+            },
+            {
+                "id": "invertBlue",
+                "label": "反相蓝色",
+                "type": "float",
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 1
+            }
+        ],
+        "sksl": "// NOVA_ARCHIVE_EFFECT_PORT_V1: per-channel inversion.\nuniform shader image;uniform float invertRed,invertGreen,invertBlue;half4 main(float2 coord){half4 c=image.eval(coord);return half4(mix(c.r,1.0-c.r,clamp(invertRed,0.0,1.0)),mix(c.g,1.0-c.g,clamp(invertGreen,0.0,1.0)),mix(c.b,1.0-c.b,clamp(invertBlue,0.0,1.0)),c.a);}",
+        "cover_file": "nova-effect-am-invert.png"
+    },
+    {
+        "id": "nova-solarize",
+        "name": "曝光反转",
+        "category": "color",
+        "description": "按阈值与柔和过渡对亮度或 RGB 通道执行曝光反转。",
+        "aliases": [
+            "Solarize",
+            "nova.effect.solarize"
+        ],
+        "params": [
+            {
+                "id": "level",
+                "label": "阈值",
+                "type": "float",
+                "default": 0.5,
+                "min": 0,
+                "max": 1,
+                "step": 0.01
+            },
+            {
+                "id": "softness",
+                "label": "过渡柔和度",
+                "type": "float",
+                "default": 0.15,
+                "min": 0.001,
+                "max": 0.6,
+                "step": 0.001
+            },
+            {
+                "id": "channels",
+                "label": "作用范围",
+                "type": "float",
+                "default": 0,
+                "min": 0,
+                "max": 4,
+                "step": 1
+            }
+        ],
+        "sksl": "// NOVA_ARCHIVE_EFFECT_PORT_V1: solarize channel fold.\nuniform shader image;uniform float level,softness,channels;float solar(float v){float folded=1.0-abs(v-level)/max(1.0-level,0.001);float t=smoothstep(level-softness,level+softness,v);return clamp(mix(v,folded,t),0.0,1.0);}half4 main(float2 coord){half4 c=image.eval(coord);float3 v=float3(c.rgb);if(channels<0.5){float y=dot(v,float3(0.299,0.587,0.114));float z=solar(y);v=clamp(v+(z-y),0.0,1.0);}else if(channels<1.5){v=float3(solar(v.r),solar(v.g),solar(v.b));}else if(channels<2.5){v.r=solar(v.r);}else if(channels<3.5){v.g=solar(v.g);}else{v.b=solar(v.b);}return half4(v,c.a);}",
+        "cover_file": "nova-effect-solarize.png"
+    },
+    {
+        "id": "nova-ae-posterize",
+        "name": "色调分离（AE）",
+        "category": "color",
+        "description": "按指定色阶数量对 RGB 通道量化，形成分色效果。",
+        "aliases": [
+            "Posterize (AE)",
+            "nova.effect.ae.posterize"
+        ],
+        "params": [
+            {
+                "id": "level",
+                "label": "色阶数量",
+                "type": "float",
+                "default": 4,
+                "min": 2,
+                "max": 255,
+                "step": 1
+            }
+        ],
+        "sksl": "// NOVA_ARCHIVE_EFFECT_PORT_V1: AE posterize.\nuniform shader image;uniform float level;half4 main(float2 coord){half4 c=image.eval(coord);float n=clamp(floor(level+0.5),2.0,255.0);return half4(floor(float3(c.rgb)*n)/max(n-1.0,1.0),c.a);}",
+        "cover_file": "nova-effect-ae-posterize.png"
+    },
+    {
+        "id": "nova-ae-threshold",
+        "name": "黑白阈值（AE）",
+        "category": "color",
+        "description": "按亮度阈值将画面转换为黑白图像。",
+        "aliases": [
+            "Threshold (AE)",
+            "nova.effect.ae.threshold"
+        ],
+        "params": [
+            {
+                "id": "level",
+                "label": "阈值",
+                "type": "float",
+                "default": 0.5,
+                "min": 0,
+                "max": 1,
+                "step": 0.001
+            }
+        ],
+        "sksl": "// NOVA_ARCHIVE_EFFECT_PORT_V1: AE luminance threshold.\nuniform shader image;uniform float level;half4 main(float2 coord){half4 c=image.eval(coord);float y=dot(float3(c.rgb),float3(0.299,0.587,0.114));float v=y>=level?1.0:0.0;return half4(v,v,v,c.a);}",
+        "cover_file": "nova-effect-ae-threshold.png"
+    },
+    {
+        "id": "nova-capcut-cold-fade",
+        "name": "冷调褪色（CapCut）",
+        "category": "color",
+        "description": "降低对比度并向冷色偏移，形成褪色胶片观感。",
+        "aliases": [
+            "Cold Fade (CapCut)",
+            "nova.effect.capcut.cold.fade"
+        ],
+        "params": [
+            {
+                "id": "fade",
+                "label": "褪色强度",
+                "type": "float",
+                "default": 0.3,
+                "min": 0,
+                "max": 0.6,
+                "step": 0.01
+            }
+        ],
+        "sksl": "// NOVA_ARCHIVE_EFFECT_PORT_V1: cool faded grade.\nuniform shader image;uniform float fade;half4 main(float2 coord){half4 c=image.eval(coord);float f=clamp(fade,0.0,0.6);float3 v=(float3(c.rgb)-0.5)*(1.0-f)+0.5;v=mix(v,float3(0.40,0.48,0.62),f*0.18);return half4(clamp(v,0.0,1.0),c.a);}",
+        "cover_file": "nova-effect-capcut-cold-fade.png"
+    },
+    {
+        "id": "nova-capcut-pastel",
+        "name": "柔和粉彩（CapCut）",
+        "category": "color",
+        "description": "提升亮度并压低对比度，生成柔和粉彩色调。",
+        "aliases": [
+            "Pastel (CapCut)",
+            "nova.effect.capcut.pastel"
+        ],
+        "params": [
+            {
+                "id": "intensity",
+                "label": "强度",
+                "type": "float",
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.01
+            }
+        ],
+        "sksl": "// NOVA_ARCHIVE_EFFECT_PORT_V1: pastel grade.\nuniform shader image;uniform float intensity;half4 main(float2 coord){half4 c=image.eval(coord);float3 p=clamp(float3(c.rgb)*0.78+0.22,0.0,1.0);return half4(mix(float3(c.rgb),p,clamp(intensity,0.0,1.0)),c.a);}",
+        "cover_file": "nova-effect-capcut-pastel.png"
+    },
+    {
+        "id": "nova-capcut-silver",
+        "name": "银色调（CapCut）",
+        "category": "color",
+        "description": "降低色彩饱和度并偏向冷银灰色调。",
+        "aliases": [
+            "Silver (CapCut)",
+            "nova.effect.capcut.silver"
+        ],
+        "params": [
+            {
+                "id": "intensity",
+                "label": "强度",
+                "type": "float",
+                "default": 1,
+                "min": 0,
+                "max": 1,
+                "step": 0.01
+            }
+        ],
+        "sksl": "// NOVA_ARCHIVE_EFFECT_PORT_V1: silver monochrome grade.\nuniform shader image;uniform float intensity;half4 main(float2 coord){half4 c=image.eval(coord);float y=dot(float3(c.rgb),float3(0.299,0.587,0.114));float3 silver=float3(y*0.88,y*0.94,y);return half4(mix(float3(c.rgb),silver,clamp(intensity,0.0,1.0)),c.a);}",
+        "cover_file": "nova-effect-capcut-silver.png"
+    }
 ]
 
 
@@ -1271,11 +1509,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported sixty-seven Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported seventy-five Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 67
+    assert len({item["id"] for item in EFFECTS}) == 75
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
