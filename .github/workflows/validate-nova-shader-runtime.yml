@@ -1,0 +1,33 @@
+name: Validate Nova GLSL translation crate
+
+on:
+  push:
+    branches: [ae/nova-effects-audit]
+    paths:
+      - 'vendor/effectcraft/crates/nova-shaders/**'
+      - 'vendor/effectcraft/Cargo.toml'
+      - '.github/workflows/validate-nova-shader-runtime.yml'
+  pull_request:
+    paths:
+      - 'vendor/effectcraft/crates/nova-shaders/**'
+      - 'vendor/effectcraft/Cargo.toml'
+      - '.github/workflows/validate-nova-shader-runtime.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check formatting
+        working-directory: vendor/effectcraft
+        run: cargo fmt --all -- --check
+      - name: Test GLSL to WGSL translation
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-nova-shaders --lib
