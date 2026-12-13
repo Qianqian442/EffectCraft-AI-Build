@@ -1428,6 +1428,49 @@ fn capcut_engraving(ctx:&EffectCtx,mut buf:Buf)->Buf{
  for y in 0..h{for x in 0..w{let i=y*w+x;let p=buf.img.data[i];let lum=p[0]*0.299+p[1]*0.587+p[2]*0.114;let px=x as f64/w.max(1) as f64*density;let py=y as f64/h.max(1) as f64*density;let h1=((px+py).sin().abs()>=0.5);let h2=((px-py).sin().abs()>=0.5);let h3=((px*1.5).sin().abs()>=0.5);let h4=((py*1.5).sin().abs()>=0.5);let mut ink=1.0_f32;if lum<0.75&&!h1{ink=0.0;}if lum<0.5&&!h2{ink=0.0;}if lum<0.25&&!h3{ink=0.0;}if lum<0.1&&!h4{ink=0.0;}buf.img.data[i][0]=ink;buf.img.data[i][1]=ink;buf.img.data[i][2]=ink;}}buf
 }
 
+
+fn capcut_anamorphic(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let length=ctx.params.f("comprimento").clamp(0.0,0.5);let strength=ctx.params.f("strength").clamp(0.0,3.0) as f32;
+ for y in 0..h{for x in 0..w{let mut streak=[0.0_f32;3];for i in 0..24{let t=(i as f64/23.0-0.5)*2.0;let sx=((x as f64+t*length*w as f64).round()).clamp(0.0,(w-1) as f64) as usize;let p=src[y*w+sx];let lum=p[0]*0.299+p[1]*0.587+p[2]*0.114;let weight=((lum-0.75)/0.25).clamp(0.0,1.0) as f32*(1.0-t.abs()) as f32;for c in 0..3{streak[c]+=p[c]*weight;}}let i=y*w+x;for c in 0..3{let st=streak[c]/12.0*[0.4,0.7,1.3][c]*strength;buf.img.data[i][c]=(src[i][c]+st).clamp(0.0,1.0);}}}buf
+}
+fn capcut_aura(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let radius=(ctx.params.f("radius").clamp(0.0,2.0)*8.0*buf.scale.max(0.01)).round() as isize;let speed=ctx.params.f("pulseSpeed");let pulse=(ctx.time*speed*std::f64::consts::TAU).sin() as f32*0.3+0.7;let color=ctx.params.color("auraColor");
+ for y in 0..h{for x in 0..w{let mut acc=0.0_f32;for i in 0..8{let a=i as f64*0.785398;let sx=(x as f64+a.cos()*radius as f64).round().clamp(0.0,(w-1) as f64) as usize;let sy=(y as f64+a.sin()*radius as f64).round().clamp(0.0,(h-1) as f64) as usize;let p=src[sy*w+sx];let lum=p[0]*0.299+p[1]*0.587+p[2]*0.114;acc+=((lum-0.55)/0.45).clamp(0.0,1.0) as f32;}acc=acc/8.0*pulse*1.5;let i=y*w+x;for c in 0..3{buf.img.data[i][c]=(src[i][c]+color[c]*acc).clamp(0.0,1.0);}}}buf
+}
+fn capcut_bokeh_hearts(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let density=ctx.params.f("density").clamp(0.0,1.5) as f32;let speed=ctx.params.f("speed").clamp(0.0,2.0);let color=ctx.params.color("heartColor");let aspect=ctx.layer_size[0]/ctx.layer_size[1].max(1.0);
+ for y in 0..h{for x in 0..w{let u=x as f64/w as f64*aspect;let v=y as f64/h as f64;let mut add=0.0_f32;for i in 0..8{let fi=i as f64;let hash=|a:f64,b:f64|((a*12.9898+b*78.233).sin()*43758.5453).rem_euclid(1.0);let px=hash(fi,1.0)*aspect;let py=(hash(fi,2.0)-ctx.time*speed*(0.5+fi*0.08)).rem_euclid(1.0);let dx=(u-px)*12.0;let dy=(v-py)*12.0;let a=(dx/dy.max(0.0001)).atan().abs()/std::f64::consts::PI;let r=(dx*dx+dy*dy).sqrt();let d=r-((13.0*a-22.0*a*a+10.0*a*a*a)/(6.0-5.0*a))*0.1;let mask=((0.08-d)/0.08).clamp(0.0,1.0) as f32;add+=mask*density; }let i=y*w+x;for c in 0..3{buf.img.data[i][c]=(buf.img.data[i][c]+color[c]*add).clamp(0.0,1.0);}}}buf
+}
+fn capcut_dream_blur(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let strength=ctx.params.f("strength").clamp(0.0,0.3);let mix=ctx.params.f("mistura").clamp(0.0,1.0) as f32;
+ for y in 0..h{for x in 0..w{let mut acc=[0.0_f32;3];for i in 0..12{let t=i as f64/12.0;let scale=1.0-strength*t;let u=(x as f64/w as f64-0.5)*scale+0.5;let v=(y as f64/h as f64-0.5)*scale+0.5;let sx=(u*w as f64).floor().clamp(0.0,(w-1) as f64) as usize;let sy=(v*h as f64).floor().clamp(0.0,(h-1) as f64) as usize;let p=src[sy*w+sx];for c in 0..3{acc[c]+=p[c]/12.0;}}let i=y*w+x;for c in 0..3{let base=src[i][c];let screen=1.0-(1.0-base)*(1.0-acc[c]*mix);buf.img.data[i][c]=screen.clamp(0.0,1.0);}}}buf
+}
+fn capcut_drop_shadow(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let ox=ctx.params.f("offsetX")*w as f64;let oy=ctx.params.f("offsetY")*h as f64;let softness=(ctx.params.f("softness").clamp(0.0,20.0)*buf.scale.max(0.01)).round() as isize;let color=ctx.params.color("shadowColor");let opacity=ctx.params.f("opacity").clamp(0.0,1.0) as f32;
+ for y in 0..h{for x in 0..w{let sx=x as f64-ox;let sy=y as f64-oy;let mut alpha=0.0_f32;for dy in -2_isize..=2{for dx in -2_isize..=2{let px=(sx+dx as f64*softness as f64).round().clamp(0.0,(w-1) as f64) as usize;let py=(sy+dy as f64*softness as f64).round().clamp(0.0,(h-1) as f64) as usize;alpha+=src[py*w+px][3]/25.0;}}let i=y*w+x;let a=alpha*opacity*(1.0-src[i][3]);for c in 0..3{buf.img.data[i][c]=(src[i][c]+color[c]*a).clamp(0.0,1.0);}buf.img.data[i][3]=(src[i][3]+a).clamp(0.0,1.0);}}buf
+}
+fn capcut_echo_triple(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let d=ctx.params.f("distancia").clamp(0.0,0.15);let opacity=ctx.params.f("opacity").clamp(0.0,1.0) as f32;
+ for y in 0..h{for x in 0..w{let dx=(d*w as f64).round() as isize;let dy=(d*h as f64).round() as isize;let p1=src[y*w+(x as isize+dx).clamp(0,w as isize-1) as usize];let p2=src[y*w+(x as isize-dx).clamp(0,w as isize-1) as usize];let p3=src[(y as isize+dy).clamp(0,h as isize-1) as usize*w+x];let i=y*w+x;for c in 0..3{buf.img.data[i][c]=(src[i][c]+(p1[c]+p2[c]+p3[c])*opacity/3.0)/(1.0+opacity);}buf.img.data[i][3]=src[i][3];}}buf
+}
+fn capcut_cross_zoom(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let cx=ctx.params.f("centerX").clamp(0.0,1.0);let cy=ctx.params.f("centerY").clamp(0.0,1.0);let strength=ctx.params.f("strength").clamp(0.0,0.6);
+ for y in 0..h{for x in 0..w{let u=x as f64/w as f64;let v=y as f64/h as f64;let mut acc=[0.0_f32;4];for j in 0..12{let t=j as f64/11.0;let k=1.0-t*strength;let su=cx+(u-cx)*k;let sv=cy+(v-cy)*k;let sx=(su*w as f64).floor().clamp(0.0,(w-1) as f64) as usize;let sy=(sv*h as f64).floor().clamp(0.0,(h-1) as f64) as usize;let p=src[sy*w+sx];for c in 0..4{acc[c]+=p[c]/12.0;}}buf.img.data[y*w+x]=acc;}}buf
+}
+fn capcut_countdown_ring(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let center=ctx.params.v2("center");let radius=ctx.params.f("radius").clamp(0.05,0.5);let thickness=ctx.params.f("thickness").clamp(0.005,0.1);let color=ctx.params.color("ringColor");let progress=ctx.time.clamp(0.0,1.0);
+ let aspect=ctx.layer_size[0]/ctx.layer_size[1].max(1.0);
+ for y in 0..h{for x in 0..w{let u=(x as f64/w as f64-center[0])*aspect;let v=y as f64/h as f64-center[1];let r=(u*u+v*v).sqrt();let a=(v.atan2(u)/std::f64::consts::TAU+0.25).rem_euclid(1.0);let ring=(1.0-((r-radius).abs()/thickness).clamp(0.0,1.0)).clamp(0.0,1.0) as f32;let arc=if a<=progress{ring}else{0.0};let i=y*w+x;for c in 0..3{buf.img.data[i][c]=buf.img.data[i][c]*(1.0-arc)+color[c]*arc;}}}buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -2066,6 +2109,30 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     EffectSpec { id:"nova.effect.capcut.engraving", name:"版画雕刻（CapCut）", category:"风格化",
         params:vec![p("density","密度",num(140.0),slider(40.0,400.0,40.0,400.0,0))],
         render:capcut_engraving,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.anamorphic", name:"变形宽银幕光束（CapCut）", category:"光效",
+        params:vec![p("comprimento","光束长度",num(0.15),slider(0.0,0.5,0.0,0.5,3)),p("strength","强度",num(1.0),slider(0.0,3.0,0.0,3.0,2))],
+        render:capcut_anamorphic,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.aura", name:"灵气光环（CapCut）", category:"光效",
+        params:vec![p("auraColor","光环颜色",col(0.29,0.48,1.0),ParamUi::Color),p("radius","范围",num(0.5),slider(0.0,2.0,0.0,2.0,2)),p("pulseSpeed","脉冲速度",num(1.2),slider(0.0,4.0,0.0,4.0,2))],
+        render:capcut_aura,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.bokeh.hearts", name:"爱心散景（CapCut）", category:"光效",
+        params:vec![p("density","密度",num(0.6),slider(0.0,1.5,0.0,1.5,2)),p("speed","速度",num(0.3),slider(0.0,2.0,0.0,2.0,2)),p("heartColor","爱心颜色",col(1.0,0.33,0.6),ParamUi::Color)],
+        render:capcut_bokeh_hearts,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.dream.blur", name:"梦境模糊（CapCut）", category:"模糊",
+        params:vec![p("strength","强度",num(0.08),slider(0.0,0.3,0.0,0.3,3)),p("mistura","混合",num(0.6),slider(0.0,1.0,0.0,1.0,2))],
+        render:capcut_dream_blur,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.drop.shadow", name:"投影（CapCut）", category:"阴影",
+        params:vec![p("offsetX","水平偏移",num(0.01),slider(-0.1,0.1,-0.1,0.1,3)),p("offsetY","垂直偏移",num(0.01),slider(-0.1,0.1,-0.1,0.1,3)),p("softness","柔和度",num(4.0),slider(0.0,20.0,0.0,20.0,1)),p("shadowColor","阴影颜色",col(0.0,0.0,0.0),ParamUi::Color),p("opacity","不透明度",num(0.6),slider(0.0,1.0,0.0,1.0,2))],
+        render:capcut_drop_shadow,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.echo.triple", name:"三重回声（CapCut）", category:"画面扭曲",
+        params:vec![p("distancia","偏移距离",num(0.03),slider(0.0,0.15,0.0,0.15,3)),p("opacity","不透明度",num(0.5),slider(0.0,1.0,0.0,1.0,2))],
+        render:capcut_echo_triple,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.cross-zoom", name:"交叉变焦转场（CapCut）", category:"转场",
+        params:vec![p("centerX","中心 X",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("centerY","中心 Y",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("strength","强度",num(0.2),slider(0.0,0.6,0.0,0.6,3))],
+        render:capcut_cross_zoom,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.countdown.ring", name:"倒计时圆环（CapCut）", category:"叠加",
+        params:vec![p("center","中心",Value::Vec2([0.5,0.5]),ParamUi::Point),p("radius","半径",num(0.25),slider(0.05,0.5,0.05,0.5,2)),p("thickness","粗细",num(0.02),slider(0.005,0.1,0.005,0.1,3)),p("ringColor","圆环颜色",col(1.0,0.27,0.4),ParamUi::Color)],
+        render:capcut_countdown_ring,gpu:false,float:true },
 
 
     ]
@@ -2891,6 +2958,22 @@ mod tests {
         let mut image=effectcraft_raster::Image::new(4,4);
         for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
         for render in [capcut_anime_lines,capcut_block_glitch,capcut_crosshatch,capcut_edge_detect,capcut_edge_glow,capcut_end_reel,capcut_engraving]{
+            let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+            assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
+        }
+    }
+
+    #[test]
+    fn capcut_lens_glow_echo_and_overlay_batch_returns_finite_pixels() {
+        let params=Params{values:HashMap::from([
+            ("comprimento".into(),Value::Scalar(0.15)),("strength".into(),Value::Scalar(1.0)),("auraColor".into(),Value::Color([0.29,0.48,1.0,1.0])),("radius".into(),Value::Scalar(0.5)),("pulseSpeed".into(),Value::Scalar(1.2)),
+            ("density".into(),Value::Scalar(0.6)),("heartColor".into(),Value::Color([1.0,0.33,0.6,1.0])),("speed".into(),Value::Scalar(0.3)),("mistura".into(),Value::Scalar(0.6)),("offsetX".into(),Value::Scalar(0.01)),("offsetY".into(),Value::Scalar(0.01)),("softness".into(),Value::Scalar(4.0)),
+            ("shadowColor".into(),Value::Color([0.0,0.0,0.0,1.0])),("opacity".into(),Value::Scalar(0.5)),("distancia".into(),Value::Scalar(0.03)),("centerX".into(),Value::Scalar(0.5)),("centerY".into(),Value::Scalar(0.5)),("center".into(),Value::Vec2([0.5,0.5])),("thickness".into(),Value::Scalar(0.02)),("ringColor".into(),Value::Color([1.0,0.27,0.4,1.0]))
+        ])};
+        let ctx=EffectCtx{params:&params,time:0.3,layer_size:[4.0,4.0],seed:11,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(4,4);
+        for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
+        for render in [capcut_anamorphic,capcut_aura,capcut_bokeh_hearts,capcut_dream_blur,capcut_drop_shadow,capcut_echo_triple,capcut_cross_zoom,capcut_countdown_ring]{
             let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
             assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
         }
