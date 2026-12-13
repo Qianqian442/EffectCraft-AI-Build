@@ -1213,6 +1213,56 @@ def city_sdf_cover(rgb: np.ndarray) -> np.ndarray:
     return np.clip(city, 0.0, 1.0).astype(np.float32)
 
 
+
+def ultramotion_galaxy_cover(rgb: np.ndarray) -> np.ndarray:
+    h, w, _ = rgb.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    px = ((xx + 0.5) / w - 0.5) * (w / max(h, 1))
+    py = (yy + 0.5) / h - 0.5
+    radius = np.sqrt(px * px + py * py)
+    angle = np.arctan2(py, px)
+    spiral = 0.5 + 0.5 * np.cos(angle * 3.0 + radius * 4.0 - 0.15)
+    core = np.exp(-radius * radius * 12.0)
+    arms = np.power(np.clip(spiral, 0.0, 1.0), 4.0) * np.exp(-radius * radius * 6.0) * 0.8
+    glow = (core + arms)[..., None] * np.array([1.0, 0.53, 0.27], dtype=np.float32)
+    glow += core[..., None] * 0.6
+    return np.clip(rgb + glow * 0.7, 0.0, 1.0).astype(np.float32)
+
+
+def ultramotion_neon_grid_cover(rgb: np.ndarray) -> np.ndarray:
+    h, w, _ = rgb.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    u = (xx + 0.5) / max(w, 1)
+    v = (yy + 0.5) / max(h, 1)
+    gx = u * 20.0
+    gy = v * v * 20.0 + 0.5 * 0.1
+    fx = np.mod(gx, 1.0)
+    fy = np.mod(gy, 1.0)
+    dx = np.minimum(fx, 1.0 - fx)
+    dy = np.minimum(fy, 1.0 - fy)
+    line_x = 1.0 - np.clip(dx / 0.02, 0.0, 1.0) ** 2 * (3.0 - 2.0 * np.clip(dx / 0.02, 0.0, 1.0))
+    line_y = 1.0 - np.clip(dy / 0.02, 0.0, 1.0) ** 2 * (3.0 - 2.0 * np.clip(dy / 0.02, 0.0, 1.0))
+    line = np.maximum(line_x, line_y)[..., None]
+    neon = np.array([1.0, 1.0, 0.0], dtype=np.float32)
+    return np.clip(rgb + neon * line * 0.9, 0.0, 1.0).astype(np.float32)
+
+
+def ultramotion_neon_edges_cover(rgb: np.ndarray) -> np.ndarray:
+    luminance = rgb[..., 0] * 0.2126 + rgb[..., 1] * 0.7152 + rgb[..., 2] * 0.0722
+    p = np.pad(luminance, 1, mode="edge")
+    tl, tc, tr = p[:-2, :-2], p[:-2, 1:-1], p[:-2, 2:]
+    ml, mr = p[1:-1, :-2], p[1:-1, 2:]
+    bl, bc, br = p[2:, :-2], p[2:, 1:-1], p[2:, 2:]
+    gx = -tl - 2.0 * ml - bl + tr + 2.0 * mr + br
+    gy = -tl - 2.0 * tc - tr + bl + 2.0 * bc + br
+    magnitude = np.sqrt(gx * gx + gy * gy)
+    edge = np.clip(magnitude * 4.0, 0.0, 1.0)[..., None]
+    halo = np.clip(magnitude * 1.6, 0.0, 1.0)[..., None]
+    inner = np.array([1.0, 1.0, 1.0], dtype=np.float32)
+    outer = np.array([1.0, 0.16, 0.60], dtype=np.float32)
+    return np.clip(outer * halo + inner * edge, 0.0, 1.0).astype(np.float32)
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1225,6 +1275,9 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.vignette": ("nova-effect-vignette.png", vignette(base)),
         "nova.effect.bcc3dimageshatter": ("nova-effect-bcc-3d-image-shatter.png", bcc_3d_image_shatter_cover(base)),
         "com.alightcreative.effects.city_sdf": ("nova-effect-city-sdf.png", city_sdf_cover(base)),
+        "nova.effect.ultramotion.galaxy": ("nova-effect-ultramotion-galaxy.png", ultramotion_galaxy_cover(base)),
+        "nova.effect.ultramotion.neon_grid": ("nova-effect-ultramotion-neon-grid.png", ultramotion_neon_grid_cover(base)),
+        "nova.effect.ultramotion.neonedges": ("nova-effect-ultramotion-neon-edges.png", ultramotion_neon_edges_cover(base)),
         "nova.effect.capcut.posterize": ("nova-effect-capcut-posterize.png", capcut_posterize(base)),
         "gm.custom.scanlines": ("nova-effect-gm-scanlines.png", gm_scanlines(base)),
         "nova.effect.capcut.invert": ("nova-effect-capcut-invert.png", capcut_invert(base)),
@@ -1619,6 +1672,10 @@ def self_test() -> None:
     city_cover = city_sdf_cover(fixture)
     assert city_cover.shape == fixture.shape and np.isfinite(city_cover).all()
     assert not np.allclose(city_cover, fixture)
+    for transform in (ultramotion_galaxy_cover, ultramotion_neon_grid_cover, ultramotion_neon_edges_cover):
+        image = transform(fixture)
+        assert image.shape == fixture.shape and np.isfinite(image).all()
+        assert not np.allclose(image, fixture)
     assert not np.allclose(capcut_posterize(fixture), fixture)
     assert not np.allclose(gm_scanlines(fixture), fixture)
     assert not np.allclose(capcut_invert(fixture), fixture)
