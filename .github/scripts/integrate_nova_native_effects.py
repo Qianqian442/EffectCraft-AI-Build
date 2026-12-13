@@ -381,7 +381,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
         "fn oil_paint(",
         "fn digital_glitch(",
         "fn pixelate(",
-        "fn posterize(",
+        "fn posterize(", "fn pin_art_3d(", "fn hyperspace_3d(", "fn rotate_3d(",
     )
     missing_stylize = [token for token in stylize_required if token not in stylize_text]
     if missing_stylize:
@@ -466,7 +466,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if time_end < 0:
         raise SystemExit("EffectCraft TIME_DEPENDENT list is malformed")
     time_block = current[time_start:time_end]
-    for effect_id in ("nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch"):
+    for effect_id in ("nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch", "nova.effect.ultramotion.hyperspace_3d"):
         line = f'    "{effect_id}",\n'
         if line not in time_block:
             time_block += line
@@ -494,7 +494,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     build = (effectcraft / "crates/ui-egui/build.rs").read_text(encoding="utf-8")
     if "paint_effect_cover(&ctx, lp" not in ui or "NOVA_EFFECT_COVERS_BUILD_CFG_V1" not in build:
         raise SystemExit("Nova effect cover renderer/build flags were not installed")
-    print("Integrated native Nova image effects, BCC 3D shatter adapter, clean-room 3D City, Gaussian point-cloud, Vox Pattern, Voxel Sorter and ten archive-driven stylizers, with localized controls and browser covers.")
+    print("Integrated native Nova image effects, clean-room 3D City, Gaussian point-cloud, Vox Pattern, Voxel Sorter, three more 3D/space effects and ten stylizers, with localized controls and browser covers.")
 
 
 if __name__ == "__main__":
