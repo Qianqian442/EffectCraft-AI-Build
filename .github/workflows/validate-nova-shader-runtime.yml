@@ -63,7 +63,7 @@ jobs:
           raw = BytesIO()
           image.save(raw, format="PNG")
           manifest = render_covers(raw.getvalue(), root)
-          assert len(manifest["covers"]) == 79
+          assert len(manifest["covers"]) == 82
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
@@ -144,7 +144,7 @@ jobs:
           grep -Fq 'nova.effect.am-invert' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.solarize' "$TMP/engine/crates/effects/src/nova_native.rs"
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
-          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 79
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 82
           test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-posterize.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-gm-scanlines.webp"
@@ -220,6 +220,9 @@ jobs:
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-warm-fade.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-fill.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-gradient-map.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-emboss.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-fastboxblur.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-sharpen.webp"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-vignette.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-posterize.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-gm-scanlines.json"
@@ -342,7 +345,8 @@ jobs:
             nova.effect.ae.ccthresholdrgb nova.effect.aeinvert nova.effect.ae.mirror nova.effect.ae.findedges nova.effect.ae.motiontile nova.effect.ae.polarcoord nova.effect.ae.simplechoker nova.effect.ae.noisealpha nova.effect.ae.venetianblinds nova.effect.ae.solidcomposite nova.effect.ae.maximum nova.effect.ae.minimum nova.effect.ae.tinthlsh nova.effect.ae.exposure nova.effect.vibrance nova.effect.am-invert nova.effect.solarize \
             nova.effect.ae.posterize nova.effect.ae.threshold nova.effect.capcut.cold.fade \
             nova.effect.capcut.pastel nova.effect.capcut.silver nova.effect.ae.alphafrommax nova.effect.capcut.warm.fade \
-            nova.effect.aefill nova.effect.capcut.gradient.map; do
+            nova.effect.aefill nova.effect.capcut.gradient.map nova.effect.ae.emboss \
+            nova.effect.ae.fastboxblur nova.effect.ae.sharpen; do
             grep -Fq "$effect_id" crates/ui-egui/src/panels/effects_presets.rs
           done
           cargo check -p effectcraft-ui-egui --lib
