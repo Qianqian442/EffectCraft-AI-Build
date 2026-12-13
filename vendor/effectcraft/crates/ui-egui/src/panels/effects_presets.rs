@@ -78,6 +78,10 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.capcut.duotone.redcyan" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-duotone-red-cyan.png"))[..]),
         #[cfg(nova_capcut_pop_art_cover)]
         "nova.effect.capcut.pop.art" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pop-art.png"))[..]),
+        #[cfg(nova_ae_levels_cover)]
+        "nova.effect.aelevels" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-levels.png"))[..]),
+        #[cfg(nova_ae_cc_threshold_cover)]
+        "nova.effect.ae.ccthreshold" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-cc-threshold.png"))[..]),
         _ => None,
     }
 }
