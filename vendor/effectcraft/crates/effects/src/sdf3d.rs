@@ -171,7 +171,7 @@ fn sd_star_prism(mut p:V3,size:f64,thickness:f64,points:u32)->f64 {
 
 fn distance(shape:SdfShape,mut p:V3,ctx:&EffectCtx)->f64 {
     let smooth=ctx.params.f("smooth").clamp(0.0,5.0);
-    let a=ctx.params.f("size").clamp(0.01,10.0);
+    let a=ctx.params.f("sizeShape").clamp(0.01,10.0);
     let b=ctx.params.f("height").clamp(0.01,10.0);
     let c=ctx.params.f("depth").clamp(0.01,10.0);
     let radius=ctx.params.f("radius").clamp(0.01,10.0);
@@ -284,7 +284,7 @@ fn map_texture(mut uv:[f64;2],ctx:&EffectCtx)->[f64;2] {
 }
 
 fn texture_uv(shape:SdfShape,local:V3,normal:V3,ctx:&EffectCtx)->[f64;2] {
-    let size=ctx.params.f("size").max(0.01);
+    let size=ctx.params.f("sizeShape").max(0.01);
     let radius=ctx.params.f("radius").max(0.01);
     let width=ctx.params.f("width").max(0.01);
     let height=ctx.params.f("height").max(0.01);
@@ -481,7 +481,7 @@ fn common_params(shape:SdfShape)->Vec<crate::ParamSpec>{
             params.push(p("wallThickness","空心壁厚",num(0.15),slider(0.01,3.0,0.01,3.0,2)));
         }
     } else if matches!(shape,SdfShape::Octahedron|SdfShape::Pyramid) {
-        params.push(p("size","形体尺寸",num(3.0),slider(0.01,10.0,0.01,10.0,2)));
+        params.push(p("sizeShape","形体尺寸",num(3.0),slider(0.01,10.0,0.01,10.0,2)));
         params.push(p("height","纵向比例",num(1.0),slider(0.15,10.0,0.15,10.0,2)));
         params.push(p("smooth","边缘圆滑",num(0.0),slider(0.0,5.0,0.0,5.0,2)));
     } else if matches!(shape,SdfShape::Torus) {
@@ -497,27 +497,27 @@ fn common_params(shape:SdfShape)->Vec<crate::ParamSpec>{
     } else if matches!(shape,SdfShape::HexPrism|SdfShape::TriPrism) {
         params.push(p("radius","棱柱宽度",num(1.5),slider(0.01,10.0,0.01,10.0,2)));
         params.push(p("height","棱柱高度",num(3.0),slider(0.01,10.0,0.01,10.0,2)));
-        if shape==SdfShape::HexPrism {params.push(p("smooth","边缘圆滑",num(0.0),slider(0.0,5.0,0.0,5.0,2));}
+        if shape==SdfShape::HexPrism { params.push(p("smooth","边缘圆滑",num(0.0),slider(0.0,5.0,0.0,5.0,2))); }
     } else if matches!(shape,SdfShape::Ellipsoid) {
         params.push(p("radius","椭球基础半径",num(2.0),slider(0.01,10.0,0.01,10.0,2)));
         params.push(p("squeeze","横向压缩",num(1.0),slider(0.1,5.0,0.1,5.0,2)));
         params.push(p("flatten","纵向压扁",num(1.0),slider(0.1,5.0,0.1,5.0,2)));
     } else if matches!(shape,SdfShape::StarPoly) {
-        params.push(p("size","星形尺寸",num(2.0),slider(0.01,10.0,0.01,10.0,2)));
+        params.push(p("sizeShape","星形尺寸",num(2.0),slider(0.01,10.0,0.01,10.0,2)));
         params.push(p("height","星形高度",num(1.0),slider(0.1,10.0,0.1,10.0,2)));
         params.push(p("pointCount","星角数量",num(5.0),slider(3.0,16.0,3.0,16.0,0)));
         params.push(p("pointLength","星角长度",num(0.8),slider(0.1,4.0,0.1,4.0,2)));
         params.push(p("smooth","边缘圆滑",num(0.0),slider(0.0,5.0,0.0,5.0,2)));
     } else if matches!(shape,SdfShape::Plus) {
-        params.push(p("size","十字尺寸",num(1.0),slider(0.01,10.0,0.01,10.0,2)));
+        params.push(p("sizeShape","十字尺寸",num(1.0),slider(0.01,10.0,0.01,10.0,2)));
         params.push(p("ratio","十字臂比例",num(0.5),slider(0.05,1.0,0.05,1.0,2)));
         params.push(p("smooth","连接圆滑",num(0.1),slider(0.0,2.0,0.0,2.0,2)));
     } else if matches!(shape,SdfShape::StarPrism) {
-        params.push(p("size","星柱尺寸",num(2.0),slider(0.01,10.0,0.01,10.0,2)));
+        params.push(p("sizeShape","星柱尺寸",num(2.0),slider(0.01,10.0,0.01,10.0,2)));
         params.push(p("thickness","星柱厚度",num(0.5),slider(0.01,10.0,0.01,10.0,2)));
         params.push(p("pointCount","星角数量",num(5.0),slider(3.0,16.0,3.0,16.0,0)));
     } else if matches!(shape,SdfShape::Heart) {
-        params.push(p("size","爱心尺寸",num(2.5),slider(0.01,5.0,0.01,5.0,2)));
+        params.push(p("sizeShape","爱心尺寸",num(2.5),slider(0.01,5.0,0.01,5.0,2)));
         params.push(p("shape","爱心曲线",num(1.0),slider(0.01,1.5,0.01,1.5,2)));
     }
     params
