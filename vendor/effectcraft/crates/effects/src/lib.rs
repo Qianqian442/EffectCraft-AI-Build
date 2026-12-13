@@ -1412,6 +1412,8 @@ pub const TIME_DEPENDENT: &[&str] = &[
     roto::ID,
     object_matte::ID,
     "com.alightcreative.effects.city_sdf",
+    "nova.effect.ultramotion.galaxy",
+    "nova.effect.ultramotion.neon_grid",
     "nova.effect.bccdamagedtv",
     "nova.effect.bcc3dimageshatter",
 ];
