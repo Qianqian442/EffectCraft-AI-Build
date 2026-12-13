@@ -3437,20 +3437,20 @@ EFFECTS.append({
         {"id":"skyColor","label":"天空颜色","type":"color","default":"#101A36FF"},
         {"id":"blend","label":"与原画混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}
     ],
-    "sksl": f"""// {MARKER}: clean native SkSL port of the 3D City signed-distance renderer.
+    "sksl": f"""// {MARKER}}: clean native SkSL port of the 3D City signed-distance renderer.
 uniform shader image; uniform float2 size; uniform float time;
 uniform float cityScale; uniform float blockSpacing; uniform float buildingDensity;
 uniform float minHeight; uniform float maxHeight; uniform float streetWidth;
 uniform float cameraYaw; uniform float cameraPitch; uniform float cameraHeight; uniform float cameraDistance;
 uniform float seed; uniform float nightLights; uniform float lightIntensity; uniform float fog;
 uniform float4 buildingColor; uniform float4 windowColor; uniform float4 skyColor; uniform float blend;
-float cityHash(float2 p){return fract(sin(dot(p+seed,float2(127.1,311.7)))*43758.5453);}
-float boxCity(float3 p,float3 b){float3 q=abs(p)-b;return length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0);}
-float cityHeight(float2 cell){
+float cityHash(float2 p){{return fract(sin(dot(p+seed,float2(127.1,311.7)))*43758.5453);}}
+float boxCity(float3 p,float3 b){{float3 q=abs(p)-b;return length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0);}}
+float cityHeight(float2 cell){{
     float r=cityHash(cell);
     return mix(minHeight,maxHeight,r)*cityScale;
-}
-float cityMap(float3 p){
+}}
+float cityMap(float3 p){{
     float spacing=max(blockSpacing,0.1);
     float2 cell=floor(p.xz/spacing);
     float2 local=mod(p.xz,spacing);
@@ -3462,19 +3462,19 @@ float cityMap(float3 p){
     d=mix(100.0,d,densityMask);
     float ground=p.y;
     return min(d,ground);
-}
-float3 cityNormal(float3 p){
+}}
+float3 cityNormal(float3 p){{
     float e=0.002;
     return normalize(float3(cityMap(p+float3(e,0,0))-cityMap(p-float3(e,0,0)),
                             cityMap(p+float3(0,e,0))-cityMap(p-float3(0,e,0)),
                             cityMap(p+float3(0,0,e))-cityMap(p-float3(0,0,e))));
-}
-float3 rotateCity(float3 p,float yaw,float pitch){
+}}
+float3 rotateCity(float3 p,float yaw,float pitch){{
     float cy=cos(yaw),sy=sin(yaw),cp=cos(pitch),sp=sin(pitch);
     p=float3(cy*p.x-sy*p.z,p.y,sy*p.x+cy*p.z);
     return float3(p.x,cp*p.y-sp*p.z,sp*p.y+cp*p.z);
-}
-half4 main(float2 coord){
+}}
+half4 main(float2 coord){{
     float2 uv=coord/max(size,float2(1.0))-0.5;
     uv.x*=size.x/max(size.y,1.0);
     float yaw=radians(cameraYaw); float pitch=radians(cameraPitch);
@@ -3482,13 +3482,13 @@ half4 main(float2 coord){
     float3 rd=normalize(float3(uv*1.7,1.0));
     rd=rotateCity(rd,yaw,pitch); ro=rotateCity(ro,yaw,pitch);
     float travel=0.0; bool hit=false; float3 pos=ro;
-    for(int i=0;i<96;i++){
+    for(int i=0;i<96;i++){{
         pos=ro+rd*travel;
         float d=cityMap(pos);
-        if(d<0.002){hit=true;break;}
+        if(d<0.002){{hit=true;break;}}
         travel+=max(d*0.82,0.005);
         if(travel>140.0)break;
-    }
+    }}
     half4 src=image.eval(coord);
     float3 sky=skyColor.rgb*(0.75+0.25*max(rd.y,0.0));
     if(!hit) return half4(mix(float3(src.rgb),sky,1.0-blend),1.0);
@@ -3510,7 +3510,7 @@ half4 main(float2 coord){
     color=mix(color,sky,fogAmount);
     color=clamp(color,0.0,1.0);
     return half4(mix(color,float3(src.rgb),blend),1.0);
-}
+}}
 """,
     "cover_file": "nova-effect-city-3d.png"
 })
