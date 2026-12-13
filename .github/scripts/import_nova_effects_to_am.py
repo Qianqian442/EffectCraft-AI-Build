@@ -1206,6 +1206,35 @@ uniform shader image; uniform float2 size; uniform float2 center; half4 main(flo
 """,
         "cover_file": "nova-effect-capcut-butterfly.png"
     }
+
+    {
+        "id":"nova-ae-brightness-contrast","name":"亮度与对比度（AE）","category":"color","description":"按 AE 亮度与对比度公式调整 RGB，可切换传统亮度模式。",
+        "aliases":["Brightness & Contrast (AE)","nova.effect.ae.brightnesscontrast"],
+        "params":[{"id":"brightness","label":"亮度","type":"float","default":0.0,"min":-255.0,"max":255.0,"step":1.0},{"id":"contrast","label":"对比度","type":"float","default":0.0,"min":-100.0,"max":100.0,"step":1.0},{"id":"legacy","label":"传统亮度模式","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0}],
+        "sksl":"// NOVA_ARCHIVE_EFFECT_PORT_V1: AE brightness contrast.\\nuniform shader image;uniform float brightness,contrast,legacy;half4 main(float2 coord){half4 c=image.eval(coord);float3 v=float3(c.rgb);float3 l=mix(v+brightness/255.0,v+brightness/255.0*(1.0-abs(2.0*v-1.0)),1.0-clamp(legacy,0.0,1.0));return half4(clamp((l-0.5)*(1.0+contrast/100.0)+0.5,0.0,1.0),c.a);}",
+        "cover_file":"nova-effect-ae-brightness-contrast.png"
+    },
+    {
+        "id":"nova-ae-tint","name":"双色映射（AE）","category":"color","description":"按亮度在黑场映射色与白场映射色之间混合，并可调节效果强度。",
+        "aliases":["Tint (AE)","nova.effect.aetint"],
+        "params":[{"id":"mapBlackTo","label":"黑场映射色","type":"color","default":"#202040"},{"id":"mapWhiteTo","label":"白场映射色","type":"color","default":"#FFF0D0"},{"id":"amountToTint","label":"着色量","type":"float","default":100.0,"min":0.0,"max":100.0,"step":1.0}],
+        "sksl":"// NOVA_ARCHIVE_EFFECT_PORT_V1: AE tint.\\nuniform shader image;uniform float4 mapBlackTo,mapWhiteTo;uniform float amountToTint;half4 main(float2 coord){half4 c=image.eval(coord);float y=dot(float3(c.rgb),float3(0.299,0.587,0.114));float3 m=mix(mapBlackTo.rgb,mapWhiteTo.rgb,y);return half4(mix(float3(c.rgb),m,clamp(amountToTint/100.0,0.0,1.0)),c.a);}",
+        "cover_file":"nova-effect-ae-tint.png"
+    },
+    {
+        "id":"nova-vegas-black-white","name":"黑白（Vegas）","category":"color","description":"以 RGB 平均值生成灰度，并通过混合量控制黑白效果。",
+        "aliases":["Vegas Black & White","nova.effect.vegasblackandwhite"],
+        "params":[{"id":"blend","label":"黑白混合量","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":"// NOVA_ARCHIVE_EFFECT_PORT_V1: Vegas black white.\\nuniform shader image;uniform float blend;half4 main(float2 coord){half4 c=image.eval(coord);float y=(c.r+c.g+c.b)/3.0;return half4(mix(float3(c.rgb),float3(y),clamp(blend,0.0,1.0)),c.a);}",
+        "cover_file":"nova-effect-vegas-black-white.png"
+    },
+    {
+        "id":"nova-vegas-brightness-contrast","name":"亮度与对比度（Vegas）","category":"color","description":"以可调中心点控制亮度和对比度，保留 Vegas 原生参数语义。",
+        "aliases":["Vegas Brightness & Contrast","nova.effect.vegasbrightnesscontrast"],
+        "params":[{"id":"brightness","label":"亮度","type":"float","default":0.0,"min":-1.0,"max":1.0,"step":0.01},{"id":"contrast","label":"对比度","type":"float","default":0.0,"min":-1.0,"max":0.99,"step":0.01},{"id":"center","label":"对比中心","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":"// NOVA_ARCHIVE_EFFECT_PORT_V1: Vegas brightness contrast.\\nuniform shader image;uniform float brightness,contrast,center;half4 main(float2 coord){half4 c=image.eval(coord);float k=contrast>=0.0?1.0/max(1.0-contrast,0.000001):1.0+contrast;return half4(clamp((float3(c.rgb)+brightness-center)*k+center,0.0,1.0),c.a);}",
+        "cover_file":"nova-effect-vegas-brightness-contrast.png"
+    },
 ]
 
 
@@ -1242,11 +1271,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported sixty-three Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported sixty-seven Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 63
+    assert len({item["id"] for item in EFFECTS}) == 67
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
