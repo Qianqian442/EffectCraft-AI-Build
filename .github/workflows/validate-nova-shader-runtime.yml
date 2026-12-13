@@ -188,6 +188,6 @@ jobs:
             nova.effect.capcut.cross.process nova.effect.capcut.clean nova.effect.capcut.cinema.bars \
             nova.effect.ae.alphaadd nova.effect.ae.alphalevels nova.effect.ae.colorbalancehls \
             nova.effect.aeblackandwhite nova.effect.capcut.matte nova.effect.ae.offset; do
-            grep -Fq "\\"$effect_id\\"" crates/ui-egui/src/panels/effects_presets.rs
+            grep -Fq "$effect_id" crates/ui-egui/src/panels/effects_presets.rs
           done
           cargo check -p effectcraft-ui-egui --lib
