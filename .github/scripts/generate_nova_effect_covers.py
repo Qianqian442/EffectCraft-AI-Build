@@ -1029,6 +1029,42 @@ def capcut_hex_pixelate_cover(rgb):
     sx=np.clip(np.round(cx*w-0.5).astype(int),0,w-1);sy=np.clip(np.round(cy*h-0.5).astype(int),0,h-1)
     return rgb[sy,sx]
 
+
+def ae_checkerboard_cover(rgb):
+ h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w];parity=(np.floor((xx+0.5)/max(w*0.08,1))+np.floor((yy+0.5)/max(h*0.08,1)))%2
+ grid=np.where(parity[...,None]<1,np.ones((1,1,3),np.float32),np.zeros((1,1,3),np.float32))
+ return np.clip(rgb*0.25+grid*0.75,0,1)
+def ae_circle_cover(rgb):
+ h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w];d=np.sqrt((xx-w*.5)**2+(yy-h*.5)**2);m=1-np.clip((d-min(w,h)*.24)/(min(w,h)*.26),0,1);m=m*m*(3-2*m)
+ return np.clip(rgb*(1-m[...,None])+m[...,None],0,1)
+def ae_ellipse_cover(rgb):
+ h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w];d=np.sqrt(((xx-w*.5)/(w*.3))**2+((yy-h*.5)/(h*.2))**2);m=1-np.clip((d-.96)/.08,0,1);m=m*m*(3-2*m)
+ return np.clip(rgb*(1-m[...,None])+m[...,None],0,1)
+def ae_color_emboss_cover(rgb):
+ a=np.roll(np.roll(rgb,1,axis=1),-1,axis=0);b=np.roll(np.roll(rgb,-1,axis=1),1,axis=0);la=np.sum(a*np.array([.299,.587,.114]),axis=-1,keepdims=True);lb=np.sum(b*np.array([.299,.587,.114]),axis=-1,keepdims=True)
+ return np.clip(rgb+(la-lb),0,1)
+def ae_color_range_cover(rgb):
+ y=np.sum(rgb*np.array([.299,.587,.114]),axis=-1,keepdims=True);m=np.clip((y-.15)/.1,0,1)*np.clip((.85-y)/.1,0,1)
+ return np.clip(rgb*(1-m),0,1)
+def ae_cornerpin_cover(rgb):
+ h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w];u=(xx+.5)/w;v=(yy+.5)/h;sx=np.clip(np.round((u+.05*np.sin(v*np.pi))*w-.5).astype(int),0,w-1);return rgb[np.clip(np.round(v*h-.5).astype(int),0,h-1),sx]
+def ae_extract_cover(rgb):
+ l=np.sum(rgb*np.array([.299,.587,.114]),axis=-1,keepdims=True);a=np.clip(l/.75,0,1)*np.clip((1-l)/.2,0,1);return np.clip(rgb*a,0,1)
+def ae_innerouterkey_cover(rgb):
+ fg=np.array([.93,.89,.75]);bg=np.array([.13,.38,.75]);df=np.sqrt(np.sum((rgb-fg)**2,axis=-1));db=np.sqrt(np.sum((rgb-bg)**2,axis=-1));a=np.clip(db/np.maximum(df+db,1e-5),0,1);return np.clip(rgb*a[...,None],0,1)
+def ae_iriswipe_cover(rgb):
+ h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w];rx=((xx+.5)/w-.5)*w/h;ry=(yy+.5)/h-.5;d=np.sqrt(rx*rx+ry*ry);theta=np.mod(np.arctan2(ry,rx),2*np.pi);n=6.;sector=2*np.pi/n;tm=np.mod(theta,sector);rb=.6*np.cos(np.pi/n)/np.maximum(np.cos(tm-sector*.5),1e-4);r=rb*.5;a=np.clip((r-d)/.015,0,1);return np.clip(rgb*(1-a[...,None]),0,1)
+def ae_leavecolor_cover(rgb):
+ grey=np.sum(rgb*np.array([.299,.587,.114]),axis=-1,keepdims=True);target=np.array([.75,.25,.13]);d=np.sqrt(np.sum((rgb-target)**2,axis=-1,keepdims=True));m=np.clip((d-.2)/.1,0,1);return np.clip(rgb*(1-m)+grey*m,0,1)
+def ae_median_cover(rgb):
+ h,w,_=rgb.shape;p=np.pad(rgb,((1,1),(1,1),(0,0)),mode="edge");stack=np.stack([p[1+dy:1+dy+h,1+dx:1+dx+w] for dy in (-1,0,1) for dx in (-1,0,1)],axis=0);return np.median(stack,axis=0).astype(np.float32)
+def ae_noisehls_cover(rgb):
+ h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w];noise=np.mod(np.sin((xx+17)*12.9898+(yy+17)*78.233)*43758.5453,1)-.5;return np.clip(rgb+noise[...,None]*.2,0,1)
+def ae_radialwipe_cover(rgb):
+ h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w];rx=((xx+.5)/w-.5)*w/h;ry=(yy+.5)/h-.5;a=np.mod(np.arctan2(ry,rx)+np.pi/2,2*np.pi);m=np.clip((np.pi-a)/.2,0,1);return np.clip(rgb*(1-m[...,None]),0,1)
+def ae_ramp_cover(rgb):
+ h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w];t=np.clip((xx/w+yy/h)*.5,0,1);return np.repeat(t[...,None],3,axis=-1).astype(np.float32)
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1205,6 +1241,20 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.blurr.flash": ("nova-effect-blurr-flash.png", blurr_flash_cover(base)),
         "nova.effect.capcut.pulse.wave": ("nova-effect-capcut-pulse-wave.png", capcut_pulse_wave_cover(base)),
         "nova.effect.capcut.hex.pixelate": ("nova-effect-capcut-hex-pixelate.png", capcut_hex_pixelate_cover(base)),
+        "nova.effect.ae.checkerboard": ("nova-effect-ae-checkerboard.png", ae_checkerboard_cover(base)),
+        "nova.effect.ae.circle": ("nova-effect-ae-circle.png", ae_circle_cover(base)),
+        "nova.effect.ae.ellipse": ("nova-effect-ae-ellipse.png", ae_ellipse_cover(base)),
+        "nova.effect.ae.coloremboss": ("nova-effect-ae-coloremboss.png", ae_color_emboss_cover(base)),
+        "nova.effect.ae.colorrange": ("nova-effect-ae-colorrange.png", ae_color_range_cover(base)),
+        "nova.effect.ae.cornerpin": ("nova-effect-ae-cornerpin.png", ae_cornerpin_cover(base)),
+        "nova.effect.ae.extract": ("nova-effect-ae-extract.png", ae_extract_cover(base)),
+        "nova.effect.ae.innerouterkey": ("nova-effect-ae-innerouterkey.png", ae_innerouterkey_cover(base)),
+        "nova.effect.ae.iriswipe": ("nova-effect-ae-iriswipe.png", ae_iriswipe_cover(base)),
+        "nova.effect.ae.leavecolor": ("nova-effect-ae-leavecolor.png", ae_leavecolor_cover(base)),
+        "nova.effect.ae.median": ("nova-effect-ae-median.png", ae_median_cover(base)),
+        "nova.effect.ae.noisehls": ("nova-effect-ae-noisehls.png", ae_noisehls_cover(base)),
+        "nova.effect.ae.radialwipe": ("nova-effect-ae-radialwipe.png", ae_radialwipe_cover(base)),
+        "nova.effect.ae.ramp": ("nova-effect-ae-ramp.png", ae_ramp_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -1383,6 +1433,20 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.blurr.flash": {"strength": 0.8, "speed": 3.0, "color": "#FFFFFFFF", "time": 0.37},
                 "nova.effect.capcut.pulse.wave": {"origin": [0.5, 0.5], "rate": 1.0, "thickness": 0.04, "color": "#FFFFFFFF", "time": 0.37},
                 "nova.effect.capcut.hex.pixelate": {"size": 40.0},
+                "nova.effect.ae.checkerboard": {"sizeX":50.0,"sizeY":50.0,"anchor":[0.5,0.5],"color1":"#FFFFFFFF","color2":"#FF000000","opacity":0.75},
+                "nova.effect.ae.circle": {"circleColor":"#FFFFFFFF","radius":100.0,"thickness":0.0,"feather":2.0,"centerX":0.5,"centerY":0.5,"blendMode":1},
+                "nova.effect.ae.ellipse": {"ellipseColor":"#FFFFFFFF","radiusX":120.0,"radiusY":80.0,"thickness":0.0,"feather":2.0,"centerX":0.5,"centerY":0.5},
+                "nova.effect.ae.coloremboss": {"direction":45.0,"relief":1.0,"contrast":100.0,"blendWithOriginal":0.0},
+                "nova.effect.ae.colorrange": {"colorSpace":1,"fuzziness":0.05,"lMin":0.15,"lMax":0.85,"aMin":0.1,"aMax":0.9,"bMin":0.1,"bMax":0.9},
+                "nova.effect.ae.cornerpin": {"upperLeftX":0.05,"upperLeftY":0.0,"upperRightX":0.95,"upperRightY":0.0,"lowerRightX":1.0,"lowerRightY":1.0,"lowerLeftX":0.0,"lowerLeftY":1.0},
+                "nova.effect.ae.extract": {"channel":0,"blackPoint":0.0,"whitePoint":1.0,"blackSoftness":0.1,"whiteSoftness":0.1,"invert":0},
+                "nova.effect.ae.innerouterkey": {"foregroundColor":"#FFEEE4C0","backgroundColor":"#FF2060C0","cleanup":0.0,"edgeThin":0.0},
+                "nova.effect.ae.iriswipe": {"completion":0.5,"irisPoints":6.0,"centerX":0.5,"centerY":0.5,"outerRadius":0.6,"feather":0.01},
+                "nova.effect.ae.leavecolor": {"colorToLeave":"#FFC04020","amountToDecolor":1.0,"tolerance":0.2,"softness":0.1,"match":0},
+                "nova.effect.ae.median": {"radius":1},
+                "nova.effect.ae.noisehls": {"noiseHue":0.0,"noiseLightness":0.1,"noiseSaturation":0.0,"grainSize":1.0,"noisePhase":0.0},
+                "nova.effect.ae.radialwipe": {"completion":0.5,"startAngle":0.0,"wipe":0,"feather":1.0,"centerX":0.5,"centerY":0.5},
+                "nova.effect.ae.ramp": {"startPt":[0.0,0.0],"endPt":[1.0,1.0],"startColor":"#FF000000","endColor":"#FFFFFFFF","shape":0,"scatter":0.0,"blend":0},
                 "nova.effect.aefill": {"color": "#FF0000", "invert": 0.0, "opacity": 1.0},
                 "nova.effect.capcut.gradient.map": {"low": "#120033", "high": "#FFBF70", "gamma": 1.0},
                 "nova.effect.ae.emboss": {"direction": 45.0, "relief": 1.0, "contrast": 100.0},
@@ -1480,6 +1544,14 @@ def self_test() -> None:
         assert image.shape == spatial_fixture.shape and np.isfinite(image).all()
         assert not np.allclose(image, spatial_fixture)
 
+
+    for transform in (ae_checkerboard_cover, ae_circle_cover, ae_ellipse_cover, ae_color_emboss_cover, ae_color_range_cover, ae_extract_cover, ae_innerouterkey_cover, ae_iriswipe_cover, ae_leavecolor_cover, ae_median_cover, ae_noisehls_cover, ae_radialwipe_cover, ae_ramp_cover):
+        image = transform(fixture)
+        assert image.shape == fixture.shape and np.isfinite(image).all()
+        assert not np.allclose(image, fixture)
+    for transform in (ae_cornerpin_cover,):
+        image = transform(np.tile(fixture, (8, 8, 1)))
+        assert image.shape == (256, 256, 3) and np.isfinite(image).all()
     for transform in (capcut_shadow_play_cover, capcut_tunnel_vision_cover, blurr_color_key_cover, ae_reduce_interlace_cover, ultramotion_gradient_flow_cover, ultramotion_luminance_fog_cover, blurr_color_ramp_cover, capcut_light_leak_cover, blurr_flash_cover, capcut_pulse_wave_cover):
         image = transform(fixture)
         assert image.shape == fixture.shape and np.isfinite(image).all()

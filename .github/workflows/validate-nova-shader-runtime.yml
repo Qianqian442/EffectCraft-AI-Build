@@ -68,7 +68,7 @@ jobs:
           raw = BytesIO()
           image.save(raw, format="PNG")
           manifest = render_covers(raw.getvalue(), root)
-          assert len(manifest["covers"]) == 164
+          assert len(manifest["covers"]) == 178
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
@@ -165,11 +165,25 @@ jobs:
           grep -Fq 'nova.effect.blurr.flash' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.pulse.wave' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.hex.pixelate' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.checkerboard' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.circle' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.ellipse' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.coloremboss' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.colorrange' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.cornerpin' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.extract' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.innerouterkey' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.iriswipe' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.leavecolor' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.median' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.noisehls' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.radialwipe' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.ramp' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.vibrance' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.am-invert' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.solarize' "$TMP/engine/crates/effects/src/nova_native.rs"
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
-          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 166
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 180
           test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-posterize.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-gm-scanlines.webp"
@@ -343,6 +357,34 @@ jobs:
           test -s "$TMP/am/shared/assets/effects/thumb/nova-blurr-flash.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-pulse-wave.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-hex-pixelate.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-checkerboard.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-checkerboard.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-circle.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-circle.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-ellipse.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-ellipse.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-coloremboss.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-coloremboss.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-colorrange.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-colorrange.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-cornerpin.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-cornerpin.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-extract.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-extract.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-innerouterkey.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-innerouterkey.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-iriswipe.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-iriswipe.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-leavecolor.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-leavecolor.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-median.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-median.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-noisehls.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-noisehls.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-radialwipe.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-radialwipe.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-ramp.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-ramp.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-shadow-play.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-tunnel-vision.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-blurr-color_key.json"
@@ -471,6 +513,20 @@ jobs:
           grep -Fq 'nova.effect.blurr.flash' crates/ui-egui/src/panels/effects_presets.rs
           grep -Fq 'nova.effect.capcut.pulse.wave' crates/ui-egui/src/panels/effects_presets.rs
           grep -Fq 'nova.effect.capcut.hex.pixelate' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.checkerboard' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.circle' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.ellipse' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.coloremboss' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.colorrange' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.cornerpin' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.extract' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.innerouterkey' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.iriswipe' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.leavecolor' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.median' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.noisehls' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.radialwipe' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.ramp' crates/ui-egui/src/panels/effects_presets.rs
       - name: Test GLSL to WGSL translation
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-nova-shaders --lib
