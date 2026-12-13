@@ -66,3 +66,10 @@ The current Ae build workflow checks out the EffectCraft Rust engine and builds 
 - 63778fb: retain root metadata/catalogues and harden archive validation.
 - 803239c: add importer unit tests.
 - 9625c36: add a dedicated importer validation workflow.
+
+
+## First renderer-runtime prototype (2026-12-13)
+- Added workspace crate `vendor/effectcraft/crates/nova-shaders` with a Naga GLSL frontend, semantic validation and WGSL emission boundary for fragment shaders. This is the first actual renderer-side code, not just archive tooling.
+- Added tests for a minimal valid fragment shader and invalid GLSL rejection, plus workflow `.github/workflows/validate-nova-shader-runtime.yml` to run formatting and `cargo test -p effectcraft-nova-shaders --lib`.
+- This is deliberately a prototype boundary: Nova archive shaders use GLSL ES 3.00 and archive-specific uniforms/macros/stage conventions. They still need a preprocessing adapter, typed XML-to-uniform mapping, texture/FBO and multipass scheduling, integration with the renderer effect chain, and preview/export parity. No archive shader has yet been proven to compile through this crate, and no effect is enabled in the UI/APK.
+- The new shader-runtime CI workflow has not yet returned a run result in this session. Treat its compile status as pending until GitHub reports the run.
