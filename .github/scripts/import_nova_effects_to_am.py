@@ -3286,9 +3286,9 @@ uniform float shadingType; uniform float lightIntensity; uniform float shine; un
 uniform float4 lightColor; uniform float2 lightDir; uniform float lightDepth;
 uniform float mirror; uniform float texStretch; uniform float texRepeatX; uniform float texRepeatY;
 uniform float texAngle; uniform float texCrop; uniform float texTwirl; uniform float2 texOffset;
-uniform float MAX_ITER;
+uniform float MAX_ITER; uniform float smooth;
 uniform float width; uniform float height; uniform float depth; uniform float sizeShape;
-uniform float radius; uniform float thickness; uniform float smoothness; uniform float wallThickness;
+uniform float radius; uniform float thickness; uniform float smooth; uniform float wallThickness;
 uniform float squeeze; uniform float flatten; uniform float pointCount; uniform float pointLength; uniform float ratio; uniform float shape;
 
 float sdBox3(vec3 p,vec3 b){ vec3 q=abs(p)-b; return length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0); }
