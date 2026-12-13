@@ -406,3 +406,8 @@ Added native CPU implementations for NV Gaussian Blur, Luma Key, RGB Radial, Vig
 ## Native image-stage batch 32 — six more NodeVideo effects
 
 Added NodeVideo Channel Invert, Stylize Invert, Find Edges, Emboss, Tint and Noise Grain, reusing native CPU processing where appropriate and adding Chinese controls, AM catalog definitions, SkSL previews, unique reference-photo cover transforms, Ae browser mappings, build assets and CI assertions. Current source-level totals are 137 unique native registrations, 140 AM importer definitions, 138 unique cover renderers, 137 Ae browser mappings and 140 build cfg registrations. These NV effects omit the optional external inner-mask texture path in the decompiled host shader where noted by the importer description.
+
+
+## Native image-stage batch 33 — six more NodeVideo stylize effects
+
+Added NodeVideo Channel Soften, Chroma Key, Circulate, Mosaic, LED and Hexagon with native CPU renderers, Chinese parameter controls, AM EffectCatalog entries, SkSL previews, distinct cover transforms, Ae browser mappings, build assets and CI checks. The audited source-level totals are 143 unique native registrations, 146 AM importer definitions, 144 unique cover renderers, 143 Ae browser mappings and 146 build cfg registrations. These are still subject to pending CI and device tests.
