@@ -3246,7 +3246,7 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported 229 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
+    print("Imported 230 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
 
 
 
@@ -3515,6 +3515,55 @@ half4 main(float2 coord){{
     "cover_file": "nova-effect-city-3d.png"
 })
 
+EFFECTS.append({
+    "id": "nova-bcc-3d-image-shatter",
+    "name": "BCC 3D 图像碎片",
+    "category": "3d",
+    "description": "将画面拆分为可旋转、散射和透视缩放的三维碎片，并支持深度、重力和边缘光。",
+    "aliases": ["BCC 3D Image Shatter", "nova.effect.bcc3dimageshatter"],
+    "params": [
+        {"id":"grid","label":"碎片网格密度","type":"float","default":18.0,"min":2.0,"max":80.0,"step":1.0},
+        {"id":"scatter","label":"碎片散射","type":"float","default":0.55,"min":0.0,"max":4.0,"step":0.01},
+        {"id":"depth","label":"三维深度","type":"float","default":1.0,"min":0.0,"max":6.0,"step":0.01},
+        {"id":"rotation","label":"碎片旋转","type":"float","default":32.0,"min":-360.0,"max":360.0,"step":0.1},
+        {"id":"gravity","label":"重力偏移","type":"float","default":0.2,"min":-2.0,"max":2.0,"step":0.01},
+        {"id":"pattern","label":"碎片形状","type":"float","default":0.0,"min":0.0,"max":3.0,"step":1.0},
+        {"id":"edgeGlow","label":"碎片边缘辉光","type":"float","default":0.8,"min":0.0,"max":2.0,"step":0.01},
+        {"id":"lighting","label":"三维光照","type":"float","default":0.75,"min":0.0,"max":2.0,"step":0.01},
+        {"id":"seed","label":"随机种子","type":"float","default":17.0,"min":0.0,"max":10000.0,"step":1.0},
+        {"id":"blend","label":"原图混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}
+    ],
+    "sksl": f"""// {MARKER}: native image-stage 3D fragment projection inspired by the documented adapter contract.
+uniform shader image; uniform float2 size; uniform float grid; uniform float scatter; uniform float depth;
+uniform float rotation; uniform float gravity; uniform float pattern; uniform float edgeGlow; uniform float lighting;
+uniform float seed; uniform float blend;
+float fragHash(float2 p){return fract(sin(dot(p+seed,float2(127.1,311.7)))*43758.5453);}
+half4 main(float2 coord){
+    float cellSize=max(min(size.x,size.y)/max(grid,2.0),2.0);
+    float2 cell=floor(coord/cellSize); float2 local=fract(coord/cellSize)-0.5;
+    float h=fragHash(cell); float angle=radians(rotation)*(h*2.0-1.0);
+    float z=(h-0.5)*depth*cellSize;
+    float2 drift=(float2(fragHash(cell+13.7),fragHash(cell+29.1))-0.5)*scatter*cellSize;
+    drift.y+=gravity*cellSize*(h-0.25);
+    float c=cos(angle),s=sin(angle);
+    float2 rotated=float2(c*local.x-s*local.y,s*local.x+c*local.y);
+    float perspective=1.0/max(0.35,1.0+z/max(min(size.x,size.y),1.0));
+    float2 uv=(cell+0.5+(rotated*perspective))*cellSize+drift;
+    float2 bounds=clamp(uv,float2(0.0),size);
+    float cellTri=step(0.0,local.x+local.y);
+    float mask=pattern<0.5?1.0:(pattern<1.5?step(0.0,local.x+local.y):(pattern<2.5?step(0.05,1.0-length(local)):step(0.0,local.x*local.y)));
+    half4 src=image.eval(bounds);
+    float edge=1.0-smoothstep(0.46,0.5,max(abs(local.x),abs(local.y)));
+    float light=clamp(1.0+lighting*(0.6*h-0.2),0.0,2.0);
+    float glow=edgeGlow*(1.0-edge);
+    float3 color=float3(src.rgb)*light+float3(0.2,0.55,1.0)*glow;
+    color=mix(color,float3(image.eval(coord).rgb),blend);
+    return half4(clamp(color,0.0,1.0),src.a*mask);
+}
+""",
+    "cover_file": "nova-effect-bcc-3d-image-shatter.png"
+})
+
 SDF3D_COMMON_PARAMS = [
     {"id":"positionX","label":"世界位置 X","type":"float","default":0.0,"min":-1000.0,"max":1000.0,"step":1.0},
     {"id":"positionY","label":"世界位置 Y","type":"float","default":100.0,"min":-1000.0,"max":1000.0,"step":1.0},
@@ -3733,7 +3782,7 @@ def self_test() -> None:
         assert MARKER in effect["sksl"], f"Missing shader source marker in {effect['id']}"
         assert "__SDF_EXPR__" not in effect["sksl"], f"Unexpanded SDF body in {effect['id']}"
         assert effect["cover_file"].endswith(".png"), f"Missing individual SDF cover in {effect['id']}"
-    assert len({item["id"] for item in EFFECTS}) == 229
+    assert len({item["id"] for item in EFFECTS}) == 230
     for item in EFFECTS:
         assert len(item["params"]) <= 32
         assert item["sksl"].count("half4 main(float2 coord)") == 1
