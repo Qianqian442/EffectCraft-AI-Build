@@ -1139,7 +1139,7 @@ half4 main(float2 coord){{half4 src=image.eval(coord);float2 p=coord-anchor*size
         "id": "nova-capcut-fade-in", "name": "淡入（CapCut）", "category": "transition", "description": "按时间逐渐显现画面。",
         "aliases": ["淡入（CapCut）", "nova-capcut-fade-in"],
         "params": [{"id":"duration","label":"持续时间","type":"float","default":1,"min":0.05,"max":10,"step":0.05}],
-        "sksl": f"""// {MARKER}: native SkSL preview for the matching Ae CPU effect.
+        "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL preview for the matching Ae CPU effect.
 uniform shader image; uniform float progress; half4 main(float2 coord) { half4 c=image.eval(coord); return half4(c.rgb*clamp(progress,0.0,1.0),c.a); }
 """,
         "cover_file": "nova-effect-capcut-fade-in.png"
@@ -1148,7 +1148,7 @@ uniform shader image; uniform float progress; half4 main(float2 coord) { half4 c
         "id": "nova-capcut-fade-out", "name": "淡出（CapCut）", "category": "transition", "description": "按时间逐渐淡出画面。",
         "aliases": ["淡出（CapCut）", "nova-capcut-fade-out"],
         "params": [{"id":"duration","label":"持续时间","type":"float","default":1,"min":0.05,"max":10,"step":0.05}],
-        "sksl": f"""// {MARKER}: native SkSL preview for the matching Ae CPU effect.
+        "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL preview for the matching Ae CPU effect.
 uniform shader image; uniform float progress; half4 main(float2 coord) { half4 c=image.eval(coord); return half4(c.rgb*(1.0-clamp(progress,0.0,1.0)),c.a); }
 """,
         "cover_file": "nova-effect-capcut-fade-out.png"
@@ -1157,7 +1157,7 @@ uniform shader image; uniform float progress; half4 main(float2 coord) { half4 c
         "id": "nova-capcut-strobe", "name": "频闪（CapCut）", "category": "stylize", "description": "以频率和亮灯占比控制闪烁。",
         "aliases": ["频闪（CapCut）", "nova-capcut-strobe"],
         "params": [{"id":"rate","label":"频率","type":"float","default":8,"min":0.1,"max":60,"step":0.1},{"id":"duty","label":"亮灯占比","type":"float","default":0.5,"min":0,"max":1,"step":0.01}],
-        "sksl": f"""// {MARKER}: native SkSL preview for the matching Ae CPU effect.
+        "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL preview for the matching Ae CPU effect.
 uniform shader image; uniform float duty; half4 main(float2 coord) { half4 c=image.eval(coord); return half4(c.rgb*(duty>=0.5?1.0:0.0),c.a); }
 """,
         "cover_file": "nova-effect-capcut-strobe.png"
@@ -1166,7 +1166,7 @@ uniform shader image; uniform float duty; half4 main(float2 coord) { half4 c=ima
         "id": "nova-capcut-rolling-shutter", "name": "滚动快门（CapCut）", "category": "distortion", "description": "按扫描行偏移画面，模拟滚动快门倾斜。",
         "aliases": ["滚动快门（CapCut）", "nova-capcut-rolling-shutter"],
         "params": [{"id":"speed","label":"速度","type":"float","default":2,"min":0,"max":10,"step":0.1},{"id":"skew","label":"倾斜幅度","type":"float","default":0.05,"min":-0.3,"max":0.3,"step":0.005}],
-        "sksl": f"""// {MARKER}: native SkSL preview for the matching Ae CPU effect.
+        "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL preview for the matching Ae CPU effect.
 uniform shader image; uniform float2 size; uniform float skew; half4 main(float2 coord) { float shift=(coord.y/max(size.y,1.0)-0.5)*skew*size.x; return image.eval(coord+float2(shift,0.0)); }
 """,
         "cover_file": "nova-effect-capcut-rolling-shutter.png"
@@ -1175,7 +1175,7 @@ uniform shader image; uniform float2 size; uniform float skew; half4 main(float2
         "id": "nova-capcut-heat-haze", "name": "热浪扭曲（CapCut）", "category": "distortion", "description": "双正弦位移模拟热空气扰动。",
         "aliases": ["热浪扭曲（CapCut）", "nova-capcut-heat-haze"],
         "params": [{"id":"amount","label":"扭曲强度","type":"float","default":0.01,"min":0,"max":0.08,"step":0.001},{"id":"frequency","label":"频率","type":"float","default":12,"min":1,"max":50,"step":0.5},{"id":"speed","label":"速度","type":"float","default":2,"min":0,"max":10,"step":0.1}],
-        "sksl": f"""// {MARKER}: native SkSL preview for the matching Ae CPU effect.
+        "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL preview for the matching Ae CPU effect.
 uniform shader image; uniform float2 size; uniform float amount; uniform float frequency; half4 main(float2 coord) { float2 uv=coord/max(size,float2(1.0)); float wave=sin(uv.y*frequency)*sin(uv.x*frequency*0.5); return image.eval(coord+float2(wave*amount*size.x,0.0)); }
 """,
         "cover_file": "nova-effect-capcut-heat-haze.png"
@@ -1184,7 +1184,7 @@ uniform shader image; uniform float2 size; uniform float amount; uniform float f
         "id": "nova-capcut-wiggle", "name": "摇摆扭曲（CapCut）", "category": "distortion", "description": "组合水平和垂直波形位移。",
         "aliases": ["摇摆扭曲（CapCut）", "nova-capcut-wiggle"],
         "params": [{"id":"amount","label":"扭曲强度","type":"float","default":0.01,"min":0,"max":0.08,"step":0.001},{"id":"frequency","label":"频率","type":"float","default":12,"min":1,"max":50,"step":0.5},{"id":"speed","label":"速度","type":"float","default":2,"min":0,"max":10,"step":0.1}],
-        "sksl": f"""// {MARKER}: native SkSL preview for the matching Ae CPU effect.
+        "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL preview for the matching Ae CPU effect.
 uniform shader image; uniform float2 size; uniform float amount; uniform float frequency; half4 main(float2 coord) { float2 uv=coord/max(size,float2(1.0)); return image.eval(coord+float2(sin(uv.y*frequency)*amount*size.x,cos(uv.x*frequency)*amount*size.y)); }
 """,
         "cover_file": "nova-effect-capcut-wiggle.png"
@@ -1193,7 +1193,7 @@ uniform shader image; uniform float2 size; uniform float amount; uniform float f
         "id": "nova-capcut-slit-scan", "name": "狭缝扫描（CapCut）", "category": "distortion", "description": "沿选定方向进行周期性狭缝位移。",
         "aliases": ["狭缝扫描（CapCut）", "nova-capcut-slit-scan"],
         "params": [{"id":"amount","label":"位移强度","type":"float","default":0.02,"min":0,"max":0.1,"step":0.001},{"id":"frequency","label":"频率","type":"float","default":6,"min":1,"max":30,"step":0.5},{"id":"direction","label":"扫描方向","type":"float","default":0,"min":0,"max":1,"step":1}],
-        "sksl": f"""// {MARKER}: native SkSL preview for the matching Ae CPU effect.
+        "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL preview for the matching Ae CPU effect.
 uniform shader image; uniform float2 size; uniform float amount; uniform float frequency; uniform float direction; half4 main(float2 coord) { float phase=direction>=0.5?sin(coord.y/max(size.y,1.0)*frequency*6.28318):sin(coord.x/max(size.x,1.0)*frequency*6.28318); float2 shift=direction>=0.5?float2(phase*amount*size.x,0.0):float2(0.0,phase*amount*size.y); return image.eval(coord+shift); }
 """,
         "cover_file": "nova-effect-capcut-slit-scan.png"
@@ -1202,7 +1202,7 @@ uniform shader image; uniform float2 size; uniform float amount; uniform float f
         "id": "nova-capcut-butterfly", "name": "蝴蝶镜像（CapCut）", "category": "distortion", "description": "围绕可调中心翻转采样坐标。",
         "aliases": ["蝴蝶镜像（CapCut）", "nova-capcut-butterfly"],
         "params": [{"id":"center","label":"镜像中心","type":"point","default":[0.5,0.5]}],
-        "sksl": f"""// {MARKER}: native SkSL preview for the matching Ae CPU effect.
+        "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL preview for the matching Ae CPU effect.
 uniform shader image; uniform float2 size; uniform float2 center; half4 main(float2 coord) { float2 uv=coord/max(size,float2(1.0)); return image.eval(clamp(2.0*center-uv,0.0,1.0)*size); }
 """,
         "cover_file": "nova-effect-capcut-butterfly.png"
