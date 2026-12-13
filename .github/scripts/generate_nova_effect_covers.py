@@ -269,6 +269,22 @@ def ae_cc_threshold(rgb: np.ndarray) -> np.ndarray:
 
 
 
+def ae_mirror(rgb: np.ndarray) -> np.ndarray:
+    height, width = rgb.shape[:2]
+    yy, xx = np.mgrid[0:height, 0:width].astype(np.float32)
+    uvx = (xx + 0.5) / max(width, 1)
+    uvy = (yy + 0.5) / max(height, 1)
+    angle = 0.0
+    center_x, center_y = 0.5, 0.5
+    nx, ny = np.cos(np.deg2rad(angle)), np.sin(np.deg2rad(angle))
+    d = (uvx-center_x)*nx + (uvy-center_y)*ny
+    sx = np.where(d > 0.0, uvx-2.0*d*nx, uvx)
+    sy = np.where(d > 0.0, uvy-2.0*d*ny, uvy)
+    ix = np.clip(np.floor(np.clip(sx,0.0,1.0)*width).astype(np.int32),0,width-1)
+    iy = np.clip(np.floor(np.clip(sy,0.0,1.0)*height).astype(np.int32),0,height-1)
+    return rgb[iy,ix]
+
+
 def ae_invert(rgb: np.ndarray) -> np.ndarray:
     return 1.0 - rgb
 
@@ -336,6 +352,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.ae.ccthreshold": ("nova-effect-ae-cc-threshold.png", ae_cc_threshold(base)),
         "nova.effect.ae.ccthresholdrgb": ("nova-effect-ae-cc-threshold-rgb.png", ae_cc_threshold_rgb(base)),
         "nova.effect.aeinvert": ("nova-effect-ae-invert.png", ae_invert(base)),
+        "nova.effect.ae.mirror": ("nova-effect-ae-mirror.png", ae_mirror(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -426,6 +443,7 @@ def self_test() -> None:
     assert not np.allclose(ae_cc_threshold(fixture), fixture)
     assert not np.allclose(ae_cc_threshold_rgb(fixture), fixture)
     assert not np.allclose(ae_invert(fixture), fixture)
+    assert not np.allclose(ae_mirror(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
