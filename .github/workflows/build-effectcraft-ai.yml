@@ -19,6 +19,7 @@ on:
       - '.github/scripts/fix_android_export_button_crash.py'
       - '.github/scripts/integrate_newton_rapier.py'
       - '.github/scripts/integrate_trapcode_particular.py'
+      - '.github/scripts/integrate_nova_native_effects.py'
       - 'vendor/effectcraft/crates/effects/src/sim/**'
       - '.github/scripts/fix_android_aep_playback_crash.py'
       - '.github/scripts/add_android_gallery_export.py'
@@ -890,6 +891,18 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: build-assets
+
+      - name: Integrate audited Nova native image-stage effects
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          BUILD_ASSETS_DIR: ${{ github.workspace }}/build-assets
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/integrate_nova_native_effects.py
+          python3 build-assets/.github/scripts/integrate_nova_native_effects.py
+          grep -Fq 'nova.effect.vignette' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.posterize' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
+          grep -Fq 'v.extend(nova_native::specs());' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
 
       - name: Expand the actual Android EffectCraft runtime to 256 effect plug-ins
         env:
