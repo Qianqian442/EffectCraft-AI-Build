@@ -359,3 +359,8 @@ Added the four remaining Ae native registrations that were not yet represented b
 ## Native image-stage batch 22 — three AE detail effects
 
 Added native CPU implementations and Chinese parameter controls for AE Emboss, Fast Box Blur and Sharpen. The same three definitions now have AM SkSL preview entries, distinct reference-photo cover transforms, Ae browser cover mappings, build-time asset registrations and CI assertions. The source-level target is 82 Ae native registrations and 82 AM catalogue/cover entries (57 Nova importer additions plus 25 pre-existing AM entries). These implementations still require the queued CI and Android/device verification before being considered validated.
+
+
+## Native image-stage batch 23 — nine additional archive effects
+
+Registered nine image-stage effects whose native renderer algorithms were already present in the EffectCraft effects crate but were not yet exposed as effect specifications: CapCut Bleach Bypass, Cross Process, Clean, Cinema Bars, Thermal, Pink/Teal Duotone, Red/Cyan Duotone, Pop Art, and AE Alpha Levels. Added AM catalog entries with Chinese controls and SkSL previews, distinct dog-reference cover transforms, Ae browser mappings, build asset registration and CI checks. This raises source-level totals to 90 AM EffectCatalog entries (65 Nova additions plus 25 pre-existing entries), 90 configured cover renderers, and 90 Ae browser cover mappings. Native unique registrations are expected to reach 90 after this batch; CI and runtime verification remain required.
