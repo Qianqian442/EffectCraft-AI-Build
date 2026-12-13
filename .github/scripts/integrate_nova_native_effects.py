@@ -279,7 +279,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if not source.is_file():
         raise SystemExit(f"Nova native effect source is missing: {source}")
     text = source.read_text(encoding="utf-8")
-    required = ('nova.effect.vignette', 'nova.effect.capcut.posterize', 'gm.custom.scanlines', 'nova.effect.capcut.invert', 'nova.effect.capcut.sepia', 'nova.effect.capcut.temperature', 'nova.effect.capcut.saturation', 'nova.effect.am-exposure', 'fn vignette(', 'fn capcut_posterize(', 'fn scanlines(', 'fn capcut_invert(', 'fn capcut_sepia(', 'fn capcut_temperature(', 'fn capcut_saturation(', 'fn am_exposure(', 'nova.effect.capcut.threshold', 'nova.effect.capcut.vignette', 'nova.effect.capcut.pixelate', 'nova.effect.bcc3dimageshatter', 'render:crate::sim2::bcc_image_shatter', 'nova.effect.ultramotion.galaxy', 'nova.effect.ultramotion.neon_grid', 'nova.effect.ultramotion.neonedges', 'fn ultramotion_galaxy(', 'fn ultramotion_neon_grid(', 'fn ultramotion_neon_edges(', 'fn capcut_threshold(', 'fn capcut_vignette(', 'fn capcut_pixelate(')
+    required = ('nova.effect.vignette', 'nova.effect.capcut.posterize', 'gm.custom.scanlines', 'nova.effect.capcut.invert', 'nova.effect.capcut.sepia', 'nova.effect.capcut.temperature', 'nova.effect.capcut.saturation', 'nova.effect.am-exposure', 'fn vignette(', 'fn capcut_posterize(', 'fn scanlines(', 'fn capcut_invert(', 'fn capcut_sepia(', 'fn capcut_temperature(', 'fn capcut_saturation(', 'fn am_exposure(', 'nova.effect.capcut.threshold', 'nova.effect.capcut.vignette', 'nova.effect.capcut.pixelate', 'nova.effect.bcc3dimageshatter', 'render:crate::sim2::bcc_image_shatter', 'nova.effect.ultramotion.galaxy', 'nova.effect.ultramotion.neon_grid', 'nova.effect.ultramotion.neonedges', 'fn ultramotion_galaxy(', 'fn ultramotion_neon_grid(', 'fn ultramotion_neon_edges(', 'fn capcut_threshold(', 'fn capcut_vignette(', 'fn capcut_pixelate(' , 'com.alightcreative.effects.3d_point_cloud', 'fn point_cloud_3d(')
     missing = [token for token in required if token not in text]
     if missing:
         raise SystemExit(f"Nova native effect source is incomplete: {missing}")
@@ -308,6 +308,26 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     city_target.parent.mkdir(parents=True, exist_ok=True)
     city_target.write_text(city_text, encoding="utf-8")
 
+    # The 3D point-cloud effect uses a bounded Gaussian-splat CPU renderer (not a catalogue stub).
+    point_source = assets_repo / "vendor/effectcraft/crates/effects/src/point_cloud3d.rs"
+    point_target = effectcraft / "crates/effects/src/point_cloud3d.rs"
+    if not point_source.is_file():
+        raise SystemExit(f"3D point-cloud renderer source is missing: {point_source}")
+    point_text = point_source.read_text(encoding="utf-8")
+    point_required = (
+        'POINT_CLOUD_3D_ID: &str = "com.alightcreative.effects.3d_point_cloud"',
+        'name: "3D 点云（高斯泼溅）"',
+        'category: "三维"',
+        "fn point_cloud_3d(",
+        "let radiance = vec![[0.0f32; 3]; width * height]",
+        "tone_mapped",
+    )
+    missing_point = [token for token in point_required if token not in point_text]
+    if missing_point:
+        raise SystemExit(f"3D point-cloud renderer source is incomplete: {missing_point}")
+    point_target.parent.mkdir(parents=True, exist_ok=True)
+    point_target.write_text(point_text, encoding="utf-8")
+
     for relative in ("crates/ui-egui/src/panels/effects_presets.rs", "crates/ui-egui/build.rs"):
         from_path = assets_repo / "vendor/effectcraft" / relative
         to_path = effectcraft / relative
@@ -327,13 +347,13 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     current = replace_once(
         current,
         "mod noise3;\n",
-        "mod noise3;\nmod nova_native;\nmod city_sdf;\n",
+        "mod noise3;\nmod nova_native;\nmod city_sdf;\nmod point_cloud3d;\n",
         "declare Nova native and 3D City effect modules",
     )
     current = replace_once(
         current,
         "        v.extend(noise3::specs());\n",
-        "        v.extend(noise3::specs());\n        v.extend(nova_native::specs());\n        v.extend(city_sdf::specs());\n",
+        "        v.extend(noise3::specs());\n        v.extend(nova_native::specs());\n        v.extend(city_sdf::specs());\n        v.extend(point_cloud3d::specs());\n",
         "register Nova native and 3D City effects",
     )
 
@@ -392,7 +412,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     current = current[:time_start] + time_block + current[time_end:]
     registry.write_text(current, encoding="utf-8")
     check = registry.read_text(encoding="utf-8")
-    for token in ("mod nova_native;", "mod city_sdf;", "v.extend(nova_native::specs());", "v.extend(city_sdf::specs());"):
+    for token in ("mod nova_native;", "mod city_sdf;", "mod point_cloud3d;", "v.extend(nova_native::specs());", "v.extend(city_sdf::specs());", "v.extend(point_cloud3d::specs());"):
         if check.count(token) != 1:
             raise SystemExit(f"Nova/3D City effects were not registered exactly once: {token}")
     gpu_start = check.find("pub const GPU_EFFECTS:")
@@ -413,7 +433,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     build = (effectcraft / "crates/ui-egui/build.rs").read_text(encoding="utf-8")
     if "paint_effect_cover(&ctx, lp" not in ui or "NOVA_EFFECT_COVERS_BUILD_CFG_V1" not in build:
         raise SystemExit("Nova effect cover renderer/build flags were not installed")
-    print("Integrated native Nova image effects, BCC 3D shatter adapter, clean-room 3D City renderer and effect-cover hooks.")
+    print("Integrated native Nova image effects, BCC 3D shatter adapter, clean-room 3D City and Gaussian point-cloud renderers, and effect-cover hooks.")
 
 
 if __name__ == "__main__":
