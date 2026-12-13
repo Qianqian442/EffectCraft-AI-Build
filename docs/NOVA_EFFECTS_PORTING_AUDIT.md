@@ -516,3 +516,14 @@ Card Dance already existed as `ec.sim.carddance` using EffectCraft's 3D textured
 The two new effect IDs are registered in the core effect registry. The external integration script now copies and validates `vox_advanced.rs` alongside the existing native modules. The cover generator produces distinct Vox Pattern, Voxel Sorter and Card Dance previews; the Nova renderer workflow now expects 190 cover mappings and runs the new Rust tests.
 
 **Validation state: pending.** The current GitHub Actions run must pass the cover generator self-test, archive-source integration checks, Rust tests for both new renderers and Card Dance, effect-registry consistency and effect-browser compilation. None of these effects is yet marked `ported-and-device-tested`; Android preview and export checks remain outstanding.
+
+
+## Stylization batch — ASCII Art, Pointillism, Hexagons, Hologram and six further looks (2026-12-13)
+
+Added four archive-defined stylizers to the Ae CPU registry and AbsentMotion's native SkSL EffectCatalog: `nova.effect.ascii-art` (quantized density marks with ink/background colours), `nova.effect.pointillism` (luminance-driven coloured dots over adjustable paper), `nova.effect.hexagons` (rotated two-grid hexagonal mosaic with optional edges), and `nova.effect.hologram` (cyan luminance projection with animated scanlines, frame flicker, interference bands and Sobel edge glow). Each has independent Chinese controls and a generated cover.
+
+A second six-effect style batch now adds `nova.effect.neon-outline` (Sobel neon tubes and halo), `nova.effect.cross-hatch` (four-direction luminance-gated pencil hatching), `nova.effect.oil-paint` (four-quadrant Kuwahara variance selection), `nova.effect.glitch` (time-quantized horizontal tearing and RGB separation), `nova.effect.pixelate` (square/circle/diamond tile modes and spacing), and `nova.effect.posterize` (per-channel or luma-preserving colour quantization). These have unique localized controls, independent Ae renderers, native AM SkSL entries and separate browser covers. `nova.effect.hologram` and `nova.effect.glitch` are declared time-dependent so layer caching cannot freeze their animation.
+
+The AM importer count is now 196 native Nova image effects (including the preceding 190); the Ae cover manifest validation expects 200 unique cover entries. The workflow now exercises the combined native stylizer test suite, cover generator self-tests, AM importer and indexed thumbnail checks. These numbers refer only to this importer's distinct AM records and the generated Ae cover manifest, not to all 1,997 archive effects.
+
+**Validation state: pending CI and mobile integration.** All new renderers remain unverified on an Android APK/device and must not be described as fully device-tested until the build, preview, timeline playback and export gates pass.
