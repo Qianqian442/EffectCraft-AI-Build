@@ -527,3 +527,12 @@ A second six-effect style batch now adds `nova.effect.neon-outline` (Sobel neon 
 The AM importer count is now 196 native Nova image effects (including the preceding 190); the Ae cover manifest validation expects 200 unique cover entries. The workflow now exercises the combined native stylizer test suite, cover generator self-tests, AM importer and indexed thumbnail checks. These numbers refer only to this importer's distinct AM records and the generated Ae cover manifest, not to all 1,997 archive effects.
 
 **Validation state: pending CI and mobile integration.** All new renderers remain unverified on an Android APK/device and must not be described as fully device-tested until the build, preview, timeline playback and export gates pass.
+
+
+## Additional 3D and stylization batch — Star Tunnel and 8 Ultra Motion effects (2026-12-13)
+
+Added an archive-driven 3D Star Tunnel renderer under the original ID `com.alightcreative.effects.star_tunnel_camera`. The renderer calculates the angular 121-segment particle tunnel, randomized radial placement and ring repetition, per-particle colour assignment, camera XY/Z offsets, camera Euler rotation, system Euler rotation and animated system rotation speed. Auto motion-blur controls particle trail length from forward and rotation speed, with a manual trail override. The 23 visible controls are localized. The effect returns transparent RGBA star intensity as in the fragment source and is marked time-dependent.
+
+Added eight more image-stage effects to both Ae and native AM SkSL: Low Poly Triangulate, Ultra Motion Oil Painting, Bayer Ordered Dither, Halftone Plus, Cartoon Outline, Pixel Sort Glitch, VHS Scanline and Starfield. Each has a dedicated Ae CPU renderer, unique Chinese parameter controls, a per-effect cover and a native AM shader entry. VHS and Starfield have time-dependent cache invalidation; Star Tunnel is separately marked time-dependent. This raises the AM archive importer to 209 effect entries and the Ae cover manifest expectation to 213 entries. Counts are importer and cover mappings only, not a claim that the full 1,997 XML archive is complete.
+
+**Validation state: pending.** GitHub Actions must still complete source integration, cover self-tests, AM shader importer checks, thumbnail existence checks and Rust render tests. Android preview, playback and export/device tests have not yet been marked complete.
