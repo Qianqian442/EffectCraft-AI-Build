@@ -484,6 +484,24 @@ def capcut_butterfly_cover(rgb: np.ndarray) -> np.ndarray:
     return rgb[::-1, ::-1].copy()
 
 
+
+def ae_brightness_contrast_cover(rgb: np.ndarray) -> np.ndarray:
+    return np.clip((rgb - 0.5) * 1.55 + 0.5, 0.0, 1.0)
+
+def ae_tint_cover(rgb: np.ndarray) -> np.ndarray:
+    y = np.sum(rgb * np.array([0.299, 0.587, 0.114], dtype=np.float32), axis=2, keepdims=True)
+    black = np.array([0.08, 0.08, 0.22], dtype=np.float32)
+    white = np.array([1.0, 0.88, 0.62], dtype=np.float32)
+    return np.clip(rgb * 0.15 + (black + (white - black) * y) * 0.85, 0.0, 1.0)
+
+def vegas_black_white_cover(rgb: np.ndarray) -> np.ndarray:
+    gray = np.mean(rgb, axis=2, keepdims=True)
+    return np.clip(rgb * 0.15 + gray * 0.85, 0.0, 1.0)
+
+def vegas_brightness_contrast_cover(rgb: np.ndarray) -> np.ndarray:
+    return np.clip((rgb + 0.08 - 0.42) * 1.35 + 0.42, 0.0, 1.0)
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -559,6 +577,10 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.wiggle": ("nova-effect-capcut-wiggle.png", capcut_wiggle_cover(base)),
         "nova.effect.capcut.slit-scan": ("nova-effect-capcut-slit-scan.png", capcut_slit_scan_cover(base)),
         "nova.effect.capcut.butterfly": ("nova-effect-capcut-butterfly.png", capcut_butterfly_cover(base)),
+        "nova.effect.ae.brightnesscontrast": ("nova-effect-ae-brightness-contrast.png", ae_brightness_contrast_cover(base)),
+        "nova.effect.aetint": ("nova-effect-ae-tint.png", ae_tint_cover(base)),
+        "nova.effect.vegasblackandwhite": ("nova-effect-vegas-black-white.png", vegas_black_white_cover(base)),
+        "nova.effect.vegasbrightnesscontrast": ("nova-effect-vegas-brightness-contrast.png", vegas_brightness_contrast_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -641,6 +663,10 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.wiggle": {"amount": 0.01, "frequency": 12.0, "speed": 2.0},
                 "nova.effect.capcut.slit-scan": {"amount": 0.02, "frequency": 6.0, "direction": 0.0},
                 "nova.effect.capcut.butterfly": {"center": [0.5, 0.5]},
+                "nova.effect.ae.brightnesscontrast": {"brightness": 20.0, "contrast": 35.0, "legacy": 0.0},
+                "nova.effect.aetint": {"mapBlackTo": "#14142F", "mapWhiteTo": "#FFE0A0", "amountToTint": 85.0},
+                "nova.effect.vegasblackandwhite": {"blend": 0.85},
+                "nova.effect.vegasbrightnesscontrast": {"brightness": 0.08, "contrast": 0.25, "center": 0.42},
 
             }[effect_id],
         }
@@ -707,6 +733,10 @@ def self_test() -> None:
     assert not np.allclose(capcut_fade_cover(fixture, 0.58), fixture)
     assert not np.allclose(capcut_fade_cover(fixture, 0.42), fixture)
     assert not np.allclose(capcut_strobe_cover(fixture), fixture)
+    assert not np.allclose(ae_brightness_contrast_cover(fixture), fixture)
+    assert not np.allclose(ae_tint_cover(fixture), fixture)
+    assert not np.allclose(vegas_black_white_cover(fixture), fixture)
+    assert not np.allclose(vegas_brightness_contrast_cover(fixture), fixture)
     for render in (capcut_rolling_shutter_cover, capcut_heat_haze_cover, capcut_wiggle_cover, capcut_slit_scan_cover, capcut_butterfly_cover):
         assert render(fixture).shape == fixture.shape
         assert np.all(np.isfinite(render(fixture)))
