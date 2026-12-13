@@ -476,3 +476,14 @@ The latest GitHub Actions validation runs are queued/pending; previous runs for 
 - BCC's scene-camera/light dependency is declared in READS_COMP_SCENE; animated shatter remains TIME_DEPENDENT.
 - Added sim2::tests::bcc_image_shatter_forward_and_reverse_modes_change_fragment_motion to assert that both modes visibly change pixels, produce finite output, and do not collapse into the same result.
 - The targeted test is added to the Nova validation workflow. It remains pending until GitHub Actions reports success.
+
+## Effect cover browser integration expansion — 2026-12-13
+
+The cover manifest currently contains 183 unique effect IDs and 183 PNG files. The Ae integration previously had a fixed 16-entry browser lookup/build-cfg list, which did not surface every generated image. This has been replaced by manifest-driven code generation:
+
+- The integration script validates the manifest, rejects duplicate filenames/unsafe paths, and verifies that every PNG exists.
+- It emits one `include_bytes!` lookup arm per effect ID and one build-script cfg/file entry per cover.
+- The validation workflow copies the complete manifest/PNG set into its temporary engine checkout and asserts that browser mappings and build cfg entries exactly match the manifest count.
+- The main Android build now validates every generated cover file, rather than checking only the first eleven legacy files.
+
+The current expected cover count is 183. This is a source/build integration gate; it becomes APK-verified only after a successful Android build and final APK inspection.
