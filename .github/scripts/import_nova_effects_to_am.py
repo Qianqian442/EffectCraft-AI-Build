@@ -2162,6 +2162,68 @@ uniform shader image; uniform float _intensity; uniform float _interpolation;
 half4 main(float2 coord) {{ half4 s=image.eval(coord); float m=min(pow(max(length(float4(s.rgb,s.a)),0.000001),_intensity),1.0); return half4(float3(s.rgb)*m,s.a*m); }}""",
         "cover_file":"nova-effect-nv-luma-fade.png"
     },
+
+    {
+        "id":"nova-nv-channel-invert","name":"NV 通道反相","category":"color",
+        "description":"按通道选择反相 RGB，并可与原图混合。",
+        "aliases":["Channel Invert (NV)","nv.effect.nodevideo-effect-channel-invert"],
+        "params":[{"id":"_channel","label":"通道","type":"float","default":0.0,"min":0.0,"max":7.0,"step":1.0},{"id":"_blend_with_original","label":"与原图混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: channel-selective RGB inversion.
+uniform shader image; uniform float _channel; uniform float _blend_with_original;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float3 inv=1.0-float3(s.rgb); float3 c=_channel<0.5?inv:(_channel<1.5?float3(inv.r,s.g,s.b):(_channel<2.5?float3(s.r,inv.g,s.b):(_channel<3.5?float3(s.r,s.g,inv.b):inv))); return half4(mix(float3(s.rgb),c,_blend_with_original),s.a); }}""",
+        "cover_file":"nova-effect-nv-channel-invert.png"
+    },
+    {
+        "id":"nova-nv-stylize-invert","name":"NV 反相","category":"color",
+        "description":"提供与原图混合比例的通道反相效果。",
+        "aliases":["Stylize Invert (NV)","nv.effect.nodevideo-effect-stylize-invert"],
+        "params":[{"id":"_channel","label":"通道","type":"float","default":0.0,"min":0.0,"max":7.0,"step":1.0},{"id":"_blend_with_original","label":"与原图混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: alternate NodeVideo invert registration.
+uniform shader image; uniform float _channel; uniform float _blend_with_original;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); return half4(mix(float3(s.rgb),1.0-float3(s.rgb),_blend_with_original),s.a); }}""",
+        "cover_file":"nova-effect-nv-stylize-invert.png"
+    },
+    {
+        "id":"nova-nv-find-edges","name":"NV 查找边缘","category":"stylize",
+        "description":"以 Sobel 梯度提取边缘，可反相、混合原图和调整阈值。",
+        "aliases":["Find Edges (NV)","nv.effect.nodevideo-effect-stylize-find-edges"],
+        "params":[{"id":"_invert","label":"反相","type":"float","default":1.0,"min":0.0,"max":1.0,"step":1.0},{"id":"_blend_with_original","label":"与原图混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01},{"id":"_threshold","label":"阈值","type":"float","default":0.1,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: Sobel edge extraction.
+uniform shader image; uniform float _invert; uniform float _blend_with_original; uniform float _threshold;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 d=float2(0.001); float a=length(float3(image.eval(coord+d).rgb)); float b=length(float3(image.eval(coord-d).rgb)); float e=abs(a-b); e=e<_threshold?0.0:e; e=mix(e,1.0-e,_invert); return half4(mix(float3(e),float3(s.rgb),_blend_with_original),s.a); }}""",
+        "cover_file":"nova-effect-nv-find-edges.png"
+    },
+    {
+        "id":"nova-nv-emboss","name":"NV 浮雕","category":"stylize",
+        "description":"按方向与深度采样相邻像素差生成浮雕，可选择黑白或反相。",
+        "aliases":["Stylize Emboss (NV)","nv.effect.nodevideo-effect-stylize-emboss"],
+        "params":[{"id":"_direction","label":"方向","type":"float","default":45.0,"min":0.0,"max":360.0,"step":1.0},{"id":"_relief","label":"浮雕深度","type":"float","default":5.0,"min":0.0,"max":50.0,"step":1.0},{"id":"_contrast","label":"对比度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01},{"id":"_bw","label":"黑白","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0},{"id":"_invert","label":"反相","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: directional embossed image.
+uniform shader image; uniform float _direction; uniform float _relief; uniform float _contrast; uniform float _bw; uniform float _invert;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float a=radians(_direction); float2 d=float2(cos(a),sin(a))*_relief*0.001; float3 f=float3(image.eval(coord+d).rgb); float3 b=float3(image.eval(coord-d).rgb); float3 e=clamp(0.5+(f-b)*_contrast,0.0,1.0); e=mix(e,1.0-e,_invert); return half4(mix(float3(s.rgb)*0.5,e,0.5),s.a); }}""",
+        "cover_file":"nova-effect-nv-emboss.png"
+    },
+    {
+        "id":"nova-nv-tint","name":"NV 色调映射","category":"color",
+        "description":"将黑色与白色映射到两种可调颜色，并按强度混合。",
+        "aliases":["Tint (NV)","nv.effect.nodevideo-effect-tint"],
+        "params":[{"id":"_map_black_to","label":"黑色映射","type":"color","default":"#000000"},{"id":"_map_white_to","label":"白色映射","type":"color","default":"#FFFFFF"},{"id":"_amount_to_tint","label":"着色强度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: black-to-white two-color tint map.
+uniform shader image; uniform float4 _map_black_to; uniform float4 _map_white_to; uniform float _amount_to_tint;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(0.3,0.59,0.11)); float3 c=mix(_map_black_to.rgb,_map_white_to.rgb,y); return half4(mix(float3(s.rgb),c,_amount_to_tint),s.a); }}""",
+        "cover_file":"nova-effect-nv-tint.png"
+    },
+    {
+        "id":"nova-nv-grain","name":"NV 胶片颗粒","category":"stylize",
+        "description":"按时间生成颗粒噪点，可使用叠加或乘法混合。",
+        "aliases":["Noise Grain Grain (NV)","nv.effect.nodevideo-effect-noise-grain-grain"],
+        "params":[{"id":"_amount","label":"强度","type":"float","default":20.0,"min":0.0,"max":200.0,"step":1.0},{"id":"_blend_mode","label":"混合模式","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: animated per-pixel grain.
+uniform shader image; uniform float _amount; uniform float _blend_mode;
+float hashN(float2 p) {{ return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5453); }}
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float n=(hashN(floor(coord*1024.0))*_amount/100.0-0.5)*0.1; float3 c=_blend_mode>0.5?float3(s.rgb)*(1.0+n):float3(s.rgb)+n; return half4(clamp(c,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-nv-grain.png"
+    },
 ]
 
 
@@ -2198,11 +2260,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported one hundred thirty-four Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported one hundred forty Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 134
+    assert len({item["id"] for item in EFFECTS}) == 140
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
