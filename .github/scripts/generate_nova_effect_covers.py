@@ -554,6 +554,21 @@ def capcut_gradient_map(rgb: np.ndarray) -> np.ndarray:
     return np.clip(low + (high - low) * np.power(np.clip(y, 0.0, 1.0), 1.0), 0.0, 1.0)
 
 
+
+def ae_emboss_cover(rgb: np.ndarray) -> np.ndarray:
+    dx = np.roll(rgb, 1, axis=1); dy = np.roll(rgb, -1, axis=1)
+    return np.clip(0.5 + (dx - dy) * 0.9, 0.0, 1.0)
+
+def ae_fast_box_blur_cover(rgb: np.ndarray) -> np.ndarray:
+    out = np.zeros_like(rgb); padded = np.pad(rgb, ((2,2),(2,2),(0,0)), mode="edge")
+    for y in range(5):
+        for x in range(5): out += padded[y:y+rgb.shape[0], x:x+rgb.shape[1]]
+    return out / 25.0
+
+def ae_sharpen_cover(rgb: np.ndarray) -> np.ndarray:
+    lap = np.roll(rgb,1,axis=0)+np.roll(rgb,-1,axis=0)+np.roll(rgb,1,axis=1)+np.roll(rgb,-1,axis=1)
+    return np.clip(5.0*rgb-lap,0.0,1.0)
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -645,6 +660,9 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.warm.fade": ("nova-effect-capcut-warm-fade.png", capcut_warm_fade(base)),
         "nova.effect.aefill": ("nova-effect-ae-fill.png", ae_fill(base)),
         "nova.effect.capcut.gradient.map": ("nova-effect-capcut-gradient-map.png", capcut_gradient_map(base)),
+        "nova.effect.ae.emboss": ("nova-effect-ae-emboss.png", ae_emboss_cover(base)),
+        "nova.effect.ae.fastboxblur": ("nova-effect-ae-fastboxblur.png", ae_fast_box_blur_cover(base)),
+        "nova.effect.ae.sharpen": ("nova-effect-ae-sharpen.png", ae_sharpen_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -743,6 +761,9 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.warm.fade": {"fade": 0.3},
                 "nova.effect.aefill": {"color": "#FF0000", "invert": 0.0, "opacity": 1.0},
                 "nova.effect.capcut.gradient.map": {"low": "#120033", "high": "#FFBF70", "gamma": 1.0},
+                "nova.effect.ae.emboss": {"direction": 45.0, "relief": 1.0, "contrast": 100.0},
+                "nova.effect.ae.fastboxblur": {"blurRadius": 2.0, "repeatEdge": 1.0},
+                "nova.effect.ae.sharpen": {"sharpenAmount": 80.0},
 
             }[effect_id],
         }
@@ -817,7 +838,7 @@ def self_test() -> None:
         result = transform(fixture)
         assert result.shape == fixture.shape and np.isfinite(result).all()
         assert not np.allclose(result, fixture)
-    for transform in (ae_alpha_from_max, capcut_warm_fade, ae_fill, capcut_gradient_map):
+    for transform in (ae_alpha_from_max, capcut_warm_fade, ae_fill, capcut_gradient_map, ae_emboss_cover, ae_fast_box_blur_cover, ae_sharpen_cover):
         result = transform(fixture)
         assert result.shape == fixture.shape and np.isfinite(result).all()
         assert not np.allclose(result, fixture)
