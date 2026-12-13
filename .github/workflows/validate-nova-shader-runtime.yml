@@ -63,7 +63,7 @@ jobs:
           raw = BytesIO()
           image.save(raw, format="PNG")
           manifest = render_covers(raw.getvalue(), root)
-          assert len(manifest["covers"]) == 40
+          assert len(manifest["covers"]) == 43
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
@@ -84,6 +84,9 @@ jobs:
           grep -Fq 'nova.effect.aeinvert' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ae.mirror' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ae.findedges' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.maximum' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.minimum' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.tinthlsh' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ae.motiontile' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ae.polarcoord' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ae.simplechoker' "$TMP/engine/crates/effects/src/nova_native.rs"
@@ -128,7 +131,7 @@ jobs:
           grep -Fq 'nova.effect.am-invert' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.solarize' "$TMP/engine/crates/effects/src/nova_native.rs"
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
-          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 40
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 43
           test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-posterize.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-gm-scanlines.webp"
@@ -163,6 +166,9 @@ jobs:
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-invert.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-mirror.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-find-edges.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-tint-highlights-shadows.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-minimum.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-maximum.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-solid-composite.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-venetian-blinds.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-noise-alpha.webp"
@@ -196,6 +202,9 @@ jobs:
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-invert.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-mirror.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-find-edges.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-tint-highlights-shadows.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-minimum.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-maximum.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-solid-composite.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-venetian-blinds.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-noise-alpha.json"
@@ -217,7 +226,7 @@ jobs:
           from pathlib import Path
           from PIL import Image
           root = Path("crates/ui-egui/assets/nova-effect-covers")
-          for name in ("nova-effect-ae-find-edges.png", "nova-effect-ae-solid-composite.png", "nova-effect-ae-venetian-blinds.png", "nova-effect-ae-noise-alpha.png", "nova-effect-ae-simple-choker.png", "nova-effect-ae-polar-coordinates.png", "nova-effect-ae-motion-tile.png", "nova-effect-vignette.png", "nova-effect-capcut-posterize.png", "nova-effect-gm-scanlines.png", "nova-effect-capcut-invert.png", "nova-effect-capcut-sepia.png", "nova-effect-capcut-temperature.png", "nova-effect-capcut-saturation.png", "nova-effect-am-exposure.png", "nova-effect-capcut-threshold.png", "nova-effect-capcut-vignette.png", "nova-effect-capcut-pixelate.png", "nova-effect-ae-exposure.png", "nova-effect-ae-remove-color-matting.png", "nova-effect-ae-mosaic.png", "nova-effect-capcut-bleach-bypass.png", "nova-effect-capcut-cross-process.png", "nova-effect-capcut-clean.png", "nova-effect-capcut-cinema-bars.png", "nova-effect-ae-alpha-add.png", "nova-effect-ae-alpha-levels.png", "nova-effect-ae-color-balance-hls.png", "nova-effect-ae-black-and-white.png", "nova-effect-capcut-matte.png", "nova-effect-ae-offset.png", "nova-effect-capcut-thermal.png", "nova-effect-capcut-duotone-pink-teal.png", "nova-effect-capcut-duotone-red-cyan.png", "nova-effect-capcut-pop-art.png", "nova-effect-ae-levels.png", "nova-effect-ae-cc-threshold.png", "nova-effect-ae-cc-threshold-rgb.png", "nova-effect-ae-invert.png", "nova-effect-ae-mirror.png"):
+          for name in ("nova-effect-ae-find-edges.png", "nova-effect-ae-tint-highlights-shadows.png", "nova-effect-ae-minimum.png", "nova-effect-ae-maximum.png", "nova-effect-ae-solid-composite.png", "nova-effect-ae-venetian-blinds.png", "nova-effect-ae-noise-alpha.png", "nova-effect-ae-simple-choker.png", "nova-effect-ae-polar-coordinates.png", "nova-effect-ae-motion-tile.png", "nova-effect-vignette.png", "nova-effect-capcut-posterize.png", "nova-effect-gm-scanlines.png", "nova-effect-capcut-invert.png", "nova-effect-capcut-sepia.png", "nova-effect-capcut-temperature.png", "nova-effect-capcut-saturation.png", "nova-effect-am-exposure.png", "nova-effect-capcut-threshold.png", "nova-effect-capcut-vignette.png", "nova-effect-capcut-pixelate.png", "nova-effect-ae-exposure.png", "nova-effect-ae-remove-color-matting.png", "nova-effect-ae-mosaic.png", "nova-effect-capcut-bleach-bypass.png", "nova-effect-capcut-cross-process.png", "nova-effect-capcut-clean.png", "nova-effect-capcut-cinema-bars.png", "nova-effect-ae-alpha-add.png", "nova-effect-ae-alpha-levels.png", "nova-effect-ae-color-balance-hls.png", "nova-effect-ae-black-and-white.png", "nova-effect-capcut-matte.png", "nova-effect-ae-offset.png", "nova-effect-capcut-thermal.png", "nova-effect-capcut-duotone-pink-teal.png", "nova-effect-capcut-duotone-red-cyan.png", "nova-effect-capcut-pop-art.png", "nova-effect-ae-levels.png", "nova-effect-ae-cc-threshold.png", "nova-effect-ae-cc-threshold-rgb.png", "nova-effect-ae-invert.png", "nova-effect-ae-mirror.png"):
               Image.new("RGB", (4, 4), (120, 80, 40)).save(root / name)
           PY
 
@@ -233,7 +242,7 @@ jobs:
             nova.effect.capcut.thermal nova.effect.capcut.duotone.pinkteal \
             nova.effect.capcut.duotone.redcyan nova.effect.capcut.pop.art \
             nova.effect.aelevels nova.effect.ae.ccthreshold \
-            nova.effect.ae.ccthresholdrgb nova.effect.aeinvert nova.effect.ae.mirror nova.effect.ae.findedges nova.effect.ae.motiontile nova.effect.ae.polarcoord nova.effect.ae.simplechoker nova.effect.ae.noisealpha nova.effect.ae.venetianblinds nova.effect.ae.solidcomposite nova.effect.ae.exposure; do
+            nova.effect.ae.ccthresholdrgb nova.effect.aeinvert nova.effect.ae.mirror nova.effect.ae.findedges nova.effect.ae.motiontile nova.effect.ae.polarcoord nova.effect.ae.simplechoker nova.effect.ae.noisealpha nova.effect.ae.venetianblinds nova.effect.ae.solidcomposite nova.effect.ae.maximum nova.effect.ae.minimum nova.effect.ae.tinthlsh nova.effect.ae.exposure; do
             grep -Fq "$effect_id" crates/ui-egui/src/panels/effects_presets.rs
           done
           cargo check -p effectcraft-ui-egui --lib
