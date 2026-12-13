@@ -856,6 +856,72 @@ fn ae_cc_threshold(ctx: &EffectCtx, mut buf: Buf) -> Buf {
 }
 
 
+fn ae_invert(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let channel = ctx.params.f("channel").round().clamp(0.0, 12.0) as i32;
+    let blend = (ctx.params.f("blendWithOriginal") / 100.0).clamp(0.0, 1.0) as f32;
+    for px in &mut buf.img.data {
+        let c = [px[0], px[1], px[2]];
+        let mx = c[0].max(c[1]).max(c[2]);
+        let mn = c[0].min(c[1]).min(c[2]);
+        let d = mx - mn;
+        let l = 0.5 * (mx + mn);
+        let mut h = if d < 1e-9 { 0.0 } else if mx == c[0] {
+            ((c[1] - c[2]) / d).rem_euclid(6.0) / 6.0
+        } else if mx == c[1] {
+            ((c[2] - c[0]) / d + 2.0) / 6.0
+        } else {
+            ((c[0] - c[1]) / d + 4.0) / 6.0
+        };
+        let mut light = l;
+        let mut chroma = d;
+        let mut out = c;
+        match channel {
+            1 => out[0] = 1.0 - c[0],
+            2 => out[1] = 1.0 - c[1],
+            3 => out[2] = 1.0 - c[2],
+            4..=7 => {
+                if channel == 4 || channel == 5 { h = (0.5 - h).rem_euclid(1.0); }
+                if channel == 4 || channel == 6 { light = 1.0 - light; }
+                let ceiling = (1.0 - (2.0 * light - 1.0).abs()).max(0.0);
+                if channel == 4 || channel == 7 { chroma = 1.0 - chroma; }
+                chroma = chroma.min(ceiling);
+                let q = light + 0.5 * chroma;
+                let p = light - 0.5 * chroma;
+                let hue_channel = |t: f32| {
+                    let t = t.rem_euclid(1.0);
+                    if t < 1.0/6.0 { p + (q-p)*6.0*t }
+                    else if t < 0.5 { q }
+                    else if t < 2.0/3.0 { p + (q-p)*(2.0/3.0-t)*6.0 }
+                    else { p }
+                };
+                out = [hue_channel(h+1.0/3.0), hue_channel(h), hue_channel(h-1.0/3.0)];
+            }
+            9 => {
+                let y = c[0]*0.299 + c[1]*0.587 + c[2]*0.114;
+                out = [c[0]+1.0-2.0*y,c[1]+1.0-2.0*y,c[2]+1.0-2.0*y];
+            }
+            10 => out = [
+                c[0]*-0.13937+c[1]*0.52492+c[2]*0.61442,
+                c[0]*0.32419+c[1]*0.85063+c[2]*-0.17484,
+                c[0]*1.31888+c[1]*-0.60762+c[2]*0.28872,
+            ],
+            11 => out = [
+                c[0]*0.73735+c[1]*0.64906+c[2]*-0.38643,
+                c[0]*0.27379+c[1]*0.32335+c[2]*0.40283,
+                c[0]*-0.72089+c[1]*1.78160+c[2]*-0.06072,
+            ],
+            12 => px[3] = 1.0 - px[3],
+            _ => out = [1.0-c[0],1.0-c[1],1.0-c[2]],
+        }
+        for k in 0..3 {
+            let value = out[k].clamp(0.0,1.0);
+            px[k] = value + (c[k] - value) * blend;
+        }
+        if channel == 12 { px[3] = px[3] + ((1.0-px[3]) - px[3]) * blend; }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1260,6 +1326,15 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("blendWithOriginal", "与原图混合", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
         ],
         render: ae_cc_threshold, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.aeinvert",
+        name: "反相（AE）",
+        category: "色彩校正",
+        params: vec![
+            p("channel", "反相通道（0=RGB，1=红，2=绿，3=蓝，4=HLS，5=色相，6=亮度，7=色度，8=YIQ RGB，9=亮度Y，10=同相色度，11=正交色度，12=透明度）", num(0.0), slider(0.0, 12.0, 0.0, 12.0, 0)),
+            p("blendWithOriginal", "与原图混合", num(0.0), slider(0.0, 100.0, 0.0, 100.0, 0)),
+        ],
+        render: ae_invert, gpu: false, float: true,
     }]
 }
 
@@ -1273,6 +1348,28 @@ mod tests {
 
 
 
+
+    #[test]
+    fn ae_invert_supports_rgb_channel_hls_yiq_alpha_and_blend_modes() {
+        let make = |channel: f64, blend: f64| Params { values: HashMap::from([
+            ("channel".to_string(), Value::Scalar(channel)),
+            ("blendWithOriginal".to_string(), Value::Scalar(blend)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1,1);
+        image.data[0] = [0.2,0.4,0.6,0.3];
+        let ctx = EffectCtx { params: &make(0.0,0.0), time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
+        let rgb = ae_invert(&ctx, Buf { img:image.clone(), offset:[0.0,0.0], scale:1.0 });
+        assert_eq!(&rgb.img.data[0][0..3], &[0.8,0.6,0.4]);
+        let ctx = EffectCtx { params: &make(1.0,0.0), time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
+        let red = ae_invert(&ctx, Buf { img:image.clone(), offset:[0.0,0.0], scale:1.0 });
+        assert_eq!(&red.img.data[0][0..3], &[0.8,0.4,0.6]);
+        let ctx = EffectCtx { params: &make(12.0,0.0), time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
+        let alpha = ae_invert(&ctx, Buf { img:image.clone(), offset:[0.0,0.0], scale:1.0 });
+        assert!((alpha.img.data[0][3]-0.7).abs()<1e-6);
+        let ctx = EffectCtx { params: &make(0.0,50.0), time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
+        let mixed = ae_invert(&ctx, Buf { img:image, offset:[0.0,0.0], scale:1.0 });
+        assert!((mixed.img.data[0][0]-0.5).abs()<1e-6);
+    }
 
     #[test]
     fn ae_levels_adjusts_rgb_and_selected_alpha_channel() {
