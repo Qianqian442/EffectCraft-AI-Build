@@ -212,3 +212,8 @@ Both have native regression tests. Matching AM SkSL catalogue entries, Chinese c
 ## Localization follow-up
 
 Localized the native renderer's visible effect categories across the Nova native registry: Color Correction → 色彩校正, Stylize → 风格化, Keying → 抠像与透明度, and Distort → 画面扭曲. The new Matte and Offset entries already use Chinese effect names, descriptions and parameter labels.
+
+
+## Ae browser cover wiring — all 24 entries
+
+The Ae effects browser previously compiled only the first three generated Nova covers. Updated the UI build script to enable conditional embedding for all twenty-four generated cover files and extended the effect-row lookup table for all twenty-four effect IDs. The validation workflow now supplies temporary test images for every cover and asserts all twenty-four IDs are wired to the Ae browser before compiling `effectcraft-ui-egui`. These workflow fixtures are compile tests only; production covers still require the private dog reference secret.
