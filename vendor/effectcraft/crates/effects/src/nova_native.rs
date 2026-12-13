@@ -955,6 +955,35 @@ fn ae_mirror(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+fn ae_find_edges(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 { return buf; }
+    let invert = ctx.params.f("invert") > 0.5;
+    let blend = ctx.params.f("blendWithOriginal").clamp(0.0, 1.0) as f32;
+    let source = buf.img.data.clone();
+    for y in 0..height {
+        for x in 0..width {
+            let idx = y * width + x;
+            let src = source[idx];
+            let north = source[y.saturating_sub(1) * width + x];
+            let south = source[(y + 1).min(height - 1) * width + x];
+            let west = source[y * width + x.saturating_sub(1)];
+            let east = source[y * width + (x + 1).min(width - 1)];
+            for channel in 0..3 {
+                let edge = ((src[channel] - north[channel]).abs()
+                    + (src[channel] - south[channel]).abs()
+                    + (src[channel] - west[channel]).abs()
+                    + (src[channel] - east[channel]).abs()).clamp(0.0, 1.0);
+                let value = if invert { 1.0 - edge } else { edge };
+                buf.img.data[idx][channel] = value * (1.0 - blend) + src[channel] * blend;
+            }
+            buf.img.data[idx][3] = src[3];
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1368,6 +1397,15 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("blendWithOriginal", "与原图混合", num(0.0), slider(0.0, 100.0, 0.0, 100.0, 0)),
         ],
         render: ae_invert, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.findedges",
+        name: "查找边缘（AE）",
+        category: "风格化",
+        params: vec![
+            p("invert", "反转边缘", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 0)),
+            p("blendWithOriginal", "与原图混合", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
+        ],
+        render: ae_find_edges, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.ae.mirror",
         name: "镜像（AE）",
@@ -1969,6 +2007,21 @@ mod tests {
         let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
         let out = capcut_posterize(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
         assert_eq!(out.img.data[0], [2.0 / 3.0, 1.0 / 3.0, 1.0, 0.42]);
+    }
+
+    #[test]
+    fn ae_find_edges_detects_four_neighbor_edges_and_preserves_alpha() {
+        let params = Params { values: HashMap::from([
+            ("invert".to_string(), Value::Scalar(0.0)),
+            ("blendWithOriginal".to_string(), Value::Scalar(0.0)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(3,3);
+        image.data[4] = [1.0,1.0,1.0,0.37];
+        let ctx = EffectCtx { params: &params, time:0.0, layer_size:[3.0,3.0], seed:0, adjustment:false, env:Default::default() };
+        let out = ae_find_edges(&ctx, Buf { img:image, offset:[0.0,0.0], scale:1.0 });
+        assert_eq!(&out.img.data[4][0..3], &[1.0,1.0,1.0]);
+        assert_eq!(out.img.data[4][3], 0.37);
+        assert_eq!(&out.img.data[0][0..3], &[0.0,0.0,0.0]);
     }
 
     #[test]
