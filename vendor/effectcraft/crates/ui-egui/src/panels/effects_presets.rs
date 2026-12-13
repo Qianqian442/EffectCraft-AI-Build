@@ -88,6 +88,8 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.aeinvert" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-invert.png"))[..]),
         #[cfg(nova_ae_mirror_cover)]
         "nova.effect.ae.mirror" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-mirror.png"))[..]),
+        #[cfg(nova_ae_find_edges_cover)]
+        "nova.effect.ae.findedges" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-find-edges.png"))[..]),
         _ => None,
     }
 }
