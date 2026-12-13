@@ -1595,6 +1595,40 @@ fn nv_grain(ctx:&EffectCtx,mut buf:Buf)->Buf{
  for (i,p) in buf.img.data.iter_mut().enumerate(){let seed=i as f64*12.9898+ctx.time*10.0+100.0;let n=((seed.sin()*43758.5453).rem_euclid(1.0) as f32-0.5)*amount;for c in 0..3{p[c]=if multiply{(p[c]*(1.0+n)).clamp(0.0,1.0)}else{(p[c]+n).clamp(0.0,1.0)};}}buf
 }
 
+
+fn nv_channel_soften(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let r=(ctx.params.f("_radius").clamp(0.0,2.0)*buf.scale.max(0.01)*2.0).round() as isize;
+ for y in 0..h{for x in 0..w{let mut acc=[0.0_f32;4];let mut n=0.0;for dy in -2_isize..=2{for dx in -2_isize..=2{let sx=(x as isize+dx*r/2).clamp(0,w as isize-1) as usize;let sy=(y as isize+dy*r/2).clamp(0,h as isize-1) as usize;let p=src[sy*w+sx];for c in 0..4{acc[c]+=p[c];}n+=1.0;}}let i=y*w+x;for c in 0..4{buf.img.data[i][c]=acc[c]/n;}}}buf
+}
+fn nv_chroma_key(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let key=ctx.params.color("_green_color");let red=ctx.params.f("_red_intensity").clamp(0.0,1.0) as f32;let green=ctx.params.f("_green_intensity").clamp(0.0,1.0) as f32;let blue=ctx.params.f("_blue_intensity").clamp(0.0,1.0) as f32;let invert=ctx.params.f("_invert")>=0.5;let clip=ctx.params.f("_alpha_clip").clamp(0.0,1.0) as f32;
+ for p in &mut buf.img.data{let dr=(p[0]-key[0]).abs()*red;let dg=(p[1]-key[1]).abs()*green;let db=(p[2]-key[2]).abs()*blue;let mut mask=((dr+db-dg+0.5).clamp(0.0,1.0)).max(clip);if invert{mask=1.0-mask;}p[3]*=mask;}buf
+}
+fn nv_circulate(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let scale=ctx.params.f("_scale").clamp(0.0,1.0);let brightness=ctx.params.f("_brightness").clamp(1.0,4.0) as f32;let fill=ctx.params.f("_fill").clamp(0.0,2.0);let blend=ctx.params.f("_blend").clamp(0.0,1.0) as f32;
+ for y in 0..h{for x in 0..w{let u=x as f64/w as f64;let v=y as f64/h as f64;let px=(u-0.5)*w as f64;let py=(v-0.5)*h as f64;let cell=scale*10.0+0.001;let fx=(px/cell).fract().abs()-0.5;let fy=(py/cell).fract().abs()-0.5;let d=(fx*fx+fy*fy).sqrt();let k=(1.0+(fill-d).max(0.0)*cell*0.1).max(0.1);let su=(0.5+px/(k*w as f64)).clamp(0.0,1.0);let sv=(0.5+py/(k*h as f64)).clamp(0.0,1.0);let sx=(su*(w-1) as f64).round() as usize;let sy=(sv*(h-1) as f64).round() as usize;let p=src[sy*w+sx];let i=y*w+x;for c in 0..3{let v=(p[c]*brightness).clamp(0.0,1.0);buf.img.data[i][c]=src[i][c]*(1.0-blend)+v*blend;}buf.img.data[i][3]=p[3];}}buf
+}
+fn nv_mosaic(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let pix=ctx.params.f("_pixelisation").clamp(0.0,100.0);let hs=ctx.params.f("_horizontal_size").clamp(1.0,50.0);let vs=ctx.params.f("_vertical_size").clamp(1.0,50.0);
+ let cw=((w as f64/(pix.max(1.0)*hs/6.0)).round() as usize).max(1);let ch=((h as f64/(pix.max(1.0)*vs/6.0)).round() as usize).max(1);
+ for y in 0..h{for x in 0..w{let sx=((x/cw)*cw+cw/2).min(w-1);let sy=((y/ch)*ch+ch/2).min(h-1);buf.img.data[y*w+x]=src[sy*w+sx];}}buf
+}
+fn nv_led(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let size=ctx.params.f("_size").clamp(0.0,1.0);let scale=ctx.params.f("_scale").clamp(1.0,5.0);let brightness=ctx.params.f("_brightness").clamp(0.0,4.0) as f32;let blend=ctx.params.f("_blend").clamp(0.0,1.0) as f32;
+ let cell=(6.0/scale).max(1.0);
+ for y in 0..h{for x in 0..w{let fx=(x as f64/cell).fract()-0.5;let fy=(y as f64/cell).fract()-0.5;let d=(fx*fx+fy*fy).sqrt();let mask=(1.0-d/(0.18+size*0.45)).clamp(0.0,1.0) as f32;let i=y*w+x;for c in 0..3{let dot=(src[i][c]*brightness*mask).clamp(0.0,1.0);buf.img.data[i][c]=src[i][c]*(1.0-blend)+dot*blend;}}}buf
+}
+fn nv_hexagon(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let edge=ctx.params.f("_edge").clamp(0.0,2.0) as f32;let scale=ctx.params.f("_scale").clamp(0.0,5.0);let blend=ctx.params.f("_blend").clamp(0.0,1.0) as f32;let color=ctx.params.color("_edge_color");
+ let cell=(scale*12.0+1.0);
+ for y in 0..h{for x in 0..w{let px=x as f64/cell;let py=y as f64/cell;let row=py.floor();let shift=if (row as i64).rem_euclid(2)==0{0.0}else{0.5};let cx=(px-shift).round()+shift;let cy=py.round();let dx=(px-cx).abs();let dy=(py-cy).abs();let d=dx.max(dy*0.866+dx*0.5);let mask=(1.0-(d-0.35).abs()*edge*2.0).clamp(0.0,1.0) as f32;let i=y*w+x;for c in 0..3{let v=src[i][c]*(1.0-mask*0.5)+color[c]*mask*0.5;buf.img.data[i][c]=src[i][c]*(1.0-blend)+v*blend;}}}buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -2332,6 +2366,24 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     EffectSpec { id:"nv.effect.nodevideo-effect-noise-grain-grain", name:"NV 胶片颗粒", category:"纹理",
         params:vec![p("_amount","强度",num(20.0),slider(0.0,200.0,0.0,200.0,0)),p("_blend_mode","混合模式",num(0.0),slider(0.0,1.0,0.0,1.0,0))],
         render:nv_grain,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-channel-soften", name:"NV 通道柔化", category:"模糊",
+        params:vec![p("_radius","半径",num(1.0),slider(0.0,2.0,0.0,2.0,2))],
+        render:nv_channel_soften,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-chroma-key", name:"NV 色度键控", category:"抠像",
+        params:vec![p("_green_color","键控颜色",col(0.05,0.79,0.18),ParamUi::Color),p("_red_intensity","红色强度",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("_blue_intensity","蓝色强度",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("_green_intensity","绿色强度",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("_invert","反相",num(0.0),slider(0.0,1.0,0.0,1.0,0)),p("_alpha_clip","Alpha 裁切",num(0.5),slider(0.0,1.0,0.0,1.0,2))],
+        render:nv_chroma_key,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-stylize-circulate", name:"NV 环绕变形", category:"画面扭曲",
+        params:vec![p("_scale","缩放",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("_brightness","亮度",num(1.0),slider(1.0,4.0,1.0,4.0,2)),p("_fill","填充",num(0.45),slider(0.0,2.0,0.0,2.0,2)),p("_blend","混合",num(1.0),slider(0.0,1.0,0.0,1.0,2))],
+        render:nv_circulate,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-stylize-mosaic", name:"NV 马赛克", category:"风格化",
+        params:vec![p("_pixelisation","像素化",num(6.0),slider(0.0,100.0,0.0,100.0,0)),p("_horizontal_size","水平尺寸",num(1.0),slider(1.0,50.0,1.0,50.0,2)),p("_vertical_size","垂直尺寸",num(1.0),slider(1.0,50.0,1.0,50.0,2))],
+        render:nv_mosaic,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-stylize-led", name:"NV LED 点阵", category:"风格化",
+        params:vec![p("_size","点大小",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("_scale","缩放",num(5.0),slider(1.0,5.0,1.0,5.0,2)),p("_brightness","亮度",num(2.0),slider(0.0,4.0,0.0,4.0,2)),p("_blend","混合",num(1.0),slider(0.0,1.0,0.0,1.0,2))],
+        render:nv_led,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-stylize-hexagon", name:"NV 六边形像素", category:"风格化",
+        params:vec![p("_edge","边缘",num(1.2),slider(0.0,2.0,0.0,2.0,2)),p("_scale","缩放",num(1.0),slider(0.0,5.0,0.0,5.0,2)),p("_blend","混合",num(1.0),slider(0.0,1.0,0.0,1.0,2)),p("_edge_color","边缘颜色",col(0.0,0.0,0.0),ParamUi::Color)],
+        render:nv_hexagon,gpu:false,float:true },
 
 
     ]
@@ -3241,6 +3293,22 @@ mod tests {
         let mut image=effectcraft_raster::Image::new(4,4);
         for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
         for render in [nv_channel_invert,nv_find_edges,nv_emboss,nv_tint,nv_grain]{
+            let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+            assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
+        }
+    }
+
+    #[test]
+    fn nodevideo_channel_key_and_stylize_batch_returns_finite_pixels() {
+        let params=Params{values:HashMap::from([
+            ("_radius".into(),Value::Scalar(1.0)),("_green_color".into(),Value::Color([0.05,0.79,0.18,1.0])),("_red_intensity".into(),Value::Scalar(0.5)),("_blue_intensity".into(),Value::Scalar(0.5)),("_green_intensity".into(),Value::Scalar(0.5)),("_invert".into(),Value::Scalar(0.0)),("_alpha_clip".into(),Value::Scalar(0.5)),
+            ("_scale".into(),Value::Scalar(0.5)),("_brightness".into(),Value::Scalar(1.0)),("_fill".into(),Value::Scalar(0.45)),("_blend".into(),Value::Scalar(1.0)),("_pixelisation".into(),Value::Scalar(6.0)),("_horizontal_size".into(),Value::Scalar(1.0)),("_vertical_size".into(),Value::Scalar(1.0)),
+            ("_size".into(),Value::Scalar(0.5)),("_edge".into(),Value::Scalar(1.2)),("_edge_color".into(),Value::Color([0.0,0.0,0.0,1.0]))
+        ])};
+        let ctx=EffectCtx{params:&params,time:0.3,layer_size:[4.0,4.0],seed:11,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(4,4);
+        for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
+        for render in [nv_channel_soften,nv_chroma_key,nv_circulate,nv_mosaic,nv_led,nv_hexagon]{
             let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
             assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
         }
