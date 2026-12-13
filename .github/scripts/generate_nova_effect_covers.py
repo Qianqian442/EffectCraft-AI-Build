@@ -1446,6 +1446,42 @@ def voxel_sorter_cover(rgb: np.ndarray) -> np.ndarray:
     return image
 
 
+def card_dance_cover(rgb: np.ndarray) -> np.ndarray:
+    """Perspective 3D card-grid preview for the native Card Dance renderer."""
+    h, w, _ = rgb.shape
+    canvas = Image.new("RGB", (w, h), (10, 12, 24))
+    draw = ImageDraw.Draw(canvas)
+    rows, columns = 9, 12
+    cw, ch = w / columns, h / rows
+    distance = 2.8 * w
+    for gy in range(rows):
+        for gx in range(columns):
+            x0 = int(gx * w / columns)
+            x1 = min(w, max(x0 + 1, int((gx + 1) * w / columns)))
+            y0 = int(gy * h / rows)
+            y1 = min(h, max(y0 + 1, int((gy + 1) * h / rows)))
+            color = np.mean(rgb[y0:y1, x0:x1], axis=(0, 1))
+            cx, cy = (gx + 0.5) * cw - 0.5 * w, (gy + 0.5) * ch - 0.5 * h
+            angle = np.deg2rad(22.0 * np.sin(gx * 0.61 + gy * 0.37))
+            tilt = np.deg2rad(17.0 * np.cos(gx * 0.31 - gy * 0.52))
+            z = 22.0 * (0.5 + 0.5 * np.sin(gx * 0.43 + gy * 0.59))
+            points = []
+            for px, py in [(-0.43*cw, -0.43*ch), (0.43*cw, -0.43*ch), (0.43*cw, 0.43*ch), (-0.43*cw, 0.43*ch)]:
+                rx = px * np.cos(angle) - py * np.sin(angle)
+                ry = px * np.sin(angle) + py * np.cos(angle)
+                rz = ry * np.sin(tilt)
+                denom = max(distance - (z + rz), 1.0)
+                scale = distance / denom
+                points.append((w*0.5 + cx + rx*scale, h*0.5 + cy + ry*np.cos(tilt)*scale))
+            top = tuple(int(np.clip(v * 255.0, 0, 255)) for v in color)
+            side = tuple(int(v * 0.52) for v in top)
+            shifted = [(x + 2.0, y + 5.0 + z*0.12) for x, y in points]
+            draw.polygon(shifted, fill=(3, 5, 12))
+            draw.polygon([points[0], points[3], shifted[3], shifted[0]], fill=side)
+            draw.polygon(points, fill=top, outline=(160, 205, 255))
+    return np.asarray(canvas, dtype=np.float32) / 255.0
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1461,6 +1497,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "com.alightcreative.effects.3d_point_cloud": ("nova-effect-3d-point-cloud.png", point_cloud_3d_cover(base)),
         "nova.effect.voxpattern": ("nova-effect-vox-pattern.png", vox_pattern_cover(base)),
         "nova.effect.voxelsorter": ("nova-effect-voxel-sorter.png", voxel_sorter_cover(base)),
+        "ec.sim.carddance": ("nova-effect-card-dance.png", card_dance_cover(base)),
         "nova.effect.crystallize": ("nova-effect-crystallize.png", crystallize_cover(base)),
         "nova.effect.dotmatrix": ("nova-effect-dotmatrix.png", dotmatrix_cover(base)),
         "nova.effect.crt": ("nova-effect-crt.png", crt_cover(base)),
@@ -1872,6 +1909,9 @@ def self_test() -> None:
         rendered = transform(fixture)
         assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
         assert not np.allclose(rendered, fixture)
+    card_cover = card_dance_cover(fixture)
+    assert card_cover.shape == fixture.shape and np.isfinite(card_cover).all()
+    assert not np.allclose(card_cover, fixture)
     for transform in (ultramotion_galaxy_cover, ultramotion_neon_grid_cover, ultramotion_neon_edges_cover):
         image = transform(fixture)
         assert image.shape == fixture.shape and np.isfinite(image).all()
