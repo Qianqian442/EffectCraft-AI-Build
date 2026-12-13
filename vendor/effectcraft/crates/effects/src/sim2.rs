@@ -67,8 +67,10 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     let explosion_gain=match ctx.params.e("explosion"){0=>1.35,1=>0.75,2=>1.0,3=>0.55,4=>1.6,_=>1.0};
     let velocity_mode=ctx.params.e("velocity");
     let movement_sign=match velocity_mode{2=>-1.0,6=>0.0,_=>1.0};
-    let speed=ctx.params.f("speed").abs()*automate_gain.abs()*explosion_gain;
-    let motion_speed=if velocity_mode==6{0.0}else{speed};
+    // Keep the sign of the automation mode: reverse modes must reverse fragment motion.
+    let signed_speed=ctx.params.f("speed")*automate_gain*explosion_gain;
+    let automation_sign=if signed_speed<0.0{-1.0}else{1.0};
+    let motion_speed=if velocity_mode==6{0.0}else{signed_speed.abs()};
     let spin=ctx.params.f("rotX").hypot(ctx.params.f("rotY")).hypot(ctx.params.f("rotZ"));
     let axis_mask=(if ctx.params.f("rotX").abs()>0.01{1}else{0})
         |(if ctx.params.f("rotY").abs()>0.01{2}else{0})
@@ -79,12 +81,14 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     en!("view",0);en!("render",0);en!("shape/pattern",pattern);sc!("shape/repetitions",reps);
     sc!("shape/direction",velocity_angle);pt!("shape/origin",origin);
     sc!("shape/extrusionDepth",(ctx.params.f("size")/2000.0).clamp(0.0,1.0));
-    pt!("force1/force1Position",origin);sc!("force1/force1Depth",(ctx.params.f("speedZ")/500.0).clamp(-1.0,1.0));
+    pt!("force1/force1Position",origin);
+    sc!("force1/force1Depth",(ctx.params.f("speedZ")*automation_sign/500.0).clamp(-1.0,1.0));
     sc!("force1/force1Radius",radius.max(0.01));
-    sc!("force1/force1Strength",movement_sign*(motion_speed/900.0+scatter/1200.0).clamp(0.0,20.0));
+    let force_strength=if velocity_mode==6{0.0}else{movement_sign*automation_sign*(motion_speed/900.0+scatter/1200.0).clamp(0.0,20.0)};
+    sc!("force1/force1Strength",force_strength);
     pt!("force2/force2Position",gravity_origin);sc!("force2/force2Depth",0.1);
     sc!("force2/force2Radius",(radius*0.6).clamp(0.0,4.0));
-    sc!("force2/force2Strength",if velocity_mode==6{0.0}else{scatter/1500.0});
+    sc!("force2/force2Strength",if velocity_mode==6{0.0}else{automation_sign*scatter/1500.0});
     sc!("physics/rotationSpeed",if velocity_mode==6{0.0}else{(spin/150.0).clamp(0.0,5.0)});
     en!("physics/tumbleAxis",tumble_axis);
     let randomness=(ctx.params.f("variance")+ctx.params.f("rotateVariance").abs())/100.0;
