@@ -3425,7 +3425,7 @@ EFFECTS.append({
         {"id":"maxHeight","label":"建筑最高高度","type":"float","default":18.0,"min":2.0,"max":40.0,"step":0.1},
         {"id":"streetWidth","label":"道路宽度","type":"float","default":1.0,"min":0.2,"max":4.0,"step":0.05},
         {"id":"cameraYaw","label":"相机水平旋转","type":"float","default":0.0,"min":-180.0,"max":180.0,"step":0.1},
-        {"id":"cameraPitch","label":"相机俯仰角","type":"float","default":-12.0,"min":-60.0,"max":35.0,"step":0.1},
+        {"id":"cameraPitch","label":"相机俯仰角","type":"float","default":12.0,"min":-35.0,"max":60.0,"step":0.1},
         {"id":"cameraHeight","label":"相机高度","type":"float","default":4.0,"min":0.5,"max":30.0,"step":0.1},
         {"id":"cameraDistance","label":"相机距离","type":"float","default":15.0,"min":3.0,"max":60.0,"step":0.1},
         {"id":"seed","label":"城市随机种子","type":"float","default":23.0,"min":0.0,"max":10000.0,"step":1.0},
