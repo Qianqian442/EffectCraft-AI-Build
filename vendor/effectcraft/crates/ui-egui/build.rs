@@ -98,15 +98,8 @@ fn main() {
         ("nova_ae_emboss_cover", "nova-effect-ae-emboss.png"),
         ("nova_ae_fastboxblur_cover", "nova-effect-ae-fastboxblur.png"),
         ("nova_ae_sharpen_cover", "nova-effect-ae-sharpen.png"),
-        ("nova_capcut_bleach_bypass_cover", "nova-effect-capcut-bleach-bypass.png"),
-        ("nova_capcut_cross_process_cover", "nova-effect-capcut-cross-process.png"),
-        ("nova_capcut_clean_cover", "nova-effect-capcut-clean.png"),
-        ("nova_capcut_cinema_bars_cover", "nova-effect-capcut-cinema-bars.png"),
-        ("nova_capcut_thermal_cover", "nova-effect-capcut-thermal.png"),
         ("nova_capcut_duotone_pinkteal_cover", "nova-effect-capcut-duotone-pinkteal.png"),
         ("nova_capcut_duotone_redcyan_cover", "nova-effect-capcut-duotone-redcyan.png"),
-        ("nova_capcut_pop_art_cover", "nova-effect-capcut-pop-art.png"),
-        ("nova_ae_alpha_levels_cover", "nova-effect-ae-alpha-levels.png"),
 
     ] {
         println!("cargo:rustc-check-cfg=cfg({cfg})");
