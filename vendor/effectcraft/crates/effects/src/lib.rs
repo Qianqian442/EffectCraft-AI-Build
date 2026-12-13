@@ -43,6 +43,7 @@ pub mod mocha_shape;
 mod noise;
 mod noise2;
 mod noise3;
+mod nova_native;
 pub mod object_matte;
 mod obsolete;
 mod ocio;
@@ -670,6 +671,7 @@ pub fn registry() -> &'static [EffectSpec] {
         v.extend(keying2::specs());
         v.extend(noise2::specs());
         v.extend(noise3::specs());
+        v.extend(nova_native::specs());
         v.extend(color3::specs());
         v.extend(obsolete::specs());
         v.extend(ocio::specs());
