@@ -17,13 +17,12 @@ fn vignette(ctx: &EffectCtx, mut buf: Buf) -> Buf {
         1.0
     };
     let width = buf.img.width as usize;
-    let height = buf.img.height as usize;
     let inv_scale = if buf.scale > 0.0 { 1.0 / buf.scale } else { 1.0 };
     for (index, pixel) in buf.img.data.iter_mut().enumerate() {
         let x = (index % width) as f64;
         let y = (index / width) as f64;
-        let u = (x - buf.offset[0]) * inv_scale / ctx.layer_size[0].max(1.0);
-        let v = (y - buf.offset[1]) * inv_scale / ctx.layer_size[1].max(1.0);
+        let u = (x + 0.5 - buf.offset[0]) * inv_scale / ctx.layer_size[0].max(1.0);
+        let v = (y + 0.5 - buf.offset[1]) * inv_scale / ctx.layer_size[1].max(1.0);
         let dx = (u - center[0]) * aspect * 2.0;
         let dy = (v - center[1]) * 2.0;
         let distance = (dx * dx + dy * dy).sqrt();
@@ -35,7 +34,6 @@ fn vignette(ctx: &EffectCtx, mut buf: Buf) -> Buf {
             pixel[channel] = tint[channel] + (pixel[channel] - tint[channel]) * factor;
         }
     }
-    let _ = height;
     buf
 }
 
@@ -90,7 +88,7 @@ mod tests {
         image.data[0] = [0.6, 0.3, 0.9, 0.42];
         let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
         let out = capcut_posterize(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
-        assert_eq!(out.img.data[0], [4.0 / 3.0, 1.0 / 3.0, 1.0, 0.42]);
+        assert_eq!(out.img.data[0], [2.0 / 3.0, 1.0 / 3.0, 1.0, 0.42]);
     }
 
     #[test]
