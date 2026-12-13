@@ -309,6 +309,20 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         #[cfg(nova_nv_grain_cover)]
         "nv.effect.nodevideo-effect-noise-grain-grain" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-grain.png"))[..]),
 
+        #[cfg(nova_nv_channel_soften_cover)]
+        "nv.effect.nodevideo-effect-channel-soften" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-channel-soften.png"))[..]),
+        #[cfg(nova_nv_chroma_key_cover)]
+        "nv.effect.nodevideo-effect-chroma-key" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-chroma-key.png"))[..]),
+        #[cfg(nova_nv_circulate_cover)]
+        "nv.effect.nodevideo-effect-stylize-circulate" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-circulate.png"))[..]),
+        #[cfg(nova_nv_mosaic_cover)]
+        "nv.effect.nodevideo-effect-stylize-mosaic" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-mosaic.png"))[..]),
+        #[cfg(nova_nv_led_cover)]
+        "nv.effect.nodevideo-effect-stylize-led" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-led.png"))[..]),
+        #[cfg(nova_nv_hexagon_cover)]
+        "nv.effect.nodevideo-effect-stylize-hexagon" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-hexagon.png"))[..]),
+
+
 
 
 
