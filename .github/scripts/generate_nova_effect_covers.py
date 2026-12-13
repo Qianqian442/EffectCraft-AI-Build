@@ -842,8 +842,8 @@ def bcc_video_glitch_cover(rgb: np.ndarray) -> np.ndarray:
 def nv_gaussian_blur_cover(rgb: np.ndarray) -> np.ndarray:
     return sum(np.roll(np.roll(rgb,dy,axis=0),dx,axis=1)*w for dx,dy,w in ((0,0,0.39),(2,0,0.24),(-2,0,0.24),(0,2,0.06),(0,-2,0.06)))/0.99
 def nv_luma_key_cover(rgb: np.ndarray) -> np.ndarray:
-    m=np.clip(np.linalg.norm(rgb,axis=2),0.0,1.0)[...,None]
-    return np.concatenate((rgb,m),axis=2)[:,:,:3]
+    m=np.clip(np.linalg.norm(rgb,axis=2),0.0,1.0)
+    return np.repeat(m[...,None],3,axis=2)
 def nv_rgb_radial_cover(rgb: np.ndarray) -> np.ndarray:
     out=rgb.copy();d=max(1,rgb.shape[1]//60);out[:,:,0]=np.roll(rgb[:,:,0],d,axis=1);out[:,:,2]=np.roll(rgb[:,:,2],-d,axis=1)
     return out
