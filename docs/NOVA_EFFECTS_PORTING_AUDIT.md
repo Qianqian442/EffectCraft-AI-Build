@@ -1,45 +1,45 @@
-# Nova Effect Library — Porting Audit (2026-12-13)
+# Nova Effect Library — Porting Priority and Audit
 
-## Scope and evidence
-Audited the Library archive `Nova效果库-完整提取.zip` (10,657,959 bytes; 4,463 ZIP entries). Its own README/catalogue reports 1,997 effects, 17,359 parameter definitions, 174 presets, 210 thumbnails and 34 categories. Parsing `effects_catalog.json` confirms 1,997 rows:
-- GLSL: 1,881
-- JavaScript: 103
-- no standalone implementation: 13
+## User priority
+**Use the supplied `Nova效果库-完整提取.zip` as the primary source. Search other open-source projects only for missing runtime pieces, unsupported stages, or effects absent from this archive.** Do not replace archive implementations with external lookalikes merely because an external library is easier to integrate.
 
-These are catalogue/archive claims, not proof that every effect is independently runnable or legally redistributable. The archive's `LICENSE` is an MIT notice for “ArtCraft Team and the EffectCraft contributors”; it does not by itself clear third-party algorithms, trademarks, assets, or decompiled upstream material. Keep provenance and permission review per effect.
+## Archive facts (verified from the ZIP)
+- 4,463 ZIP entries.
+- README/catalogue reports 1,997 effects: 1,881 GLSL, 103 JavaScript, 13 parameter-only.
+- 17,359 parameter definitions; 174 presets; 210 thumbnails; 34 categories.
+- `effects_xml/`: source XML with controls, presets and GLSL; `shaders/`: generated standalone fragment shaders; `scripts_js/`: JS effects; `shaders_runtime/`: runtime shaders; `effects_catalog.csv/json`: inventory.
+- README says 665 effects use an Alight Motion GLSL dialect and a generated compatibility shim is included in `shaders/`.
+- README and porting guide explicitly warn that special stages (including `extrude3d`, `element3d`, `bccshatter`, `aeshatter`, `shatter3d`, particle stages) contain pass-through shader code and require host-side geometry/particle logic. JS effects need a separate JS runtime.
+- The archive's `LICENSE` is MIT for “ArtCraft Team and the EffectCraft contributors”. The README itself warns that some effects describe recreations of commercial Boris FX / Maxon / Video Copilot algorithms. Treat the MIT license as covering only rights the archive contributors actually own; maintain per-effect provenance and do not assume third-party IP, trademarks, patents or assets are cleared.
 
-## Runtime compatibility gates
-The archive's own `docs/01-效果开发规范.md` and `docs/02-移植到Android.md` describe a GLSL ES 3.00 contract with XML-defined controls/uniforms, multipass FBO rendering and special stages. It explicitly identifies non-image stages that need host implementations (e.g. `bccshatter`, `aeshatter`, `shatter3d`, `extrude3d`, `element3d`, `mblooks`, particles and optical flares). 665 entries are reported as using an Alight Motion GLSL dialect and need the compatibility shim tested on target GPUs. JS entries require a separate, sandboxed runtime and must not be falsely marked as GLSL effects.
+## Implementation order — archive first
+1. Preserve and ingest the archive's original XML, generated GLSL, JS, presets, thumbnails, runtime shaders and catalogue into an Ae effect-source module. Keep source IDs and attribution/provenance.
+2. Build the Android GLES3 runtime against the archive's own contract: XML parameter tags → typed uniforms; built-in uniforms; texture sources; multipass FBO; alpha/orientation; per-letter; preview/full-quality mode. Test the supplied shader files before sourcing replacements.
+3. Validate and enable ordinary `image` stage effects from the archive first. Do not silently substitute GPUPixel or another library for an archive shader.
+4. Implement the archive's documented special stages in Ae host code: `transform`/coordinate resampling, `mblooks` multipass stack, 3D geometry stages, shatter stages, particles/optical flares, and temporal/optical-flow stages.
+5. Add a sandboxed JS compatibility runtime for the archive's 103 scripts only after defining a restricted API, time model and resource limits.
+6. Only when an archive effect is absent, incomplete, unbuildable, or depends on a missing host primitive, search external open-source implementations. Record the exact effect gap, repository, pinned revision, license, attribution and adaptation before using it.
 
-Before packaging any shader, run XML/schema validation, GLSL ES compile/link tests, uniform binding tests, alpha/orientation tests, multipass/FBO tests, temporal-state tests, and performance tests on GLES 3 devices. Unsupported special stages must be marked unavailable until implemented.
+## External gap-fill candidates (not replacements for archive code)
+- GPUPixel (Apache-2.0): candidate for missing generic Android GPU image primitives only.
+- JCash/voronoi (MIT): candidate geometry primitive for an independently implemented shatter stage if archive stage code is only a pass-through.
+- Bullet3 (zlib): candidate physics primitive for fragment dynamics if required by the archive stage contract.
+- CShade datamosh shader (source header indicates public-domain dedication): candidate only if the archive lacks a usable datamosh implementation; audit full source/dependencies first.
+- GPL projects such as Blender Shatter It / Natron plugins: research-only until GPL compatibility and distribution obligations are explicitly resolved.
 
-## Priority mapping
+## First priority effect
+**BCC 3D Image Shatter style stage**: first inspect the archive's exact XML, parameters, presets and stage declaration. If its shader is pass-through as the archive docs state, implement the missing host geometry stage; only source external Voronoi/physics primitives for that gap. Do not replace the archive effect definition or claim Boris FX binary/source equivalence.
 
-| Catalogue effect family | Existing archive implementation | External implementation / strategy | Current disposition |
-|---|---|---|---|
-| BCC 3D Image Shatter / Shatter | `bcc-3d-image-shatter.xml`, stage `bccshatter`; special CPU geometry stage | Build an independent Voronoi-cell mesh pipeline; evaluate JCash/voronoi (MIT) for cell generation and Bullet3 (zlib) for rigid-body motion. Do not copy Boris FX code or claim BCC equivalence. | Host geometry stage required; not yet ported |
-| Extrude 3D | `extrude3d.xml`, stage `extrude3d` | Independent mesh extrusion + GLES renderer; reuse permissively licensed geometry/math components only after license and Android build audit. | Host geometry stage required |
-| Grid Builder | `grid-builder.xml`, 45 params | Implement from documented grid/tile primitives or source a permissively licensed geometry/shader implementation; validate all 45 controls. | Shader/stage audit required |
-| Datamosh | `datamosh.xml`; Datamosh Pro `datamosh-pro.xml` | Evaluate public-domain CShade datamosh shader for a realtime approximation; true codec-level P-frame/IDR manipulation is a separate offline render path and must not be represented as a simple pixel shader. | Two distinct implementations required |
-| Common image filters / blur / color / distort | GLSL entries, mostly `image` stage | GPUPixel (Apache-2.0, C++11/OpenGL ES/Android) is a candidate source for compatible primitives; map one-to-one only after checking its actual filter list and shader behavior. | Candidate; not yet integrated |
-| Magic Bullet Looks | 39 `mblooks` stage entries | Treat as a multi-pass color pipeline; implement independent grading primitives/LUT support. Do not copy proprietary Looks algorithms or assets. | Dedicated pipeline required |
-| Sapphire family | 66 catalogue entries | Match each item to independent open implementations or author fresh GLSL; no blanket claim that one library supplies all Sapphire effects. | Per-effect audit required |
-| JS effects | 103 scripts | Separate sandboxed JS compatibility runtime with explicit API allowlist, deterministic time, resource limits and test fixtures. | Not supported by GLSL path |
+## Required status labels
+Each effect must be tracked as one of:
+- `archive-shader-validated`
+- `archive-js-pending-runtime`
+- `archive-special-stage-pending`
+- `external-gap-fill-pending-license-review`
+- `ported-and-device-tested`
+- `blocked-rights-or-technical`
 
-## External candidates to review
-- GPUPixel: https://github.com/pixpark/gpupixel — Apache-2.0; C++11 and OpenGL/ES with Android support. Candidate for common image/video filter primitives, not a drop-in for Nova XML effects.
-- JCash/voronoi: https://github.com/JCash/voronoi — candidate MIT Voronoi tessellation library for an independently implemented shatter stage; verify the exact upstream LICENSE at the pinned revision before vendoring.
-- Bullet3: https://github.com/bulletphysics/bullet3 — candidate zlib-licensed C++ physics engine for fragment motion; verify exact license and Android build configuration before vendoring.
-- CShade datamosh shader: https://github.com/papadanku/CShade/blob/main/shaders/kDatamosh.fx — source header states public-domain dedication; audit its full source and dependencies before adapting.
-- gyomh/shatter-it: https://github.com/gyomh/shatter-it — GPLv3 Blender add-on; research reference only unless the project is prepared to satisfy GPL obligations. Not suitable for copying into a differently licensed proprietary-compatible app by default.
+A catalogue card is not proof of an executable effect. Only mark an effect runnable after shader compile/link, parameter binding, preview, timeline animation where relevant, export rendering and Android device tests pass.
 
-## Implementation order
-1. Establish an effect manifest with per-item provenance, license, implementation type, stage, parameters and status.
-2. Implement/test generic GLES3 XML → EffectSpec → uniform/multipass runner for ordinary `image` stage effects.
-3. Add common filters from reviewed permissive sources and validate on Android GLES3.
-4. Implement independent 3D Shatter stage (Voronoi geometry + optional Bullet physics), then Extrude 3D and Grid Builder.
-5. Implement temporal/video-stage effects (Datamosh, motion/optical-flow) separately from still-image shaders.
-6. Implement special stages and JS runtime only after their APIs are specified and tested.
-
-## Status
-This commit is an audit/porting plan only. No Nova effect has been integrated into the APK by this document. Do not advertise catalogue entries as executable until the renderer, parameter controls, export path and device tests pass.
+## Current status
+This document is a source-first implementation policy and audit plan. It does not claim that effects have already been integrated into the APK.
