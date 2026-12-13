@@ -267,11 +267,10 @@ half4 main(float2 coord) {{
         "params": [{"id": "size", "label": "像素大小", "type": "float", "default": 60.0, "min": 4.0, "max": 200.0, "step": 1.0}],
         "sksl": f"""// {MARKER}: clean native SkSL port of CapCut square pixelate.
 uniform shader image;
-uniform float2 size;
 uniform float2 resolution;
-uniform float pixelSize;
+uniform float size;
 half4 main(float2 coord) {{
-    float2 grid = float2(pixelSize, pixelSize * resolution.y / max(resolution.x, 1.0));
+    float2 grid = float2(size, size * resolution.y / max(resolution.x, 1.0));
     float2 uv = coord / resolution;
     float2 sampleUv = (floor(uv * grid) + 0.5) / grid;
     return image.eval(sampleUv * resolution);
