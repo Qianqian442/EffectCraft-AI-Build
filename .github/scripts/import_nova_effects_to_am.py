@@ -3411,6 +3411,110 @@ half4 main(float2 coord){
     }
 ])
 
+EFFECTS.append({
+    "id": "nova-city-3d",
+    "name": "3D 城市",
+    "category": "3d",
+    "description": "程序化三维城市街区，包含建筑体块、夜景窗灯、相机轨道和远景雾化。",
+    "aliases": ["3D City", "City SDF", "com.alightcreative.effects.city_sdf"],
+    "params": [
+        {"id":"cityScale","label":"城市规模","type":"float","default":1.0,"min":0.25,"max":3.0,"step":0.01},
+        {"id":"blockSpacing","label":"街区间距","type":"float","default":4.0,"min":1.5,"max":12.0,"step":0.1},
+        {"id":"buildingDensity","label":"建筑密度","type":"float","default":0.88,"min":0.1,"max":1.0,"step":0.01},
+        {"id":"minHeight","label":"建筑最低高度","type":"float","default":2.0,"min":0.5,"max":12.0,"step":0.1},
+        {"id":"maxHeight","label":"建筑最高高度","type":"float","default":18.0,"min":2.0,"max":40.0,"step":0.1},
+        {"id":"streetWidth","label":"道路宽度","type":"float","default":1.0,"min":0.2,"max":4.0,"step":0.05},
+        {"id":"cameraYaw","label":"相机水平旋转","type":"float","default":0.0,"min":-180.0,"max":180.0,"step":0.1},
+        {"id":"cameraPitch","label":"相机俯仰角","type":"float","default":-12.0,"min":-60.0,"max":35.0,"step":0.1},
+        {"id":"cameraHeight","label":"相机高度","type":"float","default":4.0,"min":0.5,"max":30.0,"step":0.1},
+        {"id":"cameraDistance","label":"相机距离","type":"float","default":15.0,"min":3.0,"max":60.0,"step":0.1},
+        {"id":"seed","label":"城市随机种子","type":"float","default":23.0,"min":0.0,"max":10000.0,"step":1.0},
+        {"id":"nightLights","label":"夜景窗灯","type":"float","default":0.85,"min":0.0,"max":1.0,"step":0.01},
+        {"id":"lightIntensity","label":"环境照明","type":"float","default":1.2,"min":0.0,"max":3.0,"step":0.01},
+        {"id":"fog","label":"远景雾化","type":"float","default":0.55,"min":0.0,"max":1.0,"step":0.01},
+        {"id":"buildingColor","label":"建筑颜色","type":"color","default":"#243A62FF"},
+        {"id":"windowColor","label":"窗灯颜色","type":"color","default":"#FFC76BFF"},
+        {"id":"skyColor","label":"天空颜色","type":"color","default":"#101A36FF"},
+        {"id":"blend","label":"与原画混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}
+    ],
+    "sksl": f"""// {MARKER}: clean native SkSL port of the 3D City signed-distance renderer.
+uniform shader image; uniform float2 size; uniform float time;
+uniform float cityScale; uniform float blockSpacing; uniform float buildingDensity;
+uniform float minHeight; uniform float maxHeight; uniform float streetWidth;
+uniform float cameraYaw; uniform float cameraPitch; uniform float cameraHeight; uniform float cameraDistance;
+uniform float seed; uniform float nightLights; uniform float lightIntensity; uniform float fog;
+uniform float4 buildingColor; uniform float4 windowColor; uniform float4 skyColor; uniform float blend;
+float cityHash(float2 p){return fract(sin(dot(p+seed,float2(127.1,311.7)))*43758.5453);}
+float boxCity(float3 p,float3 b){float3 q=abs(p)-b;return length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0);}
+float cityHeight(float2 cell){
+    float r=cityHash(cell);
+    return mix(minHeight,maxHeight,r)*cityScale;
+}
+float cityMap(float3 p){
+    float spacing=max(blockSpacing,0.1);
+    float2 cell=floor(p.xz/spacing);
+    float2 local=mod(p.xz,spacing);
+    float h=cityHeight(cell);
+    float width=spacing*mix(0.28,0.47,buildingDensity);
+    float2 center=float2(spacing*0.5);
+    float d=boxCity(float3(local.x-center.x,p.y-h*0.5,local.y-center.y),float3(width,h*0.5,width));
+    float densityMask=step(1.0-buildingDensity,cityHash(cell+float2(7.7,11.3)));
+    d=mix(100.0,d,densityMask);
+    float ground=p.y;
+    return min(d,ground);
+}
+float3 cityNormal(float3 p){
+    float e=0.002;
+    return normalize(float3(cityMap(p+float3(e,0,0))-cityMap(p-float3(e,0,0)),
+                            cityMap(p+float3(0,e,0))-cityMap(p-float3(0,e,0)),
+                            cityMap(p+float3(0,0,e))-cityMap(p-float3(0,0,e))));
+}
+float3 rotateCity(float3 p,float yaw,float pitch){
+    float cy=cos(yaw),sy=sin(yaw),cp=cos(pitch),sp=sin(pitch);
+    p=float3(cy*p.x-sy*p.z,p.y,sy*p.x+cy*p.z);
+    return float3(p.x,cp*p.y-sp*p.z,sp*p.y+cp*p.z);
+}
+half4 main(float2 coord){
+    float2 uv=coord/max(size,float2(1.0))-0.5;
+    uv.x*=size.x/max(size.y,1.0);
+    float yaw=radians(cameraYaw); float pitch=radians(cameraPitch);
+    float3 ro=float3(0.0,cameraHeight,-cameraDistance);
+    float3 rd=normalize(float3(uv*1.7,1.0));
+    rd=rotateCity(rd,yaw,pitch); ro=rotateCity(ro,yaw,pitch);
+    float travel=0.0; bool hit=false; float3 pos=ro;
+    for(int i=0;i<96;i++){
+        pos=ro+rd*travel;
+        float d=cityMap(pos);
+        if(d<0.002){hit=true;break;}
+        travel+=max(d*0.82,0.005);
+        if(travel>140.0)break;
+    }
+    half4 src=image.eval(coord);
+    float3 sky=skyColor.rgb*(0.75+0.25*max(rd.y,0.0));
+    if(!hit) return half4(mix(float3(src.rgb),sky,1.0-blend),1.0);
+    float3 normal=cityNormal(pos);
+    float3 lightDir=normalize(float3(-0.4,0.8,-0.25));
+    float diffuse=max(dot(normal,lightDir),0.0);
+    float3 color=buildingColor.rgb*(0.22+diffuse*lightIntensity);
+    float spacing=max(blockSpacing,0.1);
+    float2 cell=floor(pos.xz/spacing);
+    float2 local=mod(pos.xz,spacing);
+    float h=cityHeight(cell);
+    float windowBand=step(0.12,fract(pos.y*1.8))*step(fract(pos.y*1.8),0.82);
+    float windowGrid=step(0.17,fract(local.x*3.0/spacing))*step(fract(local.x*3.0/spacing),0.84);
+    float lit=step(0.42,cityHash(cell+floor(pos.y*2.0)))*windowBand*windowGrid*nightLights;
+    color=mix(color,windowColor.rgb,lit);
+    float road=step(streetWidth,local.x)*step(streetWidth,local.y);
+    color=mix(color,color*1.08,road*0.12);
+    float fogAmount=1.0-exp(-travel*0.018*fog);
+    color=mix(color,sky,fogAmount);
+    color=clamp(color,0.0,1.0);
+    return half4(mix(color,float3(src.rgb),blend),1.0);
+}
+""",
+    "cover_file": "nova-effect-city-3d.png"
+})
+
 SDF3D_COMMON_PARAMS = [
     {"id":"positionX","label":"世界位置 X","type":"float","default":0.0,"min":-1000.0,"max":1000.0,"step":1.0},
     {"id":"positionY","label":"世界位置 Y","type":"float","default":100.0,"min":-1000.0,"max":1000.0,"step":1.0},
