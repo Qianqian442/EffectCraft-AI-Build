@@ -370,6 +370,18 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
         "fn pointillism(",
         "fn hexagons(",
         "fn hologram(",
+        'const NEON_OUTLINE_ID: &str = "nova.effect.neon-outline"',
+        'const CROSS_HATCH_ID: &str = "nova.effect.cross-hatch"',
+        'const OIL_PAINT_ID: &str = "nova.effect.oil-paint"',
+        'const GLITCH_ID: &str = "nova.effect.glitch"',
+        'const PIXELATE_ID: &str = "nova.effect.pixelate"',
+        'const POSTERIZE_ID: &str = "nova.effect.posterize"',
+        "fn neon_outline(",
+        "fn cross_hatch(",
+        "fn oil_paint(",
+        "fn digital_glitch(",
+        "fn pixelate(",
+        "fn posterize(",
     )
     missing_stylize = [token for token in stylize_required if token not in stylize_text]
     if missing_stylize:
