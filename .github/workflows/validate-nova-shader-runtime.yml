@@ -1,4 +1,5 @@
 name: Validate Nova shader runtime, native effects and covers
+# Batch 13 adds localized AE Alpha Levels, HLS Color Balance and six-band Black & White.
 
 on:
   push:
