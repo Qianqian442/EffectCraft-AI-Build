@@ -1428,6 +1428,7 @@ pub const TIME_DEPENDENT: &[&str] = &[
     "nova.effect.bcc3dimageshatter",
     "nova.effect.crt",
     "nova.effect.hologram",
+    "nova.effect.glitch",
 ];
 
 /// See [`TIME_DEPENDENT`].
