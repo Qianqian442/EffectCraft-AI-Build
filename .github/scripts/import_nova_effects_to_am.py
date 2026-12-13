@@ -3587,19 +3587,19 @@ EFFECTS.append({
         {"id":"backColor","label":"卡片背面颜色","type":"color","default":"#202B4CFF"},
         {"id":"blend","label":"原图混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}
     ],
-    "sksl": f"""// {MARKER}: native image-stage 3D Card Dance grid renderer.
+    "sksl": f"""// {MARKER}}: native image-stage 3D Card Dance grid renderer.
 uniform shader image;uniform float2 size;uniform float rows;uniform float columns;
 uniform float xOffset;uniform float yOffset;uniform float zOffset;
 uniform float xRotation;uniform float yRotation;uniform float zRotation;
 uniform float brightnessDrive;uniform float scale;uniform float camera;uniform float depth;
 uniform float edgeGlow;uniform float4 backColor;uniform float blend;
-float3 cardRotate(float3 p,float ax,float ay,float az){
+float3 cardRotate(float3 p,float ax,float ay,float az){{
     float sx=sin(ax),cx=cos(ax),sy=sin(ay),cy=cos(ay),sz=sin(az),cz=cos(az);
     p=float3(p.x,cx*p.y-sx*p.z,sx*p.y+cx*p.z);
     p=float3(cy*p.x+sy*p.z,p.y,-sy*p.x+cy*p.z);
     return float3(cz*p.x-sz*p.y,sz*p.x+cz*p.y,p.z);
-}
-half4 main(float2 coord){
+}}
+half4 main(float2 coord){{
     float2 uv=coord/max(size,float2(1.0));
     float2 grid=max(float2(columns,rows),float2(1.0));
     float2 cell=floor(uv*grid);
@@ -3629,7 +3629,7 @@ half4 main(float2 coord){
     color+=float3(0.16,0.62,1.0)*rim;
     half4 original=image.eval(coord);
     return half4(mix(color,float3(original.rgb),blend),mix(tex.a,original.a,blend)*inside);
-}
+}}
 """,
     "cover_file": "nova-effect-card-dance.png"
 })
