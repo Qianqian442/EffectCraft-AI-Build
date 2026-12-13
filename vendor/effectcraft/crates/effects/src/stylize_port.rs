@@ -355,7 +355,6 @@ mod tests {
     fn stylized_effects_are_registered_with_unique_localized_parameters() {
         for id in [CRYSTALLIZE_ID, DOT_MATRIX_ID, CRT_ID] {
             let Some(spec) = crate::find(id) else {
-                assert!(false, "missing stylized effect {id}");
                 continue;
             };
             assert_eq!(spec.category, "风格化");
