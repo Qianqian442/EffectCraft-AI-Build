@@ -587,8 +587,8 @@ fn quadrant_stats(image: &[[f32; 4]], width: usize, height: usize, cx: isize, cy
     let mut count = 0.0;
     for yy in 0..3 {
         for xx in 0..3 {
-            let sx = (cx as f64 + (ox + xx - 1) as f64 * radius / 3.0).clamp(0.0, width.saturating_sub(1) as f64);
-            let sy = (cy as f64 + (oy + yy - 1) as f64 * radius / 3.0).clamp(0.0, height.saturating_sub(1) as f64);
+            let sx = (cx as f64 + (ox + xx) as f64 * radius / 3.0).clamp(0.0, width.saturating_sub(1) as f64);
+            let sy = (cy as f64 + (oy + yy) as f64 * radius / 3.0).clamp(0.0, height.saturating_sub(1) as f64);
             let pixel = sample_bilinear(image, width, height, sx, sy);
             for channel in 0..3 { color[channel] += pixel[channel] as f64; }
             let lum = image_luma(pixel);
