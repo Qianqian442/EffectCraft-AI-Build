@@ -907,7 +907,12 @@ jobs:
           test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-vignette.png"
           test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-posterize.png"
           test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-gm-scanlines.png"
-          echo "Dog-photo covers rendered from the matching native effects; no archive thumbnails used."
+          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-invert.png"
+          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-sepia.png"
+          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-temperature.png"
+          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-saturation.png"
+          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-am-exposure.png"
+          echo "Eight dog-photo covers rendered from the matching native effects; no archive thumbnails used."
 
       - name: Integrate audited Nova native image-stage effects
         env:
@@ -920,6 +925,11 @@ jobs:
           grep -Fq 'nova.effect.vignette' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.posterize' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
           grep -Fq 'gm.custom.scanlines' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.invert' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.sepia' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.temperature' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.saturation' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.am-exposure' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
           grep -Fq 'v.extend(nova_native::specs());' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
 
       - name: Expand the actual Android EffectCraft runtime to 256 effect plug-ins
@@ -1087,13 +1097,28 @@ jobs:
           test -s absentmotion/shared/assets/effects/nova-vignette.json
           test -s absentmotion/shared/assets/effects/nova-capcut-posterize.json
           test -s absentmotion/shared/assets/effects/nova-gm-scanlines.json
+          test -s absentmotion/shared/assets/effects/nova-capcut-invert.json
+          test -s absentmotion/shared/assets/effects/nova-capcut-sepia.json
+          test -s absentmotion/shared/assets/effects/nova-capcut-temperature.json
+          test -s absentmotion/shared/assets/effects/nova-capcut-saturation.json
+          test -s absentmotion/shared/assets/effects/nova-am-exposure.json
           test -s absentmotion/shared/assets/effects/thumb/nova-vignette.webp
           test -s absentmotion/shared/assets/effects/thumb/nova-capcut-posterize.webp
           test -s absentmotion/shared/assets/effects/thumb/nova-gm-scanlines.webp
+          test -s absentmotion/shared/assets/effects/thumb/nova-capcut-invert.webp
+          test -s absentmotion/shared/assets/effects/thumb/nova-capcut-sepia.webp
+          test -s absentmotion/shared/assets/effects/thumb/nova-capcut-temperature.webp
+          test -s absentmotion/shared/assets/effects/thumb/nova-capcut-saturation.webp
+          test -s absentmotion/shared/assets/effects/thumb/nova-am-exposure.webp
           grep -Fq 'nova-vignette' absentmotion/shared/assets/effects/index.json
           grep -Fq 'nova-capcut-posterize' absentmotion/shared/assets/effects/index.json
           grep -Fq 'nova-gm-scanlines' absentmotion/shared/assets/effects/index.json
-          echo "AM now has three native SkSL Nova/archive effects and their processed dog-photo covers."
+          grep -Fq 'nova-capcut-invert' absentmotion/shared/assets/effects/index.json
+          grep -Fq 'nova-capcut-sepia' absentmotion/shared/assets/effects/index.json
+          grep -Fq 'nova-capcut-temperature' absentmotion/shared/assets/effects/index.json
+          grep -Fq 'nova-capcut-saturation' absentmotion/shared/assets/effects/index.json
+          grep -Fq 'nova-am-exposure' absentmotion/shared/assets/effects/index.json
+          echo "AM now has eight native SkSL archive effects and their processed dog-photo covers."
 
       - name: Patch native AM external navigation and trim home navigation
         env:
