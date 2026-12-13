@@ -109,6 +109,13 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         #[cfg(nova_ae_find_edges_cover)]
         "nova.effect.ae.findedges" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-find-edges.png"))[..]),
 
+        #[cfg(nova_ae_tritone_cover)]
+        "nova.effect.aetritone" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-tritone.png"))[..]),
+        #[cfg(nova_ae_luma_key_cover)]
+        "nova.effect.ae.lumakey" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-luma-key.png"))[..]),
+        #[cfg(nova_ae_grid_cover)]
+        "nova.effect.ae.grid" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-grid.png"))[..]),
+
         #[cfg(nova_capcut_wave_cover)]
         "nova.effect.capcut.wave" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-wave.png"))[..]),
         #[cfg(nova_capcut_scan_lines_cover)]
