@@ -15,7 +15,7 @@ use crate::card3d::{Lighting, Proj};
 use crate::generate::value_noise;
 use crate::sim::{Acc, Post, Shape, Sprite, SpritePlan, h, hs, pct, pt, raster, spec, splat};
 use crate::util::{Plane, SimCache, gauss_plane, layer_or_self, params_key, unpremul};
-use crate::{Buf, EffectCtx, EffectEnv, EffectSpec, Params, Value, col, num, p, popup, slider};
+use crate::{Buf, EffectCtx, EffectEnv, EffectSpec, Params, col, num, p, popup, slider};
 
 mod foam;
 mod pieces;
@@ -41,6 +41,7 @@ use shatter::SHATTER_PATTERNS;
 pub use surfaces::{CausticsSetup, WavePlan, Waves, caustics_setup, wave_world_plan};
 
 
+// NOVA_BCC_IMAGE_SHATTER_ADAPTER_V1
 /// Independent BCC-style 3D image shatter adapter using EffectCraft's existing
 /// perspective polygon-shatter renderer. It does not clone BCC's proprietary DLL.
 pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
