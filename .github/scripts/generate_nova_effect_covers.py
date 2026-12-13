@@ -943,6 +943,92 @@ def capcut_ripple_cover(rgb: np.ndarray) -> np.ndarray:
     sy=np.clip(np.round((v+ny*wave)*h-0.5).astype(int),0,h-1)
     return rgb[sy,sx]
 
+
+def capcut_shadow_play_cover(rgb):
+    y=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=-1,keepdims=True)
+    t=np.clip((y-0.3)/0.2,0.0,1.0); t=t*t*(3-2*t)
+    return np.clip(np.array([1.0,0.4,0.2],dtype=np.float32)*t,0.0,1.0)
+
+def capcut_tunnel_vision_cover(rgb):
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]; u=(xx+0.5)/w;v=(yy+0.5)/h
+    d=np.sqrt(((u-0.5)*w/h)**2+(v-0.5)**2); m=1.0-np.clip((d-0.35)/0.25,0.0,1.0)
+    m=m*m*(3-2*m); return rgb*m[...,None]
+
+def blurr_color_key_cover(rgb):
+    d=np.sqrt(np.sum((rgb-np.array([1.0,0.0,1.0],dtype=np.float32))**2,axis=-1))
+    m=np.clip((d-0.2)/0.101,0.0,1.0);m=m*m*(3-2*m)
+    return rgb*m[...,None]
+
+def ae_reduce_interlace_cover(rgb):
+    return np.clip((np.roll(rgb,1,axis=0)+2.0*rgb+np.roll(rgb,-1,axis=0))*0.25,0.0,1.0)
+
+def ultramotion_height_displace_cover(rgb):
+    h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w]
+    lum=np.sum(rgb*np.array([0.2126,0.7152,0.0722],dtype=np.float32),axis=-1)
+    sx=np.clip(np.round(xx+0.04*(lum-0.5)*w).astype(int),0,w-1)
+    sy=np.clip(np.round(yy).astype(int),0,h-1)
+    return rgb[sy,sx]
+
+def ultramotion_gradient_flow_cover(rgb):
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]; u=xx/w;v=yy/h
+    t=0.5+0.5*np.sin(u*2.0+v*3.0+0.37*0.4)
+    a=np.array([1.0,0.25,0.75],dtype=np.float32);b=np.array([0.25,0.75,1.0],dtype=np.float32)
+    grad=a[None,None,:]*(1-t[...,None])+b[None,None,:]*t[...,None]
+    return np.clip(rgb*0.4+grad*0.6,0.0,1.0)
+
+def ultramotion_luminance_fog_cover(rgb):
+    lum=np.sum(rgb*np.array([0.2126,0.7152,0.0722],dtype=np.float32),axis=-1,keepdims=True)
+    f=1.0-np.clip((lum-0.1)/0.6,0.0,1.0);f=f*f*(3-2*f)*0.4
+    return np.clip(rgb*(1-f)+np.array([0.69,0.75,0.82],dtype=np.float32)*f,0.0,1.0)
+
+def blurr_color_ramp_cover(rgb):
+    lum=np.sum(rgb*np.array([0.2126,0.7152,0.0722],dtype=np.float32),axis=-1,keepdims=True)
+    return np.clip(np.repeat(lum,3,axis=-1),0.0,1.0)
+
+def capcut_light_leak_cover(rgb):
+    h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w];u=xx/w;v=yy/h
+    d=np.sqrt((u-0.1)**2+(v-0.9)**2);f=np.exp(-(d*d)/(0.55*0.55*0.5))*0.7
+    leak=np.array([1.0,0.69,0.44],dtype=np.float32)
+    return np.clip(1.0-(1.0-rgb)*(1.0-leak*f[...,None]),0.0,1.0)
+
+def capcut_pinch_cover(rgb):
+    h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w];u=(xx+0.5)/w;v=(yy+0.5)/h
+    dx=(u-0.5)*w/h;dy=v-0.5;r=np.sqrt(dx*dx+dy*dy)/0.4
+    f=1.0-np.clip(r,0.0,1.0);f=f*f*(3-2*f);k=1.0+0.5*f
+    sx=np.clip(np.round((0.5+dx/k/(w/h))*w-0.5).astype(int),0,w-1)
+    sy=np.clip(np.round((0.5+dy/k)*h-0.5).astype(int),0,h-1)
+    return rgb[sy,sx]
+
+def capcut_vortex_cover(rgb):
+    h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w];u=(xx+0.5)/w;v=(yy+0.5)/h
+    dx=(u-0.5)*w/h;dy=v-0.5;r=np.sqrt(dx*dx+dy*dy)/0.4
+    f=1.0-np.clip(r,0.0,1.0);f=f*f*(3-2*f);ang=(3.0+0.37*0.5)*f
+    c=np.cos(ang);s=np.sin(ang);rx=c*dx-s*dy;ry=s*dx+c*dy
+    sx=np.clip(np.round((0.5+rx/(w/h))*w-0.5).astype(int),0,w-1)
+    sy=np.clip(np.round((0.5+ry)*h-0.5).astype(int),0,h-1)
+    return rgb[sy,sx]
+
+def blurr_flash_cover(rgb):
+    pulse=(0.5+0.5*np.sin(0.37*3.0))**4*0.8
+    return np.clip(rgb+pulse,0.0,1.0)
+
+def capcut_pulse_wave_cover(rgb):
+    h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w];u=(xx+0.5)/w;v=(yy+0.5)/h
+    r=np.sqrt(((u-0.5)*w/h)**2+(v-0.5)**2);t=(0.37*1.0)%1.0
+    ring=1.0-np.clip(abs(r-t)/0.04,0.0,1.0);ring=ring*ring*(3-2*ring)
+    return np.clip(rgb+ring[...,None]*(1-t),0.0,1.0)
+
+def capcut_hex_pixelate_cover(rgb):
+    h,w,_=rgb.shape;yy,xx=np.mgrid[0:h,0:w];size=40.0;ar=w/h
+    px=(xx+0.5)/w*ar*size;py=(yy+0.5)/h*size
+    ax,ay=1.0,1.732;hx,hy=ax*0.5,ay*0.5
+    ix=(np.floor(px/ax)+0.5)*ax;iy=(np.floor(py/ay)+0.5)*ay
+    jx=(np.floor((px-hx)/ax)+0.5)*ax+hx;jy=(np.floor((py-hy)/ay)+0.5)*ay+hy
+    choose=((px-ix)**2+(py-iy)**2)<((px-jx)**2+(py-jy)**2)
+    cx=np.where(choose,ix,jx)/size/ar;cy=np.where(choose,iy,jy)/size
+    sx=np.clip(np.round(cx*w-0.5).astype(int),0,w-1);sy=np.clip(np.round(cy*h-0.5).astype(int),0,h-1)
+    return rgb[sy,sx]
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1105,6 +1191,20 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.synthwave": ("nova-effect-capcut-synthwave.png", capcut_synthwave_cover(base)),
         "nova.effect.capcut.shaking": ("nova-effect-capcut-shaking.png", capcut_shaking_cover(base)),
         "nova.effect.capcut.ripple": ("nova-effect-capcut-ripple.png", capcut_ripple_cover(base)),
+        "nova.effect.capcut.shadow.play": ("nova-effect-capcut-shadow-play.png", capcut_shadow_play_cover(base)),
+        "nova.effect.capcut.tunnel.vision": ("nova-effect-capcut-tunnel-vision.png", capcut_tunnel_vision_cover(base)),
+        "nova.effect.blurr.color_key": ("nova-effect-blurr-color-key.png", blurr_color_key_cover(base)),
+        "nova.effect.ae.reduceinterlace": ("nova-effect-ae-reduceinterlace.png", ae_reduce_interlace_cover(base)),
+        "nova.effect.ultramotion.height_displace": ("nova-effect-ultramotion-height-displace.png", ultramotion_height_displace_cover(base)),
+        "nova.effect.ultramotion.gradient_flow": ("nova-effect-ultramotion-gradient-flow.png", ultramotion_gradient_flow_cover(base)),
+        "nova.effect.ultramotion.luminance_fog": ("nova-effect-ultramotion-luminance-fog.png", ultramotion_luminance_fog_cover(base)),
+        "nova.effect.blurr.color_ramp": ("nova-effect-blurr-color-ramp.png", blurr_color_ramp_cover(base)),
+        "nova.effect.capcut.light-leak": ("nova-effect-capcut-light-leak.png", capcut_light_leak_cover(base)),
+        "nova.effect.capcut.pinch": ("nova-effect-capcut-pinch.png", capcut_pinch_cover(base)),
+        "nova.effect.capcut.vortex": ("nova-effect-capcut-vortex.png", capcut_vortex_cover(base)),
+        "nova.effect.blurr.flash": ("nova-effect-blurr-flash.png", blurr_flash_cover(base)),
+        "nova.effect.capcut.pulse.wave": ("nova-effect-capcut-pulse-wave.png", capcut_pulse_wave_cover(base)),
+        "nova.effect.capcut.hex.pixelate": ("nova-effect-capcut-hex-pixelate.png", capcut_hex_pixelate_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -1269,6 +1369,20 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.synthwave": {"intensity": 1.0},
                 "nova.effect.capcut.shaking": {"amount": 0.008, "speed": 4.5, "time": 0.37},
                 "nova.effect.capcut.ripple": {"origin": [0.5, 0.5], "amount": 0.015, "frequency": 25.0, "speed": 3.0, "time": 0.37},
+                "nova.effect.capcut.shadow.play": {"threshold": 0.4, "softness": 0.1, "bgColor": "#FF6633"},
+                "nova.effect.capcut.tunnel.vision": {"center": [0.5, 0.5], "radius": 0.35, "softness": 0.25},
+                "nova.effect.blurr.color_key": {"keyColor": "#FF00FF00", "tolerance": 0.2, "softness": 0.1, "invert": False},
+                "nova.effect.ae.reduceinterlace": {"softness": 1.0},
+                "nova.effect.ultramotion.height_displace": {"strength": 0.04, "direction": [1.0, 0.0]},
+                "nova.effect.ultramotion.gradient_flow": {"colorA": "#FFFF40BF", "colorB": "#FF40BFFF", "speed": 0.4, "blend": 0.6, "time": 0.37},
+                "nova.effect.ultramotion.luminance_fog": {"color": "#FFB0C0D0", "density": 0.4, "low": 0.1, "high": 0.7},
+                "nova.effect.blurr.color_ramp": {"colorA": "#FF000000", "colorB": "#FFFFFFFF", "low": 0.0, "high": 1.0, "mistura": 1.0},
+                "nova.effect.capcut.light-leak": {"posX": 0.1, "posY": 0.9, "leakColor": "#FFFFB070", "intensity": 0.7, "radius": 0.55},
+                "nova.effect.capcut.pinch": {"center": [0.5, 0.5], "amount": 0.5, "radius": 0.4},
+                "nova.effect.capcut.vortex": {"center": [0.5, 0.5], "strength": 3.0, "radius": 0.4, "speed": 0.5, "time": 0.37},
+                "nova.effect.blurr.flash": {"strength": 0.8, "speed": 3.0, "color": "#FFFFFFFF", "time": 0.37},
+                "nova.effect.capcut.pulse.wave": {"origin": [0.5, 0.5], "rate": 1.0, "thickness": 0.04, "color": "#FFFFFFFF", "time": 0.37},
+                "nova.effect.capcut.hex.pixelate": {"size": 40.0},
                 "nova.effect.aefill": {"color": "#FF0000", "invert": 0.0, "opacity": 1.0},
                 "nova.effect.capcut.gradient.map": {"low": "#120033", "high": "#FFBF70", "gamma": 1.0},
                 "nova.effect.ae.emboss": {"direction": 45.0, "relief": 1.0, "contrast": 100.0},
@@ -1365,6 +1479,16 @@ def self_test() -> None:
         image = transform(spatial_fixture)
         assert image.shape == spatial_fixture.shape and np.isfinite(image).all()
         assert not np.allclose(image, spatial_fixture)
+
+    for transform in (capcut_shadow_play_cover, capcut_tunnel_vision_cover, blurr_color_key_cover, ae_reduce_interlace_cover, ultramotion_gradient_flow_cover, ultramotion_luminance_fog_cover, blurr_color_ramp_cover, capcut_light_leak_cover, blurr_flash_cover, capcut_pulse_wave_cover):
+        image = transform(fixture)
+        assert image.shape == fixture.shape and np.isfinite(image).all()
+        assert not np.allclose(image, fixture)
+    spatial_large = np.tile(fixture, (8, 8, 1))
+    for transform in (ultramotion_height_displace_cover, capcut_pinch_cover, capcut_vortex_cover, capcut_hex_pixelate_cover):
+        image = transform(spatial_large)
+        assert image.shape == spatial_large.shape and np.isfinite(image).all()
+        assert not np.allclose(image, spatial_large)
     for render in (capcut_rolling_shutter_cover, capcut_heat_haze_cover, capcut_wiggle_cover, capcut_slit_scan_cover, capcut_butterfly_cover):
         assert render(fixture).shape == fixture.shape
         assert np.all(np.isfinite(render(fixture)))

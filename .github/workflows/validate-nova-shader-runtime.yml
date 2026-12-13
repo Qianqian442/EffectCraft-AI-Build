@@ -68,7 +68,7 @@ jobs:
           raw = BytesIO()
           image.save(raw, format="PNG")
           manifest = render_covers(raw.getvalue(), root)
-          assert len(manifest["covers"]) == 150
+          assert len(manifest["covers"]) == 164
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
@@ -151,11 +151,25 @@ jobs:
           grep -Fq 'nova.effect.capcut.synthwave' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.shaking' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.ripple' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.shadow.play' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.tunnel.vision' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.blurr.color_key' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.reduceinterlace' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ultramotion.height_displace' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ultramotion.gradient_flow' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ultramotion.luminance_fog' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.blurr.color_ramp' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.light-leak' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.pinch' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.vortex' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.blurr.flash' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.pulse.wave' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.hex.pixelate' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.vibrance' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.am-invert' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.solarize' "$TMP/engine/crates/effects/src/nova_native.rs"
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
-          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 152
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 166
           test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-posterize.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-gm-scanlines.webp"
@@ -315,6 +329,34 @@ jobs:
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-shaking.webp"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-shaking.json"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-ripple.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-shadow-play.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-tunnel-vision.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-blurr-color_key.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-reduceinterlace.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-height_displace.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-gradient_flow.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-luminance_fog.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-blurr-color_ramp.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-light-leak.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-pinch.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-vortex.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-blurr-flash.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-pulse-wave.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-hex-pixelate.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-shadow-play.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-tunnel-vision.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-blurr-color_key.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-ae-reduceinterlace.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-ultramotion-height_displace.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-ultramotion-gradient_flow.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-ultramotion-luminance_fog.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-blurr-color_ramp.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-light-leak.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-pinch.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-vortex.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-blurr-flash.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-pulse-wave.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-hex-pixelate.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-ripple.json"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-bleach-bypass.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cross-process.webp"
@@ -415,6 +457,20 @@ jobs:
           grep -Fq 'nova.effect.capcut.synthwave' crates/ui-egui/src/panels/effects_presets.rs
           grep -Fq 'nova.effect.capcut.shaking' crates/ui-egui/src/panels/effects_presets.rs
           grep -Fq 'nova.effect.capcut.ripple' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.shadow.play' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.tunnel.vision' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.blurr.color_key' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.reduceinterlace' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ultramotion.height_displace' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ultramotion.gradient_flow' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ultramotion.luminance_fog' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.blurr.color_ramp' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.light-leak' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.pinch' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.vortex' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.blurr.flash' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.pulse.wave' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.hex.pixelate' crates/ui-egui/src/panels/effects_presets.rs
       - name: Test GLSL to WGSL translation
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-nova-shaders --lib

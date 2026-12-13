@@ -334,6 +334,35 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         #[cfg(nova_capcut_ripple_cover)]
         "nova.effect.capcut.ripple" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-ripple.png"))[..]),
 
+        #[cfg(nova_capcut_shadow_play_cover)]
+        "nova.effect.capcut.shadow.play" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-shadow-play.png"))[..]),
+        #[cfg(nova_capcut_tunnel_vision_cover)]
+        "nova.effect.capcut.tunnel.vision" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-tunnel-vision.png"))[..]),
+        #[cfg(nova_blurr_color_key_cover)]
+        "nova.effect.blurr.color_key" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-blurr-color-key.png"))[..]),
+        #[cfg(nova_ae_reduceinterlace_cover)]
+        "nova.effect.ae.reduceinterlace" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-reduceinterlace.png"))[..]),
+        #[cfg(nova_ultramotion_height_displace_cover)]
+        "nova.effect.ultramotion.height_displace" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ultramotion-height-displace.png"))[..]),
+        #[cfg(nova_ultramotion_gradient_flow_cover)]
+        "nova.effect.ultramotion.gradient_flow" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ultramotion-gradient-flow.png"))[..]),
+        #[cfg(nova_ultramotion_luminance_fog_cover)]
+        "nova.effect.ultramotion.luminance_fog" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ultramotion-luminance-fog.png"))[..]),
+        #[cfg(nova_blurr_color_ramp_cover)]
+        "nova.effect.blurr.color_ramp" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-blurr-color-ramp.png"))[..]),
+        #[cfg(nova_capcut_light_leak_cover)]
+        "nova.effect.capcut.light-leak" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-light-leak.png"))[..]),
+        #[cfg(nova_capcut_pinch_cover)]
+        "nova.effect.capcut.pinch" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pinch.png"))[..]),
+        #[cfg(nova_capcut_vortex_cover)]
+        "nova.effect.capcut.vortex" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-vortex.png"))[..]),
+        #[cfg(nova_blurr_flash_cover)]
+        "nova.effect.blurr.flash" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-blurr-flash.png"))[..]),
+        #[cfg(nova_capcut_pulse_wave_cover)]
+        "nova.effect.capcut.pulse.wave" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pulse-wave.png"))[..]),
+        #[cfg(nova_capcut_hex_pixelate_cover)]
+        "nova.effect.capcut.hex.pixelate" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-hex-pixelate.png"))[..]),
+
 
 
 
