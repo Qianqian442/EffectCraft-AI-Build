@@ -252,6 +252,22 @@ def capcut_pop_art(rgb: np.ndarray) -> np.ndarray:
     return low*(1.0-lum)+high*lum
 
 
+
+def ae_levels(rgb: np.ndarray) -> np.ndarray:
+    out = rgb.copy()
+    # Thumbnail uses the AE Levels preview's tightened input range.
+    black, white, gamma = 0.2, 0.7, 1.0
+    span = white - black
+    t = np.clip((rgb-black)/span,0.0,1.0)
+    return np.clip(np.power(t,1.0/gamma),0.0,1.0)
+
+
+def ae_cc_threshold(rgb: np.ndarray) -> np.ndarray:
+    luma = rgb[...,0]*0.299 + rgb[...,1]*0.587 + rgb[...,2]*0.114
+    binary = (luma >= 0.5).astype(np.float32)
+    return np.repeat(binary[...,None],3,axis=2)
+
+
 def decode_reference() -> bytes:
     value = os.environ.get("AE_DOG_REFERENCE_IMAGE_B64", "").strip()
     if not value:
@@ -306,6 +322,8 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.duotone.pinkteal": ("nova-effect-capcut-duotone-pink-teal.png", capcut_duotone(base,(0.55,0.10,0.45),(0.60,1.00,0.95))),
         "nova.effect.capcut.duotone.redcyan": ("nova-effect-capcut-duotone-red-cyan.png", capcut_duotone(base,(0.70,0.10,0.15),(0.30,0.95,1.00))),
         "nova.effect.capcut.pop.art": ("nova-effect-capcut-pop-art.png", capcut_pop_art(base)),
+        "nova.effect.aelevels": ("nova-effect-ae-levels.png", ae_levels(base)),
+        "nova.effect.ae.ccthreshold": ("nova-effect-ae-cc-threshold.png", ae_cc_threshold(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -350,6 +368,8 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.duotone.pinkteal": {"intensity": 1.0},
                 "nova.effect.capcut.duotone.redcyan": {"intensity": 1.0},
                 "nova.effect.capcut.pop.art": {},
+                "nova.effect.aelevels": {"inputBlack": 0.2, "inputWhite": 0.7, "gamma": 1.0},
+                "nova.effect.ae.ccthreshold": {"threshold": 0.5},
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -388,6 +408,8 @@ def self_test() -> None:
     assert not np.allclose(capcut_duotone(fixture,(0.55,0.1,0.45),(0.6,1.0,0.95)), fixture)
     assert not np.allclose(capcut_duotone(fixture,(0.7,0.1,0.15),(0.3,0.95,1.0)), fixture)
     assert not np.allclose(capcut_pop_art(fixture), fixture)
+    assert not np.allclose(ae_levels(fixture), fixture)
+    assert not np.allclose(ae_cc_threshold(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
