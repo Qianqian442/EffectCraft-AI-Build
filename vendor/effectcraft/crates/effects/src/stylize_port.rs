@@ -1110,7 +1110,7 @@ fn star_layer(u: f64, v: f64, density: f64, speed: f64, time: f64) -> f64 {
     let cy=gy.floor();
     let fx=fract(gx)-0.5;
     let fy=fract(gy)-0.5;
-    let r=star_hash(cx,cy);
+    let r=stylize_hash2(cx,cy);
     let r2=star_hash(cx+31.1,cy+31.1);
     if r<0.9{return 0.0;}
     let px=(r-0.5)*0.4;
@@ -1246,6 +1246,10 @@ fn star_tunnel_3d(ctx: &EffectCtx, mut buf: Buf) -> Buf {
 }
 
 
+fn stylize_hash2(x:f64,y:f64)->f64 {
+    fract((x*127.1+y*311.7).sin()*43758.5453)
+}
+
 const ORDERED_DITHER_ID: &str = "nova.effect.ultramotion.ordereddither";
 const PIXEL_SORT_VERT_ID: &str = "nova.effect.ultramotion.pixelsortvert";
 const HOLOMATRIX_II_ID: &str = "nova.effect.ultramotion.holomatrix_ii";
@@ -1301,7 +1305,7 @@ fn holo_matrix_ii(ctx: &EffectCtx, mut buf: Buf) -> Buf {
             let phase=fract(time*0.27+seed*3.0);
             let bar=(1.0-smoothstep(0.2,0.35,(fx-0.5).abs()))
                 *(1.0-smoothstep(0.43,0.5,(fy-0.5).abs()));
-            let glyph=(star_hash(cx+(time*speed).floor(),cy+7.13)>0.42) as u8 as f64;
+            let glyph=(stylize_hash2(cx+(time*speed).floor(),cy+7.13)>0.42) as u8 as f64;
             let pulse=(0.5+0.5*(phase*std::f64::consts::TAU).cos());
             let matrix=(bar*glyph*pulse*glow).clamp(0.0,1.0);
             let index=y*width+x;
