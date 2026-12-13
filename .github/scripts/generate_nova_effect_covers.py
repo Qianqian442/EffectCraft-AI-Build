@@ -1482,6 +1482,79 @@ def card_dance_cover(rgb: np.ndarray) -> np.ndarray:
     return np.asarray(canvas, dtype=np.float32) / 255.0
 
 
+def ascii_art_cover(rgb: np.ndarray) -> np.ndarray:
+    """Terminal-style dot-matrix approximation of the native ASCII Art effect."""
+    h, w, _ = rgb.shape
+    canvas = Image.new("RGB", (w, h), (0, 18, 8))
+    draw = ImageDraw.Draw(canvas)
+    cell = max(5, int(min(w, h) / 17))
+    for y in range(0, h, cell):
+        for x in range(0, w, cell):
+            sample = rgb[y:min(h, y+cell), x:min(w, x+cell)]
+            luma = float(np.mean(sample))
+            radius = luma * cell * 0.46
+            if radius > 0.5:
+                draw.ellipse((x+cell*0.5-radius, y+cell*0.5-radius,
+                              x+cell*0.5+radius, y+cell*0.5+radius),
+                             fill=(80, 255, 170))
+    return np.asarray(canvas, dtype=np.float32) / 255.0
+
+
+def pointillism_cover(rgb: np.ndarray) -> np.ndarray:
+    """Seurat-inspired colored dots sampled from the source image."""
+    h, w, _ = rgb.shape
+    canvas = Image.new("RGB", (w, h), (245, 240, 224))
+    draw = ImageDraw.Draw(canvas)
+    cell = max(4, int(min(w, h) / 22))
+    for y in range(0, h, cell):
+        for x in range(0, w, cell):
+            sample = rgb[y:min(h, y+cell), x:min(w, x+cell)]
+            color = np.mean(sample, axis=(0, 1))
+            radius = max(1.0, float(np.mean(color)) * cell * 0.39)
+            c = tuple(int(np.clip(v * 255, 0, 255)) for v in color)
+            draw.ellipse((x+cell/2-radius, y+cell/2-radius,
+                          x+cell/2+radius, y+cell/2+radius), fill=c)
+    return np.asarray(canvas, dtype=np.float32) / 255.0
+
+
+def hexagons_cover(rgb: np.ndarray) -> np.ndarray:
+    """Hexagonal mosaic cover with narrow dark borders."""
+    h, w, _ = rgb.shape
+    canvas = Image.new("RGB", (w, h), (8, 10, 16))
+    draw = ImageDraw.Draw(canvas)
+    size = max(8, int(min(w, h) / 9))
+    step_y = size * 1.72
+    step_x = size * 1.5
+    for row, y in enumerate(np.arange(-size, h + size, step_y)):
+        offset = step_x * (0.5 if row % 2 else 0.0)
+        for x in np.arange(-size, w + size, step_x):
+            cx = x + offset
+            cy = y
+            sx = int(np.clip(cx, 0, w-1))
+            sy = int(np.clip(cy, 0, h-1))
+            color = tuple(int(np.clip(v * 255, 0, 255)) for v in rgb[sy, sx])
+            points = []
+            for k in range(6):
+                a = np.deg2rad(60*k - 30)
+                points.append((cx + size*np.cos(a), cy + size*np.sin(a)))
+            draw.polygon(points, fill=color, outline=(5, 12, 20))
+    return np.asarray(canvas, dtype=np.float32) / 255.0
+
+
+def hologram_cover(rgb: np.ndarray) -> np.ndarray:
+    """Cyan projection treatment with scanlines and Sobel edge emphasis."""
+    gray = rgb.mean(axis=2)
+    gy, gx = np.gradient(gray)
+    edge = np.clip(np.sqrt(gx*gx + gy*gy) * 5.0, 0.0, 1.0)
+    h, w, _ = rgb.shape
+    yy = np.arange(h, dtype=np.float32)[:, None]
+    scan = 0.68 + 0.32 * (0.5 + 0.5 * np.sin(yy * (np.pi * 2.0 / 4.0)))
+    signal = np.clip(gray * 0.72 + edge * 1.7, 0.0, 1.0) * scan
+    cyan = np.stack((signal * 0.24, signal * 0.86, signal), axis=2)
+    background = rgb * 0.16
+    return np.clip(background + cyan, 0.0, 1.0).astype(np.float32)
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1501,6 +1574,10 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.crystallize": ("nova-effect-crystallize.png", crystallize_cover(base)),
         "nova.effect.dotmatrix": ("nova-effect-dotmatrix.png", dotmatrix_cover(base)),
         "nova.effect.crt": ("nova-effect-crt.png", crt_cover(base)),
+        "nova.effect.ascii-art": ("nova-effect-ascii-art.png", ascii_art_cover(base)),
+        "nova.effect.pointillism": ("nova-effect-pointillism.png", pointillism_cover(base)),
+        "nova.effect.hexagons": ("nova-effect-hexagons.png", hexagons_cover(base)),
+        "nova.effect.hologram": ("nova-effect-hologram.png", hologram_cover(base)),
         "nova.effect.ultramotion.galaxy": ("nova-effect-ultramotion-galaxy.png", ultramotion_galaxy_cover(base)),
         "nova.effect.ultramotion.neon_grid": ("nova-effect-ultramotion-neon-grid.png", ultramotion_neon_grid_cover(base)),
         "nova.effect.ultramotion.neonedges": ("nova-effect-ultramotion-neon-edges.png", ultramotion_neon_edges_cover(base)),
@@ -1912,6 +1989,10 @@ def self_test() -> None:
     card_cover = card_dance_cover(fixture)
     assert card_cover.shape == fixture.shape and np.isfinite(card_cover).all()
     assert not np.allclose(card_cover, fixture)
+    for transform in (ascii_art_cover, pointillism_cover, hexagons_cover, hologram_cover):
+        rendered = transform(fixture)
+        assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
+        assert not np.allclose(rendered, fixture)
     for transform in (ultramotion_galaxy_cover, ultramotion_neon_grid_cover, ultramotion_neon_edges_cover):
         image = transform(fixture)
         assert image.shape == fixture.shape and np.isfinite(image).all()
