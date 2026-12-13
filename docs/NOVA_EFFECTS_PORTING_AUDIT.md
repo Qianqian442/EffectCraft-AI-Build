@@ -172,3 +172,14 @@ The AE Exposure and Remove Color Matting effects have now also been added to the
 ## Native image-stage batch 10 — AE Mosaic
 
 Added the AE Mosaic renderer using the XML's horizontal/vertical block-center sampling rule, including the optional soft-color sampling mode. Added a regression test covering block sampling and alpha behavior. AM now has a matching SkSL EffectCatalog entry, three parameter controls, a dog-reference cover renderer, and validation assertions. Native source-registered count is now thirty-one; AM catalogue/cover paths cover fourteen effects. CI and Android verification remain pending.
+
+
+## Native image-stage batch 11 — four CapCut looks
+
+Added four archive-backed CapCut image-stage effects to the EffectCraft CPU renderer and AM EffectCatalog:
+- Bleach Bypass: grayscale/screen blend, contrast, then source mix.
+- Cross Process: per-channel shadow/highlight curves and intensity.
+- Clean: 0.92 power curve, luminance-shaped RGB lift, saturation adjustment and intensity.
+- Cinema Bars: configurable top/bottom letterbox bands.
+
+Each has Chinese parameter labels, a corresponding AM SkSL implementation, a dedicated dog-reference cover renderer, and CI assertions for source registration/catalogue/thumbnail presence. Native source registration is now thirty-five effects; AM catalogue and cover pipeline now include eighteen. The private dog image must still be configured in CI to produce final individual covers. Validation and Android build/device checks are pending.
