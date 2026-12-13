@@ -904,6 +904,45 @@ def nv_hexagon_cover(rgb: np.ndarray) -> np.ndarray:
     out[edge]=0.0
     return out
 
+
+def capcut_tv_static_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]
+    noise=np.mod(np.sin((xx+37.0)*12.9898+(yy+37.0)*78.233)*43758.5453,1.0)
+    return np.clip(rgb*0.6+noise[...,None]*0.4,0.0,1.0)
+
+def capcut_film_grain_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]
+    grain=np.mod(np.sin((xx+11.0)*12.9898+(yy+11.0)*78.233)*43758.5453,1.0)-0.5
+    return np.clip(rgb+grain[...,None]*0.15,0.0,1.0)
+
+def capcut_mosaic_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]; cell=max(0.03*h,1.0)
+    sx=np.clip((np.floor((xx+0.5)/cell)*cell+cell*0.5).astype(int),0,w-1)
+    sy=np.clip((np.floor((yy+0.5)/cell)*cell+cell*0.5).astype(int),0,h-1)
+    return rgb[sy,sx]
+
+def capcut_synthwave_cover(rgb: np.ndarray) -> np.ndarray:
+    y=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=-1,keepdims=True)
+    t=np.clip((y-0.1)/0.8,0.0,1.0); t=t*t*(3.0-2.0*t)
+    shadow=np.array([0.85,0.15,0.55],dtype=np.float32); high=np.array([0.30,0.95,1.05],dtype=np.float32)
+    return np.clip(rgb*(shadow+(high-shadow)*t)*1.25,0.0,1.0)
+
+def capcut_shaking_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]; t=0.37*4.5
+    dx=(np.sin(t*1.3)+np.sin(t*3.1)*0.4)*0.008*w
+    dy=(np.cos(t*1.7)+np.sin(t*2.3)*0.3)*0.008*h
+    return rgb[np.clip(np.round(yy+dy).astype(int),0,h-1),np.clip(np.round(xx+dx).astype(int),0,w-1)]
+
+def capcut_ripple_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]; u,v=(xx+0.5)/w,(yy+0.5)/h
+    aspect=w/h; dx,dy=(u-0.5)*aspect,v-0.5; radius=np.sqrt(dx*dx+dy*dy)
+    wave=np.sin(radius*25.0-0.37*3.0)*0.015
+    nx=np.divide(dx,radius,out=np.ones_like(dx),where=radius>1e-5)/aspect
+    ny=np.divide(dy,radius,out=np.zeros_like(dy),where=radius>1e-5)
+    sx=np.clip(np.round((u+nx*wave)*w-0.5).astype(int),0,w-1)
+    sy=np.clip(np.round((v+ny*wave)*h-0.5).astype(int),0,h-1)
+    return rgb[sy,sx]
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1060,6 +1099,12 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nv.effect.nodevideo-effect-stylize-mosaic": ("nova-effect-nv-mosaic.png", nv_mosaic_cover(base)),
         "nv.effect.nodevideo-effect-stylize-led": ("nova-effect-nv-led.png", nv_led_cover(base)),
         "nv.effect.nodevideo-effect-stylize-hexagon": ("nova-effect-nv-hexagon.png", nv_hexagon_cover(base)),
+        "nova.effect.capcut.tv.static": ("nova-effect-capcut-tv-static.png", capcut_tv_static_cover(base)),
+        "nova.effect.capcut.film.grain": ("nova-effect-capcut-film-grain.png", capcut_film_grain_cover(base)),
+        "nova.effect.capcut.mosaic": ("nova-effect-capcut-mosaic.png", capcut_mosaic_cover(base)),
+        "nova.effect.capcut.synthwave": ("nova-effect-capcut-synthwave.png", capcut_synthwave_cover(base)),
+        "nova.effect.capcut.shaking": ("nova-effect-capcut-shaking.png", capcut_shaking_cover(base)),
+        "nova.effect.capcut.ripple": ("nova-effect-capcut-ripple.png", capcut_ripple_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -1218,6 +1263,12 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.silver": {"intensity": 0.9},
                 "nova.effect.ae.alphafrommax": {"preserveRGB": 0.0, "invertColors": 0.0},
                 "nova.effect.capcut.warm.fade": {"fade": 0.3},
+                "nova.effect.capcut.tv.static": {"amount": 0.4, "time": 0.37},
+                "nova.effect.capcut.film.grain": {"amount": 0.15, "size": 1.0, "time": 0.37},
+                "nova.effect.capcut.mosaic": {"blockSize": 0.03},
+                "nova.effect.capcut.synthwave": {"intensity": 1.0},
+                "nova.effect.capcut.shaking": {"amount": 0.008, "speed": 4.5, "time": 0.37},
+                "nova.effect.capcut.ripple": {"origin": [0.5, 0.5], "amount": 0.015, "frequency": 25.0, "speed": 3.0, "time": 0.37},
                 "nova.effect.aefill": {"color": "#FF0000", "invert": 0.0, "opacity": 1.0},
                 "nova.effect.capcut.gradient.map": {"low": "#120033", "high": "#FFBF70", "gamma": 1.0},
                 "nova.effect.ae.emboss": {"direction": 45.0, "relief": 1.0, "contrast": 100.0},
@@ -1301,6 +1352,11 @@ def self_test() -> None:
         result = transform(fixture)
         assert result.shape == fixture.shape and np.isfinite(result).all()
         assert not np.allclose(result, fixture)
+
+    for transform in (capcut_tv_static_cover, capcut_film_grain_cover, capcut_mosaic_cover, capcut_synthwave_cover, capcut_shaking_cover, capcut_ripple_cover):
+        image = transform(fixture)
+        assert image.shape == fixture.shape and np.isfinite(image).all()
+        assert not np.allclose(image, fixture)
     for render in (capcut_rolling_shutter_cover, capcut_heat_haze_cover, capcut_wiggle_cover, capcut_slit_scan_cover, capcut_butterfly_cover):
         assert render(fixture).shape == fixture.shape
         assert np.all(np.isfinite(render(fixture)))
