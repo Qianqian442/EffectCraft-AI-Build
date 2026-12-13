@@ -246,3 +246,11 @@ Added two archive-defined image effects in this batch:
 - AE CC Threshold: luma / Red / Green / Blue / Alpha selection, threshold, optional invert and original-image blend.
 
 The source archive already contained AE Exposure and CC Threshold RGB implementations in the earlier native registry, so those existing registrations were retained rather than duplicated. The new AM catalogue batch adds localized entries for AE Levels, AE CC Threshold and a matching AM-native CC RGB Threshold entry. Their cover-generation functions and Ae browser embedding/mappings are wired. Current unique Ae native registry count remains forty-seven; AM catalogue has thirty-one unique entries. CI/device validation is still pending.
+
+## Native image-stage batch 13 — AE Invert and validation correction
+
+Added the archive's `nova.effect.aeinvert` as a native CPU renderer with its 13 channel modes: RGB, individual red/green/blue channels, HLS combined/hue/lightness/chroma, YIQ RGB/luminance/in-phase/quadrature, and alpha. The effect supports the archive's 0–100% Blend With Original control and has regression coverage for RGB, single-channel, alpha and blend behavior.
+
+Added the matching AM-native SkSL EffectCatalog entry with Chinese labels, a separate cover transform from the reference dog photo, Ae build-time cover embedding and browser lookup. The Nova validation workflow now expects 32 AM catalogue entries and 32 generated cover assets; the earlier AM count assertion (24) was stale and has been corrected.
+
+Source-level totals: 48 Ae native CPU image-effect registrations, 32 AM EffectCatalog entries and 32 cover-generation/browser wiring entries. GitHub Actions for the latest commit are queued, so no passing CI, APK, or device-rendering result is claimed yet.
