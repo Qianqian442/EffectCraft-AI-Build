@@ -573,3 +573,10 @@ This is a clean-room renderer/adapter for the described effect behavior, not a c
 Added an AM-native `nova-card-dance-3d` shader effect that partitions the source into a controllable row/column card grid, samples each card's brightness driver, applies XYZ rotation and position/depth offsets, perspective scaling, back-face tint, edge glow and original-frame blend. It uses its own localized controls while reusing the existing individual Card Dance cover. The previously added Ae Card Dance source remains the full native 3D polygon `PiecePlan` renderer with source-gradient layers and lighting/material support. The AM importer target is now 231 records; cover mappings remain at 233.
 
 Shader validation is still required before this entry can be marked runtime-tested.
+
+
+## Archive duplicate-name preservation rule (2026-12-14)
+
+The Nova source catalogue contains 1,997 XML entries with 1,997 distinct immutable effect IDs. Display-name duplication is expected and must never be used as an exclusion criterion: the catalogue has 71 repeated Portuguese/display-name groups (112 additional rows beyond one-per-name), and 23 repeated English-name groups (24 additional rows). Examples confirmed directly from the archive include three separate Aurora IDs and three separate Sharpen IDs; other examples include the AE/AM/base variants of Checkerboard, Extract, Mosaic, Motion Tile and related effects.
+
+The AM importer now indexes, writes JSON definitions and generates WebP thumbnails by immutable source ID. It rejects duplicate IDs, but deliberately does not collapse records by display name, alias, shader similarity, category or visual resemblance. Its self-test creates the actual repeated Aurora and Sharpen source-ID groups and asserts every separate JSON definition, index row and thumbnail survives. Shared low-level code may be reused when technically appropriate, but each source effect remains a separate browser item with its own original ID, cover and parameter mapping.
