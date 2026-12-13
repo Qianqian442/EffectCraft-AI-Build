@@ -1164,7 +1164,7 @@ fn rotate_z3(v: [f64;3], a: f64) -> [f64;3] {
     [c*v[0]+s*v[1],-s*v[0]+c*v[1],v[2]]
 }
 
-fn star_particle_shade(ray: [f64;3], z_pos: f64, seed: f64, size: f64, trail: f64, brightness: f64) -> ([f64;3], f64) {
+fn star_particle_shade(ray: [f64;3], z_pos: f64, seed: f64, size: f64, trail: f64, brightness: f64) -> ([f64;3], f64, f64) {
     const STEPS: f64=121.0;
     let angle=ray[0].atan2(ray[1]);
     let angle_fraction=fract(angle/(2.0*std::f64::consts::PI));
@@ -1190,7 +1190,7 @@ fn star_particle_shade(ray: [f64;3], z_pos: f64, seed: f64, size: f64, trail: f6
     let delta=[clamped[0]-closest[0],clamped[1]-closest[1],clamped[2]-closest[2]];
     let dist=(delta[0]*delta[0]+delta[1]*delta[1]+delta[2]*delta[2]).sqrt()/size.max(1e-5);
     let shade=(1.0-dist).clamp(0.0,1.0)*2.0f64.powf(-d*0.8)*brightness;
-    (particle, if shade.is_finite(){shade.max(0.0)}else{0.0} + particle_id*0.0)
+    (particle, if shade.is_finite(){shade.max(0.0)}else{0.0}, particle_id)
 }
 
 fn star_tunnel_3d(ctx: &EffectCtx, mut buf: Buf) -> Buf {
@@ -1231,17 +1231,7 @@ fn star_tunnel_3d(ctx: &EffectCtx, mut buf: Buf) -> Buf {
                 let mut object_ray=rotate_x3(ray,-system_rot[0]);
                 object_ray=rotate_y3(object_ray,-system_rot[1]);
                 object_ray=rotate_z3(object_ray,-system_rot[2]);
-                let (_particle,shade)=star_particle_shade(object_ray,z_pos,pass as f64*1.234,particle_size,particle_length,brightness);
-                let angle=object_ray[0].atan2(object_ray[1]);
-                let fraction=fract(angle/(2.0*std::f64::consts::PI));
-                let segment=(fraction*121.0+pass as f64*1.234).floor()+0.5-pass as f64*1.234;
-                let segment_pos=segment/121.0;
-                let radius=0.8+star_random(segment_pos+pass as f64*1.234)*4.2;
-                let ray_xy_len=object_ray[0].hypot(object_ray[1]).max(1e-5);
-                let tunnel_z=object_ray[2]/(ray_xy_len/radius)+z_pos;
-                let repeat=1.0+star_random(segment_pos+0.1+pass as f64*1.234);
-                let ring=(tunnel_z/repeat).ceil()-0.5;
-                let pid=segment.floor()+4096.0*ring.floor();
+                let (_particle,shade,pid)=star_particle_shade(object_ray,z_pos,pass as f64*1.234,particle_size,particle_length,brightness);
                 let h=fract((pid*123.456+pass as f64*1.234*7.123).sin()*43758.5453);
                 let color=if h<0.5{color_a}else{color_b};
                 for channel in 0..3{result[channel]+=shade*color[channel] as f64;}
