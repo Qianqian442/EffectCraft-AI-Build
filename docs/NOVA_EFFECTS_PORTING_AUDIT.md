@@ -354,3 +354,8 @@ The existing Ae native renderers for Vibrance, per-channel AM Invert, Solarize, 
 ## Native image-stage batch 21 — final four existing Ae-native effects surfaced in AM
 
 Added the four remaining Ae native registrations that were not yet represented by AM archive aliases: AE Alpha From Max Color, CapCut Warm Fade, AE Fill and CapCut Gradient Map. Each receives localized controls matching the Ae native parameter contract, an AM SkSL preview, a distinct reference-photo cover transform, a manifest entry, Ae browser cover mapping, build-time asset registration and CI checks. The AM catalogue and cover target now reaches 79 entries, matching the current 79 Ae native registrations. This is a source-level coverage target only; shader/host compilation and Android/device verification remain pending.
+
+
+## Native image-stage batch 22 — three AE detail effects
+
+Added native CPU implementations and Chinese parameter controls for AE Emboss, Fast Box Blur and Sharpen. The same three definitions now have AM SkSL preview entries, distinct reference-photo cover transforms, Ae browser cover mappings, build-time asset registrations and CI assertions. The source-level target is 82 Ae native registrations and 82 AM catalogue/cover entries (57 Nova importer additions plus 25 pre-existing AM entries). These implementations still require the queued CI and Android/device verification before being considered validated.
