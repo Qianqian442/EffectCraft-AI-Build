@@ -1799,6 +1799,24 @@ def starfield_cover(rgb: np.ndarray) -> np.ndarray:
     return np.clip(out,0.0,1.0).astype(np.float32)
 
 
+def star_tunnel_3d_cover(rgb: np.ndarray) -> np.ndarray:
+    """A forward-moving 3D star tunnel with concentric particle rings."""
+    h,w,_=rgb.shape
+    yy,xx=np.mgrid[0:h,0:w]
+    cx,cy=w*0.5,h*0.5
+    dx=(xx-cx)/max(h,1)
+    dy=(yy-cy)/max(h,1)
+    radius=np.sqrt(dx*dx+dy*dy)
+    angle=np.arctan2(dx,dy)
+    rings=np.clip(0.5+0.5*np.sin(radius*70.0-angle*4.0),0.0,1.0)
+    rays=np.clip(0.5+0.5*np.sin(angle*74.0+radius*7.0),0.0,1.0)
+    points=(rings**12)*(rays**5)
+    streak=np.clip(points*(0.2+radius*1.8),0.0,1.0)
+    center_glow=np.exp(-radius*9.0)
+    color=np.stack((streak*0.85+center_glow*0.06,streak*0.55+center_glow*0.22,streak+center_glow*0.5),axis=2)
+    return np.clip(rgb*0.08+color,0.0,1.0).astype(np.float32)
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1839,6 +1857,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.ultramotion.pixel_sort_glitch": ("nova-effect-pixel-sort-glitch.png", pixel_sort_glitch_cover(base)),
         "nova.effect.ultramotion.vhsscanline": ("nova-effect-vhs-scanline.png", vhs_scanline_cover(base)),
         "nova.effect.ultramotion.starfield": ("nova-effect-starfield.png", starfield_cover(base)),
+        "com.alightcreative.effects.star_tunnel_camera": ("nova-effect-star-tunnel-3d.png", star_tunnel_3d_cover(base)),
         "nova.effect.ultramotion.galaxy": ("nova-effect-ultramotion-galaxy.png", ultramotion_galaxy_cover(base)),
         "nova.effect.ultramotion.neon_grid": ("nova-effect-ultramotion-neon-grid.png", ultramotion_neon_grid_cover(base)),
         "nova.effect.ultramotion.neonedges": ("nova-effect-ultramotion-neon-edges.png", ultramotion_neon_edges_cover(base)),
@@ -2266,6 +2285,9 @@ def self_test() -> None:
         rendered = transform(fixture)
         assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
         assert not np.allclose(rendered, fixture)
+    tunnel_cover = star_tunnel_3d_cover(fixture)
+    assert tunnel_cover.shape == fixture.shape and np.isfinite(tunnel_cover).all()
+    assert not np.allclose(tunnel_cover, fixture)
     for transform in (ultramotion_galaxy_cover, ultramotion_neon_grid_cover, ultramotion_neon_edges_cover):
         image = transform(fixture)
         assert image.shape == fixture.shape and np.isfinite(image).all()
