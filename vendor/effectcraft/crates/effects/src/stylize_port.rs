@@ -794,7 +794,7 @@ fn hyperspace_3d(ctx: &EffectCtx, mut buf: Buf) -> Buf {
                 let fi = i as f64;
                 let z = fract(fi * 0.17 + time * 0.1 + fi);
                 let star_radius = z * 1.2;
-                let random = fract((((angle * density * 0.1).floor() + 1.0) * 12.9898 + fi * 78.233).sin() * 43_758.5453);
+                let random = fract((((angle * density * 0.1).floor()) * 12.9898 + fi * 78.233).sin() * 43_758.5453);
                 let distance = radius - star_radius;
                 let trail = (-distance.abs() * 30.0 * (1.0 - z + 0.1)).exp()
                     * if random >= 0.5 { 1.0 } else { 0.0 }
@@ -824,7 +824,7 @@ fn rotate_3d(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let layer_w = ctx.layer_size[0].max(1.0);
     let layer_h = ctx.layer_size[1].max(1.0);
     let scale = buf.scale.max(0.01);
-    let (ca, sa) = angle.sin_cos();
+    let (sa, ca) = angle.sin_cos();
     let original = buf.img.data.clone();
     let mut output = vec![[0.0f32; 4]; original.len()];
     for y in 0..height {
