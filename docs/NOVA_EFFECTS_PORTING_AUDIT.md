@@ -376,3 +376,8 @@ Added native CPU renderers and localized parameter controls for B&W Film, Cel Sh
 ## Native image-stage batch 26 — eight CapCut arcade/texture effects
 
 Added native CPU renderers and localized parameter controls for Arcade, Barcode, Bloom, Bokeh, Chromatic Pulse, Cyberpunk, Diagonal Stripes and Dust. Each is also wired into the AM EffectCatalog with a SkSL preview, a distinct reference-photo cover transform, Ae browser mapping, build-time asset registration and CI checks. The audited source-level totals after this batch are 97 unique Ae native registrations, 100 AM importer definitions, 98 unique cover renderers, 97 Ae browser mappings and 100 build cfg registrations. These are source-level counts; CI and Android packaging/device checks remain authoritative.
+
+
+## Native image-stage batch 27 — seven CapCut anime and edge effects
+
+Added native CPU renderers and localized controls for Anime Lines, Block Glitch, Crosshatch, Edge Detect, Edge Glow, End of Reel and Engraving. All seven have AM EffectCatalog entries with SkSL previews, distinct dog-reference cover transforms, Ae browser mappings, build-time asset registrations and CI assertions. Current source-level totals are 104 unique Ae native registrations, 107 AM importer definitions, 105 unique cover renderers, 104 Ae browser mappings and 107 build cfg registrations. These totals still require the pending CI and Android validation.
