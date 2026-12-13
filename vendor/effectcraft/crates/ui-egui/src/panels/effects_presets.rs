@@ -158,6 +158,22 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.vegasblackandwhite" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-vegas-black-white.png"))[..]),
         #[cfg(nova_vegas_brightness_contrast_cover)]
         "nova.effect.vegasbrightnesscontrast" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-vegas-brightness-contrast.png"))[..]),
+        #[cfg(nova_vibrance_cover)]
+        "nova.effect.vibrance" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-vibrance.png"))[..]),
+        #[cfg(nova_am_invert_cover)]
+        "nova.effect.am-invert" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-am-invert.png"))[..]),
+        #[cfg(nova_solarize_cover)]
+        "nova.effect.solarize" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-solarize.png"))[..]),
+        #[cfg(nova_ae_posterize_cover)]
+        "nova.effect.ae.posterize" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-posterize.png"))[..]),
+        #[cfg(nova_ae_threshold_cover)]
+        "nova.effect.ae.threshold" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-threshold.png"))[..]),
+        #[cfg(nova_capcut_cold_fade_cover)]
+        "nova.effect.capcut.cold.fade" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-cold-fade.png"))[..]),
+        #[cfg(nova_capcut_pastel_cover)]
+        "nova.effect.capcut.pastel" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pastel.png"))[..]),
+        #[cfg(nova_capcut_silver_cover)]
+        "nova.effect.capcut.silver" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-silver.png"))[..]),
         _ => None,
     }
 }
