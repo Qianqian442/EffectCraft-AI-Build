@@ -83,3 +83,16 @@ jobs:
       - name: Test native Nova effect implementations
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-effects nova_native::tests --lib
+      - name: Compile Ae effect browser with generated cover assets
+        working-directory: vendor/effectcraft
+        run: |
+          set -euo pipefail
+          mkdir -p crates/ui-egui/assets/nova-effect-covers
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          root = Path("crates/ui-egui/assets/nova-effect-covers")
+          for name in ("nova-effect-vignette.png", "nova-effect-capcut-posterize.png", "nova-effect-gm-scanlines.png"):
+              Image.new("RGB", (4, 4), (120, 80, 40)).save(root / name)
+          PY
+          cargo check -p effectcraft-ui-egui --lib
