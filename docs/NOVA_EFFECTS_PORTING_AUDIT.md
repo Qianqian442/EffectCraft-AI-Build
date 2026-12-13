@@ -366,3 +366,8 @@ Added native CPU implementations and Chinese parameter controls for AE Emboss, F
 ## AM catalog batch 24 — two missing CapCut duotone entries
 
 A source audit confirmed that the native CPU renderers and Ae browser cover mappings for the CapCut Pink/Teal and Red/Cyan Duotone effects were already present in the existing code. The missing integration was their AM EffectCatalog entries. Added those two localized definitions and SkSL previews. Duplicate definitions and mappings introduced during reconciliation were removed. The audited source-level totals are 81 unique Ae native effect registrations, 84 unique Nova definitions in the AM importer, and 82 unique cover renderers. The validation workflow asserts those independent totals. Runtime and APK validation remain required.
+
+
+## Native image-stage batch 25 — eight CapCut film/display effects
+
+Added native CPU renderers and localized parameter controls for B&W Film, Cel Shade, Cinestill 800T, Clarity, Dusk, Dreamy, Digital Noise and CRT. The same eight entries are present in the AM EffectCatalog importer with SkSL previews, distinct dog-reference cover transforms, Ae browser mappings, build-time asset registrations and CI assertions. Current source-level totals after this batch: 89 unique Ae native registrations, 92 AM importer definitions, 90 unique cover renderers, 89 Ae browser mappings and 92 build cfg registrations. These are source counts, not a claim that CI or device validation has passed.
