@@ -582,6 +582,7 @@ mod tests {
     fn all_s3d_primitives_register_with_unique_named_controls(){
         for s in specs(){
             assert_eq!(s.category,"三维");
+            assert_eq!(crate::find(s.id).map(|registered| registered.name), Some(s.name), "registry must resolve {} to the native SDF renderer", s.id);
             assert!(s.params.len()>=20);
             let mut ids=std::collections::HashSet::new();
             assert!(s.params.iter().all(|p|!p.name.is_empty()&&ids.insert(p.id)));
