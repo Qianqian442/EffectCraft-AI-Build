@@ -1353,10 +1353,18 @@ def self_test() -> None:
         assert result.shape == fixture.shape and np.isfinite(result).all()
         assert not np.allclose(result, fixture)
 
-    for transform in (capcut_tv_static_cover, capcut_film_grain_cover, capcut_mosaic_cover, capcut_synthwave_cover, capcut_shaking_cover, capcut_ripple_cover):
+    for transform in (capcut_tv_static_cover, capcut_film_grain_cover, capcut_synthwave_cover):
         image = transform(fixture)
         assert image.shape == fixture.shape and np.isfinite(image).all()
         assert not np.allclose(image, fixture)
+
+    # Spatial effects can move less than one pixel on the tiny 32px fixture.
+    # Validate them on a larger tiled sample instead of inflating cover parameters.
+    spatial_fixture = np.tile(fixture, (8, 8, 1))
+    for transform in (capcut_mosaic_cover, capcut_shaking_cover, capcut_ripple_cover):
+        image = transform(spatial_fixture)
+        assert image.shape == spatial_fixture.shape and np.isfinite(image).all()
+        assert not np.allclose(image, spatial_fixture)
     for render in (capcut_rolling_shutter_cover, capcut_heat_haze_cover, capcut_wiggle_cover, capcut_slit_scan_cover, capcut_butterfly_cover):
         assert render(fixture).shape == fixture.shape
         assert np.all(np.isfinite(render(fixture)))
