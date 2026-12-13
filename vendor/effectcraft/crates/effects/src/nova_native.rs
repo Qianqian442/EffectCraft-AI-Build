@@ -39,6 +39,18 @@ fn vignette(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn capcut_posterize(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let levels = ctx.params.f("levels").round().clamp(2.0, 16.0) as f32;
+    let divisor = (levels - 1.0).max(1.0);
+    for pixel in &mut buf.img.data {
+        for channel in 0..3 {
+            pixel[channel] = (pixel[channel] * levels).floor() / divisor;
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -54,6 +66,14 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         render: vignette,
         gpu: false,
         float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.posterize",
+        name: "Posterize (CapCut)",
+        category: "Stylize",
+        params: vec![p("levels", "Levels", num(6.0), slider(2.0, 16.0, 2.0, 16.0, 0))],
+        render: capcut_posterize,
+        gpu: false,
+        float: true,
     }]
 }
 
@@ -62,6 +82,16 @@ mod tests {
     use super::*;
     use crate::Params;
     use std::collections::HashMap;
+
+    #[test]
+    fn capcut_posterize_quantizes_each_rgb_channel_and_keeps_alpha() {
+        let params = Params { values: HashMap::from([("levels".to_string(), Value::Scalar(4.0))]) };
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.6, 0.3, 0.9, 0.42];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = capcut_posterize(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert_eq!(out.img.data[0], [4.0 / 3.0, 1.0 / 3.0, 1.0, 0.42]);
+    }
 
     #[test]
     fn vignette_preserves_center_and_tints_outer_edge() {
