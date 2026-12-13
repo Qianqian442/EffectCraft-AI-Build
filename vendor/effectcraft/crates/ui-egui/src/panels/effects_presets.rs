@@ -88,6 +88,18 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.aeinvert" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-invert.png"))[..]),
         #[cfg(nova_ae_mirror_cover)]
         "nova.effect.ae.mirror" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-mirror.png"))[..]),
+        #[cfg(nova_ae_motion_tile_cover)]
+        "nova.effect.ae.motiontile" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-motion-tile.png"))[..]),
+        #[cfg(nova_ae_polar_coordinates_cover)]
+        "nova.effect.ae.polarcoord" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-polar-coordinates.png"))[..]),
+        #[cfg(nova_ae_simple_choker_cover)]
+        "nova.effect.ae.simplechoker" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-simple-choker.png"))[..]),
+        #[cfg(nova_ae_noise_alpha_cover)]
+        "nova.effect.ae.noisealpha" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-noise-alpha.png"))[..]),
+        #[cfg(nova_ae_venetian_blinds_cover)]
+        "nova.effect.ae.venetianblinds" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-venetian-blinds.png"))[..]),
+        #[cfg(nova_ae_solid_composite_cover)]
+        "nova.effect.ae.solidcomposite" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-solid-composite.png"))[..]),
         #[cfg(nova_ae_find_edges_cover)]
         "nova.effect.ae.findedges" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-find-edges.png"))[..]),
         _ => None,
