@@ -1,4 +1,4 @@
-name: Validate Nova shader runtime and native effects
+name: Validate Nova shader runtime, native effects and covers
 
 on:
   push:
@@ -8,6 +8,11 @@ on:
       - 'vendor/effectcraft/crates/effects/**'
       - 'vendor/effectcraft/Cargo.toml'
       - 'vendor/effectcraft/Cargo.lock'
+      - 'vendor/effectcraft/crates/ui-egui/**'
+      - '.github/scripts/integrate_nova_native_effects.py'
+      - '.github/scripts/generate_nova_effect_covers.py'
+      - '.github/scripts/import_nova_effects_to_am.py'
+      - '.github/workflows/build-effectcraft-ai.yml'
       - '.github/workflows/validate-nova-shader-runtime.yml'
   pull_request:
     paths:
@@ -26,6 +31,27 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+      - name: Validate Nova cover generator and AM catalogue importer
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check --user pillow numpy
+          python3 -m py_compile .github/scripts/generate_nova_effect_covers.py .github/scripts/import_nova_effects_to_am.py .github/scripts/integrate_nova_native_effects.py
+          python3 .github/scripts/generate_nova_effect_covers.py --self-test
+          TMP="$(mktemp -d)"
+          mkdir -p "$TMP/am/shared/assets/effects" "$TMP/covers"
+          printf '[]\\n' > "$TMP/am/shared/assets/effects/index.json"
+          python3 - "$TMP/covers" <<'PY'
+          from pathlib import Path
+          import sys
+          from PIL import Image
+          root = Path(sys.argv[1])
+          for name in ("nova-effect-vignette.png", "nova-effect-capcut-posterize.png"):
+              Image.new("RGB", (4, 4), (120, 80, 40)).save(root / name)
+          PY
+          ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 2
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-vignette.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-posterize.json"
       - name: Test GLSL to WGSL translation
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-nova-shaders --lib
