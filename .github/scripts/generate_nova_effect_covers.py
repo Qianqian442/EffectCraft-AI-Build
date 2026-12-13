@@ -1632,6 +1632,60 @@ def posterize_cover(rgb: np.ndarray) -> np.ndarray:
     return np.clip(quant,0.0,1.0).astype(np.float32)
 
 
+def pin_art_3d_cover(rgb: np.ndarray) -> np.ndarray:
+    """A raised pin matrix with luminance-shaped heights."""
+    h, w, _ = rgb.shape
+    canvas = Image.new("RGB", (w, h), (16, 16, 18))
+    draw = ImageDraw.Draw(canvas)
+    density = 32
+    cell_w, cell_h = w / (density * 1.65), h / density
+    for gy in range(density):
+        for gx in range(density):
+            sx = min(w-1, int((gx + 0.5) * w / density))
+            sy = min(h-1, int((gy + 0.5) * h / density))
+            color = rgb[sy, sx]
+            lum = float(np.mean(color))
+            cx = (gx + 0.5) * cell_w * 1.65
+            cy = (gy + 0.5) * cell_h
+            lift = lum * cell_h * 0.36
+            radius = max(1.0, min(cell_w, cell_h) * 0.23)
+            c = tuple(int(np.clip(v * 255.0, 0, 255)) for v in color)
+            draw.ellipse((cx-radius, cy-lift-radius, cx+radius, cy-lift+radius), fill=c, outline=(175, 190, 208))
+            draw.ellipse((cx-radius*0.68, cy-lift-radius*0.68, cx+radius*0.68, cy-lift+radius*0.68), outline=(235, 238, 245))
+    return np.asarray(canvas, dtype=np.float32) / 255.0
+
+
+def hyperspace_3d_cover(rgb: np.ndarray) -> np.ndarray:
+    """Radial star streaks converging to a central hyperspace vanishing point."""
+    h, w, _ = rgb.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    cx, cy = w*0.5, h*0.5
+    dx, dy = xx-cx, yy-cy
+    radius = np.sqrt(dx*dx+dy*dy)
+    angle = np.arctan2(dy,dx)
+    rays = np.abs(np.sin(angle*58.0 + np.sin(angle*7.0)*2.0))
+    streaks = (rays < 0.055).astype(np.float32)
+    radial = np.clip(radius / max(w,h) * 2.0, 0.0, 1.0)
+    glow = streaks * radial**1.4
+    glow += np.clip(np.sin(radius*0.21 + angle*3.0),0.0,1.0)*0.07*radial
+    colour = np.stack((glow*0.35, glow*0.72, glow),axis=2)
+    return np.clip(rgb*0.22+colour,0.0,1.0).astype(np.float32)
+
+
+def rotate_3d_cover(rgb: np.ndarray) -> np.ndarray:
+    """Perspective-tilted layer card preview."""
+    h, w, _ = rgb.shape
+    image = Image.fromarray(np.uint8(np.clip(rgb*255.0,0,255)))
+    quad = (w*0.17,h*0.12,w*0.86,h*0.28,w*0.75,h*0.86,w*0.28,h*0.73)
+    background = Image.new("RGB",(w,h),(12,15,28))
+    try:
+        transformed = image.transform((w,h),Image.Transform.QUAD,quad,resample=Image.Resampling.BICUBIC)
+        background.paste(transformed,(0,0),None)
+    except Exception:
+        background = ImageOps.fit(image,(w,h),method=Image.Resampling.BICUBIC)
+    return np.asarray(background,dtype=np.float32)/255.0
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1661,6 +1715,9 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.glitch": ("nova-effect-glitch.png", glitch_cover(base)),
         "nova.effect.pixelate": ("nova-effect-pixelate.png", pixelate_cover(base)),
         "nova.effect.posterize": ("nova-effect-posterize.png", posterize_cover(base)),
+        "nova.effect.bccpinart3d": ("nova-effect-bcc-pin-art-3d.png", pin_art_3d_cover(base)),
+        "nova.effect.ultramotion.hyperspace_3d": ("nova-effect-hyperspace-3d.png", hyperspace_3d_cover(base)),
+        "nova.effect.ultramotion.rotate_3d": ("nova-effect-rotate-3d.png", rotate_3d_cover(base)),
         "nova.effect.ultramotion.galaxy": ("nova-effect-ultramotion-galaxy.png", ultramotion_galaxy_cover(base)),
         "nova.effect.ultramotion.neon_grid": ("nova-effect-ultramotion-neon-grid.png", ultramotion_neon_grid_cover(base)),
         "nova.effect.ultramotion.neonedges": ("nova-effect-ultramotion-neon-edges.png", ultramotion_neon_edges_cover(base)),
@@ -2077,6 +2134,10 @@ def self_test() -> None:
         assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
         assert not np.allclose(rendered, fixture)
     for transform in (neon_outline_cover, cross_hatch_cover, oil_paint_cover, glitch_cover, pixelate_cover, posterize_cover):
+        rendered = transform(fixture)
+        assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
+        assert not np.allclose(rendered, fixture)
+    for transform in (pin_art_3d_cover, hyperspace_3d_cover, rotate_3d_cover):
         rendered = transform(fixture)
         assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
         assert not np.allclose(rendered, fixture)
