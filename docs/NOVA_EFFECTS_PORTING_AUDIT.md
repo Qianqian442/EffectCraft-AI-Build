@@ -143,3 +143,8 @@ Each effect has its own native parameters and regression test. Source-registered
 ## Native image-stage batch 6 (2026-12-13)
 
 Added four CapCut image-stage colour looks from the archive XML shader formulas: Cold Fade, Pastel, Silver and Warm Fade. Each has an independent native parameter control and a regression test that checks its colour transform and preserves alpha. Source-registered native image-stage count is now twenty-six. These four are not yet mirrored in AM's EffectCatalog or the per-effect dog-photo cover pipeline; CI and Android verification remain pending.
+
+
+## Native image-stage batch 7 (2026-12-13)
+
+Added the AE Fill effect from `ae-fill.xml`: it paints the source layer with a selected colour, derives its output alpha from the source alpha mask, supports inverted mask and opacity, and preserves the documented behavior that fill colour alpha is ignored. A regression test covers RGB replacement and mask-opacity math. Source-registered native image-stage count is now twenty-seven. AM catalogue/cover generation and Android verification remain pending for this batch.
