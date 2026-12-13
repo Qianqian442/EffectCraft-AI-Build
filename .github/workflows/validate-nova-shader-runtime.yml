@@ -1,4 +1,4 @@
-name: Validate Nova GLSL translation crate
+name: Validate Nova shader runtime and native effects
 
 on:
   push:
@@ -29,3 +29,6 @@ jobs:
       - name: Test GLSL to WGSL translation
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-nova-shaders --lib
+      - name: Test native Nova effect implementations
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects nova_native::tests --lib
