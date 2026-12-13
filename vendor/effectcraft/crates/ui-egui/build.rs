@@ -47,6 +47,12 @@ fn main() {
         ("nova_ae_cc_threshold_rgb_cover", "nova-effect-ae-cc-threshold-rgb.png"),
         ("nova_ae_invert_cover", "nova-effect-ae-invert.png"),
         ("nova_ae_mirror_cover", "nova-effect-ae-mirror.png"),
+        ("nova_ae_motion_tile_cover", "nova-effect-ae-motion-tile.png"),
+        ("nova_ae_polar_coordinates_cover", "nova-effect-ae-polar-coordinates.png"),
+        ("nova_ae_simple_choker_cover", "nova-effect-ae-simple-choker.png"),
+        ("nova_ae_noise_alpha_cover", "nova-effect-ae-noise-alpha.png"),
+        ("nova_ae_venetian_blinds_cover", "nova-effect-ae-venetian-blinds.png"),
+        ("nova_ae_solid_composite_cover", "nova-effect-ae-solid-composite.png"),
         ("nova_ae_find_edges_cover", "nova-effect-ae-find-edges.png"),
     ] {
         println!("cargo:rustc-check-cfg=cfg({cfg})");
