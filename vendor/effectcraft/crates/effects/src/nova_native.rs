@@ -1070,7 +1070,7 @@ fn ae_luma_key(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let softness=ctx.params.f("softness").max(0.001);
     let pedestal=ctx.params.f("pedestal").clamp(0.0,1.0);
     for px in &mut buf.img.data {
-        let y=(0.299*px[0]+0.587*px[1]+0.114*px[2]).clamp(0.0,1.0);
+        let y=(0.299*px[0] as f64+0.587*px[1] as f64+0.114*px[2] as f64).clamp(0.0,1.0);
         let distance=(y-threshold).abs();
         let a=match mode {
             0=>1.0-((y-threshold+tolerance)/softness).clamp(0.0,1.0),
@@ -1095,7 +1095,7 @@ fn ae_grid(ctx: &EffectCtx, mut buf: Buf) -> Buf {
         let rx=px_x.rem_euclid(sx); let ry=px_y.rem_euclid(sy);
         let dx=rx.min(sx-rx); let dy=ry.min(sy-ry);
         let smooth=|d:f64| { let t=((d-(border-feather))/((border+feather)-(border-feather)).max(0.0001)).clamp(0.0,1.0); t*t*(3.0-2.0*t) };
-        let mask=(1.0-smooth(dx)).max(1.0-smooth(dy))*opacity;
+        let mask=((1.0-smooth(dx)).max(1.0-smooth(dy))*opacity as f64) as f32;
         let base=if over_black {[0.0,0.0,0.0,0.0]} else {*px};
         for ch in 0..3 { px[ch]=base[ch]*(1.0-mask)+color[ch]*mask; }
         px[3]=base[3]*(1.0-mask)+mask;
