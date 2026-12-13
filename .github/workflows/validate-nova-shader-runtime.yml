@@ -72,6 +72,7 @@ jobs:
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
+          cp vendor/effectcraft/crates/effects/src/sim2.rs "$TMP/engine/crates/effects/src/sim2.rs"
           EFFECTCRAFT_DIR="$TMP/engine" BUILD_ASSETS_DIR="${GITHUB_WORKSPACE}" python3 .github/scripts/integrate_nova_native_effects.py
           grep -Fq 'com.alightcreative.effects.city_sdf' "$TMP/engine/crates/effects/src/city_sdf.rs"
           grep -Fq 'v.extend(city_sdf::specs());' "$TMP/engine/crates/effects/src/lib.rs"
@@ -533,9 +534,15 @@ jobs:
       - name: Test GLSL to WGSL translation
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-nova-shaders --lib
-      - name: Test native Nova effect implementations
+      - name: Test clean-room 3D City renderer and camera controls
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects city_sdf::tests --lib
+      - name: Test native Nova and BCC 3D Image Shatter effects
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-effects nova_native::tests --lib
+      - name: Verify all built-in effect categories
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects registry_is_consistent --lib
       - name: Compile Ae effect browser with generated cover assets
         working-directory: vendor/effectcraft
         run: |
