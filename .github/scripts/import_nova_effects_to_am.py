@@ -111,7 +111,7 @@ def self_test() -> None:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
         assert MARKER in item["sksl"]
-        assert all(p["label"] and p["type"] == "float" for p in item["params"])
+        assert all(p["label"] and p["type"] in {"float", "point", "color"} for p in item["params"])
 
 
 if __name__ == "__main__":
