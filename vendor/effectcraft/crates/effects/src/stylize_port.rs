@@ -1324,7 +1324,7 @@ fn dead_pixel(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let height=buf.img.height as usize;
     if width==0||height==0||buf.img.data.len()!=width.saturating_mul(height){return buf;}
     let density=ctx.params.f("density").clamp(0.0,1.0);
-    let size=ctx.params.f("size").round().clamp(1.0,12.0) as usize;
+    let size=ctx.params.f("blockSize").round().clamp(1.0,12.0) as usize;
     let seed=ctx.params.f("seed");
     let color=ctx.params.color("deadColor");
     let soft=ctx.params.f("softness").clamp(0.0,1.0);
@@ -1589,7 +1589,7 @@ pub fn specs() -> Vec<EffectSpec> {
             category: "风格化",
             params: vec![
                 p("density","坏点密度",num(0.08),slider(0.0,1.0,0.0,1.0,3)),
-                p("size","坏点簇尺寸",num(2.0),slider(1.0,12.0,1.0,12.0,0)),
+                p("blockSize","坏点簇尺寸",num(2.0),slider(1.0,12.0,1.0,12.0,0)),
                 p("seed","随机种子",num(13.0),slider(0.0,10000.0,0.0,10000.0,0)),
                 p("deadColor","坏点颜色",col(0.0,0.0,0.0),ParamUi::Color),
                 p("softness","边缘柔和度",num(0.1),slider(0.0,1.0,0.0,1.0,2)),
