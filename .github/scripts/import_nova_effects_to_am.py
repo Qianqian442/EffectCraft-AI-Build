@@ -2288,6 +2288,30 @@ half4 main(float2 coord) {{ float2 p=coord*max(_scale,0.1)*40.0; float2 f=fract(
 ]
 
 
+EFFECTS.extend([
+ {"id":"nova-capcut-tv-static","name":"电视雪花（CapCut）","category":"stylize","description":"以动态随机噪点叠加电视雪花效果。","aliases":["TV Static (CapCut)","nova.effect.capcut.tv.static"],"params":[{"id":"amount","label":"噪点强度","type":"float","default":0.4,"min":0.0,"max":1.0,"step":0.01}],"sksl":f"""// {MARKER}: clean native SkSL port of CapCut TV static.
+uniform shader image; uniform float time; uniform float amount;
+float hashN(float2 p) {{ return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5453); }}
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float n=hashN(coord+time*100.0); return half4(mix(float3(s.rgb),float3(n),clamp(amount,0.0,1.0)),s.a); }}""","cover_file":"nova-effect-capcut-tv-static.png"},
+ {"id":"nova-capcut-film-grain","name":"胶片颗粒（CapCut）","category":"stylize","description":"按像素块大小生成随时间变化的胶片颗粒。","aliases":["Film Grain (CapCut)","nova.effect.capcut.film.grain"],"params":[{"id":"amount","label":"颗粒强度","type":"float","default":0.15,"min":0.0,"max":0.5,"step":0.005},{"id":"size","label":"颗粒尺寸","type":"float","default":1.0,"min":0.5,"max":4.0,"step":0.1}],"sksl":f"""// {MARKER}: clean native SkSL port of CapCut film grain.
+uniform shader image; uniform float amount; uniform float size; uniform float time;
+float hashN(float2 p) {{ return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5453); }}
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float g=hashN(floor(coord/max(size,0.5)+float2(time*60.0)))-0.5; return half4(clamp(float3(s.rgb)+g*amount,0.0,1.0),s.a); }}""","cover_file":"nova-effect-capcut-film-grain.png"},
+ {"id":"nova-capcut-mosaic","name":"马赛克（CapCut）","category":"stylize","description":"以方形采样块取样中心像素，形成均匀马赛克。","aliases":["Mosaic (CapCut)","nova.effect.capcut.mosaic"],"params":[{"id":"blockSize","label":"色块尺寸","type":"float","default":0.03,"min":0.002,"max":0.15,"step":0.001}],"sksl":f"""// {MARKER}: clean native SkSL port of CapCut mosaic.
+uniform shader image; uniform float2 size; uniform float blockSize;
+half4 main(float2 coord) {{ float2 uv=coord/size; float aspect=size.x/max(size.y,1.0); float2 cell=float2(blockSize/max(aspect,0.0001),blockSize); float2 snap=(floor(uv/cell)+0.5)*cell; return image.eval(clamp(snap*size,float2(0.0),size)); }}""","cover_file":"nova-effect-capcut-mosaic.png"},
+ {"id":"nova-capcut-synthwave","name":"合成波（CapCut）","category":"color","description":"以洋红阴影和青色高光重塑 80 年代合成波色调。","aliases":["Synthwave (CapCut)","nova.effect.capcut.synthwave"],"params":[{"id":"intensity","label":"强度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01}],"sksl":f"""// {MARKER}: clean native SkSL port of CapCut synthwave.
+uniform shader image; uniform float intensity;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float3 c=float3(s.rgb); float y=dot(c,float3(0.299,0.587,0.114)); float t=smoothstep(0.1,0.9,y); float3 tint=mix(float3(0.85,0.15,0.55),float3(0.30,0.95,1.05),t); return half4(mix(c,c*tint*1.25,clamp(intensity,0.0,1.0)),s.a); }}""","cover_file":"nova-effect-capcut-synthwave.png"},
+ {"id":"nova-capcut-shaking","name":"手持抖动（CapCut）","category":"distort","description":"用两组不同频率的正弦位移模拟连续手持抖动。","aliases":["Shaking (CapCut)","nova.effect.capcut.shaking"],"params":[{"id":"amount","label":"抖动幅度","type":"float","default":0.008,"min":0.0,"max":0.04,"step":0.0005},{"id":"speed","label":"抖动速度","type":"float","default":4.5,"min":0.5,"max":15.0,"step":0.1}],"sksl":f"""// {MARKER}: clean native SkSL port of CapCut handheld shake.
+uniform shader image; uniform float2 size; uniform float time; uniform float amount; uniform float speed;
+half4 main(float2 coord) {{ float t=time*speed; float2 wob=float2(sin(t*1.3)+sin(t*3.1)*0.4,cos(t*1.7)+sin(t*2.3)*0.3)*amount; return image.eval(clamp(coord+wob*size,float2(0.0),size)); }}""","cover_file":"nova-effect-capcut-shaking.png"},
+ {"id":"nova-capcut-ripple","name":"水波纹（CapCut）","category":"distort","description":"从设定中心向外传播波纹，按径向正弦位移扭曲画面。","aliases":["Ripple (CapCut)","nova.effect.capcut.ripple"],"params":[{"id":"origin","label":"波纹中心","type":"point","default":[0.5,0.5]},{"id":"amount","label":"振幅","type":"float","default":0.015,"min":0.0,"max":0.05,"step":0.001},{"id":"frequency","label":"频率","type":"float","default":25.0,"min":2.0,"max":60.0,"step":0.5},{"id":"speed","label":"速度","type":"float","default":3.0,"min":0.0,"max":10.0,"step":0.1}],"sksl":f"""// {MARKER}: clean native SkSL port of CapCut ripple.
+uniform shader image; uniform float2 size; uniform float2 origin; uniform float amount; uniform float frequency; uniform float speed; uniform float time;
+half4 main(float2 coord) {{ float2 uv=coord/size; float aspect=size.x/max(size.y,1.0); float2 d=(uv-origin)*float2(aspect,1.0); float r=length(d); float w=sin(r*frequency-time*speed)*amount; float2 v=r>0.0001?d/r:float2(1.0,0.0); v/=float2(aspect,1.0); return image.eval(clamp((uv+v*w)*size,float2(0.0),size)); }}""","cover_file":"nova-effect-capcut-ripple.png"}
+])
+
+
 def import_effects(am_root: Path, covers: Path) -> None:
     assets = am_root / "shared/assets/effects"
     index_path = assets / "index.json"
@@ -2321,11 +2345,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported one hundred forty-six Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported one hundred fifty-two Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 146
+    assert len({item["id"] for item in EFFECTS}) == 152
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
