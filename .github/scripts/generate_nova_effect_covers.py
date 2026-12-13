@@ -443,7 +443,10 @@ def capcut_fade_cover(rgb: np.ndarray, amount: float) -> np.ndarray:
     return np.clip(rgb * amount, 0.0, 1.0)
 
 def capcut_strobe_cover(rgb: np.ndarray) -> np.ndarray:
-    return np.zeros_like(rgb)
+    h, w, _ = rgb.shape
+    yy = np.arange(h, dtype=np.float32)[:, None]
+    gate = ((np.floor(yy / max(h / 12.0, 1.0)) % 2.0) == 0.0).astype(np.float32)
+    return np.clip(rgb * (0.25 + 0.75 * gate[..., None]), 0.0, 1.0)
 
 def capcut_rolling_shutter_cover(rgb: np.ndarray) -> np.ndarray:
     h, w, _ = rgb.shape
@@ -703,7 +706,7 @@ def self_test() -> None:
     assert not np.allclose(capcut_flash(fixture), fixture)
     assert not np.allclose(capcut_fade_cover(fixture, 0.58), fixture)
     assert not np.allclose(capcut_fade_cover(fixture, 0.42), fixture)
-    assert np.allclose(capcut_strobe_cover(fixture), 0.0)
+    assert not np.allclose(capcut_strobe_cover(fixture), fixture)
     for render in (capcut_rolling_shutter_cover, capcut_heat_haze_cover, capcut_wiggle_cover, capcut_slit_scan_cover, capcut_butterfly_cover):
         assert render(fixture).shape == fixture.shape
         assert np.all(np.isfinite(render(fixture)))
