@@ -95,6 +95,9 @@ fn main() {
         ("nova_capcut_warm_fade_cover", "nova-effect-capcut-warm-fade.png"),
         ("nova_ae_fill_cover", "nova-effect-ae-fill.png"),
         ("nova_capcut_gradient_map_cover", "nova-effect-capcut-gradient-map.png"),
+        ("nova_ae_emboss_cover", "nova-effect-ae-emboss.png"),
+        ("nova_ae_fastboxblur_cover", "nova-effect-ae-fastboxblur.png"),
+        ("nova_ae_sharpen_cover", "nova-effect-ae-sharpen.png"),
 
     ] {
         println!("cargo:rustc-check-cfg=cfg({cfg})");
