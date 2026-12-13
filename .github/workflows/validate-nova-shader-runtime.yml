@@ -68,7 +68,7 @@ jobs:
           raw = BytesIO()
           image.save(raw, format="PNG")
           manifest = render_covers(raw.getvalue(), root)
-          assert len(manifest["covers"]) == 189
+          assert len(manifest["covers"]) == 190
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
@@ -104,6 +104,7 @@ jobs:
           test -s "$TMP/covers/nova-effect-crt.png"
           test -s "$TMP/covers/nova-effect-vox-pattern.png"
           test -s "$TMP/covers/nova-effect-voxel-sorter.png"
+          test -s "$TMP/covers/nova-effect-card-dance.png"
           grep -Fq "nova.effect.voxpattern" "$TMP/engine/crates/effects/src/vox_advanced.rs"
           grep -Fq "nova.effect.voxelsorter" "$TMP/engine/crates/effects/src/vox_advanced.rs"
           grep -Fq "v.extend(vox_advanced::specs());" "$TMP/engine/crates/effects/src/lib.rs"
@@ -595,6 +596,9 @@ jobs:
       - name: Test Vox Pattern and Voxel Sorter native 3D renderers
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-effects vox_advanced::tests --lib
+      - name: Test existing 3D Card Dance renderer
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects sim2::tests --lib
       - name: Test BCC 3D Image Shatter forward/reverse motion
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-effects sim2::tests::bcc_image_shatter_forward_and_reverse_modes_change_fragment_motion --lib
