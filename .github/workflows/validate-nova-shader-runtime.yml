@@ -68,7 +68,7 @@ jobs:
           raw = BytesIO()
           image.save(raw, format="PNG")
           manifest = render_covers(raw.getvalue(), root)
-          assert len(manifest["covers"]) == 203
+          assert len(manifest["covers"]) == 211
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
@@ -109,6 +109,14 @@ jobs:
           grep -Fq "nova.effect.bccpinart3d" "$TMP/engine/crates/effects/src/stylize_port.rs"
           grep -Fq "nova.effect.ultramotion.hyperspace_3d" "$TMP/engine/crates/effects/src/stylize_port.rs"
           grep -Fq "nova.effect.ultramotion.rotate_3d" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.low_poly_triangulate" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.oil_painting" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.bayerdither" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.halftoneplus" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.cartoon_outline" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.pixel_sort_glitch" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.vhsscanline" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.starfield" "$TMP/engine/crates/effects/src/stylize_port.rs"
           grep -Fq '"nova.effect.hologram"' "$TMP/engine/crates/effects/src/lib.rs"
           grep -Fq "v.extend(point_cloud3d::specs());" "$TMP/engine/crates/effects/src/lib.rs"
           grep -Fq "v.extend(stylize_port::specs());" "$TMP/engine/crates/effects/src/lib.rs"
@@ -129,6 +137,14 @@ jobs:
           test -s "$TMP/covers/nova-effect-bcc-pin-art-3d.png"
           test -s "$TMP/covers/nova-effect-hyperspace-3d.png"
           test -s "$TMP/covers/nova-effect-rotate-3d.png"
+          test -s "$TMP/covers/nova-effect-low-poly-triangulate.png"
+          test -s "$TMP/covers/nova-effect-oil-painting.png"
+          test -s "$TMP/covers/nova-effect-bayer-dither.png"
+          test -s "$TMP/covers/nova-effect-halftone-plus.png"
+          test -s "$TMP/covers/nova-effect-cartoon-outline.png"
+          test -s "$TMP/covers/nova-effect-pixel-sort-glitch.png"
+          test -s "$TMP/covers/nova-effect-vhs-scanline.png"
+          test -s "$TMP/covers/nova-effect-starfield.png"
           test -s "$TMP/covers/nova-effect-vox-pattern.png"
           test -s "$TMP/covers/nova-effect-voxel-sorter.png"
           test -s "$TMP/covers/nova-effect-card-dance.png"
@@ -252,7 +268,7 @@ jobs:
           grep -Fq 'nova.effect.am-invert' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.solarize' "$TMP/engine/crates/effects/src/nova_native.rs"
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
-          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 199
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 207
           test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-posterize.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-gm-scanlines.webp"
@@ -428,6 +444,14 @@ jobs:
           test -s "$TMP/am/shared/assets/effects/thumb/nova-bcc-pin-art-3d.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-hyperspace-3d.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-rotate-3d.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-low-poly-triangulate.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-oil-painting.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-bayerdither.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-halftoneplus.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-cartoon-outline.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-pixel-sort-glitch.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-vhsscanline.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-starfield.webp"
           grep -Fq "NOVA_ARCHIVE_EFFECT_PORT_V1" "$TMP/am/shared/assets/effects/nova-crystallize.json"
           grep -Fq "NOVA_ARCHIVE_EFFECT_PORT_V1" "$TMP/am/shared/assets/effects/nova-dotmatrix.json"
           grep -Fq "NOVA_ARCHIVE_EFFECT_PORT_V1" "$TMP/am/shared/assets/effects/nova-crt.json"
