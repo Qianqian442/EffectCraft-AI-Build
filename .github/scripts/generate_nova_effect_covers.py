@@ -167,6 +167,11 @@ def capcut_cinema_bars(rgb: np.ndarray) -> np.ndarray:
     return result
 
 
+def ae_alpha_add(rgb: np.ndarray) -> np.ndarray:
+    # Dog reference is fully opaque; Alpha Add leaves alpha 1 and RGB intact.
+    return rgb.copy()
+
+
 def decode_reference() -> bytes:
     value = os.environ.get("AE_DOG_REFERENCE_IMAGE_B64", "").strip()
     if not value:
@@ -211,6 +216,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.cross.process": ("nova-effect-capcut-cross-process.png", capcut_cross_process(base)),
         "nova.effect.capcut.clean": ("nova-effect-capcut-clean.png", capcut_clean(base)),
         "nova.effect.capcut.cinema.bars": ("nova-effect-capcut-cinema-bars.png", capcut_cinema_bars(base)),
+        "nova.effect.ae.alphaadd": ("nova-effect-ae-alpha-add.png", ae_alpha_add(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -245,6 +251,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.cross.process": {"intensity": 1.0},
                 "nova.effect.capcut.clean": {"intensity": 1.0},
                 "nova.effect.capcut.cinema.bars": {"size": 0.12},
+                "nova.effect.ae.alphaadd": {},
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -272,6 +279,7 @@ def self_test() -> None:
     assert not np.allclose(capcut_cross_process(fixture), fixture)
     assert not np.allclose(capcut_clean(fixture), fixture)
     assert not np.allclose(capcut_cinema_bars(fixture), fixture)
+    assert np.allclose(ae_alpha_add(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
