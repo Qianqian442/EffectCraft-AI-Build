@@ -277,6 +277,53 @@ half4 main(float2 coord) {{
 }}
 """,
         "cover_file": "nova-effect-capcut-pixelate.png",
+    },
+    {
+        "id": "nova-ae-exposure",
+        "name": "曝光（AE）",
+        "category": "color",
+        "description": "在线性光空间中依次应用曝光档位、偏移和伽马校正。",
+        "aliases": ["Exposure (AE)", "nova.effect.ae.exposure"],
+        "params": [
+            {"id": "exposureStops", "label": "曝光档位", "type": "float", "default": 0.0, "min": -6.0, "max": 6.0, "step": 0.01},
+            {"id": "offset", "label": "偏移", "type": "float", "default": 0.0, "min": -0.5, "max": 0.5, "step": 0.001},
+            {"id": "gammaCorr", "label": "伽马校正", "type": "float", "default": 1.0, "min": 0.1, "max": 3.0, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of AE linear-light exposure.
+uniform shader image;
+uniform float exposureStops;
+uniform float offset;
+uniform float gammaCorr;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float3 linearRgb = pow(max(float3(src.rgb), float3(0.0)), float3(2.2));
+    float3 gained = (linearRgb + float3(offset)) * exp2(exposureStops);
+    float3 result = pow(max(gained, float3(0.0)), float3(1.0 / max(gammaCorr, 0.01)));
+    return half4(clamp(result, 0.0, 1.0), src.a);
+}}
+""",
+        "cover_file": "nova-effect-ae-exposure.png",
+    },
+    {
+        "id": "nova-ae-remove-color-matting",
+        "name": "去除颜色杂边（AE）",
+        "category": "key",
+        "description": "按背景颜色和源透明度去除预乘颜色造成的边缘杂色。",
+        "aliases": ["Remove Color Matting (AE)", "nova.effect.ae.removecolormatting"],
+        "params": [
+            {"id": "backgroundColor", "label": "背景颜色", "type": "color", "default": "#000000"},
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of AE Remove Color Matting.
+uniform shader image;
+uniform half4 backgroundColor;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float alpha = float(src.a);
+    float3 result = (float3(src.rgb) - float3(backgroundColor.rgb) * (1.0 - alpha)) / max(alpha, 1.0 / 255.0);
+    return half4(clamp(result, 0.0, 1.0), src.a);
+}}
+""",
+        "cover_file": "nova-effect-ae-remove-color-matting.png",
     }
 ]
 
@@ -314,11 +361,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported eleven Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported thirteen Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 11
+    assert len({item["id"] for item in EFFECTS}) == 13
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
