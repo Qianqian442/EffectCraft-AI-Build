@@ -126,7 +126,7 @@ def stage_archive(archive: Path, destination: Path) -> dict:
             if not parts or (parts[0] not in ALLOWED_ROOTS and info.filename not in ROOT_FILES):
                 continue
             suffix = Path(info.filename).suffix.lower()
-            if suffix not in TEXT_SUFFIXES and parts[0] != "thumbs":
+            if info.filename not in ROOT_FILES and suffix not in TEXT_SUFFIXES and parts[0] != "thumbs":
                 continue
             target = root.joinpath(*parts)
             target.parent.mkdir(parents=True, exist_ok=True)
