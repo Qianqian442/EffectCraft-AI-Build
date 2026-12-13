@@ -228,3 +228,12 @@ The supplied archive XML was used as the implementation source for four addition
 - Pop Art: four-quadrant Warhol-style palette mapping.
 
 All four are registered in Ae's native CPU effect registry with regression tests and Chinese labels. Matching AM SkSL EffectCatalog definitions, parameter metadata, dog-reference cover renderers, Ae build-time cover embedding and effect-browser lookup entries have been added. The source-level Ae registry count is now forty-five; the AM catalogue and cover pipeline now include twenty-eight effects. The archive still contains 1,997 definitions; this batch does not imply the remaining definitions are ported. CI and Android/device verification are pending.
+
+
+## Native image-stage batch 16 — AE Levels and CC Threshold
+
+Added two more effects using the supplied archive XML contracts:
+- AE Levels: input black/white, gamma, output black/white, with RGB / Red / Green / Blue / Alpha channel selection and the source's zero-gamma/degenerate-range behavior.
+- AE CC Threshold: luminance / individual RGB / Alpha channel selection, threshold, optional inversion and original-image blend.
+
+Both are registered as separate Ae native CPU effects with Chinese controls and regression tests. Matching AM-native SkSL definitions, localized parameter schemas, dog-reference cover renderers, Ae build-time cover embedding and browser mappings are added. Source registry count is now forty-seven; AM catalogue and cover generation count is thirty. This is a source-level integration count, not a claim that the full 1,997-effect archive is complete. CI and device rendering checks remain pending.
