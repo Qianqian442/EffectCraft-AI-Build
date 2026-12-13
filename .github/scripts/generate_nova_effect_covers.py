@@ -1111,6 +1111,108 @@ def bcc_3d_image_shatter_cover(rgb):
     out = out * 0.94 + rgb * 0.06
     return np.clip(out, 0.0, 1.0).astype(np.float32)
 
+
+def city_sdf_cover(rgb: np.ndarray) -> np.ndarray:
+    """Bounded low-resolution SDF city preview, with the supplied reference photo as a scene billboard."""
+    h, w, _ = rgb.shape
+    rw, rh = min(144, w), min(124, h)
+    cell = 4.2
+    yy, xx = np.mgrid[0:rh, 0:rw]
+    nx = ((xx.astype(np.float32) + 0.5) / rw * 2.0 - 1.0) * (w / max(h, 1))
+    ny = 1.0 - (yy.astype(np.float32) + 0.5) / rh * 2.0
+    length = np.sqrt(nx * nx * 0.52 * 0.52 + ny * ny * 0.52 * 0.52 + 1.0)
+    dx, dy, dz = nx * 0.52 / length, ny * 0.52 / length, 1.0 / length
+    ox, oy, oz = 13.0, 3.3, -3.5
+    travel = np.zeros((rh, rw), dtype=np.float32)
+    active = np.ones((rh, rw), dtype=bool)
+    sky_t = np.clip((dy + 0.18) / 0.95, 0.0, 1.0)
+    sky_t = sky_t * sky_t * (3.0 - 2.0 * sky_t)
+    sky_top = np.array([0.025, 0.05, 0.1], dtype=np.float32)
+    sky_horizon = np.array([0.19, 0.27, 0.36], dtype=np.float32)
+    sky = sky_horizon[None, None, :] * (1.0 - sky_t[..., None]) + sky_top[None, None, :] * sky_t[..., None]
+    result = sky.copy()
+
+    def hash2(cx: np.ndarray, cz: np.ndarray, seed: float) -> np.ndarray:
+        q = cx * 127.1 + cz * 311.7 + seed * 74.7
+        return np.mod(np.sin(q) * 43758.5453, 1.0)
+
+    for _step in range(64):
+        if not active.any():
+            break
+        px = ox + dx * travel
+        py = oy + dy * travel
+        pz = oz + dz * travel
+        cx = np.floor(px / cell)
+        cz = np.floor(pz / cell)
+        a = hash2(cx, cz, 11.0)
+        b = hash2(cx + 17.0, cz - 29.0, 14.1)
+        c = hash2(cx - 41.0, cz + 7.0, 19.7)
+        bx = (cx + 0.5) * cell + (b - 0.5) * cell * 0.28
+        bz = (cz + 0.5) * cell + (c - 0.5) * cell * 0.28
+        half_x = (0.34 + b * 0.22) * cell * 0.78
+        half_z = (0.34 + c * 0.22) * cell * 0.78
+        building_h = (2.0 + a * 11.0)
+        qx = np.abs(px - bx) - half_x
+        qy = np.abs(py - building_h * 0.5) - building_h * 0.5
+        qz = np.abs(pz - bz) - half_z
+        outside = np.sqrt(np.maximum(qx, 0.0) ** 2 + np.maximum(qy, 0.0) ** 2 + np.maximum(qz, 0.0) ** 2)
+        box_d = outside + np.minimum(np.maximum(qx, np.maximum(qy, qz)), 0.0)
+        ground_d = py
+        distance = np.minimum(box_d, ground_d)
+        lx = px - (cx + 0.5) * cell
+        lz = pz - (cz + 0.5) * cell
+        boundary = np.maximum(np.minimum(cell * 0.5 - np.abs(lx), cell * 0.5 - np.abs(lz)), 0.02)
+        distance = np.minimum(distance, boundary * 0.82)
+        hit = active & (distance < 0.025)
+        ground_hit = hit & (ground_d <= box_d)
+        building_hit = hit & ~ground_hit
+
+        if np.any(ground_hit):
+            gx = np.mod(px / cell, 1.0)
+            gz = np.mod(pz / cell, 1.0)
+            grid = (np.minimum(gx, 1.0 - gx) < 0.035) | (np.minimum(gz, 1.0 - gz) < 0.035)
+            ground = np.zeros((rh, rw, 3), dtype=np.float32)
+            ground[:] = [0.035, 0.055, 0.08]
+            ground[grid] = [0.11, 0.15, 0.19]
+            result[ground_hit] = ground[ground_hit]
+
+        if np.any(building_hit):
+            palette = np.stack([
+                0.14 + 0.08 * a, 0.18 + 0.06 * b, 0.23 + 0.08 * c
+            ], axis=-1).astype(np.float32)
+            floor_id = np.floor(py / 0.72)
+            window_u = np.mod((px - bx) / np.maximum(2.0 * half_x, 0.01) * 9.0, 1.0)
+            window_v = np.mod(py / 0.72, 1.0)
+            window_shape = (window_u > 0.16) & (window_u < 0.82) & (window_v > 0.18) & (window_v < 0.78)
+            window_hash = hash2(cx * 97.0 + np.floor(window_u * 9.0), cz * 53.0 + floor_id, 23.0)
+            lit = window_shape & (window_hash > 0.48)
+            palette = palette * (0.32 + np.maximum(dy, 0.0)[..., None] * 0.45)
+            palette += lit[..., None].astype(np.float32) * np.array([0.9, 0.62, 0.26], dtype=np.float32)
+            fog = 1.0 - np.exp(-travel * 0.018)
+            palette = palette * (1.0 - fog[..., None]) + sky * fog[..., None]
+            result[building_hit] = palette[building_hit]
+
+        active[hit] = False
+        travel[active] += np.clip(distance[active], 0.025, 1.75)
+        active &= travel < 110.0
+
+    small = Image.fromarray(np.uint8(np.clip(result, 0.0, 1.0) * 255.0), "RGB")
+    city = np.asarray(small.resize((w, h), Image.Resampling.BILINEAR), dtype=np.float32) / 255.0
+
+    # Place the user's reference photo into the skyline as the effect's 3D image plane.
+    px0, px1 = int(w * 0.37), int(w * 0.67)
+    py0, py1 = int(h * 0.56), int(h * 0.79)
+    if px1 > px0 and py1 > py0:
+        panel = np.asarray(Image.fromarray(np.uint8(np.clip(rgb, 0, 1) * 255.0), "RGB").resize((px1 - px0, py1 - py0), Image.Resampling.BILINEAR), dtype=np.float32) / 255.0
+        city[py0:py1, px0:px1] = panel * 0.94 + city[py0:py1, px0:px1] * 0.06
+        border = max(1, round(min(w, h) * 0.006))
+        city[max(0, py0-border):py0, max(0, px0-border):min(w, px1+border)] = [0.58, 0.68, 0.78]
+        city[min(h, py1):min(h, py1+border), max(0, px0-border):min(w, px1+border)] = [0.58, 0.68, 0.78]
+        city[max(0, py0-border):min(h, py1+border), max(0, px0-border):px0] = [0.58, 0.68, 0.78]
+        city[max(0, py0-border):min(h, py1+border), px1:min(w, px1+border)] = [0.58, 0.68, 0.78]
+    return np.clip(city, 0.0, 1.0).astype(np.float32)
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1122,6 +1224,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
     outputs = {
         "nova.effect.vignette": ("nova-effect-vignette.png", vignette(base)),
         "nova.effect.bcc3dimageshatter": ("nova-effect-bcc-3d-image-shatter.png", bcc_3d_image_shatter_cover(base)),
+        "com.alightcreative.effects.city_sdf": ("nova-effect-city-sdf.png", city_sdf_cover(base)),
         "nova.effect.capcut.posterize": ("nova-effect-capcut-posterize.png", capcut_posterize(base)),
         "gm.custom.scanlines": ("nova-effect-gm-scanlines.png", gm_scanlines(base)),
         "nova.effect.capcut.invert": ("nova-effect-capcut-invert.png", capcut_invert(base)),
@@ -1513,6 +1616,9 @@ def self_test() -> None:
     shatter_cover = bcc_3d_image_shatter_cover(fixture)
     assert shatter_cover.shape == fixture.shape and np.isfinite(shatter_cover).all()
     assert not np.allclose(shatter_cover, fixture)
+    city_cover = city_sdf_cover(fixture)
+    assert city_cover.shape == fixture.shape and np.isfinite(city_cover).all()
+    assert not np.allclose(city_cover, fixture)
     assert not np.allclose(capcut_posterize(fixture), fixture)
     assert not np.allclose(gm_scanlines(fixture), fixture)
     assert not np.allclose(capcut_invert(fixture), fixture)
