@@ -39,9 +39,10 @@ jobs:
       - name: Validate Nova cover generator and AM catalogue importer
         run: |
           set -euo pipefail
+          export PYTHONPATH=.github/scripts
           python3 -m pip install --disable-pip-version-check --user pillow numpy
           python3 -m py_compile .github/scripts/generate_nova_effect_covers.py .github/scripts/import_nova_effects_to_am.py .github/scripts/integrate_nova_native_effects.py
-          PYTHONPATH=.github/scripts python3 .github/scripts/generate_nova_effect_covers.py --self-test
+          python3 .github/scripts/generate_nova_effect_covers.py --self-test
           TMP="$(mktemp -d)"
           mkdir -p "$TMP/am/shared/assets/effects"
           printf '[]\n' > "$TMP/am/shared/assets/effects/index.json"
