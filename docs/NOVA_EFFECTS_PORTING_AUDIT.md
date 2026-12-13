@@ -545,3 +545,10 @@ Added a shared clean-room signed-distance-field renderer in `vendor/effectcraft/
 The AM importer now generates matching per-shape SkSL records from the same shared SDF function template, while the cover generator builds a distinct geometric thumbnail for each of the 15 shapes. The integration script copies and checks the shared renderer and registers its specs into the pinned engine checkout. The validation workflow is configured for 223 AM effect records, 227 cover mappings and dedicated SDF renderer tests, in addition to the previous Vox Pattern, Voxel Sorter, stylization and Card Dance tests.
 
 **Validation state: pending CI and mobile runtime.** The effect family must pass Python importer/self-tests, cover rendering, Rust unit tests, engine checkout integration and effect-browser build. Device playback and video export remain unverified. These 15 entries do not imply that all 1,997 XML entries in the archive have been completed.
+
+
+## Five additional Nova stylizers (2026-12-13)
+
+Added five more per-effect native renderers and matching AM SkSL catalog records: 8×8 Ordered Dither, Vertical Pixel Sort, Holo Matrix II, Dead Pixel and Synthwave. Each has a dedicated Chinese control set and its own effect-browser cover. Holo Matrix II and Synthwave animate from the timeline time input and are included in time-dependent cache invalidation. The native AM importer count is now 228 and the cover manifest validation target is 232. These are individual ports of the corresponding archive effect contracts; they are not represented as exact plugin binaries.
+
+Validation remains pending the current GitHub Actions run and Android preview/playback/export checks.
