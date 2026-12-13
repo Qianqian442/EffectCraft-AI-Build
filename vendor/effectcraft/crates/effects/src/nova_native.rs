@@ -1471,6 +1471,34 @@ fn capcut_countdown_ring(ctx:&EffectCtx,mut buf:Buf)->Buf{
  for y in 0..h{for x in 0..w{let u=(x as f64/w as f64-center[0])*aspect;let v=y as f64/h as f64-center[1];let r=(u*u+v*v).sqrt();let a=(v.atan2(u)/std::f64::consts::TAU+0.25).rem_euclid(1.0);let ring=(1.0-((r-radius).abs()/thickness).clamp(0.0,1.0)).clamp(0.0,1.0) as f32;let arc=if a<=progress{ring}else{0.0};let i=y*w+x;for c in 0..3{buf.img.data[i][c]=buf.img.data[i][c]*(1.0-arc)+color[c]*arc;}}}buf
 }
 
+
+fn capcut_ascii(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let size=ctx.params.f("size").clamp(20.0,200.0) as usize;let cols=size.max(1);let rows=((cols as f64*h as f64/w as f64).round() as usize).max(1);let cw=((w+cols-1)/cols).max(1);let ch=((h+rows-1)/rows).max(1);
+ for y in 0..h{for x in 0..w{let sx=((x/cw)*cw+cw/2).min(w-1);let sy=((y/ch)*ch+ch/2).min(h-1);let p=src[sy*w+sx];let lum=p[0]*0.299+p[1]*0.587+p[2]*0.114;let ix=(x%cw) as f32/cw as f32;let iy=(y%ch) as f32/ch as f32;let d=((ix-0.5).powi(2)+(iy-0.5).powi(2)).sqrt();let mut v=0.0_f32;if lum>0.2{v=((0.45-d)/0.15).clamp(0.0,1.0);}if lum>0.4{v=v.max(if (iy-0.5).abs()<0.2&&ix>0.1&&ix<0.9{1.0}else{0.0});}if lum>0.6{v=v.max(if (ix-iy).abs()<0.1||(1.0-ix-iy).abs()<0.1{1.0}else{0.0});}if lum>0.8{v=1.0;}let i=y*w+x;buf.img.data[i][0]=v;buf.img.data[i][1]=v;buf.img.data[i][2]=v;buf.img.data[i][3]=p[3];}}buf
+}
+fn capcut_comic(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let levels=ctx.params.f("levels").clamp(2.0,10.0) as f32;let edge=ctx.params.f("edge").clamp(0.0,2.0) as f32;
+ let lum=|x:usize,y:usize|{let p=src[y*w+x];p[0]*0.299+p[1]*0.587+p[2]*0.114};
+ for y in 0..h{for x in 0..w{let l=|dx:isize,dy:isize|lum((x as isize+dx).clamp(0,w as isize-1) as usize,(y as isize+dy).clamp(0,h as isize-1) as usize);let tl=l(-1,-1);let t=l(0,-1);let tr=l(1,-1);let le=l(-1,0);let r=l(1,0);let bl=l(-1,1);let b=l(0,1);let br=l(1,1);let gx=-tl-2.0*le-bl+tr+2.0*r+br;let gy=-tl-2.0*t-tr+bl+2.0*b+br;let g=((gx*gx+gy*gy).sqrt()*edge).clamp(0.0,1.0);let i=y*w+x;for c in 0..3{let post=(src[i][c]*levels).floor()/levels;buf.img.data[i][c]=(post*(1.0-g)).clamp(0.0,1.0);}buf.img.data[i][3]=src[i][3];}}buf
+}
+fn capcut_color_splash(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let hue=ctx.params.f("hue").clamp(0.0,1.0) as f32;let tol=ctx.params.f("tolerance").clamp(0.01,0.5) as f32;
+ for p in &mut buf.img.data{let hsv=nova_rgb_to_hsv([p[0],p[1],p[2]]);let mut d=(hsv[0]-hue).abs();d=d.min(1.0-d);let keep=(1.0-((d-tol*0.5)/(tol*0.5)).clamp(0.0,1.0)).clamp(0.0,1.0);let gray=p[0]*0.299+p[1]*0.587+p[2]*0.114;for c in 0..3{p[c]=gray+(p[c]-gray)*keep;}}buf
+}
+fn capcut_circles_overlay(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let count=ctx.params.f("count").clamp(1.0,20.0) as usize;let speed=ctx.params.f("speed").clamp(0.0,2.0);let opacity=ctx.params.f("opacity").clamp(0.0,1.5) as f32;let aspect=ctx.layer_size[0]/ctx.layer_size[1].max(1.0);
+ for y in 0..h{for x in 0..w{let u=x as f64/w as f64*aspect;let v=y as f64/h as f64;let mut col=[0.0_f32;3];for i in 0..count{let fi=i as f64;let hash=|a:f64,b:f64|((a*12.9898+b*78.233).sin()*43758.5453).rem_euclid(1.0);let cx=(hash(fi,1.0)+ctx.time*speed*0.1*(0.5+hash(fi,3.0))).rem_euclid(1.0)*aspect;let cy=(hash(fi,2.0)-ctx.time*speed*0.15).rem_euclid(1.0);let d=((u-cx).powi(2)+(v-cy).powi(2)).sqrt();let radius=0.04+hash(fi,5.0)*0.08;let ring=((radius-d)/((radius*0.3).max(0.001))).clamp(0.0,1.0) as f32;for c in 0..3{col[c]+=(0.4+0.6*hash(fi,7.0+c as f64*4.0) as f32)*ring*opacity;}}let i=y*w+x;for c in 0..3{buf.img.data[i][c]=(buf.img.data[i][c]+col[c]).clamp(0.0,1.0);}}}buf
+}
+fn capcut_noise2(x:f64,y:f64)->f64{let hash=|a:f64,b:f64|((a*12.9898+b*78.233).sin()*43758.5453).rem_euclid(1.0);let ix=x.floor();let iy=y.floor();let fx=x-ix;let fy=y-iy;let sx=fx*fx*(3.0-2.0*fx);let sy=fy*fy*(3.0-2.0*fy);let a=hash(ix,iy)+(hash(ix+1.0,iy)-hash(ix,iy))*sx;let b=hash(ix,iy+1.0)+(hash(ix+1.0,iy+1.0)-hash(ix,iy+1.0))*sx;a+(b-a)*sy}
+fn capcut_electricity(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let intensity=ctx.params.f("intensity").clamp(0.0,2.0) as f32;let speed=ctx.params.f("speed").clamp(0.1,8.0);let color=ctx.params.color("arcColor");let t=ctx.time*speed;
+ for y in 0..h{for x in 0..w{let u=x as f64/w as f64;let v=y as f64/h as f64;let mut arc=0.0_f32;for i in 0..3{let fi=i as f64;let yy=capcut_noise2(u*8.0+t*1.5+fi*10.0,t*0.5);let d=(v-yy).abs();let mask=(1.0-d/0.02).clamp(0.0,1.0) as f32;arc+=mask*(0.7+0.3*fi as f32);}arc*=intensity;let i=y*w+x;for c in 0..3{buf.img.data[i][c]=(buf.img.data[i][c]+color[c]*arc).clamp(0.0,1.0);}}}buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -2133,6 +2161,21 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     EffectSpec { id:"nova.effect.capcut.countdown.ring", name:"倒计时圆环（CapCut）", category:"叠加",
         params:vec![p("center","中心",Value::Vec2([0.5,0.5]),ParamUi::Point),p("radius","半径",num(0.25),slider(0.05,0.5,0.05,0.5,2)),p("thickness","粗细",num(0.02),slider(0.005,0.1,0.005,0.1,3)),p("ringColor","圆环颜色",col(1.0,0.27,0.4),ParamUi::Color)],
         render:capcut_countdown_ring,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.ascii", name:"ASCII 字符画（CapCut）", category:"风格化",
+        params:vec![p("size","字符密度",num(80.0),slider(20.0,200.0,20.0,200.0,0))],
+        render:capcut_ascii,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.comic", name:"漫画（CapCut）", category:"风格化",
+        params:vec![p("levels","色彩层级",num(5.0),slider(2.0,10.0,2.0,10.0,0)),p("edge","轮廓强度",num(0.8),slider(0.0,2.0,0.0,2.0,2))],
+        render:capcut_comic,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.color.splash", name:"彩色飞溅（CapCut）", category:"色彩",
+        params:vec![p("hue","目标色相",num(0.0),slider(0.0,1.0,0.0,1.0,2)),p("tolerance","色相范围",num(0.08),slider(0.01,0.5,0.01,0.5,2))],
+        render:capcut_color_splash,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.circles.overlay", name:"动态圆环叠加（CapCut）", category:"叠加",
+        params:vec![p("count","数量",num(8.0),slider(1.0,20.0,1.0,20.0,0)),p("speed","速度",num(0.3),slider(0.0,2.0,0.0,2.0,2)),p("opacity","不透明度",num(0.6),slider(0.0,1.5,0.0,1.5,2))],
+        render:capcut_circles_overlay,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.electricity", name:"电流闪电（CapCut）", category:"光效",
+        params:vec![p("intensity","强度",num(0.8),slider(0.0,2.0,0.0,2.0,2)),p("speed","速度",num(2.0),slider(0.1,8.0,0.1,8.0,1)),p("arcColor","闪电颜色",col(0.5,0.82,1.0),ParamUi::Color)],
+        render:capcut_electricity,gpu:false,float:true },
 
 
     ]
@@ -2974,6 +3017,21 @@ mod tests {
         let mut image=effectcraft_raster::Image::new(4,4);
         for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
         for render in [capcut_anamorphic,capcut_aura,capcut_bokeh_hearts,capcut_dream_blur,capcut_drop_shadow,capcut_echo_triple,capcut_cross_zoom,capcut_countdown_ring]{
+            let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+            assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
+        }
+    }
+
+    #[test]
+    fn capcut_ascii_comic_splash_and_energy_overlays_return_finite_pixels() {
+        let params=Params{values:HashMap::from([
+            ("size".into(),Value::Scalar(80.0)),("levels".into(),Value::Scalar(5.0)),("edge".into(),Value::Scalar(0.8)),("hue".into(),Value::Scalar(0.0)),("tolerance".into(),Value::Scalar(0.08)),
+            ("count".into(),Value::Scalar(8.0)),("speed".into(),Value::Scalar(0.3)),("opacity".into(),Value::Scalar(0.6)),("intensity".into(),Value::Scalar(0.8)),("arcColor".into(),Value::Color([0.5,0.82,1.0,1.0]))
+        ])};
+        let ctx=EffectCtx{params:&params,time:0.3,layer_size:[4.0,4.0],seed:11,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(4,4);
+        for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
+        for render in [capcut_ascii,capcut_comic,capcut_color_splash,capcut_circles_overlay,capcut_electricity]{
             let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
             assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
         }
