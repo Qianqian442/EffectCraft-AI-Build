@@ -1263,6 +1263,51 @@ def ultramotion_neon_edges_cover(rgb: np.ndarray) -> np.ndarray:
     return np.clip(outer * halo + inner * edge, 0.0, 1.0).astype(np.float32)
 
 
+def point_cloud_3d_cover(rgb: np.ndarray) -> np.ndarray:
+    """Render a low-cost perspective Gaussian-splat preview from the supplied reference photo."""
+    h, w, _ = rgb.shape
+    aspect = w / max(h, 1)
+    density = 42
+    accum = np.zeros_like(rgb, dtype=np.float32)
+    rx, ry, rz = np.deg2rad(19.0), np.deg2rad(-27.0), np.deg2rad(4.0)
+    sx, cx = np.sin(rx), np.cos(rx)
+    sy, cy = np.sin(ry), np.cos(ry)
+    sz, cz = np.sin(rz), np.cos(rz)
+    for gy in range(density):
+        v = gy / max(density - 1, 1)
+        py = min(h - 1, max(0, int(round(v * (h - 1)))))
+        for gx in range(density):
+            u = gx / max(density - 1, 1)
+            px = min(w - 1, max(0, int(round(u * (w - 1)))))
+            color = rgb[py, px]
+            lum = float(color[0] * 0.299 + color[1] * 0.587 + color[2] * 0.114)
+            x, y, z = (u - 0.5) * 2.0 * aspect, (v - 0.5) * 2.0, (lum - 0.5) * 1.5
+            x, y = x * cz - y * sz, x * sz + y * cz
+            y, z = y * cx - z * sx, y * sx + z * cx
+            x, z = x * cy + z * sy, -x * sy + z * cy
+            view_z = z + 2.5
+            if view_z <= 0.1:
+                continue
+            proj_x, proj_y = (x / view_z, y / view_z)
+            center_x = (proj_x / (2.0 * aspect) + 0.5) * w - 0.5
+            center_y = (0.5 - proj_y * 0.5) * h - 0.5
+            sigma_x = float(np.clip((0.025 / view_z) * w / (2.0 * aspect), 0.55, 3.2))
+            sigma_y = float(np.clip((0.025 / view_z) * h * 0.5, 0.55, 3.2))
+            radius_x, radius_y = int(np.ceil(3.0 * sigma_x)), int(np.ceil(3.0 * sigma_y))
+            x0, x1 = max(0, int(np.floor(center_x)) - radius_x), min(w - 1, int(np.ceil(center_x)) + radius_x)
+            y0, y1 = max(0, int(np.floor(center_y)) - radius_y), min(h - 1, int(np.ceil(center_y)) + radius_y)
+            if x0 > x1 or y0 > y1:
+                continue
+            yy, xx = np.mgrid[y0:y1 + 1, x0:x1 + 1]
+            dx = (xx - center_x) / sigma_x
+            dy = (yy - center_y) / sigma_y
+            weight = np.exp(-(dx * dx + dy * dy)).astype(np.float32)[..., None]
+            accum[y0:y1 + 1, x0:x1 + 1] += weight * color[None, None, :] * 1.1
+    mapped = np.clip(accum / (1.0 + accum), 0.0, 1.0)
+    mapped = np.power(mapped, 1.0 / 2.2)
+    return np.clip(rgb * 0.12 + mapped * 0.88, 0.0, 1.0).astype(np.float32)
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1275,6 +1320,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.vignette": ("nova-effect-vignette.png", vignette(base)),
         "nova.effect.bcc3dimageshatter": ("nova-effect-bcc-3d-image-shatter.png", bcc_3d_image_shatter_cover(base)),
         "com.alightcreative.effects.city_sdf": ("nova-effect-city-sdf.png", city_sdf_cover(base)),
+        "com.alightcreative.effects.3d_point_cloud": ("nova-effect-3d-point-cloud.png", point_cloud_3d_cover(base)),
         "nova.effect.ultramotion.galaxy": ("nova-effect-ultramotion-galaxy.png", ultramotion_galaxy_cover(base)),
         "nova.effect.ultramotion.neon_grid": ("nova-effect-ultramotion-neon-grid.png", ultramotion_neon_grid_cover(base)),
         "nova.effect.ultramotion.neonedges": ("nova-effect-ultramotion-neon-edges.png", ultramotion_neon_edges_cover(base)),
@@ -1672,6 +1718,9 @@ def self_test() -> None:
     city_cover = city_sdf_cover(fixture)
     assert city_cover.shape == fixture.shape and np.isfinite(city_cover).all()
     assert not np.allclose(city_cover, fixture)
+    point_cloud_cover = point_cloud_3d_cover(fixture)
+    assert point_cloud_cover.shape == fixture.shape and np.isfinite(point_cloud_cover).all()
+    assert not np.allclose(point_cloud_cover, fixture)
     for transform in (ultramotion_galaxy_cover, ultramotion_neon_grid_cover, ultramotion_neon_edges_cover):
         image = transform(fixture)
         assert image.shape == fixture.shape and np.isfinite(image).all()
