@@ -925,6 +925,35 @@ half4 main(float2 coord) {{
         "cover_file": "nova-effect-ae-mirror.png",
     },
 
+    {
+        "id": "nova-ae-find-edges",
+        "name": "查找边缘（AE）",
+        "category": "stylize",
+        "description": "分别计算当前像素与上下左右四个邻居的 RGB 差值总和，支持反转边缘及与原图混合。",
+        "aliases": ["Find Edges (AE)", "nova.effect.ae.findedges"],
+        "params": [
+            {"id":"invert","label":"反转边缘","type":"float","default":1.0,"min":0.0,"max":1.0,"step":1.0},
+            {"id":"blendWithOriginal","label":"与原图混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of the supplied AE Find Edges shader.
+uniform shader image;
+uniform float invert, blendWithOriginal;
+uniform float2 size;
+half4 main(float2 coord) {{
+    float2 px=1.0/max(size,float2(1.0));
+    half4 src=image.eval(coord);
+    float3 n=float3(image.eval(coord+float2(0.0,-px.y)).rgb);
+    float3 s=float3(image.eval(coord+float2(0.0, px.y)).rgb);
+    float3 e=float3(image.eval(coord+float2( px.x,0.0)).rgb);
+    float3 w=float3(image.eval(coord+float2(-px.x,0.0)).rgb);
+    float3 edge=clamp(abs(float3(src.rgb)-n)+abs(float3(src.rgb)-s)+abs(float3(src.rgb)-e)+abs(float3(src.rgb)-w),0.0,1.0);
+    if(invert>0.5) edge=1.0-edge;
+    return half4(mix(edge,float3(src.rgb),clamp(blendWithOriginal,0.0,1.0)),src.a);
+}}
+""",
+        "cover_file": "nova-effect-ae-find-edges.png",
+    },
+
 ]
 
 
