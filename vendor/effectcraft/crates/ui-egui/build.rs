@@ -16,6 +16,7 @@ fn main() {
     for (cfg, file) in [
         ("nova_vignette_cover", "nova-effect-vignette.png"),
         ("nova_capcut_posterize_cover", "nova-effect-capcut-posterize.png"),
+        ("nova_gm_scanlines_cover", "nova-effect-gm-scanlines.png"),
     ] {
         println!("cargo:rustc-check-cfg=cfg({cfg})");
         let path = cover_dir.join(file);
