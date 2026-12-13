@@ -182,6 +182,12 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.aefill" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-fill.png"))[..]),
         #[cfg(nova_capcut_gradient_map_cover)]
         "nova.effect.capcut.gradient.map" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-gradient-map.png"))[..]),
+        #[cfg(nova_ae_emboss_cover)]
+        "nova.effect.ae.emboss" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-emboss.png"))[..]),
+        #[cfg(nova_ae_fastboxblur_cover)]
+        "nova.effect.ae.fastboxblur" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-fastboxblur.png"))[..]),
+        #[cfg(nova_ae_sharpen_cover)]
+        "nova.effect.ae.sharpen" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-sharpen.png"))[..]),
         _ => None,
     }
 }
