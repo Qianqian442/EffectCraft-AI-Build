@@ -502,6 +502,36 @@ def vegas_brightness_contrast_cover(rgb: np.ndarray) -> np.ndarray:
     return np.clip((rgb + 0.08 - 0.42) * 1.35 + 0.42, 0.0, 1.0)
 
 
+
+def vibrance_cover(rgb: np.ndarray) -> np.ndarray:
+    y = np.sum(rgb * np.array([0.299, 0.587, 0.114], dtype=np.float32), axis=2, keepdims=True)
+    sat = np.max(rgb, axis=2, keepdims=True) - np.min(rgb, axis=2, keepdims=True)
+    return np.clip(y + (rgb - y) * (1.0 + (1.0 - sat) * 0.75), 0.0, 1.0)
+
+def am_invert_cover(rgb: np.ndarray) -> np.ndarray:
+    return 1.0 - rgb
+
+def solarize_cover(rgb: np.ndarray) -> np.ndarray:
+    return np.clip(1.0 - np.abs(rgb - 0.5) / 0.5, 0.0, 1.0)
+
+def ae_posterize_cover(rgb: np.ndarray) -> np.ndarray:
+    return np.floor(rgb * 4.0) / 3.0
+
+def ae_threshold_cover(rgb: np.ndarray) -> np.ndarray:
+    y = np.sum(rgb * np.array([0.299, 0.587, 0.114], dtype=np.float32), axis=2, keepdims=True)
+    return np.repeat((y >= 0.5).astype(np.float32), 3, axis=2)
+
+def capcut_cold_fade_cover(rgb: np.ndarray) -> np.ndarray:
+    return np.clip((rgb * 0.7 + 0.15) * np.array([0.90, 0.98, 1.08], dtype=np.float32), 0.0, 1.0)
+
+def capcut_pastel_cover(rgb: np.ndarray) -> np.ndarray:
+    return np.clip(rgb * 0.78 + 0.22, 0.0, 1.0)
+
+def capcut_silver_cover(rgb: np.ndarray) -> np.ndarray:
+    y = np.sum(rgb * np.array([0.299, 0.587, 0.114], dtype=np.float32), axis=2, keepdims=True)
+    return np.clip(y * np.array([0.88, 0.94, 1.0], dtype=np.float32), 0.0, 1.0)
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -581,6 +611,14 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.aetint": ("nova-effect-ae-tint.png", ae_tint_cover(base)),
         "nova.effect.vegasblackandwhite": ("nova-effect-vegas-black-white.png", vegas_black_white_cover(base)),
         "nova.effect.vegasbrightnesscontrast": ("nova-effect-vegas-brightness-contrast.png", vegas_brightness_contrast_cover(base)),
+        "nova.effect.vibrance": ("nova-effect-vibrance.png", vibrance_cover(base)),
+        "nova.effect.am-invert": ("nova-effect-am-invert.png", am_invert_cover(base)),
+        "nova.effect.solarize": ("nova-effect-solarize.png", solarize_cover(base)),
+        "nova.effect.ae.posterize": ("nova-effect-ae-posterize.png", ae_posterize_cover(base)),
+        "nova.effect.ae.threshold": ("nova-effect-ae-threshold.png", ae_threshold_cover(base)),
+        "nova.effect.capcut.cold.fade": ("nova-effect-capcut-cold-fade.png", capcut_cold_fade_cover(base)),
+        "nova.effect.capcut.pastel": ("nova-effect-capcut-pastel.png", capcut_pastel_cover(base)),
+        "nova.effect.capcut.silver": ("nova-effect-capcut-silver.png", capcut_silver_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -667,6 +705,14 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.aetint": {"mapBlackTo": "#14142F", "mapWhiteTo": "#FFE0A0", "amountToTint": 85.0},
                 "nova.effect.vegasblackandwhite": {"blend": 0.85},
                 "nova.effect.vegasbrightnesscontrast": {"brightness": 0.08, "contrast": 0.25, "center": 0.42},
+                "nova.effect.vibrance": {"vibranceF": 0.8, "saturationF": 0.1, "skinProtect": 0.35},
+                "nova.effect.am-invert": {"invertRed": 1.0, "invertGreen": 1.0, "invertBlue": 1.0},
+                "nova.effect.solarize": {"level": 0.5, "softness": 0.15, "channels": 0.0},
+                "nova.effect.ae.posterize": {"level": 4.0},
+                "nova.effect.ae.threshold": {"level": 0.5},
+                "nova.effect.capcut.cold.fade": {"fade": 0.3},
+                "nova.effect.capcut.pastel": {"intensity": 0.85},
+                "nova.effect.capcut.silver": {"intensity": 0.9},
 
             }[effect_id],
         }
@@ -737,6 +783,10 @@ def self_test() -> None:
     assert not np.allclose(ae_tint_cover(fixture), fixture)
     assert not np.allclose(vegas_black_white_cover(fixture), fixture)
     assert not np.allclose(vegas_brightness_contrast_cover(fixture), fixture)
+    for transform in (vibrance_cover, am_invert_cover, solarize_cover, ae_posterize_cover, ae_threshold_cover, capcut_cold_fade_cover, capcut_pastel_cover, capcut_silver_cover):
+        result = transform(fixture)
+        assert result.shape == fixture.shape and np.isfinite(result).all()
+        assert not np.allclose(result, fixture)
     for render in (capcut_rolling_shutter_cover, capcut_heat_haze_cover, capcut_wiggle_cover, capcut_slit_scan_cover, capcut_butterfly_cover):
         assert render(fixture).shape == fixture.shape
         assert np.all(np.isfinite(render(fixture)))
