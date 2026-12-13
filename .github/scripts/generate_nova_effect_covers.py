@@ -765,6 +765,47 @@ def capcut_countdown_ring_cover(rgb: np.ndarray) -> np.ndarray:
     ring=(1.0-np.clip(np.abs(r-0.25)/(0.02),0.0,1.0))[...,None]
     return np.clip(rgb*(1.0-ring)+np.array([1.0,0.27,0.4],dtype=np.float32)*ring,0.0,1.0)
 
+
+def capcut_ascii_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];cols=80;rows=max(1,int(cols*h/w));cw=max(1,int(np.ceil(w/cols)));ch=max(1,int(np.ceil(h/rows)))
+    out=np.zeros_like(rgb)
+    for y in range(h):
+        for x in range(w):
+            sx=min((x//cw)*cw+cw//2,w-1);sy=min((y//ch)*ch+ch//2,h-1)
+            lum=float(np.dot(rgb[sy,sx],[0.299,0.587,0.114]));ix=(x%cw)/cw;iy=(y%ch)/ch;d=((ix-0.5)**2+(iy-0.5)**2)**0.5
+            v=1.0 if lum>0.8 else (1.0 if lum>0.6 and (abs(ix-iy)<0.1 or abs(1-ix-iy)<0.1) else (1.0 if lum>0.4 and abs(iy-0.5)<0.2 else (float(np.clip((0.45-d)/0.15,0,1)) if lum>0.2 else 0.0)))
+            out[y,x]=v
+    return out
+def capcut_comic_cover(rgb: np.ndarray) -> np.ndarray:
+    lum=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2)
+    gx=np.roll(lum,-1,axis=1)-np.roll(lum,1,axis=1);gy=np.roll(lum,-1,axis=0)-np.roll(lum,1,axis=0)
+    edge=np.clip(np.sqrt(gx*gx+gy*gy)*0.8,0.0,1.0)[...,None]
+    post=np.floor(rgb*5.0)/5.0
+    return np.clip(post*(1.0-edge),0.0,1.0)
+def capcut_color_splash_cover(rgb: np.ndarray) -> np.ndarray:
+    mx=rgb.max(axis=2);mn=rgb.min(axis=2);d=mx-mn;h=np.zeros_like(mx)
+    mask=d>1e-6
+    r,g,b=rgb[:,:,0],rgb[:,:,1],rgb[:,:,2]
+    rr=mask&(mx==r);gg=mask&(mx==g);bb=mask&(mx==b)
+    h[rr]=((g[rr]-b[rr])/d[rr]/6.0)%1.0
+    h[gg]=(b[gg]-r[gg])/d[gg]/6.0+1.0/3.0
+    h[bb]=(r[bb]-g[bb])/d[bb]/6.0+2.0/3.0
+    dist=np.minimum(np.abs(h),1.0-np.abs(h));keep=(dist<0.08)[...,None]
+    gray=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2,keepdims=True)
+    return np.where(keep,rgb,gray.repeat(3,axis=2))
+def capcut_circles_overlay_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];yy,xx=np.mgrid[0:h,0:w];out=rgb.copy()
+    for i in range(8):
+        cx=((i*37+9)%w);cy=((i*23+7)%h);d=np.sqrt((xx-cx)**2+(yy-cy)**2);r=2+(i%5)*2
+        ring=np.clip(1.0-np.abs(d-r),0.0,1.0)[...,None]
+        color=np.array([0.3+0.07*i,0.8-0.05*i,0.5+0.04*i],dtype=np.float32)
+        out+=ring*color*0.35
+    return np.clip(out,0.0,1.0)
+def capcut_electricity_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];yy,xx=np.mgrid[0:h,0:w];line=(np.sin(xx*0.35+np.sin(xx*0.13)*2.0)*0.5+0.5)
+    arc=np.clip(1.0-np.abs(yy/h-line),0.0,1.0)**12
+    return np.clip(rgb+arc[...,None]*np.array([0.5,0.82,1.0],dtype=np.float32)*0.9,0.0,1.0)
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -890,6 +931,11 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.echo.triple": ("nova-effect-capcut-echo-triple.png", capcut_echo_triple_cover(base)),
         "nova.effect.capcut.cross-zoom": ("nova-effect-capcut-cross-zoom.png", capcut_cross_zoom_cover(base)),
         "nova.effect.capcut.countdown.ring": ("nova-effect-capcut-countdown-ring.png", capcut_countdown_ring_cover(base)),
+        "nova.effect.capcut.ascii": ("nova-effect-capcut-ascii.png", capcut_ascii_cover(base)),
+        "nova.effect.capcut.comic": ("nova-effect-capcut-comic.png", capcut_comic_cover(base)),
+        "nova.effect.capcut.color.splash": ("nova-effect-capcut-color-splash.png", capcut_color_splash_cover(base)),
+        "nova.effect.capcut.circles.overlay": ("nova-effect-capcut-circles-overlay.png", capcut_circles_overlay_cover(base)),
+        "nova.effect.capcut.electricity": ("nova-effect-capcut-electricity.png", capcut_electricity_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -958,6 +1004,11 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.echo.triple": {"distancia": 0.03, "opacity": 0.5},
                 "nova.effect.capcut.cross-zoom": {"centerX": 0.5, "centerY": 0.5, "strength": 0.2},
                 "nova.effect.capcut.countdown.ring": {"center": [0.5,0.5], "radius": 0.25, "thickness": 0.02, "ringColor": "#FF4466"},
+                "nova.effect.capcut.ascii": {"size": 80.0},
+                "nova.effect.capcut.comic": {"levels": 5.0, "edge": 0.8},
+                "nova.effect.capcut.color.splash": {"hue": 0.0, "tolerance": 0.08},
+                "nova.effect.capcut.circles.overlay": {"count": 8.0, "speed": 0.3, "opacity": 0.6},
+                "nova.effect.capcut.electricity": {"intensity": 0.8, "speed": 2.0, "arcColor": "#80D0FF"},
                 "nova.effect.ae.colorbalancehls": {"hue": 28.0, "lightness": 8.0, "saturation": 12.0},
                 "nova.effect.aeblackandwhite": {"reds": 40.0, "yellows": 60.0, "greens": 40.0, "cyans": 60.0, "blues": 20.0, "magentas": 80.0, "tint": False},
                 "nova.effect.capcut.matte": {"lift": 0.08, "gain": 0.92},
@@ -1138,6 +1189,12 @@ def self_test() -> None:
     assert not np.allclose(capcut_echo_triple_cover(fixture), fixture)
     assert not np.allclose(capcut_cross_zoom_cover(fixture), fixture)
     assert not np.allclose(capcut_countdown_ring_cover(fixture), fixture)
+    assert not np.allclose(capcut_ascii_cover(fixture), fixture)
+    assert not np.allclose(capcut_comic_cover(fixture), fixture)
+    assert not np.allclose(capcut_color_splash_cover(fixture), fixture)
+    assert not np.allclose(capcut_circles_overlay_cover(fixture), fixture)
+    assert not np.allclose(capcut_electricity_cover(fixture), fixture)
+
 
 
 
