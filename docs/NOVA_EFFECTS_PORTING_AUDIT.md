@@ -88,13 +88,13 @@ Two effects from the supplied archive now have native Ae CPU renderers registere
 - `nova.effect.vignette`: centre, radius, softness, amount and tint controls; the pixel-centre sampling and aspect correction follow the archive's image-stage contract.
 - `nova.effect.capcut.posterize`: per-channel level quantization with alpha preserved; the formula follows `capcut-posterize.xml`.
 
-The same two effects are added to the AM EffectCatalog as native SkSL entries with AM-native float controls. The AM vignette expands its point and tint controls into scalar controls because the imported catalogue adapter currently guarantees the float control path. Their IDs are unique and the imported definitions include Chinese labels and the source effect IDs as aliases.
+The same two effects are added to the AM EffectCatalog as native SkSL entries with AM-native float controls. The AM vignette retains a native point control for its centre and a native color control for its tint; radius, softness and amount use the AM slider controls. Their IDs are unique and the imported definitions include Chinese labels and the source effect IDs as aliases.
 
 The Ae browser's existing row size, selection, dragging, favourites and parameter panels are left intact. For these two effects only, the existing 12 px glyph is replaced by a cached 18 px dog-photo cover; other effects retain their existing icon. The build renders both cover PNGs from the private `AE_DOG_REFERENCE_IMAGE_B64` secret using the matching algorithms. It never reads or reuses the Nova ZIP's `thumbs/` assets. The original dog photo is not copied into the repository or APK.
 
 The Android build workflow now has explicit steps to:
 1. render the two dog-photo covers,
 2. copy/register the two native Ae effect implementations into the pinned EffectCraft source,
-3. import both SkSL entries and their cover PNGs into the native AM EffectCatalog.
+3. import both SkSL entries and their processed WebP thumbnails into the native AM EffectCatalog's expected `thumb/<effect-id>.webp` paths.
 
 Status remains **source-integrated, pending CI and handset verification**. The new Rust regression tests, Python import tests and shader validation must pass before these are described as build-verified. No APK or on-device result is claimed by this source change. This batch does not yet include host-dependent 3D shatter, multipass Deep Glow, temporal Posterize Time, JavaScript effects, or the remaining archive catalog.
