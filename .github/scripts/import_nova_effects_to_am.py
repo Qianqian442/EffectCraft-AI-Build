@@ -445,6 +445,23 @@ half4 main(float2 coord) {{
 }}
 """,
         "cover_file": "nova-effect-capcut-cinema-bars.png",
+    },
+    {
+        "id": "nova-ae-alpha-add",
+        "name": "Alpha 增加（AE）",
+        "category": "key",
+        "description": "按 1-(1-alpha)^2 增强单层图像透明度。",
+        "aliases": ["Alpha Add (AE)", "nova.effect.ae.alphaadd"],
+        "params": [],
+        "sksl": f"""// {MARKER}: native SkSL port of AE Alpha Add.
+uniform shader image;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float a = float(src.a);
+    return half4(src.rgb, clamp(1.0 - (1.0 - a) * (1.0 - a), 0.0, 1.0));
+}}
+""",
+        "cover_file": "nova-effect-ae-alpha-add.png",
     }
 ]
 
@@ -482,11 +499,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported eighteen Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported nineteen Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 18
+    assert len({item["id"] for item in EFFECTS}) == 19
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
