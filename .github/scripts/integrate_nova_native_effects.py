@@ -235,6 +235,16 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
 
     # The city renderer currently uses a bounded CPU ray marcher, not a WGSL compute kernel.
     # Remove the stale GPU-capability entry but retain its time-dependence cache declaration.
+    # BCC 3D Image Shatter reuses comp-camera / comp-light aware polygon projection.
+    reads_start = current.find("pub const READS_COMP_SCENE:")
+    if reads_start < 0:
+        raise SystemExit("EffectCraft READS_COMP_SCENE declaration is missing")
+    reads_end = current.find("];", reads_start)
+    if reads_end < 0:
+        raise SystemExit("EffectCraft READS_COMP_SCENE list is malformed")
+    reads_block = current[reads_start:reads_end]
+    if '"nova.effect.bcc3dimageshatter"' not in reads_block:
+        current = current[:reads_end] + ', "nova.effect.bcc3dimageshatter"' + current[reads_end:]
     gpu_start = current.find("pub const GPU_EFFECTS:")
     if gpu_start < 0:
         raise SystemExit("EffectCraft GPU_EFFECTS registry is missing")
@@ -285,6 +295,10 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     gpu_end = check.find("];", gpu_start)
     if 'com.alightcreative.effects.city_sdf' in check[gpu_start:gpu_end]:
         raise SystemExit("3D City CPU renderer is incorrectly marked as GPU-capable")
+    reads_start = check.find("pub const READS_COMP_SCENE:")
+    reads_end = check.find("];", reads_start)
+    if '"nova.effect.bcc3dimageshatter"' not in check[reads_start:reads_end]:
+        raise SystemExit("BCC 3D Image Shatter is missing comp-scene cache invalidation")
     time_start = check.find("pub const TIME_DEPENDENT:")
     time_end = check.find("];", time_start)
     time_block = check[time_start:time_end]
