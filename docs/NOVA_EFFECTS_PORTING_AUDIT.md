@@ -396,3 +396,8 @@ Added native CPU renderers and localized controls for ASCII, Comic, Color Splash
 ## Native image-stage batch 30 — eight BCC-style effects
 
 Added native CPU renderers and localized controls for BCC Brightness/Contrast, Tritone, Scanline, Weave, Radial Blur, Spiral Blur, Fast Lens Blur and Video Glitch. Each is wired into the AM EffectCatalog with a SkSL preview, a distinct cover transform, Ae browser mapping, build-time asset registration and CI checks. The audited source-level totals after this batch are 125 unique Ae native registrations, 128 AM importer definitions, 126 unique cover renderers, 125 Ae browser mappings and 128 build cfg registrations. CI and device validation are still required.
+
+
+## Native image-stage batch 31 — six NodeVideo-compatible effects
+
+Added native CPU implementations for NV Gaussian Blur, Luma Key, RGB Radial, Vignette, Depth Generator and Luma Fade, plus Chinese parameter controls, AM catalog definitions and SkSL previews, distinct cover transforms, Ae browser mappings, build assets and CI assertions. Three of these preserve documented host limitations: Gaussian Blur uses a local Gaussian kernel rather than NodeVideo's external runtime kernel; RGB Radial approximates the unavailable previous-frame buffer; Vignette omits optional external inner-mask input. Source-level totals after this batch are 131 unique Ae native registrations, 134 AM importer definitions, 132 unique cover renderers, 131 Ae browser mappings and 134 build cfg registrations.
