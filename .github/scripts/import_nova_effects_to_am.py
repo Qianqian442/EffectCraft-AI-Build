@@ -3533,12 +3533,12 @@ EFFECTS.append({
         {"id":"seed","label":"随机种子","type":"float","default":17.0,"min":0.0,"max":10000.0,"step":1.0},
         {"id":"blend","label":"原图混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}
     ],
-    "sksl": f"""// {MARKER}: native image-stage 3D fragment projection inspired by the documented adapter contract.
+    "sksl": f"""// {MARKER}}: native image-stage 3D fragment projection inspired by the documented adapter contract.
 uniform shader image; uniform float2 size; uniform float grid; uniform float scatter; uniform float depth;
 uniform float rotation; uniform float gravity; uniform float pattern; uniform float edgeGlow; uniform float lighting;
 uniform float seed; uniform float blend;
-float fragHash(float2 p){return fract(sin(dot(p+seed,float2(127.1,311.7)))*43758.5453);}
-half4 main(float2 coord){
+float fragHash(float2 p){{return fract(sin(dot(p+seed,float2(127.1,311.7)))*43758.5453);}}
+half4 main(float2 coord){{
     float cellSize=max(min(size.x,size.y)/max(grid,2.0),2.0);
     float2 cell=floor(coord/cellSize); float2 local=fract(coord/cellSize)-0.5;
     float h=fragHash(cell); float angle=radians(rotation)*(h*2.0-1.0);
@@ -3559,7 +3559,7 @@ half4 main(float2 coord){
     float3 color=float3(src.rgb)*light+float3(0.2,0.55,1.0)*glow;
     color=mix(color,float3(image.eval(coord).rgb),blend);
     return half4(clamp(color,0.0,1.0),src.a*mask);
-}
+}}
 """,
     "cover_file": "nova-effect-bcc-3d-image-shatter.png"
 })
