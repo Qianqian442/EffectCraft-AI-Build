@@ -227,10 +227,16 @@ def patch_build_script(path: Path, manifest_path: Path) -> None:
         loop_start = source.find("    for (cfg, file) in [", start)
         if loop_start < 0:
             raise SystemExit("Could not isolate existing Nova cover build cfg list")
-        close = source.find("    }\n", loop_start)
-        if close < 0:
+        close_match = re.search(r"(?m)^    }\\r?$", source[loop_start:])
+        if close_match is None:
             raise SystemExit("Could not find end of Nova cover build cfg list")
-        source = source[:start] + generated + source[close + len("    }\n"):]
+        close = loop_start + close_match.start()
+        line_end = source.find("\\n", close)
+        if line_end < 0:
+            line_end = len(source)
+        else:
+            line_end += 1
+        source = source[:start] + generated + source[line_end:]
     else:
         source = replace_once(source, "fn main() {\n", "fn main() {\n" + generated, "gate generated Nova cover assets")
     path.write_text(source, encoding="utf-8")
