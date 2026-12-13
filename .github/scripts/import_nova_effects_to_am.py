@@ -462,6 +462,161 @@ half4 main(float2 coord) {{
 }}
 """,
         "cover_file": "nova-effect-ae-alpha-add.png",
+    },
+    {
+        "id": "nova-ae-alpha-levels",
+        "name": "Alpha 色阶（AE）",
+        "category": "key",
+        "description": "独立调整透明度输入黑白场、伽马和输出黑白场。",
+        "aliases": ["Alpha Levels (AE)", "nova.effect.ae.alphalevels"],
+        "params": [
+            {"id": "inputBlack", "label": "输入黑场", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.005},
+            {"id": "inputWhite", "label": "输入白场", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.005},
+            {"id": "gamma", "label": "伽马", "type": "float", "default": 1.0, "min": 0.1, "max": 9.99, "step": 0.01},
+            {"id": "outputBlack", "label": "输出黑场", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.005},
+            {"id": "outputWhite", "label": "输出白场", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.005},
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of AE Alpha Levels.
+uniform shader image;
+uniform float inputBlack;
+uniform float inputWhite;
+uniform float gamma;
+uniform float outputBlack;
+uniform float outputWhite;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float span = max(inputWhite - inputBlack, 1e-5);
+    float t = clamp((float(src.a) - inputBlack) / span, 0.0, 1.0);
+    t = pow(t, 1.0 / max(gamma, 0.01));
+    float a = outputBlack + t * (outputWhite - outputBlack);
+    return half4(src.rgb, clamp(a, 0.0, 1.0));
+}}
+""",
+        "cover_file": "nova-effect-ae-alpha-levels.png",
+    },
+    {
+        "id": "nova-ae-color-balance-hls",
+        "name": "色彩平衡（HLS，AE）",
+        "category": "color",
+        "description": "在 HLS 空间调整色相、亮度和饱和度。",
+        "aliases": ["Color Balance (HLS)", "nova.effect.ae.colorbalancehls"],
+        "params": [
+            {"id": "hue", "label": "色相", "type": "float", "default": 0.0, "min": -180.0, "max": 180.0, "step": 1.0},
+            {"id": "lightness", "label": "亮度", "type": "float", "default": 0.0, "min": -100.0, "max": 100.0, "step": 1.0},
+            {"id": "saturation", "label": "饱和度", "type": "float", "default": 0.0, "min": -100.0, "max": 100.0, "step": 1.0},
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of AE Color Balance HLS.
+uniform shader image;
+uniform float hue;
+uniform float lightness;
+uniform float saturation;
+vec3 rgbToHsl(vec3 c) {{
+    float mx = max(max(c.r, c.g), c.b);
+    float mn = min(min(c.r, c.g), c.b);
+    float l = (mx + mn) * 0.5;
+    float d = mx - mn;
+    float sat = d < 0.0001 ? 0.0 : d / max(1.0 - abs(2.0 * l - 1.0), 0.0001);
+    float h = 0.0;
+    if (d > 0.0001) {{
+        if (mx == c.r) h = mod((c.g - c.b) / d, 6.0);
+        else if (mx == c.g) h = (c.b - c.r) / d + 2.0;
+        else h = (c.r - c.g) / d + 4.0;
+        h /= 6.0;
+    }}
+    return vec3(h, sat, l);
+}}
+float hueToRgb(float p, float q, float t) {{
+    if (t < 0.0) t += 1.0;
+    if (t > 1.0) t -= 1.0;
+    if (t < 1.0 / 6.0) return p + (q - p) * 6.0 * t;
+    if (t < 0.5) return q;
+    if (t < 2.0 / 3.0) return p + (q - p) * (2.0 / 3.0 - t) * 6.0;
+    return p;
+}}
+vec3 hslToRgb(vec3 hsl) {{
+    if (hsl.y < 0.0001) return vec3(hsl.z);
+    float q = hsl.z < 0.5 ? hsl.z * (1.0 + hsl.y) : hsl.z + hsl.y - hsl.z * hsl.y;
+    float p = 2.0 * hsl.z - q;
+    return vec3(hueToRgb(p, q, hsl.x + 1.0 / 3.0), hueToRgb(p, q, hsl.x), hueToRgb(p, q, hsl.x - 1.0 / 3.0));
+}}
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    vec3 hsl = rgbToHsl(float3(src.rgb));
+    hsl.x = mod(hsl.x + hue / 360.0 + 1.0, 1.0);
+    hsl.z = clamp(hsl.z + lightness / 200.0, 0.0, 1.0);
+    hsl.y = clamp(hsl.y + saturation / 100.0, 0.0, 1.0);
+    return half4(hslToRgb(hsl), src.a);
+}}
+""",
+        "cover_file": "nova-effect-ae-color-balance-hls.png",
+    },
+    {
+        "id": "nova-ae-black-and-white",
+        "name": "黑白（AE）",
+        "category": "color",
+        "description": "按红、黄、绿、青、蓝、洋红六个色相区间控制灰度混合。",
+        "aliases": ["Black & White (AE)", "nova.effect.aeblackandwhite"],
+        "params": [
+            {"id": "reds", "label": "红色", "type": "float", "default": 40.0, "min": -200.0, "max": 300.0, "step": 1.0},
+            {"id": "yellows", "label": "黄色", "type": "float", "default": 60.0, "min": -200.0, "max": 300.0, "step": 1.0},
+            {"id": "greens", "label": "绿色", "type": "float", "default": 40.0, "min": -200.0, "max": 300.0, "step": 1.0},
+            {"id": "cyans", "label": "青色", "type": "float", "default": 60.0, "min": -200.0, "max": 300.0, "step": 1.0},
+            {"id": "blues", "label": "蓝色", "type": "float", "default": 20.0, "min": -200.0, "max": 300.0, "step": 1.0},
+            {"id": "magentas", "label": "洋红色", "type": "float", "default": 80.0, "min": -200.0, "max": 300.0, "step": 1.0},
+            {"id": "tint", "label": "启用着色", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 1.0},
+            {"id": "tintColor", "label": "着色颜色", "type": "color", "default": "#E9D5B0"},
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of AE Black & White.
+uniform shader image;
+uniform float reds;
+uniform float yellows;
+uniform float greens;
+uniform float cyans;
+uniform float blues;
+uniform float magentas;
+uniform float tint;
+uniform float4 tintColor;
+vec3 rgbToHsl(vec3 c) {{
+    float mx = max(max(c.r, c.g), c.b);
+    float mn = min(min(c.r, c.g), c.b);
+    float l = (mx + mn) * 0.5;
+    float d = mx - mn;
+    float sat = d < 0.0001 ? 0.0 : d / max(1.0 - abs(2.0 * l - 1.0), 0.0001);
+    float h = 0.0;
+    if (d > 0.0001) {{
+        if (mx == c.r) h = mod((c.g - c.b) / d, 6.0);
+        else if (mx == c.g) h = (c.b - c.r) / d + 2.0;
+        else h = (c.r - c.g) / d + 4.0;
+        h *= 60.0;
+    }}
+    return vec3(h, sat, l);
+}}
+float hueWeight(float hue) {{
+    float h = mod(hue, 360.0) / 60.0;
+    int b = int(floor(h));
+    float t = fract(h);
+    float w0 = reds;
+    float w1 = yellows;
+    if (b == 0) {{ w0 = reds; w1 = yellows; }}
+    else if (b == 1) {{ w0 = yellows; w1 = greens; }}
+    else if (b == 2) {{ w0 = greens; w1 = cyans; }}
+    else if (b == 3) {{ w0 = cyans; w1 = blues; }}
+    else if (b == 4) {{ w0 = blues; w1 = magentas; }}
+    else {{ w0 = magentas; w1 = reds; }}
+    return mix(w0, w1, t) * 0.01;
+}}
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float a = float(src.a);
+    vec3 rgb = a > 0.0 ? float3(src.rgb) / a : vec3(0.0);
+    vec3 hsl = rgbToHsl(rgb);
+    float gray = clamp(hsl.z + (hueWeight(hsl.x) - 0.4) * hsl.y, 0.0, 1.0);
+    vec3 outRgb = vec3(gray);
+    if (tint >= 0.5) outRgb = mix(outRgb, tintColor.rgb * gray * 2.0, 0.5);
+    return half4(outRgb * a, a);
+}}
+""",
+        "cover_file": "nova-effect-ae-black-and-white.png",
     }
 ]
 
@@ -499,11 +654,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported nineteen Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported twenty-two Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 19
+    assert len({item["id"] for item in EFFECTS}) == 22
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
