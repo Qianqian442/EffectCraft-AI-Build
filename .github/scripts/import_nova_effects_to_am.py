@@ -3850,6 +3850,14 @@ EFFECTS.extend(build_sdf3d_effects())
 
 def self_test() -> None:
     # Same-name archive entries with different immutable IDs must remain separate records.
+    duplicate_source_records = [
+        ("nova.effect.aurora", "Aurora", "aurora-a.png"),
+        ("gm.custom.aurora", "Aurora", "aurora-b.png"),
+        ("com.alightcreative.effects.aurora", "Aurora", "aurora-c.png"),
+        ("nova.effect.ae.sharpen", "Sharpen", "sharpen-a.png"),
+        ("nova.effect.am-sharpen", "Sharpen", "sharpen-b.png"),
+        ("nova.effect.sharpen", "Sharpen", "sharpen-c.png"),
+    ]
     with tempfile.TemporaryDirectory(prefix="nova-duplicate-name-") as temp_dir:
         root = Path(temp_dir)
         covers = root / "covers"
@@ -3858,30 +3866,26 @@ def self_test() -> None:
         assets.mkdir(parents=True)
         (assets / "index.json").write_text("[]\n", encoding="utf-8")
         duplicate_fixture = []
-        for effect_id, cover_name in [
-            ("nova.effect.aurora", "aurora-a.png"),
-            ("gm.custom.aurora", "aurora-b.png"),
-        ]:
+        for effect_id, display_name, cover_name in duplicate_source_records:
             Image.new("RGB", (8, 8), (40, 120, 210)).save(covers / cover_name)
             duplicate_fixture.append({
                 "id": effect_id,
-                "name": "Aurora",
+                "name": display_name,
                 "category": "stylize",
                 "description": f"Separate source record: {effect_id}",
-                "aliases": ["Aurora"],
+                "aliases": [display_name],
                 "params": [],
                 "sksl": f"// {MARKER}\nhalf4 main(float2 coord) {{ return half4(1.0); }}",
                 "cover_file": cover_name,
             })
         import_effects(root / "am", covers, duplicate_fixture)
         imported_ids = json.loads((assets / "index.json").read_text(encoding="utf-8"))
-        assert "nova.effect.aurora" in imported_ids
-        assert "gm.custom.aurora" in imported_ids
-        for effect_id in ("nova.effect.aurora", "gm.custom.aurora"):
+        for effect_id, display_name, _ in duplicate_source_records:
+            assert effect_id in imported_ids, f"Same-name source item was dropped: {effect_id}"
             definition = json.loads((assets / f"{effect_id}.json").read_text(encoding="utf-8"))
-            assert definition["name"] == "Aurora"
+            assert definition["name"] == display_name
             assert (assets / "thumb" / f"{effect_id}.webp").is_file()
-        assert len([item for item in imported_ids if item in {"nova.effect.aurora", "gm.custom.aurora"}]) == 2
+        assert len([item for item in imported_ids if item in {record[0] for record in duplicate_source_records}]) == len(duplicate_source_records)
 
     sdf_effects = [effect for effect in EFFECTS if effect["id"].startswith("nova-s3d-")]
     assert len(sdf_effects) == 15, f"Expected 15 native SDF effects, got {len(sdf_effects)}"
