@@ -42,6 +42,8 @@ fn main() {
         ("nova_capcut_duotone_pink_teal_cover", "nova-effect-capcut-duotone-pink-teal.png"),
         ("nova_capcut_duotone_red_cyan_cover", "nova-effect-capcut-duotone-red-cyan.png"),
         ("nova_capcut_pop_art_cover", "nova-effect-capcut-pop-art.png"),
+        ("nova_ae_levels_cover", "nova-effect-ae-levels.png"),
+        ("nova_ae_cc_threshold_cover", "nova-effect-ae-cc-threshold.png"),
     ] {
         println!("cargo:rustc-check-cfg=cfg({cfg})");
         let path = cover_dir.join(file);
