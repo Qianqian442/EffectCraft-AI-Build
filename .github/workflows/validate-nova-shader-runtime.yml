@@ -157,6 +157,7 @@ jobs:
           test -s "$TMP/covers/nova-effect-dead-pixel.png"
           test -s "$TMP/covers/nova-effect-synthwave.png"
           test -s "$TMP/covers/nova-effect-star-tunnel-3d.png"
+          test -s "$TMP/covers/nova-effect-bcc-3d-image-shatter.png"
           test -s "$TMP/covers/nova-effect-vox-pattern.png"
           test -s "$TMP/covers/nova-effect-voxel-sorter.png"
           test -s "$TMP/covers/nova-effect-card-dance.png"
