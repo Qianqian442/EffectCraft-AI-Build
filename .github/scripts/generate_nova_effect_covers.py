@@ -731,6 +731,40 @@ def capcut_engraving_cover(rgb: np.ndarray) -> np.ndarray:
     ink[(lum<0.1)&(np.abs(np.sin(yy*1.5))<0.5)]=0.0
     return np.repeat(ink[...,None],3,axis=2)
 
+
+def capcut_anamorphic_cover(rgb: np.ndarray) -> np.ndarray:
+    bright=np.clip((rgb-np.array([0.75],dtype=np.float32))/0.25,0.0,1.0)
+    streak=sum(np.roll(bright,dx,axis=1) for dx in (-6,-4,-2,0,2,4,6))/7.0
+    return np.clip(rgb+streak*np.array([0.4,0.7,1.3],dtype=np.float32)*0.4,0.0,1.0)
+def capcut_aura_cover(rgb: np.ndarray) -> np.ndarray:
+    bright=np.clip((rgb-0.55)/0.45,0.0,1.0)
+    aura=sum(np.roll(np.roll(bright,dy,axis=0),dx,axis=1) for dx,dy in ((4,0),(3,3),(0,4),(-3,3),(-4,0),(-3,-3),(0,-4),(3,-3)))/8.0
+    return np.clip(rgb+aura*np.array([0.29,0.48,1.0],dtype=np.float32)*0.9,0.0,1.0)
+def capcut_bokeh_hearts_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];yy,xx=np.mgrid[0:h,0:w];mask=np.zeros((h,w),dtype=np.float32)
+    for i in range(8):
+        cx=((i*37+9)%w);cy=((i*23+7)%h);r=((xx-cx)**2+(yy-cy)**2)**0.5
+        mask=np.maximum(mask,np.clip((4.0-r)/4.0,0.0,1.0))
+    return np.clip(rgb+mask[...,None]*np.array([1.0,0.33,0.6],dtype=np.float32)*0.4,0.0,1.0)
+def capcut_dream_blur_cover(rgb: np.ndarray) -> np.ndarray:
+    blur=sum(np.roll(np.roll(rgb,dy,axis=0),dx,axis=1) for dx,dy in ((-3,0),(3,0),(0,-3),(0,3),(-2,-2),(2,2),(-2,2),(2,-2)))/8.0
+    return np.clip(1.0-(1.0-rgb)*(1.0-blur*0.6),0.0,1.0)
+def capcut_drop_shadow_cover(rgb: np.ndarray) -> np.ndarray:
+    shadow=np.roll(np.roll(rgb,4,axis=0),4,axis=1)
+    alpha=np.clip(np.mean(shadow,axis=2,keepdims=True)*0.6,0.0,1.0)
+    return np.clip(rgb*(1.0-alpha*0.3),0.0,1.0)
+def capcut_echo_triple_cover(rgb: np.ndarray) -> np.ndarray:
+    a=np.roll(rgb,5,axis=1);b=np.roll(rgb,-5,axis=1);c=np.roll(rgb,5,axis=0)
+    return np.clip((rgb+(a+b+c)*0.5/3.0)/1.5,0.0,1.0)
+def capcut_cross_zoom_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];yy,xx=np.mgrid[0:h,0:w];u=0.5+(xx/w-0.5)*0.85;v=0.5+(yy/h-0.5)*0.85
+    sx=np.clip((u*w).astype(int),0,w-1);sy=np.clip((v*h).astype(int),0,h-1)
+    return np.clip((rgb+rgb[sy,sx])*0.5,0.0,1.0)
+def capcut_countdown_ring_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];yy,xx=np.mgrid[0:h,0:w];r=np.sqrt(((xx-w*0.5)/w)**2+((yy-h*0.5)/h)**2)
+    ring=(1.0-np.clip(np.abs(r-0.25)/(0.02),0.0,1.0))[...,None]
+    return np.clip(rgb*(1.0-ring)+np.array([1.0,0.27,0.4],dtype=np.float32)*ring,0.0,1.0)
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -848,6 +882,14 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.edge.glow": ("nova-effect-capcut-edge-glow.png", capcut_edge_glow_cover(base)),
         "nova.effect.capcut.end.reel": ("nova-effect-capcut-end-reel.png", capcut_end_reel_cover(base)),
         "nova.effect.capcut.engraving": ("nova-effect-capcut-engraving.png", capcut_engraving_cover(base)),
+        "nova.effect.capcut.anamorphic": ("nova-effect-capcut-anamorphic.png", capcut_anamorphic_cover(base)),
+        "nova.effect.capcut.aura": ("nova-effect-capcut-aura.png", capcut_aura_cover(base)),
+        "nova.effect.capcut.bokeh.hearts": ("nova-effect-capcut-bokeh-hearts.png", capcut_bokeh_hearts_cover(base)),
+        "nova.effect.capcut.dream.blur": ("nova-effect-capcut-dream-blur.png", capcut_dream_blur_cover(base)),
+        "nova.effect.capcut.drop.shadow": ("nova-effect-capcut-drop-shadow.png", capcut_drop_shadow_cover(base)),
+        "nova.effect.capcut.echo.triple": ("nova-effect-capcut-echo-triple.png", capcut_echo_triple_cover(base)),
+        "nova.effect.capcut.cross-zoom": ("nova-effect-capcut-cross-zoom.png", capcut_cross_zoom_cover(base)),
+        "nova.effect.capcut.countdown.ring": ("nova-effect-capcut-countdown-ring.png", capcut_countdown_ring_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -908,6 +950,14 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.edge.glow": {"edgeColor": "#55F7FF", "strength": 1.2, "dim": 0.5},
                 "nova.effect.capcut.end.reel": {"rate": 0.3, "intensity": 1.0},
                 "nova.effect.capcut.engraving": {"density": 140.0},
+                "nova.effect.capcut.anamorphic": {"comprimento": 0.15, "strength": 1.0},
+                "nova.effect.capcut.aura": {"auraColor": "#4A7BFF", "radius": 0.5, "pulseSpeed": 1.2},
+                "nova.effect.capcut.bokeh.hearts": {"density": 0.6, "speed": 0.3, "heartColor": "#FF5599"},
+                "nova.effect.capcut.dream.blur": {"strength": 0.08, "mistura": 0.6},
+                "nova.effect.capcut.drop.shadow": {"offsetX": 0.01, "offsetY": 0.01, "softness": 4.0, "shadowColor": "#000000", "opacity": 0.6},
+                "nova.effect.capcut.echo.triple": {"distancia": 0.03, "opacity": 0.5},
+                "nova.effect.capcut.cross-zoom": {"centerX": 0.5, "centerY": 0.5, "strength": 0.2},
+                "nova.effect.capcut.countdown.ring": {"center": [0.5,0.5], "radius": 0.25, "thickness": 0.02, "ringColor": "#FF4466"},
                 "nova.effect.ae.colorbalancehls": {"hue": 28.0, "lightness": 8.0, "saturation": 12.0},
                 "nova.effect.aeblackandwhite": {"reds": 40.0, "yellows": 60.0, "greens": 40.0, "cyans": 60.0, "blues": 20.0, "magentas": 80.0, "tint": False},
                 "nova.effect.capcut.matte": {"lift": 0.08, "gain": 0.92},
@@ -1080,6 +1130,15 @@ def self_test() -> None:
     assert not np.allclose(capcut_edge_glow_cover(fixture), fixture)
     assert not np.allclose(capcut_end_reel_cover(fixture), fixture)
     assert not np.allclose(capcut_engraving_cover(fixture), fixture)
+    assert not np.allclose(capcut_anamorphic_cover(fixture), fixture)
+    assert not np.allclose(capcut_aura_cover(fixture), fixture)
+    assert not np.allclose(capcut_bokeh_hearts_cover(fixture), fixture)
+    assert not np.allclose(capcut_dream_blur_cover(fixture), fixture)
+    assert not np.allclose(capcut_drop_shadow_cover(fixture), fixture)
+    assert not np.allclose(capcut_echo_triple_cover(fixture), fixture)
+    assert not np.allclose(capcut_cross_zoom_cover(fixture), fixture)
+    assert not np.allclose(capcut_countdown_ring_cover(fixture), fixture)
+
 
 
 
