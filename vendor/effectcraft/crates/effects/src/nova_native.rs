@@ -1781,6 +1781,121 @@ fn nova_damaged_tv(ctx:&EffectCtx,mut buf:Buf)->Buf{
  }}
  buf.img.data=out;buf
 }
+
+fn ultramotion_galaxy(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let source = buf.img.data.clone();
+    let arms = ctx.params.f("arms").clamp(1.0, 8.0);
+    let swirl = ctx.params.f("swirl").clamp(0.0, 12.0);
+    let speed = ctx.params.f("speed").clamp(0.0, 2.0);
+    let blend = ctx.params.f("blend").clamp(0.0, 1.0) as f32;
+    let color = ctx.params.color("color");
+    let time = ctx.time * speed;
+    let aspect = ctx.layer_size[0] / ctx.layer_size[1].max(1.0);
+    for y in 0..h {
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            let v = (y as f64 + 0.5) / h as f64;
+            let px = (u - 0.5) * aspect;
+            let py = v - 0.5;
+            let radius = px.hypot(py);
+            let angle = py.atan2(px);
+            let spiral = 0.5 + 0.5 * (angle * arms + radius * swirl - time).cos();
+            let core = (-radius * radius * 12.0).exp();
+            let arms_mask = spiral.powi(4) * (-radius * radius * 6.0).exp() * 0.8;
+            let strength = core + arms_mask;
+            let i = y * w + x;
+            for c in 0..3 {
+                let glow = color[c] * color[3] * strength + core * 0.6;
+                buf.img.data[i][c] = source[i][c] * (1.0 - blend)
+                    + (source[i][c] + glow as f32) * blend;
+            }
+            buf.img.data[i][3] = source[i][3];
+        }
+    }
+    buf
+}
+
+fn ultramotion_neon_grid(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let density = ctx.params.f("density").clamp(4.0, 60.0);
+    let speed = ctx.params.f("speed").clamp(-3.0, 3.0);
+    let thickness = ctx.params.f("thick").clamp(0.002, 0.1);
+    let color = ctx.params.color("color");
+    let time = ctx.time;
+    for y in 0..h {
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            let v = (y as f64 + 0.5) / h as f64;
+            let gx = u * density;
+            let gy = v * v * density + time * speed * 0.1;
+            let fx = gx - gx.floor();
+            let fy = gy - gy.floor();
+            let dx = fx.min(1.0 - fx);
+            let dy = fy.min(1.0 - fy);
+            let line_x = 1.0 - nova_smoothstep(0.0, thickness, dx);
+            let line_y = 1.0 - nova_smoothstep(0.0, thickness, dy);
+            let line = line_x.max(line_y).clamp(0.0, 1.0) as f32;
+            let i = y * w + x;
+            for c in 0..3 {
+                buf.img.data[i][c] = (buf.img.data[i][c]
+                    + color[c] * color[3] * line * 0.9).clamp(0.0, 1.0);
+            }
+            buf.img.data[i][3] = buf.img.data[i][3].max(line);
+        }
+    }
+    buf
+}
+
+fn ultramotion_neon_edges(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let source = buf.img.data.clone();
+    let sensitivity = ctx.params.f("sens").clamp(0.5, 12.0);
+    let thickness = ctx.params.f("thickness").clamp(0.5, 4.0);
+    let inner = ctx.params.color("inner");
+    let outer = ctx.params.color("outer");
+    let dark = ctx.params.b("dark");
+    let tx = thickness / w as f64;
+    let ty = thickness / h as f64;
+    let luma = |u: f64, v: f64| {
+        let p = nova_sample(&source, w, h, u, v);
+        (p[0] as f64 * 0.2126 + p[1] as f64 * 0.7152 + p[2] as f64 * 0.0722)
+    };
+    for y in 0..h {
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            let v = (y as f64 + 0.5) / h as f64;
+            let tl = luma(u - tx, v - ty);
+            let tc = luma(u, v - ty);
+            let tr = luma(u + tx, v - ty);
+            let ml = luma(u - tx, v);
+            let mr = luma(u + tx, v);
+            let bl = luma(u - tx, v + ty);
+            let bc = luma(u, v + ty);
+            let br = luma(u + tx, v + ty);
+            let gx = -tl - 2.0 * ml - bl + tr + 2.0 * mr + br;
+            let gy = -tl - 2.0 * tc - tr + bl + 2.0 * bc + br;
+            let magnitude = gx.hypot(gy);
+            let edge = (magnitude * sensitivity).clamp(0.0, 1.0) as f32;
+            let halo = (magnitude * sensitivity * 0.4).clamp(0.0, 1.0) as f32;
+            let i = y * w + x;
+            for c in 0..3 {
+                let base = if dark { 0.0 } else { source[i][c] };
+                let value = base + outer[c] * outer[3] * halo + inner[c] * inner[3] * edge;
+                buf.img.data[i][c] = value.clamp(0.0, 1.0);
+            }
+            buf.img.data[i][3] = source[i][3];
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -2665,6 +2780,35 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("mixWithOriginal","原图混合",num(0.0),slider(0.0,100.0,0.0,100.0,0)),
         ],render:crate::sim2::bcc_image_shatter,gpu:false,float:true,
     },
+        EffectSpec {
+            id:"nova.effect.ultramotion.galaxy",name:"银河星云（Ultra Motion）",category:"生成",
+            params:vec![
+                p("arms","旋臂数量",num(3.0),slider(1.0,8.0,1.0,8.0,0)),
+                p("swirl","旋涡强度",num(4.0),slider(0.0,12.0,0.0,12.0,2)),
+                p("speed","动画速度",num(0.15),slider(0.0,2.0,0.0,2.0,2)),
+                p("blend","叠加强度",num(0.7),slider(0.0,1.0,0.0,1.0,2)),
+                p("color","星云颜色",col(1.0,0.53,0.27),ParamUi::Color),
+            ],render:ultramotion_galaxy,gpu:false,float:true,
+        },
+        EffectSpec {
+            id:"nova.effect.ultramotion.neon_grid",name:"霓虹网格（Ultra Motion）",category:"风格化",
+            params:vec![
+                p("density","网格密度",num(20.0),slider(4.0,60.0,4.0,60.0,0)),
+                p("speed","滚动速度",num(0.5),slider(-3.0,3.0,-3.0,3.0,2)),
+                p("thick","线条粗细",num(0.02),slider(0.002,0.1,0.002,0.1,3)),
+                p("color","霓虹颜色",col(1.0,1.0,0.0),ParamUi::Color),
+            ],render:ultramotion_neon_grid,gpu:false,float:true,
+        },
+        EffectSpec {
+            id:"nova.effect.ultramotion.neonedges",name:"霓虹轮廓（Ultra Motion）",category:"风格化",
+            params:vec![
+                p("sens","边缘灵敏度",num(4.0),slider(0.5,12.0,0.5,12.0,2)),
+                p("thickness","描边厚度",num(1.0),slider(0.5,4.0,0.5,4.0,2)),
+                p("inner","内侧发光颜色",col(1.0,1.0,1.0),ParamUi::Color),
+                p("outer","外侧光晕颜色",col(1.0,0.16,0.6),ParamUi::Color),
+                p("dark","暗色背景",Value::Bool(true),ParamUi::Checkbox),
+            ],render:ultramotion_neon_edges,gpu:false,float:true,
+        },
     ]
 }
 
@@ -3651,7 +3795,7 @@ mod tests {
 
     #[test]
     fn nova_priority_3d_and_stylize_effects_produce_finite_pixels() {
-        for id in ["com.alightcreative.effects.city_sdf","nova.effect.halftone","nova.effect.bccdamagedtv","nova.effect.bcc3dimageshatter"] {
+        for id in ["com.alightcreative.effects.city_sdf","nova.effect.halftone","nova.effect.bccdamagedtv","nova.effect.bcc3dimageshatter","nova.effect.ultramotion.galaxy","nova.effect.ultramotion.neon_grid","nova.effect.ultramotion.neonedges"] {
             let spec=crate::find(id).expect(id);
             let params=Params{values:spec.params.iter().map(|p|(p.id.to_string(),p.default.clone())).collect()};
             let ctx=EffectCtx{params:&params,time:0.73,layer_size:[16.0,12.0],seed:11,adjustment:false,env:Default::default()};
