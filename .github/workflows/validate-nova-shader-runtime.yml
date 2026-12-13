@@ -119,7 +119,7 @@ jobs:
           grep -Fq 'nova.effect.am-invert' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.solarize' "$TMP/engine/crates/effects/src/nova_native.rs"
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
-          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 24
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 31
           test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-posterize.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-gm-scanlines.webp"
@@ -144,6 +144,13 @@ jobs:
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-black-and-white.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-matte.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-offset.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-thermal.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-duotone-pink-teal.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-duotone-red-cyan.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-pop-art.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-levels.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-cc-threshold.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-cc-threshold-rgb.webp"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-vignette.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-posterize.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-gm-scanlines.json"
