@@ -2744,7 +2744,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         ],render:nova_damaged_tv,gpu:false,float:true,
     },
     EffectSpec {
-        id:"nova.effect.bcc3dimageshatter",name:"BCC 3D Image Shatter（独立3D实现）",category:"三维",
+        id:"nova.effect.bcc3dimageshatter",name:"BCC 3D 图像碎片（独立3D实现）",category:"三维",
         params:vec![
             p("scatter","初始散开",num(0.0),slider(-30000.0,30000.0,-30000.0,30000.0,1)),
             p("automate","运动方式",Value::Enum(2),popup(&["手动","快速前进","前进","缓慢前进","快速反向","反向","缓慢反向"])),
