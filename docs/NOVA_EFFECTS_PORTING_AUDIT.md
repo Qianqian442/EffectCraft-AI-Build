@@ -188,3 +188,13 @@ Each has Chinese parameter labels, a corresponding AM SkSL implementation, a ded
 ## Native image-stage batch 12 — AE Alpha Add
 
 Added the archive's single-layer AE Alpha Add formula, `1 - (1 - alpha)^2`, to the EffectCraft CPU registry with a regression test confirming RGB is unchanged and alpha is increased from 0.5 to 0.75. Added its matching AM SkSL catalogue entry and a dog-reference cover output (the fully opaque dog-photo preview remains visually unchanged, as the effect only changes alpha). The AM importer and validation workflow now expect nineteen effect entries/covers. Native source registration is now thirty-six; CI and Android verification remain pending.
+
+
+## Native image-stage batch 13 — three AE color/alpha effects
+
+Added three more archive-backed single-image implementations with Chinese control names and ranges:
+- AE Alpha Levels: input black/white, gamma and output black/white; changes alpha only. Its cover demonstrates the alpha remap over a checkerboard composite using the dog reference.
+- AE Color Balance (HLS): hue, lightness and saturation adjustment using RGB↔HSL conversion.
+- AE Black & White: six hue-band controls (red/yellow/green/cyan/blue/magenta), optional tint switch and tint color.
+
+All three are registered in the Ae EffectCraft CPU renderer with regression tests. Matching AM EffectCatalog entries, localized parameters, SkSL implementations and dog-reference cover renderers were added. AM catalogue/cover pipeline now contains twenty-two effects; native source registry now contains thirty-nine effects. The workflow asserts the three registrations and cover assets. CI and Android verification are pending.
