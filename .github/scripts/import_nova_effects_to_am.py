@@ -2699,11 +2699,11 @@ half4 main(float2 coord) {{
             {"id": "strength", "label": "原图混合强度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01},
         ],
         "sksl": f"""// {MARKER}: clean native SkSL port of the supplied Nova cross-hatch contract.
-uniform shader image; uniform float density; uniform float thickness; uniform float strength; uniform float4 paperColor; uniform float4 inkColor; uniform float aspect;
+uniform shader image; uniform float2 size; uniform float density; uniform float thickness; uniform float strength; uniform float4 paperColor; uniform float4 inkColor;
 float hatchLine(float2 p,float degrees) {{ float a=radians(degrees); float axis=p.x*cos(a)-p.y*sin(a); return smoothstep(0.95-0.05*thickness,1.0,sin(density*axis)); }}
 half4 main(float2 coord) {{
     half4 src=image.eval(coord); float l=dot(float3(src.rgb),float3(0.2126,0.7152,0.0722));
-    float2 p=float2(coord.x/max(aspect,0.001),coord.y);
+    float2 p=coord/max(size.y,1.0);
     float hatch=0.0;
     if(l<0.75) hatch=max(hatch,hatchLine(p,0.0));
     if(l<0.55) hatch=max(hatch,hatchLine(p,45.0));
@@ -2785,7 +2785,7 @@ half4 main(float2 coord) {{
         "description": "将画面重采样为方块、圆形或菱形像素单元。",
         "aliases": ["Pixelate", "nova.effect.pixelate"],
         "params": [
-            {"id": "size", "label": "像素块尺寸", "type": "float", "default": 24.0, "min": 2.0, "max": 200.0, "step": 1.0},
+            {"id": "blockSize", "label": "像素块尺寸", "type": "float", "default": 24.0, "min": 2.0, "max": 200.0, "step": 1.0},
             {"id": "mode", "label": "像素块形状", "type": "float", "default": 0.0, "min": 0.0, "max": 2.0, "step": 1.0},
             {"id": "gap", "label": "像素间距", "type": "float", "default": 0.0, "min": 0.0, "max": 0.5, "step": 0.01},
         ],
