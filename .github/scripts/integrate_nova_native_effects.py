@@ -30,8 +30,8 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     target.write_text(text, encoding="utf-8")
 
     current = registry.read_text(encoding="utf-8")
-    current = replace_once(current, "mod noise3;\\n", "mod noise3;\\nmod nova_native;\\n", "declare Nova native effect module")
-    current = replace_once(current, "        v.extend(noise3::specs());\\n", "        v.extend(noise3::specs());\\n        v.extend(nova_native::specs());\\n", "register Nova native effects")
+    current = replace_once(current, "mod noise3;\n", "mod noise3;\nmod nova_native;\n", "declare Nova native effect module")
+    current = replace_once(current, "        v.extend(noise3::specs());\n", "        v.extend(noise3::specs());\n        v.extend(nova_native::specs());\n", "register Nova native effects")
     registry.write_text(current, encoding="utf-8")
     check = registry.read_text(encoding="utf-8")
     for token in ("mod nova_native;", "v.extend(nova_native::specs());"):
