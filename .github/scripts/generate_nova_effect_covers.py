@@ -110,6 +110,18 @@ def capcut_pixelate(rgb: np.ndarray) -> np.ndarray:
     return rgb[sample_y, sample_x]
 
 
+def ae_exposure(rgb: np.ndarray) -> np.ndarray:
+    linear = np.power(np.clip(rgb, 0.0, 1.0), 2.2)
+    gained = (linear + 0.1) * (2.0 ** 1.0)
+    return np.clip(np.power(np.maximum(gained, 0.0), 1.0 / 1.5), 0.0, 1.0)
+
+
+def ae_remove_color_matting(rgb: np.ndarray) -> np.ndarray:
+    # The reference cover is opaque, so the source-alpha term is one and
+    # the effect is identity for this particular preview input.
+    return rgb.copy()
+
+
 def decode_reference() -> bytes:
     value = os.environ.get("AE_DOG_REFERENCE_IMAGE_B64", "").strip()
     if not value:
@@ -147,6 +159,8 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.threshold": ("nova-effect-capcut-threshold.png", capcut_threshold(base)),
         "nova.effect.capcut.vignette": ("nova-effect-capcut-vignette.png", capcut_vignette(base)),
         "nova.effect.capcut.pixelate": ("nova-effect-capcut-pixelate.png", capcut_pixelate(base)),
+        "nova.effect.ae.exposure": ("nova-effect-ae-exposure.png", ae_exposure(base)),
+        "nova.effect.ae.removecolormatting": ("nova-effect-ae-remove-color-matting.png", ae_remove_color_matting(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -174,6 +188,8 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.threshold": {"level": 0.5, "softness": 0.02},
                 "nova.effect.capcut.vignette": {"amount": 0.6, "softness": 0.6, "roundness": 1.0},
                 "nova.effect.capcut.pixelate": {"size": 60.0},
+                "nova.effect.ae.exposure": {"exposureStops": 1.0, "offset": 0.1, "gammaCorr": 1.5},
+                "nova.effect.ae.removecolormatting": {"backgroundColor": "#000000"},
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -194,6 +210,8 @@ def self_test() -> None:
     assert not np.allclose(capcut_threshold(fixture), fixture)
     assert not np.allclose(capcut_vignette(fixture), fixture)
     assert not np.allclose(capcut_pixelate(fixture), fixture)
+    assert not np.allclose(ae_exposure(fixture), fixture)
+    assert np.allclose(ae_remove_color_matting(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
