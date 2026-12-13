@@ -279,7 +279,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if not source.is_file():
         raise SystemExit(f"Nova native effect source is missing: {source}")
     text = source.read_text(encoding="utf-8")
-    required = ('nova.effect.vignette', 'nova.effect.capcut.posterize', 'gm.custom.scanlines', 'nova.effect.capcut.invert', 'nova.effect.capcut.sepia', 'nova.effect.capcut.temperature', 'nova.effect.capcut.saturation', 'nova.effect.am-exposure', 'fn vignette(', 'fn capcut_posterize(', 'fn scanlines(', 'fn capcut_invert(', 'fn capcut_sepia(', 'fn capcut_temperature(', 'fn capcut_saturation(', 'fn am_exposure(', 'nova.effect.capcut.threshold', 'nova.effect.capcut.vignette', 'nova.effect.capcut.pixelate', 'nova.effect.bcc3dimageshatter', 'render:crate::sim2::bcc_image_shatter', 'nova.effect.ultramotion.galaxy', 'nova.effect.ultramotion.neon_grid', 'nova.effect.ultramotion.neonedges', 'fn ultramotion_galaxy(', 'fn ultramotion_neon_grid(', 'fn ultramotion_neon_edges(', 'fn capcut_threshold(', 'fn capcut_vignette(', 'fn capcut_pixelate(' , 'com.alightcreative.effects.3d_point_cloud', 'fn point_cloud_3d(')
+    required = ('nova.effect.vignette', 'nova.effect.capcut.posterize', 'gm.custom.scanlines', 'nova.effect.capcut.invert', 'nova.effect.capcut.sepia', 'nova.effect.capcut.temperature', 'nova.effect.capcut.saturation', 'nova.effect.am-exposure', 'fn vignette(', 'fn capcut_posterize(', 'fn scanlines(', 'fn capcut_invert(', 'fn capcut_sepia(', 'fn capcut_temperature(', 'fn capcut_saturation(', 'fn am_exposure(', 'nova.effect.capcut.threshold', 'nova.effect.capcut.vignette', 'nova.effect.capcut.pixelate', 'nova.effect.bcc3dimageshatter', 'render:crate::sim2::bcc_image_shatter', 'nova.effect.ultramotion.galaxy', 'nova.effect.ultramotion.neon_grid', 'nova.effect.ultramotion.neonedges', 'fn ultramotion_galaxy(', 'fn ultramotion_neon_grid(', 'fn ultramotion_neon_edges(', 'fn capcut_threshold(', 'fn capcut_vignette(', 'fn capcut_pixelate(' , 'com.alightcreative.effects.3d_point_cloud', 'fn point_cloud_3d(', 'nova.effect.crystallize', 'nova.effect.dotmatrix', 'nova.effect.crt')
     missing = [token for token in required if token not in text]
     if missing:
         raise SystemExit(f"Nova native effect source is incomplete: {missing}")
@@ -328,6 +328,26 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     point_target.parent.mkdir(parents=True, exist_ok=True)
     point_target.write_text(point_text, encoding="utf-8")
 
+    # Three additional image-stage stylizers use bounded per-pixel neighbourhood sampling.
+    stylize_source = assets_repo / "vendor/effectcraft/crates/effects/src/stylize_port.rs"
+    stylize_target = effectcraft / "crates/effects/src/stylize_port.rs"
+    if not stylize_source.is_file():
+        raise SystemExit(f"Native stylization renderer source is missing: {stylize_source}")
+    stylize_text = stylize_source.read_text(encoding="utf-8")
+    stylize_required = (
+        'const CRYSTALLIZE_ID: &str = "nova.effect.crystallize"',
+        'const DOT_MATRIX_ID: &str = "nova.effect.dotmatrix"',
+        'const CRT_ID: &str = "nova.effect.crt"',
+        "fn crystallize(",
+        "fn dot_matrix(",
+        "fn crt(",
+    )
+    missing_stylize = [token for token in stylize_required if token not in stylize_text]
+    if missing_stylize:
+        raise SystemExit(f"Native stylization renderer source is incomplete: {missing_stylize}")
+    stylize_target.parent.mkdir(parents=True, exist_ok=True)
+    stylize_target.write_text(stylize_text, encoding="utf-8")
+
     for relative in ("crates/ui-egui/src/panels/effects_presets.rs", "crates/ui-egui/build.rs"):
         from_path = assets_repo / "vendor/effectcraft" / relative
         to_path = effectcraft / relative
@@ -347,13 +367,13 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     current = replace_once(
         current,
         "mod noise3;\n",
-        "mod noise3;\nmod nova_native;\nmod city_sdf;\nmod point_cloud3d;\n",
+        "mod noise3;\nmod nova_native;\nmod city_sdf;\nmod point_cloud3d;\nmod stylize_port;\n",
         "declare Nova native and 3D City effect modules",
     )
     current = replace_once(
         current,
         "        v.extend(noise3::specs());\n",
-        "        v.extend(noise3::specs());\n        v.extend(nova_native::specs());\n        v.extend(city_sdf::specs());\n        v.extend(point_cloud3d::specs());\n",
+        "        v.extend(noise3::specs());\n        v.extend(nova_native::specs());\n        v.extend(city_sdf::specs());\n        v.extend(point_cloud3d::specs());\n        v.extend(stylize_port::specs());\n",
         "register Nova native and 3D City effects",
     )
 
@@ -405,14 +425,14 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if time_end < 0:
         raise SystemExit("EffectCraft TIME_DEPENDENT list is malformed")
     time_block = current[time_start:time_end]
-    for effect_id in ("nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid"):
+    for effect_id in ("nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt"):
         line = f'    "{effect_id}",\\n'
         if line not in time_block:
             time_block += line
     current = current[:time_start] + time_block + current[time_end:]
     registry.write_text(current, encoding="utf-8")
     check = registry.read_text(encoding="utf-8")
-    for token in ("mod nova_native;", "mod city_sdf;", "mod point_cloud3d;", "v.extend(nova_native::specs());", "v.extend(city_sdf::specs());", "v.extend(point_cloud3d::specs());"):
+    for token in ("mod nova_native;", "mod city_sdf;", "mod point_cloud3d;", "mod stylize_port;", "v.extend(nova_native::specs());", "v.extend(city_sdf::specs());", "v.extend(point_cloud3d::specs());", "v.extend(stylize_port::specs());"):
         if check.count(token) != 1:
             raise SystemExit(f"Nova/3D City effects were not registered exactly once: {token}")
     gpu_start = check.find("pub const GPU_EFFECTS:")
@@ -426,14 +446,14 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     time_start = check.find("pub const TIME_DEPENDENT:")
     time_end = check.find("];", time_start)
     time_block = check[time_start:time_end]
-    for effect_id in ("com.alightcreative.effects.city_sdf", "nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid"):
+    for effect_id in ("com.alightcreative.effects.city_sdf", "nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt"):
         if f'"{effect_id}"' not in time_block:
             raise SystemExit(f"Time-driven effect is missing cache invalidation declaration: {effect_id}")
     ui = (effectcraft / "crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
     build = (effectcraft / "crates/ui-egui/build.rs").read_text(encoding="utf-8")
     if "paint_effect_cover(&ctx, lp" not in ui or "NOVA_EFFECT_COVERS_BUILD_CFG_V1" not in build:
         raise SystemExit("Nova effect cover renderer/build flags were not installed")
-    print("Integrated native Nova image effects, BCC 3D shatter adapter, clean-room 3D City and Gaussian point-cloud renderers, and effect-cover hooks.")
+    print("Integrated native Nova image effects, BCC 3D shatter adapter, clean-room 3D City, Gaussian point-cloud, crystallize, LED matrix and CRT renderers, and effect-cover hooks.")
 
 
 if __name__ == "__main__":
