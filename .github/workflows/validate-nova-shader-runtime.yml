@@ -73,7 +73,22 @@ jobs:
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
           cp vendor/effectcraft/crates/effects/src/sim2.rs "$TMP/engine/crates/effects/src/sim2.rs"
+          mkdir -p "$TMP/engine/crates/ui-egui/assets/nova-effect-covers"
+          cp -R "$TMP/covers/." "$TMP/engine/crates/ui-egui/assets/nova-effect-covers/"
           EFFECTCRAFT_DIR="$TMP/engine" BUILD_ASSETS_DIR="${GITHUB_WORKSPACE}" python3 .github/scripts/integrate_nova_native_effects.py
+          python3 - "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs" "$TMP/engine/crates/ui-egui/build.rs" "$TMP/covers/manifest.json" <<'PY'
+          import json, sys
+          browser = open(sys.argv[1], encoding="utf-8").read()
+          build = open(sys.argv[2], encoding="utf-8").read()
+          manifest = json.load(open(sys.argv[3], encoding="utf-8"))
+          expected = len(manifest["covers"])
+          assert browser.count("=> Some(&include_bytes!(") == expected
+          assert build.count('("nova_effect_cover_') == expected
+          for effect_id, record in manifest["covers"].items():
+              assert json.dumps(effect_id) in browser
+              assert json.dumps(record["file"]) in build
+          print(f"Validated {expected} Ae browser cover mappings and build cfg assets.")
+          PY
           grep -Fq 'com.alightcreative.effects.city_sdf' "$TMP/engine/crates/effects/src/city_sdf.rs"
           grep -Fq 'v.extend(city_sdf::specs());' "$TMP/engine/crates/effects/src/lib.rs"
           test -s "$TMP/covers/nova-effect-city-sdf.png"
