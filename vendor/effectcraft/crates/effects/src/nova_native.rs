@@ -454,6 +454,34 @@ fn capcut_gradient_map(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn ae_exposure(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let stops = ctx.params.f("exposureStops").clamp(-6.0, 6.0) as f32;
+    let offset = ctx.params.f("offset").clamp(-0.5, 0.5) as f32;
+    let gamma = ctx.params.f("gammaCorr").clamp(0.1, 3.0) as f32;
+    let gain = 2.0_f32.powf(stops);
+    for px in &mut buf.img.data {
+        for c in 0..3 {
+            let linear = px[c].max(0.0).powf(2.2);
+            let gained = (linear + offset) * gain;
+            px[c] = gained.max(0.0).powf(1.0 / gamma).clamp(0.0, 1.0);
+        }
+    }
+    buf
+}
+
+fn ae_remove_color_matting(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let bg = ctx.params.color("backgroundColor");
+    for px in &mut buf.img.data {
+        let alpha = px[3].clamp(0.0, 1.0);
+        let denom = alpha.max(1.0 / 255.0);
+        for c in 0..3 {
+            px[c] = ((px[c] - bg[c] * (1.0 - alpha)) / denom).clamp(0.0, 1.0);
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -695,6 +723,22 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("gamma", "伽马", num(1.0), slider(0.3, 3.0, 0.3, 3.0, 2)),
         ],
         render: capcut_gradient_map, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.exposure",
+        name: "曝光（AE）",
+        category: "Color Correction",
+        params: vec![
+            p("exposureStops", "曝光档位", num(0.0), slider(-6.0, 6.0, -6.0, 6.0, 2)),
+            p("offset", "偏移", num(0.0), slider(-0.5, 0.5, -0.5, 0.5, 3)),
+            p("gammaCorr", "伽马校正", num(1.0), slider(0.1, 3.0, 0.1, 3.0, 2)),
+        ],
+        render: ae_exposure, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.removecolormatting",
+        name: "去除颜色杂边（AE）",
+        category: "Keying",
+        params: vec![p("backgroundColor", "背景颜色", col(0.0, 0.0, 0.0), ParamUi::Color)],
+        render: ae_remove_color_matting, gpu: false, float: true,
     }]
 }
 
@@ -813,6 +857,40 @@ mod tests {
         let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
         let out = capcut_gradient_map(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
         assert_eq!(out.img.data[0], [1.0, 0.5, 0.25, 0.53]);
+    }
+
+
+    #[test]
+    fn ae_exposure_uses_linear_light_stops_offset_and_gamma() {
+        let params = Params { values: HashMap::from([
+            ("exposureStops".to_string(), Value::Scalar(1.0)),
+            ("offset".to_string(), Value::Scalar(0.1)),
+            ("gammaCorr".to_string(), Value::Scalar(1.5)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.5, 0.25, 1.0, 0.7];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_exposure(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        for (c, src) in [0.5_f32, 0.25, 1.0].iter().enumerate() {
+            let expected = ((src.powf(2.2) + 0.1) * 2.0).powf(1.0 / 1.5).clamp(0.0, 1.0);
+            assert!((out.img.data[0][c] - expected).abs() < 1e-6);
+        }
+        assert_eq!(out.img.data[0][3], 0.7);
+    }
+
+    #[test]
+    fn ae_remove_color_matting_unpremultiplies_against_background() {
+        let params = Params { values: HashMap::from([
+            ("backgroundColor".to_string(), Value::Color([0.1, 0.2, 0.3, 1.0])),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.4, 0.3, 0.2, 0.5];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_remove_color_matting(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert!((out.img.data[0][0] - 0.7).abs() < 1e-6);
+        assert!((out.img.data[0][1] - 0.4).abs() < 1e-6);
+        assert!((out.img.data[0][2] - 0.1).abs() < 1e-6);
+        assert_eq!(out.img.data[0][3], 0.5);
     }
 
     #[test]
