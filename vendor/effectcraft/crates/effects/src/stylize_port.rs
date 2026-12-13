@@ -859,6 +859,291 @@ fn rotate_3d(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+const LOW_POLY_ID: &str = "nova.effect.ultramotion.low_poly_triangulate";
+const UM_OIL_PAINT_ID: &str = "nova.effect.ultramotion.oil_painting";
+const BAYER_DITHER_ID: &str = "nova.effect.ultramotion.bayerdither";
+const HALFTONE_PLUS_ID: &str = "nova.effect.ultramotion.halftoneplus";
+const CARTOON_OUTLINE_ID: &str = "nova.effect.ultramotion.cartoon_outline";
+const PIXEL_SORT_GLITCH_ID: &str = "nova.effect.ultramotion.pixel_sort_glitch";
+const VHS_SCANLINE_ID: &str = "nova.effect.ultramotion.vhsscanline";
+const STARFIELD_ID: &str = "nova.effect.ultramotion.starfield";
+
+fn low_poly(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || buf.img.data.len() != width.saturating_mul(height) { return buf; }
+    let scale = ctx.params.f("scale").clamp(5.0, 100.0);
+    let original = buf.img.data.clone();
+    let mut output = vec![[0.0f32; 4]; original.len()];
+    for y in 0..height {
+        let v = (y as f64 + 0.5) / height as f64;
+        for x in 0..width {
+            let u = (x as f64 + 0.5) / width as f64;
+            let px = u * scale;
+            let py = v * scale;
+            let ix = px.floor();
+            let iy = py.floor();
+            let fx = fract(px);
+            let fy = fract(py);
+            let (tx, ty) = if fx + fy < 1.0 { (ix + 0.33, iy + 0.33) } else { (ix + 0.67, iy + 0.67) };
+            output[y * width + x] = sample_bilinear(
+                &original, width, height,
+                (tx / scale * width as f64).clamp(0.0, width.saturating_sub(1) as f64),
+                (ty / scale * height as f64).clamp(0.0, height.saturating_sub(1) as f64),
+            );
+        }
+    }
+    buf.img.data = output;
+    buf
+}
+
+fn oil_quadrant(
+    image: &[[f32; 4]], width: usize, height: usize, x: usize, y: usize, radius: usize, sx: isize, sy: isize,
+) -> ([f64; 3], f64) {
+    let mut sum = [0.0f64; 3];
+    let mut sum_sq = [0.0f64; 3];
+    let mut count = 0.0f64;
+    for ox in 0..=radius {
+        for oy in 0..=radius {
+            let px = (x as isize + ox as isize * sx).clamp(0, width as isize - 1) as usize;
+            let py = (y as isize + oy as isize * sy).clamp(0, height as isize - 1) as usize;
+            let sample = image[py * width + px];
+            for channel in 0..3 {
+                let v = sample[channel] as f64;
+                sum[channel] += v;
+                sum_sq[channel] += v * v;
+            }
+            count += 1.0;
+        }
+    }
+    let mean: [f64; 3] = std::array::from_fn(|c| sum[c] / count);
+    let variance = (0..3).map(|c| (sum_sq[c] / count - mean[c] * mean[c]).max(0.0)).sum();
+    (mean, variance)
+}
+
+fn um_oil_paint(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || buf.img.data.len() != width.saturating_mul(height) { return buf; }
+    let radius = ctx.params.f("radius").round().clamp(1.0, 8.0) as usize;
+    let original = buf.img.data.clone();
+    let mut output = vec![[0.0f32; 4]; original.len()];
+    for y in 0..height {
+        for x in 0..width {
+            let quadrants = [
+                oil_quadrant(&original,width,height,x,y,radius,-1,-1),
+                oil_quadrant(&original,width,height,x,y,radius, 1,-1),
+                oil_quadrant(&original,width,height,x,y,radius,-1, 1),
+                oil_quadrant(&original,width,height,x,y,radius, 1, 1),
+            ];
+            let selected = quadrants.iter().min_by(|a,b| a.1.total_cmp(&b.1)).map(|q|q.0).unwrap_or([0.0;3]);
+            let mut out = [0.0f32;4];
+            for channel in 0..3 { out[channel] = selected[channel] as f32; }
+            out[3] = original[y*width+x][3];
+            output[y*width+x]=out;
+        }
+    }
+    buf.img.data=output;
+    buf
+}
+
+fn bayer_dither(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    const MATRIX: [f64;16] = [
+        0.0/16.0, 8.0/16.0, 2.0/16.0, 10.0/16.0,
+        12.0/16.0,4.0/16.0,14.0/16.0, 6.0/16.0,
+        3.0/16.0,11.0/16.0, 1.0/16.0, 9.0/16.0,
+        15.0/16.0,7.0/16.0,13.0/16.0,5.0/16.0,
+    ];
+    let levels = ctx.params.f("levels").round().clamp(2.0,16.0);
+    let scale = ctx.params.f("scale").clamp(1.0,12.0);
+    let strength = ctx.params.f("strength").clamp(0.0,1.0);
+    let n = (levels - 1.0).max(1.0);
+    let width=buf.img.width as usize;
+    for y in 0..buf.img.height as usize {
+        for x in 0..width {
+            let ix=((x as f64/scale).floor() as i64).rem_euclid(4) as usize;
+            let iy=((y as f64/scale).floor() as i64).rem_euclid(4) as usize;
+            let threshold=MATRIX[iy*4+ix]-0.5;
+            let pixel=&mut buf.img.data[y*width+x];
+            for channel in 0..3 {
+                pixel[channel]=((pixel[channel] as f64*n+threshold*strength+0.5).floor()/n).clamp(0.0,1.0) as f32;
+            }
+        }
+    }
+    buf
+}
+
+fn halftone_plus(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width=buf.img.width as usize;
+    let height=buf.img.height as usize;
+    if width==0||height==0||buf.img.data.len()!=width.saturating_mul(height){return buf;}
+    let size=ctx.params.f("size").clamp(2.0,30.0)*buf.scale.max(0.01);
+    let angle=ctx.params.f("angle").to_radians();
+    let (sin,cos)=angle.sin_cos();
+    let softness=ctx.params.f("softness").clamp(0.0,0.5);
+    let dot=ctx.params.color("dotColor");
+    let bg=ctx.params.color("bgColor");
+    let original=buf.img.data.clone();
+    let mut output=vec![[0.0f32;4];original.len()];
+    for y in 0..height{
+        for x in 0..width{
+            let px=x as f64+0.5;
+            let py=y as f64+0.5;
+            let rx=px*cos-py*sin;
+            let ry=px*sin+py*cos;
+            let cx=(rx/size).floor()*size+size*0.5;
+            let cy=(ry/size).floor()*size+size*0.5;
+            let sx=cx*cos+cy*sin;
+            let sy=-cx*sin+cy*cos;
+            let sample=sample_bilinear(&original,width,height,sx-0.5,sy-0.5);
+            let lum=image_luma(sample);
+            let radius=(1.0-lum).max(0.0).sqrt()*size*0.5;
+            let distance=(rx-cx).hypot(ry-cy);
+            let softness=softness*size;
+            let point=1.0-smoothstep(radius-softness,radius+softness,distance);
+            let src=original[y*width+x];
+            let mut out=[0.0f32;4];
+            for channel in 0..3{out[channel]=(bg[channel] as f64*(1.0-point)+dot[channel] as f64*point) as f32;}
+            out[3]=src[3];
+            output[y*width+x]=out;
+        }
+    }
+    buf.img.data=output;
+    buf
+}
+
+fn cartoon_outline(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width=buf.img.width as usize;
+    let height=buf.img.height as usize;
+    if width==0||height==0||buf.img.data.len()!=width.saturating_mul(height){return buf;}
+    let thickness=ctx.params.f("thickness").clamp(0.2,3.0)*buf.scale.max(0.01);
+    let threshold=ctx.params.f("threshold").clamp(0.0,1.0);
+    let color=ctx.params.color("color");
+    let original=buf.img.data.clone();
+    let mut output=vec![[0.0f32;4];original.len()];
+    for y in 0..height{
+        for x in 0..width{
+            let edge=smoothstep(threshold,threshold+0.1,sobel_at(&original,width,height,x as f64,y as f64)*thickness);
+            let src=original[y*width+x];
+            let mut out=[0.0f32;4];
+            for channel in 0..3{out[channel]=(src[channel] as f64*(1.0-edge)+color[channel] as f64*color[3] as f64*edge) as f32;}
+            out[3]=src[3];
+            output[y*width+x]=out;
+        }
+    }
+    buf.img.data=output;
+    buf
+}
+
+fn pixel_sort_glitch(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width=buf.img.width as usize;
+    let height=buf.img.height as usize;
+    if width==0||height==0||buf.img.data.len()!=width.saturating_mul(height){return buf;}
+    let threshold=ctx.params.f("threshold").clamp(0.0,1.0);
+    let length=ctx.params.f("comprimento").clamp(0.0,0.4);
+    let axis=ctx.params.e("axis");
+    let max_steps=((if axis==0{width}else{height}) as f64*length).floor().clamp(0.0,60.0) as usize;
+    let original=buf.img.data.clone();
+    let mut output=vec![[0.0f32;4];original.len()];
+    for y in 0..height{
+        for x in 0..width{
+            let mut best=original[y*width+x];
+            let mut best_l=image_luma(best);
+            for i in 1..=max_steps{
+                let (sx,sy)=if axis==0{(x.saturating_sub(i),y)}else{(x,y.saturating_sub(i))};
+                let candidate=original[sy*width+sx];
+                let l=image_luma(candidate);
+                if l>threshold&&l>best_l{best=candidate;best_l=l;}
+            }
+            output[y*width+x]=best;
+        }
+    }
+    buf.img.data=output;
+    buf
+}
+
+fn vhs_scanline(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width=buf.img.width as usize;
+    let height=buf.img.height as usize;
+    if width==0||height==0||buf.img.data.len()!=width.saturating_mul(height){return buf;}
+    let density=ctx.params.f("lineDensity").clamp(40.0,800.0);
+    let strength=ctx.params.f("lineStrength").clamp(0.0,1.0);
+    let speed=ctx.params.f("rollSpeed").clamp(0.0,3.0);
+    let chroma=ctx.params.f("chroma").clamp(0.0,0.02);
+    let original=buf.img.data.clone();
+    for y in 0..height{
+        let v=(y as f64+0.5)/height as f64;
+        let line=0.5+0.5*(v*density*std::f64::consts::PI).sin();
+        let bar=fract(v+ctx.time*speed);
+        let gain=1.0-smoothstep(0.0,0.02,(bar-0.5).abs()-0.48);
+        let factor=1.0-strength*(1.0-line);
+        for x in 0..width{
+            let index=y*width+x;
+            let shift=chroma*width as f64;
+            let red=sample_bilinear(&original,width,height,(x as f64+shift).clamp(0.0,width.saturating_sub(1) as f64),y as f64)[0];
+            let green=original[index][1];
+            let blue=sample_bilinear(&original,width,height,(x as f64-shift).clamp(0.0,width.saturating_sub(1) as f64),y as f64)[2];
+            buf.img.data[index]=[
+                (red as f64*factor+gain*0.08).clamp(0.0,1.0) as f32,
+                (green as f64*factor+gain*0.08).clamp(0.0,1.0) as f32,
+                (blue as f64*factor+gain*0.08).clamp(0.0,1.0) as f32,
+                original[index][3],
+            ];
+        }
+    }
+    buf
+}
+
+fn star_hash(x: f64, y: f64) -> f64 {
+    let mut px=fract(x*123.34);
+    let mut py=fract(y*456.21);
+    let d=px*(py+45.32)+py*(px+45.32);
+    px+=d; py+=d;
+    fract(px*py)
+}
+
+fn star_layer(u: f64, v: f64, density: f64, speed: f64, time: f64) -> f64 {
+    let gx=u*density+time*speed;
+    let gy=v*density;
+    let cx=gx.floor();
+    let cy=gy.floor();
+    let fx=fract(gx)-0.5;
+    let fy=fract(gy)-0.5;
+    let r=star_hash(cx,cy);
+    let r2=star_hash(cx+31.1,cy+17.7);
+    if r<0.9{return 0.0;}
+    let px=(r-0.5)*0.4;
+    let py=(r2-0.5)*0.4;
+    let distance=(fx-px).hypot(fy-py);
+    (1.0-smoothstep(0.0,0.18,distance))*(0.5+r2*0.5)
+}
+
+fn starfield(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width=buf.img.width as usize;
+    let height=buf.img.height as usize;
+    if width==0||height==0||buf.img.data.len()!=width.saturating_mul(height){return buf;}
+    let density=ctx.params.f("density").clamp(10.0,400.0);
+    let speed=ctx.params.f("speed").clamp(0.0,0.5);
+    let intensity=ctx.params.f("intensity").clamp(0.0,1.5);
+    let on_dark=ctx.params.b("onDark");
+    for y in 0..height{
+        let v=(y as f64+0.5)/height as f64;
+        for x in 0..width{
+            let u=(x as f64+0.5)/width as f64;
+            let index=y*width+x;
+            let orig=buf.img.data[index];
+            let mut stars=star_layer(u,v,density*0.5,speed*0.4,ctx.time)*0.6;
+            stars+=star_layer(u,v,density,speed,ctx.time);
+            stars+=star_layer(u,v,density*1.8,speed*1.8,ctx.time)*0.4;
+            let weight=if on_dark{1.0-smoothstep(0.2,0.6,image_luma(orig))}else{1.0};
+            let add=stars*intensity*weight;
+            for channel in 0..3{buf.img.data[index][channel]=(orig[channel] as f64+add).clamp(0.0,1.0) as f32;}
+        }
+    }
+    buf
+}
+
 pub fn specs() -> Vec<EffectSpec> {
     vec![
         EffectSpec {
@@ -1042,6 +1327,106 @@ pub fn specs() -> Vec<EffectSpec> {
                 p("perspective", "透视强度", num(0.3), slider(0.0, 1.0, 0.0, 1.0, 2)),
             ],
             render: rotate_3d,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: LOW_POLY_ID,
+            name: "低多边形三角拼贴",
+            category: "风格化",
+            params: vec![p("scale", "三角网格密度", num(30.0), slider(5.0,100.0,5.0,100.0,0))],
+            render: low_poly,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: UM_OIL_PAINT_ID,
+            name: "油画笔触（Ultra Motion）",
+            category: "风格化",
+            params: vec![p("radius", "笔触半径", num(4.0), slider(1.0,8.0,1.0,8.0,0))],
+            render: um_oil_paint,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: BAYER_DITHER_ID,
+            name: "Bayer 有序抖动",
+            category: "风格化",
+            params: vec![
+                p("levels","色彩层级",num(4.0),slider(2.0,16.0,2.0,16.0,0)),
+                p("scale","抖动网格尺寸",num(2.0),slider(1.0,12.0,1.0,12.0,1)),
+                p("strength","抖动强度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),
+            ],
+            render: bayer_dither,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: HALFTONE_PLUS_ID,
+            name: "旋转网点印刷",
+            category: "风格化",
+            params: vec![
+                p("size","网点尺寸",num(6.0),slider(2.0,30.0,2.0,30.0,1)),
+                p("angle","网格角度",num(30.0),ParamUi::Angle),
+                p("softness","网点柔和度",num(0.15),slider(0.0,0.5,0.0,0.5,2)),
+                p("dotColor","网点颜色",col(0.0,0.0,0.0),ParamUi::Color),
+                p("bgColor","背景颜色",col(1.0,1.0,1.0),ParamUi::Color),
+            ],
+            render: halftone_plus,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: CARTOON_OUTLINE_ID,
+            name: "卡通边缘描线",
+            category: "风格化",
+            params: vec![
+                p("thickness","描线粗细",num(1.0),slider(0.2,3.0,0.2,3.0,2)),
+                p("threshold","边缘阈值",num(0.2),slider(0.0,1.0,0.0,1.0,2)),
+                p("color","描线颜色",col(0.0,0.0,0.0),ParamUi::Color),
+            ],
+            render: cartoon_outline,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: PIXEL_SORT_GLITCH_ID,
+            name: "亮度像素排序",
+            category: "风格化",
+            params: vec![
+                p("threshold","亮度阈值",num(0.6),slider(0.0,1.0,0.0,1.0,2)),
+                p("comprimento","拖拽长度",num(0.08),slider(0.0,0.4,0.0,0.4,3)),
+                p("axis","排序方向",Value::Enum(0),crate::popup(&["水平","垂直"])),
+            ],
+            render: pixel_sort_glitch,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: VHS_SCANLINE_ID,
+            name: "VHS 磁带扫描线",
+            category: "风格化",
+            params: vec![
+                p("lineDensity","扫描线密度",num(240.0),slider(40.0,800.0,40.0,800.0,0)),
+                p("lineStrength","扫描线强度",num(0.3),slider(0.0,1.0,0.0,1.0,2)),
+                p("rollSpeed","滚动速度",num(0.5),slider(0.0,3.0,0.0,3.0,2)),
+                p("chroma","色彩偏移",num(0.004),slider(0.0,0.02,0.0,0.02,4)),
+            ],
+            render: vhs_scanline,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: STARFIELD_ID,
+            name: "三层视差星空",
+            category: "风格化",
+            params: vec![
+                p("density","星点密度",num(140.0),slider(10.0,400.0,10.0,400.0,0)),
+                p("speed","星空速度",num(0.05),slider(0.0,0.5,0.0,0.5,3)),
+                p("intensity","星光强度",num(0.9),slider(0.0,1.5,0.0,1.5,2)),
+                p("onDark","仅在暗部显示",Value::Bool(true),ParamUi::Checkbox),
+            ],
+            render: starfield,
             gpu: false,
             float: true,
         },
@@ -1236,6 +1621,25 @@ mod tests {
     #[test]
     fn hyperspace_is_declared_time_dependent() {
         assert!(crate::is_time_dependent(HYPERSPACE_3D_ID));
+    }
+
+    #[test]
+    fn eight_more_archive_stylizers_transform_the_source() {
+        for id in [LOW_POLY_ID, UM_OIL_PAINT_ID, BAYER_DITHER_ID, HALFTONE_PLUS_ID, CARTOON_OUTLINE_ID, PIXEL_SORT_GLITCH_ID, VHS_SCANLINE_ID, STARFIELD_ID] {
+            let Some(spec)=crate::find(id) else {assert!(false,"{id} not registered");continue;};
+            assert_eq!(spec.category,"风格化");
+            let image=fixture();
+            let original=image.data.clone();
+            let output=(spec.render)(&context(&params_for(id),0.31),Buf{img:image,offset:[0.0,0.0],scale:1.0});
+            assert!(output.img.data.iter().flatten().all(|v|v.is_finite()),"{id} produced non-finite pixels");
+            assert_ne!(output.img.data,original,"{id} must visibly transform the input");
+        }
+    }
+
+    #[test]
+    fn vhs_and_starfield_are_declared_time_dependent() {
+        assert!(crate::is_time_dependent(VHS_SCANLINE_ID));
+        assert!(crate::is_time_dependent(STARFIELD_ID));
     }
 
     #[test]
