@@ -763,7 +763,11 @@ pub fn categories() -> Vec<&'static str> {
 }
 
 /// After Effects' third-party display names of effects we register under a generic name.
-const ALIASES: &[(&str, &[&str])] = &[("ec.keying.keylight", keylight::KEYLIGHT_ALIASES)];
+const CARD_DANCE_ALIASES: &[&str] = &["nova.effect.carddance", "Card Dance", "三维卡片舞"];
+const ALIASES: &[(&str, &[&str])] = &[
+    ("ec.keying.keylight", keylight::KEYLIGHT_ALIASES),
+    ("ec.sim.carddance", CARD_DANCE_ALIASES),
+];
 
 /// Other names effect `id` answers to (in [`lookup`] and searches).
 pub fn aliases(id: &str) -> &'static [&'static str] {
