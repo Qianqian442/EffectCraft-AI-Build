@@ -858,6 +858,26 @@ def nv_luma_fade_cover(rgb: np.ndarray) -> np.ndarray:
     m=np.clip(np.linalg.norm(rgb,axis=2),0.0,1.0)[...,None]
     return np.clip(rgb*m,0.0,1.0)
 
+
+def nv_channel_invert_cover(rgb: np.ndarray) -> np.ndarray:
+    return 1.0-rgb
+def nv_stylize_invert_cover(rgb: np.ndarray) -> np.ndarray:
+    return np.clip(1.0-rgb,0.0,1.0)
+def nv_find_edges_cover(rgb: np.ndarray) -> np.ndarray:
+    y=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2)
+    gx=np.roll(y,-1,axis=1)-np.roll(y,1,axis=1);gy=np.roll(y,-1,axis=0)-np.roll(y,1,axis=0)
+    e=np.clip(np.sqrt(gx*gx+gy*gy)*4.0,0.0,1.0)
+    return np.repeat((1.0-e)[...,None],3,axis=2)
+def nv_emboss_cover(rgb: np.ndarray) -> np.ndarray:
+    return np.clip(0.5+(np.roll(rgb,1,axis=1)-np.roll(rgb,-1,axis=1))*2.0,0.0,1.0)
+def nv_tint_cover(rgb: np.ndarray) -> np.ndarray:
+    y=np.sum(rgb*np.array([0.3,0.59,0.11],dtype=np.float32),axis=2,keepdims=True)
+    lo=np.array([0.0,0.0,0.0],dtype=np.float32);hi=np.array([1.0,0.8,0.5],dtype=np.float32)
+    return np.clip(lo+(hi-lo)*y,0.0,1.0)
+def nv_grain_cover(rgb: np.ndarray) -> np.ndarray:
+    n=np.random.default_rng(77).random(rgb.shape[:2]+(1,),dtype=np.float32)-0.5
+    return np.clip(rgb+n*0.2,0.0,1.0)
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1002,6 +1022,12 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nv.effect.nodevideo-effect-stylize-vignette": ("nova-effect-nv-vignette.png", nv_vignette_cover(base)),
         "nv.effect.nodevideo-effect-depth-generator": ("nova-effect-nv-depth-generator.png", nv_depth_generator_cover(base)),
         "nv.effect.nodevideo-assetstore-luma-fade": ("nova-effect-nv-luma-fade.png", nv_luma_fade_cover(base)),
+        "nv.effect.nodevideo-effect-channel-invert": ("nova-effect-nv-channel-invert.png", nv_channel_invert_cover(base)),
+        "nv.effect.nodevideo-effect-stylize-invert": ("nova-effect-nv-stylize-invert.png", nv_stylize_invert_cover(base)),
+        "nv.effect.nodevideo-effect-stylize-find-edges": ("nova-effect-nv-find-edges.png", nv_find_edges_cover(base)),
+        "nv.effect.nodevideo-effect-stylize-emboss": ("nova-effect-nv-emboss.png", nv_emboss_cover(base)),
+        "nv.effect.nodevideo-effect-tint": ("nova-effect-nv-tint.png", nv_tint_cover(base)),
+        "nv.effect.nodevideo-effect-noise-grain-grain": ("nova-effect-nv-grain.png", nv_grain_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -1089,6 +1115,12 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nv.effect.nodevideo-effect-stylize-vignette": {"_amount": 0.5, "_keep_aspect": 0.0},
                 "nv.effect.nodevideo-effect-depth-generator": {"_black_point": 0.5, "_white_point": 0.5, "_curve_offset": 1.0, "_curve_calculation": 0.0},
                 "nv.effect.nodevideo-assetstore-luma-fade": {"_intensity": 10.0, "_interpolation": 0.0},
+                "nv.effect.nodevideo-effect-channel-invert": {"_channel": 0.0, "_blend_with_original": 0.0},
+                "nv.effect.nodevideo-effect-stylize-invert": {"_channel": 0.0, "_blend_with_original": 0.0},
+                "nv.effect.nodevideo-effect-stylize-find-edges": {"_invert": 1.0, "_blend_with_original": 0.0, "_threshold": 0.1},
+                "nv.effect.nodevideo-effect-stylize-emboss": {"_direction": 45.0, "_relief": 5.0, "_contrast": 1.0, "_bw": 0.0, "_invert": 0.0},
+                "nv.effect.nodevideo-effect-tint": {"_map_black_to": "#000000", "_map_white_to": "#FFFFFF", "_amount_to_tint": 1.0},
+                "nv.effect.nodevideo-effect-noise-grain-grain": {"_amount": 20.0, "_blend_mode": 0.0},
                 "nova.effect.ae.colorbalancehls": {"hue": 28.0, "lightness": 8.0, "saturation": 12.0},
                 "nova.effect.aeblackandwhite": {"reds": 40.0, "yellows": 60.0, "greens": 40.0, "cyans": 60.0, "blues": 20.0, "magentas": 80.0, "tint": False},
                 "nova.effect.capcut.matte": {"lift": 0.08, "gain": 0.92},
@@ -1288,6 +1320,13 @@ def self_test() -> None:
     assert not np.allclose(nv_vignette_cover(fixture), fixture)
     assert not np.allclose(nv_depth_generator_cover(fixture), fixture)
     assert not np.allclose(nv_luma_fade_cover(fixture), fixture)
+    assert not np.allclose(nv_channel_invert_cover(fixture), fixture)
+    assert not np.allclose(nv_stylize_invert_cover(fixture), fixture)
+    assert not np.allclose(nv_find_edges_cover(fixture), fixture)
+    assert not np.allclose(nv_emboss_cover(fixture), fixture)
+    assert not np.allclose(nv_tint_cover(fixture), fixture)
+    assert not np.allclose(nv_grain_cover(fixture), fixture)
+
 
 
 
