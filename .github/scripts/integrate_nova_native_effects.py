@@ -125,6 +125,37 @@ def patch_build_script(path: Path) -> None:
     path.write_text(source, encoding="utf-8")
 
 
+
+def patch_bcc_adapter(effectcraft: Path, assets_repo: Path) -> None:
+    source_path = assets_repo / "vendor/effectcraft/crates/effects/src/sim2.rs"
+    target_path = effectcraft / "crates/effects/src/sim2.rs"
+    if not source_path.is_file() or not target_path.is_file():
+        raise SystemExit(f"3D shatter adapter source is missing: {source_path if not source_path.is_file() else target_path}")
+    marker = "// NOVA_BCC_IMAGE_SHATTER_ADAPTER_V1"
+    source = source_path.read_text(encoding="utf-8")
+    if source.count(marker) != 1 or "pub(crate) fn bcc_image_shatter" not in source:
+        raise SystemExit("Nova BCC 3D shatter adapter marker/function is missing or duplicated")
+    start = source.index(marker)
+    end_anchor = "\\n#[cfg(test)]\\nmod tests;"
+    end = source.find(end_anchor, start)
+    if end < 0:
+        raise SystemExit("Could not isolate the BCC 3D shatter adapter block")
+    adapter = source[start:end].rstrip() + "\\n"
+
+    target = target_path.read_text(encoding="utf-8")
+    if marker not in target:
+        target = replace_once(target, "use rayon::prelude::*;\\n", "use rayon::prelude::*;\\nuse std::collections::HashMap;\\n", "import adapter HashMap dependency")
+        old_imports = "use crate::{Buf, EffectCtx, EffectSpec, col, num, p, popup, slider};"
+        new_imports = "use crate::{Buf, EffectCtx, EffectEnv, EffectSpec, Params, col, num, p, popup, slider};"
+        target = replace_once(target, old_imports, new_imports, "import adapter effect context types")
+        target = replace_once(target, end_anchor, "\\n" + adapter + end_anchor, "install BCC 3D shatter renderer adapter")
+    if target.count(marker) != 1 or target.count("pub(crate) fn bcc_image_shatter") != 1:
+        raise SystemExit("BCC 3D shatter adapter overlay did not produce exactly one renderer")
+    for token in ("EffectEnv{", "Params{values}", "shatter::shatter(&mapped,buf)"):
+        if token not in target:
+            raise SystemExit(f"BCC 3D shatter adapter is missing required implementation token: {token}")
+    target_path.write_text(target, encoding="utf-8")
+
 def integrate(effectcraft: Path, assets_repo: Path) -> None:
     source = assets_repo / "vendor/effectcraft/crates/effects/src/nova_native.rs"
     target = effectcraft / "crates/effects/src/nova_native.rs"
@@ -132,7 +163,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if not source.is_file():
         raise SystemExit(f"Nova native effect source is missing: {source}")
     text = source.read_text(encoding="utf-8")
-    required = ('nova.effect.vignette', 'nova.effect.capcut.posterize', 'gm.custom.scanlines', 'nova.effect.capcut.invert', 'nova.effect.capcut.sepia', 'nova.effect.capcut.temperature', 'nova.effect.capcut.saturation', 'nova.effect.am-exposure', 'fn vignette(', 'fn capcut_posterize(', 'fn scanlines(', 'fn capcut_invert(', 'fn capcut_sepia(', 'fn capcut_temperature(', 'fn capcut_saturation(', 'fn am_exposure(', 'nova.effect.capcut.threshold', 'nova.effect.capcut.vignette', 'nova.effect.capcut.pixelate', 'fn capcut_threshold(', 'fn capcut_vignette(', 'fn capcut_pixelate(')
+    required = ('nova.effect.vignette', 'nova.effect.capcut.posterize', 'gm.custom.scanlines', 'nova.effect.capcut.invert', 'nova.effect.capcut.sepia', 'nova.effect.capcut.temperature', 'nova.effect.capcut.saturation', 'nova.effect.am-exposure', 'fn vignette(', 'fn capcut_posterize(', 'fn scanlines(', 'fn capcut_invert(', 'fn capcut_sepia(', 'fn capcut_temperature(', 'fn capcut_saturation(', 'fn am_exposure(', 'nova.effect.capcut.threshold', 'nova.effect.capcut.vignette', 'nova.effect.capcut.pixelate', 'nova.effect.bcc3dimageshatter', 'render:crate::sim2::bcc_image_shatter', 'fn capcut_threshold(', 'fn capcut_vignette(', 'fn capcut_pixelate(')
     missing = [token for token in required if token not in text]
     if missing:
         raise SystemExit(f"Nova native effect source is incomplete: {missing}")
@@ -147,6 +178,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
         to_path.parent.mkdir(parents=True, exist_ok=True)
         if not to_path.exists():
             to_path.write_text(from_path.read_text(encoding="utf-8"), encoding="utf-8")
+    patch_bcc_adapter(effectcraft, assets_repo)
     patch_effect_browser(effectcraft / "crates/ui-egui/src/panels/effects_presets.rs")
     patch_build_script(effectcraft / "crates/ui-egui/build.rs")
 
@@ -162,7 +194,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     build = (effectcraft / "crates/ui-egui/build.rs").read_text(encoding="utf-8")
     if "paint_effect_cover(&ctx, lp" not in ui or "NOVA_EFFECT_COVERS_BUILD_CFG_V1" not in build:
         raise SystemExit("Nova effect cover renderer/build flags were not installed")
-    print("Integrated eleven native archive image effects and their dog-photo cover hooks.")
+    print("Integrated native Nova image effects, BCC 3D shatter adapter and their dog-photo cover hooks.")
 
 
 if __name__ == "__main__":
