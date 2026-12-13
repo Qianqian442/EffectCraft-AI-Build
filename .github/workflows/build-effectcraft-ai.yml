@@ -912,7 +912,10 @@ jobs:
           test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-temperature.png"
           test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-saturation.png"
           test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-am-exposure.png"
-          echo "Eight dog-photo covers rendered from the matching native effects; no archive thumbnails used."
+          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-threshold.png"
+          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-vignette.png"
+          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/nova-effect-capcut-pixelate.png"
+          echo "Eleven dog-photo covers rendered from the matching native effects; no archive thumbnails used."
 
       - name: Integrate audited Nova native image-stage effects
         env:
@@ -930,6 +933,9 @@ jobs:
           grep -Fq 'nova.effect.capcut.temperature' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.saturation' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.am-exposure' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.threshold' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.vignette' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.pixelate' "$EFFECTCRAFT_DIR/crates/effects/src/nova_native.rs"
           grep -Fq 'v.extend(nova_native::specs());' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
 
       - name: Expand the actual Android EffectCraft runtime to 256 effect plug-ins
@@ -1102,6 +1108,9 @@ jobs:
           test -s absentmotion/shared/assets/effects/nova-capcut-temperature.json
           test -s absentmotion/shared/assets/effects/nova-capcut-saturation.json
           test -s absentmotion/shared/assets/effects/nova-am-exposure.json
+          test -s absentmotion/shared/assets/effects/nova-capcut-threshold.json
+          test -s absentmotion/shared/assets/effects/nova-capcut-vignette.json
+          test -s absentmotion/shared/assets/effects/nova-capcut-pixelate.json
           test -s absentmotion/shared/assets/effects/thumb/nova-vignette.webp
           test -s absentmotion/shared/assets/effects/thumb/nova-capcut-posterize.webp
           test -s absentmotion/shared/assets/effects/thumb/nova-gm-scanlines.webp
@@ -1110,6 +1119,9 @@ jobs:
           test -s absentmotion/shared/assets/effects/thumb/nova-capcut-temperature.webp
           test -s absentmotion/shared/assets/effects/thumb/nova-capcut-saturation.webp
           test -s absentmotion/shared/assets/effects/thumb/nova-am-exposure.webp
+          test -s absentmotion/shared/assets/effects/thumb/nova-capcut-threshold.webp
+          test -s absentmotion/shared/assets/effects/thumb/nova-capcut-vignette.webp
+          test -s absentmotion/shared/assets/effects/thumb/nova-capcut-pixelate.webp
           grep -Fq 'nova-vignette' absentmotion/shared/assets/effects/index.json
           grep -Fq 'nova-capcut-posterize' absentmotion/shared/assets/effects/index.json
           grep -Fq 'nova-gm-scanlines' absentmotion/shared/assets/effects/index.json
@@ -1118,7 +1130,10 @@ jobs:
           grep -Fq 'nova-capcut-temperature' absentmotion/shared/assets/effects/index.json
           grep -Fq 'nova-capcut-saturation' absentmotion/shared/assets/effects/index.json
           grep -Fq 'nova-am-exposure' absentmotion/shared/assets/effects/index.json
-          echo "AM now has eight native SkSL archive effects and their processed dog-photo covers."
+          grep -Fq 'nova-capcut-threshold' absentmotion/shared/assets/effects/index.json
+          grep -Fq 'nova-capcut-vignette' absentmotion/shared/assets/effects/index.json
+          grep -Fq 'nova-capcut-pixelate' absentmotion/shared/assets/effects/index.json
+          echo "AM now has eleven native SkSL archive effects and their processed dog-photo covers."
 
       - name: Patch native AM external navigation and trim home navigation
         env:
