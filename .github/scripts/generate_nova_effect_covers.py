@@ -269,6 +269,10 @@ def ae_cc_threshold(rgb: np.ndarray) -> np.ndarray:
 
 
 
+def ae_invert(rgb: np.ndarray) -> np.ndarray:
+    return 1.0 - rgb
+
+
 def ae_cc_threshold_rgb(rgb: np.ndarray) -> np.ndarray:
     thresholds = np.array([0.45,0.5,0.55],dtype=np.float32)
     return (rgb >= thresholds).astype(np.float32)
@@ -331,6 +335,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.aelevels": ("nova-effect-ae-levels.png", ae_levels(base)),
         "nova.effect.ae.ccthreshold": ("nova-effect-ae-cc-threshold.png", ae_cc_threshold(base)),
         "nova.effect.ae.ccthresholdrgb": ("nova-effect-ae-cc-threshold-rgb.png", ae_cc_threshold_rgb(base)),
+        "nova.effect.aeinvert": ("nova-effect-ae-invert.png", ae_invert(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -378,6 +383,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.aelevels": {"inputBlack": 0.2, "inputWhite": 0.7, "gamma": 1.0},
                 "nova.effect.ae.ccthreshold": {"threshold": 0.5},
                 "nova.effect.ae.ccthresholdrgb": {"redThreshold": 0.45, "greenThreshold": 0.5, "blueThreshold": 0.55},
+                "nova.effect.aeinvert": {"channel": 0},
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -419,6 +425,7 @@ def self_test() -> None:
     assert not np.allclose(ae_levels(fixture), fixture)
     assert not np.allclose(ae_cc_threshold(fixture), fixture)
     assert not np.allclose(ae_cc_threshold_rgb(fixture), fixture)
+    assert not np.allclose(ae_invert(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
