@@ -122,6 +122,15 @@ def ae_remove_color_matting(rgb: np.ndarray) -> np.ndarray:
     return rgb.copy()
 
 
+def ae_mosaic(rgb: np.ndarray) -> np.ndarray:
+    height, width, _ = rgb.shape
+    blocks_x, blocks_y = 10.0, 10.0
+    yy, xx = np.mgrid[0:height, 0:width]
+    sample_x = np.clip(((np.floor((xx + 0.5) / width * blocks_x) + 0.5) / blocks_x * width).astype(int), 0, width - 1)
+    sample_y = np.clip(((np.floor((yy + 0.5) / height * blocks_y) + 0.5) / blocks_y * height).astype(int), 0, height - 1)
+    return rgb[sample_y, sample_x]
+
+
 def decode_reference() -> bytes:
     value = os.environ.get("AE_DOG_REFERENCE_IMAGE_B64", "").strip()
     if not value:
@@ -161,6 +170,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.pixelate": ("nova-effect-capcut-pixelate.png", capcut_pixelate(base)),
         "nova.effect.ae.exposure": ("nova-effect-ae-exposure.png", ae_exposure(base)),
         "nova.effect.ae.removecolormatting": ("nova-effect-ae-remove-color-matting.png", ae_remove_color_matting(base)),
+        "nova.effect.ae.mosaic": ("nova-effect-ae-mosaic.png", ae_mosaic(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -190,6 +200,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.pixelate": {"size": 60.0},
                 "nova.effect.ae.exposure": {"exposureStops": 1.0, "offset": 0.1, "gammaCorr": 1.5},
                 "nova.effect.ae.removecolormatting": {"backgroundColor": "#000000"},
+                "nova.effect.ae.mosaic": {"horizontalBlocks": 10, "verticalBlocks": 10, "sharpColors": 1},
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -212,6 +223,7 @@ def self_test() -> None:
     assert not np.allclose(capcut_pixelate(fixture), fixture)
     assert not np.allclose(ae_exposure(fixture), fixture)
     assert np.allclose(ae_remove_color_matting(fixture), fixture)
+    assert not np.allclose(ae_mosaic(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
