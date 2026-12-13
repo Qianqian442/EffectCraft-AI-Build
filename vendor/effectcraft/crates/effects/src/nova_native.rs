@@ -1220,6 +1220,118 @@ fn ae_sharpen(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     }} buf
 }
 
+
+fn capcut_bw_film(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let r=ctx.params.f("red").clamp(0.0,1.0) as f32;
+    let g=ctx.params.f("green").clamp(0.0,1.0) as f32;
+    let b=ctx.params.f("blue").clamp(0.0,1.0) as f32;
+    let grain=ctx.params.f("grain").clamp(0.0,0.4) as f32;
+    let sum=(r+g+b).max(0.001);
+    for (i,p) in buf.img.data.iter_mut().enumerate(){
+        let y=(p[0]*r+p[1]*g+p[2]*b)/sum;
+        let h=((i as f64*12.9898+ctx.time*60.0+ctx.seed as f64*78.233).sin()*43758.5453).fract() as f32;
+        let noise=(h-0.5)*grain;
+        p[0]=(y+noise).clamp(0.0,1.0);p[1]=p[0];p[2]=p[0];
+    } buf
+}
+fn capcut_cel_shade(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let steps=ctx.params.f("steps").clamp(2.0,10.0) as f32;
+    for p in &mut buf.img.data{
+        let hsl=rgb_to_hsl_native([p[0],p[1],p[2]]);
+        let levels=(steps-1.0).max(1.0);
+        let value=(hsl[2]*steps).floor()/levels;
+        let rgb=hsl_to_rgb_native([hsl[0],hsl[1],value.clamp(0.0,1.0)]);
+        p[..3].copy_from_slice(&rgb);
+    } buf
+}
+fn capcut_cinestill(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+    let src=buf.img.data.clone();let radius=(ctx.params.f("radius").clamp(0.1,2.0)*buf.scale.max(0.01)*2.0).round() as isize;
+    let amount=ctx.params.f("halation").clamp(0.0,2.0) as f32;
+    for y in 0..h{for x in 0..w{
+        let mut hot=0.0_f32;let mut count=0.0_f32;
+        for oy in -3_isize..=3{for ox in -3_isize..=3{
+            let sx=(x as isize+ox*radius).clamp(0,w as isize-1) as usize;
+            let sy=(y as isize+oy*radius).clamp(0,h as isize-1) as usize;
+            let p=src[sy*w+sx];let lum=p[0]*0.299+p[1]*0.587+p[2]*0.114;
+            hot+=(lum-0.65).clamp(0.0,0.35)/0.35;count+=1.0;
+        }}
+        let idx=y*w+x;let red=hot/count.max(1.0)*amount;
+        buf.img.data[idx][0]=(src[idx][0]+red).clamp(0.0,1.0);
+        buf.img.data[idx][1]=(src[idx][1]+red*0.2).clamp(0.0,1.0);
+        buf.img.data[idx][2]=(src[idx][2]+red*0.1).clamp(0.0,1.0);
+    }} buf
+}
+fn capcut_clarity(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+    let src=buf.img.data.clone();let radius=(ctx.params.f("radius").clamp(1.0,10.0)*buf.scale.max(0.01)).round() as isize;
+    let amount=ctx.params.f("amount").clamp(0.0,2.0) as f32;
+    for y in 0..h{for x in 0..w{
+        let mut blur=[0.0_f32;3];let mut n=0.0;
+        for oy in -2_isize..=2{for ox in -2_isize..=2{
+            let sx=(x as isize+ox*radius/2).clamp(0,w as isize-1) as usize;
+            let sy=(y as isize+oy*radius/2).clamp(0,h as isize-1) as usize;
+            let p=src[sy*w+sx];for c in 0..3{blur[c]+=p[c];}n+=1.0;
+        }}
+        let p=src[y*w+x];let base=p[0]*0.299+p[1]*0.587+p[2]*0.114;
+        let by=(blur[0]*0.299+blur[1]*0.587+blur[2]*0.114)/n;
+        let detail=base-by;
+        for c in 0..3{buf.img.data[y*w+x][c]=(p[c]+p[c]*detail*amount).clamp(0.0,1.0);}
+    }} buf
+}
+fn capcut_dusk(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let amount=ctx.params.f("intensity").clamp(0.0,1.0) as f32;
+    for p in &mut buf.img.data{
+        let y=p[0]*0.299+p[1]*0.587+p[2]*0.114;
+        let t=((y-0.1)/0.75).clamp(0.0,1.0);let t=t*t*(3.0-2.0*t);
+        let tint=[0.20+(1.05-0.20)*t,0.18+(0.70-0.18)*t,0.40+(0.45-0.40)*t];
+        for c in 0..3{let v=(p[c]*tint[c]*1.15).max(0.0).powf(1.05);p[c]=(p[c]*(1.0-amount)+v*amount).clamp(0.0,1.0);}
+    }buf
+}
+fn capcut_dreamy(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+    let src=buf.img.data.clone();let softness=ctx.params.f("softness").clamp(0.0,1.0) as f32;
+    let glow=ctx.params.f("glow").clamp(0.0,1.0) as f32;
+    let radius=(softness*6.0*buf.scale.max(0.01)).round() as isize;
+    for y in 0..h{for x in 0..w{
+        let mut blur=[0.0_f32;3];let mut n=0.0;
+        for oy in -2_isize..=2{for ox in -2_isize..=2{
+            let sx=(x as isize+ox*radius/2).clamp(0,w as isize-1) as usize;
+            let sy=(y as isize+oy*radius/2).clamp(0,h as isize-1) as usize;
+            let p=src[sy*w+sx];for c in 0..3{blur[c]+=p[c];}n+=1.0;
+        }}
+        for c in 0..3{blur[c]/=n;}
+        let lum=blur[0]*0.299+blur[1]*0.587+blur[2]*0.114;
+        let threshold=((lum-0.4)/0.6).clamp(0.0,1.0);let glow_amt=threshold*glow*1.5;
+        let p=src[y*w+x];
+        for c in 0..3{let g=blur[c]*[1.0,0.75,0.9][c]*glow_amt;buf.img.data[y*w+x][c]=(p[c]*(1.0-softness*0.6)+blur[c]*softness*0.6+g).clamp(0.0,1.0);}
+    }}buf
+}
+fn capcut_digital_noise(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let amount=ctx.params.f("amount").clamp(0.0,0.5) as f32;
+    for (i,p) in buf.img.data.iter_mut().enumerate(){for c in 0..3{
+        let seed=i as f64*12.9898+(c as f64+1.0)*78.233+ctx.time*100.0+ctx.seed as f64;
+        let noise=(seed.sin()*43758.5453).fract() as f32-0.5;
+        p[c]=(p[c]+noise*amount).clamp(0.0,1.0);
+    }}buf
+}
+fn capcut_crt(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+    let src=buf.img.data.clone();let scan=ctx.params.f("scan").clamp(0.0,1.0) as f32;
+    let phosphor=ctx.params.f("phosphor").clamp(0.0,1.0) as f32;let curve=ctx.params.f("curve").clamp(0.0,0.5) as f32;
+    for y in 0..h{for x in 0..w{
+        let mut nx=((x as f32+0.5)/w as f32-0.5)*2.0;let mut ny=((y as f32+0.5)/h as f32-0.5)*2.0;
+        let r2=nx*nx+ny*ny;nx*=1.0+curve*r2*0.4;ny*=1.0+curve*r2*0.4;
+        let u=nx*0.5+0.5;let v=ny*0.5+0.5;let idx=y*w+x;
+        if u<0.0||u>1.0||v<0.0||v>1.0{buf.img.data[idx]=[0.0,0.0,0.0,1.0];continue;}
+        let sx=(u*w as f32).floor().clamp(0.0,(w-1) as f32) as usize;let sy=(v*h as f32).floor().clamp(0.0,(h-1) as f32) as usize;
+        let mut p=src[sy*w+sx];let line=(v*h as f32*1.2).sin()*0.5+0.5;let scan_mul=1.0-scan+scan*(line*0.7+0.5);
+        let channel=((u*w as f32*0.33).fract()*3.0).floor() as usize;
+        for c in 0..3{let mask=if c==channel{1.0}else{1.0-phosphor};p[c]=(p[c]*scan_mul*mask*1.3).clamp(0.0,1.0);}
+        buf.img.data[idx]=p;
+    }}buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1789,6 +1901,30 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     EffectSpec { id:"nova.effect.ae.sharpen", name:"锐化（AE）", category:"模糊",
         params:vec![p("sharpenAmount","锐化强度",num(20.0),slider(0.0,400.0,0.0,400.0,0))],
         render:ae_sharpen,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.bw.film", name:"黑白胶片（CapCut）", category:"色彩",
+        params:vec![p("red","红色权重",num(0.4),slider(0.0,1.0,0.0,1.0,2)),p("green","绿色权重",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("blue","蓝色权重",num(0.1),slider(0.0,1.0,0.0,1.0,2)),p("grain","胶片颗粒",num(0.08),slider(0.0,0.4,0.0,0.4,3))],
+        render:capcut_bw_film,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.cel.shade", name:"赛璐璐卡通（CapCut）", category:"风格化",
+        params:vec![p("steps","色阶层数",num(4.0),slider(2.0,10.0,2.0,10.0,0))],
+        render:capcut_cel_shade,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.cinestill", name:"Cinestill 800T 胶片", category:"色彩",
+        params:vec![p("halation","红色光晕",num(0.7),slider(0.0,2.0,0.0,2.0,2)),p("radius","光晕范围",num(0.5),slider(0.1,2.0,0.1,2.0,2))],
+        render:capcut_cinestill,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.clarity", name:"清晰度（CapCut）", category:"细节",
+        params:vec![p("amount","强度",num(0.5),slider(0.0,2.0,0.0,2.0,2)),p("radius","半径",num(3.0),slider(1.0,10.0,1.0,10.0,1))],
+        render:capcut_clarity,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.dusk", name:"黄昏色调（CapCut）", category:"色彩",
+        params:vec![p("intensity","强度",num(1.0),slider(0.0,1.0,0.0,1.0,2))],
+        render:capcut_dusk,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.dreamy", name:"梦幻柔光（CapCut）", category:"风格化",
+        params:vec![p("softness","柔和度",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("glow","辉光",num(0.4),slider(0.0,1.0,0.0,1.0,2))],
+        render:capcut_dreamy,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.digital.noise", name:"数字噪点（CapCut）", category:"纹理",
+        params:vec![p("amount","强度",num(0.15),slider(0.0,0.5,0.0,0.5,3))],
+        render:capcut_digital_noise,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.crt", name:"CRT 显像管（CapCut）", category:"复古",
+        params:vec![p("scan","扫描线",num(0.4),slider(0.0,1.0,0.0,1.0,2)),p("phosphor","RGB 荧光",num(0.3),slider(0.0,1.0,0.0,1.0,2)),p("curve","屏幕弯曲",num(0.15),slider(0.0,0.5,0.0,0.5,2))],
+        render:capcut_crt,gpu:false,float:true },
 
 
     ]
@@ -2564,6 +2700,23 @@ mod tests {
         let mut image=effectcraft_raster::Image::new(3,3);
         for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/8.0,0.25,1.0-i as f32/8.0,0.7];}
         for render in [ae_emboss,ae_fast_box_blur,ae_sharpen] {
+            let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+            assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
+        }
+    }
+
+    #[test]
+    fn capcut_film_and_crt_batch_produce_finite_pixels() {
+        let params=Params{values:HashMap::from([
+            ("red".into(),Value::Scalar(0.4)),("green".into(),Value::Scalar(0.5)),("blue".into(),Value::Scalar(0.1)),("grain".into(),Value::Scalar(0.08)),
+            ("steps".into(),Value::Scalar(4.0)),("halation".into(),Value::Scalar(0.7)),("radius".into(),Value::Scalar(0.5)),
+            ("amount".into(),Value::Scalar(0.5)),("intensity".into(),Value::Scalar(1.0)),("softness".into(),Value::Scalar(0.5)),("glow".into(),Value::Scalar(0.4)),
+            ("scan".into(),Value::Scalar(0.4)),("phosphor".into(),Value::Scalar(0.3)),("curve".into(),Value::Scalar(0.15))
+        ])};
+        let ctx=EffectCtx{params:&params,time:0.25,layer_size:[4.0,4.0],seed:7,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(4,4);
+        for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.25,1.0-i as f32/15.0,0.6];}
+        for render in [capcut_bw_film,capcut_cel_shade,capcut_cinestill,capcut_clarity,capcut_dusk,capcut_dreamy,capcut_digital_noise,capcut_crt]{
             let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
             assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
         }
