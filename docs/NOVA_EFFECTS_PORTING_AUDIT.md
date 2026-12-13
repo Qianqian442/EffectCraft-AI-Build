@@ -50,3 +50,19 @@ This document is a source-first implementation policy and audit plan. It does no
 - The importer validates ZIP paths and expansion limits, parses every `effects_xml/*.xml`, inventories IDs/stages/parameter counts, and stages the archive's XML, GLSL, runtime shaders, JS, docs and thumbnails into an Android asset destination while generating `nova_effects_import_manifest.json`.
 - It deliberately does not execute JS, enable special stages, or infer third-party redistribution rights. Ordinary image-stage effects still require GLES compile/link, uniform and device validation before enabling.
 - The importer is tooling only: it has not yet been run in the GitHub Android build, no archive assets have been bundled into the APK, and no effect is claimed runnable. The supplied ZIP is currently available in the ChatGPT Library, not in the repository's build workspace; a build-time archive handoff and renderer integration remain required.
+
+
+## Re-inspection of the supplied ZIP (2026-12-13)
+The actual Library ZIP was reopened and parsed directly. The ZIP contains 4,463 entries, 1,997 XML files and a 1,997-row JSON catalogue. XML parsing succeeded for all 1,997 files. The catalogue itself classifies 1,881 as GLSL, 103 as JavaScript and 13 as parameter-only. XML shader-tag presence is not equivalent to those implementation classes: the XMLs contain 1,949 shader tags, but some are pass-through placeholders for host-side stages. The parsed XML has 21,969 direct parameter child nodes; this differs from the README's 17,359 parameter figure, so do not treat these as the same counting method. Stage distribution: image 1,799; screen 76; mblooks 39; transform 34; text 6; warpbubble 5; distortrgb 3; widetime 2; rsmb 2; twixtor 2; plus 29 individual special-stage entries. There are 121 pass-through shader candidates in the XML scan.
+
+The importer was hardened in commits after the initial prototype: it now preserves the root README, MIT LICENSE, human-readable effect list and JSON/CSV catalogues; inventories catalogue/XML ID overlap; rejects duplicate paths, path traversal and ZIP symlinks; and emits a source hash. Unit tests cover catalogue/license preservation and archive path safety. These tests are isolated importer tests, not Android rendering tests.
+
+## Actual host integration boundary
+The current Ae build workflow checks out the EffectCraft Rust engine and builds the Android app through the ArtCraft Android builder. Its effect plug-in API in crates/effects/src/plugin.rs registers Rust CPU renderers or sandboxed WASM modules; it is not a generic GLSL ES runtime. The Nova archive's GLSL ES 3.00 shaders therefore cannot be safely dropped into that plug-in API as-is. A separate GLES3 shader runner or a validated GLSL-to-supported-runtime translation layer is required, including Android context lifecycle, texture/FBO scheduling, typed uniform mapping, premultiplied-alpha handling, preview/export parity and GPU-driver tests. The supplied ZIP is present in the ChatGPT Library, not in the repository checkout, so the current GitHub workflow cannot yet consume it. Do not claim APK asset integration until a reproducible archive handoff is configured.
+
+## Latest commits on ae/nova-effects-audit
+- 7f4e006: initial safe importer.
+- 56379cc: records importer milestone and integration gates.
+- 63778fb: retain root metadata/catalogues and harden archive validation.
+- 803239c: add importer unit tests.
+- 9625c36: add a dedicated importer validation workflow.
