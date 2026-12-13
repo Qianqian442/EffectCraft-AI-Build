@@ -20,6 +20,11 @@ on:
       - 'vendor/effectcraft/crates/effects/**'
       - 'vendor/effectcraft/Cargo.toml'
       - 'vendor/effectcraft/Cargo.lock'
+      - 'vendor/effectcraft/crates/ui-egui/**'
+      - '.github/scripts/integrate_nova_native_effects.py'
+      - '.github/scripts/generate_nova_effect_covers.py'
+      - '.github/scripts/import_nova_effects_to_am.py'
+      - '.github/workflows/build-effectcraft-ai.yml'
       - '.github/workflows/validate-nova-shader-runtime.yml'
   workflow_dispatch:
 
@@ -39,7 +44,7 @@ jobs:
           python3 .github/scripts/generate_nova_effect_covers.py --self-test
           TMP="$(mktemp -d)"
           mkdir -p "$TMP/am/shared/assets/effects" "$TMP/covers"
-          printf '[]\\n' > "$TMP/am/shared/assets/effects/index.json"
+          printf '[]\n' > "$TMP/am/shared/assets/effects/index.json"
           python3 - "$TMP/covers" <<'PY'
           from pathlib import Path
           import sys
