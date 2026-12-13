@@ -51,25 +51,59 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     macro_rules! en{($id:expr,$v:expr)=>{values.insert($id.to_string(),Value::Enum($v));};}
     macro_rules! pt{($id:expr,$v:expr)=>{values.insert($id.to_string(),Value::Vec2($v));};}
     macro_rules! co{($id:expr,$v:expr)=>{values.insert($id.to_string(),Value::Color($v));};}
-    let width=ctx.layer_size[0].max(1.0);let density=ctx.params.f("density").clamp(0.0,300.0);
-    let grid=ctx.params.f("grid").clamp(1.0,300.0);let reps=((width/grid).ceil()*(density/100.0).max(0.1)).clamp(1.0,500.0);
+    let width=ctx.layer_size[0].max(1.0);
+    let density=ctx.params.f("density").clamp(0.0,300.0);
+    let grid=ctx.params.f("grid").clamp(1.0,300.0);
+    let count_mode=ctx.params.e("particleX");
+    let count_scale=[0.35,0.55,0.8,1.0,1.25][count_mode.min(4) as usize];
+    let extra=1.0+ctx.params.f("shatterExtra").clamp(0.0,100.0)/200.0;
+    let reps=((width/grid).ceil()*(density/100.0).max(0.1)*count_scale*extra).clamp(1.0,500.0);
     let pattern=match ctx.params.e("shatter"){0=>3,1=>1,2=>0,3=>4,_=>1};
-    let origin=ctx.params.v2("centerOfVelocity");let gravity_origin=ctx.params.v2("centerOfGravity");
-    let radius=(ctx.params.f("radius")/width).clamp(0.0,4.0);let speed=ctx.params.f("speed").abs();let scatter=ctx.params.f("scatter").abs();
+    let origin=ctx.params.v2("centerOfVelocity");
+    let gravity_origin=ctx.params.v2("centerOfGravity");
+    let radius=(ctx.params.f("radius")/width).clamp(0.0,4.0);
+    let scatter=ctx.params.f("scatter").abs();
+    let automate_gain=match ctx.params.e("automate"){1=>2.0,2=>1.0,3=>0.5,4=>-2.0,5=>-1.0,6=>-0.5,_=>1.0};
+    let explosion_gain=match ctx.params.e("explosion"){0=>1.35,1=>0.75,2=>1.0,3=>0.55,4=>1.6,_=>1.0};
+    let velocity_mode=ctx.params.e("velocity");
+    let movement_sign=match velocity_mode{2=>-1.0,6=>0.0,_=>1.0};
+    let speed=ctx.params.f("speed").abs()*automate_gain.abs()*explosion_gain;
+    let motion_speed=if velocity_mode==6{0.0}else{speed};
+    let spin=ctx.params.f("rotX").hypot(ctx.params.f("rotY")).hypot(ctx.params.f("rotZ"));
+    let axis_mask=(if ctx.params.f("rotX").abs()>0.01{1}else{0})
+        |(if ctx.params.f("rotY").abs()>0.01{2}else{0})
+        |(if ctx.params.f("rotZ").abs()>0.01{4}else{0});
+    let tumble_axis=match axis_mask{1=>2,2=>3,4=>4,3=>5,5=>6,6=>7,_=>0};
+    let velocity_angle=ctx.params.f("velocityAngle")+match velocity_mode{4=>90.0,5=>-90.0,_=>0.0};
     let mut seed=ctx.params.f("seed").round() as i64;if seed<0{seed=-seed;}
     en!("view",0);en!("render",0);en!("shape/pattern",pattern);sc!("shape/repetitions",reps);
-    sc!("shape/direction",ctx.params.f("velocityAngle"));pt!("shape/origin",origin);
+    sc!("shape/direction",velocity_angle);pt!("shape/origin",origin);
     sc!("shape/extrusionDepth",(ctx.params.f("size")/2000.0).clamp(0.0,1.0));
     pt!("force1/force1Position",origin);sc!("force1/force1Depth",(ctx.params.f("speedZ")/500.0).clamp(-1.0,1.0));
-    sc!("force1/force1Radius",radius.max(0.01));sc!("force1/force1Strength",(speed/900.0+scatter/1200.0).clamp(0.0,20.0));
+    sc!("force1/force1Radius",radius.max(0.01));
+    sc!("force1/force1Strength",movement_sign*(motion_speed/900.0+scatter/1200.0).clamp(0.0,20.0));
     pt!("force2/force2Position",gravity_origin);sc!("force2/force2Depth",0.1);
-    sc!("force2/force2Radius",(radius*0.6).clamp(0.0,4.0));sc!("force2/force2Strength",(scatter/1500.0).clamp(0.0,20.0));
-    sc!("physics/rotationSpeed",((ctx.params.f("rotX")+ctx.params.f("rotY")+ctx.params.f("rotZ"))/150.0).clamp(0.0,5.0));
-    en!("physics/tumbleAxis",0);sc!("physics/randomness",(ctx.params.f("variance")/100.0).clamp(0.0,1.0));
+    sc!("force2/force2Radius",(radius*0.6).clamp(0.0,4.0));
+    sc!("force2/force2Strength",if velocity_mode==6{0.0}else{scatter/1500.0});
+    sc!("physics/rotationSpeed",if velocity_mode==6{0.0}else{(spin/150.0).clamp(0.0,5.0)});
+    en!("physics/tumbleAxis",tumble_axis);
+    let randomness=(ctx.params.f("variance")+ctx.params.f("rotateVariance").abs())/100.0;
+    sc!("physics/randomness",randomness.clamp(0.0,1.0));
     sc!("physics/viscosity",(ctx.params.f("adjustment").abs()/75.0).clamp(0.0,1.0));
-    sc!("physics/massVariance",(ctx.params.f("positionVariance")/10.0).clamp(0.0,100.0));
+    sc!("physics/massVariance",(ctx.params.f("positionVariance").abs()+ctx.params.f("sizeVariance").abs()).clamp(0.0,100.0));
     sc!("physics/gravity",(ctx.params.f("gravity").abs()/120.0).clamp(0.0,100.0));
     sc!("physics/gravityDirection",ctx.params.f("gravityAngle"));sc!("physics/gravityInclination",0.0);
+    let light_angle=ctx.params.f("lightAngle").to_radians();
+    let light_position=[0.5+0.45*light_angle.cos(),0.5+0.45*light_angle.sin()];
+    let light_intensity=(ctx.params.f("light")/25.0).clamp(0.0,4.0);
+    pt!("lighting/lightPosition",light_position);
+    sc!("lighting/lightIntensity",light_intensity);
+    sc!("lighting/lightDepth",1.0);
+    co!("lighting/lightColor",ctx.params.color("lightColor"));
+    sc!("lighting/ambientLight",(0.18+(1.0-light_intensity/4.0)*0.32).clamp(0.0,2.0));
+    sc!("material/diffuse",(0.35+light_intensity*0.28).clamp(0.0,2.0));
+    sc!("material/specular",(0.1+light_intensity*0.18).clamp(0.0,2.0));
+    sc!("material/highlightSharpness",36.0);
     co!("textures/color",ctx.params.color("lightColor"));sc!("textures/opacity",(ctx.params.f("opacity")/100.0).clamp(0.0,1.0));
     sc!("randomSeed",seed as f64);
     let params=Params{values};
