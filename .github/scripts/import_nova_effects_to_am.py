@@ -3246,11 +3246,219 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported 208 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
+    print("Imported 223 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
 
+
+
+SDF3D_COMMON_PARAMS = [
+    {"id":"positionX","label":"世界位置 X","type":"float","default":0.0,"min":-1000.0,"max":1000.0,"step":1.0},
+    {"id":"positionY","label":"世界位置 Y","type":"float","default":100.0,"min":-1000.0,"max":1000.0,"step":1.0},
+    {"id":"positionZ","label":"世界位置 Z","type":"float","default":600.0,"min":-1000.0,"max":1500.0,"step":1.0},
+    {"id":"rotateX","label":"X 轴旋转","type":"float","default":0.0,"min":-3600.0,"max":3600.0,"step":0.1},
+    {"id":"rotateY","label":"Y 轴旋转","type":"float","default":0.0,"min":-3600.0,"max":3600.0,"step":0.1},
+    {"id":"rotateZ","label":"Z 轴旋转","type":"float","default":0.0,"min":-3600.0,"max":3600.0,"step":0.1},
+    {"id":"scale","label":"相机缩放","type":"float","default":1.0,"min":0.1,"max":10.0,"step":0.01},
+    {"id":"shadingType","label":"显示模式","type":"float","default":1.0,"min":0.0,"max":5.0,"step":1.0},
+    {"id":"lightIntensity","label":"光照强度","type":"float","default":1.0,"min":0.0,"max":2.0,"step":0.01},
+    {"id":"shine","label":"高光强度","type":"float","default":0.8,"min":0.0,"max":1.0,"step":0.01},
+    {"id":"spec","label":"镜面反射锐度","type":"float","default":30.0,"min":1.0,"max":150.0,"step":1.0},
+    {"id":"ambient","label":"环境光","type":"float","default":0.1,"min":0.0,"max":1.0,"step":0.01},
+    {"id":"lightColor","label":"光源颜色","type":"color","default":"#FFFFFFFF"},
+    {"id":"lightDir","label":"光源方向","type":"point","default":[75.0,-75.0]},
+    {"id":"lightDepth","label":"光源深度","type":"float","default":100.0,"min":-100.0,"max":800.0,"step":1.0},
+    {"id":"mirror","label":"镜像贴图","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0},
+    {"id":"texStretch","label":"贴图拉伸","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0},
+    {"id":"texRepeatX","label":"贴图重复 X","type":"float","default":1.0,"min":0.01,"max":20.0,"step":0.01},
+    {"id":"texRepeatY","label":"贴图重复 Y","type":"float","default":1.0,"min":0.01,"max":20.0,"step":0.01},
+    {"id":"texAngle","label":"贴图旋转","type":"float","default":0.0,"min":-3600.0,"max":3600.0,"step":0.1},
+    {"id":"texCrop","label":"贴图裁切缩放","type":"float","default":1.0,"min":0.01,"max":2.0,"step":0.01},
+    {"id":"texTwirl","label":"贴图扭转","type":"float","default":0.0,"min":-3600.0,"max":3600.0,"step":0.1},
+    {"id":"texOffset","label":"贴图偏移","type":"point","default":[0.0,0.0]},
+    {"id":"MAX_ITER","label":"光线步进次数","type":"float","default":60.0,"min":10.0,"max":200.0,"step":1.0},
+]
+
+SDF3D_SHADER_TEMPLATE = r"""// __MARKER__: shared ray-marched SDF primitive shader, clean-room port of the Nova S3D source contract.
+uniform shader image;
+uniform float2 size;
+uniform float positionX; uniform float positionY; uniform float positionZ;
+uniform float rotateX; uniform float rotateY; uniform float rotateZ; uniform float scale;
+uniform float shadingType; uniform float lightIntensity; uniform float shine; uniform float spec; uniform float ambient;
+uniform float4 lightColor; uniform float2 lightDir; uniform float lightDepth;
+uniform float mirror; uniform float texStretch; uniform float texRepeatX; uniform float texRepeatY;
+uniform float texAngle; uniform float texCrop; uniform float texTwirl; uniform float2 texOffset;
+uniform float MAX_ITER;
+uniform float width; uniform float height; uniform float depth; uniform float sizeShape;
+uniform float radius; uniform float thickness; uniform float smoothness; uniform float wallThickness;
+uniform float squeeze; uniform float flatten; uniform float pointCount; uniform float pointLength; uniform float ratio; uniform float shape;
+
+float sdBox3(vec3 p,vec3 b){ vec3 q=abs(p)-b; return length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0); }
+float sdOct3(vec3 p,float s){
+    p=abs(p); float m=p.x+p.y+p.z-s;
+    vec3 q;
+    if(3.0*p.x<m) q=p;
+    else if(3.0*p.y<m) q=p.yzx;
+    else if(3.0*p.z<m) q=p.zxy;
+    else return m*0.57735027;
+    float k=clamp(0.5*(q.z-q.y+s),0.0,s);
+    return length(vec3(q.x,q.y-s+k,q.z-k));
+}
+float sdTorus3(vec3 p,vec2 t){ vec2 q=vec2(length(p.xz)-t.x,p.y); return length(q)-t.y; }
+float sdRoundCylinder3(vec3 p,float ra,float rb,float h){
+    vec2 d=vec2(length(p.xz)-2.0*ra+rb,abs(p.y)-h);
+    return min(max(d.x,d.y),0.0)+length(max(d,0.0))-rb;
+}
+float sdCappedCylinder3(vec3 p,float h,float r){
+    vec2 d=vec2(length(p.xz)-h,abs(p.y)-r);
+    return min(max(d.x,d.y),0.0)+length(max(d,0.0));
+}
+float sdHex3(vec3 p,vec2 h){
+    vec3 k=vec3(-0.8660254,0.5,0.57735);
+    p=abs(p); float d=dot(k.xy,p.xy);
+    if(d<0.0) p.xy-=2.0*d*k.xy;
+    vec2 q=vec2(p.x-k.z*clamp(p.x,-k.z*h.x,k.z*h.x),p.y-h.x);
+    vec2 d2=vec2(length(q)*sign(q.y),p.z-h.y);
+    return min(max(d2.x,d2.y),0.0)+length(max(d2,0.0));
+}
+float sdTri3(vec3 p,vec2 h){
+    vec3 q=abs(p);
+    return max(q.z-h.y,max(q.x*0.866025+p.y*0.5,-p.y)-h.x*0.5);
+}
+float sdEllipsoid3(vec3 p,vec3 r){
+    vec3 q=max(r,vec3(0.0001));
+    float k0=length(p/q); float k1=length(p/(q*q));
+    return k0*(k0-1.0)/max(k1,0.0001);
+}
+float smin3(float a,float b,float k){
+    if(k<=0.00001)return min(a,b);
+    float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0);
+    return mix(b,a,h)-k*h*(1.0-h);
+}
+float smax3(float a,float b,float k){
+    if(k<=0.00001)return max(a,b);
+    float h=clamp(0.5-0.5*(b-a)/k,0.0,1.0);
+    return mix(b,a,h)+k*h*(1.0-h);
+}
+float sdHeart3(vec3 p,float s,float curve){
+    p/=max(s,0.0001); p.y-=sin(abs(p.x)*1.5*curve)/(2.0*max(curve,0.0001));
+    p.y*=1.2; p.z*=2.0; return (length(p)-1.0)*0.5*s;
+}
+float sdStarPoly3(vec3 p,float s,float count,float inner){
+    float angle=atan(p.y,p.x); float sector=6.28318530718/max(count,3.0);
+    float a=mod(angle+sector*0.5,sector)-sector*0.5;
+    float r=length(p.xy); float limit=mix(s*inner,s,step(0.0,cos(a*count*0.5)));
+    float radial=r-limit; float cap=abs(p.z)-s*0.45;
+    return max(radial,cap);
+}
+float sdStarPrism3(vec3 p,float s,float thick,float count){
+    float angle=atan(p.y,p.x); float sector=6.28318530718/max(count,3.0);
+    float a=mod(angle+sector*0.5,sector)-sector*0.5;
+    float r=length(p.xy); float limit=mix(s*0.48,s,step(0.0,cos(a*count*0.5)));
+    return max(r-limit,abs(p.z)-thick);
+}
+vec3 rotX3(vec3 p,float a){ float s=sin(a),c=cos(a); return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z); }
+vec3 rotY3(vec3 p,float a){ float s=sin(a),c=cos(a); return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z); }
+vec3 rotZ3(vec3 p,float a){ float s=sin(a),c=cos(a); return vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z); }
+vec3 toLocal(vec3 p){ p=rotZ3(p,-radians(rotateZ)); p=rotY3(p,-radians(rotateY)); return rotX3(p,-radians(rotateX)); }
+vec3 toWorld(vec3 p){ p=rotX3(p,radians(rotateX)); p=rotY3(p,radians(rotateY)); return rotZ3(p,radians(rotateZ)); }
+float sdfShape(vec3 p){
+    __SDF_EXPR__
+}
+float mapDistance(vec3 world){ return sdfShape(toLocal(world-vec3(positionX,positionY,positionZ)/100.0)); }
+vec3 calcNormal(vec3 p){
+    float e=0.0015; return normalize(vec3(mapDistance(p)-mapDistance(p-vec3(e,0,0)),mapDistance(p)-mapDistance(p-vec3(0,e,0)),mapDistance(p)-mapDistance(p-vec3(0,0,e))));
+}
+half4 main(float2 coord){
+    float2 st=coord/max(size,float2(1.0))-0.5; st.x*=size.x/max(size.y,1.0); st/=max(scale,0.1);
+    vec3 ro=vec3(0.0,1.0,-1.0); vec3 rd=normalize(vec3(st,1.0));
+    float travel=0.0; bool hit=false; vec3 p=ro;
+    int steps=int(clamp(MAX_ITER,10.0,120.0));
+    for(int i=0;i<120;i++){
+        if(i>=steps)break;
+        p=ro+rd*travel; float d=mapDistance(p);
+        if(abs(d)<0.0008){hit=true;break;}
+        travel+=max(d,0.0005); if(travel>100.0)break;
+    }
+    if(!hit)return half4(0.0);
+    vec3 n=calcNormal(p); vec3 uvNormal=n;
+    float2 uv=vec2(atan(uvNormal.x,uvNormal.z)/6.28318530718+0.5,asin(clamp(uvNormal.y,-1.0,1.0))/3.14159265359+0.5);
+    float a=radians(texAngle+texTwirl); float cs=cos(a),sn=sin(a);
+    uv=vec2(uv.x*cs-uv.y*sn,uv.x*sn+uv.y*cs);
+    uv=uv*vec2(texRepeatX,texRepeatY)+texOffset/1000.0;
+    if(mirror>0.5)uv=abs(mod(uv,2.0)-1.0); else uv=fract(uv);
+    uv=(uv-0.5)*clamp(texCrop,0.01,2.0)+0.5;
+    half4 tex=image.eval(clamp(uv,0.0,1.0)*size);
+    vec3 color=vec3(tex.rgb);
+    if(shadingType>2.5&&shadingType<3.5){
+        float dd=clamp(1.0-(travel-positionZ/100.0+1.5)/3.0,0.0,1.0); color=vec3(dd);
+    }else if(shadingType>3.5){
+        color=n*0.5+0.5;
+    }else{
+        vec3 lightPos=vec3(lightDir.x/2.0,-lightDir.y/2.0,-lightDepth*2.0);
+        float lambert=max(dot(n,normalize(lightPos-p)),0.0);
+        vec3 lit=vec3(tex.rgb)*ambient+vec3(tex.rgb)*lightColor.rgb*lambert*(1.0-ambient);
+        lit*=lightIntensity;
+        float highlight=pow(max(lambert,0.0),max(spec,1.0))*shine;
+        color=mix(lit*(1.0-shine*0.1),vec3(1.0),highlight);
+    }
+    float alpha=(1.0-smoothstep(9.0,30.0,travel))*(1.0-smoothstep(0.2,0.3,n.z));
+    return half4(clamp(color,0.0,1.0)*alpha,tex.a*alpha);
+}
+"""
+
+
+SDF3D_SHAPES = [
+    ("box","com.alightcreative.effects.box","3D 立方体","Box","vec3 b=max(vec3(width,height,depth),vec3(0.01)); return sdBox3(p,b);",
+     [{"id":"width","label":"物体宽度","type":"float","default":1.0,"min":0.01,"max":10.0,"step":0.01},{"id":"height","label":"物体高度","type":"float","default":3.0,"min":0.01,"max":10.0,"step":0.01},{"id":"depth","label":"物体厚度","type":"float","default":1.0,"min":0.01,"max":10.0,"step":0.01}]),
+    ("octahedron","com.alightcreative.effects.octahedron","3D 八面体","Octahedron","p.y/=max(height,0.1); return sdOct3(p,sizeShape);",
+     [{"id":"sizeShape","label":"形体尺寸","type":"float","default":3.0,"min":0.01,"max":10.0,"step":0.01},{"id":"height","label":"纵向比例","type":"float","default":1.0,"min":0.15,"max":10.0,"step":0.01}]),
+    ("torus","com.alightcreative.effects.torus","3D 圆环体","Torus","return sdTorus3(p,vec2(radius,thickness));",
+     [{"id":"radius","label":"环体半径","type":"float","default":2.0,"min":0.01,"max":10.0,"step":0.01},{"id":"thickness","label":"环体粗细","type":"float","default":1.0,"min":0.01,"max":10.0,"step":0.01}]),
+    ("cylinder","com.alightcreative.effects.cylinder","3D 圆柱体","Cylinder","return sdRoundCylinder3(p,radius,0.0,height);",
+     [{"id":"radius","label":"圆柱半径","type":"float","default":1.0,"min":0.01,"max":10.0,"step":0.01},{"id":"height","label":"圆柱高度","type":"float","default":3.0,"min":0.01,"max":10.0,"step":0.01}]),
+    ("hexprism","com.alightcreative.effects.hexprism","3D 六棱柱","HexPrism","p=rotX3(p,1.57079632679); return sdHex3(p,vec2(radius,height));",
+     [{"id":"radius","label":"棱柱宽度","type":"float","default":1.5,"min":0.01,"max":10.0,"step":0.01},{"id":"height","label":"棱柱高度","type":"float","default":3.0,"min":0.01,"max":10.0,"step":0.01}]),
+    ("triprism","com.alightcreative.effects.triprism","3D 三棱柱","TriPrism","p=rotX3(p,1.57079632679); return sdTri3(p,vec2(radius,height));",
+     [{"id":"radius","label":"棱柱宽度","type":"float","default":2.0,"min":0.01,"max":10.0,"step":0.01},{"id":"height","label":"棱柱高度","type":"float","default":3.0,"min":0.01,"max":10.0,"step":0.01}]),
+    ("hollowbox","com.alightcreative.effects.hollowbox","3D 空心立方体","HollowBox","float outer=sdBox3(p,vec3(width,height,depth)); float inner=sdBox3(p,max(vec3(width,height,depth)-vec3(wallThickness),vec3(0.001))); return max(outer,-inner);",
+     [{"id":"width","label":"物体宽度","type":"float","default":2.0,"min":0.1,"max":10.0,"step":0.01},{"id":"height","label":"物体高度","type":"float","default":2.0,"min":0.1,"max":10.0,"step":0.01},{"id":"depth","label":"物体厚度","type":"float","default":2.0,"min":0.1,"max":10.0,"step":0.01},{"id":"wallThickness","label":"空心壁厚","type":"float","default":0.15,"min":0.01,"max":3.0,"step":0.01}]),
+    ("ellipsoid","com.alightcreative.effects.ellipsoid","3D 椭球体","Ellipsoid","return sdEllipsoid3(p,vec3(radius*squeeze,radius*flatten,radius));",
+     [{"id":"radius","label":"椭球基础半径","type":"float","default":2.0,"min":0.01,"max":10.0,"step":0.01},{"id":"squeeze","label":"横向压缩","type":"float","default":1.0,"min":0.1,"max":5.0,"step":0.01},{"id":"flatten","label":"纵向压扁","type":"float","default":1.0,"min":0.1,"max":5.0,"step":0.01}]),
+    ("starpoly","com.alightcreative.effects.starpoly","3D 星形多面体","StarPoly","return sdStarPoly3(p,sizeShape,pointCount,pointLength);",
+     [{"id":"sizeShape","label":"星形尺寸","type":"float","default":2.0,"min":0.01,"max":10.0,"step":0.01},{"id":"pointCount","label":"星角数量","type":"float","default":5.0,"min":3.0,"max":16.0,"step":1.0},{"id":"pointLength","label":"星角长度","type":"float","default":0.4,"min":0.1,"max":1.0,"step":0.01}]),
+    ("pyramid","com.alightcreative.effects.pyramid","3D 四棱锥","Pyramid","float mainShape=sdOct3(p,sizeShape); float base=sdBox3(p-vec3(0.0,sizeShape,0.0),vec3(sizeShape*3.0,sizeShape*2.0,sizeShape*3.0)); return smax3(mainShape,base,0.0);",
+     [{"id":"sizeShape","label":"金字塔尺寸","type":"float","default":2.0,"min":0.01,"max":10.0,"step":0.01},{"id":"height","label":"金字塔高度","type":"float","default":1.0,"min":0.1,"max":10.0,"step":0.01}]),
+    ("plus","com.alightcreative.effects.plus","3D 十字几何体","Plus","float w=max(sizeShape*ratio,0.01); float a=sdBox3(p,vec3(sizeShape,w,w)); float b=sdBox3(p,vec3(w,sizeShape,w)); float c=sdBox3(p,vec3(w,w,sizeShape)); return smin3(smin3(a,b,smoothness),c,smoothness);",
+     [{"id":"sizeShape","label":"十字尺寸","type":"float","default":1.0,"min":0.01,"max":10.0,"step":0.01},{"id":"ratio","label":"十字臂比例","type":"float","default":0.5,"min":0.05,"max":1.0,"step":0.01},{"id":"smoothness","label":"连接圆滑","type":"float","default":0.1,"min":0.0,"max":2.0,"step":0.01}]),
+    ("starprism","com.alightcreative.effects.starprism","3D 星形棱柱","StarPrism","return sdStarPrism3(p,sizeShape,thickness,pointCount);",
+     [{"id":"sizeShape","label":"星柱尺寸","type":"float","default":2.0,"min":0.01,"max":10.0,"step":0.01},{"id":"thickness","label":"星柱厚度","type":"float","default":0.5,"min":0.01,"max":10.0,"step":0.01},{"id":"pointCount","label":"星角数量","type":"float","default":5.0,"min":3.0,"max":16.0,"step":1.0}]),
+    ("ring","com.alightcreative.effects.ring","3D 环形模型","Ring","float outer=sdCappedCylinder3(p,radius,height); float inner=sdCappedCylinder3(p,max(radius-thickness,0.001),height+0.1); return max(outer,-inner);",
+     [{"id":"radius","label":"圆环半径","type":"float","default":1.0,"min":0.01,"max":10.0,"step":0.01},{"id":"height","label":"圆环高度","type":"float","default":0.5,"min":0.01,"max":10.0,"step":0.01},{"id":"thickness","label":"环壁厚度","type":"float","default":0.1,"min":0.01,"max":10.0,"step":0.01}]),
+    ("heart","com.alightcreative.effects.heart","3D 爱心模型","Heart","float d=sdHeart3(p,sizeShape,shape); float bounds=sdBox3(p,vec3(1.5*sizeShape,1.5*sizeShape,0.4*sizeShape)); return smax3(d,bounds,0.1*sizeShape);",
+     [{"id":"sizeShape","label":"爱心尺寸","type":"float","default":2.5,"min":0.01,"max":5.0,"step":0.01},{"id":"shape","label":"爱心曲线","type":"float","default":1.0,"min":0.01,"max":1.5,"step":0.01}]),
+    ("heart2","com.alightcreative.effects.heart2","3D 爱心模型（二）","HeartTwo","float d=sdHeart3(p,sizeShape,shape); float bounds=sdBox3(p,vec3(1.5*sizeShape,1.5*sizeShape,0.4*sizeShape)); return smax3(d,bounds,0.1*sizeShape);",
+     [{"id":"sizeShape","label":"爱心尺寸","type":"float","default":2.5,"min":0.01,"max":5.0,"step":0.01},{"id":"shape","label":"爱心曲线","type":"float","default":1.0,"min":0.01,"max":1.5,"step":0.01}]),
+]
+
+def build_sdf3d_effects():
+    results=[]
+    for slug,effect_id,name,alias,expression,shape_params in SDF3D_SHAPES:
+        shader=SDF3D_SHADER_TEMPLATE.replace("__MARKER__",MARKER).replace("__SDF_EXPR__",expression)
+        results.append({
+            "id":effect_id,
+            "name":name,
+            "category":"3d",
+            "description":"基于 SDF 距离场、透视光线步进、法线估算和可调材质灯光构建的三维模型。",
+            "aliases":[alias,effect_id],
+            "params":[dict(p) for p in SDF3D_COMMON_PARAMS]+[dict(p) for p in shape_params],
+            "sksl":shader,
+            "cover_file":f"nova-effect-s3d-{slug}.png",
+        })
+    return results
+
+EFFECTS.extend(build_sdf3d_effects())
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 208
+    assert len({item["id"] for item in EFFECTS}) == 223
     for item in EFFECTS:
         assert len(item["params"]) <= 32
         assert item["sksl"].count("half4 main(float2 coord)") == 1
