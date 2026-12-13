@@ -603,7 +603,7 @@ fn ae_alpha_add(_ctx: &EffectCtx, mut buf: Buf) -> Buf {
 
 
 fn ae_alpha_levels(ctx: &EffectCtx, mut buf: Buf) -> Buf {
-    let input_black = ctx.params.f("inputBlack").clamp(0.0, 1.0) as f32;
+    let input_black = ctx.params.f("inputBlack").clamp(0.0, 0.99999) as f32;
     let input_white = ctx.params.f("inputWhite").clamp(input_black + 1e-5, 1.0) as f32;
     let gamma = ctx.params.f("gamma").clamp(0.01, 9.99) as f32;
     let output_black = ctx.params.f("outputBlack").clamp(0.0, 1.0) as f32;
@@ -679,7 +679,7 @@ fn ae_black_white(ctx: &EffectCtx, mut buf: Buf) -> Buf {
         ctx.params.f("blues") as f32,
         ctx.params.f("magentas") as f32,
     ];
-    let tint = ctx.params.b("tint");
+    let tint = ctx.params.f("tint") >= 0.5;
     let tint_color = ctx.params.color("tintColor");
     for px in &mut buf.img.data {
         let alpha = px[3];
@@ -1031,7 +1031,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("cyans", "青色", num(60.0), slider(-200.0, 300.0, -200.0, 300.0, 0)),
             p("blues", "蓝色", num(20.0), slider(-200.0, 300.0, -200.0, 300.0, 0)),
             p("magentas", "洋红色", num(80.0), slider(-200.0, 300.0, -200.0, 300.0, 0)),
-            p("tint", "启用着色", Value::Bool(false), ParamUi::Checkbox),
+            p("tint", "启用着色", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 0)),
             p("tintColor", "着色颜色", col(0.914, 0.835, 0.690), ParamUi::Color),
         ],
         render: ae_black_white, gpu: false, float: true,
@@ -1299,8 +1299,8 @@ mod tests {
             ("cyans".to_string(), Value::Scalar(60.0)),
             ("blues".to_string(), Value::Scalar(20.0)),
             ("magentas".to_string(), Value::Scalar(80.0)),
-            ("tint".to_string(), Value::Bool(false)),
-            ("tintColor".to_string(), Value::Color([0.914, 0.835, 0.690])),
+            ("tint".to_string(), Value::Scalar(0.0)),
+            ("tintColor".to_string(), Value::Color([0.914, 0.835, 0.690, 1.0])),
         ])};
         let mut image = effectcraft_raster::Image::new(1, 1);
         image.data[0] = [0.8, 0.2, 0.1, 1.0];
