@@ -1,0 +1,92 @@
+//! Native CPU implementation of Nova archive effects whose image-stage shader contract
+//! can be reproduced without an external GPU runtime. Controls mirror the source XML.
+use effectcraft_keyframe::Value;
+use effectcraft_project::ParamUi;
+
+use crate::{Buf, EffectCtx, EffectSpec, col, num, p, slider};
+
+fn vignette(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let center = ctx.params.v2("center");
+    let radius = ctx.params.f("radius").max(0.0);
+    let softness = ctx.params.f("softness").max(0.0001);
+    let amount = ctx.params.f("amount").clamp(0.0, 1.0) as f32;
+    let tint = ctx.params.color("tint");
+    let aspect = if ctx.layer_size[1] > 0.0 {
+        ctx.layer_size[0] / ctx.layer_size[1]
+    } else {
+        1.0
+    };
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    let inv_scale = if buf.scale > 0.0 { 1.0 / buf.scale } else { 1.0 };
+    for (index, pixel) in buf.img.data.iter_mut().enumerate() {
+        let x = (index % width) as f64;
+        let y = (index / width) as f64;
+        let u = (x - buf.offset[0]) * inv_scale / ctx.layer_size[0].max(1.0);
+        let v = (y - buf.offset[1]) * inv_scale / ctx.layer_size[1].max(1.0);
+        let dx = (u - center[0]) * aspect * 2.0;
+        let dy = (v - center[1]) * 2.0;
+        let distance = (dx * dx + dy * dy).sqrt();
+        let t = ((distance - radius) / softness).clamp(0.0, 1.0);
+        let smooth = t * t * (3.0 - 2.0 * t);
+        let mask = 1.0 - smooth;
+        let factor = 1.0 - amount * (1.0 - mask as f32);
+        for channel in 0..3 {
+            pixel[channel] = tint[channel] + (pixel[channel] - tint[channel]) * factor;
+        }
+    }
+    let _ = height;
+    buf
+}
+
+pub(crate) fn specs() -> Vec<EffectSpec> {
+    vec![EffectSpec {
+        id: "nova.effect.vignette",
+        name: "Vignette",
+        category: "Color Correction",
+        params: vec![
+            p("center", "Center", Value::Vec2([0.5, 0.5]), ParamUi::Point),
+            p("radius", "Radius", num(0.75), slider(0.0, 2.0, 0.0, 2.0, 2)),
+            p("softness", "Softness", num(0.45), slider(0.01, 1.5, 0.01, 1.5, 2)),
+            p("amount", "Amount", num(0.7), slider(0.0, 1.0, 0.0, 1.0, 2)),
+            p("tint", "Tint", col(0.0, 0.0, 0.0), ParamUi::Color),
+        ],
+        render: vignette,
+        gpu: false,
+        float: true,
+    }]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Params;
+    use std::collections::HashMap;
+
+    #[test]
+    fn vignette_preserves_center_and_tints_outer_edge() {
+        let params = Params {
+            values: HashMap::from([
+                ("center".to_string(), Value::Vec2([0.5, 0.5])),
+                ("radius".to_string(), Value::Scalar(0.2)),
+                ("softness".to_string(), Value::Scalar(0.1)),
+                ("amount".to_string(), Value::Scalar(1.0)),
+                ("tint".to_string(), Value::Color([0.0, 0.0, 0.0, 1.0])),
+            ]),
+        };
+        let mut image = effectcraft_raster::Image::new(5, 5);
+        for pixel in &mut image.data { *pixel = [1.0, 1.0, 1.0, 1.0]; }
+        let ctx = EffectCtx {
+            params: &params,
+            time: 0.0,
+            layer_size: [5.0, 5.0],
+            seed: 0,
+            adjustment: false,
+            env: Default::default(),
+        };
+        let out = vignette(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert!(out.img.data[12][0] > 0.99);
+        assert!(out.img.data[0][0] < 0.01);
+        assert_eq!(out.img.data[0][3], 1.0);
+    }
+}
