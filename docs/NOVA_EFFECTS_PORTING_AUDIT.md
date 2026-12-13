@@ -73,3 +73,12 @@ The current Ae build workflow checks out the EffectCraft Rust engine and builds 
 - Added tests for a minimal valid fragment shader and invalid GLSL rejection, plus workflow `.github/workflows/validate-nova-shader-runtime.yml` to run formatting and `cargo test -p effectcraft-nova-shaders --lib`.
 - This is deliberately a prototype boundary: Nova archive shaders use GLSL ES 3.00 and archive-specific uniforms/macros/stage conventions. They still need a preprocessing adapter, typed XML-to-uniform mapping, texture/FBO and multipass scheduling, integration with the renderer effect chain, and preview/export parity. No archive shader has yet been proven to compile through this crate, and no effect is enabled in the UI/APK.
 - The new shader-runtime CI workflow has not yet returned a run result in this session. Treat its compile status as pending until GitHub reports the run.
+
+
+## Shader ingestion milestone update (2026-12-13)
+- Added XML parsing for effect attributes, shader attributes, all parameter attributes, nested choices, pipe-delimited selector options, and multipass target/effect attributes.
+- Added deterministic catalog parsing with duplicate-ID and missing-ID rejection; reports fragment candidates separately from host-stage metadata-only effects.
+- Added a first GLSL archive normalizer: converts `texture2D` to `texture`, maps `gl_FragColor` to `fragColor`, removes ES precision statements, injects a fragment output and declares texture/control/built-in uniforms from the parsed XML.
+- Added a test that sends the normalized sample through Naga GLSL validation and WGSL emission, plus tests for selector options and host-stage rejection.
+- The normalizer is still an ingestion prototype, not a finished renderer. It does not yet handle every archive dialect feature, all 1,881 shader files, multipass render targets, GPU resource binding, texture orientation/alpha conventions, timeline animation, preview/export, or Android device validation.
+- Latest code changes are on `ae/nova-effects-audit`; GitHub Actions validation is queued and must pass before this milestone is considered verified.
