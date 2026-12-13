@@ -1473,6 +1473,102 @@ uniform shader image; uniform float2 size; uniform float2 center; half4 main(flo
         "sksl": "// NOVA_ARCHIVE_EFFECT_PORT_V1: silver monochrome grade.\nuniform shader image;uniform float intensity;half4 main(float2 coord){half4 c=image.eval(coord);float y=dot(float3(c.rgb),float3(0.299,0.587,0.114));float3 silver=float3(y*0.88,y*0.94,y);return half4(mix(float3(c.rgb),silver,clamp(intensity,0.0,1.0)),c.a);}",
         "cover_file": "nova-effect-capcut-silver.png"
     }
+
+    {
+        "id": "nova-ae-alpha-from-max",
+        "name": "最大颜色生成 Alpha（AE）",
+        "category": "keying",
+        "description": "以 RGB 最大通道生成透明度，可保留原始颜色或反转透明度。",
+        "aliases": ["Alpha From Max Color (AE)", "nova.effect.ae.alphafrommax"],
+        "params": [
+            {"id": "preserveRGB", "label": "保留原始 RGB", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 1.0},
+            {"id": "invertColors", "label": "反转颜色", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 1.0}
+        ],
+        "sksl": f"""// {MARKER}: alpha generated from maximum RGB channel.
+uniform shader image;
+uniform float preserveRGB;
+uniform float invertColors;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float3 rgb = float3(src.rgb);
+    float alpha = max(rgb.r, max(rgb.g, rgb.b));
+    alpha = mix(alpha, 1.0 - alpha, clamp(invertColors, 0.0, 1.0));
+    float3 outRgb = mix(float3(1.0), rgb, clamp(preserveRGB, 0.0, 1.0));
+    return half4(outRgb, src.a * alpha);
+}}
+""",
+        "cover_file": "nova-effect-ae-alpha-from-max.png"
+    },
+    {
+        "id": "nova-capcut-warm-fade",
+        "name": "暖调褪色（CapCut）",
+        "category": "color",
+        "description": "降低对比度并向暖色偏移，形成暖调褪色胶片观感。",
+        "aliases": ["Warm Fade (CapCut)", "nova.effect.capcut.warm.fade"],
+        "params": [{"id": "fade", "label": "褪色强度", "type": "float", "default": 0.3, "min": 0.0, "max": 0.6, "step": 0.01}],
+        "sksl": f"""// {MARKER}: warm faded color grade.
+uniform shader image;
+uniform float fade;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float f = clamp(fade, 0.0, 0.6);
+    float3 rgb = (float3(src.rgb) - 0.5) * (1.0 - f) + 0.5;
+    rgb = mix(rgb, float3(0.64, 0.48, 0.30), f * 0.18);
+    return half4(clamp(rgb, 0.0, 1.0), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-warm-fade.png"
+    },
+    {
+        "id": "nova-ae-fill",
+        "name": "填充（AE）",
+        "category": "color",
+        "description": "使用指定颜色填充图层不透明区域，可反转透明区域并调节不透明度。",
+        "aliases": ["Fill (AE)", "nova.effect.aefill"],
+        "params": [
+            {"id": "color", "label": "填充颜色", "type": "color", "default": "#FF0000"},
+            {"id": "invert", "label": "反转透明区域", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 1.0},
+            {"id": "opacity", "label": "不透明度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}
+        ],
+        "sksl": f"""// {MARKER}: solid color fill respecting source alpha.
+uniform shader image;
+uniform float4 color;
+uniform float invert;
+uniform float opacity;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float mask = mix(src.a, 1.0 - src.a, clamp(invert, 0.0, 1.0));
+    float alpha = clamp(mask * opacity, 0.0, 1.0);
+    return half4(color.rgb, alpha);
+}}
+""",
+        "cover_file": "nova-effect-ae-fill.png"
+    },
+    {
+        "id": "nova-capcut-gradient-map",
+        "name": "渐变映射（CapCut）",
+        "category": "color",
+        "description": "按画面亮度在暗部颜色与亮部颜色之间映射渐变，并可调整伽马。",
+        "aliases": ["Gradient Map (CapCut)", "nova.effect.capcut.gradient.map"],
+        "params": [
+            {"id": "low", "label": "暗部颜色", "type": "color", "default": "#120033"},
+            {"id": "high", "label": "亮部颜色", "type": "color", "default": "#FFBF70"},
+            {"id": "gamma", "label": "伽马", "type": "float", "default": 1.0, "min": 0.3, "max": 3.0, "step": 0.01}
+        ],
+        "sksl": f"""// {MARKER}: luminance-driven gradient map.
+uniform shader image;
+uniform float4 low;
+uniform float4 high;
+uniform float gamma;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float y = dot(float3(src.rgb), float3(0.299, 0.587, 0.114));
+    float t = pow(clamp(y, 0.0, 1.0), 1.0 / max(gamma, 0.001));
+    return half4(mix(low.rgb, high.rgb, t), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-gradient-map.png"
+    },
 ]
 
 
@@ -1509,11 +1605,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported seventy-five Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported seventy-nine Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 75
+    assert len({item["id"] for item in EFFECTS}) == 79
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
