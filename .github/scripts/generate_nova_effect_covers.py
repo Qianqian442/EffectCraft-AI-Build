@@ -878,6 +878,32 @@ def nv_grain_cover(rgb: np.ndarray) -> np.ndarray:
     n=np.random.default_rng(77).random(rgb.shape[:2]+(1,),dtype=np.float32)-0.5
     return np.clip(rgb+n*0.2,0.0,1.0)
 
+
+def nv_channel_soften_cover(rgb: np.ndarray) -> np.ndarray:
+    return sum(np.roll(np.roll(rgb,dy,axis=0),dx,axis=1) for dx,dy in ((0,0),(2,0),(-2,0),(0,2),(0,-2)))/5.0
+def nv_chroma_key_cover(rgb: np.ndarray) -> np.ndarray:
+    key=np.array([0.05,0.79,0.18],dtype=np.float32)
+    d=np.linalg.norm(rgb-key,axis=2)
+    a=np.clip(d*2.0,0.0,1.0)
+    return np.repeat(a[...,None],3,axis=2)
+def nv_circulate_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];yy,xx=np.mgrid[0:h,0:w];u=0.5+(xx/w-0.5)*0.85;v=0.5+(yy/h-0.5)*0.85
+    sx=np.clip((u*w).astype(int),0,w-1);sy=np.clip((v*h).astype(int),0,h-1)
+    return np.clip(rgb[sy,sx]*1.2,0.0,1.0)
+def nv_mosaic_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];cw=max(1,w//12);ch=max(1,h//12)
+    return rgb[np.minimum((np.arange(h)//ch)*ch+ch//2,h-1)[:,None],np.minimum((np.arange(w)//cw)*cw+cw//2,w-1)[None,:]]
+def nv_led_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];yy,xx=np.mgrid[0:h,0:w];p=np.mod(np.stack((xx,yy),axis=2),6)-3.0
+    mask=np.clip(1.0-np.sqrt(p[:,:,0]**2+p[:,:,1]**2)/2.0,0.0,1.0)[...,None]
+    return np.clip(rgb*mask*2.0,0.0,1.0)
+def nv_hexagon_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];cw=max(1,w//10);ch=max(1,h//10);yy,xx=np.mgrid[0:h,0:w]
+    row=yy//ch;shift=(row%2)*(cw//2);sx=np.clip(((xx+shift)//cw)*cw+cw//2,0,w-1);sy=np.clip((yy//ch)*ch+ch//2,0,h-1)
+    out=rgb[sy,sx].copy();edge=(np.mod(xx+shift,cw)<1)|(np.mod(yy,ch)<1)
+    out[edge]=0.0
+    return out
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1028,6 +1054,12 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nv.effect.nodevideo-effect-stylize-emboss": ("nova-effect-nv-emboss.png", nv_emboss_cover(base)),
         "nv.effect.nodevideo-effect-tint": ("nova-effect-nv-tint.png", nv_tint_cover(base)),
         "nv.effect.nodevideo-effect-noise-grain-grain": ("nova-effect-nv-grain.png", nv_grain_cover(base)),
+        "nv.effect.nodevideo-effect-channel-soften": ("nova-effect-nv-channel-soften.png", nv_channel_soften_cover(base)),
+        "nv.effect.nodevideo-effect-chroma-key": ("nova-effect-nv-chroma-key.png", nv_chroma_key_cover(base)),
+        "nv.effect.nodevideo-effect-stylize-circulate": ("nova-effect-nv-circulate.png", nv_circulate_cover(base)),
+        "nv.effect.nodevideo-effect-stylize-mosaic": ("nova-effect-nv-mosaic.png", nv_mosaic_cover(base)),
+        "nv.effect.nodevideo-effect-stylize-led": ("nova-effect-nv-led.png", nv_led_cover(base)),
+        "nv.effect.nodevideo-effect-stylize-hexagon": ("nova-effect-nv-hexagon.png", nv_hexagon_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -1121,6 +1153,12 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nv.effect.nodevideo-effect-stylize-emboss": {"_direction": 45.0, "_relief": 5.0, "_contrast": 1.0, "_bw": 0.0, "_invert": 0.0},
                 "nv.effect.nodevideo-effect-tint": {"_map_black_to": "#000000", "_map_white_to": "#FFFFFF", "_amount_to_tint": 1.0},
                 "nv.effect.nodevideo-effect-noise-grain-grain": {"_amount": 20.0, "_blend_mode": 0.0},
+                "nv.effect.nodevideo-effect-channel-soften": {"_radius": 1.0},
+                "nv.effect.nodevideo-effect-chroma-key": {"_green_color": "#0CCA2F", "_red_intensity": 0.5, "_blue_intensity": 0.5, "_green_intensity": 0.5, "_invert": 0.0, "_alpha_clip": 0.5},
+                "nv.effect.nodevideo-effect-stylize-circulate": {"_scale": 0.5, "_brightness": 1.0, "_fill": 0.45, "_blend": 1.0},
+                "nv.effect.nodevideo-effect-stylize-mosaic": {"_pixelisation": 6.0, "_horizontal_size": 1.0, "_vertical_size": 1.0},
+                "nv.effect.nodevideo-effect-stylize-led": {"_size": 0.5, "_scale": 5.0, "_brightness": 2.0, "_blend": 1.0},
+                "nv.effect.nodevideo-effect-stylize-hexagon": {"_edge": 1.2, "_scale": 1.0, "_blend": 1.0, "_edge_color": "#000000"},
                 "nova.effect.ae.colorbalancehls": {"hue": 28.0, "lightness": 8.0, "saturation": 12.0},
                 "nova.effect.aeblackandwhite": {"reds": 40.0, "yellows": 60.0, "greens": 40.0, "cyans": 60.0, "blues": 20.0, "magentas": 80.0, "tint": False},
                 "nova.effect.capcut.matte": {"lift": 0.08, "gain": 0.92},
@@ -1326,6 +1364,13 @@ def self_test() -> None:
     assert not np.allclose(nv_emboss_cover(fixture), fixture)
     assert not np.allclose(nv_tint_cover(fixture), fixture)
     assert not np.allclose(nv_grain_cover(fixture), fixture)
+    assert not np.allclose(nv_channel_soften_cover(fixture), fixture)
+    assert not np.allclose(nv_chroma_key_cover(fixture), fixture)
+    assert not np.allclose(nv_circulate_cover(fixture), fixture)
+    assert not np.allclose(nv_mosaic_cover(fixture), fixture)
+    assert not np.allclose(nv_led_cover(fixture), fixture)
+    assert not np.allclose(nv_hexagon_cover(fixture), fixture)
+
 
 
 
