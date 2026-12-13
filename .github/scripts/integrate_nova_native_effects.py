@@ -349,6 +349,37 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     vox_target.parent.mkdir(parents=True, exist_ok=True)
     vox_target.write_text(vox_text, encoding="utf-8")
 
+    # Shared clean-room SDF renderer for the archive's native 3D primitive family.
+    sdf_source = assets_repo / "vendor/effectcraft/crates/effects/src/sdf3d.rs"
+    sdf_target = effectcraft / "crates/effects/src/sdf3d.rs"
+    if not sdf_source.is_file():
+        raise SystemExit(f"Native SDF 3D primitive renderer source is missing: {sdf_source}")
+    sdf_text = sdf_source.read_text(encoding="utf-8")
+    sdf_required = (
+        'enum SdfShape',
+        'SdfShape::Box',
+        'SdfShape::Octahedron',
+        'SdfShape::Torus',
+        'SdfShape::Cylinder',
+        'SdfShape::HexPrism',
+        'SdfShape::TriPrism',
+        'SdfShape::HollowBox',
+        'SdfShape::Ellipsoid',
+        'SdfShape::StarPoly',
+        'SdfShape::Pyramid',
+        'SdfShape::Plus',
+        'SdfShape::StarPrism',
+        'SdfShape::Ring',
+        'SdfShape::Heart',
+        'fn render_sdf(',
+        'fn common_params(',
+    )
+    missing_sdf = [token for token in sdf_required if token not in sdf_text]
+    if missing_sdf:
+        raise SystemExit(f"Native SDF 3D primitive renderer source is incomplete: {missing_sdf}")
+    sdf_target.parent.mkdir(parents=True, exist_ok=True)
+    sdf_target.write_text(sdf_text, encoding="utf-8")
+
     # Three additional image-stage stylizers use bounded per-pixel neighbourhood sampling.
     stylize_source = assets_repo / "vendor/effectcraft/crates/effects/src/stylize_port.rs"
     stylize_target = effectcraft / "crates/effects/src/stylize_port.rs"
@@ -499,7 +530,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     current = current[:time_start] + time_block + current[time_end:]
     registry.write_text(current, encoding="utf-8")
     check = registry.read_text(encoding="utf-8")
-    for token in ("mod nova_native;", "mod city_sdf;", "mod point_cloud3d;", "mod stylize_port;", "mod vox_advanced;", "v.extend(nova_native::specs());", "v.extend(city_sdf::specs());", "v.extend(point_cloud3d::specs());", "v.extend(stylize_port::specs());", "v.extend(vox_advanced::specs());"):
+    for token in ("mod nova_native;", "mod city_sdf;", "mod point_cloud3d;", "mod stylize_port;", "mod vox_advanced;", "mod sdf3d;", "v.extend(nova_native::specs());", "v.extend(city_sdf::specs());", "v.extend(point_cloud3d::specs());", "v.extend(stylize_port::specs());", "v.extend(vox_advanced::specs());", "v.extend(sdf3d::specs());"):
         if check.count(token) != 1:
             raise SystemExit(f"Nova/3D City effects were not registered exactly once: {token}")
     gpu_start = check.find("pub const GPU_EFFECTS:")
@@ -520,7 +551,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     build = (effectcraft / "crates/ui-egui/build.rs").read_text(encoding="utf-8")
     if "paint_effect_cover(&ctx, lp" not in ui or "NOVA_EFFECT_COVERS_BUILD_CFG_V1" not in build:
         raise SystemExit("Nova effect cover renderer/build flags were not installed")
-    print("Integrated native Nova image effects, clean-room 3D City, Gaussian point-cloud, Vox Pattern, Voxel Sorter, three more 3D/space effects and eighteen archive-driven stylizers, with localized controls and browser covers.")
+    print("Integrated native Nova image effects, clean-room 3D City, Gaussian point-cloud, Vox Pattern, Voxel Sorter, fifteen native SDF 3D primitives, three more 3D/space effects and eighteen archive-driven stylizers, with localized controls and browser covers.")
 
 
 if __name__ == "__main__":
