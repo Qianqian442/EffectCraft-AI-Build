@@ -143,7 +143,7 @@ jobs:
           grep -Fq 'nova.effect.am-invert' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.solarize' "$TMP/engine/crates/effects/src/nova_native.rs"
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
-          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 43
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 55
           test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-posterize.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-gm-scanlines.webp"
@@ -187,6 +187,18 @@ jobs:
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-simple-choker.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-polar-coordinates.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-motion-tile.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-wave.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-scan-lines.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-chromatic.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-bulge.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-zigzag.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-zoom-in.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-zoom-out.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-pop.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-flash.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-tritone.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-luma-key.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-grid.webp"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-vignette.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-posterize.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-gm-scanlines.json"
@@ -223,6 +235,18 @@ jobs:
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-simple-choker.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-polar-coordinates.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-motion-tile.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-wave.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-scan-lines.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-chromatic.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-bulge.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-zigzag.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-zoom-in.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-zoom-out.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-pop.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-flash.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-tritone.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-luma-key.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-grid.json"
       - name: Test GLSL to WGSL translation
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-nova-shaders --lib
