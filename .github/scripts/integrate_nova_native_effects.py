@@ -35,6 +35,12 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.bcc3dimageshatter" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-3d-image-shatter.png"))[..]),
         #[cfg(nova_city_sdf_cover)]
         "com.alightcreative.effects.city_sdf" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-city-sdf.png"))[..]),
+        #[cfg(nova_ultramotion_galaxy_cover)]
+        "nova.effect.ultramotion.galaxy" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ultramotion-galaxy.png"))[..]),
+        #[cfg(nova_ultramotion_neon_grid_cover)]
+        "nova.effect.ultramotion.neon_grid" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ultramotion-neon-grid.png"))[..]),
+        #[cfg(nova_ultramotion_neon_edges_cover)]
+        "nova.effect.ultramotion.neonedges" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ultramotion-neon-edges.png"))[..]),
         _ => None,
     }
 }
@@ -93,6 +99,9 @@ BUILD_COVER_CFG = '''    // NOVA_EFFECT_COVERS_BUILD_CFG_V1
         ("nova_capcut_pixelate_cover", "nova-effect-capcut-pixelate.png"),
         ("nova_bcc3d_image_shatter_cover", "nova-effect-bcc-3d-image-shatter.png"),
         ("nova_city_sdf_cover", "nova-effect-city-sdf.png"),
+        ("nova_ultramotion_galaxy_cover", "nova-effect-ultramotion-galaxy.png"),
+        ("nova_ultramotion_neon_grid_cover", "nova-effect-ultramotion-neon-grid.png"),
+        ("nova_ultramotion_neon_edges_cover", "nova-effect-ultramotion-neon-edges.png"),
     ] {
         println!("cargo:rustc-check-cfg=cfg({cfg})");
         let path = cover_dir.join(file);
@@ -169,7 +178,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if not source.is_file():
         raise SystemExit(f"Nova native effect source is missing: {source}")
     text = source.read_text(encoding="utf-8")
-    required = ('nova.effect.vignette', 'nova.effect.capcut.posterize', 'gm.custom.scanlines', 'nova.effect.capcut.invert', 'nova.effect.capcut.sepia', 'nova.effect.capcut.temperature', 'nova.effect.capcut.saturation', 'nova.effect.am-exposure', 'fn vignette(', 'fn capcut_posterize(', 'fn scanlines(', 'fn capcut_invert(', 'fn capcut_sepia(', 'fn capcut_temperature(', 'fn capcut_saturation(', 'fn am_exposure(', 'nova.effect.capcut.threshold', 'nova.effect.capcut.vignette', 'nova.effect.capcut.pixelate', 'nova.effect.bcc3dimageshatter', 'render:crate::sim2::bcc_image_shatter', 'fn capcut_threshold(', 'fn capcut_vignette(', 'fn capcut_pixelate(')
+    required = ('nova.effect.vignette', 'nova.effect.capcut.posterize', 'gm.custom.scanlines', 'nova.effect.capcut.invert', 'nova.effect.capcut.sepia', 'nova.effect.capcut.temperature', 'nova.effect.capcut.saturation', 'nova.effect.am-exposure', 'fn vignette(', 'fn capcut_posterize(', 'fn scanlines(', 'fn capcut_invert(', 'fn capcut_sepia(', 'fn capcut_temperature(', 'fn capcut_saturation(', 'fn am_exposure(', 'nova.effect.capcut.threshold', 'nova.effect.capcut.vignette', 'nova.effect.capcut.pixelate', 'nova.effect.bcc3dimageshatter', 'render:crate::sim2::bcc_image_shatter', 'nova.effect.ultramotion.galaxy', 'nova.effect.ultramotion.neon_grid', 'nova.effect.ultramotion.neonedges', 'fn ultramotion_galaxy(', 'fn ultramotion_neon_grid(', 'fn ultramotion_neon_edges(', 'fn capcut_threshold(', 'fn capcut_vignette(', 'fn capcut_pixelate(')
     missing = [token for token in required if token not in text]
     if missing:
         raise SystemExit(f"Nova native effect source is incomplete: {missing}")
