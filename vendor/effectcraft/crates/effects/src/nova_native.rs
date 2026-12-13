@@ -2331,4 +2331,39 @@ mod tests {
         assert!(pop.img.data.iter().flatten().all(|v|v.is_finite()));
     }
 
+    #[test]
+    fn ae_luma_key_modes_apply_pedestal_to_alpha() {
+        let params=Params{values:HashMap::from([
+            ("mode".to_string(),Value::Scalar(0.0)),
+            ("threshold".to_string(),Value::Scalar(0.5)),
+            ("tolerance".to_string(),Value::Scalar(0.0)),
+            ("softness".to_string(),Value::Scalar(0.5)),
+            ("pedestal".to_string(),Value::Scalar(0.2)),
+        ])};
+        let ctx=EffectCtx{params:&params,time:0.0,layer_size:[2.0,1.0],seed:0,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(2,1);
+        image.data=vec![[0.0,0.0,0.0,1.0],[1.0,1.0,1.0,1.0]];
+        let out=ae_luma_key(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});
+        assert!((out.img.data[0][3]-0.8).abs()<1e-6);
+        assert!(out.img.data[1][3]<1e-6);
+    }
+
+    #[test]
+    fn ae_tritone_maps_shadow_and_highlight_ranges_without_changing_alpha() {
+        let params=Params{values:HashMap::from([
+            ("shadows".to_string(),Value::Color([0.0,0.0,0.0,1.0])),
+            ("midtones".to_string(),Value::Color([0.5,0.5,0.5,1.0])),
+            ("highlights".to_string(),Value::Color([1.0,1.0,1.0,1.0])),
+            ("blendWithOriginal".to_string(),Value::Scalar(0.0)),
+        ])};
+        let ctx=EffectCtx{params:&params,time:0.0,layer_size:[2.0,1.0],seed:0,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(2,1);
+        image.data=vec![[0.25,0.25,0.25,0.3],[0.75,0.75,0.75,0.7]];
+        let out=ae_tritone(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});
+        assert!((out.img.data[0][0]-0.25).abs()<1e-6);
+        assert!((out.img.data[1][0]-0.75).abs()<1e-6);
+        assert!((out.img.data[0][3]-0.3).abs()<1e-6);
+        assert!((out.img.data[1][3]-0.7).abs()<1e-6);
+    }
+
 }
