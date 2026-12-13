@@ -257,6 +257,222 @@ fn crt(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+const ASCII_ART_ID: &str = "nova.effect.ascii-art";
+const POINTILLISM_ID: &str = "nova.effect.pointillism";
+const HEXAGONS_ID: &str = "nova.effect.hexagons";
+const HOLOGRAM_ID: &str = "nova.effect.hologram";
+
+#[inline]
+fn image_luma(pixel: [f32; 4]) -> f64 {
+    pixel[0] as f64 * 0.2126 + pixel[1] as f64 * 0.7152 + pixel[2] as f64 * 0.0722
+}
+
+fn ascii_art(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || buf.img.data.len() != width.saturating_mul(height) {
+        return buf;
+    }
+    let cell = ctx.params.f("cellSize").clamp(4.0, 32.0) * buf.scale.max(0.01);
+    let levels = ctx.params.f("levels").round().clamp(2.0, 8.0);
+    let ink = ctx.params.color("inkColor");
+    let background = ctx.params.color("bgColor");
+    let use_image = ctx.params.f("useImageColor").clamp(0.0, 1.0) as f32;
+    let original = buf.img.data.clone();
+    let cells_x = width as f64 / cell;
+    let cells_y = height as f64 / cell;
+    let mut output = vec![[0.0f32; 4]; original.len()];
+    for y in 0..height {
+        let cy = ((y as f64 + 0.5) / cell).floor();
+        let fy = fract((y as f64 + 0.5) / cell) - 0.5;
+        for x in 0..width {
+            let cx = ((x as f64 + 0.5) / cell).floor();
+            let fx = fract((x as f64 + 0.5) / cell) - 0.5;
+            let source = sample_bilinear(
+                &original, width, height,
+                ((cx + 0.5) / cells_x * width as f64).clamp(0.0, width.saturating_sub(1) as f64),
+                ((cy + 0.5) / cells_y * height as f64).clamp(0.0, height.saturating_sub(1) as f64),
+            );
+            let quantized = (image_luma(source) * levels).floor() / (levels - 1.0);
+            let radius = quantized.clamp(0.0, 1.0) * 0.5;
+            let distance = fx.hypot(fy);
+            let mark = 1.0 - smoothstep(radius - 0.05, radius + 0.05, distance);
+            let mut ink_color = [0.0f32; 4];
+            for channel in 0..3 {
+                ink_color[channel] = ink[channel] * (1.0 - use_image) + source[channel] * use_image;
+            }
+            ink_color[3] = ink[3];
+            let mut pixel = [0.0; 4];
+            for channel in 0..4 {
+                pixel[channel] = background[channel] * (1.0 - mark as f32) + ink_color[channel] * mark as f32;
+            }
+            output[y * width + x] = pixel;
+        }
+    }
+    buf.img.data = output;
+    buf
+}
+
+fn pointillism(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || buf.img.data.len() != width.saturating_mul(height) {
+        return buf;
+    }
+    let cell = ctx.params.f("dotSize").clamp(2.0, 40.0) * buf.scale.max(0.01);
+    let radius = ctx.params.f("radius").clamp(0.1, 1.2);
+    let softness = ctx.params.f("softness").clamp(0.0, 0.5);
+    let paper = ctx.params.color("paperColor");
+    let paper_alpha = (ctx.params.f("paperAlpha").clamp(0.0, 1.0) * paper[3] as f64) as f32;
+    let original = buf.img.data.clone();
+    let grid_x = width as f64 / cell;
+    let grid_y = height as f64 / cell;
+    let mut output = vec![[0.0f32; 4]; original.len()];
+    for y in 0..height {
+        let gy = (y as f64 + 0.5) / cell;
+        let row = gy.floor();
+        let fy = fract(gy) - 0.5;
+        for x in 0..width {
+            let gx = (x as f64 + 0.5) / cell;
+            let column = gx.floor();
+            let fx = fract(gx) - 0.5;
+            let source = sample_bilinear(
+                &original, width, height,
+                ((column + 0.5) / grid_x * width as f64).clamp(0.0, width.saturating_sub(1) as f64),
+                ((row + 0.5) / grid_y * height as f64).clamp(0.0, height.saturating_sub(1) as f64),
+            );
+            let r = image_luma(source) * radius * 0.5;
+            let softness = (softness * 0.25).max(1e-4);
+            let point = 1.0 - smoothstep(r - softness, r + softness, fx.hypot(fy));
+            let original_pixel = original[y * width + x];
+            let mut background = original_pixel;
+            for channel in 0..3 {
+                background[channel] = original_pixel[channel] * (1.0 - paper_alpha) + paper[channel] * paper_alpha;
+            }
+            background[3] = original_pixel[3] * (1.0 - paper_alpha) + paper_alpha;
+            let mut pixel = [0.0; 4];
+            for channel in 0..3 {
+                pixel[channel] = background[channel] * (1.0 - point as f32) + source[channel] * point as f32;
+            }
+            pixel[3] = background[3] * (1.0 - point as f32) + point as f32;
+            output[y * width + x] = pixel;
+        }
+    }
+    buf.img.data = output;
+    buf
+}
+
+fn hexagons(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || buf.img.data.len() != width.saturating_mul(height) {
+        return buf;
+    }
+    let size = (ctx.params.f("cellSize").clamp(6.0, 200.0) * buf.scale.max(0.01)).max(2.0);
+    let angle = ctx.params.f("rotation").to_radians();
+    let (sin, cos) = angle.sin_cos();
+    let edge_width = ctx.params.f("edgeWidth").clamp(0.0, 0.4);
+    let edge_color = ctx.params.color("edgeColor");
+    let original = buf.img.data.clone();
+    let mut output = vec![[0.0f32; 4]; original.len()];
+    let half = [width as f64 * 0.5, height as f64 * 0.5];
+    let step = [size, size * 3.0f64.sqrt()];
+    for y in 0..height {
+        for x in 0..width {
+            let dx = x as f64 + 0.5 - half[0];
+            let dy = y as f64 + 0.5 - half[1];
+            let px = cos * dx - sin * dy + half[0];
+            let py = sin * dx + cos * dy + half[1];
+            let ax = ((px / step[0]).floor() + 0.5) * step[0];
+            let ay = ((py / step[1]).floor() + 0.5) * step[1];
+            let qx = px - 0.5 * step[0];
+            let qy = py - 0.5 * step[1];
+            let bx = ((qx / step[0]).floor() + 0.5) * step[0] + 0.5 * step[0];
+            let by = ((qy / step[1]).floor() + 0.5) * step[1] + 0.5 * step[1];
+            let da = (px - ax).hypot(py - ay);
+            let db = (px - bx).hypot(py - by);
+            let (cx, cy) = if da < db { (ax, ay) } else { (bx, by) };
+            let border = if edge_width > 0.0 {
+                smoothstep(0.0, edge_width.max(0.001) * size, (da - db).abs())
+            } else { 1.0 };
+            let sx = cos * (cx - half[0]) + sin * (cy - half[1]) + half[0];
+            let sy = -sin * (cx - half[0]) + cos * (cy - half[1]) + half[1];
+            let mut pixel = sample_bilinear(&original, width, height, sx - 0.5, sy - 0.5);
+            for channel in 0..3 {
+                pixel[channel] = (edge_color[channel] as f64 * (1.0 - border) + pixel[channel] as f64 * border) as f32;
+            }
+            output[y * width + x] = pixel;
+        }
+    }
+    buf.img.data = output;
+    buf
+}
+
+fn hologram_hash(value: f64, seed: f64) -> f64 {
+    fract((value * 127.1 + seed * 13.7).sin() * 43_758.5453)
+}
+
+fn hologram_sobel(image: &[[f32; 4]], width: usize, height: usize, x: f64, y: f64) -> f64 {
+    let c = |dx: f64, dy: f64| image_luma(sample_bilinear(image, width, height, x + dx, y + dy));
+    let tl = c(-1.0, -1.0);
+    let t = c(0.0, -1.0);
+    let tr = c(1.0, -1.0);
+    let l = c(-1.0, 0.0);
+    let r = c(1.0, 0.0);
+    let bl = c(-1.0, 1.0);
+    let b = c(0.0, 1.0);
+    let br = c(1.0, 1.0);
+    let gx = -tl - 2.0 * l - bl + tr + 2.0 * r + br;
+    let gy = -tl - 2.0 * t - tr + bl + 2.0 * b + br;
+    gx.hypot(gy)
+}
+
+fn hologram(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 || buf.img.data.len() != width.saturating_mul(height) {
+        return buf;
+    }
+    let color = ctx.params.color("hologramColor");
+    let scan_density = ctx.params.f("scanlineDensity").clamp(20.0, 800.0);
+    let scan_strength = ctx.params.f("scanlineStrength").clamp(0.0, 1.0);
+    let flicker_strength = ctx.params.f("flickerStrength").clamp(0.0, 0.6);
+    let interference_speed = ctx.params.f("interferenceSpeed").clamp(0.0, 3.0);
+    let edge_strength = ctx.params.f("edgeStrength").clamp(0.0, 6.0);
+    let darken = ctx.params.f("darken").clamp(0.0, 1.0);
+    let seed = ctx.params.f("seed");
+    let frame = (ctx.time * 15.0).floor();
+    let flicker = 1.0 + (hologram_hash(frame, seed) - 0.5) * flicker_strength * 2.0;
+    let original = buf.img.data.clone();
+    let mut output = vec![[0.0f32; 4]; original.len()];
+    for y in 0..height {
+        let v = (y as f64 + 0.5) / height as f64;
+        let scanline = 1.0 + (0.5 + 0.5 * (v * scan_density).sin() - 1.0) * scan_strength;
+        let interference = (v * 8.0 - ctx.time * interference_speed * 6.0).sin();
+        let interference_weight = smoothstep(0.7, 1.0, interference);
+        let band = 1.0 + 0.4 * interference_weight;
+        for x in 0..width {
+            let index = y * width + x;
+            let source = original[index];
+            let luma = image_luma(source);
+            let edge = hologram_sobel(&original, width, height, x as f64, y as f64);
+            let factor = scanline * flicker * band;
+            let mut out = [0.0; 4];
+            for channel in 0..3 {
+                let mono = color[channel] as f64 * luma;
+                let signal = mono * factor + color[channel] as f64 * edge * edge_strength;
+                let background = source[channel] as f64 * (1.0 - darken);
+                out[channel] = (background + signal * color[3] as f64).clamp(0.0, 1.0) as f32;
+            }
+            out[3] = source[3];
+            output[index] = out;
+        }
+    }
+    buf.img.data = output;
+    buf
+}
+
 pub fn specs() -> Vec<EffectSpec> {
     vec![
         EffectSpec {
@@ -286,6 +502,68 @@ pub fn specs() -> Vec<EffectSpec> {
                 p("panelColor", "未点亮面板颜色", col(0.027, 0.031, 0.047), ParamUi::Color),
             ],
             render: dot_matrix,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: ASCII_ART_ID,
+            name: "ASCII 字符画",
+            category: "风格化",
+            params: vec![
+                p("cellSize", "字符格尺寸", num(10.0), slider(4.0, 32.0, 4.0, 32.0, 0)),
+                p("levels", "明暗密度级数", num(5.0), slider(2.0, 8.0, 2.0, 8.0, 0)),
+                p("inkColor", "字符颜色", col(1.0, 0.0, 1.0), ParamUi::Color),
+                p("bgColor", "背景颜色", col(0.0, 0.067, 0.0), ParamUi::Color),
+                p("useImageColor", "保留原图颜色", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
+            ],
+            render: ascii_art,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: POINTILLISM_ID,
+            name: "印象派点彩",
+            category: "风格化",
+            params: vec![
+                p("dotSize", "画笔点尺寸", num(10.0), slider(2.0, 40.0, 2.0, 40.0, 1)),
+                p("radius", "点半径", num(0.75), slider(0.1, 1.2, 0.1, 1.2, 2)),
+                p("softness", "边缘柔和度", num(0.15), slider(0.0, 0.5, 0.0, 0.5, 2)),
+                p("paperColor", "画纸颜色", col(0.96, 0.94, 0.88), ParamUi::Color),
+                p("paperAlpha", "画纸不透明度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
+            ],
+            render: pointillism,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: HEXAGONS_ID,
+            name: "蜂巢六边形",
+            category: "风格化",
+            params: vec![
+                p("cellSize", "六边形尺寸", num(40.0), slider(6.0, 200.0, 6.0, 200.0, 0)),
+                p("rotation", "网格旋转", num(0.0), ParamUi::Angle),
+                p("edgeWidth", "边缘宽度", num(0.05), slider(0.0, 0.4, 0.0, 0.4, 3)),
+                p("edgeColor", "边缘颜色", col(0.0, 0.0, 0.0), ParamUi::Color),
+            ],
+            render: hexagons,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: HOLOGRAM_ID,
+            name: "全息投影",
+            category: "风格化",
+            params: vec![
+                p("hologramColor", "全息光颜色", col(0.4, 0.87, 1.0), ParamUi::Color),
+                p("scanlineDensity", "扫描线密度", num(200.0), slider(20.0, 800.0, 20.0, 800.0, 0)),
+                p("scanlineStrength", "扫描线强度", num(0.6), slider(0.0, 1.0, 0.0, 1.0, 2)),
+                p("flickerStrength", "闪烁强度", num(0.15), slider(0.0, 0.6, 0.0, 0.6, 2)),
+                p("interferenceSpeed", "干扰速度", num(0.4), slider(0.0, 3.0, 0.0, 3.0, 2)),
+                p("edgeStrength", "轮廓发光强度", num(2.0), slider(0.0, 6.0, 0.0, 6.0, 1)),
+                p("darken", "背景压暗", num(0.7), slider(0.0, 1.0, 0.0, 1.0, 2)),
+                p("seed", "随机种子", num(0.0), slider(0.0, 99.0, 0.0, 99.0, 0)),
+            ],
+            render: hologram,
             gpu: false,
             float: true,
         },
@@ -377,6 +655,28 @@ mod tests {
                 .sum();
             assert!(difference > 1.0, "{id} should produce a visible transformation");
         }
+    }
+
+    #[test]
+    fn four_additional_nova_stylizers_are_registered_and_transform_images() {
+        for id in [ASCII_ART_ID, POINTILLISM_ID, HEXAGONS_ID, HOLOGRAM_ID] {
+            let Some(spec) = crate::find(id) else {
+                assert!(false, "{id} not registered");
+                continue;
+            };
+            assert_eq!(spec.category, "风格化");
+            assert!(spec.params.iter().all(|param| !param.name.is_empty()));
+            let image = fixture();
+            let original = image.data.clone();
+            let output = (spec.render)(&context(&params_for(id), 0.13), Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+            assert!(output.img.data.iter().flatten().all(|value| value.is_finite()), "{id} produced a non-finite pixel");
+            assert_ne!(output.img.data, original, "{id} must visibly transform the image");
+        }
+    }
+
+    #[test]
+    fn hologram_is_declared_time_dependent() {
+        assert!(crate::is_time_dependent(HOLOGRAM_ID));
     }
 
     #[test]
