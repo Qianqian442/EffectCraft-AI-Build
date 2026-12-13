@@ -2757,7 +2757,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("opacity","碎片不透明度",num(100.0),slider(0.0,100.0,0.0,100.0,0)),
             p("seed","随机种子",num(0.0),slider(-32000.0,32000.0,-32000.0,32000.0,0)),
             p("mixWithOriginal","原图混合",num(0.0),slider(0.0,100.0,0.0,100.0,0)),
-        ],render:crate::bcc_image_shatter,gpu:false,float:true,
+        ],render:crate::sim2::bcc_image_shatter,gpu:false,float:true,
     },
     ]
 }
