@@ -237,6 +237,22 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if city_gpu_line in gpu_block:
         gpu_block = gpu_block.replace(city_gpu_line, "", 1)
         current = current[:gpu_start] + gpu_block + current[gpu_end:]
+    # Keep all Nova/clean-room effect categories discoverable and accepted by the registry.
+    if "pub const CATEGORIES:" in current:
+        extra_categories = (
+            "三维", "光效", "叠加", "噪点与颗粒", "复古", "扭曲", "抠像",
+            "抠像与透明度", "抠像与遮罩", "模糊", "清晰度", "生成", "画面扭曲",
+            "纹理", "细节", "色彩", "色彩校正", "节奏效果", "转场", "键控",
+            "镜头效果", "镜头运动", "阴影", "降噪", "风格化",
+        )
+        category_anchor = '    "Utility",\n];'
+        if category_anchor in current:
+            category_block = '    "Utility",\n' + "".join(f'    "{name}",\n' for name in extra_categories) + '];'
+            current = replace_once(current, category_anchor, category_block, "register Chinese effect categories")
+        else:
+            missing_categories = [name for name in extra_categories if f'"{name}"' not in current]
+            if missing_categories:
+                raise SystemExit(f"Could not extend EffectCraft categories: {missing_categories}")
     registry.write_text(current, encoding="utf-8")
     check = registry.read_text(encoding="utf-8")
     for token in ("mod nova_native;", "mod city_sdf;", "v.extend(nova_native::specs());", "v.extend(city_sdf::specs());"):
