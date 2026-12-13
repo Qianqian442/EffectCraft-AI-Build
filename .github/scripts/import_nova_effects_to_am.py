@@ -19,35 +19,28 @@ EFFECTS = [
         "description": "以可调中心、半径、柔和度和颜色为画面添加椭圆暗角。",
         "aliases": ["Vignette", "Nova Vignette", "nova.effect.vignette"],
         "params": [
-            {"id": "centerX", "label": "中心横坐标", "type": "float", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01},
-            {"id": "centerY", "label": "中心纵坐标", "type": "float", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01},
+            {"id": "center", "label": "中心", "type": "point", "default": [0.5, 0.5]},
             {"id": "radius", "label": "半径", "type": "float", "default": 0.75, "min": 0.0, "max": 2.0, "step": 0.01},
             {"id": "softness", "label": "柔和度", "type": "float", "default": 0.45, "min": 0.01, "max": 1.5, "step": 0.01},
             {"id": "amount", "label": "强度", "type": "float", "default": 0.7, "min": 0.0, "max": 1.0, "step": 0.01},
-            {"id": "tintR", "label": "色调红", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01},
-            {"id": "tintG", "label": "色调绿", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01},
-            {"id": "tintB", "label": "色调蓝", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01},
+            {"id": "tint", "label": "色调", "type": "color", "default": "#000000"},
         ],
         "sksl": f"""// {MARKER}: clean native SkSL implementation based on the supplied Nova image-stage contract.
 uniform shader image;
 uniform float2 size;
-uniform float centerX;
-uniform float centerY;
+uniform float2 center;
 uniform float radius;
 uniform float softness;
 uniform float amount;
-uniform float tintR;
-uniform float tintG;
-uniform float tintB;
+uniform float4 tint;
 half4 main(float2 coord) {{
     half4 src = image.eval(coord);
     float2 uv = coord / size;
-    float2 offset = (uv - float2(centerX, centerY)) * float2(size.x / max(size.y, 1.0), 1.0) * 2.0;
+    float2 offset = (uv - center) * float2(size.x / max(size.y, 1.0), 1.0) * 2.0;
     float distance = length(offset);
     float mask = 1.0 - smoothstep(radius, radius + max(softness, 0.0001), distance);
     float factor = mix(1.0, mask, clamp(amount, 0.0, 1.0));
-    float3 tint = float3(tintR, tintG, tintB);
-    return half4(mix(tint, float3(src.rgb), factor), src.a);
+    return half4(mix(tint.rgb, float3(src.rgb), factor), src.a);
 }}
 """,
         "cover_file": "nova-effect-vignette.png",
