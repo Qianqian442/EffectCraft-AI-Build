@@ -312,6 +312,9 @@ fn texture_uv(shape:SdfShape,local:V3,normal:V3,ctx:&EffectCtx)->[f64;2] {
             [normal[0].atan2(normal[2])/(2.0*PI)+0.5,normal[1].clamp(-1.0,1.0).asin()/PI+0.5]
         }
     };
+    if ctx.params.b("texStretch") {
+        uv[0]=(uv[0]-0.5)*(ctx.layer_size[0]/ctx.layer_size[1].max(1.0))+0.5;
+    }
     map_texture(uv,ctx)
 }
 
