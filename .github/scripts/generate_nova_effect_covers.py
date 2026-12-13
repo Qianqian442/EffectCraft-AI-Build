@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 
 
 SIZE = (480, 416)
@@ -1385,6 +1385,67 @@ def crt_cover(rgb: np.ndarray) -> np.ndarray:
     return np.clip(result * (scan * vignette)[..., None] * 0.97, 0.0, 1.0).astype(np.float32)
 
 
+def vox_pattern_cover(rgb: np.ndarray) -> np.ndarray:
+    """Perspective 3D lattice preview for Vox Pattern."""
+    h, w, _ = rgb.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    u = (xx + 0.5) / max(w, 1)
+    v = (yy + 0.5) / max(h, 1)
+    horizon = 0.24
+    depth = np.clip((v - horizon) / (1.0 - horizon), 0.0, 1.0)
+    center = 0.5 + 0.045 * np.sin(v * 4.0)
+    vertical_dist = np.abs((u - center) / (0.025 + depth * 0.47))
+    vertical_line = 1.0 - np.clip(np.abs(vertical_dist - np.round(vertical_dist)) / 0.035, 0.0, 1.0)
+    row_phase = (1.0 / np.maximum(depth + 0.08, 0.08)) * 0.45
+    horizontal_dist = np.abs(np.sin(row_phase * np.pi))
+    horizontal_line = 1.0 - np.clip(horizontal_dist / 0.13, 0.0, 1.0)
+    line = np.maximum(vertical_line, horizontal_line) * (depth ** 0.55)
+    dots = (np.sin(u * 34.0) * np.sin(row_phase * 10.0) > 0.94).astype(np.float32)
+    glow = np.clip(line * 0.75 + dots * 0.55, 0.0, 1.0)[..., None]
+    tint = np.array([0.12, 0.82, 1.0], dtype=np.float32)
+    background = rgb * 0.18
+    return np.clip(background + tint * glow, 0.0, 1.0).astype(np.float32)
+
+
+def voxel_sorter_cover(rgb: np.ndarray) -> np.ndarray:
+    """Isometric voxel-column preview whose depth is sampled from the reference image."""
+    h, w, _ = rgb.shape
+    canvas = Image.new("RGB", (w, h), (8, 12, 22))
+    draw = ImageDraw.Draw(canvas)
+    columns, rows = 30, 22
+    cell_w = w / (columns + rows) * 1.62
+    cell_h = cell_w * 0.52
+    origin_x = w * 0.50
+    origin_y = h * 0.22
+    cells = []
+    for gy in range(rows):
+        for gx in range(columns):
+            x0 = min(w - 1, int(gx * w / columns))
+            x1 = min(w, max(x0 + 1, int((gx + 1) * w / columns)))
+            y0 = min(h - 1, int(gy * h / rows))
+            y1 = min(h, max(y0 + 1, int((gy + 1) * h / rows)))
+            sample = rgb[y0:y1, x0:x1]
+            color = np.mean(sample, axis=(0, 1))
+            luminance = float(np.mean(color))
+            height_units = max(1, int(round(luminance * 10.0)))
+            px = origin_x + (gx - gy) * cell_w * 0.5
+            py = origin_y + (gx + gy) * cell_h * 0.5 - height_units * cell_h * 0.72
+            cells.append((gy + gx, px, py, height_units, color))
+    for _depth, px, py, height_units, color in sorted(cells):
+        top = [int(np.clip(v * 255.0, 0, 255)) for v in color]
+        left = [int(v * 0.47) for v in top]
+        right = [int(v * 0.68) for v in top]
+        dx = cell_w * 0.5
+        dy = cell_h * 0.5
+        extrusion = height_units * cell_h * 0.72
+        diamond = [(px, py - dy), (px + dx, py), (px, py + dy), (px - dx, py)]
+        draw.polygon([(px - dx, py), (px, py + dy), (px, py + dy + extrusion), (px - dx, py + extrusion)], fill=tuple(left))
+        draw.polygon([(px, py + dy), (px + dx, py), (px + dx, py + extrusion), (px, py + dy + extrusion)], fill=tuple(right))
+        draw.polygon(diamond, fill=tuple(top))
+    image = np.asarray(canvas, dtype=np.float32) / 255.0
+    return image
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1398,6 +1459,8 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.bcc3dimageshatter": ("nova-effect-bcc-3d-image-shatter.png", bcc_3d_image_shatter_cover(base)),
         "com.alightcreative.effects.city_sdf": ("nova-effect-city-sdf.png", city_sdf_cover(base)),
         "com.alightcreative.effects.3d_point_cloud": ("nova-effect-3d-point-cloud.png", point_cloud_3d_cover(base)),
+        "nova.effect.voxpattern": ("nova-effect-vox-pattern.png", vox_pattern_cover(base)),
+        "nova.effect.voxelsorter": ("nova-effect-voxel-sorter.png", voxel_sorter_cover(base)),
         "nova.effect.crystallize": ("nova-effect-crystallize.png", crystallize_cover(base)),
         "nova.effect.dotmatrix": ("nova-effect-dotmatrix.png", dotmatrix_cover(base)),
         "nova.effect.crt": ("nova-effect-crt.png", crt_cover(base)),
@@ -1802,6 +1865,10 @@ def self_test() -> None:
     assert point_cloud_cover.shape == fixture.shape and np.isfinite(point_cloud_cover).all()
     assert not np.allclose(point_cloud_cover, fixture)
     for transform in (crystallize_cover, dotmatrix_cover, crt_cover):
+        rendered = transform(fixture)
+        assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
+        assert not np.allclose(rendered, fixture)
+    for transform in (vox_pattern_cover, voxel_sorter_cover):
         rendered = transform(fixture)
         assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
         assert not np.allclose(rendered, fixture)
