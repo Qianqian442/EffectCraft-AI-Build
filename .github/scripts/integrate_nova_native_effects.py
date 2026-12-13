@@ -455,6 +455,25 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     stylize_target.parent.mkdir(parents=True, exist_ok=True)
     stylize_target.write_text(stylize_text, encoding="utf-8")
 
+    # Card Dance is already a native 3D piece renderer; copy its localized 3D registry metadata.
+    card_registry_source = assets_repo / "vendor/effectcraft/crates/effects/src/sim2/registry.rs"
+    card_registry_target = effectcraft / "crates/effects/src/sim2/registry.rs"
+    if not card_registry_source.is_file():
+        raise SystemExit(f"Localized native Card Dance registry is missing: {card_registry_source}")
+    card_registry_text = card_registry_source.read_text(encoding="utf-8")
+    card_registry_required = (
+        'name: "Card Dance（三维卡片舞）"',
+        'category: "三维"',
+        '"行列模式"',
+        '"X 位置来源"',
+        '"相机系统"',
+    )
+    missing_card_registry = [token for token in card_registry_required if token not in card_registry_text]
+    if missing_card_registry:
+        raise SystemExit(f"Localized Card Dance registry is incomplete: {missing_card_registry}")
+    card_registry_target.parent.mkdir(parents=True, exist_ok=True)
+    card_registry_target.write_text(card_registry_text, encoding="utf-8")
+
     for relative in ("crates/ui-egui/src/panels/effects_presets.rs", "crates/ui-egui/build.rs"):
         from_path = assets_repo / "vendor/effectcraft" / relative
         to_path = effectcraft / relative
