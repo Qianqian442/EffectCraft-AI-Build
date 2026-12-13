@@ -897,6 +897,34 @@ half4 main(float2 coord) {
         "cover_file": "nova-effect-ae-invert.png",
     },
 
+    {
+        "id": "nova-ae-mirror",
+        "name": "镜像（AE）",
+        "category": "distort",
+        "description": "以镜像中心和角度定义反射线，只翻转线的一侧，另一侧保留原画面。",
+        "aliases": ["Mirror (AE)", "nova.effect.ae.mirror"],
+        "params": [
+            {"id":"reflectionCenter","label":"镜像中心","type":"point","default":[0.5,0.5]},
+            {"id":"reflectionAngle","label":"镜像角度","type":"float","default":0.0,"min":-180.0,"max":180.0,"step":1.0}
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of the supplied AE Mirror reflection-line shader.
+uniform shader image;
+uniform float2 size;
+uniform float2 reflectionCenter;
+uniform float reflectionAngle;
+half4 main(float2 coord) {{
+    float2 uv0 = coord / max(size, float2(1.0));
+    float2 p = uv0 - reflectionCenter;
+    float angle = radians(reflectionAngle);
+    float2 normal = float2(cos(angle), sin(angle));
+    float d = dot(p, normal);
+    float2 uv = d > 0.0 ? uv0 - 2.0 * d * normal : uv0;
+    return image.eval(clamp(uv, 0.0, 1.0) * size);
+}}
+""",
+        "cover_file": "nova-effect-ae-mirror.png",
+    },
+
 ]
 
 
@@ -933,11 +961,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported thirty-one Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported thirty-three Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 31
+    assert len({item["id"] for item in EFFECTS}) == 33
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
