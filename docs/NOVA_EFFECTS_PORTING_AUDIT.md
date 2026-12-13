@@ -285,3 +285,22 @@ Added six further image-stage effects from the supplied archive, with distinct i
 All six now have Ae CPU renderer registrations and parameter controls, AM SkSL catalogue definitions with Chinese controls, separate reference-photo cover transforms, Ae browser/build embedding, and workflow fixture/registration checks. Regression tests cover identity/default behavior, alpha-only behavior and transition boundaries.
 
 Current source-level counts after this batch: 56 Ae native image-effect registrations, 40 AM EffectCatalog entries and 40 cover-generation/browser wiring entries. These are source integration counts, not a claim that all 1,997 archive definitions are already ported. CI and APK packaging must still pass before calling this batch build-verified.
+
+
+## Native image-stage batch 16 — nine CapCut effects and completion of the previous AE trio
+
+Added nine source-backed CapCut image effects from the supplied archive:
+- Wave: horizontal sinusoidal displacement with amplitude, frequency and speed.
+- Scan Lines: CRT horizontal dark bands with density, intensity and thickness.
+- Chromatic: radial RGB channel separation.
+- Bulge: center/radius/strength radial distortion, including negative-strength pinch behavior.
+- Zigzag: triangular-wave horizontal displacement.
+- Zoom In and Zoom Out: animated zoom around a configurable focus point.
+- Pop: beat-synchronized zoom pulse.
+- Flash: beat-synchronized color pulse.
+
+Each has a native CPU renderer and Chinese parameter controls. Matching AM EffectCatalog SkSL entries, separate reference-photo cover transforms, Ae browser cover embedding and validation assertions were added. Native regression tests cover scan-line/flash behavior and spatial sampling/finite output.
+
+This batch also completed the prior native-only AE Tritone, Luma Key and Grid entries across AM catalogue, dog-reference cover generation and Ae browser embedding. Their CPU formulas were corrected against the exact supplied XML definitions: Tritone uses the archive's Rec.601 three-tone mapping, Luma Key uses all four documented modes and pedestal, and Grid uses the XML border/feather/transparent-background behavior.
+
+Current source-level totals: 71 unique Ae native effect registrations, 55 AM EffectCatalog entries and 55 reference-photo cover-generation/browser mappings. These counts are not the total archive size and do not imply all 1,997 XML definitions are already runnable. The new GitHub Actions validation is queued; CI, APK packaging and device rendering are not yet verified.
