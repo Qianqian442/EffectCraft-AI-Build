@@ -752,6 +752,68 @@ half4 main(float2 coord) {{
 }}
 """,
         "cover_file": "nova-effect-capcut-pop-art.png",
+    },
+    {
+        "id": "nova-ae-levels",
+        "name": "色阶（AE）",
+        "category": "color",
+        "description": "输入黑白场、伽马和输出黑白场调整，可单独作用于 RGB、红、绿、蓝或 Alpha 通道。",
+        "aliases": ["Levels (AE)", "nova.effect.aelevels"],
+        "params": [
+            {"id":"channel","label":"作用通道（0=RGB，1=红，2=绿，3=蓝，4=透明度）","type":"float","default":0.0,"min":0.0,"max":4.0,"step":1.0},
+            {"id":"inputBlack","label":"输入黑场","type":"float","default":0.0,"min":-1.0,"max":2.0,"step":0.001},
+            {"id":"inputWhite","label":"输入白场","type":"float","default":1.0,"min":-1.0,"max":2.0,"step":0.001},
+            {"id":"gamma","label":"伽马","type":"float","default":1.0,"min":0.0,"max":5.0,"step":0.001},
+            {"id":"outputBlack","label":"输出黑场","type":"float","default":0.0,"min":-1.0,"max":2.0,"step":0.001},
+            {"id":"outputWhite","label":"输出白场","type":"float","default":1.0,"min":-1.0,"max":2.0,"step":0.001}
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of the supplied AE Levels formula.
+uniform shader image;
+uniform float channel, inputBlack, inputWhite, gamma, outputBlack, outputWhite;
+float levelValue(float x) {{
+    float span = inputWhite - inputBlack;
+    float t = abs(span) > 0.0000001 ? clamp((x-inputBlack)/span,0.0,1.0) : (x>=inputBlack ? 1.0 : 0.0);
+    float shaped = gamma > 0.0 ? pow(t,1.0/gamma) : (t>=1.0 ? 1.0 : 0.0);
+    return clamp(outputBlack+(outputWhite-outputBlack)*shaped,0.0,1.0);
+}}
+half4 main(float2 coord) {{
+    half4 src=image.eval(coord);
+    if (channel < 0.5) src.rgb=half3(levelValue(src.r),levelValue(src.g),levelValue(src.b));
+    else if (channel < 1.5) src.r=levelValue(src.r);
+    else if (channel < 2.5) src.g=levelValue(src.g);
+    else if (channel < 3.5) src.b=levelValue(src.b);
+    else src.a=levelValue(src.a);
+    return src;
+}}
+""",
+        "cover_file": "nova-effect-ae-levels.png",
+    },
+    {
+        "id": "nova-ae-cc-threshold",
+        "name": "CC 阈值（AE）",
+        "category": "color",
+        "description": "按亮度、红、绿、蓝或透明度通道生成黑白阈值，可反转并与原图混合。",
+        "aliases": ["CC Threshold", "nova.effect.ae.ccthreshold"],
+        "params": [
+            {"id":"threshold","label":"阈值","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.005},
+            {"id":"channel","label":"作用通道（0=亮度，1=红，2=绿，3=蓝，4=透明度）","type":"float","default":0.0,"min":0.0,"max":4.0,"step":1.0},
+            {"id":"invert","label":"反转结果","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0},
+            {"id":"blendWithOriginal","label":"与原图混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of the supplied AE CC Threshold channel/invert/blend contract.
+uniform shader image;
+uniform float threshold, channel, invert, blendWithOriginal;
+half4 main(float2 coord) {{
+    half4 src=image.eval(coord);
+    float v=channel<0.5 ? dot(float3(src.rgb),float3(0.299,0.587,0.114)) :
+        (channel<1.5 ? src.r : (channel<2.5 ? src.g : (channel<3.5 ? src.b : src.a)));
+    float binary=step(threshold,v);
+    if (invert>0.5) binary=1.0-binary;
+    float3 result=mix(float3(binary),float3(src.rgb),clamp(blendWithOriginal,0.0,1.0));
+    return half4(result,src.a);
+}}
+""",
+        "cover_file": "nova-effect-ae-cc-threshold.png",
     }
 ]
 
@@ -789,11 +851,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported twenty-eight Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported thirty Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 28
+    assert len({item["id"] for item in EFFECTS}) == 30
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
