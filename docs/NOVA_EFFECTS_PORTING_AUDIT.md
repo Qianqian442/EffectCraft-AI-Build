@@ -391,3 +391,8 @@ Added native CPU renderers and localized controls for Anamorphic, Aura, Bokeh He
 ## Native image-stage batch 29 — five CapCut ASCII/comic/energy effects
 
 Added native CPU renderers and localized controls for ASCII, Comic, Color Splash, Circles Overlay and Electricity. Each is wired into the AM EffectCatalog with a SkSL preview, a distinct cover transform, Ae browser mapping, build-time asset registration and CI checks. The audited source-level totals are 117 unique Ae native registrations, 120 AM importer definitions, 118 unique cover renderers, 117 Ae browser mappings and 120 build cfg registrations. These figures are pending CI and device validation.
+
+
+## Native image-stage batch 30 — eight BCC-style effects
+
+Added native CPU renderers and localized controls for BCC Brightness/Contrast, Tritone, Scanline, Weave, Radial Blur, Spiral Blur, Fast Lens Blur and Video Glitch. Each is wired into the AM EffectCatalog with a SkSL preview, a distinct cover transform, Ae browser mapping, build-time asset registration and CI checks. The audited source-level totals after this batch are 125 unique Ae native registrations, 128 AM importer definitions, 126 unique cover renderers, 125 Ae browser mappings and 128 build cfg registrations. CI and device validation are still required.
