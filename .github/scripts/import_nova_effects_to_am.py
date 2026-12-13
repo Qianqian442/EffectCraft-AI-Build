@@ -954,6 +954,61 @@ half4 main(float2 coord) {{
         "cover_file": "nova-effect-ae-find-edges.png",
     },
 
+    {
+        "id":"nova-ae-motion-tile","name":"动态拼贴（AE）","category":"distort","description":"将图层重复为网格，支持边缘镜像、相位偏移和拼贴中心调整。","aliases":["Motion Tile (AE)","nova.effect.ae.motiontile"],
+        "params":[{"id":"tileCenter","label":"拼贴中心","type":"point","default":[0.5,0.5]},{"id":"tileWidth","label":"水平拼贴宽度","type":"float","default":1.0,"min":0.05,"max":2.0,"step":0.01},{"id":"tileHeight","label":"垂直拼贴高度","type":"float","default":1.0,"min":0.05,"max":2.0,"step":0.01},{"id":"mirrorEdges","label":"镜像边缘","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0},{"id":"phase","label":"拼贴相位","type":"float","default":0.0,"min":0.0,"max":360.0,"step":1.0},{"id":"horizontalPhaseShift","label":"水平相位偏移","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: native tiled sampling.
+uniform shader image; uniform float2 size; uniform float2 tileCenter; uniform float tileWidth,tileHeight,mirrorEdges,phase,horizontalPhaseShift;
+half4 main(float2 coord){{float2 uv=coord/max(size,float2(1.0));float2 p=(uv-tileCenter)/float2(max(tileWidth,0.05),max(tileHeight,0.05))+0.5;float f=phase/360.0;if(horizontalPhaseShift>0.5){{if(mod(floor(p.y),2.0)>0.5)p.x+=f;}}else if(mod(floor(p.x),2.0)>0.5)p.y+=f;float2 cell=floor(p);float2 q=fract(p);if(mirrorEdges>0.5){{if(mod(cell.x,2.0)>0.5)q.x=1.0-q.x;if(mod(cell.y,2.0)>0.5)q.y=1.0-q.y;}}return image.eval(clamp(q*size,0.0,size));}}
+""","cover_file":"nova-effect-ae-motion-tile.png"
+    },
+
+    {
+        "id":"nova-ae-polar-coordinates","name":"极坐标（AE）","category":"distort","description":"支持矩形转极坐标和极坐标转矩形，并可调转换程度。","aliases":["Polar Coordinates (AE)","nova.effect.ae.polarcoord"],
+        "params":[{"id":"interpolation","label":"转换程度","type":"float","default":100.0,"min":0.0,"max":100.0,"step":1.0},{"id":"type","label":"转换类型（0=矩形转极坐标，1=极坐标转矩形）","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: native polar coordinate mapping.
+uniform shader image;uniform float2 size;uniform float interpolation,type;
+half4 main(float2 coord){{float2 uv=coord/max(size,float2(1.0));float2 p;if(type<0.5){{float a=uv.x*6.28318530718-3.14159265359;float r=(1.0-uv.y)*0.5;p=float2(0.5+r*sin(a),0.5-r*cos(a));}}else{{float2 d=uv-0.5;float r=length(d);float a=atan(d.x,-d.y);p=float2((a+3.14159265359)/6.28318530718,1.0-r/0.5);}}return image.eval(clamp(mix(uv,p,clamp(interpolation/100.0,0.0,1.0))*size,0.0,size));}}
+""","cover_file":"nova-effect-ae-polar-coordinates.png"
+    },
+
+    {
+        "id":"nova-ae-simple-choker","name":"简单遮罩收缩（AE）","category":"key","description":"对透明度执行邻域腐蚀或膨胀，正值收缩遮罩，负值扩张遮罩。","aliases":["Simple Choker (AE)","nova.effect.ae.simplechoker"],
+        "params":[{"id":"chokeMatte","label":"遮罩收缩/扩张（像素）","type":"float","default":0.0,"min":-10.0,"max":10.0,"step":0.5}],
+        "sksl":f"""// {MARKER}: four-neighbor alpha erosion/dilation.
+uniform shader image;uniform float2 size;uniform float chokeMatte;
+half4 main(float2 coord){{half4 src=image.eval(coord);float2 d=abs(chokeMatte);float a=float(src.a);float n=float(image.eval(coord+float2(0.0,-d.y)).a);float s=float(image.eval(coord+float2(0.0,d.y)).a);float e=float(image.eval(coord+float2(d.x,0.0)).a);float w=float(image.eval(coord+float2(-d.x,0.0)).a);if(chokeMatte>0.0)a=min(min(a,n),min(min(s,e),w));else if(chokeMatte<0.0)a=max(max(a,n),max(max(s,e),w));return half4(src.rgb,a);}}
+""","cover_file":"nova-effect-ae-simple-choker.png"
+    },
+
+    {
+        "id":"nova-ae-noise-alpha","name":"透明度噪波（AE）","category":"stylize","description":"仅向透明度通道添加随机噪波，支持静态/动态及平方随机模式。","aliases":["Noise Alpha (AE)","nova.effect.ae.noisealpha"],
+        "params":[{"id":"noiseType","label":"噪波类型","type":"float","default":0.0,"min":0.0,"max":3.0,"step":1.0},{"id":"amount","label":"噪波强度","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"randomSeed","label":"随机种子","type":"float","default":1.0,"min":1.0,"max":999.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: deterministic alpha-only noise.
+uniform shader image;uniform float2 size;uniform float time,noiseType,amount,randomSeed;
+float hash21(float2 p){{p=fract(p*float2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}}
+half4 main(float2 coord){{half4 src=image.eval(coord);float t=(noiseType>1.5)?floor(time*30.0):0.0;float n=hash21(floor(coord)+float2(randomSeed,t));if(noiseType>0.5&&noiseType<1.5||noiseType>2.5)n*=n;float a=clamp(float(src.a)+(n-0.5)*2.0*amount,0.0,1.0);return half4(src.rgb,a);}}
+""","cover_file":"nova-effect-ae-noise-alpha.png"
+    },
+
+    {
+        "id":"nova-ae-venetian-blinds","name":"百叶窗转场（AE）","category":"transition","description":"通过角度、百叶宽度、完成度和柔化程度控制遮罩转场。","aliases":["Venetian Blinds (AE)","nova.effect.ae.venetianblinds"],
+        "params":[{"id":"completion","label":"转场完成度","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.005},{"id":"direction","label":"转场方向","type":"float","default":0.0,"min":-180.0,"max":180.0,"step":1.0},{"id":"width","label":"百叶宽度（像素）","type":"float","default":20.0,"min":1.0,"max":200.0,"step":1.0},{"id":"feather","label":"边缘柔化（像素）","type":"float","default":0.0,"min":0.0,"max":50.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: native Venetian Blinds alpha transition.
+uniform shader image;uniform float2 size;uniform float completion,direction,width,feather;
+half4 main(float2 coord){{half4 src=image.eval(coord);float a=radians(direction);float2 n=float2(-sin(a),cos(a));float proj=dot(coord,n);float w=max(width,1.0);float local=mod(proj,w);float cut=clamp(completion,0.0,1.0)*w;float f=max(feather,0.0);float reveal=f>0.0?smoothstep(cut+f,cut-f,local):step(local,cut);return half4(src.rgb,float(src.a)*(1.0-reveal));}}
+""","cover_file":"nova-effect-ae-venetian-blinds.png"
+    },
+
+    {
+        "id":"nova-ae-solid-composite","name":"纯色合成（AE）","category":"color","description":"以纯色与原图进行正常、正片叠底、滤色、相加或叠加混合。","aliases":["Solid Composite (AE)","nova.effect.ae.solidcomposite"],
+        "params":[{"id":"solidColor","label":"合成颜色","type":"color","default":"#FF5050"},{"id":"sourceOpacity","label":"原图混合强度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01},{"id":"blend","label":"混合模式","type":"float","default":0.0,"min":0.0,"max":4.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: native solid composite blend modes.
+uniform shader image;uniform float4 solidColor;uniform float sourceOpacity,blend;
+half4 main(float2 coord){{half4 src=image.eval(coord);float3 a=solidColor.rgb;float3 b=float3(src.rgb);float op=clamp(sourceOpacity,0.0,1.0);int m=int(clamp(blend,0.0,4.0));float3 v;if(m==0)v=mix(a,b,op);else if(m==1)v=mix(a,a*b,op);else if(m==2)v=mix(a,1.0-(1.0-a)*(1.0-b),op);else if(m==3)v=min(a+b*op,1.0);else v=mix(a,mix(2.0*a*b,1.0-2.0*(1.0-a)*(1.0-b),step(0.5,a)),op);return half4(clamp(v,0.0,1.0),src.a);}}
+""","cover_file":"nova-effect-ae-solid-composite.png"
+    },
+
 ]
 
 
