@@ -56,7 +56,7 @@ pub mod nova_shader_import {
     pub use effectcraft_nova_shaders::{
         fragment_glsl_to_wgsl, normalize_archive_fragment_glsl, parse_effect_catalog,
         parse_effect_xml, NovaEffectCatalog,
-        NovaEffectDefinition, NovaParameter, NovaPass,
+        NovaChoice, NovaEffectDefinition, NovaParameter, NovaPass,
         ShaderImportError,
     };
 }
