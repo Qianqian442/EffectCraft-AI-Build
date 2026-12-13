@@ -201,6 +201,7 @@ fn city_surface_color(
     view: [f64; 3],
     time: f64,
     seed: f64,
+    night_lights: f64,
 ) -> [f64; 3] {
     let p = hit.position;
     let b = hit.sample.building;
@@ -232,7 +233,9 @@ fn city_surface_color(
     let window_shape = window_u > 0.16 && window_u < 0.82 && window_v > 0.18 && window_v < 0.78;
     let lit = city_hash(window_x + hit.sample.cell_x * 97, floor_index + hit.sample.cell_z * 53, seed + b.key * 71.0) > 0.48;
     let window_light = if window_shape && lit {
-        (0.45 + 0.55 * (0.5 + 0.5 * (time * 0.6 + b.key * 8.0).sin())) * night
+        (0.45 + 0.55 * (0.5 + 0.5 * (time * 0.6 + b.key * 8.0).sin()))
+            * night
+            * night_lights.clamp(0.0, 1.0)
     } else {
         0.0
     };
@@ -315,7 +318,7 @@ fn city_scene_pixel(
     let scene_distance = hit.map(|h| h.distance).unwrap_or(CITY_MAX_DISTANCE);
     let mut color = if let Some(h) = hit {
         let normal = city_normal(h.position, h.sample, seed, height_scale, density);
-        let mut c = city_surface_color(h, normal, city_mul(direction, -1.0), time, seed);
+        let mut c = city_surface_color(h, normal, city_mul(direction, -1.0), time, seed, night_lights);
         let fog = 1.0 - (-h.distance * 0.018).exp();
         let sky = city_sky(direction, time);
         for k in 0..3 {
@@ -507,6 +510,7 @@ pub fn specs() -> Vec<EffectSpec> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
     use crate::{EffectEnv, Params};
 
     fn city_context(params: &Params, time: f64, seed: u32) -> EffectCtx<'_> {
