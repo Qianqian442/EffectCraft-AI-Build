@@ -3246,7 +3246,7 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported 230 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
+    print("Imported 231 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
 
 
 
@@ -3564,6 +3564,76 @@ half4 main(float2 coord){{
     "cover_file": "nova-effect-bcc-3d-image-shatter.png"
 })
 
+EFFECTS.append({
+    "id": "nova-card-dance-3d",
+    "name": "Card Dance（三维卡片舞）",
+    "category": "3d",
+    "description": "将画面拆分为三维卡片网格，按亮度驱动卡片位置、旋转、缩放、透视和背面颜色。",
+    "aliases": ["Card Dance", "3D Card Dance", "ec.sim.carddance"],
+    "params": [
+        {"id":"rows","label":"卡片行数","type":"float","default":10.0,"min":1.0,"max":100.0,"step":1.0},
+        {"id":"columns","label":"卡片列数","type":"float","default":10.0,"min":1.0,"max":100.0,"step":1.0},
+        {"id":"xOffset","label":"X 位置偏移","type":"float","default":0.0,"min":-2.0,"max":2.0,"step":0.01},
+        {"id":"yOffset","label":"Y 位置偏移","type":"float","default":0.0,"min":-2.0,"max":2.0,"step":0.01},
+        {"id":"zOffset","label":"Z 位置偏移","type":"float","default":0.0,"min":-3.0,"max":3.0,"step":0.01},
+        {"id":"xRotation","label":"X 轴旋转","type":"float","default":0.0,"min":-360.0,"max":360.0,"step":0.1},
+        {"id":"yRotation","label":"Y 轴旋转","type":"float","default":35.0,"min":-360.0,"max":360.0,"step":0.1},
+        {"id":"zRotation","label":"Z 轴旋转","type":"float","default":0.0,"min":-360.0,"max":360.0,"step":0.1},
+        {"id":"brightnessDrive","label":"亮度驱动强度","type":"float","default":1.0,"min":0.0,"max":4.0,"step":0.01},
+        {"id":"scale","label":"卡片缩放","type":"float","default":0.92,"min":0.1,"max":1.5,"step":0.01},
+        {"id":"camera","label":"透视相机距离","type":"float","default":3.0,"min":0.5,"max":12.0,"step":0.01},
+        {"id":"depth","label":"三维深度","type":"float","default":1.0,"min":0.0,"max":4.0,"step":0.01},
+        {"id":"edgeGlow","label":"卡片边缘辉光","type":"float","default":0.35,"min":0.0,"max":2.0,"step":0.01},
+        {"id":"backColor","label":"卡片背面颜色","type":"color","default":"#202B4CFF"},
+        {"id":"blend","label":"原图混合","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}
+    ],
+    "sksl": f"""// {MARKER}: native image-stage 3D Card Dance grid renderer.
+uniform shader image;uniform float2 size;uniform float rows;uniform float columns;
+uniform float xOffset;uniform float yOffset;uniform float zOffset;
+uniform float xRotation;uniform float yRotation;uniform float zRotation;
+uniform float brightnessDrive;uniform float scale;uniform float camera;uniform float depth;
+uniform float edgeGlow;uniform float4 backColor;uniform float blend;
+float3 cardRotate(float3 p,float ax,float ay,float az){
+    float sx=sin(ax),cx=cos(ax),sy=sin(ay),cy=cos(ay),sz=sin(az),cz=cos(az);
+    p=float3(p.x,cx*p.y-sx*p.z,sx*p.y+cx*p.z);
+    p=float3(cy*p.x+sy*p.z,p.y,-sy*p.x+cy*p.z);
+    return float3(cz*p.x-sz*p.y,sz*p.x+cz*p.y,p.z);
+}
+half4 main(float2 coord){
+    float2 uv=coord/max(size,float2(1.0));
+    float2 grid=max(float2(columns,rows),float2(1.0));
+    float2 cell=floor(uv*grid);
+    float2 local=fract(uv*grid)-0.5;
+    float2 origin=cell/grid;
+    float2 cellSize=1.0/grid;
+    float2 center=(origin+0.5*cellSize)*size;
+    half4 driver=image.eval(center);
+    float lum=dot(float3(driver.rgb),float3(0.2126,0.7152,0.0722))-0.5;
+    float drive=lum*brightnessDrive;
+    float3 pos=float3(local.x*scale,local.y*scale,0.0);
+    float3 rotated=cardRotate(pos,radians(xRotation)+drive,radians(yRotation)+drive,radians(zRotation));
+    rotated.z+=zOffset+drive*depth;
+    rotated.xy+=float2(xOffset,yOffset);
+    float perspective=camera/max(camera+rotated.z*0.7,0.12);
+    float2 projected=rotated.xy*perspective;
+    float2 sampleUv=origin+(projected+0.5)*cellSize;
+    float inside=step(0.0,sampleUv.x)*step(sampleUv.x,1.0)*step(0.0,sampleUv.y)*step(sampleUv.y,1.0);
+    half4 tex=image.eval(clamp(sampleUv*size,float2(0.0),size));
+    float3 normal=normalize(cross(cardRotate(float3(1,0,0),radians(xRotation)+drive,radians(yRotation)+drive,radians(zRotation)),
+                                 cardRotate(float3(0,1,0),radians(xRotation)+drive,radians(yRotation)+drive,radians(zRotation))));
+    float face=normal.z;
+    float light=0.35+0.65*abs(face);
+    float edge=max(abs(local.x),abs(local.y));
+    float rim=(1.0-smoothstep(0.45,0.5,edge))*edgeGlow;
+    float3 color=face<0.0?backColor.rgb:float3(tex.rgb)*light;
+    color+=float3(0.16,0.62,1.0)*rim;
+    half4 original=image.eval(coord);
+    return half4(mix(color,float3(original.rgb),blend),mix(tex.a,original.a,blend)*inside);
+}
+""",
+    "cover_file": "nova-effect-card-dance.png"
+})
+
 SDF3D_COMMON_PARAMS = [
     {"id":"positionX","label":"世界位置 X","type":"float","default":0.0,"min":-1000.0,"max":1000.0,"step":1.0},
     {"id":"positionY","label":"世界位置 Y","type":"float","default":100.0,"min":-1000.0,"max":1000.0,"step":1.0},
@@ -3782,7 +3852,7 @@ def self_test() -> None:
         assert MARKER in effect["sksl"], f"Missing shader source marker in {effect['id']}"
         assert "__SDF_EXPR__" not in effect["sksl"], f"Unexpanded SDF body in {effect['id']}"
         assert effect["cover_file"].endswith(".png"), f"Missing individual SDF cover in {effect['id']}"
-    assert len({item["id"] for item in EFFECTS}) == 230
+    assert len({item["id"] for item in EFFECTS}) == 231
     for item in EFFECTS:
         assert len(item["params"]) <= 32
         assert item["sksl"].count("half4 main(float2 coord)") == 1
