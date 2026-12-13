@@ -1320,6 +1320,7 @@ pub const GPU_EFFECTS: &[&str] = &[
     "ec.generate.audiowaveform",
     "ec.obsolete.basictext",
     "ec.obsolete.pathtext",
+    "com.alightcreative.effects.city_sdf",
 ];
 
 /// Effects that can read [`EffectHost::comp_scene`] (the comp camera or the first comp light):
@@ -1383,6 +1384,9 @@ pub const TIME_DEPENDENT: &[&str] = &[
     // Each frame has its own segmentation.
     roto::ID,
     object_matte::ID,
+    "com.alightcreative.effects.city_sdf",
+    "nova.effect.bccdamagedtv",
+    "nova.effect.bcc3dimageshatter",
 ];
 
 /// See [`TIME_DEPENDENT`].

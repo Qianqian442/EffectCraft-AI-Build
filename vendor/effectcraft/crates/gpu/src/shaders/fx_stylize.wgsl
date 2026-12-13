@@ -1002,3 +1002,84 @@ fn fxs_div(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     textureStore(out, p, textureLoad(src, p, 0) / P.f[0].x);
 }
+
+
+// Nova 3D City: original SDF raymarch; procedural sky substitutes for the archive's unavailable cubemap.
+fn city_hash(p:vec2<f32>)->f32{return fract(sin(dot(p,vec2<f32>(127.1,311.7)))*43758.5453);}
+fn city_box(p:vec3<f32>,b:vec3<f32>)->f32{
+ let q=abs(p)-b;return length(max(q,vec3<f32>(0.0)))+min(max(q.x,max(q.y,q.z)),0.0);
+}
+fn city_map(p:vec3<f32>)->vec2<f32>{
+ let cell=floor(p.xz/4.0);let h=2.8+city_hash(cell+vec2<f32>(2.0,-7.0))*9.5;
+ let halfw=0.95+city_hash(cell+vec2<f32>(-4.0,5.0))*0.32;
+ let d=city_box(p-vec3<f32>((cell.x+0.5)*4.0,h*0.5,(cell.y+0.5)*4.0),vec3<f32>(halfw,h*0.5,halfw));
+ if(d<p.y){return vec2<f32>(d,1.0+city_hash(cell*vec2<f32>(17.17,29.73))*4.0);}return vec2<f32>(p.y,0.0);
+}
+fn city_normal(p:vec3<f32>)->vec3<f32>{
+ let e=0.002;
+ return normalize(vec3<f32>(
+  city_map(p+vec3<f32>(e,0.0,0.0)).x-city_map(p-vec3<f32>(e,0.0,0.0)).x,
+  city_map(p+vec3<f32>(0.0,e,0.0)).x-city_map(p-vec3<f32>(0.0,e,0.0)).x,
+  city_map(p+vec3<f32>(0.0,0.0,e)).x-city_map(p-vec3<f32>(0.0,0.0,e)).x));
+}
+fn city_sky(ray:vec3<f32>,time:f32)->vec3<f32>{
+ let t=clamp(ray.y*0.5+0.5,0.0,1.0);let twilight=0.5+0.5*sin(time*0.025);
+ let c=mix(vec3<f32>(0.018+twilight*0.025,0.035+twilight*0.01,0.075+twilight*0.06),vec3<f32>(0.22+twilight*0.16,0.43+twilight*0.10,0.72+twilight*0.08),t);
+ let d=max(dot(ray,normalize(vec3<f32>(0.45,0.72,-0.5))),0.0);
+ return c+vec3<f32>(1.0,0.82,0.54)*(pow(d,80.0)*1.7+pow(d,12.0)*0.12);
+}
+fn city_shade(pos:vec3<f32>,normal:vec3<f32>,mat:f32,ray:vec3<f32>,distance:f32,time:f32)->vec3<f32>{
+ let fog=exp(-distance*0.018);let sky=city_sky(ray,time);
+ if(mat<0.5){
+  let fx=fract((pos.x+0.5)/4.0)*4.0;let fz=fract((pos.z+0.5)/4.0)*4.0;
+  let road=min(min(fx,4.0-fx),min(fz,4.0-fz));
+  let stripe=select(0.0,0.26,road<0.045);let side=select(0.0,0.10,road>1.48);
+  return mix(sky,vec3<f32>(0.035,0.045,0.065)+vec3<f32>(stripe+side),fog);
+ }
+ let cell=floor(pos.xz/4.0);let rnd=city_hash(cell*vec2<f32>(9.0,13.0));
+ let base=vec3<f32>(0.075,0.09,0.14)+vec3<f32>(rnd*0.08,rnd*0.10,rnd*0.12);
+ let wall=abs(normal.y)<0.5;let face=select(pos.x,pos.z,abs(normal.x)>abs(normal.z));
+ let lv=fract(pos.y*1.9);let lu=fract(face*1.15);
+ let win=wall&&lv>0.18&&lv<0.82&&lu>0.12&&lu<0.74&&city_hash(floor(vec2<f32>(face*3.0,pos.y*5.0)))>0.34;
+ let glow=select(0.0,0.35+city_hash(floor(pos.xz*7.0))*0.8,win);
+ let light=0.20+max(normal.y,0.0)*0.22+max(dot(normal,normalize(vec3<f32>(0.35,0.82,-0.44))),0.0)*0.62;
+ return mix(sky,base*light+vec3<f32>(0.25,0.68,0.95)*glow,fog);
+}
+fn city_trace(ray:vec3<f32>,camera:vec3<f32>,quality:u32,time:f32)->vec3<f32>{
+ var distance=0.04;var hit=false;var material=0.0;var pos=camera;let maxSteps=48u+quality*32u;
+ for(var i=0u;i<144u;i=i+1u){
+  if(i>=maxSteps){break;}
+  pos=camera+ray*distance;let result=city_map(pos);material=result.y;
+  if(abs(result.x)<0.004){hit=true;break;}
+  distance+=max(abs(result.x)*0.82,0.018);if(distance>70.0){break;}
+ }
+ if(hit){return city_shade(pos,city_normal(pos),material,ray,distance,time);}
+ return city_sky(ray,time);
+}
+@compute @workgroup_size(16,16)
+fn fxs_city3d(@builtin(global_invocation_id) gid:vec3<u32>){
+ let pixel=vec2<i32>(gid.xy);if(!fxs_inside(pixel)){return;}
+ let dims=out_dims();let uv=(vec2<f32>(pixel)+vec2<f32>(0.5))/vec2<f32>(dims);
+ let aspect=f32(dims.x)/max(f32(dims.y),1.0);
+ let camera=P.f[0].xyz;let yaw=P.f[0].w;let pitch=P.f[1].x;let time=P.f[1].y;
+ let forward=normalize(vec3<f32>(cos(pitch)*cos(yaw),sin(pitch),cos(pitch)*sin(yaw)));
+ let right=normalize(cross(vec3<f32>(0.0,1.0,0.0),forward));let up=cross(forward,right);
+ let sx=(uv.x*2.0-1.0)*aspect;let sy=1.0-uv.y*2.0;let ray=normalize(forward+right*sx+up*sy);
+ var color=city_trace(ray,camera,P.u[0].y,time);
+ if(P.u[0].x!=0u&&abs(ray.y)>1e-5){
+  let t=(P.f[2].y-camera.y)/ray.y;
+  if(t>0.0&&t<80.0){
+   let world=camera+ray*t;let delta=world.xz-P.f[2].xz;let angle=P.f[2].w+P.f[3].x;
+   let c=cos(angle);let s=sin(angle);let lx=delta.x*c-delta.y*s;let lz=delta.x*s+delta.y*c;
+   let halfW=max(P.f[3].y*P.f[3].w*0.5,0.001);let halfH=max(P.f[3].z*P.f[3].w*0.5,0.001);
+   if(abs(lx)<=halfW&&abs(lz)<=halfH){
+    let uvTex=vec2<f32>(lx/(2.0*halfW)+0.5,lz/(2.0*halfH)+0.5);
+    let textureSize=textureDimensions(src);let coord=clamp(vec2<i32>(uvTex*vec2<f32>(textureSize)),vec2<i32>(0),vec2<i32>(textureSize)-vec2<i32>(1));
+    let tex=textureLoad(src,coord,0);let alpha=tex.a*clamp(P.f[4].x,0.0,1.0);
+    let straight=select(vec3<f32>(0.0),tex.rgb/max(tex.a,1e-6),tex.a>1e-6);color=mix(color,straight,alpha);
+   }
+  }
+ }
+ let vignette=clamp(1.0-length((uv-vec2<f32>(0.5))*0.75)*0.22,0.0,1.0);
+ textureStore(out,pixel,vec4<f32>(clamp(color*vignette,vec3<f32>(0.0),vec3<f32>(1.0)),1.0));
+}

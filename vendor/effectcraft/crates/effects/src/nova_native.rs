@@ -3,7 +3,7 @@
 use effectcraft_keyframe::Value;
 use effectcraft_project::ParamUi;
 
-use crate::{Buf, EffectCtx, EffectSpec, col, num, p, slider};
+use crate::{Buf, EffectCtx, EffectSpec, Params, col, num, p, slider};
 
 fn vignette(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let center = ctx.params.v2("center");
@@ -1691,6 +1691,165 @@ fn ae_median(ctx:&EffectCtx,mut buf:Buf)->Buf{let w=buf.img.width as usize;let h
 fn ae_noise_hls(ctx:&EffectCtx,mut buf:Buf)->Buf{let hue=ctx.params.f("noiseHue");let light=ctx.params.f("noiseLightness");let sat=ctx.params.f("noiseSaturation");let size=ctx.params.f("grainSize").max(0.5);let phase=ctx.params.f("noisePhase")*std::f64::consts::PI/180.0;let w=buf.img.width as usize;if w==0{return buf;}for(i,p)in buf.img.data.iter_mut().enumerate(){let x=((i%w)as f64/size).floor();let y=((i/w)as f64/size).floor();let r=nova_hash2(x+phase,y-phase)*2.0-1.0;let mut h=nova_hsl([p[0],p[1],p[2]]);h[0]=(h[0]+r*hue).rem_euclid(1.0);h[1]=(h[1]+r*sat).clamp(0.0,1.0);h[2]=(h[2]+r*light).clamp(0.0,1.0);let c=nova_hsl_rgb(h);for k in 0..3{p[k]=c[k];}}buf}
 fn ae_radial_wipe(ctx:&EffectCtx,mut buf:Buf)->Buf{let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let comp=ctx.params.f("completion").clamp(0.0,1.0);let start=ctx.params.f("startAngle").to_radians()-std::f64::consts::FRAC_PI_2;let mode=ctx.params.f("wipe").round()as i32;let feather=ctx.params.f("feather").to_radians();let cx=ctx.params.f("centerX");let cy=ctx.params.f("centerY");for y in 0..h{for x in 0..w{let rx=((x as f64+0.5)/w as f64-cx)*(ctx.layer_size[0]/ctx.layer_size[1].max(1e-6));let ry=(y as f64+0.5)/h as f64-cy;let a=(ry.atan2(rx)-start).rem_euclid(std::f64::consts::TAU);let inv=std::f64::consts::TAU-a;let d=if mode==1{inv}else if mode==2{a.min(inv)}else{a};let cutoff=comp*if mode==2{std::f64::consts::PI}else{std::f64::consts::TAU};let reveal=if feather>0.0{1.0-nova_smoothstep(cutoff-feather,cutoff+feather,d)}else if d<=cutoff{1.0}else{0.0};buf.img.data[y*w+x][3]*=(1.0-reveal)as f32;}}buf}
 fn ae_ramp(ctx:&EffectCtx,mut buf:Buf)->Buf{let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let a=ctx.params.v2("startPt");let b=ctx.params.v2("endPt");let ca=ctx.params.color("startColor");let cb=ctx.params.color("endColor");let radial=ctx.params.f("shape")>=0.5;let scatter=ctx.params.f("scatter");let blend=ctx.params.f("blend").clamp(0.0,1.0)as f32;let dx=b[0]-a[0];let dy=b[1]-a[1];let l=(dx*dx+dy*dy).max(1e-6);for y in 0..h{for x in 0..w{let u=(x as f64+0.5)/w as f64;let v=(y as f64+0.5)/h as f64;let t=if radial{u.hypot(v)/l.sqrt()}else{((u-a[0])*dx+(v-a[1])*dy)/l};let t=(t+(nova_hash2(x as f64,y as f64)-0.5)*scatter*0.1).clamp(0.0,1.0)as f32;let i=y*w+x;for k in 0..3{let c=ca[k]*(1.0-t)+cb[k]*t;buf.img.data[i][k]=c*(1.0-blend)+buf.img.data[i][k]*blend;}}}buf}
+
+fn cityx_hash(x:f64,z:f64)->f64{nova_hash2(x*17.17+3.1,z*29.73+9.2)}
+fn cityx_box(p:[f64;3],b:[f64;3])->f64{
+ let q=[p[0].abs()-b[0],p[1].abs()-b[1],p[2].abs()-b[2]];
+ q[0].max(0.0).hypot(q[1].max(0.0)).hypot(q[2].max(0.0))+q[0].max(q[1]).max(q[2]).min(0.0)
+}
+fn cityx_map(p:[f64;3])->(f64,f64){
+ let ix=(p[0]/4.0).floor();let iz=(p[2]/4.0).floor();
+ let h=2.8+cityx_hash(ix+2.0,iz-7.0)*9.5;let half=0.95+cityx_hash(ix-4.0,iz+5.0)*0.32;
+ let d=cityx_box([p[0]-(ix+0.5)*4.0,p[1]-h*0.5,p[2]-(iz+0.5)*4.0],[half,h*0.5,half]);
+ if d<p[1]{(d,1.0+cityx_hash(ix,iz)*4.0)}else{(p[1],0.0)}
+}
+fn cityx_norm(p:[f64;3])->[f64;3]{
+ let e=0.002;let x=cityx_map([p[0]+e,p[1],p[2]]).0-cityx_map([p[0]-e,p[1],p[2]]).0;
+ let y=cityx_map([p[0],p[1]+e,p[2]]).0-cityx_map([p[0],p[1]-e,p[2]]).0;
+ let z=cityx_map([p[0],p[1],p[2]+e]).0-cityx_map([p[0],p[1],p[2]-e]).0;
+ let l=x.hypot(y).hypot(z).max(1e-8);[x/l,y/l,z/l]
+}
+fn cityx_norm3(v:[f64;3])->[f64;3]{let l=v[0].hypot(v[1]).hypot(v[2]).max(1e-8);[v[0]/l,v[1]/l,v[2]/l]}
+fn cityx_cross(a:[f64;3],b:[f64;3])->[f64;3]{[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]}
+fn cityx_add(a:[f64;3],b:[f64;3])->[f64;3]{[a[0]+b[0],a[1]+b[1],a[2]+b[2]]}
+fn cityx_mul(a:[f64;3],s:f64)->[f64;3]{[a[0]*s,a[1]*s,a[2]*s]}
+fn cityx_sky(ray:[f64;3],time:f64)->[f64;3]{
+ let t=(ray[1]*0.5+0.5).clamp(0.0,1.0);let twilight=0.5+0.5*(time*0.025).sin();
+ let low=[0.018+twilight*0.025,0.035+twilight*0.01,0.075+twilight*0.06];let high=[0.22+twilight*0.16,0.43+twilight*0.10,0.72+twilight*0.08];
+ let sun=cityx_norm3([0.45,0.72,-0.5]);let d=(ray[0]*sun[0]+ray[1]*sun[1]+ray[2]*sun[2]).clamp(0.0,1.0);let g=d.powi(80)*1.7+d.powi(12)*0.12;
+ [low[0]*(1.0-t)+high[0]*t+g,low[1]*(1.0-t)+high[1]*t+g*0.82,low[2]*(1.0-t)+high[2]*t+g*0.54]
+}
+fn cityx_shade(p:[f64;3],normal:[f64;3],mat:f64,ray:[f64;3],distance:f64,time:f64)->[f64;3]{
+ let l=cityx_norm3([0.35,0.82,-0.44]);let ndl=(normal[0]*l[0]+normal[1]*l[1]+normal[2]*l[2]).max(0.0);let fog=(-distance*0.018).exp();let sky=cityx_sky(ray,time);
+ if mat<0.5{
+  let fx=(p[0]+0.5).rem_euclid(4.0);let fz=(p[2]+0.5).rem_euclid(4.0);let road=fx.min(4.0-fx).min(fz.min(4.0-fz));
+  let stripe=if road<0.045{0.26}else{0.0};let side=if road>1.48{0.10}else{0.0};let ground=[0.035+stripe+side,0.045+stripe+side,0.065+stripe+side];
+  return [ground[0]*fog+sky[0]*(1.0-fog),ground[1]*fog+sky[1]*(1.0-fog),ground[2]*fog+sky[2]*(1.0-fog)];
+ }
+ let cellx=(p[0]/4.0).floor();let cellz=(p[2]/4.0).floor();let r=cityx_hash(cellx,cellz);
+ let base=[0.075+r*0.08,0.09+r*0.10,0.14+r*0.12];let wall=normal[1].abs()<0.5;
+ let fu=if normal[0].abs()>normal[2].abs(){p[2]}else{p[0]};let lv=(p[1]*1.9).fract();let lu=(fu*1.15).fract();
+ let win=wall&&lv>0.18&&lv<0.82&&lu>0.12&&lu<0.74&&cityx_hash((fu*3.0).floor()+time*0.7,(p[1]*5.0).floor())>0.34;
+ let glow=if win{0.35+cityx_hash((p[0]*9.0).floor(),(p[2]*7.0).floor())*0.8}else{0.0};
+ let ambient=0.20+normal[1].max(0.0)*0.22+ndl*0.62;
+ [(base[0]*ambient+glow*0.25)*fog+sky[0]*(1.0-fog),(base[1]*ambient+glow*0.68)*fog+sky[1]*(1.0-fog),(base[2]*ambient+glow*0.95)*fog+sky[2]*(1.0-fog)]
+}
+fn cityx_pixel(ctx:&EffectCtx,src:&[[f32;4]],w:usize,h:usize,u:f64,v:f64)->[f32;4]{
+ let cam=[ctx.params.f("camX"),ctx.params.f("camY"),ctx.params.f("camZ")];let time=ctx.params.f("time");
+ let yaw=(ctx.params.f("yawDeg")+if ctx.params.b("autoRotate"){time*ctx.params.f("rotateSpeed")}else{0.0}).to_radians();
+ let pitch=ctx.params.f("pitchDeg").to_radians();let forward=cityx_norm3([pitch.cos()*yaw.cos(),pitch.sin(),pitch.cos()*yaw.sin()]);
+ let right=cityx_norm3(cityx_cross([0.0,1.0,0.0],forward));let up=cityx_cross(forward,right);
+ let aspect=w as f64/h.max(1) as f64;let sx=(u*2.0-1.0)*aspect;let sy=1.0-v*2.0;let ray=cityx_norm3(cityx_add(forward,cityx_add(cityx_mul(right,sx),cityx_mul(up,sy))));
+ let mut distance=0.04;let mut hit=false;let mut mat=0.0;let mut pos=cam;
+ let steps=48+ctx.params.e("quality").min(2) as usize*32;
+ for _ in 0..steps{pos=cityx_add(cam,cityx_mul(ray,distance));let(d,m)=cityx_map(pos);mat=m;if d.abs()<0.004{hit=true;break;}distance+=d.abs().max(0.018)*0.82;if distance>70.0{break;}}
+ let mut rgb=if hit{cityx_shade(pos,cityx_norm(pos),mat,ray,distance,time)}else{cityx_sky(ray,time)};
+ if ctx.params.e("placeLayer")!=0&&ray[1].abs()>1e-5{
+  let t=(ctx.params.f("objPosY")-cam[1])/ray[1];
+  if t>0.0&&t<distance{
+   let p=cityx_add(cam,cityx_mul(ray,t));let a=(ctx.params.f("objYaw")+ctx.params.f("objRoll")).to_radians();
+   let dx=p[0]-ctx.params.f("objPosX");let dz=p[2]-ctx.params.f("objPosZ");let lx=dx*a.cos()-dz*a.sin();let lz=dx*a.sin()+dz*a.cos();
+   let hw=(ctx.params.f("objWidth")*ctx.params.f("objScale")*0.5).max(0.001);let hh=(ctx.params.f("objHeight")*ctx.params.f("objScale")*0.5).max(0.001);
+   if lx.abs()<=hw&&lz.abs()<=hh{let tex=nova_sample(src,w,h,lx/(2.0*hw)+0.5,lz/(2.0*hh)+0.5);let alpha=(tex[3] as f64*ctx.params.f("objOpacity").clamp(0.0,1.0)).clamp(0.0,1.0);if tex[3]>1e-6{for c in 0..3{rgb[c]=rgb[c]*(1.0-alpha)+(tex[c] as f64/tex[3] as f64)*alpha;}}}
+  }
+ }
+ let vig=(1.0-(((u-0.5)*0.75).powi(2)+((v-0.5)*0.75).powi(2)).sqrt()*0.22).clamp(0.0,1.0);
+ [(rgb[0]*vig).clamp(0.0,1.0) as f32,(rgb[1]*vig).clamp(0.0,1.0) as f32,(rgb[2]*vig).clamp(0.0,1.0) as f32,1.0]
+}
+fn nova_city(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let src=buf.img.data.clone();
+ for y in 0..h{for x in 0..w{buf.img.data[y*w+x]=cityx_pixel(ctx,&src,w,h,(x as f64+0.5)/w as f64,(y as f64+0.5)/h as f64);}}
+ buf
+}
+fn ht_cell(u:f64,v:f64,w:usize,h:usize,dot:f64,angle:f64,phase:f64,scale:f64,lines:bool)->([f64;2],[f64;2]){
+ let aspect=w as f64/h.max(1) as f64;let factor=h as f64/(dot.max(1.0)*scale.max(0.0001));
+ let px=u*aspect*factor;let py=v*factor;let a=angle.to_radians();let c=a.cos();let s=a.sin();
+ let rx=px*c-py*s+phase;let ry=px*s+py*c;let mut cx=rx.floor()+0.5;let cy=ry.floor()+0.5;if lines{cx=rx;}
+ let qx=cx-phase;let sx=qx*c+cy*s;let sy=-qx*s+cy*c;([rx-cx,ry-cy],[sx/factor/aspect,sy/factor])
+}
+fn ht_cov(local:[f64;2],value:f64,shape:u32,border:f64)->f64{
+ let t=value.clamp(0.0,1.0);if t<=0.0{return 0.0;}
+ let(metric,lim)=if shape==1{(local[1].abs(),t*0.5)}else if shape==2{(local[0].abs().max(local[1].abs()),t.sqrt()*0.5)}
+ else if shape==3{(local[0].abs()+local[1].abs(),if t<=0.5{(t*0.5).sqrt()}else{1.0-((1.0-t)*0.5).sqrt()})}
+ else{let touch=std::f64::consts::PI*0.25;(local[0].hypot(local[1]),if t<=touch{(t/std::f64::consts::PI).sqrt()}else{0.5+(0.7072-0.5)*(t-touch)/(1.0-touch)})};
+ 1.0-nova_smoothstep(lim-border,lim+border,metric)
+}
+fn ht_straight(p:[f32;4])->[f64;3]{if p[3]<=1e-6{[0.0;3]}else{[p[0] as f64/p[3] as f64,p[1] as f64/p[3] as f64,p[2] as f64/p[3] as f64]}}
+fn ht_sample(src:&[[f32;4]],w:usize,h:usize,u:f64,v:f64)->[f32;4]{if u<0.0||u>1.0||v<0.0||v>1.0{[0.0;4]}else{nova_sample(src,w,h,u,v)}}
+fn nova_halftone(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let src=buf.img.data.clone();
+ let shape=ctx.params.e("shape");let mode=ctx.params.e("colorMode");let dot=ctx.params.f("dotSize").max(2.0);let angle=ctx.params.f("gridAngle");let phase=ctx.params.f("phase");let softness=ctx.params.f("softness");
+ let ink=ctx.params.color("inkColor");let paper=ctx.params.color("paperColor");let transparent=ctx.params.b("transparentPaper");
+ let pr=[paper[0] as f64,paper[1] as f64,paper[2] as f64];let paper_l=pr[0]*0.299+pr[1]*0.587+pr[2]*0.114;let border=0.75/dot+softness*0.5;
+ for y in 0..h{for x in 0..w{
+  let u=(x as f64+0.5)/w as f64;let v=(y as f64+0.5)/h as f64;let original=src[y*w+x];
+  let result=if mode==2{
+   let angles=[angle-30.0,angle+30.0,angle-45.0,angle];let mut cov=[0.0;4];
+   for ch in 0..4{let(local,centre)=ht_cell(u,v,w,h,dot,angles[ch],phase,buf.scale,shape==1);let sample=ht_sample(&src,w,h,centre[0],centre[1]);let rgb=ht_straight(sample);
+    let k=1.0-rgb[0].max(rgb[1]).max(rgb[2]);let rem=(1.0-k).max(1e-4);let cmyk=[(1.0-rgb[0]-k)/rem,(1.0-rgb[1]-k)/rem,(1.0-rgb[2]-k)/rem,k];
+    cov[ch]=ht_cov(local,cmyk[ch]*sample[3] as f64,shape,border);}
+   let filter=[(1.0-cov[0])*(1.0-cov[3]),(1.0-cov[1])*(1.0-cov[3]),(1.0-cov[2])*(1.0-cov[3])];
+   let printed=[pr[0]*filter[0],pr[1]*filter[1],pr[2]*filter[2]];let total=1.0-(1.0-cov[0])*(1.0-cov[1])*(1.0-cov[2])*(1.0-cov[3]);let mut ink_only=[0.0;3];
+   if total>1e-5{for c in 0..3{ink_only[c]=(printed[c]-(1.0-total)*pr[c])/total;}}
+   let alpha=if transparent{total*original[3] as f64}else{original[3] as f64};let color=if transparent{ink_only}else{printed};
+   [color[0]*alpha,color[1]*alpha,color[2]*alpha,alpha]
+  }else{
+   let(local,centre)=ht_cell(u,v,w,h,dot,angle,phase,buf.scale,shape==1);let sample=ht_sample(&src,w,h,centre[0],centre[1]);let rgb=ht_straight(sample);
+   let ink_rgb=if mode==1{rgb}else{[ink[0] as f64,ink[1] as f64,ink[2] as f64]};
+   let lum=rgb[0]*0.299+rgb[1]*0.587+rgb[2]*0.114;let ink_lum=if mode==1{if paper_l>0.5{0.0}else{1.0}}else{ink_rgb[0]*0.299+ink_rgb[1]*0.587+ink_rgb[2]*0.114};
+   let band=ink_lum-paper_l;let amount=if band.abs()<0.02{1.0-lum}else{(lum-paper_l)/band};let cov=ht_cov(local,amount*sample[3] as f64,shape,border);
+   let printed=[pr[0]*(1.0-cov)+ink_rgb[0]*cov,pr[1]*(1.0-cov)+ink_rgb[1]*cov,pr[2]*(1.0-cov)+ink_rgb[2]*cov];
+   let alpha=if transparent{cov*original[3] as f64}else{original[3] as f64};let color=if transparent{ink_rgb}else{printed};
+   [color[0]*alpha,color[1]*alpha,color[2]*alpha,alpha]
+  };
+  buf.img.data[y*w+x]=[result[0] as f32,result[1] as f32,result[2] as f32,result[3] as f32];
+ }}
+ buf
+}
+fn tv_hash(x:f64,y:f64)->f64{nova_hash2(x*0.1031+y*0.013,y*0.0973+x*0.019)}
+fn tv_noise(t:f64)->f64{let i=t.floor();let f=t-i;let s=f*f*(3.0-2.0*f);tv_hash(i,17.0)*(1.0-s)+tv_hash(i+1.0,17.0)*s}
+fn tv_sample(src:&[[f32;4]],w:usize,h:usize,u:f64,v:f64)->[f32;4]{if u<0.0||u>1.0||v<0.0||v>1.0{[0.0;4]}else{nova_sample(src,w,h,u,v)}}
+fn nova_damaged_tv(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let src=buf.img.data.clone();let t=ctx.time;
+ let frame=(t*30.0).floor().rem_euclid(997.0);let seed=ctx.params.f("seed")*0.6180339+0.37;
+ let manual=ctx.params.e("controlType")==1;let lo=ctx.params.f("minSignal").min(ctx.params.f("maxSignal"))/100.0;let hi=ctx.params.f("minSignal").max(ctx.params.f("maxSignal"))/100.0;
+ let base=if manual{ctx.params.f("signalStrength")/100.0}else{lo+(hi-lo)*(0.55+0.45*tv_noise(t*0.4+seed*7.0))};
+ let breaking=if manual{0.0}else{ctx.params.f("breakingFrequency").max(0.0)};let q=t*breaking+seed*3.0;let win=q.fract();
+ let burst=if breaking>0.0&&tv_hash(q.floor(),seed+1.0)<0.65{nova_smoothstep(0.0,0.06,win)*(1.0-nova_smoothstep(0.22,0.55,win))*(0.5+0.5*tv_hash(frame,seed+2.0))}else{0.0};
+ let signal=base*(1.0-burst)+lo*burst;let damage=(1.0-signal).clamp(0.0,1.0);let scale=buf.scale.max(0.0001);let mut out=src.clone();
+ for y in 0..h{for x in 0..w{
+  let u=(x as f64+0.5)/w as f64;let v=(y as f64+0.5)/h as f64;let px=x as f64/scale;let py=y as f64/scale;
+  let vr=ctx.params.f("vRollOffset")+ctx.params.f("vRollSpeed")*t+burst*0.1;let hr=ctx.params.f("hRollOffset")+ctx.params.f("hRollSpeed")*t;
+  let mut sx=u;let mut sy=v;let mut blank=false;
+  if ctx.params.f("vRollSpeed")!=0.0||vr.abs()>1e-5{let q=(v+vr).rem_euclid(1.035);if q>1.0{blank=true;}sy=q.min(1.0);}
+  if ctx.params.f("hRollSpeed")!=0.0||hr.abs()>1e-5{let q=(u+hr).rem_euclid(1.03);if q>1.0{blank=true;}sx=q.min(1.0);}
+  let jag=(ctx.params.f("edgeJaggedness")/100.0).clamp(0.0,1.0);let freq=1.5+12.5*jag;let yline=py/h as f64*scale;
+  let edge=match ctx.params.e("edgeShapes"){1=>{let q=(yline*freq-t*0.9+seed).fract();1.0-4.0*(q-0.5).abs()},2=>2.0*(yline*freq-t*0.9+seed).fract()-1.0,_=>(tv_noise(yline*freq*2.0-t*1.8+seed*5.0)*2.0-1.0)*0.7+(tv_noise(yline*freq*7.0+t*2.7+seed*9.0)*2.0-1.0)*0.3};
+  sx+=ctx.params.f("distortedAmount")/100.0*damage*edge/w as f64;
+  let cr=tv_sample(&src,w,h,sx-ctx.params.f("redOffset")/w as f64,sy);let cg=tv_sample(&src,w,h,sx-ctx.params.f("greenOffset")/w as f64,sy);let cb=tv_sample(&src,w,h,sx-ctx.params.f("blueOffset")/w as f64,sy);
+  let mut alpha=cr[3].max(cg[3]).max(cb[3]) as f64;let mut color=[cr[0] as f64,cg[1] as f64,cb[2] as f64];if alpha>1e-5{for c in 0..3{color[c]/=alpha;}}
+  let mut weight=ctx.params.f("ghostStrength")/100.0*0.5;let ghosts=ctx.params.f("ghostCount").round().clamp(0.0,8.0) as usize;
+  for g in 1..=ghosts{let d=ctx.params.f("ghostDistance")*g as f64/w as f64;let s=tv_sample(&src,w,h,sx-d,sy);for c in 0..3{let ghost=if s[3]>1e-5{s[c] as f64/s[3] as f64}else{0.0};color[c]=color[c]*(1.0-weight)+ghost*weight;}alpha=alpha*(1.0-weight)+s[3] as f64*weight;weight*=0.6;}
+  if blank{color=[0.0;3];alpha=0.0;}if sx<0.0||sx>1.0{color=[0.0;3];alpha=src[y*w+x][3] as f64;}
+  let degraded=(ctx.params.f("degradedAmount")/100.0).clamp(0.0,1.0);let lum=color[0]*0.299+color[1]*0.587+color[2]*0.114;let dc=ctx.params.color("degradedColor");
+  let target=if ctx.params.e("degradedTo")==1{let dl=dc[0] as f64*0.299+dc[1] as f64*0.587+dc[2] as f64*0.114;if dl>0.08{[dc[0] as f64*lum/dl,dc[1] as f64*lum/dl,dc[2] as f64*lum/dl]}else{[0.0;3]}}else{[lum;3]};
+  for c in 0..3{color[c]=color[c]*(1.0-degraded)+target[c]*degraded;}
+  let lines=(ctx.params.f("linesStrength")/100.0).clamp(0.0,1.0);let angle=ctx.params.f("linesDirection").to_radians();
+  let proj=(px*(-angle.sin())+py*angle.cos())/ctx.params.f("linesSpacing").max(1.0);let wave=0.5+0.5*(proj-t*0.35).sin();let factor=1.0-lines*0.45+lines*0.9*wave*wave;for c in 0..3{color[c]*=factor;}
+  let interference=(ctx.params.f("interference")/100.0).clamp(0.0,1.0)*damage;let fade=0.5+0.5*((v*1.5-t*0.18+seed)*std::f64::consts::TAU).sin();for c in 0..3{color[c]*=1.0-0.4*interference*fade;}
+  let row=(py/2.0).floor();let lottery=tv_hash(row,frame+seed*31.0);let streak=if lottery>1.0-0.01-0.05*interference{interference*(0.4+0.6*tv_noise(u*w as f64/40.0+row*3.1+frame))}else{0.0};
+  for c in 0..3{color[c]=color[c]*(1.0-streak)+streak;}
+  let noise=(ctx.params.f("noiseAmount")/100.0).clamp(0.0,1.0)*damage;let ns=ctx.params.f("noiseSize").max(0.5);let snow=tv_hash((x as f64/ns).floor()+frame*7.13+seed*19.0,(y as f64/ns).floor()+frame*3.71);
+  for c in 0..3{color[c]=color[c]*(1.0-noise*0.85)+snow*noise*0.85;}
+  let period=ctx.params.f("scanSpacing").max(1.0);let thick=ctx.params.f("scanThickness").clamp(0.0,period);let dist=(py.rem_euclid(period)-period*0.5).abs();
+  let smooth=0.5/scale+ctx.params.f("scanSmoothness")*thick*0.5;let scan=1.0-nova_smoothstep(thick*0.5-smooth,thick*0.5+smooth,dist);
+  let visible=nova_smoothstep(1.5,3.0,period*scale);let scan_factor=1.0-(ctx.params.f("scanAlpha")/100.0).clamp(0.0,1.0)*scan*visible;
+  let mix=(ctx.params.f("mixWithOriginal")/100.0).clamp(0.0,1.0);let orig=ht_straight(src[y*w+x]);
+  for c in 0..3{color[c]=(color[c]*scan_factor).clamp(0.0,1.0);color[c]=color[c]*(1.0-mix)+orig[c]*mix;}
+  out[y*w+x]=[(color[0]*alpha) as f32,(color[1]*alpha) as f32,(color[2]*alpha) as f32,alpha as f32];
+ }}
+ buf.img.data=out;buf
+}
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -2485,6 +2644,121 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     EffectSpec{id:"nova.effect.ae.noisehls",name:"HLS 彩色噪点（AE）",category:"噪点与颗粒",params:vec![p("noiseHue","色相噪点",num(0.0),slider(0.0,1.0,0.0,1.0,3)),p("noiseLightness","亮度噪点",num(0.1),slider(0.0,1.0,0.0,1.0,3)),p("noiseSaturation","饱和度噪点",num(0.0),slider(0.0,1.0,0.0,1.0,3)),p("grainSize","颗粒尺寸",num(1.0),slider(0.5,10.0,0.5,10.0,1)),p("noisePhase","噪点相位",num(0.0),slider(0.0,360.0,0.0,360.0,0))],render:ae_noise_hls,gpu:false,float:true},
     EffectSpec{id:"nova.effect.ae.radialwipe",name:"径向擦除（AE）",category:"转场",params:vec![p("completion","完成度",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("startAngle","起始角度",num(0.0),slider(-360.0,360.0,-360.0,360.0,1)),p("wipe","擦除方向",num(0.0),slider(0.0,2.0,0.0,2.0,0)),p("feather","羽化角度",num(0.0),slider(0.0,30.0,0.0,30.0,1)),p("centerX","中心 X",num(0.5),slider(0.0,1.0,0.0,1.0,3)),p("centerY","中心 Y",num(0.5),slider(0.0,1.0,0.0,1.0,3))],render:ae_radial_wipe,gpu:false,float:true},
     EffectSpec{id:"nova.effect.ae.ramp",name:"渐变（AE）",category:"生成",params:vec![p("startPt","起始点",Value::Vec2([0.0,0.0]),ParamUi::Point),p("endPt","结束点",Value::Vec2([1.0,1.0]),ParamUi::Point),p("startColor","起始颜色",col(0.0,0.0,0.0),ParamUi::Color),p("endColor","结束颜色",col(1.0,1.0,1.0),ParamUi::Color),p("shape","渐变形状",num(0.0),slider(0.0,1.0,0.0,1.0,0)),p("scatter","渐变散射",num(0.0),slider(0.0,1.0,0.0,1.0,2)),p("blend","原图混合",num(0.0),slider(0.0,1.0,0.0,1.0,2))],render:ae_ramp,gpu:false,float:true},
+
+    EffectSpec {
+        id:"com.alightcreative.effects.city_sdf",name:"3D City（程序化城市）",category:"3D",
+        params:vec![
+            p("time","场景时间",num(0.0),slider(0.0,600.0,0.0,600.0,2)),
+            p("camX","摄像机 X",num(13.0),slider(-100.0,100.0,-100.0,100.0,2)),
+            p("camY","摄像机高度",num(3.3),slider(-100.0,100.0,-10.0,10.0,2)),
+            p("camZ","摄像机 Z",num(-3.5),slider(-100.0,100.0,-100.0,100.0,2)),
+            p("yawDeg","水平视角",num(0.0),slider(-360.0,360.0,-360.0,360.0,1)),
+            p("pitchDeg","俯仰角",num(0.0),slider(-89.9,89.9,-89.9,89.9,1)),
+            p("autoRotate","自动 360° 旋转",Value::Bool(false),ParamUi::Checkbox),
+            p("rotateSpeed","旋转速度",num(30.0),slider(-360.0,360.0,-360.0,360.0,1)),
+            p("quality","渲染质量",Value::Enum(1),popup(&["快速预览","标准","高质量"])),
+            p("placeLayer","将素材放入场景",Value::Enum(1),popup(&["关闭","开启"])),
+            p("objPosX","素材位置 X",num(0.0),slider(-20.0,20.0,-20.0,20.0,2)),
+            p("objPosY","素材高度",num(0.02),slider(-2.0,5.0,-2.0,5.0,3)),
+            p("objPosZ","素材位置 Z",num(0.0),slider(-20.0,20.0,-20.0,20.0,2)),
+            p("objYaw","素材旋转 Y",num(0.0),slider(-180.0,180.0,-180.0,180.0,1)),
+            p("objPitch","素材旋转 X",num(0.0),slider(-180.0,180.0,-180.0,180.0,1)),
+            p("objRoll","素材旋转 Z",num(0.0),slider(-180.0,180.0,-180.0,180.0,1)),
+            p("objWidth","素材宽度",num(0.64),slider(0.01,5.0,0.01,5.0,2)),
+            p("objHeight","素材高度",num(0.36),slider(0.01,5.0,0.01,5.0,2)),
+            p("objScale","素材缩放",num(1.0),slider(0.05,10.0,0.05,10.0,2)),
+            p("objOpacity","素材不透明度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),
+        ],render:nova_city,gpu:false,float:true,
+    },
+    EffectSpec {
+        id:"nova.effect.halftone",name:"网点印刷（Halftone）",category:"风格化",
+        params:vec![
+            p("shape","网点形状",Value::Enum(0),popup(&["圆点","线条","方块","菱形"])),
+            p("colorMode","颜色模式",Value::Enum(0),popup(&["双色印刷","保留原图颜色","CMYK 四色"])),
+            p("dotSize","网点尺寸",num(7.0),slider(2.0,60.0,2.0,60.0,1)),
+            p("gridAngle","网格角度",num(45.0),ParamUi::Angle),
+            p("phase","网格偏移",num(0.0),slider(-4.0,4.0,-4.0,4.0,2)),
+            p("softness","边缘柔和度",num(0.0),slider(0.0,1.0,0.0,1.0,2)),
+            p("inkColor","油墨颜色",col(0.063,0.063,0.078),ParamUi::Color),
+            p("paperColor","纸张颜色",col(1.0,1.0,1.0),ParamUi::Color),
+            p("transparentPaper","透明纸张",Value::Bool(false),ParamUi::Checkbox),
+        ],render:nova_halftone,gpu:false,float:true,
+    },
+    EffectSpec {
+        id:"nova.effect.bccdamagedtv",name:"老电视信号损坏（独立实现）",category:"风格化",
+        params:vec![
+            p("controlType","控制模式",Value::Enum(0),popup(&["自动信号","手动信号"])),
+            p("signalStrength","信号强度",num(40.0),slider(0.0,100.0,0.0,100.0,0)),
+            p("breakingFrequency","信号破损频率",num(1.0),slider(0.0,10.0,0.0,10.0,2)),
+            p("maxSignal","最大信号",num(90.0),slider(0.0,100.0,0.0,100.0,0)),
+            p("minSignal","最小信号",num(20.0),slider(0.0,100.0,0.0,100.0,0)),
+            p("seed","随机种子",num(0.0),slider(0.0,1000.0,0.0,1000.0,0)),
+            p("distortedAmount","边缘扭曲量",num(60.0),slider(-300.0,300.0,-300.0,300.0,0)),
+            p("edgeShapes","边缘形状",Value::Enum(0),popup(&["噪声","三角波","锯齿波"])),
+            p("edgeJaggedness","边缘锯齿度",num(40.0),slider(0.0,100.0,0.0,100.0,0)),
+            p("degradedAmount","色彩衰减",num(20.0),slider(0.0,100.0,0.0,100.0,0)),
+            p("degradedTo","衰减颜色",Value::Enum(0),popup(&["黑白","色调"])),
+            p("degradedColor","衰减色",col(0.61,0.90,0.71),ParamUi::Color),
+            p("redOffset","红色偏移",num(3.0),slider(-50.0,50.0,-50.0,50.0,1)),
+            p("greenOffset","绿色偏移",num(0.0),slider(-50.0,50.0,-50.0,50.0,1)),
+            p("blueOffset","蓝色偏移",num(-3.0),slider(-50.0,50.0,-50.0,50.0,1)),
+            p("ghostStrength","重影强度",num(25.0),slider(0.0,100.0,0.0,100.0,0)),
+            p("ghostCount","重影数量",num(2.0),slider(0.0,8.0,0.0,8.0,0)),
+            p("ghostDistance","重影距离",num(40.0),slider(0.0,500.0,0.0,500.0,0)),
+            p("noiseAmount","雪花噪点",num(50.0),slider(0.0,100.0,0.0,100.0,0)),
+            p("noiseSize","噪点尺寸",num(1.5),slider(0.5,20.0,0.5,20.0,1)),
+            p("linesStrength","干扰线强度",num(10.0),slider(0.0,100.0,0.0,100.0,0)),
+            p("linesDirection","干扰线角度",num(15.0),ParamUi::Angle),
+            p("linesSpacing","干扰线间距",num(24.0),slider(2.0,300.0,2.0,300.0,0)),
+            p("scanThickness","扫描线厚度",num(1.5),slider(0.0,20.0,0.0,20.0,1)),
+            p("scanSpacing","扫描线间距",num(4.0),slider(1.0,40.0,1.0,40.0,1)),
+            p("scanSmoothness","扫描线柔和度",num(0.5),slider(0.0,1.0,0.0,1.0,2)),
+            p("scanAlpha","扫描线强度",num(35.0),slider(0.0,100.0,0.0,100.0,0)),
+            p("vRollSpeed","垂直滚动速度",num(0.0),slider(-5.0,5.0,-5.0,5.0,2)),
+            p("vRollOffset","垂直滚动偏移",num(0.0),slider(-1.0,1.0,-1.0,1.0,2)),
+            p("hRollSpeed","水平滚动速度",num(0.0),slider(-5.0,5.0,-5.0,5.0,2)),
+            p("hRollOffset","水平滚动偏移",num(0.0),slider(-1.0,1.0,-1.0,1.0,2)),
+            p("interference","信号干扰",num(30.0),slider(0.0,100.0,0.0,100.0,0)),
+            p("mixWithOriginal","原图混合",num(0.0),slider(0.0,100.0,0.0,100.0,0)),
+        ],render:nova_damaged_tv,gpu:false,float:true,
+    },
+    EffectSpec {
+        id:"nova.effect.bcc3dimageshatter",name:"BCC 3D Image Shatter（独立3D实现）",category:"风格化",
+        params:vec![
+            p("scatter","初始散开",num(0.0),slider(-30000.0,30000.0,-30000.0,30000.0,1)),
+            p("automate","运动方式",Value::Enum(2),popup(&["手动","快速前进","前进","缓慢前进","快速反向","反向","缓慢反向"])),
+            p("particleX","碎片密度",Value::Enum(2),popup(&["1","10","100","1000","10000"])),
+            p("shatter","碎片形状",Value::Enum(1),popup(&["矩形","三角形","条状碎片","随机切割","螺旋切割"])),
+            p("shatterExtra","额外切割",num(4.0),slider(0.0,100.0,0.0,100.0,0)),
+            p("explosion","爆炸模式",Value::Enum(1),popup(&["爆发","柔和爆发","恒定","缓慢加速","加速"])),
+            p("speed","运动速度",num(800.0),slider(-30000.0,30000.0,-30000.0,30000.0,0)),
+            p("light","光照强度",num(30.0),slider(0.0,100.0,0.0,100.0,0)),
+            p("lightAngle","光照角度",num(45.0),ParamUi::Angle),
+            p("lightColor","光照颜色",col(1.0,1.0,1.0),ParamUi::Color),
+            p("velocity","碎片移动方式",Value::Enum(3),popup(&["随机","直线","向心","离心","顺时针螺旋","逆时针螺旋","静止"])),
+            p("speedZ","Z 轴速度",num(15.0),slider(0.0,500.0,0.0,500.0,0)),
+            p("variance","速度随机性",num(5.0),slider(0.0,1000.0,0.0,1000.0,0)),
+            p("velocityAngle","移动角度",num(90.0),ParamUi::Angle),
+            p("centerOfVelocity","运动中心",Value::Vec2([0.6,0.4]),ParamUi::Point),
+            p("radius","作用半径",num(100.0),slider(0.0,2000.0,0.0,2000.0,0)),
+            p("rotX","X 轴旋转",num(60.0),slider(0.0,500.0,0.0,500.0,0)),
+            p("rotY","Y 轴旋转",num(30.0),slider(0.0,500.0,0.0,500.0,0)),
+            p("rotZ","Z 轴旋转",num(30.0),slider(0.0,500.0,0.0,500.0,0)),
+            p("rotateVariance","旋转随机性",num(50.0),slider(0.0,200.0,0.0,200.0,0)),
+            p("gravity","重力",num(400.0),slider(-10000.0,10000.0,-10000.0,10000.0,0)),
+            p("gravityAngle","重力方向",num(180.0),ParamUi::Angle),
+            p("centerOfGravity","重力中心",Value::Vec2([0.5,0.5]),ParamUi::Point),
+            p("grid","碎片网格间距",num(75.0),slider(1.0,300.0,1.0,300.0,1)),
+            p("density","碎片密度",num(100.0),slider(0.0,300.0,0.0,300.0,0)),
+            p("positionVariance","位置随机性",num(0.0),slider(0.0,1000.0,0.0,1000.0,0)),
+            p("size","碎片尺寸",num(100.0),slider(0.0,1000.0,0.0,1000.0,0)),
+            p("sizeVariance","尺寸随机性",num(0.0),slider(-99.9,500.0,-99.9,500.0,0)),
+            p("xyRatio","宽高比例",num(5.0),slider(-99.9,100.0,-99.9,100.0,1)),
+            p("opacity","碎片不透明度",num(100.0),slider(0.0,100.0,0.0,100.0,0)),
+            p("seed","随机种子",num(0.0),slider(-32000.0,32000.0,-32000.0,32000.0,0)),
+            p("mixWithOriginal","原图混合",num(0.0),slider(0.0,100.0,0.0,100.0,0)),
+        ],render:crate::bcc_image_shatter,gpu:false,float:true,
+    },
     ]
 }
 
@@ -3465,6 +3739,21 @@ mod tests {
         for render in [ae_checkerboard,ae_circle,ae_ellipse,ae_color_emboss,ae_color_range,ae_corner_pin,ae_extract,ae_inner_outer_key,ae_iris_wipe,ae_leave_color,ae_median,ae_noise_hls,ae_radial_wipe,ae_ramp]{
             let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
             assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
+        }
+    }
+
+
+    #[test]
+    fn nova_priority_3d_and_stylize_effects_produce_finite_pixels() {
+        for id in ["com.alightcreative.effects.city_sdf","nova.effect.halftone","nova.effect.bccdamagedtv","nova.effect.bcc3dimageshatter"] {
+            let spec=crate::find(id).expect(id);
+            let params=Params{values:spec.params.iter().map(|p|(p.id.to_string(),p.default.clone())).collect()};
+            let ctx=EffectCtx{params:&params,time:0.73,layer_size:[16.0,12.0],seed:11,adjustment:false,env:Default::default()};
+            let mut image=effectcraft_raster::Image::new(16,12);
+            for(i,pixel)in image.data.iter_mut().enumerate(){*pixel=[(i%16) as f32/15.0,(i/16) as f32/11.0,0.35,1.0];}
+            let out=(spec.render)(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});
+            assert_eq!(out.img.width,16,"{id}");assert_eq!(out.img.height,12,"{id}");
+            assert!(out.img.data.iter().flatten().all(|v|v.is_finite()),"{id}");
         }
     }
 
