@@ -355,6 +355,96 @@ half4 main(float2 coord) {{
 }}
 """,
         "cover_file": "nova-effect-ae-mosaic.png",
+    },
+    {
+        "id": "nova-capcut-bleach-bypass",
+        "name": "漂白旁路（CapCut）",
+        "category": "color",
+        "description": "高对比、低饱和并提升亮部的漂白旁路电影效果。",
+        "aliases": ["Bleach Bypass (CapCut)", "nova.effect.capcut.bleach-bypass"],
+        "params": [
+            {"id": "amount", "label": "强度", "type": "float", "default": 0.8, "min": 0.0, "max": 1.0, "step": 0.01},
+            {"id": "contrast", "label": "对比度", "type": "float", "default": 1.35, "min": 0.5, "max": 2.5, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of CapCut Bleach Bypass.
+uniform shader image;
+uniform float amount;
+uniform float contrast;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float3 c = float3(src.rgb);
+    float lum = dot(c, float3(0.299, 0.587, 0.114));
+    float3 gray = float3(lum);
+    float3 screen = 1.0 - (1.0 - c) * (1.0 - gray);
+    float3 bb = (screen - 0.5) * contrast + 0.5;
+    bb = mix(gray, bb, 0.6);
+    return half4(mix(c, bb, amount), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-bleach-bypass.png",
+    },
+    {
+        "id": "nova-capcut-cross-process",
+        "name": "交叉冲印（CapCut）",
+        "category": "color",
+        "description": "通过 RGB 分通道曲线形成青色与洋红色交叉冲印效果。",
+        "aliases": ["Cross Process (CapCut)", "nova.effect.capcut.cross.process"],
+        "params": [{"id": "intensity", "label": "强度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}],
+        "sksl": f"""// {MARKER}: native SkSL port of CapCut Cross Process.
+uniform shader image;
+uniform float intensity;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float3 c = float3(src.rgb);
+    c.r = c.r < 0.5 ? c.r * 0.8 + 0.05 : 1.0 - (1.0 - c.r) * 0.6;
+    c.g = c.g < 0.5 ? c.g * 1.1 - 0.02 : 1.0 - (1.0 - c.g) * 0.9;
+    c.b = c.b < 0.5 ? c.b * 0.7 + 0.15 : 1.0 - (1.0 - c.b) * 0.7;
+    return half4(mix(float3(src.rgb), clamp(c, 0.0, 1.0), intensity), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-cross-process.png",
+    },
+    {
+        "id": "nova-capcut-clean",
+        "name": "清透（CapCut）",
+        "category": "color",
+        "description": "轻微提亮白色、改善肤色亮度并增加少量对比和饱和度。",
+        "aliases": ["Clean (CapCut)", "nova.effect.capcut.clean"],
+        "params": [{"id": "intensity", "label": "强度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}],
+        "sksl": f"""// {MARKER}: native SkSL port of CapCut Clean.
+uniform shader image;
+uniform float intensity;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float3 rgb = float3(src.rgb);
+    float3 clean = pow(max(rgb, 0.0), float3(0.92));
+    float y = dot(clean, float3(0.299, 0.587, 0.114));
+    clean += float3(0.04, 0.03, 0.02) * smoothstep(0.3, 0.9, y);
+    float gray = dot(clean, float3(0.299, 0.587, 0.114));
+    clean = mix(float3(gray), clean, 1.08);
+    return half4(mix(rgb, clamp(clean, 0.0, 1.0), intensity), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-clean.png",
+    },
+    {
+        "id": "nova-capcut-cinema-bars",
+        "name": "电影黑边（CapCut）",
+        "category": "stylize",
+        "description": "在画面上下方添加可调高度的电影宽银幕黑边。",
+        "aliases": ["Cinema Bars (CapCut)", "nova.effect.capcut.cinema.bars"],
+        "params": [{"id": "size", "label": "黑边高度", "type": "float", "default": 0.12, "min": 0.0, "max": 0.3, "step": 0.005}],
+        "sksl": f"""// {MARKER}: native SkSL port of CapCut Cinema Bars.
+uniform shader image;
+uniform float2 size;
+uniform float barSize;
+half4 main(float2 coord) {{
+    float y = coord.y / max(size.y, 1.0);
+    if (y < barSize || y > 1.0 - barSize) return half4(0.0, 0.0, 0.0, 1.0);
+    return image.eval(coord);
+}}
+""",
+        "cover_file": "nova-effect-capcut-cinema-bars.png",
     }
 ]
 
@@ -392,11 +482,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported fourteen Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported eighteen Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 14
+    assert len({item["id"] for item in EFFECTS}) == 18
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
