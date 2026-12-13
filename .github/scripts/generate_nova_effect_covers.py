@@ -532,6 +532,28 @@ def capcut_silver_cover(rgb: np.ndarray) -> np.ndarray:
     return np.clip(y * np.array([0.88, 0.94, 1.0], dtype=np.float32), 0.0, 1.0)
 
 
+
+def ae_alpha_from_max(rgb: np.ndarray) -> np.ndarray:
+    alpha = np.max(rgb, axis=2, keepdims=True)
+    return np.repeat(alpha, 3, axis=2)
+
+def capcut_warm_fade(rgb: np.ndarray) -> np.ndarray:
+    faded = (rgb - 0.5) * 0.7 + 0.5
+    return np.clip(faded * 0.88 + np.array([0.10, 0.055, 0.0], dtype=np.float32), 0.0, 1.0)
+
+def ae_fill(rgb: np.ndarray) -> np.ndarray:
+    y = np.sum(rgb * np.array([0.299, 0.587, 0.114], dtype=np.float32), axis=2, keepdims=True)
+    mask = np.clip(y * 0.8 + 0.2, 0.0, 1.0)
+    fill = np.array([1.0, 0.08, 0.04], dtype=np.float32)
+    return np.clip(fill * mask + rgb * (1.0 - mask) * 0.25, 0.0, 1.0)
+
+def capcut_gradient_map(rgb: np.ndarray) -> np.ndarray:
+    y = np.sum(rgb * np.array([0.299, 0.587, 0.114], dtype=np.float32), axis=2, keepdims=True)
+    low = np.array([0.07, 0.0, 0.2], dtype=np.float32)
+    high = np.array([1.0, 0.75, 0.44], dtype=np.float32)
+    return np.clip(low + (high - low) * np.power(np.clip(y, 0.0, 1.0), 1.0), 0.0, 1.0)
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -619,6 +641,10 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.cold.fade": ("nova-effect-capcut-cold-fade.png", capcut_cold_fade_cover(base)),
         "nova.effect.capcut.pastel": ("nova-effect-capcut-pastel.png", capcut_pastel_cover(base)),
         "nova.effect.capcut.silver": ("nova-effect-capcut-silver.png", capcut_silver_cover(base)),
+        "nova.effect.ae.alphafrommax": ("nova-effect-ae-alpha-from-max.png", ae_alpha_from_max(base)),
+        "nova.effect.capcut.warm.fade": ("nova-effect-capcut-warm-fade.png", capcut_warm_fade(base)),
+        "nova.effect.aefill": ("nova-effect-ae-fill.png", ae_fill(base)),
+        "nova.effect.capcut.gradient.map": ("nova-effect-capcut-gradient-map.png", capcut_gradient_map(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -713,6 +739,10 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.cold.fade": {"fade": 0.3},
                 "nova.effect.capcut.pastel": {"intensity": 0.85},
                 "nova.effect.capcut.silver": {"intensity": 0.9},
+                "nova.effect.ae.alphafrommax": {"preserveRGB": 0.0, "invertColors": 0.0},
+                "nova.effect.capcut.warm.fade": {"fade": 0.3},
+                "nova.effect.aefill": {"color": "#FF0000", "invert": 0.0, "opacity": 1.0},
+                "nova.effect.capcut.gradient.map": {"low": "#120033", "high": "#FFBF70", "gamma": 1.0},
 
             }[effect_id],
         }
@@ -784,6 +814,10 @@ def self_test() -> None:
     assert not np.allclose(vegas_black_white_cover(fixture), fixture)
     assert not np.allclose(vegas_brightness_contrast_cover(fixture), fixture)
     for transform in (vibrance_cover, am_invert_cover, solarize_cover, ae_posterize_cover, ae_threshold_cover, capcut_cold_fade_cover, capcut_pastel_cover, capcut_silver_cover):
+        result = transform(fixture)
+        assert result.shape == fixture.shape and np.isfinite(result).all()
+        assert not np.allclose(result, fixture)
+    for transform in (ae_alpha_from_max, capcut_warm_fade, ae_fill, capcut_gradient_map):
         result = transform(fixture)
         assert result.shape == fixture.shape and np.isfinite(result).all()
         assert not np.allclose(result, fixture)
