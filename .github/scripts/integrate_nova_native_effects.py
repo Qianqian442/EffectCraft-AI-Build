@@ -466,7 +466,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if time_end < 0:
         raise SystemExit("EffectCraft TIME_DEPENDENT list is malformed")
     time_block = current[time_start:time_end]
-    for effect_id in ("nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt"):
+    for effect_id in ("nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch"):
         line = f'    "{effect_id}",\\n'
         if line not in time_block:
             time_block += line
@@ -487,14 +487,14 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     time_start = check.find("pub const TIME_DEPENDENT:")
     time_end = check.find("];", time_start)
     time_block = check[time_start:time_end]
-    for effect_id in ("com.alightcreative.effects.city_sdf", "nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt"):
+    for effect_id in ("com.alightcreative.effects.city_sdf", "nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch"):
         if f'"{effect_id}"' not in time_block:
             raise SystemExit(f"Time-driven effect is missing cache invalidation declaration: {effect_id}")
     ui = (effectcraft / "crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
     build = (effectcraft / "crates/ui-egui/build.rs").read_text(encoding="utf-8")
     if "paint_effect_cover(&ctx, lp" not in ui or "NOVA_EFFECT_COVERS_BUILD_CFG_V1" not in build:
         raise SystemExit("Nova effect cover renderer/build flags were not installed")
-    print("Integrated native Nova image effects, BCC 3D shatter adapter, clean-room 3D City, Gaussian point-cloud, Vox Pattern, Voxel Sorter, crystallize, LED matrix and CRT renderers, and effect-cover hooks.")
+    print("Integrated native Nova image effects, BCC 3D shatter adapter, clean-room 3D City, Gaussian point-cloud, Vox Pattern, Voxel Sorter and ten archive-driven stylizers, with localized controls and browser covers.")
 
 
 if __name__ == "__main__":
