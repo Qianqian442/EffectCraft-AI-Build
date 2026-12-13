@@ -559,3 +559,10 @@ Validation remains pending the current GitHub Actions run and Android preview/pl
 Added a matching AM EffectCatalog effect `nova-city-3d` for the native Ae 3D City renderer. It uses a bounded ray-marched procedural skyline with per-block building density and height, street width, camera yaw/pitch/height/distance, deterministic city seed, night-window emission, environment lighting, fog and source-image blend. The AM entry has a dedicated skyline cover. The importer target is now 229 catalog records and the cover validation target is 233 mappings.
 
 The Ae `city_sdf.rs` renderer was already present and remains copied into the pinned engine checkout by the native integration script; this addition makes the 3D City effect visible in the AM catalog too. Shader compilation and runtime validation remain subject to the workflow.
+
+
+## BCC 3D Image Shatter in AM (2026-12-13)
+
+Added a matching AM catalog effect `nova-bcc-3d-image-shatter`, with Chinese controls for fragment grid density, 3D scatter/depth, rotation, gravity, fragment shape, edge glow, lighting, seed and blend. Its SkSL projects source-image fragments with deterministic cell-based offsets and perspective scaling; the Ae path continues to use the native 3D `PiecePlan`/polygon-shatter renderer adapter. Both use a dedicated BCC 3D Image Shatter cover. The AM importer target is now 230 records; the 3D cover count remains 233 because the BCC cover was added in the previous cover batch.
+
+This is a clean-room renderer/adapter for the described effect behavior, not a copy of a proprietary BCC binary. Runtime shader and Android playback tests remain required.
