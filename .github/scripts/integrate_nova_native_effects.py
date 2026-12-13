@@ -227,11 +227,11 @@ def patch_build_script(path: Path, manifest_path: Path) -> None:
         loop_start = source.find("    for (cfg, file) in [", start)
         if loop_start < 0:
             raise SystemExit("Could not isolate existing Nova cover build cfg list")
-        close_match = re.search(r"(?m)^    }\\r?$", source[loop_start:])
+        close_match = re.search(r"(?m)^    }\r?$", source[loop_start:])
         if close_match is None:
             raise SystemExit("Could not find end of Nova cover build cfg list")
         close = loop_start + close_match.start()
-        line_end = source.find("\\n", close)
+        line_end = source.find("\n", close)
         if line_end < 0:
             line_end = len(source)
         else:
