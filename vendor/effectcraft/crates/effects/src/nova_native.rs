@@ -1570,6 +1570,31 @@ fn nv_luma_fade(ctx:&EffectCtx,mut buf:Buf)->Buf{
  for p in &mut buf.img.data{let mut sum=0.0_f32;for c in 0..4{let v=p[c]*(1.0-interpolation)+p[c]*interpolation;sum+=v*v;}let mask=sum.sqrt().max(0.000001).powf(intensity).min(1.0);for c in 0..3{p[c]*=mask;}p[3]*=mask;}buf
 }
 
+
+fn nv_channel_invert(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let channel=ctx.params.f("_channel").clamp(0.0,7.0) as usize;let blend=ctx.params.f("_blend_with_original").clamp(0.0,1.0) as f32;
+ for p in &mut buf.img.data{let src=[p[0],p[1],p[2]];let mut inv=src;let mask=match channel{0=>[true,true,true],1=>[true,false,false],2=>[false,true,false],3=>[false,false,true],4=>[true,true,false],5=>[true,false,true],6=>[false,true,true],_=>[true,true,true]};for c in 0..3{if mask[c]{inv[c]=1.0-src[c];}}for c in 0..3{p[c]=src[c]*(1.0-blend)+inv[c]*blend;}}buf
+}
+fn nv_find_edges(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let invert=ctx.params.f("_invert")>=0.5;let blend=ctx.params.f("_blend_with_original").clamp(0.0,1.0) as f32;let threshold=ctx.params.f("_threshold").clamp(0.0,1.0) as f32;
+ let lum=|x:usize,y:usize|{let p=src[y*w+x];(p[0]*p[0]+p[1]*p[1]+p[2]*p[2]).sqrt()};
+ for y in 0..h{for x in 0..w{let l=|dx:isize,dy:isize|lum((x as isize+dx).clamp(0,w as isize-1) as usize,(y as isize+dy).clamp(0,h as isize-1) as usize);let gx=-l(-1,-1)-2.0*l(-1,0)-l(-1,1)+l(1,-1)+2.0*l(1,0)+l(1,1);let gy=l(-1,-1)+2.0*l(0,-1)+l(1,-1)-l(-1,1)-2.0*l(0,1)-l(1,1);let mut edge=((gx*gx+gy*gy).sqrt()).clamp(0.0,1.0);if edge<threshold{edge=0.0;}if invert{edge=1.0-edge;}let i=y*w+x;for c in 0..3{buf.img.data[i][c]=edge*(1.0-blend)+src[i][c]*blend;}buf.img.data[i][3]=src[i][3];}}buf
+}
+fn nv_emboss(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let angle=ctx.params.f("_direction").to_radians();let radius=(ctx.params.f("_relief").clamp(0.0,50.0)*0.001*buf.scale.max(0.01));let contrast=ctx.params.f("_contrast").clamp(0.0,1.0) as f32;let bw=ctx.params.f("_bw")>=0.5;let invert=ctx.params.f("_invert")>=0.5;
+ for y in 0..h{for x in 0..w{let dx=angle.cos()*radius*w as f64;let dy=angle.sin()*radius*h as f64;let sample=|sx:f64,sy:f64|{let ix=sx.round().clamp(0.0,(w-1) as f64) as usize;let iy=sy.round().clamp(0.0,(h-1) as f64) as usize;src[iy*w+ix]};let a=sample(x as f64+dx,y as f64+dy);let b=sample(x as f64-dx,y as f64-dy);let i=y*w+x;for c in 0..3{let v=(0.5+(a[c]-b[c])*contrast*4.0).clamp(0.0,1.0);let v=if invert{1.0-v}else{v};buf.img.data[i][c]=if bw{v}else{src[i][c]*0.5+v*0.5};}buf.img.data[i][3]=src[i][3];}}buf
+}
+fn nv_tint(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let black=ctx.params.color("_map_black_to");let white=ctx.params.color("_map_white_to");let amount=ctx.params.f("_amount_to_tint").clamp(0.0,1.0) as f32;
+ for p in &mut buf.img.data{let y=p[0]*0.3+p[1]*0.59+p[2]*0.11;for c in 0..3{let tint=black[c]+(white[c]-black[c])*y;p[c]=p[c]*(1.0-amount)+tint*amount;}}buf
+}
+fn nv_grain(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let amount=ctx.params.f("_amount").clamp(0.0,200.0) as f32/100.0;let multiply=ctx.params.f("_blend_mode")>=0.5;
+ for (i,p) in buf.img.data.iter_mut().enumerate(){let seed=i as f64*12.9898+ctx.time*10.0+100.0;let n=((seed.sin()*43758.5453).rem_euclid(1.0) as f32-0.5)*amount;for c in 0..3{p[c]=if multiply{(p[c]*(1.0+n)).clamp(0.0,1.0)}else{(p[c]+n).clamp(0.0,1.0)};}}buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -2289,6 +2314,24 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     EffectSpec { id:"nv.effect.nodevideo-assetstore-luma-fade", name:"NV 亮度淡化", category:"抠像",
         params:vec![p("_intensity","强度",num(10.0),slider(-20.0,20.0,-20.0,20.0,2)),p("_interpolation","插值",num(0.0),slider(0.0,1.0,0.0,1.0,2))],
         render:nv_luma_fade,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-channel-invert", name:"NV 通道反相", category:"色彩",
+        params:vec![p("_channel","通道",num(0.0),slider(0.0,7.0,0.0,7.0,0)),p("_blend_with_original","与原图混合",num(0.0),slider(0.0,1.0,0.0,1.0,2))],
+        render:nv_channel_invert,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-stylize-invert", name:"NV 反相", category:"色彩",
+        params:vec![p("_channel","通道",num(0.0),slider(0.0,7.0,0.0,7.0,0)),p("_blend_with_original","与原图混合",num(0.0),slider(0.0,1.0,0.0,1.0,2))],
+        render:nv_channel_invert,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-stylize-find-edges", name:"NV 查找边缘", category:"风格化",
+        params:vec![p("_invert","反相",num(1.0),slider(0.0,1.0,0.0,1.0,0)),p("_blend_with_original","与原图混合",num(0.0),slider(0.0,1.0,0.0,1.0,2)),p("_threshold","阈值",num(0.1),slider(0.0,1.0,0.0,1.0,2))],
+        render:nv_find_edges,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-stylize-emboss", name:"NV 浮雕", category:"风格化",
+        params:vec![p("_direction","方向",num(45.0),slider(0.0,360.0,0.0,360.0,0)),p("_relief","浮雕深度",num(5.0),slider(0.0,50.0,0.0,50.0,0)),p("_contrast","对比度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),p("_bw","黑白",num(0.0),slider(0.0,1.0,0.0,1.0,0)),p("_invert","反相",num(0.0),slider(0.0,1.0,0.0,1.0,0))],
+        render:nv_emboss,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-tint", name:"NV 色调映射", category:"色彩",
+        params:vec![p("_map_black_to","黑色映射",col(0.0,0.0,0.0),ParamUi::Color),p("_map_white_to","白色映射",col(1.0,1.0,1.0),ParamUi::Color),p("_amount_to_tint","着色强度",num(1.0),slider(0.0,1.0,0.0,1.0,2))],
+        render:nv_tint,gpu:false,float:true },
+    EffectSpec { id:"nv.effect.nodevideo-effect-noise-grain-grain", name:"NV 胶片颗粒", category:"纹理",
+        params:vec![p("_amount","强度",num(20.0),slider(0.0,200.0,0.0,200.0,0)),p("_blend_mode","混合模式",num(0.0),slider(0.0,1.0,0.0,1.0,0))],
+        render:nv_grain,gpu:false,float:true },
 
 
     ]
@@ -3181,6 +3224,23 @@ mod tests {
         let mut image=effectcraft_raster::Image::new(4,4);
         for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
         for render in [nv_gaussian_blur,nv_luma_key,nv_rgb_radial,nv_vignette,nv_depth_generator,nv_luma_fade]{
+            let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+            assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
+        }
+    }
+
+    #[test]
+    fn nodevideo_invert_edges_emboss_tint_and_grain_batch_returns_finite_pixels() {
+        let params=Params{values:HashMap::from([
+            ("_channel".into(),Value::Scalar(0.0)),("_blend_with_original".into(),Value::Scalar(0.0)),("_invert".into(),Value::Scalar(1.0)),("_threshold".into(),Value::Scalar(0.1)),
+            ("_direction".into(),Value::Scalar(45.0)),("_relief".into(),Value::Scalar(5.0)),("_contrast".into(),Value::Scalar(1.0)),("_bw".into(),Value::Scalar(0.0)),
+            ("_map_black_to".into(),Value::Color([0.0,0.0,0.0,1.0])),("_map_white_to".into(),Value::Color([1.0,0.8,0.5,1.0])),("_amount_to_tint".into(),Value::Scalar(1.0)),
+            ("_amount".into(),Value::Scalar(20.0)),("_blend_mode".into(),Value::Scalar(0.0))
+        ])};
+        let ctx=EffectCtx{params:&params,time:0.3,layer_size:[4.0,4.0],seed:11,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(4,4);
+        for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
+        for render in [nv_channel_invert,nv_find_edges,nv_emboss,nv_tint,nv_grain]{
             let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
             assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
         }
