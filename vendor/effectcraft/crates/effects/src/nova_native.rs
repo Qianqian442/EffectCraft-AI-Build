@@ -278,6 +278,50 @@ fn nova_vibrance(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn am_invert(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    for px in &mut buf.img.data {
+        if ctx.params.b("invertRed") { px[0] = 1.0 - px[0]; }
+        if ctx.params.b("invertGreen") { px[1] = 1.0 - px[1]; }
+        if ctx.params.b("invertBlue") { px[2] = 1.0 - px[2]; }
+    }
+    buf
+}
+
+fn solarize_channel(value: f32, level: f32, softness: f32) -> f32 {
+    let folded = 1.0 - (value - level).abs() / (1.0 - level).max(0.001);
+    let lo = level - softness;
+    let hi = level + softness;
+    let t = if hi <= lo { if value >= hi { 1.0 } else { 0.0 } } else {
+        ((value - lo) / (hi - lo)).clamp(0.0, 1.0)
+    };
+    let smooth = t * t * (3.0 - 2.0 * t);
+    (value + (folded - value) * smooth).clamp(0.0, 1.0)
+}
+
+fn solarize(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let level = ctx.params.f("level").clamp(0.0, 1.0) as f32;
+    let softness = ctx.params.f("softness").clamp(0.001, 0.6) as f32;
+    let channels = ctx.params.e("channels");
+    for px in &mut buf.img.data {
+        match channels {
+            1 => {
+                for c in 0..3 { px[c] = solarize_channel(px[c], level, softness); }
+            }
+            2 => px[0] = solarize_channel(px[0], level, softness),
+            3 => px[1] = solarize_channel(px[1], level, softness),
+            4 => px[2] = solarize_channel(px[2], level, softness),
+            _ => {
+                let luma = px[0] * 0.299 + px[1] * 0.587 + px[2] * 0.114;
+                let folded = solarize_channel(luma, level, softness);
+                let factor = if luma > 0.0001 { folded / luma } else { 0.0 };
+                for c in 0..3 { px[c] = (px[c] * factor).clamp(0.0, 1.0); }
+            }
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -422,6 +466,26 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("skinProtect", "肤色保护", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 2)),
         ],
         render: nova_vibrance, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.am-invert",
+        name: "反相（AM）",
+        category: "Color Correction",
+        params: vec![
+            p("invertRed", "反相红色", Value::Bool(true), ParamUi::Checkbox),
+            p("invertGreen", "反相绿色", Value::Bool(true), ParamUi::Checkbox),
+            p("invertBlue", "反相蓝色", Value::Bool(true), ParamUi::Checkbox),
+        ],
+        render: am_invert, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.solarize",
+        name: "曝光反转（Solarize）",
+        category: "Color Correction",
+        params: vec![
+            p("level", "阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 2)),
+            p("softness", "过渡柔和度", num(0.15), slider(0.001, 0.6, 0.001, 0.6, 3)),
+            p("channels", "作用范围", Value::Enum(0), ParamUi::Popup { options: vec!["亮度".into(), "逐通道".into(), "仅红色".into(), "仅绿色".into(), "仅蓝色".into()] }),
+        ],
+        render: solarize, gpu: false, float: true,
     }]
 }
 
@@ -432,6 +496,40 @@ mod tests {
     use std::collections::HashMap;
 
 
+
+    #[test]
+    fn am_invert_toggles_channels_and_preserves_alpha() {
+        let params = Params { values: HashMap::from([
+            ("invertRed".to_string(), Value::Bool(true)),
+            ("invertGreen".to_string(), Value::Bool(false)),
+            ("invertBlue".to_string(), Value::Bool(true)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.2, 0.4, 0.8, 0.37];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = am_invert(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert!((out.img.data[0][0] - 0.8).abs() < 1e-6);
+        assert!((out.img.data[0][1] - 0.4).abs() < 1e-6);
+        assert!((out.img.data[0][2] - 0.2).abs() < 1e-6);
+        assert_eq!(out.img.data[0][3], 0.37);
+    }
+
+    #[test]
+    fn solarize_luminance_and_channel_modes_preserve_alpha() {
+        let params = Params { values: HashMap::from([
+            ("level".to_string(), Value::Scalar(0.5)),
+            ("softness".to_string(), Value::Scalar(0.001)),
+            ("channels".to_string(), Value::Enum(1)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.9, 0.1, 0.2, 0.62];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = solarize(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert!(out.img.data[0][0] < 0.3);
+        assert!((out.img.data[0][1] - 0.1).abs() < 1e-6);
+        assert!((out.img.data[0][2] - 0.2).abs() < 1e-6);
+        assert_eq!(out.img.data[0][3], 0.62);
+    }
 
     #[test]
     fn vegas_color_effects_follow_xml_math_and_preserve_alpha() {
