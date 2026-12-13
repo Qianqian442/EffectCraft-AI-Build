@@ -810,6 +810,51 @@ fn capcut_pop_art(_ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn ae_levels(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let channel = ctx.params.f("channel").round() as i32;
+    let input_black = ctx.params.f("inputBlack") as f32;
+    let input_white = ctx.params.f("inputWhite") as f32;
+    let gamma = ctx.params.f("gamma").clamp(0.0, 5.0) as f32;
+    let output_black = ctx.params.f("outputBlack") as f32;
+    let output_white = ctx.params.f("outputWhite") as f32;
+    let apply = |x: f32| -> f32 {
+        let span = input_white - input_black;
+        let t = if span.abs() > f32::EPSILON {
+            ((x - input_black) / span).clamp(0.0, 1.0)
+        } else if x >= input_black { 1.0 } else { 0.0 };
+        let shaped = if gamma > 0.0 { t.powf(1.0 / gamma) } else if t >= 1.0 { 1.0 } else { 0.0 };
+        (output_black + (output_white - output_black) * shaped).clamp(0.0, 1.0)
+    };
+    for pixel in &mut buf.img.data {
+        match channel {
+            1 => pixel[0] = apply(pixel[0]),
+            2 => pixel[1] = apply(pixel[1]),
+            3 => pixel[2] = apply(pixel[2]),
+            4 => pixel[3] = apply(pixel[3]),
+            _ => { pixel[0] = apply(pixel[0]); pixel[1] = apply(pixel[1]); pixel[2] = apply(pixel[2]); }
+        }
+    }
+    buf
+}
+
+fn ae_cc_threshold(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let threshold = ctx.params.f("threshold").clamp(0.0, 1.0) as f32;
+    let channel = ctx.params.f("channel").round().clamp(0.0, 4.0) as i32;
+    let invert = ctx.params.f("invert") >= 0.5;
+    let blend = ctx.params.f("blendWithOriginal").clamp(0.0, 1.0) as f32;
+    for pixel in &mut buf.img.data {
+        let value = match channel {
+            1 => pixel[0], 2 => pixel[1], 3 => pixel[2], 4 => pixel[3],
+            _ => pixel[0]*0.299 + pixel[1]*0.587 + pixel[2]*0.114,
+        };
+        let mut binary = if value >= threshold { 1.0 } else { 0.0 };
+        if invert { binary = 1.0 - binary; }
+        for c in 0..3 { pixel[c] += (binary - pixel[c]) * blend; }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1190,6 +1235,30 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         category: "风格化",
         params: vec![],
         render: capcut_pop_art, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.aelevels",
+        name: "色阶（AE）",
+        category: "色彩校正",
+        params: vec![
+            p("channel", "作用通道", num(0.0), slider(0.0, 4.0, 0.0, 4.0, 0)),
+            p("inputBlack", "输入黑场", num(0.0), slider(-1.0, 2.0, -1.0, 2.0, 3)),
+            p("inputWhite", "输入白场", num(1.0), slider(-1.0, 2.0, -1.0, 2.0, 3)),
+            p("gamma", "伽马", num(1.0), slider(0.0, 5.0, 0.0, 5.0, 3)),
+            p("outputBlack", "输出黑场", num(0.0), slider(-1.0, 2.0, -1.0, 2.0, 3)),
+            p("outputWhite", "输出白场", num(1.0), slider(-1.0, 2.0, -1.0, 2.0, 3)),
+        ],
+        render: ae_levels, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.ccthreshold",
+        name: "CC 阈值（AE）",
+        category: "色彩校正",
+        params: vec![
+            p("threshold", "阈值", num(0.5), slider(0.0, 1.0, 0.0, 1.0, 3)),
+            p("channel", "作用通道", num(0.0), slider(0.0, 4.0, 0.0, 4.0, 0)),
+            p("invert", "反转结果", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 0)),
+            p("blendWithOriginal", "与原图混合", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
+        ],
+        render: ae_cc_threshold, gpu: false, float: true,
     }]
 }
 
@@ -1201,6 +1270,42 @@ mod tests {
 
 
 
+
+
+    #[test]
+    fn ae_levels_adjusts_rgb_and_selected_alpha_channel() {
+        let params = Params { values: HashMap::from([
+            ("channel".to_string(), Value::Scalar(0.0)),
+            ("inputBlack".to_string(), Value::Scalar(0.2)),
+            ("inputWhite".to_string(), Value::Scalar(0.8)),
+            ("gamma".to_string(), Value::Scalar(1.0)),
+            ("outputBlack".to_string(), Value::Scalar(0.0)),
+            ("outputWhite".to_string(), Value::Scalar(1.0)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1,1);
+        image.data[0] = [0.5,0.2,0.8,0.37];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0,1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_levels(&ctx, Buf { img: image, offset: [0.0,0.0], scale: 1.0 });
+        assert!((out.img.data[0][0] - 0.5).abs() < 1e-6);
+        assert!((out.img.data[0][1] - 0.0).abs() < 1e-6);
+        assert!((out.img.data[0][2] - 1.0).abs() < 1e-6);
+        assert_eq!(out.img.data[0][3], 0.37);
+    }
+
+    #[test]
+    fn ae_cc_threshold_selects_channel_inverts_and_blends() {
+        let params = Params { values: HashMap::from([
+            ("threshold".to_string(), Value::Scalar(0.5)),
+            ("channel".to_string(), Value::Scalar(1.0)),
+            ("invert".to_string(), Value::Scalar(1.0)),
+            ("blendWithOriginal".to_string(), Value::Scalar(1.0)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1,1);
+        image.data[0] = [0.8,0.2,0.4,0.6];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0,1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_cc_threshold(&ctx, Buf { img: image, offset: [0.0,0.0], scale: 1.0 });
+        assert_eq!(out.img.data[0], [0.0,0.0,0.0,0.6]);
+    }
 
     #[test]
     fn capcut_thermal_maps_luma_to_infrared_palette() {
