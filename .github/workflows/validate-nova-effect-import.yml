@@ -1,0 +1,30 @@
+name: Validate Nova effect archive importer
+
+on:
+  push:
+    branches: [ae/nova-effects-audit]
+    paths:
+      - '.github/scripts/import_nova_effect_archive.py'
+      - '.github/scripts/test_import_nova_effect_archive.py'
+      - '.github/workflows/validate-nova-effect-import.yml'
+  pull_request:
+    paths:
+      - '.github/scripts/import_nova_effect_archive.py'
+      - '.github/scripts/test_import_nova_effect_archive.py'
+      - '.github/workflows/validate-nova-effect-import.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-importer:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Python syntax
+        run: python3 -m py_compile .github/scripts/import_nova_effect_archive.py .github/scripts/test_import_nova_effect_archive.py
+      - name: Test archive inventory, metadata retention and path safety
+        run: python3 .github/scripts/test_import_nova_effect_archive.py
+      - name: Check patch whitespace
+        run: git diff --check
