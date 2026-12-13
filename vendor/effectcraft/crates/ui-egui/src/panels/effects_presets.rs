@@ -84,8 +84,6 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.ae.ccthreshold" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-cc-threshold.png"))[..]),
         #[cfg(nova_ae_cc_threshold_rgb_cover)]
         "nova.effect.ae.ccthresholdrgb" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-cc-threshold-rgb.png"))[..]),
-        #[cfg(nova_ae_exposure_native_cover)]
-        "nova.effect.ae.exposure" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-exposure-native.png"))[..]),
         _ => None,
     }
 }
