@@ -127,3 +127,14 @@ Added two further native CPU image effects from the supplied XML contracts:
 - `nova.effect.solarize`: threshold/softness solarization with luminance, all-channel, or per-channel modes.
 
 Both are registered through `nova_native::specs()` in the EffectCraft registry and have regression tests for channel behavior and alpha preservation. Source-registered native image-stage count is now eighteen. This does not imply the complete archive has been ported: these two new entries have not yet been added to the AM EffectCatalog or the per-effect dog-reference cover pipeline, and CI is pending. No APK/device verification is claimed.
+
+
+## Native image-stage batch 5 (2026-12-13)
+
+Added four more image-stage implementations from the supplied AE XML shader contracts:
+- `nova.effect.ae.posterize`: per-channel level quantization using the AE-specific `floor(channel * levels) / (levels - 1)` rule.
+- `nova.effect.ae.alphafrommax`: derives alpha from the maximum RGB channel, with optional RGB preservation and color inversion.
+- `nova.effect.ae.ccthresholdrgb`: independent red/green/blue thresholds, inversion and blend-with-original.
+- `nova.effect.ae.threshold`: Rec.601 luma thresholding.
+
+Each effect has its own native parameters and regression test. Source-registered native image-stage count is now twenty-two. These four are not yet present in the AM EffectCatalog or the per-effect dog-photo cover generator; their Android build and rendering validation remain pending.
