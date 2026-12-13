@@ -487,3 +487,18 @@ The cover manifest currently contains 183 unique effect IDs and 183 PNG files. T
 - The main Android build now validates every generated cover file, rather than checking only the first eleven legacy files.
 
 The current expected cover count is 183. This is a source/build integration gate; it becomes APK-verified only after a successful Android build and final APK inspection.
+
+
+## Priority effects continuation — 2026-12-13
+
+The next native batch adds four executable source implementations on the ae/nova-effects-audit branch. These are source-level ports/clean-room host renderers, not claims of pixel-identical parity with third-party products:
+
+- `com.alightcreative.effects.3d_point_cloud` — **3D 点云（高斯泼溅）**. Bounded 80×80 maximum sample grid, luminance-to-depth conversion, three-axis rotation, perspective projection and Gaussian splatting. Eleven localized controls cover particle density/size, depth, intensity, position and rotation. An individual generated preview-cover mapping is included.
+- `nova.effect.crystallize` — **水晶拼贴**. Voronoi-cell resampling, irregularity and optional edge color.
+- `nova.effect.dotmatrix` — **LED 点阵屏**. LED-grid sampling, RGB subpixel layout, lamp spacing/glow and panel color.
+- `nova.effect.crt` — **CRT 复古显像管**. Curved screen coordinates, RGB bleed, scanlines, time-based flicker and vignette. It is declared time-dependent so the frame cache cannot freeze its flicker.
+- The three stylization effects are added to the AM EffectCatalog importer as native SkSL definitions, with dedicated dog-reference WebP cover files and localized controls. The point-cloud effect is currently Ae-only; AM 3D geometry integration remains a separate task.
+
+The native Ae registry, external Android integration script, cover generator and AM importer have been updated together. The integration script checks for the new renderer functions before copying/registering them. The cover generator produces distinct effect previews from the configured reference photo; it does not use or redistribute the archive's raw thumbnails.
+
+**Status remains pending validation.** These additions must pass Rust tests, SkSL validation, cover-generator self-tests and the PR workflows, followed by preview/export checks on Android devices. The PR is still a draft. Do not mark the effects as `ported-and-device-tested` until those gates pass. BCC 3D Image Shatter remains a clean-room renderer adapter over EffectCraft's existing 3D polygon shatter simulation; 3D City remains the separate bounded CPU SDF renderer. Neither is asserted to be an exact copy of proprietary plug-in internals.
