@@ -1344,6 +1344,48 @@ fn capcut_crt(ctx:&EffectCtx,mut buf:Buf)->Buf {
     }}buf
 }
 
+
+fn capcut_arcade(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let pixels=ctx.params.f("pixels").clamp(16.0,200.0) as usize;let colors=ctx.params.f("colors").clamp(2.0,16.0) as f32;
+ let cols=pixels.max(1);let rows=((cols as f64*h as f64/w as f64).round() as usize).max(1);
+ for y in 0..h{for x in 0..w{let sx=(((x/((w+cols-1)/cols))*w/cols)+w/(cols*2).max(1)).min(w-1);let sy=(((y/((h+rows-1)/rows))*h/rows)+h/(rows*2).max(1)).min(h-1);let mut p=src[sy*w+sx];for c in 0..3{p[c]=(p[c]*colors).floor()/colors;}let line=((y as f32/h as f32*ctx.layer_size[1] as f32).sin()*0.5+0.5);let shade=0.7+line*0.15;for c in 0..3{buf.img.data[y*w+x][c]=(p[c]*shade).clamp(0.0,1.0);}}}buf
+}
+fn capcut_barcode(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let rows=ctx.params.f("rows").clamp(20.0,300.0);let rate=ctx.params.f("rate").clamp(0.0,30.0);let strength=ctx.params.f("strength").clamp(0.0,1.5) as f32;let tick=(ctx.time*rate).floor();
+ for y in 0..h{let row=(y as f64/h as f64*rows).floor();let hash=((row*12.9898+tick*78.233).sin()*43758.5453).rem_euclid(1.0);let shift=((hash-0.5)*0.02*strength*w as f64).round() as isize;let gate=(((hash-0.4)/0.02).clamp(0.0,1.0) as f32)*strength*0.3;for x in 0..w{let sx=(x as isize+shift).rem_euclid(w as isize) as usize;let p=src[y*w+sx];for c in 0..3{buf.img.data[y*w+x][c]=p[c]*(1.0-gate)+(1.0-p[c])*gate;}}}buf
+}
+fn capcut_bloom(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let threshold=ctx.params.f("threshold").clamp(0.0,1.0) as f32;let intensity=ctx.params.f("intensity").clamp(0.0,3.0) as f32;let radius=(ctx.params.f("radius").clamp(0.0,2.0)*10.0*buf.scale.max(0.01)).round() as isize;
+ for y in 0..h{for x in 0..w{let mut bright=[0.0_f32;3];for oy in -3_isize..=3{for ox in -3_isize..=3{let sx=(x as isize+ox*radius/3).clamp(0,w as isize-1) as usize;let sy=(y as isize+oy*radius/3).clamp(0,h as isize-1) as usize;let p=src[sy*w+sx];let lum=p[0]*0.299+p[1]*0.587+p[2]*0.114;let t=((lum-threshold)/(1.0-threshold).max(0.001)).clamp(0.0,1.0);for c in 0..3{bright[c]+=p[c]*t*t*(3.0-2.0*t);}}}let i=y*w+x;for c in 0..3{buf.img.data[i][c]=(src[i][c]+bright[c]/49.0*intensity).clamp(0.0,1.0);}}}buf
+}
+fn capcut_bokeh(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let radius=(ctx.params.f("radius").clamp(0.0,20.0)*buf.scale.max(0.01)) as f64;let threshold=ctx.params.f("threshold").clamp(0.0,1.0) as f32;
+ for y in 0..h{for x in 0..w{let mut acc=[0.0_f32;4];let mut weights=0.0_f32;for i in 0..24{let a=i as f64/24.0*std::f64::consts::TAU;let rr=0.5+0.5*((i as f64*12.73).sin()*43.1).fract().abs();let sx=(x as f64+a.cos()*rr*radius).round().clamp(0.0,(w-1) as f64) as usize;let sy=(y as f64+a.sin()*rr*radius).round().clamp(0.0,(h-1) as f64) as usize;let p=src[sy*w+sx];let lum=p[0]*0.299+p[1]*0.587+p[2]*0.114;let t=((lum-threshold)/(1.0-threshold).max(0.001)).clamp(0.0,1.0);let weight=0.3+t;for c in 0..4{acc[c]+=p[c]*weight;}weights+=weight;}for c in 0..4{buf.img.data[y*w+x][c]=acc[c]/weights.max(0.001);}}}buf
+}
+fn capcut_chromatic_pulse(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let src=buf.img.data.clone();let bpm=ctx.params.f("bpm").clamp(40.0,200.0);let split=ctx.params.f("peakSplit").clamp(0.0,0.1);let t=(ctx.time*bpm/60.0).rem_euclid(1.0);let beat=(1.0-t).powi(4);let dx=(split*beat*w as f64).round() as isize;
+ for y in 0..h{for x in 0..w{let i=y*w+x;let xr=(x as isize+dx).clamp(0,w as isize-1) as usize;let xb=(x as isize-dx).clamp(0,w as isize-1) as usize;buf.img.data[i][0]=src[y*w+xr][0];buf.img.data[i][1]=src[i][1];buf.img.data[i][2]=src[y*w+xb][2];buf.img.data[i][3]=src[i][3];}}buf
+}
+fn capcut_cyberpunk(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let intensity=ctx.params.f("intensity").clamp(0.0,1.0) as f32;let teal=ctx.params.f("tealShift").clamp(0.0,1.0) as f32;let orange=ctx.params.f("orangeShift").clamp(0.0,1.0) as f32;let contrast=ctx.params.f("contrast").clamp(0.0,1.0) as f32;
+ for p in &mut buf.img.data{let src=[p[0],p[1],p[2]];let y=src[0]*0.299+src[1]*0.587+src[2]*0.114;let skin=((y-0.35)/0.4).clamp(0.0,1.0);let skin=skin*skin*(3.0-2.0*skin)*if src[0]>=src[2]{1.0}else{0.0};let shadow=1.0-(y/0.5).clamp(0.0,1.0);let mut c=src;let o=[1.08,0.72,0.42];let t=[0.35,0.78,0.95];for ch in 0..3{let v=c[ch]*(1.0-skin*orange)+c[ch]*o[ch]*skin*orange;c[ch]=v*(1.0-shadow*teal)+v*t[ch]*shadow*teal;let s=v.clamp(0.0,1.0);c[ch]=s+(s*s*(3.0-2.0*s)-s)*contrast;}for ch in 0..3{p[ch]=(src[ch]*(1.0-intensity)+c[ch].clamp(0.0,1.0)*intensity).clamp(0.0,1.0);}}buf
+}
+fn capcut_diagonal_stripes(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let freq=ctx.params.f("frequency").clamp(4.0,120.0);let speed=ctx.params.f("speed").clamp(-3.0,3.0);let opacity=ctx.params.f("opacity").clamp(0.0,1.0) as f32;let color=ctx.params.color("stripeColor");
+ for y in 0..h{for x in 0..w{let u=(x as f64+0.5)/w as f64;let v=(y as f64+0.5)/h as f64;let wave=((u+v)*freq-ctx.time*speed*4.0).sin();if wave>=0.0{let i=y*w+x;for c in 0..3{buf.img.data[i][c]=buf.img.data[i][c]*(1.0-opacity)+color[c]*opacity;}}}}buf
+}
+fn capcut_dust(ctx:&EffectCtx,mut buf:Buf)->Buf{
+ let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
+ let density=ctx.params.f("density").clamp(0.0,1.0) as f32;let speed=ctx.params.f("speed").clamp(0.0,2.0);
+ for y in 0..h{for x in 0..w{let u=x as f64/w as f64;let v=y as f64/h as f64;let mut dust=0.0_f32;for i in 0..4{let fi=i as f64;let hash=|a:f64,b:f64|((a*12.9898+b*78.233).sin()*43758.5453).rem_euclid(1.0);let px=hash(fi,1.0);let py=(hash(fi,2.0)+ctx.time*speed*0.05*(0.6+fi*0.2)).rem_euclid(1.0);let dx=u-px;let dy=v-py;let d=(dx*dx+dy*dy).sqrt();let twinkle=(ctx.time*speed*2.0+fi).sin() as f32;dust+=(-d*180.0).exp() as f32*(0.6+0.4*twinkle); }let amount=dust*density*1.2;let i=y*w+x;buf.img.data[i][0]=(buf.img.data[i][0]+amount).clamp(0.0,1.0);buf.img.data[i][1]=(buf.img.data[i][1]+amount*0.95).clamp(0.0,1.0);buf.img.data[i][2]=(buf.img.data[i][2]+amount*0.85).clamp(0.0,1.0);}}buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1937,6 +1979,30 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     EffectSpec { id:"nova.effect.capcut.crt", name:"CRT 显像管（CapCut）", category:"复古",
         params:vec![p("scan","扫描线",num(0.4),slider(0.0,1.0,0.0,1.0,2)),p("phosphor","RGB 荧光",num(0.3),slider(0.0,1.0,0.0,1.0,2)),p("curve","屏幕弯曲",num(0.15),slider(0.0,0.5,0.0,0.5,2))],
         render:capcut_crt,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.arcade", name:"街机像素风（CapCut）", category:"复古",
+        params:vec![p("pixels","像素密度",num(80.0),slider(16.0,200.0,16.0,200.0,0)),p("colors","颜色层级",num(8.0),slider(2.0,16.0,2.0,16.0,0))],
+        render:capcut_arcade,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.barcode", name:"条码故障（CapCut）", category:"画面扭曲",
+        params:vec![p("rows","扫描行数",num(100.0),slider(20.0,300.0,20.0,300.0,0)),p("rate","速度",num(6.0),slider(0.0,30.0,0.0,30.0,1)),p("strength","强度",num(0.5),slider(0.0,1.5,0.0,1.5,2))],
+        render:capcut_barcode,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.bloom", name:"泛光（CapCut）", category:"光效",
+        params:vec![p("threshold","阈值",num(0.65),slider(0.0,1.0,0.0,1.0,2)),p("intensity","强度",num(1.2),slider(0.0,3.0,0.0,3.0,2)),p("radius","范围",num(0.5),slider(0.0,2.0,0.0,2.0,2))],
+        render:capcut_bloom,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.bokeh", name:"散景光斑（CapCut）", category:"光效",
+        params:vec![p("radius","半径",num(4.0),slider(0.0,20.0,0.0,20.0,1)),p("threshold","亮度阈值",num(0.6),slider(0.0,1.0,0.0,1.0,2))],
+        render:capcut_bokeh,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.chromatic.pulse", name:"节拍色差脉冲（CapCut）", category:"画面扭曲",
+        params:vec![p("bpm","节拍 BPM",num(120.0),slider(40.0,200.0,40.0,200.0,0)),p("peakSplit","峰值分离",num(0.025),slider(0.0,0.1,0.0,0.1,3))],
+        render:capcut_chromatic_pulse,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.cyberpunk", name:"赛博朋克（CapCut）", category:"色彩",
+        params:vec![p("intensity","强度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),p("tealShift","阴影青色",num(0.35),slider(0.0,1.0,0.0,1.0,2)),p("orangeShift","高光橙色",num(0.4),slider(0.0,1.0,0.0,1.0,2)),p("contrast","对比度",num(0.25),slider(0.0,1.0,0.0,1.0,2))],
+        render:capcut_cyberpunk,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.diagonal.stripes", name:"斜向条纹（CapCut）", category:"叠加",
+        params:vec![p("frequency","频率",num(40.0),slider(4.0,120.0,4.0,120.0,0)),p("speed","速度",num(0.5),slider(-3.0,3.0,-3.0,3.0,2)),p("opacity","不透明度",num(0.3),slider(0.0,1.0,0.0,1.0,2)),p("stripeColor","条纹颜色",col(1.0,1.0,1.0),ParamUi::Color)],
+        render:capcut_diagonal_stripes,gpu:false,float:true },
+    EffectSpec { id:"nova.effect.capcut.dust", name:"胶片尘埃（CapCut）", category:"纹理",
+        params:vec![p("density","密度",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("speed","速度",num(0.3),slider(0.0,2.0,0.0,2.0,2))],
+        render:capcut_dust,gpu:false,float:true },
 
 
     ]
@@ -2729,6 +2795,23 @@ mod tests {
         let mut image=effectcraft_raster::Image::new(4,4);
         for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.25,1.0-i as f32/15.0,0.6];}
         for render in [capcut_bw_film,capcut_cel_shade,capcut_cinestill,capcut_clarity,capcut_dusk,capcut_dreamy,capcut_digital_noise,capcut_crt]{
+            let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
+            assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
+        }
+    }
+
+    #[test]
+    fn capcut_arcade_bloom_glitch_and_overlay_batch_returns_finite_pixels() {
+        let params=Params{values:HashMap::from([
+            ("pixels".into(),Value::Scalar(80.0)),("colors".into(),Value::Scalar(8.0)),("rows".into(),Value::Scalar(100.0)),("rate".into(),Value::Scalar(6.0)),("strength".into(),Value::Scalar(0.5)),
+            ("threshold".into(),Value::Scalar(0.6)),("intensity".into(),Value::Scalar(1.0)),("radius".into(),Value::Scalar(4.0)),("bpm".into(),Value::Scalar(120.0)),("peakSplit".into(),Value::Scalar(0.025)),
+            ("tealShift".into(),Value::Scalar(0.35)),("orangeShift".into(),Value::Scalar(0.4)),("contrast".into(),Value::Scalar(0.25)),("frequency".into(),Value::Scalar(40.0)),("speed".into(),Value::Scalar(0.5)),("opacity".into(),Value::Scalar(0.3)),
+            ("stripeColor".into(),Value::Color([1.0,1.0,1.0,1.0])),("density".into(),Value::Scalar(0.5))
+        ])};
+        let ctx=EffectCtx{params:&params,time:0.3,layer_size:[4.0,4.0],seed:11,adjustment:false,env:Default::default()};
+        let mut image=effectcraft_raster::Image::new(4,4);
+        for (i,p) in image.data.iter_mut().enumerate(){*p=[i as f32/15.0,0.3,1.0-i as f32/15.0,0.7];}
+        for render in [capcut_arcade,capcut_barcode,capcut_bloom,capcut_bokeh,capcut_chromatic_pulse,capcut_cyberpunk,capcut_diagonal_stripes,capcut_dust]{
             let out=render(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});
             assert!(out.img.data.iter().flatten().all(|v|v.is_finite()));
         }
