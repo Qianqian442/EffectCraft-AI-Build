@@ -371,3 +371,8 @@ A source audit confirmed that the native CPU renderers and Ae browser cover mapp
 ## Native image-stage batch 25 — eight CapCut film/display effects
 
 Added native CPU renderers and localized parameter controls for B&W Film, Cel Shade, Cinestill 800T, Clarity, Dusk, Dreamy, Digital Noise and CRT. The same eight entries are present in the AM EffectCatalog importer with SkSL previews, distinct dog-reference cover transforms, Ae browser mappings, build-time asset registrations and CI assertions. Current source-level totals after this batch: 89 unique Ae native registrations, 92 AM importer definitions, 90 unique cover renderers, 89 Ae browser mappings and 92 build cfg registrations. These are source counts, not a claim that CI or device validation has passed.
+
+
+## Native image-stage batch 26 — eight CapCut arcade/texture effects
+
+Added native CPU renderers and localized parameter controls for Arcade, Barcode, Bloom, Bokeh, Chromatic Pulse, Cyberpunk, Diagonal Stripes and Dust. Each is also wired into the AM EffectCatalog with a SkSL preview, a distinct reference-photo cover transform, Ae browser mapping, build-time asset registration and CI checks. The audited source-level totals after this batch are 97 unique Ae native registrations, 100 AM importer definitions, 98 unique cover renderers, 97 Ae browser mappings and 100 build cfg registrations. These are source-level counts; CI and Android packaging/device checks remain authoritative.
