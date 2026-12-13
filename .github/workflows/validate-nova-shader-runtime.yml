@@ -50,13 +50,17 @@ jobs:
           import sys
           from PIL import Image
           root = Path(sys.argv[1])
-          for name in ("nova-effect-vignette.png", "nova-effect-capcut-posterize.png"):
+          for name in ("nova-effect-vignette.png", "nova-effect-capcut-posterize.png", "nova-effect-gm-scanlines.png"):
               Image.new("RGB", (4, 4), (120, 80, 40)).save(root / name)
           PY
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
-          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 2
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 3
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-posterize.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-gm-scanlines.webp"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-vignette.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-posterize.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-gm-scanlines.json"
       - name: Test GLSL to WGSL translation
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-nova-shaders --lib
