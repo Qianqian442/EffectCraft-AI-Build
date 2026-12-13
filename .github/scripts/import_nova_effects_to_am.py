@@ -851,7 +851,7 @@ half4 main(float2 coord) {{
             {"id":"channel","label":"反相通道（0=RGB，1=红，2=绿，3=蓝，4=HLS，5=色相，6=亮度，7=色度，8=YIQ RGB，9=亮度Y，10=同相色度，11=正交色度，12=透明度）","type":"float","default":0.0,"min":0.0,"max":12.0,"step":1.0},
             {"id":"blendWithOriginal","label":"与原图混合","type":"float","default":0.0,"min":0.0,"max":100.0,"step":1.0}
         ],
-        "sksl": f"""// {MARKER}: native SkSL port of the supplied AE Invert channel modes.
+        "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native SkSL port of the supplied AE Invert channel modes.
 uniform shader image;
 uniform float channel, blendWithOriginal;
 float hueOf(float3 c, float mx, float d) {
@@ -3267,7 +3267,7 @@ EFFECTS.extend([
             {"id":"scale","label":"抖动网格尺寸","type":"float","default":2.0,"min":1.0,"max":16.0,"step":0.5},
             {"id":"strength","label":"抖动强度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01}
         ],
-        "sksl": f"""// {MARKER}: native 8x8 Bayer ordered dither.
+        "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native 8x8 Bayer ordered dither.
 uniform shader image; uniform float2 size; uniform float levels; uniform float scale; uniform float strength;
 float bayer8(int i){
     if(i==0)return 0.0/64.0;if(i==1)return 32.0/64.0;if(i==2)return 8.0/64.0;if(i==3)return 40.0/64.0;
@@ -3308,7 +3308,7 @@ half4 main(float2 coord){
             {"id":"comprimento","label":"拖拽长度","type":"float","default":0.08,"min":0.0,"max":0.4,"step":0.005},
             {"id":"axis","label":"排序方向","type":"float","default":1.0,"min":0.0,"max":1.0,"step":1.0}
         ],
-        "sksl": f"""// {MARKER}: native vertical brightness pixel sorting.
+        "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native vertical brightness pixel sorting.
 uniform shader image;uniform float2 size;uniform float threshold;uniform float comprimento;uniform float axis;
 half4 main(float2 coord){
     half4 src=image.eval(coord);float3 L=float3(0.2126,0.7152,0.0722);float bestL=dot(float3(src.rgb),L);half4 best=src;
@@ -3334,7 +3334,7 @@ half4 main(float2 coord){
             {"id":"tint","label":"矩阵颜色","type":"color","default":"#19F2D9FF"},
             {"id":"darken","label":"背景压暗","type":"float","default":0.65,"min":0.0,"max":1.0,"step":0.01}
         ],
-        "sksl": f"""// {MARKER}: native animated Holo Matrix II overlay.
+        "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native animated Holo Matrix II overlay.
 uniform shader image;uniform float2 size;uniform float time;uniform float cellWidth;uniform float cellHeight;uniform float speed;uniform float glow;uniform float scanline;uniform float4 tint;uniform float darken;
 float holoHash(float2 p){return fract(sin(dot(p,float2(127.1,311.7)))*43758.5453);}
 half4 main(float2 coord){
@@ -3364,7 +3364,7 @@ half4 main(float2 coord){
             {"id":"deadColor","label":"坏点颜色","type":"color","default":"#000000FF"},
             {"id":"softness","label":"边缘柔和度","type":"float","default":0.1,"min":0.0,"max":1.0,"step":0.01}
         ],
-        "sksl": f"""// {MARKER}: native seeded dead-pixel and cluster overlay.
+        "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native seeded dead-pixel and cluster overlay.
 uniform shader image;uniform float2 size;uniform float density;uniform float blockSize;uniform float seed;uniform float4 deadColor;uniform float softness;
 float deadHash(float2 p){return fract(sin(dot(p+seed,float2(127.1,311.7)))*43758.5453);}
 half4 main(float2 coord){
@@ -3394,7 +3394,7 @@ half4 main(float2 coord){
             {"id":"neonColor","label":"网格霓虹颜色","type":"color","default":"#00D9FFFF"},
             {"id":"sunColor","label":"太阳颜色","type":"color","default":"#FF1F8CFF"}
         ],
-        "sksl": f"""// {MARKER}: native animated synthwave sunset and perspective neon grid.
+        "sksl": """// NOVA_ARCHIVE_EFFECT_PORT_V1: native animated synthwave sunset and perspective neon grid.
 uniform shader image;uniform float2 size;uniform float time;uniform float horizon;uniform float gridDensity;uniform float sunSize;uniform float glow;uniform float speed;uniform float amount;
 uniform float4 topColor;uniform float4 bottomColor;uniform float4 neonColor;uniform float4 sunColor;
 half4 main(float2 coord){
