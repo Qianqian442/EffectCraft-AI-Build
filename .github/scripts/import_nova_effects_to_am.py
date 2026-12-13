@@ -2224,6 +2224,67 @@ float hashN(float2 p) {{ return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5
 half4 main(float2 coord) {{ half4 s=image.eval(coord); float n=(hashN(floor(coord*1024.0))*_amount/100.0-0.5)*0.1; float3 c=_blend_mode>0.5?float3(s.rgb)*(1.0+n):float3(s.rgb)+n; return half4(clamp(c,0.0,1.0),s.a); }}""",
         "cover_file":"nova-effect-nv-grain.png"
     },
+
+    {
+        "id":"nova-nv-channel-soften","name":"NV 通道柔化","category":"blur",
+        "description":"以局部多点采样柔化图像通道。",
+        "aliases":["Channel Soften (NV)","nv.effect.nodevideo-effect-channel-soften"],
+        "params":[{"id":"_radius","label":"半径","type":"float","default":1.0,"min":0.0,"max":2.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: local channel soften.
+uniform shader image; uniform float _radius;
+half4 main(float2 coord) {{ float2 d=float2(_radius*0.002); half4 s=image.eval(coord)*0.4; s+=(image.eval(coord+d)+image.eval(coord-d))*0.15; s+=(image.eval(coord+float2(d.x,0.0))+image.eval(coord-float2(d.x,0.0)))*0.15; return s; }}""",
+        "cover_file":"nova-effect-nv-channel-soften.png"
+    },
+    {
+        "id":"nova-nv-chroma-key","name":"NV 色度键控","category":"key",
+        "description":"根据指定颜色及 RGB 权重生成透明遮罩。",
+        "aliases":["Chroma Key (NV)","nv.effect.nodevideo-effect-chroma-key"],
+        "params":[{"id":"_green_color","label":"键控颜色","type":"color","default":"#0CCA2F"},{"id":"_red_intensity","label":"红色强度","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"_blue_intensity","label":"蓝色强度","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"_green_intensity","label":"绿色强度","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"_invert","label":"反相","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0},{"id":"_alpha_clip","label":"Alpha 裁切","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: weighted chroma key mask.
+uniform shader image; uniform float4 _green_color; uniform float _red_intensity; uniform float _blue_intensity; uniform float _green_intensity; uniform float _invert; uniform float _alpha_clip;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float d=distance(float3(s.rgb),_green_color.rgb); float m=clamp(d*2.0,0.0,1.0); m=mix(m,1.0-m,_invert); s.a*=max(m,_alpha_clip); return s; }}""",
+        "cover_file":"nova-effect-nv-chroma-key.png"
+    },
+    {
+        "id":"nova-nv-circulate","name":"NV 环绕变形","category":"distort",
+        "description":"将画面按网格半径重新取样，并调节亮度和混合。",
+        "aliases":["Stylize Circulate (NV)","nv.effect.nodevideo-effect-stylize-circulate"],
+        "params":[{"id":"_scale","label":"缩放","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"_brightness","label":"亮度","type":"float","default":1.0,"min":1.0,"max":4.0,"step":0.01},{"id":"_fill","label":"填充","type":"float","default":0.45,"min":0.0,"max":2.0,"step":0.01},{"id":"_blend","label":"混合","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: circular cell warp.
+uniform shader image; uniform float _scale; uniform float _brightness; uniform float _fill; uniform float _blend;
+half4 main(float2 coord) {{ float2 p=(coord-0.5)*100.0; float2 cell=floor(p/max(_scale,0.01)); float2 f=fract(p/max(_scale,0.01))-0.5; float d=length(f); float k=max(0.1,1.0+max(_fill-d,0.0)*_scale); half4 s=image.eval(clamp(0.5+p/(k*100.0),0.0,1.0)); return mix(image.eval(coord),s*_brightness,_blend); }}""",
+        "cover_file":"nova-effect-nv-circulate.png"
+    },
+    {
+        "id":"nova-nv-mosaic","name":"NV 马赛克","category":"stylize",
+        "description":"按像素化强度和水平、垂直尺寸对画面进行网格取样。",
+        "aliases":["Stylize Mosaic (NV)","nv.effect.nodevideo-effect-stylize-mosaic"],
+        "params":[{"id":"_pixelisation","label":"像素化","type":"float","default":6.0,"min":0.0,"max":100.0,"step":1.0},{"id":"_horizontal_size","label":"水平尺寸","type":"float","default":1.0,"min":1.0,"max":50.0,"step":0.01},{"id":"_vertical_size","label":"垂直尺寸","type":"float","default":1.0,"min":1.0,"max":50.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: rectangular mosaic sampling.
+uniform shader image; uniform float _pixelisation; uniform float _horizontal_size; uniform float _vertical_size;
+half4 main(float2 coord) {{ float2 grid=float2(max(_pixelisation,1.0)*_horizontal_size/6.0,max(_pixelisation,1.0)*_vertical_size/6.0); float2 uv=(floor(coord*grid)+0.5)/grid; return image.eval(uv); }}""",
+        "cover_file":"nova-effect-nv-mosaic.png"
+    },
+    {
+        "id":"nova-nv-led","name":"NV LED 点阵","category":"stylize",
+        "description":"将画面转换为圆形 LED 像素点阵。",
+        "aliases":["Stylize LED (NV)","nv.effect.nodevideo-effect-stylize-led"],
+        "params":[{"id":"_size","label":"点大小","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.01},{"id":"_scale","label":"缩放","type":"float","default":5.0,"min":1.0,"max":5.0,"step":0.01},{"id":"_brightness","label":"亮度","type":"float","default":2.0,"min":0.0,"max":4.0,"step":0.01},{"id":"_blend","label":"混合","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: circular LED pixel grid.
+uniform shader image; uniform float _size; uniform float _scale; uniform float _brightness; uniform float _blend;
+half4 main(float2 coord) {{ float2 p=fract(coord*float2(60.0/_scale))-0.5; float m=1.0-smoothstep(_size*0.15,_size*0.45,length(p)); half4 s=image.eval((floor(coord*60.0/_scale)+0.5)*_scale/60.0); return mix(image.eval(coord),s*_brightness*m,_blend); }}""",
+        "cover_file":"nova-effect-nv-led.png"
+    },
+    {
+        "id":"nova-nv-hexagon","name":"NV 六边形像素","category":"stylize",
+        "description":"以六边形网格重采样画面，并可调边缘颜色和混合。",
+        "aliases":["Stylize Hexagon (NV)","nv.effect.nodevideo-effect-stylize-hexagon"],
+        "params":[{"id":"_edge","label":"边缘","type":"float","default":1.2,"min":0.0,"max":2.0,"step":0.01},{"id":"_scale","label":"缩放","type":"float","default":1.0,"min":0.0,"max":5.0,"step":0.01},{"id":"_blend","label":"混合","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01},{"id":"_edge_color","label":"边缘颜色","type":"color","default":"#000000"}],
+        "sksl":f"""// {MARKER}: hexagonal pixel edge overlay.
+uniform shader image; uniform float _edge; uniform float _scale; uniform float _blend; uniform float4 _edge_color;
+half4 main(float2 coord) {{ float2 p=coord*max(_scale,0.1)*40.0; float2 f=fract(p)-0.5; float d=max(abs(f.x),abs(f.y)*0.866+abs(f.x)*0.5); float m=clamp(1.0-abs(d-0.35)*_edge*2.0,0.0,1.0); half4 s=image.eval((floor(p)+0.5)/max(_scale,0.1)/40.0); return half4(mix(float3(s.rgb),mix(float3(s.rgb),_edge_color.rgb,m*0.5),_blend),s.a); }}""",
+        "cover_file":"nova-effect-nv-hexagon.png"
+    },
 ]
 
 
@@ -2260,11 +2321,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported one hundred forty Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported one hundred forty-six Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 140
+    assert len({item["id"] for item in EFFECTS}) == 146
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
