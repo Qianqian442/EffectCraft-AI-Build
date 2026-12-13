@@ -283,6 +283,20 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         #[cfg(nova_bcc_videoglitch_cover)]
         "nova.effect.bccvideoglitch" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-video-glitch.png"))[..]),
 
+        #[cfg(nova_nv_gaussian_blur_cover)]
+        "nv.effect.nodevideo-effect-blur-gaussian-blur" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-gaussian-blur.png"))[..]),
+        #[cfg(nova_nv_luma_key_cover)]
+        "nv.effect.nodevideo-effect-luma-key" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-luma-key.png"))[..]),
+        #[cfg(nova_nv_rgb_radial_cover)]
+        "nv.effect.nodevideo-effect-rgb-radial" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-rgb-radial.png"))[..]),
+        #[cfg(nova_nv_vignette_cover)]
+        "nv.effect.nodevideo-effect-stylize-vignette" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-vignette.png"))[..]),
+        #[cfg(nova_nv_depth_generator_cover)]
+        "nv.effect.nodevideo-effect-depth-generator" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-depth-generator.png"))[..]),
+        #[cfg(nova_nv_luma_fade_cover)]
+        "nv.effect.nodevideo-assetstore-luma-fade" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-luma-fade.png"))[..]),
+
+
 
 
 
