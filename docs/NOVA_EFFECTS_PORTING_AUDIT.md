@@ -153,3 +153,12 @@ Added the AE Fill effect from `ae-fill.xml`: it paints the source layer with a s
 ## Native image-stage batch 8 (2026-12-13)
 
 Added CapCut Gradient Map from `capcut-gradient-map.xml`, with independent shadow/highlight colour controls and gamma. The renderer maps Rec.601 luminance through the gamma curve and interpolates the two selected colours; its regression test checks the highlight endpoint and alpha preservation. Source-registered native image-stage count is now twenty-eight. AM catalogue/cover generation and Android verification remain pending for this batch.
+
+
+## Native image-stage batch 9 (2026-12-13)
+
+Added two AE image-stage effects from the archive XML contracts:
+- `nova.effect.ae.exposure`: converts RGB to linear light with the documented 2.2 power, applies offset and exposure stops, then applies gamma correction.
+- `nova.effect.ae.removecolormatting`: removes the configured background contribution from premultiplied RGB and preserves source alpha.
+
+Both have dedicated controls and regression tests for formula behavior and alpha preservation. Source-registered native image-stage count is now thirty. AM catalogue entries, dog-reference covers, CI and Android verification remain pending for this batch.
