@@ -482,6 +482,41 @@ fn ae_remove_color_matting(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn ae_mosaic(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let blocks_x = ctx.params.f("horizontalBlocks").round().clamp(1.0, 300.0);
+    let blocks_y = ctx.params.f("verticalBlocks").round().clamp(1.0, 300.0);
+    let sharp = ctx.params.f("sharpColors") >= 0.5;
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 { return buf; }
+    let source = buf.img.data.clone();
+    let layer_w = ctx.layer_size[0].max(1.0);
+    let layer_h = ctx.layer_size[1].max(1.0);
+    let inv_scale = if buf.scale > 0.0 { 1.0 / buf.scale } else { 1.0 };
+    for y in 0..height {
+        for x in 0..width {
+            let u = (x as f64 + 0.5 - buf.offset[0]) * inv_scale / layer_w;
+            let v = (y as f64 + 0.5 - buf.offset[1]) * inv_scale / layer_h;
+            let su = ((u * blocks_x).floor() + 0.5) / blocks_x;
+            let sv = ((v * blocks_y).floor() + 0.5) / blocks_y;
+            let sx = (((su * layer_w) * buf.scale + buf.offset[0] - 0.5).round() as isize).clamp(0, width as isize - 1) as usize;
+            let sy = (((sv * layer_h) * buf.scale + buf.offset[1] - 0.5).round() as isize).clamp(0, height as isize - 1) as usize;
+            let center = source[sy * width + sx];
+            if sharp {
+                buf.img.data[y * width + x] = center;
+            } else {
+                let right = source[sy * width + (sx + 1).min(width - 1)];
+                let down = source[(sy + 1).min(height - 1) * width + sx];
+                let mut average = [0.0; 4];
+                for c in 0..4 { average[c] = (center[c] + right[c] + down[c]) / 3.0; }
+                buf.img.data[y * width + x] = average;
+            }
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -739,6 +774,16 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         category: "Keying",
         params: vec![p("backgroundColor", "背景颜色", col(0.0, 0.0, 0.0), ParamUi::Color)],
         render: ae_remove_color_matting, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.mosaic",
+        name: "马赛克（AE）",
+        category: "Stylize",
+        params: vec![
+            p("horizontalBlocks", "横向色块", num(10.0), slider(1.0, 300.0, 1.0, 300.0, 0)),
+            p("verticalBlocks", "纵向色块", num(10.0), slider(1.0, 300.0, 1.0, 300.0, 0)),
+            p("sharpColors", "清晰色块", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 0)),
+        ],
+        render: ae_mosaic, gpu: false, float: true,
     }]
 }
 
@@ -891,6 +936,28 @@ mod tests {
         assert!((out.img.data[0][1] - 0.4).abs() < 1e-6);
         assert!((out.img.data[0][2] - 0.1).abs() < 1e-6);
         assert_eq!(out.img.data[0][3], 0.5);
+    }
+
+
+    #[test]
+    fn ae_mosaic_samples_block_centers_and_preserves_alpha() {
+        let params = Params { values: HashMap::from([
+            ("horizontalBlocks".to_string(), Value::Scalar(2.0)),
+            ("verticalBlocks".to_string(), Value::Scalar(1.0)),
+            ("sharpColors".to_string(), Value::Scalar(1.0)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(4, 2);
+        for y in 0..2 {
+            for x in 0..4 {
+                image.data[y * 4 + x] = [x as f32 / 3.0, y as f32, 0.25, 0.4 + x as f32 * 0.1];
+            }
+        }
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [4.0, 2.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_mosaic(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert_eq!(out.img.data[0], out.img.data[1]);
+        assert_eq!(out.img.data[2], out.img.data[3]);
+        assert_ne!(out.img.data[0], out.img.data[2]);
+        assert_eq!(out.img.data[0][3], out.img.data[1][3]);
     }
 
     #[test]
