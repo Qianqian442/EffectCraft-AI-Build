@@ -190,23 +190,14 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.ae.sharpen" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-sharpen.png"))[..]),
 
         #[cfg(nova_capcut_bleach_bypass_cover)]
-        "nova.effect.capcut.bleach-bypass" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-bleach-bypass.png"))[..]),
         #[cfg(nova_capcut_cross_process_cover)]
-        "nova.effect.capcut.cross.process" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-cross-process.png"))[..]),
         #[cfg(nova_capcut_clean_cover)]
-        "nova.effect.capcut.clean" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-clean.png"))[..]),
         #[cfg(nova_capcut_cinema_bars_cover)]
-        "nova.effect.capcut.cinema.bars" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-cinema-bars.png"))[..]),
         #[cfg(nova_capcut_thermal_cover)]
-        "nova.effect.capcut.thermal" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-thermal.png"))[..]),
         #[cfg(nova_capcut_duotone_pinkteal_cover)]
-        "nova.effect.capcut.duotone.pinkteal" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-duotone-pinkteal.png"))[..]),
         #[cfg(nova_capcut_duotone_redcyan_cover)]
-        "nova.effect.capcut.duotone.redcyan" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-duotone-redcyan.png"))[..]),
         #[cfg(nova_capcut_pop_art_cover)]
-        "nova.effect.capcut.pop.art" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pop-art.png"))[..]),
         #[cfg(nova_ae_alpha_levels_cover)]
-        "nova.effect.ae.alphalevels" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-alpha-levels.png"))[..]),
 
         _ => None,
     }
