@@ -2101,6 +2101,67 @@ float hashV(float2 p) {{ return fract(sin(dot(p,float2(123.34,456.21)))*43758.54
 half4 main(float2 coord) {{ float t=floor(speed*0.0); float2 cell=floor(coord*1024.0/blockSize); float r=hashV(cell+t); float2 uv=r>1.0-amount*0.1?float2(hashV(cell*1.7),hashV(cell*2.3+t)):coord; half4 c=image.eval(uv); if(hashV(float2(floor(coord.y*12.0),t))>1.0-invert*0.2)c.rgb=c.brg; return c; }}""",
         "cover_file":"nova-effect-bcc-video-glitch.png"
     },
+
+    {
+        "id":"nova-nv-gaussian-blur","name":"NV 高斯模糊","category":"blur",
+        "description":"基于多点高斯权重采样的模糊效果；使用本地核近似 NodeVideo 的运行时核。",
+        "aliases":["Gaussian Blur (NV)","nv.effect.nodevideo-effect-blur-gaussian-blur"],
+        "params":[{"id":"_z","label":"归一化系数","type":"float","default":1.0,"min":0.01,"max":10.0,"step":0.01},{"id":"_amount","label":"模糊强度","type":"float","default":1.0,"min":0.0,"max":10.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: separable Gaussian-like local blur.
+uniform shader image; uniform float _z; uniform float _amount;
+half4 main(float2 coord) {{ float2 d=float2(_amount*0.002); half4 c=image.eval(coord)*0.38774; c+=(image.eval(coord+float2(d.x,0.0))+image.eval(coord-float2(d.x,0.0)))*0.24477; c+=(image.eval(coord+float2(0.0,d.y))+image.eval(coord-float2(0.0,d.y)))*0.06136; return c/max(_z,0.01); }}""",
+        "cover_file":"nova-effect-nv-gaussian-blur.png"
+    },
+    {
+        "id":"nova-nv-luma-key","name":"NV 亮度键控","category":"key",
+        "description":"按 RGBA 向量幅度生成 Alpha 遮罩，可反相或显示遮罩颜色。",
+        "aliases":["Luma Key (NV)","nv.effect.nodevideo-effect-luma-key"],
+        "params":[{"id":"_intensity","label":"强度","type":"float","default":30.0,"min":-20.0,"max":30.0,"step":1.0},{"id":"_interpolation","label":"插值","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01},{"id":"_show_mask","label":"显示遮罩","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0},{"id":"_invert","label":"反相","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: NodeVideo-compatible luma-derived alpha.
+uniform shader image; uniform float _intensity; uniform float _interpolation; uniform float _show_mask; uniform float _invert;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float m=pow(max(length(float4(s.rgb,s.a)),0.000001),_intensity); m=min(m,1.0); m=mix(m,1.0-m,step(0.5,_invert)); if(_show_mask>0.5)s.rgb=float3(1.0,0.0,1.0); s.a*=m; return s; }}""",
+        "cover_file":"nova-effect-nv-luma-key.png"
+    },
+    {
+        "id":"nova-nv-rgb-radial","name":"NV RGB 径向分离（近似）","category":"color",
+        "description":"围绕指定中心缩放取样并轻微分离 RGB 通道；NodeVideo 的 prev_buffer 在此使用当前帧近似。",
+        "aliases":["RGB Radial (NV)","nv.effect.nodevideo-effect-rgb-radial"],
+        "params":[{"id":"_center","label":"中心","type":"point","default":[0.5,0.5]},{"id":"_spread","label":"分离范围","type":"float","default":0.2,"min":0.0,"max":1.0,"step":0.01},{"id":"_blend","label":"混合","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: radial channel split preview; host previous-frame input is approximated.
+uniform shader image; uniform float2 _center; uniform float _spread; uniform float _blend;
+half4 main(float2 coord) {{ float k=1.0-_spread*_spread*_blend*0.5; float2 uv=_center+(coord-_center)*k; half4 s=image.eval(uv); half4 r=image.eval(uv+float2(_spread*0.002,0.0)); half4 b=image.eval(uv-float2(_spread*0.002,0.0)); return half4(r.r,s.g,b.b,s.a); }}""",
+        "cover_file":"nova-effect-nv-rgb-radial.png"
+    },
+    {
+        "id":"nova-nv-vignette","name":"NV 暗角","category":"color",
+        "description":"根据画面中心距离调整亮度；此实现不包含 NodeVideo 的可选外部遮罩纹理。",
+        "aliases":["Stylize Vignette (NV)","nv.effect.nodevideo-effect-stylize-vignette"],
+        "params":[{"id":"_amount","label":"强度","type":"float","default":0.5,"min":-1.0,"max":1.0,"step":0.01},{"id":"_keep_aspect","label":"保持比例","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: center-distance vignette.
+uniform shader image; uniform float _amount; uniform float _keep_aspect;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 p=(coord-0.5)*2.0; if(_keep_aspect<0.5)p.x*=1.6; float k=clamp(1.0-_amount*dot(p,p),0.0,2.0); return half4(clamp(float3(s.rgb)*k,0.0,1.0),s.a); }}""",
+        "cover_file":"nova-effect-nv-vignette.png"
+    },
+    {
+        "id":"nova-nv-depth-generator","name":"NV 深度生成","category":"stylize",
+        "description":"按黑白场和曲线偏移将输入红色通道转换为灰度深度图。",
+        "aliases":["Depth Generator (NV)","nv.effect.nodevideo-effect-depth-generator"],
+        "params":[{"id":"_black_point","label":"黑场","type":"float","default":0.5,"min":-1.0,"max":2.0,"step":0.01},{"id":"_white_point","label":"白场","type":"float","default":0.5,"min":-1.0,"max":2.0,"step":0.01},{"id":"_curve_offset","label":"曲线偏移","type":"float","default":1.0,"min":0.0,"max":10.0,"step":0.01},{"id":"_curve_calculation","label":"曲线计算","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: red-channel depth remap.
+uniform shader image; uniform float _black_point; uniform float _white_point; uniform float _curve_offset; uniform float _curve_calculation;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float lo=min(_white_point-0.0001,_black_point); float hi=max(lo+0.0001,_white_point); float t=clamp((s.r-lo)/(hi-lo)+_curve_offset,0.0,1.0); float v=_curve_calculation>0.5?t:t*s.r; return half4(v,v,v,1.0); }}""",
+        "cover_file":"nova-effect-nv-depth-generator.png"
+    },
+    {
+        "id":"nova-nv-luma-fade","name":"NV 亮度淡化","category":"key",
+        "description":"根据输入 RGBA 向量幅度控制整体颜色和 Alpha 淡化。",
+        "aliases":["Luma Fade (NV)","nv.effect.nodevideo-assetstore-luma-fade"],
+        "params":[{"id":"_intensity","label":"强度","type":"float","default":10.0,"min":-20.0,"max":20.0,"step":0.01},{"id":"_interpolation","label":"插值","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: luma-driven alpha fade.
+uniform shader image; uniform float _intensity; uniform float _interpolation;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float m=min(pow(max(length(float4(s.rgb,s.a)),0.000001),_intensity),1.0); return half4(float3(s.rgb)*m,s.a*m); }}""",
+        "cover_file":"nova-effect-nv-luma-fade.png"
+    },
 ]
 
 
@@ -2137,11 +2198,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported one hundred twenty-eight Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported one hundred thirty-four Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 128
+    assert len({item["id"] for item in EFFECTS}) == 134
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
