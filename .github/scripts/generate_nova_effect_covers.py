@@ -439,6 +439,48 @@ def ae_grid(rgb: np.ndarray) -> np.ndarray:
     mask=np.maximum(1.0-smoothx,1.0-smoothy)*0.8
     return np.clip(rgb*(1.0-mask[...,None])+mask[...,None],0.0,1.0)
 
+def capcut_fade_cover(rgb: np.ndarray, amount: float) -> np.ndarray:
+    return np.clip(rgb * amount, 0.0, 1.0)
+
+def capcut_strobe_cover(rgb: np.ndarray) -> np.ndarray:
+    return np.zeros_like(rgb)
+
+def capcut_rolling_shutter_cover(rgb: np.ndarray) -> np.ndarray:
+    h, w, _ = rgb.shape
+    out = np.empty_like(rgb)
+    for y in range(h):
+        shift = int(round(((y / max(h - 1, 1)) - 0.5) * 0.07 * w))
+        out[y] = np.roll(rgb[y], shift, axis=0)
+    return out
+
+def capcut_heat_haze_cover(rgb: np.ndarray) -> np.ndarray:
+    h, w, _ = rgb.shape
+    out = np.empty_like(rgb)
+    xx = np.arange(w)
+    for y in range(h):
+        dx = np.round(np.sin((y + 0.5) / h * 12.0) * np.sin((xx + 0.5) / w * 6.0) * 0.012 * w).astype(int)
+        out[y] = rgb[y, np.clip(xx + dx, 0, w - 1)]
+    return out
+
+def capcut_wiggle_cover(rgb: np.ndarray) -> np.ndarray:
+    h, w, _ = rgb.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    sx = np.clip(np.round(xx + np.sin((yy + 0.5) / h * 12.0) * 0.012 * w).astype(int), 0, w - 1)
+    sy = np.clip(np.round(yy + np.cos((xx + 0.5) / w * 12.0) * 0.012 * h).astype(int), 0, h - 1)
+    return rgb[sy, sx]
+
+def capcut_slit_scan_cover(rgb: np.ndarray) -> np.ndarray:
+    h, w, _ = rgb.shape
+    out = np.empty_like(rgb)
+    for y in range(h):
+        dx = int(round(np.sin((y + 0.5) / h * 6.0 * 2.0 * np.pi) * 0.02 * w))
+        out[y] = np.roll(rgb[y], dx, axis=0)
+    return out
+
+def capcut_butterfly_cover(rgb: np.ndarray) -> np.ndarray:
+    return rgb[::-1, ::-1].copy()
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -505,6 +547,16 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.zoom.out": ("nova-effect-capcut-zoom-out.png", capcut_zoom(base, False)),
         "nova.effect.capcut.pop": ("nova-effect-capcut-pop.png", capcut_pop(base)),
         "nova.effect.capcut.flash": ("nova-effect-capcut-flash.png", capcut_flash(base)),
+
+        "nova.effect.capcut.fade.in": ("nova-effect-capcut-fade-in.png", capcut_fade_cover(base, 0.58)),
+        "nova.effect.capcut.fade.out": ("nova-effect-capcut-fade-out.png", capcut_fade_cover(base, 0.42)),
+        "nova.effect.capcut.strobe": ("nova-effect-capcut-strobe.png", capcut_strobe_cover(base)),
+        "nova.effect.capcut.rolling.shutter": ("nova-effect-capcut-rolling-shutter.png", capcut_rolling_shutter_cover(base)),
+        "nova.effect.capcut.heat.haze": ("nova-effect-capcut-heat-haze.png", capcut_heat_haze_cover(base)),
+        "nova.effect.capcut.wiggle": ("nova-effect-capcut-wiggle.png", capcut_wiggle_cover(base)),
+        "nova.effect.capcut.slit-scan": ("nova-effect-capcut-slit-scan.png", capcut_slit_scan_cover(base)),
+        "nova.effect.capcut.butterfly": ("nova-effect-capcut-butterfly.png", capcut_butterfly_cover(base)),
+
     }
     output.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -577,6 +629,16 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.zoom.out": {"focus": [0.5,0.5], "speed": 0.05},
                 "nova.effect.capcut.pop": {"rate": 2.0, "amount": 0.1},
                 "nova.effect.capcut.flash": {"rate": 2.0, "strength": 0.6, "color": "#FFFFFF"},
+
+                "nova.effect.capcut.fade.in": {"duration": 1.0},
+                "nova.effect.capcut.fade.out": {"duration": 1.0},
+                "nova.effect.capcut.strobe": {"rate": 8.0, "duty": 0.5},
+                "nova.effect.capcut.rolling.shutter": {"speed": 2.0, "skew": 0.05},
+                "nova.effect.capcut.heat.haze": {"amount": 0.01, "frequency": 12.0, "speed": 2.0},
+                "nova.effect.capcut.wiggle": {"amount": 0.01, "frequency": 12.0, "speed": 2.0},
+                "nova.effect.capcut.slit-scan": {"amount": 0.02, "frequency": 6.0, "direction": 0.0},
+                "nova.effect.capcut.butterfly": {"center": [0.5, 0.5]},
+
             }[effect_id],
         }
     (output / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -639,6 +701,13 @@ def self_test() -> None:
     assert not np.allclose(capcut_zoom(fixture, False), fixture)
     assert not np.allclose(capcut_pop(fixture), fixture)
     assert not np.allclose(capcut_flash(fixture), fixture)
+    assert not np.allclose(capcut_fade_cover(fixture, 0.58), fixture)
+    assert not np.allclose(capcut_fade_cover(fixture, 0.42), fixture)
+    assert np.allclose(capcut_strobe_cover(fixture), 0.0)
+    for render in (capcut_rolling_shutter_cover, capcut_heat_haze_cover, capcut_wiggle_cover, capcut_slit_scan_cover, capcut_butterfly_cover):
+        assert render(fixture).shape == fixture.shape
+        assert np.all(np.isfinite(render(fixture)))
+
 
     assert not np.allclose(ae_maximum(fixture), fixture)
     assert not np.allclose(ae_minimum(fixture), fixture)
