@@ -296,6 +296,20 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         #[cfg(nova_nv_luma_fade_cover)]
         "nv.effect.nodevideo-assetstore-luma-fade" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-luma-fade.png"))[..]),
 
+        #[cfg(nova_nv_channel_invert_cover)]
+        "nv.effect.nodevideo-effect-channel-invert" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-channel-invert.png"))[..]),
+        #[cfg(nova_nv_stylize_invert_cover)]
+        "nv.effect.nodevideo-effect-stylize-invert" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-stylize-invert.png"))[..]),
+        #[cfg(nova_nv_find_edges_cover)]
+        "nv.effect.nodevideo-effect-stylize-find-edges" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-find-edges.png"))[..]),
+        #[cfg(nova_nv_emboss_cover)]
+        "nv.effect.nodevideo-effect-stylize-emboss" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-emboss.png"))[..]),
+        #[cfg(nova_nv_tint_cover)]
+        "nv.effect.nodevideo-effect-tint" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-tint.png"))[..]),
+        #[cfg(nova_nv_grain_cover)]
+        "nv.effect.nodevideo-effect-noise-grain-grain" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-grain.png"))[..]),
+
+
 
 
 
