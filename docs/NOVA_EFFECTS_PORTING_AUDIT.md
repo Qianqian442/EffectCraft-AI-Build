@@ -411,3 +411,26 @@ Added NodeVideo Channel Invert, Stylize Invert, Find Edges, Emboss, Tint and Noi
 ## Native image-stage batch 33 — six more NodeVideo stylize effects
 
 Added NodeVideo Channel Soften, Chroma Key, Circulate, Mosaic, LED and Hexagon with native CPU renderers, Chinese parameter controls, AM EffectCatalog entries, SkSL previews, distinct cover transforms, Ae browser mappings, build assets and CI checks. The audited source-level totals are 143 unique native registrations, 146 AM importer definitions, 144 unique cover renderers, 143 Ae browser mappings and 146 build cfg registrations. These are still subject to pending CI and device tests.
+
+
+## Integration update — 2026-12-13 (fourth batch)
+
+Source-level totals on the audit branch after the fourth batch:
+- 192 unique Ae native effect registrations.
+- 194 AM EffectCatalog entries.
+- 192 unique generated effect-cover transforms.
+- 192 Ae effect-browser cover mappings.
+- 194 build-time cover cfg entries.
+
+The fourth batch adds 14 XML-backed AE image-stage effects: Alpha Add, Brightness & Contrast, Shift Channels, Threshold, Simple Choker, Spherize, Spill Suppressor, Solid Composite, Sharpen, Ripple, Polar Coordinates, Motion Tile, Mirror, and Venetian Blinds.
+
+Each effect is registered in the Ae native CPU renderer and AM EffectCatalog, receives localized controls and a distinct cover transform using the shared reference image input, and is connected to Ae's cover lookup and Cargo resource cfg. CI assertions were extended for the effect IDs and imported AM resources.
+
+Implementation caveats:
+- Several spatial operations use nearest-neighbour sampling in the CPU fallback; exact interpolation parity with their source shader still requires frame comparisons.
+- The AM SkSL preview for some effects is a separately authored compatible implementation and may not be pixel-identical to the source Nova/AE shader.
+- Simple Choker and Venetian Blinds operate on the Alpha channel; they must be evaluated over a compositing background to judge the visible result correctly.
+- Threshold, brightness/contrast, and channel shift controls are stored in the parameter schema; renderers must read the live parameter values, not fixed defaults.
+- The 192 / 194 counts are unique source registrations and generated metadata/assets, not device-verified runtime effects.
+
+The source archive still contains 1,997 XML definitions. Multi-pass pipelines, auxiliary inputs, host-managed geometry/particles, 3D stages, and JavaScript effects remain a separate compatibility track. The PR is still a draft until CI, Android packaging, and device rendering tests pass.
