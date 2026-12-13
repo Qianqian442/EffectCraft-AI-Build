@@ -3292,40 +3292,40 @@ uniform float width; uniform float height; uniform float depth; uniform float si
 uniform float radius; uniform float thickness; uniform float smooth; uniform float wallThickness;
 uniform float squeeze; uniform float flatten; uniform float pointCount; uniform float pointLength; uniform float ratio; uniform float shape;
 
-float sdBox3(vec3 p,vec3 b){ vec3 q=abs(p)-b; return length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0); }
-float sdOct3(vec3 p,float s){
+float sdBox3(float3 p,float3 b){ float3 q=abs(p)-b; return length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0); }
+float sdOct3(float3 p,float s){
     p=abs(p); float m=p.x+p.y+p.z-s;
-    vec3 q;
+    float3 q;
     if(3.0*p.x<m) q=p;
     else if(3.0*p.y<m) q=p.yzx;
     else if(3.0*p.z<m) q=p.zxy;
     else return m*0.57735027;
     float k=clamp(0.5*(q.z-q.y+s),0.0,s);
-    return length(vec3(q.x,q.y-s+k,q.z-k));
+    return length(float3(q.x,q.y-s+k,q.z-k));
 }
-float sdTorus3(vec3 p,vec2 t){ vec2 q=vec2(length(p.xz)-t.x,p.y); return length(q)-t.y; }
-float sdRoundCylinder3(vec3 p,float ra,float rb,float h){
-    vec2 d=vec2(length(p.xz)-2.0*ra+rb,abs(p.y)-h);
+float sdTorus3(float3 p,float2 t){ float2 q=float2(length(p.xz)-t.x,p.y); return length(q)-t.y; }
+float sdRoundCylinder3(float3 p,float ra,float rb,float h){
+    float2 d=float2(length(p.xz)-2.0*ra+rb,abs(p.y)-h);
     return min(max(d.x,d.y),0.0)+length(max(d,0.0))-rb;
 }
-float sdCappedCylinder3(vec3 p,float h,float r){
-    vec2 d=vec2(length(p.xz)-h,abs(p.y)-r);
+float sdCappedCylinder3(float3 p,float h,float r){
+    float2 d=float2(length(p.xz)-h,abs(p.y)-r);
     return min(max(d.x,d.y),0.0)+length(max(d,0.0));
 }
-float sdHex3(vec3 p,vec2 h){
-    vec3 k=vec3(-0.8660254,0.5,0.57735);
+float sdHex3(float3 p,float2 h){
+    float3 k=float3(-0.8660254,0.5,0.57735);
     p=abs(p); float d=dot(k.xy,p.xy);
     if(d<0.0) p.xy-=2.0*d*k.xy;
-    vec2 q=vec2(p.x-k.z*clamp(p.x,-k.z*h.x,k.z*h.x),p.y-h.x);
-    vec2 d2=vec2(length(q)*sign(q.y),p.z-h.y);
+    float2 q=float2(p.x-k.z*clamp(p.x,-k.z*h.x,k.z*h.x),p.y-h.x);
+    float2 d2=float2(length(q)*sign(q.y),p.z-h.y);
     return min(max(d2.x,d2.y),0.0)+length(max(d2,0.0));
 }
-float sdTri3(vec3 p,vec2 h){
-    vec3 q=abs(p);
+float sdTri3(float3 p,float2 h){
+    float3 q=abs(p);
     return max(q.z-h.y,max(q.x*0.866025+p.y*0.5,-p.y)-h.x*0.5);
 }
-float sdEllipsoid3(vec3 p,vec3 r){
-    vec3 q=max(r,vec3(0.0001));
+float sdEllipsoid3(float3 p,float3 r){
+    float3 q=max(r,float3(0.0001));
     float k0=length(p/q); float k1=length(p/(q*q));
     return k0*(k0-1.0)/max(k1,0.0001);
 }
@@ -3339,67 +3339,67 @@ float smax3(float a,float b,float k){
     float h=clamp(0.5-0.5*(b-a)/k,0.0,1.0);
     return mix(b,a,h)+k*h*(1.0-h);
 }
-float sdHeart3(vec3 p,float s,float curve){
+float sdHeart3(float3 p,float s,float curve){
     p/=max(s,0.0001); p.y-=sin(abs(p.x)*1.5*curve)/(2.0*max(curve,0.0001));
     p.y*=1.2; p.z*=2.0; return (length(p)-1.0)*0.5*s;
 }
-float sdStarPoly3(vec3 p,float s,float count,float inner){
+float sdStarPoly3(float3 p,float s,float count,float inner){
     float angle=atan(p.y,p.x); float sector=6.28318530718/max(count,3.0);
     float a=mod(angle+sector*0.5,sector)-sector*0.5;
     float r=length(p.xy); float limit=mix(s*inner,s,step(0.0,cos(a*count*0.5)));
     float radial=r-limit; float cap=abs(p.z)-s*0.45;
     return max(radial,cap);
 }
-float sdStarPrism3(vec3 p,float s,float thick,float count){
+float sdStarPrism3(float3 p,float s,float thick,float count){
     float angle=atan(p.y,p.x); float sector=6.28318530718/max(count,3.0);
     float a=mod(angle+sector*0.5,sector)-sector*0.5;
     float r=length(p.xy); float limit=mix(s*0.48,s,step(0.0,cos(a*count*0.5)));
     return max(r-limit,abs(p.z)-thick);
 }
-vec3 rotX3(vec3 p,float a){ float s=sin(a),c=cos(a); return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z); }
-vec3 rotY3(vec3 p,float a){ float s=sin(a),c=cos(a); return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z); }
-vec3 rotZ3(vec3 p,float a){ float s=sin(a),c=cos(a); return vec3(c*p.x-s*p.y,s*p.x+c*p.y,p.z); }
-vec3 toLocal(vec3 p){ p=rotZ3(p,-radians(rotateZ)); p=rotY3(p,-radians(rotateY)); return rotX3(p,-radians(rotateX)); }
-vec3 toWorld(vec3 p){ p=rotX3(p,radians(rotateX)); p=rotY3(p,radians(rotateY)); return rotZ3(p,radians(rotateZ)); }
-float sdfShape(vec3 p){
+float3 rotX3(float3 p,float a){ float s=sin(a),c=cos(a); return float3(p.x,c*p.y-s*p.z,s*p.y+c*p.z); }
+float3 rotY3(float3 p,float a){ float s=sin(a),c=cos(a); return float3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z); }
+float3 rotZ3(float3 p,float a){ float s=sin(a),c=cos(a); return float3(c*p.x-s*p.y,s*p.x+c*p.y,p.z); }
+float3 toLocal(float3 p){ p=rotZ3(p,-radians(rotateZ)); p=rotY3(p,-radians(rotateY)); return rotX3(p,-radians(rotateX)); }
+float3 toWorld(float3 p){ p=rotX3(p,radians(rotateX)); p=rotY3(p,radians(rotateY)); return rotZ3(p,radians(rotateZ)); }
+float sdfShape(float3 p){
     __SDF_EXPR__
 }
-float mapDistance(vec3 world){ return sdfShape(toLocal(world-vec3(positionX,positionY,positionZ)/100.0)); }
-vec3 calcNormal(vec3 p){
-    float e=0.0015; return normalize(vec3(mapDistance(p)-mapDistance(p-vec3(e,0,0)),mapDistance(p)-mapDistance(p-vec3(0,e,0)),mapDistance(p)-mapDistance(p-vec3(0,0,e))));
+float mapDistance(float3 world){ return sdfShape(toLocal(world-float3(positionX,positionY,positionZ)/100.0)); }
+float3 calcNormal(float3 p){
+    float e=0.0015; return normalize(float3(mapDistance(p)-mapDistance(p-float3(e,0,0)),mapDistance(p)-mapDistance(p-float3(0,e,0)),mapDistance(p)-mapDistance(p-float3(0,0,e))));
 }
 half4 main(float2 coord){
     float2 st=coord/max(size,float2(1.0))-0.5; st.x*=size.x/max(size.y,1.0); st/=max(scale,0.1);
-    vec3 ro=vec3(0.0,1.0,-1.0); vec3 rd=normalize(vec3(st,1.0));
-    float travel=0.0; bool hit=false; vec3 p=ro;
-    int steps=int(clamp(MAX_ITER,10.0,120.0));
-    for(int i=0;i<120;i++){
+    float3 ro=float3(0.0,1.0,-1.0); float3 rd=normalize(float3(st,1.0));
+    float travel=0.0; bool hit=false; float3 p=ro;
+    int steps=int(clamp(MAX_ITER,10.0,200.0));
+    for(int i=0;i<200;i++){
         if(i>=steps)break;
         p=ro+rd*travel; float d=mapDistance(p);
         if(abs(d)<0.0008){hit=true;break;}
         travel+=max(d,0.0005); if(travel>100.0)break;
     }
     if(!hit)return half4(0.0);
-    vec3 n=calcNormal(p); vec3 uvNormal=n;
-    float2 uv=vec2(atan(uvNormal.x,uvNormal.z)/6.28318530718+0.5,asin(clamp(uvNormal.y,-1.0,1.0))/3.14159265359+0.5);
+    float3 n=calcNormal(p); float3 uvNormal=n;
+    float2 uv=float2(atan(uvNormal.x,uvNormal.z)/6.28318530718+0.5,asin(clamp(uvNormal.y,-1.0,1.0))/3.14159265359+0.5);
     float a=radians(texAngle+texTwirl); float cs=cos(a),sn=sin(a);
-    uv=vec2(uv.x*cs-uv.y*sn,uv.x*sn+uv.y*cs);
-    uv=uv*vec2(texRepeatX,texRepeatY)+texOffset/1000.0;
+    uv=float2(uv.x*cs-uv.y*sn,uv.x*sn+uv.y*cs);
+    uv=uv*float2(texRepeatX,texRepeatY)+texOffset/1000.0;
     if(mirror>0.5)uv=abs(mod(uv,2.0)-1.0); else uv=fract(uv);
     uv=(uv-0.5)*clamp(texCrop,0.01,2.0)+0.5;
     half4 tex=image.eval(clamp(uv,0.0,1.0)*size);
-    vec3 color=vec3(tex.rgb);
+    float3 color=float3(tex.rgb);
     if(shadingType>2.5&&shadingType<3.5){
-        float dd=clamp(1.0-(travel-positionZ/100.0+1.5)/3.0,0.0,1.0); color=vec3(dd);
+        float dd=clamp(1.0-(travel-positionZ/100.0+1.5)/3.0,0.0,1.0); color=float3(dd);
     }else if(shadingType>3.5){
         color=n*0.5+0.5;
     }else{
-        vec3 lightPos=vec3(lightDir.x/2.0,-lightDir.y/2.0,-lightDepth*2.0);
+        float3 lightPos=float3(lightDir.x/2.0,-lightDir.y/2.0,-lightDepth*2.0);
         float lambert=max(dot(n,normalize(lightPos-p)),0.0);
-        vec3 lit=vec3(tex.rgb)*ambient+vec3(tex.rgb)*lightColor.rgb*lambert*(1.0-ambient);
+        float3 lit=float3(tex.rgb)*ambient+float3(tex.rgb)*lightColor.rgb*lambert*(1.0-ambient);
         lit*=lightIntensity;
         float highlight=pow(max(lambert,0.0),max(spec,1.0))*shine;
-        color=mix(lit*(1.0-shine*0.1),vec3(1.0),highlight);
+        color=mix(lit*(1.0-shine*0.1),float3(1.0),highlight);
     }
     float alpha=(1.0-smoothstep(9.0,30.0,travel))*(1.0-smoothstep(0.2,0.3,n.z));
     return half4(clamp(color,0.0,1.0)*alpha,tex.a*alpha);
