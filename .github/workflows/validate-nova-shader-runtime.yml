@@ -68,7 +68,7 @@ jobs:
           raw = BytesIO()
           image.save(raw, format="PNG")
           manifest = render_covers(raw.getvalue(), root)
-          assert len(manifest["covers"]) == 144
+          assert len(manifest["covers"]) == 150
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
@@ -145,11 +145,17 @@ jobs:
           grep -Fq 'nova.effect.aetint' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.vegasblackandwhite' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.vegasbrightnesscontrast' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.tv.static' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.film.grain' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.mosaic' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.synthwave' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.shaking' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.ripple' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.vibrance' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.am-invert' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.solarize' "$TMP/engine/crates/effects/src/nova_native.rs"
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
-          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 146
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 152
           test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-posterize.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-gm-scanlines.webp"
@@ -298,6 +304,18 @@ jobs:
           test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-mosaic.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-led.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-hexagon.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-tv.static.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-tv.static.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-film.grain.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-film.grain.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-mosaic.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-mosaic.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-synthwave.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-synthwave.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-shaking.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-shaking.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-ripple.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-ripple.json"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-bleach-bypass.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cross-process.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-clean.webp"
@@ -391,6 +409,12 @@ jobs:
           grep -Fq 'nova.effect.aetint' crates/ui-egui/src/panels/effects_presets.rs
           grep -Fq 'nova.effect.vegasblackandwhite' crates/ui-egui/src/panels/effects_presets.rs
           grep -Fq 'nova.effect.vegasbrightnesscontrast' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.tv.static' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.film.grain' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.mosaic' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.synthwave' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.shaking' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.ripple' crates/ui-egui/src/panels/effects_presets.rs
       - name: Test GLSL to WGSL translation
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-nova-shaders --lib
