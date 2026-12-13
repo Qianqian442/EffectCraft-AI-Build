@@ -174,6 +174,14 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.capcut.pastel" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pastel.png"))[..]),
         #[cfg(nova_capcut_silver_cover)]
         "nova.effect.capcut.silver" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-silver.png"))[..]),
+        #[cfg(nova_ae_alpha_from_max_cover)]
+        "nova.effect.ae.alphafrommax" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-alpha-from-max.png"))[..]),
+        #[cfg(nova_capcut_warm_fade_cover)]
+        "nova.effect.capcut.warm.fade" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-warm-fade.png"))[..]),
+        #[cfg(nova_ae_fill_cover)]
+        "nova.effect.aefill" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-fill.png"))[..]),
+        #[cfg(nova_capcut_gradient_map_cover)]
+        "nova.effect.capcut.gradient.map" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-gradient-map.png"))[..]),
         _ => None,
     }
 }
