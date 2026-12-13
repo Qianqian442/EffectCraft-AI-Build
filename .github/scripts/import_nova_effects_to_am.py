@@ -2416,6 +2416,96 @@ float lum(float2 p) {{ float3 c=float3(image.eval(clamp(p,float2(0.0),size)).rgb
 half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 t=float2(thickness)/size; float tl=lum(coord+t*float2(-1.0,-1.0)); float tc=lum(coord+t*float2(0.0,-1.0)); float tr=lum(coord+t*float2(1.0,-1.0)); float ml=lum(coord+t*float2(-1.0,0.0)); float mr=lum(coord+t*float2(1.0,0.0)); float bl=lum(coord+t*float2(-1.0,1.0)); float bc=lum(coord+t*float2(0.0,1.0)); float br=lum(coord+t*float2(1.0,1.0)); float gx=-tl-2.0*ml-bl+tr+2.0*mr+br; float gy=-tl-2.0*tc-tr+bl+2.0*bc+br; float m=length(float2(gx,gy)); float e=clamp(m*sens,0.0,1.0); float h=clamp(m*sens*0.4,0.0,1.0); float3 base=dark>0.5?float3(0.0):float3(s.rgb); float3 c=base+outer.rgb*outer.a*h+inner.rgb*inner.a*e; return half4(clamp(c,0.0,1.0),s.a); }}""","cover_file":"nova-effect-ultramotion-neon-edges.png"},
 ])
 
+
+EFFECTS.extend([
+    {
+        "id": "nova-crystallize",
+        "name": "水晶拼贴",
+        "category": "stylize",
+        "description": "以 Voronoi 晶体分区重采样画面，可调整晶体尺寸、不规则度与边缘。",
+        "aliases": ["Crystallize", "nova.effect.crystallize"],
+        "params": [
+            {"id": "cellSize", "label": "晶体尺寸", "type": "float", "default": 30.0, "min": 4.0, "max": 200.0, "step": 1.0},
+            {"id": "irregularity", "label": "晶体不规则度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01},
+            {"id": "edgeWidth", "label": "晶体边缘宽度", "type": "float", "default": 0.0, "min": 0.0, "max": 0.4, "step": 0.01},
+            {"id": "edgeColor", "label": "晶体边缘颜色", "type": "color", "default": "#000000"},
+        ],
+        "sksl": f"""// {MARKER}: Voronoi crystal facets.
+uniform shader image; uniform float2 size; uniform float cellSize; uniform float irregularity; uniform float edgeWidth; uniform float4 edgeColor;
+float hashCell(float2 p) {{ return fract(sin(dot(p,float2(41.0,289.0)))*262144.0); }}
+half4 main(float2 coord) {{
+    float2 g=coord/max(cellSize,1.0); float2 id=floor(g); float2 f=fract(g);
+    float best=1e5; float second=1e5; float2 nearest=float2(0.5);
+    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) {{
+        float2 cell=id+float2(float(x),float(y)); float h=hashCell(cell); float h2=fract(h*0.125+hashCell(cell+float2(17.0,31.0)));
+        float2 seed=float2(float(x)+0.5+(h-0.5)*irregularity,float(y)+0.5+(h2-0.5)*irregularity);
+        float d=distance(f,seed);
+        if(d<best) {{ second=best; best=d; nearest=cell+seed; }} else if(d<second) {{ second=d; }}
+    }}
+    float seam=smoothstep(0.0,max(edgeWidth,0.0001),second-best);
+    half4 src=image.eval(clamp(nearest*cellSize,float2(0.0),size));
+    return half4(mix(edgeColor.rgb,float3(src.rgb),seam),src.a);
+}}""",
+        "cover_file": "nova-effect-crystallize.png",
+    },
+    {
+        "id": "nova-dotmatrix",
+        "name": "LED 点阵屏",
+        "category": "stylize",
+        "description": "将画面重绘为 RGB 子像素 LED 灯珠，可调点距、发光与面板颜色。",
+        "aliases": ["Dot Matrix", "LED Matrix", "nova.effect.dotmatrix"],
+        "params": [
+            {"id": "ledSize", "label": "LED 灯珠尺寸", "type": "float", "default": 14.0, "min": 3.0, "max": 80.0, "step": 1.0},
+            {"id": "gap", "label": "灯珠间距", "type": "float", "default": 0.25, "min": 0.0, "max": 0.8, "step": 0.01},
+            {"id": "rgbSubpixels", "label": "RGB 子像素", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 1.0},
+            {"id": "glowF", "label": "灯珠辉光", "type": "float", "default": 0.3, "min": 0.0, "max": 2.0, "step": 0.01},
+            {"id": "panelColor", "label": "未点亮面板颜色", "type": "color", "default": "#07080C"},
+        ],
+        "sksl": f"""// {MARKER}: RGB sub-pixel LED panel.
+uniform shader image; uniform float2 size; uniform float ledSize; uniform float gap; uniform float rgbSubpixels; uniform float glowF; uniform float4 panelColor;
+half4 main(float2 coord) {{
+    float2 grid=coord/max(ledSize,1.0); float2 cell=floor(grid); float2 local=fract(grid);
+    float2 sampleCoord=(cell+0.5)*ledSize; half4 src=image.eval(clamp(sampleCoord,float2(0.0),size));
+    float2 d=abs(local-0.5)*2.0; float dist=length(d); float lamp=1.0-smoothstep(1.0-gap,1.0,dist);
+    float3 mask=float3(1.0); if(rgbSubpixels>0.5) {{ float sub=floor(local.x*3.0); mask=float3(float(sub<0.5),float(sub>=0.5&&sub<1.5),float(sub>=1.5)); }}
+    float lum=dot(float3(src.rgb),float3(0.299,0.587,0.114)); lamp=clamp(lamp+lum*glowF*(1.0-lamp),0.0,1.0);
+    return half4(mix(panelColor.rgb,float3(src.rgb)*mask*1.6,lamp),src.a);
+}}""",
+        "cover_file": "nova-effect-dotmatrix.png",
+    },
+    {
+        "id": "nova-crt",
+        "name": "CRT 复古显像管",
+        "category": "stylize",
+        "description": "模拟弧面显像管、RGB 色彩分离、扫描线、闪烁和屏幕暗角。",
+        "aliases": ["CRT", "nova.effect.crt"],
+        "params": [
+            {"id": "scanlines", "label": "扫描线数量", "type": "float", "default": 240.0, "min": 20.0, "max": 900.0, "step": 1.0},
+            {"id": "scanDepth", "label": "扫描线强度", "type": "float", "default": 0.35, "min": 0.0, "max": 1.0, "step": 0.01},
+            {"id": "curvature", "label": "屏幕弯曲", "type": "float", "default": 0.12, "min": 0.0, "max": 0.6, "step": 0.01},
+            {"id": "bleed", "label": "RGB 色彩偏移", "type": "float", "default": 1.5, "min": 0.0, "max": 10.0, "step": 0.1},
+            {"id": "flicker", "label": "同步闪烁", "type": "float", "default": 0.04, "min": 0.0, "max": 0.3, "step": 0.01},
+            {"id": "vignette", "label": "屏幕暗角", "type": "float", "default": 0.35, "min": 0.0, "max": 1.0, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: curved CRT with scanlines and RGB channel separation.
+uniform shader image; uniform float2 size; uniform float time; uniform float scanlines; uniform float scanDepth; uniform float curvature; uniform float bleed; uniform float flicker; uniform float vignette;
+half4 main(float2 coord) {{
+    float2 uv=coord/size; float2 p=uv*2.0-1.0;
+    float2 warped=p+float2(p.x*p.y*p.y,p.y*p.x*p.x)*curvature; float2 q=warped*0.5+0.5;
+    if(any(lessThan(q,float2(0.0)))||any(greaterThan(q,float2(1.0)))) return half4(0.0,0.0,0.0,1.0);
+    float2 at=q*size; half4 src=image.eval(at);
+    float r=image.eval(clamp(at+float2(bleed,0.0),float2(0.0),size)).r;
+    float b=image.eval(clamp(at-float2(bleed,0.0),float2(0.0),size)).b;
+    float line=1.0-scanDepth*(0.5+0.5*sin(q.y*scanlines*3.14159265))*0.5;
+    float flick=1.0-flicker*(0.5+0.5*sin(time*47.0));
+    float v=1.0-vignette*smoothstep(0.6,1.6,length(float2(p.x*size.x/max(size.y,1.0),p.y)));
+    return half4(clamp(float3(r,src.g,b)*line*flick*v,0.0,1.0),src.a);
+}}""",
+        "cover_file": "nova-effect-crt.png",
+    },
+])
+
+
 def import_effects(am_root: Path, covers: Path) -> None:
     assets = am_root / "shared/assets/effects"
     index_path = assets / "index.json"
@@ -2449,11 +2539,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported one hundred eighty-three Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported 186 Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 183
+    assert len({item["id"] for item in EFFECTS}) == 186
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
