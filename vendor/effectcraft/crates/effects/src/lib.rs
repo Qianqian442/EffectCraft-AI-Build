@@ -54,7 +54,8 @@ pub mod plugin;
 /// Validated GLSL ingestion bridge for Nova archive shader sources.
 pub mod nova_shader_import {
     pub use effectcraft_nova_shaders::{
-        fragment_glsl_to_wgsl, parse_effect_catalog, parse_effect_xml, NovaEffectCatalog,
+        fragment_glsl_to_wgsl, normalize_archive_fragment_glsl, parse_effect_catalog,
+        parse_effect_xml, NovaEffectCatalog,
         NovaEffectDefinition, NovaParameter, NovaPass,
         ShaderImportError,
     };
