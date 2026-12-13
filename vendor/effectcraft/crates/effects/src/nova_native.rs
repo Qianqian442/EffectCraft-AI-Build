@@ -1093,6 +1093,93 @@ fn ae_grid(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     } buf
 }
 
+
+fn nova_sample(buf: &Buf, source: &[[f32; 4]], layer_size: [f64; 2], uv: [f64; 2]) -> [f32; 4] {
+    let w=buf.img.width.max(1) as isize; let h=buf.img.height.max(1) as isize;
+    let x=(((uv[0]*layer_size[0])*buf.scale+buf.offset[0]-0.5).round() as isize).clamp(0,w-1);
+    let y=(((uv[1]*layer_size[1])*buf.scale+buf.offset[1]-0.5).round() as isize).clamp(0,h-1);
+    source[(y*w+x) as usize]
+}
+fn capcut_wave(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let src=buf.img.data.clone(); let amount=ctx.params.f("amount"); let frequency=ctx.params.f("frequency"); let speed=ctx.params.f("speed");
+    let inv=if buf.scale>0.0 {1.0/buf.scale} else {1.0}; let w=buf.img.width as usize;
+    for (i,p) in buf.img.data.iter_mut().enumerate() {
+        let u=(i%w) as f64; let v=(i/w) as f64;
+        let uv=[(u+0.5-buf.offset[0])*inv/ctx.layer_size[0].max(1.0),(v+0.5-buf.offset[1])*inv/ctx.layer_size[1].max(1.0)];
+        let mut sample=uv; sample[0]+=(uv[1]*frequency+ctx.time*speed).sin()*amount;
+        *p=nova_sample(&buf,&src,ctx.layer_size,sample);
+    } buf
+}
+fn capcut_scan_lines(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let density=ctx.params.f("density"); let intensity=ctx.params.f("intensity").clamp(0.0,1.0) as f32;
+    let thickness=ctx.params.f("thickness").clamp(0.05,0.95); let inv=if buf.scale>0.0 {1.0/buf.scale}else{1.0};
+    let w=buf.img.width as usize;
+    for (i,p) in buf.img.data.iter_mut().enumerate() {
+        let v=((i/w) as f64+0.5-buf.offset[1])*inv/ctx.layer_size[1].max(1.0);
+        let line=(v*density).rem_euclid(1.0); let band=if line>=thickness {1.0} else {0.0};
+        let dark=1.0-intensity*(1.0-band as f32); for c in 0..3 {p[c]*=dark;}
+    } buf
+}
+fn capcut_chromatic(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let src=buf.img.data.clone(); let amount=ctx.params.f("amount"); let inv=if buf.scale>0.0 {1.0/buf.scale}else{1.0}; let w=buf.img.width as usize;
+    for (i,p) in buf.img.data.iter_mut().enumerate() {
+        let u=((i%w) as f64+0.5-buf.offset[0])*inv/ctx.layer_size[0].max(1.0);
+        let v=((i/w) as f64+0.5-buf.offset[1])*inv/ctx.layer_size[1].max(1.0);
+        let dx=(u-0.5)*amount; let dy=(v-0.5)*amount;
+        let red=nova_sample(&buf,&src,ctx.layer_size,[u+dx,v+dy]);
+        let green=nova_sample(&buf,&src,ctx.layer_size,[u,v]);
+        let blue=nova_sample(&buf,&src,ctx.layer_size,[u-dx,v-dy]);
+        p[0]=red[0]; p[1]=green[1]; p[2]=blue[2]; p[3]=green[3];
+    } buf
+}
+fn capcut_bulge(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let src=buf.img.data.clone(); let center=[ctx.params.f("centerX"),ctx.params.f("centerY")];
+    let radius=ctx.params.f("radius").max(0.001); let strength=ctx.params.f("strength");
+    let inv=if buf.scale>0.0 {1.0/buf.scale}else{1.0}; let w=buf.img.width as usize;
+    for (i,p) in buf.img.data.iter_mut().enumerate() {
+        let u=((i%w) as f64+0.5-buf.offset[0])*inv/ctx.layer_size[0].max(1.0);
+        let v=((i/w) as f64+0.5-buf.offset[1])*inv/ctx.layer_size[1].max(1.0);
+        let dx=u-center[0]; let dy=v-center[1]; let r=(dx*dx+dy*dy).sqrt()/radius;
+        let uv=if r<1.0 {let k=1.0-(1.0-r).powi(2)*strength; [center[0]+dx*k,center[1]+dy*k]} else {[u,v]};
+        *p=nova_sample(&buf,&src,ctx.layer_size,uv);
+    } buf
+}
+fn capcut_zigzag(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let src=buf.img.data.clone(); let amount=ctx.params.f("amount"); let frequency=ctx.params.f("frequency"); let speed=ctx.params.f("speed");
+    let inv=if buf.scale>0.0 {1.0/buf.scale}else{1.0}; let w=buf.img.width as usize;
+    for (i,p) in buf.img.data.iter_mut().enumerate() {
+        let u=((i%w) as f64+0.5-buf.offset[0])*inv/ctx.layer_size[0].max(1.0);
+        let v=((i/w) as f64+0.5-buf.offset[1])*inv/ctx.layer_size[1].max(1.0);
+        let phase=v*frequency+ctx.time*speed; let tri=((phase.rem_euclid(1.0)*2.0-1.0).abs()*2.0)-1.0;
+        *p=nova_sample(&buf,&src,ctx.layer_size,[u+tri*amount,v]);
+    } buf
+}
+fn capcut_zoom(ctx:&EffectCtx,mut buf:Buf,zoom_in:bool)->Buf {
+    let src=buf.img.data.clone(); let focus=ctx.params.v2("focus"); let speed=ctx.params.f("speed");
+    let scale=if zoom_in {1.0+ctx.time*speed} else {1.0/(1.0+ctx.time*speed)};
+    let inv=if buf.scale>0.0 {1.0/buf.scale}else{1.0}; let w=buf.img.width as usize;
+    for (i,p) in buf.img.data.iter_mut().enumerate() {
+        let u=((i%w) as f64+0.5-buf.offset[0])*inv/ctx.layer_size[0].max(1.0);
+        let v=((i/w) as f64+0.5-buf.offset[1])*inv/ctx.layer_size[1].max(1.0);
+        *p=nova_sample(&buf,&src,ctx.layer_size,[(u-focus[0])/scale+focus[0],(v-focus[1])/scale+focus[1]]);
+    } buf
+}
+fn capcut_pop(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let src=buf.img.data.clone(); let rate=ctx.params.f("rate"); let amount=ctx.params.f("amount");
+    let pulse=(1.0-(ctx.time*rate).rem_euclid(1.0)).powi(3); let scale=1.0+amount*pulse;
+    let inv=if buf.scale>0.0 {1.0/buf.scale}else{1.0}; let w=buf.img.width as usize;
+    for (i,p) in buf.img.data.iter_mut().enumerate() {
+        let u=((i%w) as f64+0.5-buf.offset[0])*inv/ctx.layer_size[0].max(1.0);
+        let v=((i/w) as f64+0.5-buf.offset[1])*inv/ctx.layer_size[1].max(1.0);
+        *p=nova_sample(&buf,&src,ctx.layer_size,[(u-0.5)/scale+0.5,(v-0.5)/scale+0.5]);
+    } buf
+}
+fn capcut_flash(ctx:&EffectCtx,mut buf:Buf)->Buf {
+    let rate=ctx.params.f("rate"); let strength=ctx.params.f("strength").clamp(0.0,1.0) as f32;
+    let color=ctx.params.color("color"); let pulse=(1.0-(ctx.time*rate).rem_euclid(1.0)).powi(3) as f32*strength;
+    for p in &mut buf.img.data {for c in 0..3 {p[c]=p[c]*(1.0-pulse)+color[c]*pulse;}} buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1560,7 +1647,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("reflectionAngle", "镜像角度", num(0.0), slider(-180.0, 180.0, -180.0, 180.0, 1)),
         ],
         render: ae_mirror, gpu: false, float: true,
-    EffectSpec {
+    }, EffectSpec {
         id: "nova.effect.aetritone", name: "三色调（AE）", category: "色彩校正",
         params: vec![
             p("shadows","阴影颜色",col(0.0,0.0,0.0),ParamUi::Color),
@@ -1591,6 +1678,44 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("opacity","不透明度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),
             p("overBlack","透明底叠加",num(0.0),slider(0.0,1.0,0.0,1.0,0)),
         ], render: ae_grid, gpu: false, float: true,
+
+    }, EffectSpec {
+        id:"nova.effect.capcut.wave",name:"波浪扭曲（CapCut）",category:"画面扭曲",
+        params:vec![p("amount","振幅",num(0.02),slider(0.0,0.1,0.0,0.1,3)),p("frequency","频率",num(10.0),slider(1.0,50.0,1.0,50.0,1)),p("speed","速度",num(2.0),slider(0.0,10.0,0.0,10.0,1))],
+        render:capcut_wave,gpu:false,float:true,
+    }, EffectSpec {
+        id:"nova.effect.capcut.scan-lines",name:"扫描线（CapCut）",category:"复古",
+        params:vec![p("density","密度",num(240.0),slider(40.0,900.0,40.0,900.0,0)),p("intensity","强度",num(0.35),slider(0.0,1.0,0.0,1.0,2)),p("thickness","线条宽度",num(0.5),slider(0.05,0.95,0.05,0.95,2))],
+        render:capcut_scan_lines,gpu:false,float:true,
+    }, EffectSpec {
+        id:"nova.effect.capcut.chromatic",name:"色差（CapCut）",category:"镜头效果",
+        params:vec![p("amount","色差强度",num(0.015),slider(0.0,0.08,0.0,0.08,4))],
+        render:capcut_chromatic,gpu:false,float:true,
+    }, EffectSpec {
+        id:"nova.effect.capcut.bulge",name:"膨胀（CapCut）",category:"画面扭曲",
+        params:vec![p("centerX","中心 X",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("centerY","中心 Y",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("radius","半径",num(0.45),slider(0.05,1.0,0.05,1.0,2)),p("strength","强度",num(0.5),slider(-1.0,1.0,-1.0,1.0,2))],
+        render:capcut_bulge,gpu:false,float:true,
+    }, EffectSpec {
+        id:"nova.effect.capcut.zigzag",name:"锯齿波（CapCut）",category:"画面扭曲",
+        params:vec![p("amount","振幅",num(0.015),slider(0.0,0.08,0.0,0.08,3)),p("frequency","频率",num(18.0),slider(1.0,60.0,1.0,60.0,1)),p("speed","速度",num(1.5),slider(0.0,8.0,0.0,8.0,2))],
+        render:capcut_zigzag,gpu:false,float:true,
+    }, EffectSpec {
+        id:"nova.effect.capcut.zoom.in",name:"推进变焦（CapCut）",category:"镜头运动",
+        params:vec![p("focus","焦点",Value::Vec2([0.5,0.5]),ParamUi::Point),p("speed","速度",num(0.05),slider(0.0,0.3,0.0,0.3,3))],
+        render:|ctx,buf|capcut_zoom(ctx,buf,true),gpu:false,float:true,
+    }, EffectSpec {
+        id:"nova.effect.capcut.zoom.out",name:"拉远变焦（CapCut）",category:"镜头运动",
+        params:vec![p("focus","焦点",Value::Vec2([0.5,0.5]),ParamUi::Point),p("speed","速度",num(0.05),slider(0.0,0.3,0.0,0.3,3))],
+        render:|ctx,buf|capcut_zoom(ctx,buf,false),gpu:false,float:true,
+    }, EffectSpec {
+        id:"nova.effect.capcut.pop",name:"节拍弹跳（CapCut）",category:"节奏效果",
+        params:vec![p("rate","节拍频率",num(2.0),slider(0.2,10.0,0.2,10.0,2)),p("amount","缩放幅度",num(0.1),slider(0.0,0.5,0.0,0.5,2))],
+        render:capcut_pop,gpu:false,float:true,
+    }, EffectSpec {
+        id:"nova.effect.capcut.flash",name:"闪光脉冲（CapCut）",category:"节奏效果",
+        params:vec![p("rate","闪光频率",num(2.0),slider(0.2,10.0,0.2,10.0,2)),p("strength","强度",num(0.6),slider(0.0,1.0,0.0,1.0,2)),p("color","闪光颜色",col([1.0,1.0,1.0,1.0]),ParamUi::Color)],
+        render:capcut_flash,gpu:false,float:true,
+    }
     }
     }]
 }
