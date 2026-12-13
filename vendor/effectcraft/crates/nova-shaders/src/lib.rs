@@ -330,6 +330,7 @@ mod archive_xml_tests {
         let fx = parse_effect_xml(xml).unwrap();
         assert_eq!(fx.parameters.len(), 4);
         assert_eq!(fx.parameters[0].attributes.get("srcType").map(String::as_str), Some("content"));
+        assert_eq!(fx.parameters[3].choices[0].value.as_deref(), Some("1"));
         assert_eq!(fx.parameters[3].choices[0].label.as_deref(), Some("Textured Polygon"));
         assert_eq!(fx.parameters[2].kind, "point");
     }
@@ -412,6 +413,8 @@ mod catalog_tests {
         assert!(normalized.contains("layout(location = 0) out vec4 fragColor"));
         assert!(normalized.contains("texture(inputImg"));
         assert!(!normalized.contains("precision highp"));
+        let translated = fragment_glsl_to_wgsl(&normalized).expect("normalized archive shader should validate");
+        assert!(translated.contains("@fragment"));
     }
 
     #[test]
