@@ -1098,7 +1098,7 @@ fn vhs_scanline(ctx: &EffectCtx, mut buf: Buf) -> Buf {
 fn star_hash(x: f64, y: f64) -> f64 {
     let mut px=fract(x*123.34);
     let mut py=fract(y*456.21);
-    let d=px*(py+45.32)+py*(px+45.32);
+    let d=px*(px+45.32)+py*(py+45.32);
     px+=d; py+=d;
     fract(px*py)
 }
@@ -1111,7 +1111,7 @@ fn star_layer(u: f64, v: f64, density: f64, speed: f64, time: f64) -> f64 {
     let fx=fract(gx)-0.5;
     let fy=fract(gy)-0.5;
     let r=star_hash(cx,cy);
-    let r2=star_hash(cx+31.1,cy+17.7);
+    let r2=star_hash(cx+31.1,cy+31.1);
     if r<0.9{return 0.0;}
     let px=(r-0.5)*0.4;
     let py=(r2-0.5)*0.4;
@@ -1628,9 +1628,15 @@ mod tests {
         for id in [LOW_POLY_ID, UM_OIL_PAINT_ID, BAYER_DITHER_ID, HALFTONE_PLUS_ID, CARTOON_OUTLINE_ID, PIXEL_SORT_GLITCH_ID, VHS_SCANLINE_ID, STARFIELD_ID] {
             let Some(spec)=crate::find(id) else {assert!(false,"{id} not registered");continue;};
             assert_eq!(spec.category,"风格化");
-            let image=fixture();
+            let mut image=fixture();
+            let mut params=params_for(id);
+            if id==PIXEL_SORT_GLITCH_ID {
+                for y in 0..64usize { for x in 0..80usize { image.data[y*80+x]=[((79-x) as f32)/79.0,((63-y) as f32)/63.0,0.5,1.0]; } }
+                params.values.insert("threshold".into(),Value::Scalar(0.0));
+            }
+            if id==STARFIELD_ID { params.values.insert("density".into(),Value::Scalar(16.0)); }
             let original=image.data.clone();
-            let output=(spec.render)(&context(&params_for(id),0.31),Buf{img:image,offset:[0.0,0.0],scale:1.0});
+            let output=(spec.render)(&context(&params,0.31),Buf{img:image,offset:[0.0,0.0],scale:1.0});
             assert!(output.img.data.iter().flatten().all(|v|v.is_finite()),"{id} produced non-finite pixels");
             assert_ne!(output.img.data,original,"{id} must visibly transform the input");
         }
