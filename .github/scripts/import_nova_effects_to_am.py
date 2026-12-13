@@ -3246,7 +3246,7 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported 228 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
+    print("Imported 229 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
 
 
 
@@ -3733,7 +3733,7 @@ def self_test() -> None:
         assert MARKER in effect["sksl"], f"Missing shader source marker in {effect['id']}"
         assert "__SDF_EXPR__" not in effect["sksl"], f"Unexpanded SDF body in {effect['id']}"
         assert effect["cover_file"].endswith(".png"), f"Missing individual SDF cover in {effect['id']}"
-    assert len({item["id"] for item in EFFECTS}) == 228
+    assert len({item["id"] for item in EFFECTS}) == 229
     for item in EFFECTS:
         assert len(item["params"]) <= 32
         assert item["sksl"].count("half4 main(float2 coord)") == 1
