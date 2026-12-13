@@ -266,6 +266,24 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         #[cfg(nova_capcut_electricity_cover)]
         "nova.effect.capcut.electricity" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-electricity.png"))[..]),
 
+        #[cfg(nova_bcc_brightnesscontrast_cover)]
+        "nova.effect.bccbrightnesscontrast" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-brightnesscontrast.png"))[..]),
+        #[cfg(nova_bcc_tritone_cover)]
+        "nova.effect.bcctritone" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-tritone.png"))[..]),
+        #[cfg(nova_bcc_scanline_cover)]
+        "nova.effect.bccscanline" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-scanline.png"))[..]),
+        #[cfg(nova_bcc_weave_cover)]
+        "nova.effect.bccweave" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-weave.png"))[..]),
+        #[cfg(nova_bcc_radialblur_cover)]
+        "nova.effect.bccradialblur" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-radial-blur.png"))[..]),
+        #[cfg(nova_bcc_spiralblur_cover)]
+        "nova.effect.bccspiralblur" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-spiral-blur.png"))[..]),
+        #[cfg(nova_bcc_fastlensblur_cover)]
+        "nova.effect.bccfastlensblur" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-fast-lens-blur.png"))[..]),
+        #[cfg(nova_bcc_videoglitch_cover)]
+        "nova.effect.bccvideoglitch" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-video-glitch.png"))[..]),
+
+
 
 
 
