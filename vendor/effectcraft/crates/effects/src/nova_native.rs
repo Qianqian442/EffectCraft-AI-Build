@@ -1716,8 +1716,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         params:vec![p("rate","闪光频率",num(2.0),slider(0.2,10.0,0.2,10.0,2)),p("strength","强度",num(0.6),slider(0.0,1.0,0.0,1.0,2)),p("color","闪光颜色",col([1.0,1.0,1.0,1.0]),ParamUi::Color)],
         render:capcut_flash,gpu:false,float:true,
     }
-    }
-    }]
+    ]
 }
 
 #[cfg(test)]
