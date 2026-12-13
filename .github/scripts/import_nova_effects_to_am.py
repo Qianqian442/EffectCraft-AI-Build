@@ -618,6 +618,54 @@ half4 main(float2 coord) {{
 """,
         "cover_file": "nova-effect-ae-black-and-white.png",
     }
+    },
+    {
+        "id": "nova-capcut-matte",
+        "name": "哑光（CapCut）",
+        "category": "color",
+        "description": "抬升暗部并压低高光，形成低反差电影哑光效果。",
+        "aliases": ["Matte (CapCut)", "nova.effect.capcut.matte"],
+        "params": [
+            {"id": "lift", "label": "黑场抬升", "type": "float", "default": 0.08, "min": 0.0, "max": 0.3, "step": 0.01},
+            {"id": "gain", "label": "白场压低", "type": "float", "default": 0.92, "min": 0.6, "max": 1.0, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of the supplied CapCut Matte shader.
+uniform shader image;
+uniform float lift;
+uniform float gain;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float3 col = lift + float3(src.rgb) * (gain - lift);
+    return half4(clamp(col, 0.0, 1.0), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-matte.png",
+    },
+    {
+        "id": "nova-ae-offset",
+        "name": "偏移（AE）",
+        "category": "distort",
+        "description": "按中心坐标循环平移画面，移出边缘的内容从另一侧接回。",
+        "aliases": ["Offset (AE)", "nova.effect.ae.offset"],
+        "params": [
+            {"id": "shiftCenterTo", "label": "偏移中心", "type": "point", "default": [0.5, 0.5]},
+            {"id": "blendWithOriginal", "label": "与原图混合", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: native SkSL port of the supplied AE Offset wrap shader.
+uniform shader image;
+uniform float2 size;
+uniform float2 shiftCenterTo;
+uniform float blendWithOriginal;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float2 delta = shiftCenterTo - float2(0.5);
+    float2 uv = mod(coord - delta * size + size, size);
+    half4 shifted = image.eval(uv);
+    return mix(shifted, src, clamp(blendWithOriginal, 0.0, 1.0));
+}}
+""",
+        "cover_file": "nova-effect-ae-offset.png",
+    }
 ]
 
 
@@ -654,11 +702,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported twenty-two Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported twenty-four Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 22
+    assert len({item["id"] for item in EFFECTS}) == 24
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
