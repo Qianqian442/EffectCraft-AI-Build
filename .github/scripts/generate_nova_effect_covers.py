@@ -1308,6 +1308,83 @@ def point_cloud_3d_cover(rgb: np.ndarray) -> np.ndarray:
     return np.clip(rgb * 0.12 + mapped * 0.88, 0.0, 1.0).astype(np.float32)
 
 
+def crystallize_cover(rgb: np.ndarray) -> np.ndarray:
+    """Voronoi crystal facets with thin dark seams."""
+    h, w, _ = rgb.shape
+    cell = 34.0
+    yy, xx = np.mgrid[0:h, 0:w]
+    gx, gy = (xx + 0.5) / cell, (yy + 0.5) / cell
+    ix, iy = np.floor(gx), np.floor(gy)
+    lx, ly = gx - ix, gy - iy
+    best = np.full((h, w), 9.0, dtype=np.float32)
+    second = np.full((h, w), 9.0, dtype=np.float32)
+    cu, cv = np.zeros((h, w), dtype=np.float32), np.zeros((h, w), dtype=np.float32)
+    for oy in (-1, 0, 1):
+        for ox in (-1, 0, 1):
+            cx, cy = ix + ox, iy + oy
+            n = np.sin(cx * 41.0 + cy * 289.0)
+            rx = np.mod(262144.0 * n, 1.0)
+            ry = np.mod(32768.0 * n, 1.0)
+            sx, sy = ox + 0.5 + (rx - 0.5) * 0.8, oy + 0.5 + (ry - 0.5) * 0.8
+            distance = np.sqrt((sx - lx) ** 2 + (sy - ly) ** 2)
+            nearer = distance < best
+            second = np.where(nearer, best, np.minimum(second, distance))
+            best = np.where(nearer, distance, best)
+            cu = np.where(nearer, (cx + rx * 0.8 + 0.1) * cell, cu)
+            cv = np.where(nearer, (cy + ry * 0.8 + 0.1) * cell, cv)
+    sx = np.clip(np.round(cu).astype(int), 0, w - 1)
+    sy = np.clip(np.round(cv).astype(int), 0, h - 1)
+    facets = rgb[sy, sx]
+    seam = np.clip((second - best) / 0.12, 0.0, 1.0)
+    seam = seam * seam * (3.0 - 2.0 * seam)
+    return np.clip(facets * (0.25 + 0.75 * seam[..., None]), 0.0, 1.0).astype(np.float32)
+
+
+def dotmatrix_cover(rgb: np.ndarray) -> np.ndarray:
+    """RGB sub-pixel LED panel preview."""
+    h, w, _ = rgb.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    led_size = 14.0
+    gx, gy = (xx + 0.5) / led_size, (yy + 0.5) / led_size
+    cx, cy = np.floor(gx), np.floor(gy)
+    sx = np.clip(((cx + 0.5) * led_size).astype(int), 0, w - 1)
+    sy = np.clip(((cy + 0.5) * led_size).astype(int), 0, h - 1)
+    source = rgb[sy, sx]
+    local_x, local_y = np.mod(gx, 1.0), np.mod(gy, 1.0)
+    dx, dy = np.abs(local_x - 0.5) * 2.0, np.abs(local_y - 0.5) * 2.0
+    distance = np.sqrt(dx * dx + dy * dy)
+    lit = np.clip((0.82 - distance) / 0.24, 0.0, 1.0)
+    subpixel = np.floor(local_x * 3.0).astype(int)
+    rgb_mask = np.stack((subpixel == 0, subpixel == 1, subpixel == 2), axis=-1).astype(np.float32)
+    led = np.clip(source * 2.2 * rgb_mask, 0.0, 1.0)
+    panel = np.full_like(rgb, [0.018, 0.025, 0.045], dtype=np.float32)
+    return np.clip(panel * (1.0 - lit[..., None]) + led * lit[..., None], 0.0, 1.0).astype(np.float32)
+
+
+def crt_cover(rgb: np.ndarray) -> np.ndarray:
+    """Curved glass, RGB separation, scan lines and a subtle vignette."""
+    h, w, _ = rgb.shape
+    yy, xx = np.mgrid[0:h, 0:w]
+    u, v = (xx + 0.5) / w, (yy + 0.5) / h
+    px, py = u * 2.0 - 1.0, v * 2.0 - 1.0
+    curvature = 0.16
+    warped_x = px + py * py * px * curvature
+    warped_y = py + px * px * py * curvature
+    su, sv = warped_x * 0.5 + 0.5, warped_y * 0.5 + 0.5
+    ix = np.clip(np.round(su * w - 0.5).astype(int), 0, w - 1)
+    iy = np.clip(np.round(sv * h - 0.5).astype(int), 0, h - 1)
+    red_x = np.clip(ix + 2, 0, w - 1)
+    blue_x = np.clip(ix - 2, 0, w - 1)
+    base = rgb[iy, ix]
+    red = rgb[iy, red_x, 0]
+    blue = rgb[iy, blue_x, 2]
+    scan = 0.82 + 0.18 * (0.5 + 0.5 * np.sin(v * 240.0 * np.pi))
+    distance = np.sqrt((px * w / max(h, 1)) ** 2 + py ** 2)
+    vignette = 1.0 - 0.42 * np.clip((distance - 0.6) / 1.0, 0.0, 1.0) ** 2
+    result = np.stack((red, base[..., 1], blue), axis=-1)
+    return np.clip(result * (scan * vignette)[..., None] * 0.97, 0.0, 1.0).astype(np.float32)
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1321,6 +1398,9 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.bcc3dimageshatter": ("nova-effect-bcc-3d-image-shatter.png", bcc_3d_image_shatter_cover(base)),
         "com.alightcreative.effects.city_sdf": ("nova-effect-city-sdf.png", city_sdf_cover(base)),
         "com.alightcreative.effects.3d_point_cloud": ("nova-effect-3d-point-cloud.png", point_cloud_3d_cover(base)),
+        "nova.effect.crystallize": ("nova-effect-crystallize.png", crystallize_cover(base)),
+        "nova.effect.dotmatrix": ("nova-effect-dotmatrix.png", dotmatrix_cover(base)),
+        "nova.effect.crt": ("nova-effect-crt.png", crt_cover(base)),
         "nova.effect.ultramotion.galaxy": ("nova-effect-ultramotion-galaxy.png", ultramotion_galaxy_cover(base)),
         "nova.effect.ultramotion.neon_grid": ("nova-effect-ultramotion-neon-grid.png", ultramotion_neon_grid_cover(base)),
         "nova.effect.ultramotion.neonedges": ("nova-effect-ultramotion-neon-edges.png", ultramotion_neon_edges_cover(base)),
@@ -1721,6 +1801,10 @@ def self_test() -> None:
     point_cloud_cover = point_cloud_3d_cover(fixture)
     assert point_cloud_cover.shape == fixture.shape and np.isfinite(point_cloud_cover).all()
     assert not np.allclose(point_cloud_cover, fixture)
+    for transform in (crystallize_cover, dotmatrix_cover, crt_cover):
+        rendered = transform(fixture)
+        assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
+        assert not np.allclose(rendered, fixture)
     for transform in (ultramotion_galaxy_cover, ultramotion_neon_grid_cover, ultramotion_neon_edges_cover):
         image = transform(fixture)
         assert image.shape == fixture.shape and np.isfinite(image).all()
