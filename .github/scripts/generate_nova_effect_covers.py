@@ -2019,6 +2019,53 @@ def synthwave_cover(rgb: np.ndarray) -> np.ndarray:
     return np.clip(rgb*0.12+effect*0.88,0.0,1.0).astype(np.float32)
 
 
+def city_3d_cover(rgb: np.ndarray) -> np.ndarray:
+    """Night-city skyline cover with perspective streets, lit windows and depth haze."""
+    h,w,_=rgb.shape
+    canvas=Image.new("RGB",(w,h),(10,18,38))
+    draw=ImageDraw.Draw(canvas)
+    horizon=int(h*0.55)
+    for y in range(horizon):
+        t=y/max(horizon,1)
+        color=(int(13+18*t),int(21+15*t),int(50+25*t))
+        draw.line((0,y,w,y),fill=color)
+    rng=np.random.default_rng(2027)
+    buildings=[]
+    x=-int(w*0.04)
+    while x<w:
+        bw=int(rng.uniform(w*0.045,w*0.12))
+        bh=int(rng.uniform(h*0.14,h*0.42))
+        depth=float(rng.uniform(0.4,1.0))
+        base_y=horizon+int(depth*h*0.11)
+        top=base_y-bh
+        color=(int(15+32*depth),int(28+46*depth),int(58+72*depth))
+        buildings.append((depth,x,base_y,bw,bh,color))
+        x+=bw+int(rng.uniform(1,5))
+    for depth,x,base_y,bw,bh,color in sorted(buildings):
+        draw.rectangle((x,base_y-bh,x+bw,base_y),fill=color,outline=(75,125,190))
+        if bw>12:
+            for wy in range(base_y-bh+6,base_y-4,9):
+                for wx in range(x+4,x+bw-3,7):
+                    if rng.random()<0.42:
+                        c=(255,int(rng.integers(175,235)),int(rng.integers(90,160)))
+                        draw.rectangle((wx,wy,wx+2,wy+3),fill=c)
+    road=[(w*0.42,horizon),(w*0.58,horizon),(w*0.96,h),(w*0.04,h)]
+    draw.polygon(road,fill=(9,14,25))
+    for i in range(1,7):
+        t=i/7.0
+        yy=int(horizon+(h-horizon)*t*t)
+        lx=int(w*0.5-(w*0.46)*t)
+        rx=int(w*0.5+(w*0.46)*t)
+        draw.line((lx,yy,rx,yy),fill=(34,55,92),width=max(1,int(t*2)))
+    draw.line((w*0.5,horizon,w*0.5,h),fill=(53,105,155),width=2)
+    for i in range(44):
+        px=int(rng.uniform(0,w));py=int(rng.uniform(horizon,h))
+        color=(int(rng.integers(90,180)),int(rng.integers(140,225)),255)
+        draw.point((px,py),fill=color)
+    skyline=np.asarray(canvas,dtype=np.float32)/255.0
+    return np.clip(skyline*0.9+rgb*0.1,0.0,1.0).astype(np.float32)
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -2060,6 +2107,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.ultramotion.vhsscanline": ("nova-effect-vhs-scanline.png", vhs_scanline_cover(base)),
         "nova.effect.ultramotion.starfield": ("nova-effect-starfield.png", starfield_cover(base)),
         "com.alightcreative.effects.star_tunnel_camera": ("nova-effect-star-tunnel-3d.png", star_tunnel_3d_cover(base)),
+        "nova-city-3d": ("nova-effect-city-3d.png", city_3d_cover(base)),
         "nova.effect.ultramotion.ordereddither": ("nova-effect-ordered-dither.png", ordered_dither_cover(base)),
         "nova.effect.ultramotion.pixelsortvert": ("nova-effect-pixel-sort-vertical.png", pixel_sort_vertical_cover(base)),
         "nova.effect.ultramotion.holomatrix_ii": ("nova-effect-holomatrix-ii.png", holomatrix_ii_cover(base)),
@@ -2510,6 +2558,9 @@ def self_test() -> None:
     bcc_cover=bcc_image_shatter_cover(fixture)
     assert bcc_cover.shape==fixture.shape and np.isfinite(bcc_cover).all()
     assert not np.allclose(bcc_cover,fixture)
+    city_cover=city_3d_cover(fixture)
+    assert city_cover.shape==fixture.shape and np.isfinite(city_cover).all()
+    assert not np.allclose(city_cover,fixture)
     tunnel_cover = star_tunnel_3d_cover(fixture)
     assert tunnel_cover.shape == fixture.shape and np.isfinite(tunnel_cover).all()
     assert not np.allclose(tunnel_cover, fixture)
