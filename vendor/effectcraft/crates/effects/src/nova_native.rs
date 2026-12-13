@@ -698,6 +698,46 @@ fn ae_black_white(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn capcut_matte(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let lift = ctx.params.f("lift").clamp(0.0, 0.3) as f32;
+    let gain = ctx.params.f("gain").clamp(0.6, 1.0) as f32;
+    for pixel in &mut buf.img.data {
+        for channel in 0..3 {
+            pixel[channel] = (lift + pixel[channel] * (gain - lift)).clamp(0.0, 1.0);
+        }
+    }
+    buf
+}
+
+fn ae_offset(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let center = ctx.params.v2("shiftCenterTo");
+    let blend = ctx.params.f("blendWithOriginal").clamp(0.0, 1.0) as f32;
+    let width = buf.img.width as usize;
+    let height = buf.img.height as usize;
+    if width == 0 || height == 0 { return buf; }
+    let source = buf.img.data.clone();
+    let layer_w = ctx.layer_size[0].max(1.0);
+    let layer_h = ctx.layer_size[1].max(1.0);
+    let inv_scale = if buf.scale > 0.0 { 1.0 / buf.scale } else { 1.0 };
+    for y in 0..height {
+        for x in 0..width {
+            let u = (x as f64 + 0.5 - buf.offset[0]) * inv_scale / layer_w;
+            let v = (y as f64 + 0.5 - buf.offset[1]) * inv_scale / layer_h;
+            let su = (u - (center[0] - 0.5)).rem_euclid(1.0);
+            let sv = (v - (center[1] - 0.5)).rem_euclid(1.0);
+            let sx = (((su * layer_w) * buf.scale + buf.offset[0] - 0.5).round() as isize).clamp(0, width as isize - 1) as usize;
+            let sy = (((sv * layer_h) * buf.scale + buf.offset[1] - 0.5).round() as isize).clamp(0, height as isize - 1) as usize;
+            let idx = y * width + x;
+            let shifted = source[sy * width + sx];
+            for channel in 0..4 {
+                buf.img.data[idx][channel] = shifted[channel] * (1.0 - blend) + source[idx][channel] * blend;
+            }
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1035,6 +1075,24 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("tintColor", "着色颜色", col(0.914, 0.835, 0.690), ParamUi::Color),
         ],
         render: ae_black_white, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.matte",
+        name: "哑光（CapCut）",
+        category: "Color Correction",
+        params: vec![
+            p("lift", "黑场抬升", num(0.08), slider(0.0, 0.3, 0.0, 0.3, 2)),
+            p("gain", "白场压低", num(0.92), slider(0.6, 1.0, 0.6, 1.0, 2)),
+        ],
+        render: capcut_matte, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.offset",
+        name: "偏移（AE）",
+        category: "Distort",
+        params: vec![
+            p("shiftCenterTo", "偏移中心", Value::Vec2([0.5, 0.5]), ParamUi::Point),
+            p("blendWithOriginal", "与原图混合", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
+        ],
+        render: ae_offset, gpu: false, float: true,
     }]
 }
 
@@ -1308,6 +1366,38 @@ mod tests {
         let out = ae_black_white(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
         assert!((out.img.data[0][0] - out.img.data[0][1]).abs() < 1e-6);
         assert_eq!(out.img.data[0][3], 1.0);
+    }
+
+
+    #[test]
+    fn capcut_matte_lifts_blacks_and_compresses_whites() {
+        let params = Params { values: HashMap::from([
+            ("lift".to_string(), Value::Scalar(0.08)),
+            ("gain".to_string(), Value::Scalar(0.92)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.0, 0.5, 1.0, 0.4];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = capcut_matte(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert!((out.img.data[0][0] - 0.08).abs() < 1e-6);
+        assert!((out.img.data[0][1] - 0.5).abs() < 1e-6);
+        assert!((out.img.data[0][2] - 0.92).abs() < 1e-6);
+        assert_eq!(out.img.data[0][3], 0.4);
+    }
+
+    #[test]
+    fn ae_offset_wraps_pixels_and_blends_with_original() {
+        let params = Params { values: HashMap::from([
+            ("shiftCenterTo".to_string(), Value::Vec2([1.0, 0.5])),
+            ("blendWithOriginal".to_string(), Value::Scalar(0.0)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(2, 1);
+        image.data[0] = [1.0, 0.0, 0.0, 1.0];
+        image.data[1] = [0.0, 0.0, 1.0, 1.0];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [2.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_offset(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert_eq!(out.img.data[0], [0.0, 0.0, 1.0, 1.0]);
+        assert_eq!(out.img.data[1], [1.0, 0.0, 0.0, 1.0]);
     }
 
     #[test]
