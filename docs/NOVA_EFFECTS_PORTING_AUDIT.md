@@ -237,3 +237,12 @@ Added two more effects using the supplied archive XML contracts:
 - AE CC Threshold: luminance / individual RGB / Alpha channel selection, threshold, optional inversion and original-image blend.
 
 Both are registered as separate Ae native CPU effects with Chinese controls and regression tests. Matching AM-native SkSL definitions, localized parameter schemas, dog-reference cover renderers, Ae build-time cover embedding and browser mappings are added. Source registry count is now forty-seven; AM catalogue and cover generation count is thirty. This is a source-level integration count, not a claim that the full 1,997-effect archive is complete. CI and device rendering checks remain pending.
+
+
+## Native image-stage batch 17 — AE Levels and CC Threshold
+
+Added two archive-defined image effects in this batch:
+- AE Levels: input black/white, gamma, output black/white, with RGB / Red / Green / Blue / Alpha selection.
+- AE CC Threshold: luma / Red / Green / Blue / Alpha selection, threshold, optional invert and original-image blend.
+
+The source archive already contained AE Exposure and CC Threshold RGB implementations in the earlier native registry, so those existing registrations were retained rather than duplicated. The new AM catalogue batch adds localized entries for AE Levels, AE CC Threshold and a matching AM-native CC RGB Threshold entry. Their cover-generation functions and Ae browser embedding/mappings are wired. Current unique Ae native registry count remains forty-seven; AM catalogue has thirty-one unique entries. CI/device validation is still pending.
