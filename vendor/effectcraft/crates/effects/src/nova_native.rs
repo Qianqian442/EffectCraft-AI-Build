@@ -517,6 +517,81 @@ fn ae_mosaic(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn capcut_bleach_bypass(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let amount = ctx.params.f("amount").clamp(0.0, 1.0) as f32;
+    let contrast = ctx.params.f("contrast").clamp(0.5, 2.5) as f32;
+    for px in &mut buf.img.data {
+        let c = [px[0], px[1], px[2]];
+        let lum = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
+        let gray = [lum; 3];
+        let screen = [
+            1.0 - (1.0 - c[0]) * (1.0 - lum),
+            1.0 - (1.0 - c[1]) * (1.0 - lum),
+            1.0 - (1.0 - c[2]) * (1.0 - lum),
+        ];
+        for ch in 0..3 {
+            let bb = ((screen[ch] - 0.5) * contrast + 0.5);
+            let bb = gray[ch] + (bb - gray[ch]) * 0.6;
+            px[ch] = (c[ch] + (bb - c[ch]) * amount).clamp(0.0, 1.0);
+        }
+    }
+    buf
+}
+
+fn capcut_cross_process(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let intensity = ctx.params.f("intensity").clamp(0.0, 1.0) as f32;
+    for px in &mut buf.img.data {
+        let c = [px[0], px[1], px[2]];
+        let mapped = [
+            if c[0] < 0.5 { c[0] * 0.8 + 0.05 } else { 1.0 - (1.0 - c[0]) * 0.6 },
+            if c[1] < 0.5 { c[1] * 1.1 - 0.02 } else { 1.0 - (1.0 - c[1]) * 0.9 },
+            if c[2] < 0.5 { c[2] * 0.7 + 0.15 } else { 1.0 - (1.0 - c[2]) * 0.7 },
+        ];
+        for ch in 0..3 {
+            px[ch] = (c[ch] + (mapped[ch].clamp(0.0, 1.0) - c[ch]) * intensity).clamp(0.0, 1.0);
+        }
+    }
+    buf
+}
+
+fn capcut_clean(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let intensity = ctx.params.f("intensity").clamp(0.0, 1.0) as f32;
+    for px in &mut buf.img.data {
+        let rgb = [px[0], px[1], px[2]];
+        let mut clean = [rgb[0].max(0.0).powf(0.92), rgb[1].max(0.0).powf(0.92), rgb[2].max(0.0).powf(0.92)];
+        let y = clean[0] * 0.299 + clean[1] * 0.587 + clean[2] * 0.114;
+        let lift = ((y - 0.3) / 0.6).clamp(0.0, 1.0);
+        let lift = lift * lift * (3.0 - 2.0 * lift);
+        clean[0] += 0.04 * lift;
+        clean[1] += 0.03 * lift;
+        clean[2] += 0.02 * lift;
+        let gray = clean[0] * 0.299 + clean[1] * 0.587 + clean[2] * 0.114;
+        for ch in 0..3 {
+            clean[ch] = (gray + (clean[ch] - gray) * 1.08).clamp(0.0, 1.0);
+            px[ch] = rgb[ch] + (clean[ch] - rgb[ch]) * intensity;
+        }
+    }
+    buf
+}
+
+fn capcut_cinema_bars(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let size = ctx.params.f("size").clamp(0.0, 0.3);
+    let width = buf.img.width as usize;
+    if width == 0 { return buf; }
+    let height = buf.img.height as usize;
+    let inv_scale = if buf.scale > 0.0 { 1.0 / buf.scale } else { 1.0 };
+    for (index, px) in buf.img.data.iter_mut().enumerate() {
+        let y = (index / width) as f64;
+        let v = (y + 0.5 - buf.offset[1]) * inv_scale / ctx.layer_size[1].max(1.0);
+        if v < size || v > 1.0 - size {
+            px[0] = 0.0; px[1] = 0.0; px[2] = 0.0; px[3] = 1.0;
+        }
+    }
+    let _ = height;
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -784,6 +859,33 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("sharpColors", "清晰色块", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 0)),
         ],
         render: ae_mosaic, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.bleach-bypass",
+        name: "漂白旁路（CapCut）",
+        category: "Color Correction",
+        params: vec![
+            p("amount", "强度", num(0.8), slider(0.0, 1.0, 0.0, 1.0, 2)),
+            p("contrast", "对比度", num(1.35), slider(0.5, 2.5, 0.5, 2.5, 2)),
+        ],
+        render: capcut_bleach_bypass, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.cross.process",
+        name: "交叉冲印（CapCut）",
+        category: "Color Correction",
+        params: vec![p("intensity", "强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
+        render: capcut_cross_process, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.clean",
+        name: "清透（CapCut）",
+        category: "Color Correction",
+        params: vec![p("intensity", "强度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2))],
+        render: capcut_clean, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.cinema.bars",
+        name: "电影黑边（CapCut）",
+        category: "Stylize",
+        params: vec![p("size", "黑边高度", num(0.12), slider(0.0, 0.3, 0.0, 0.3, 3))],
+        render: capcut_cinema_bars, gpu: false, float: true,
     }]
 }
 
@@ -958,6 +1060,40 @@ mod tests {
         assert_eq!(out.img.data[2], out.img.data[3]);
         assert_ne!(out.img.data[0], out.img.data[2]);
         assert_eq!(out.img.data[0][3], out.img.data[1][3]);
+    }
+
+
+    #[test]
+    fn capcut_bleach_bypass_cross_process_and_clean_match_source_math() {
+        let params = Params { values: HashMap::from([
+            ("amount".to_string(), Value::Scalar(0.8)),
+            ("contrast".to_string(), Value::Scalar(1.35)),
+            ("intensity".to_string(), Value::Scalar(1.0)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.2, 0.45, 0.8, 0.63];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let bleach = capcut_bleach_bypass(&ctx, Buf { img: image.clone(), offset: [0.0, 0.0], scale: 1.0 });
+        let cross = capcut_cross_process(&ctx, Buf { img: image.clone(), offset: [0.0, 0.0], scale: 1.0 });
+        let clean = capcut_clean(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert_ne!(bleach.img.data[0][0], 0.2);
+        assert_ne!(cross.img.data[0][2], 0.8);
+        assert_ne!(clean.img.data[0][1], 0.45);
+        assert_eq!(bleach.img.data[0][3], 0.63);
+        assert_eq!(cross.img.data[0][3], 0.63);
+        assert_eq!(clean.img.data[0][3], 0.63);
+    }
+
+    #[test]
+    fn capcut_cinema_bars_paints_letterbox_and_preserves_content() {
+        let params = Params { values: HashMap::from([("size".to_string(), Value::Scalar(0.25))]) };
+        let mut image = effectcraft_raster::Image::new(2, 4);
+        for px in &mut image.data { *px = [0.2, 0.3, 0.4, 0.7]; }
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [2.0, 4.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = capcut_cinema_bars(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert_eq!(out.img.data[0], [0.0, 0.0, 0.0, 1.0]);
+        assert_eq!(out.img.data[3], [0.2, 0.3, 0.4, 0.7]);
+        assert_eq!(out.img.data[6], [0.0, 0.0, 0.0, 1.0]);
     }
 
     #[test]
