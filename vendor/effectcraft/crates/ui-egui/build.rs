@@ -47,6 +47,7 @@ fn main() {
         ("nova_ae_cc_threshold_rgb_cover", "nova-effect-ae-cc-threshold-rgb.png"),
         ("nova_ae_invert_cover", "nova-effect-ae-invert.png"),
         ("nova_ae_mirror_cover", "nova-effect-ae-mirror.png"),
+        ("nova_ae_find_edges_cover", "nova-effect-ae-find-edges.png"),
     ] {
         println!("cargo:rustc-check-cfg=cfg({cfg})");
         let path = cover_dir.join(file);
