@@ -381,3 +381,8 @@ Added native CPU renderers and localized parameter controls for Arcade, Barcode,
 ## Native image-stage batch 27 — seven CapCut anime and edge effects
 
 Added native CPU renderers and localized controls for Anime Lines, Block Glitch, Crosshatch, Edge Detect, Edge Glow, End of Reel and Engraving. All seven have AM EffectCatalog entries with SkSL previews, distinct dog-reference cover transforms, Ae browser mappings, build-time asset registrations and CI assertions. Current source-level totals are 104 unique Ae native registrations, 107 AM importer definitions, 105 unique cover renderers, 104 Ae browser mappings and 107 build cfg registrations. These totals still require the pending CI and Android validation.
+
+
+## Native image-stage batch 28 — eight CapCut lens and glow effects
+
+Added native CPU renderers and localized controls for Anamorphic, Aura, Bokeh Hearts, Dream Blur, Drop Shadow, Triple Echo, Cross Zoom and Countdown Ring. Each has an AM catalog entry and SkSL preview, a distinct cover transform, Ae browser mapping, build-time asset registration and CI checks. The source-level totals after this batch are 112 unique Ae native registrations, 115 AM importer definitions, 113 unique cover renderers, 112 Ae browser mappings and 115 build cfg registrations. These are not yet CI/device-verified counts.
