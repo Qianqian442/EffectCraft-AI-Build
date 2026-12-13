@@ -282,7 +282,7 @@ jobs:
           grep -Fq 'nova.effect.am-invert' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.solarize' "$TMP/engine/crates/effects/src/nova_native.rs"
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
-          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 229
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 230
           test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-posterize.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-gm-scanlines.webp"
@@ -473,6 +473,7 @@ jobs:
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-synthwave.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-star-tunnel-camera.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-city-3d.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-bcc-3d-image-shatter.webp"
           grep -Fq "NOVA_ARCHIVE_EFFECT_PORT_V1" "$TMP/am/shared/assets/effects/nova-crystallize.json"
           grep -Fq "NOVA_ARCHIVE_EFFECT_PORT_V1" "$TMP/am/shared/assets/effects/nova-dotmatrix.json"
           grep -Fq "NOVA_ARCHIVE_EFFECT_PORT_V1" "$TMP/am/shared/assets/effects/nova-crt.json"
