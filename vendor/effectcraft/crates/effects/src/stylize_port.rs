@@ -1245,6 +1245,155 @@ fn star_tunnel_3d(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+const ORDERED_DITHER_ID: &str = "nova.effect.ultramotion.ordereddither";
+const PIXEL_SORT_VERT_ID: &str = "nova.effect.ultramotion.pixelsortvert";
+const HOLOMATRIX_II_ID: &str = "nova.effect.ultramotion.holomatrix_ii";
+const DEAD_PIXEL_ID: &str = "nova.effect.ultramotion.dead_pixel";
+const SYNTHWAVE_ID: &str = "nova.effect.ultramotion.synthwave";
+
+fn ordered_dither(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    const BAYER8: [u8;64] = [
+         0,32, 8,40, 2,34,10,42, 48,16,56,24,50,18,58,26,
+        12,44, 4,36,14,46, 6,38, 60,28,52,20,62,30,54,22,
+         3,35,11,43, 1,33, 9,41, 51,19,59,27,49,17,57,25,
+        15,47, 7,39,13,45, 5,37, 63,31,55,23,61,29,53,21,
+    ];
+    let levels=ctx.params.f("levels").round().clamp(2.0,32.0);
+    let scale=ctx.params.f("scale").clamp(1.0,16.0);
+    let strength=ctx.params.f("strength").clamp(0.0,1.0);
+    let n=(levels-1.0).max(1.0);
+    let width=buf.img.width as usize;
+    for y in 0..buf.img.height as usize {
+        for x in 0..width {
+            let ix=((x as f64/scale).floor() as usize)%8;
+            let iy=((y as f64/scale).floor() as usize)%8;
+            let threshold=BAYER8[iy*8+ix] as f64/64.0-0.5;
+            let pixel=&mut buf.img.data[y*width+x];
+            for channel in 0..3 {
+                pixel[channel]=((pixel[channel] as f64*n+threshold*strength+0.5).floor()/n).clamp(0.0,1.0) as f32;
+            }
+        }
+    }
+    buf
+}
+
+fn holo_matrix_ii(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width=buf.img.width as usize;
+    let height=buf.img.height as usize;
+    if width==0||height==0||buf.img.data.len()!=width.saturating_mul(height){return buf;}
+    let cell_w=ctx.params.f("cellWidth").clamp(2.0,32.0)*buf.scale.max(0.01);
+    let cell_h=ctx.params.f("cellHeight").clamp(4.0,48.0)*buf.scale.max(0.01);
+    let speed=ctx.params.f("speed").clamp(0.0,5.0);
+    let glow=ctx.params.f("glow").clamp(0.0,3.0);
+    let scan=ctx.params.f("scanline").clamp(0.0,1.0);
+    let tint=ctx.params.color("tint");
+    let darken=ctx.params.f("darken").clamp(0.0,1.0);
+    let time=ctx.time*speed;
+    for y in 0..height {
+        let cy=(y as f64/cell_h).floor();
+        let fy=fract(y as f64/cell_h);
+        let line=1.0-smoothstep(0.35,0.5,(fy-0.5).abs());
+        for x in 0..width {
+            let cx=(x as f64/cell_w).floor();
+            let fx=fract(x as f64/cell_w);
+            let seed=star_hash(cx,cy);
+            let phase=fract(time*0.27+seed*3.0);
+            let bar=(1.0-smoothstep(0.2,0.35,(fx-0.5).abs()))
+                *(1.0-smoothstep(0.43,0.5,(fy-0.5).abs()));
+            let glyph=(star_hash(cx+floor(time*speed),cy+7.13)>0.42) as u8 as f64;
+            let pulse=(0.5+0.5*(phase*std::f64::consts::TAU).cos());
+            let matrix=(bar*glyph*pulse*glow).clamp(0.0,1.0);
+            let index=y*width+x;
+            let orig=buf.img.data[index];
+            let line_gain=1.0-scan*(1.0-line)*0.45;
+            let mut out=[0.0f32;4];
+            for c in 0..3 {
+                let base=orig[c] as f64*(1.0-darken);
+                out[c]=(base*line_gain+tint[c] as f64*matrix).clamp(0.0,1.0) as f32;
+            }
+            out[3]=orig[3];
+            buf.img.data[index]=out;
+        }
+    }
+    buf
+}
+
+fn dead_pixel(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width=buf.img.width as usize;
+    let height=buf.img.height as usize;
+    if width==0||height==0||buf.img.data.len()!=width.saturating_mul(height){return buf;}
+    let density=ctx.params.f("density").clamp(0.0,1.0);
+    let size=ctx.params.f("size").round().clamp(1.0,12.0) as usize;
+    let seed=ctx.params.f("seed");
+    let color=ctx.params.color("deadColor");
+    let soft=ctx.params.f("softness").clamp(0.0,1.0);
+    let original=buf.img.data.clone();
+    for y in 0..height {
+        for x in 0..width {
+            let gx=(x/size) as f64;
+            let gy=(y/size) as f64;
+            let id=star_hash(gx+seed*17.0,gy+seed*31.0);
+            if id<density {
+                let local_x=fract(x as f64/size as f64);
+                let local_y=fract(y as f64/size as f64);
+                let edge=1.0-smoothstep(0.35,0.5,(local_x-0.5).abs().max((local_y-0.5).abs()));
+                let amount=(1.0-soft)+soft*edge;
+                let index=y*width+x;
+                for c in 0..3 {
+                    buf.img.data[index][c]=(original[index][c] as f64*(1.0-amount)+color[c] as f64*amount) as f32;
+                }
+            }
+        }
+    }
+    buf
+}
+
+fn synthwave(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let width=buf.img.width as usize;
+    let height=buf.img.height as usize;
+    if width==0||height==0||buf.img.data.len()!=width.saturating_mul(height){return buf;}
+    let horizon=ctx.params.f("horizon").clamp(0.1,0.9);
+    let grid_density=ctx.params.f("gridDensity").clamp(4.0,80.0);
+    let sun_size=ctx.params.f("sunSize").clamp(0.1,0.9);
+    let glow=ctx.params.f("glow").clamp(0.0,3.0);
+    let speed=ctx.params.f("speed").clamp(0.0,4.0);
+    let amount=ctx.params.f("amount").clamp(0.0,1.0);
+    let top=ctx.params.color("topColor");
+    let bottom=ctx.params.color("bottomColor");
+    let neon=ctx.params.color("neonColor");
+    let sun=ctx.params.color("sunColor");
+    for y in 0..height {
+        let v=(y as f64+0.5)/height as f64;
+        for x in 0..width {
+            let u=(x as f64+0.5)/width as f64;
+            let yy=(v-horizon)/((1.0-horizon).max(0.01));
+            let xcoord=(u-0.5)*2.0;
+            let sun_dist=(xcoord*xcoord+(yy-0.25).powi(2)*0.8).sqrt();
+            let sun_mask=1.0-smoothstep(sun_size,sun_size+0.05,sun_dist);
+            let stripe_phase=fract((yy+ctx.time*speed*0.12)*18.0);
+            let stripe=if stripe_phase<0.08{0.0}else{1.0};
+            let vertical=1.0-smoothstep(0.018,0.045,(fract((xcoord/((yy.max(0.03))*0.55)+1.0)*grid_density*0.5)-0.5).abs());
+            let horizontal=1.0-smoothstep(0.015,0.05,(fract(yy.max(0.0)*grid_density*0.5+ctx.time*speed)-0.5).abs());
+            let grid=(vertical.max(horizontal))*smoothstep(0.0,0.18,yy.max(0.0));
+            let sky_mix=smoothstep(horizon-0.25,horizon,v);
+            let mut rgb=[0.0f64;3];
+            for c in 0..3 {
+                let sky=top[c] as f64*(1.0-sky_mix)+bottom[c] as f64*sky_mix;
+                let sun_color=sun[c] as f64*(1.0-smoothstep(sun_size*0.35,sun_size,sun_dist));
+                let neon_grid=neon[c] as f64*grid*glow;
+                rgb[c]=(sky*0.25+sun_color*sun_mask*stripe+neon_grid).clamp(0.0,1.0);
+            }
+            let index=y*width+x;
+            let orig=buf.img.data[index];
+            for c in 0..3 {
+                buf.img.data[index][c]=(orig[c] as f64*(1.0-amount)+rgb[c]*amount).clamp(0.0,1.0) as f32;
+            }
+        }
+    }
+    buf
+}
+
 pub fn specs() -> Vec<EffectSpec> {
     vec![
         EffectSpec {
@@ -1388,6 +1537,84 @@ pub fn specs() -> Vec<EffectSpec> {
                 p("gap", "像素间距", num(0.0), slider(0.0, 0.5, 0.0, 0.5, 2)),
             ],
             render: pixelate,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: ORDERED_DITHER_ID,
+            name: "8×8 有序抖动",
+            category: "风格化",
+            params: vec![
+                p("levels","色彩层级",num(5.0),slider(2.0,32.0,2.0,32.0,0)),
+                p("scale","抖动网格尺寸",num(2.0),slider(1.0,16.0,1.0,16.0,1)),
+                p("strength","抖动强度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),
+            ],
+            render: ordered_dither,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: PIXEL_SORT_VERT_ID,
+            name: "垂直亮度像素排序",
+            category: "风格化",
+            params: vec![
+                p("threshold","亮度阈值",num(0.6),slider(0.0,1.0,0.0,1.0,2)),
+                p("comprimento","拖拽长度",num(0.08),slider(0.0,0.4,0.0,0.4,3)),
+                p("axis","排序方向",Value::Enum(1),crate::popup(&["水平","垂直"])),
+            ],
+            render: pixel_sort_glitch,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: HOLOMATRIX_II_ID,
+            name: "全息矩阵 II",
+            category: "风格化",
+            params: vec![
+                p("cellWidth","字符单元宽度",num(10.0),slider(2.0,32.0,2.0,32.0,0)),
+                p("cellHeight","字符单元高度",num(16.0),slider(4.0,48.0,4.0,48.0,0)),
+                p("speed","矩阵流速",num(1.0),slider(0.0,5.0,0.0,5.0,2)),
+                p("glow","字符辉光",num(1.4),slider(0.0,3.0,0.0,3.0,2)),
+                p("scanline","扫描线强度",num(0.4),slider(0.0,1.0,0.0,1.0,2)),
+                p("tint","矩阵颜色",col(0.1,0.95,0.85),ParamUi::Color),
+                p("darken","背景压暗",num(0.65),slider(0.0,1.0,0.0,1.0,2)),
+            ],
+            render: holo_matrix_ii,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: DEAD_PIXEL_ID,
+            name: "坏点故障",
+            category: "风格化",
+            params: vec![
+                p("density","坏点密度",num(0.08),slider(0.0,1.0,0.0,1.0,3)),
+                p("size","坏点簇尺寸",num(2.0),slider(1.0,12.0,1.0,12.0,0)),
+                p("seed","随机种子",num(13.0),slider(0.0,10000.0,0.0,10000.0,0)),
+                p("deadColor","坏点颜色",col(0.0,0.0,0.0),ParamUi::Color),
+                p("softness","边缘柔和度",num(0.1),slider(0.0,1.0,0.0,1.0,2)),
+            ],
+            render: dead_pixel,
+            gpu: false,
+            float: true,
+        },
+        EffectSpec {
+            id: SYNTHWAVE_ID,
+            name: "合成波霓虹",
+            category: "风格化",
+            params: vec![
+                p("horizon","地平线位置",num(0.62),slider(0.1,0.9,0.1,0.9,2)),
+                p("gridDensity","网格密度",num(26.0),slider(4.0,80.0,4.0,80.0,0)),
+                p("sunSize","太阳尺寸",num(0.4),slider(0.1,0.9,0.1,0.9,2)),
+                p("glow","霓虹辉光",num(1.6),slider(0.0,3.0,0.0,3.0,2)),
+                p("speed","动画速度",num(0.8),slider(0.0,4.0,0.0,4.0,2)),
+                p("amount","效果混合",num(0.8),slider(0.0,1.0,0.0,1.0,2)),
+                p("topColor","天空上部颜色",col(0.06,0.01,0.2),ParamUi::Color),
+                p("bottomColor","天空下部颜色",col(0.2,0.02,0.4),ParamUi::Color),
+                p("neonColor","网格霓虹颜色",col(0.0,0.85,1.0),ParamUi::Color),
+                p("sunColor","太阳颜色",col(1.0,0.12,0.55),ParamUi::Color),
+            ],
+            render: synthwave,
             gpu: false,
             float: true,
         },
@@ -1780,6 +2007,27 @@ mod tests {
     fn vhs_and_starfield_are_declared_time_dependent() {
         assert!(crate::is_time_dependent(VHS_SCANLINE_ID));
         assert!(crate::is_time_dependent(STARFIELD_ID));
+    }
+
+    #[test]
+    fn five_more_archive_stylizers_transform_the_source() {
+        for id in [ORDERED_DITHER_ID,PIXEL_SORT_VERT_ID,HOLOMATRIX_II_ID,DEAD_PIXEL_ID,SYNTHWAVE_ID] {
+            let Some(spec)=crate::find(id) else {assert!(false,"{id} not registered");continue;};
+            assert_eq!(spec.category,"风格化");
+            let mut image=fixture();
+            let original=image.data.clone();
+            let mut params=params_for(id);
+            if id==DEAD_PIXEL_ID { params.values.insert("density".into(),Value::Scalar(0.8)); }
+            let output=(spec.render)(&context(&params,0.42),Buf{img:image,offset:[0.0,0.0],scale:1.0});
+            assert!(output.img.data.iter().flatten().all(|v|v.is_finite()),"{id} generated non-finite pixels");
+            assert_ne!(output.img.data,original,"{id} did not transform source");
+        }
+    }
+
+    #[test]
+    fn holomatrix_and_synthwave_are_time_dependent() {
+        assert!(crate::is_time_dependent(HOLOMATRIX_II_ID));
+        assert!(crate::is_time_dependent(SYNTHWAVE_ID));
     }
 
     #[test]
