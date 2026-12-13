@@ -148,3 +148,8 @@ Added four CapCut image-stage colour looks from the archive XML shader formulas:
 ## Native image-stage batch 7 (2026-12-13)
 
 Added the AE Fill effect from `ae-fill.xml`: it paints the source layer with a selected colour, derives its output alpha from the source alpha mask, supports inverted mask and opacity, and preserves the documented behavior that fill colour alpha is ignored. A regression test covers RGB replacement and mask-opacity math. Source-registered native image-stage count is now twenty-seven. AM catalogue/cover generation and Android verification remain pending for this batch.
+
+
+## Native image-stage batch 8 (2026-12-13)
+
+Added CapCut Gradient Map from `capcut-gradient-map.xml`, with independent shadow/highlight colour controls and gamma. The renderer maps Rec.601 luminance through the gamma curve and interpolates the two selected colours; its regression test checks the highlight endpoint and alpha preservation. Source-registered native image-stage count is now twenty-eight. AM catalogue/cover generation and Android verification remain pending for this batch.
