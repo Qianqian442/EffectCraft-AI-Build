@@ -592,6 +592,15 @@ fn capcut_cinema_bars(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn ae_alpha_add(_ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    for px in &mut buf.img.data {
+        let alpha = px[3].clamp(0.0, 1.0);
+        px[3] = (1.0 - (1.0 - alpha) * (1.0 - alpha)).clamp(0.0, 1.0);
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -886,6 +895,12 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         category: "Stylize",
         params: vec![p("size", "黑边高度", num(0.12), slider(0.0, 0.3, 0.0, 0.3, 3))],
         render: capcut_cinema_bars, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.alphaadd",
+        name: "Alpha 增加（AE）",
+        category: "Keying",
+        params: vec![],
+        render: ae_alpha_add, gpu: false, float: true,
     }]
 }
 
@@ -1094,6 +1109,18 @@ mod tests {
         assert_eq!(out.img.data[0], [0.0, 0.0, 0.0, 1.0]);
         assert_eq!(out.img.data[3], [0.2, 0.3, 0.4, 0.7]);
         assert_eq!(out.img.data[6], [0.0, 0.0, 0.0, 1.0]);
+    }
+
+
+    #[test]
+    fn ae_alpha_add_applies_documented_additive_alpha_curve() {
+        let params = Params { values: HashMap::new() };
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.2, 0.3, 0.4, 0.5];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = ae_alpha_add(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert_eq!(out.img.data[0][0..3], [0.2, 0.3, 0.4]);
+        assert!((out.img.data[0][3] - 0.75).abs() < 1e-6);
     }
 
     #[test]
