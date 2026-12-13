@@ -285,6 +285,18 @@ def ae_mirror(rgb: np.ndarray) -> np.ndarray:
     return rgb[iy,ix]
 
 
+def ae_find_edges(rgb: np.ndarray) -> np.ndarray:
+    padded = np.pad(rgb, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    center = padded[1:-1, 1:-1]
+    edge = (
+        np.abs(center - padded[:-2, 1:-1])
+        + np.abs(center - padded[2:, 1:-1])
+        + np.abs(center - padded[1:-1, :-2])
+        + np.abs(center - padded[1:-1, 2:])
+    )
+    return 1.0 - np.clip(edge, 0.0, 1.0)
+
+
 def ae_invert(rgb: np.ndarray) -> np.ndarray:
     return 1.0 - rgb
 
@@ -352,6 +364,7 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.ae.ccthreshold": ("nova-effect-ae-cc-threshold.png", ae_cc_threshold(base)),
         "nova.effect.ae.ccthresholdrgb": ("nova-effect-ae-cc-threshold-rgb.png", ae_cc_threshold_rgb(base)),
         "nova.effect.aeinvert": ("nova-effect-ae-invert.png", ae_invert(base)),
+        "nova.effect.ae.findedges": ("nova-effect-ae-find-edges.png", ae_find_edges(base)),
         "nova.effect.ae.mirror": ("nova-effect-ae-mirror.png", ae_mirror(base)),
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -444,6 +457,7 @@ def self_test() -> None:
     assert not np.allclose(ae_cc_threshold(fixture), fixture)
     assert not np.allclose(ae_cc_threshold_rgb(fixture), fixture)
     assert not np.allclose(ae_invert(fixture), fixture)
+    assert not np.allclose(ae_find_edges(fixture), fixture)
     assert not np.allclose(ae_mirror(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
