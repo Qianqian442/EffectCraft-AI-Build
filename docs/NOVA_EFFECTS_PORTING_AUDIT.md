@@ -71,7 +71,7 @@ The current Ae build workflow checks out the EffectCraft Rust engine and builds 
 ## First renderer-runtime prototype (2026-12-13)
 - Added workspace crate `vendor/effectcraft/crates/nova-shaders` with a Naga GLSL frontend, semantic validation and WGSL emission boundary for fragment shaders. This is the first actual renderer-side code, not just archive tooling.
 - Added tests for a minimal valid fragment shader and invalid GLSL rejection, plus workflow `.github/workflows/validate-nova-shader-runtime.yml` to run formatting and `cargo test -p effectcraft-nova-shaders --lib`.
-- This is deliberately a prototype boundary: Nova archive shaders use GLSL ES 3.00 and archive-specific uniforms/macros/stage conventions. They still need a preprocessing adapter, typed XML-to-uniform mapping, texture/FBO and multipass scheduling, integration with the renderer effect chain, and preview/export parity. At the time of this prototype milestone, no archive shader had been proven to compile through this crate and no effect had yet been enabled in the UI/APK; the later native image-stage batch below adds three separate CPU/SkSL ports.
+- This is deliberately a prototype boundary: Nova archive shaders use GLSL ES 3.00 and archive-specific uniforms/macros/stage conventions. They still need a preprocessing adapter, typed XML-to-uniform mapping, texture/FBO and multipass scheduling, integration with the renderer effect chain, and preview/export parity. At the time of this prototype milestone, no archive shader had been proven to compile through this crate and no effect had yet been enabled in the UI/APK; the later native image-stage batches below add native CPU/SkSL ports.
 - The new shader-runtime CI workflow has not yet returned a run result in this session. Treat its compile status as pending until GitHub reports the run.
 
 
@@ -83,19 +83,22 @@ The current Ae build workflow checks out the EffectCraft Rust engine and builds 
 - The normalizer is still an ingestion prototype, not a finished renderer. It does not yet handle every archive dialect feature, all 1,881 shader files, multipass render targets, GPU resource binding, texture orientation/alpha conventions, timeline animation, preview/export, or Android device validation.
 - Latest code changes are on `ae/nova-effects-audit`; GitHub Actions validation is queued and must pass before this milestone is considered verified.
 
-## First runnable native image-stage batch (2026-12-13)
-Three effects from the supplied archive now have native Ae CPU renderers registered in the EffectCraft registry:
-- `nova.effect.vignette`: centre, radius, softness, amount and tint controls; the pixel-centre sampling and aspect correction follow the archive's image-stage contract.
-- `nova.effect.capcut.posterize`: per-channel level quantization with alpha preserved; the formula follows `capcut-posterize.xml`.
-- `gm.custom.scanlines`: animated horizontal scanlines with density, strength, roll speed and mix controls; the formula follows `gm-scanlines.xml`.
+## Native image-stage batches (2026-12-13)
 
-The same three effects are added to the AM EffectCatalog as native SkSL entries with AM-native controls. The AM vignette retains a native point control for its centre and a native color control for its tint; radius, softness and amount use the AM slider controls. Posterize and Scanlines use AM sliders. Their IDs are unique and the imported definitions include Chinese labels and the source effect IDs as aliases.
+Eight source-level effects are now implemented from the supplied archive contracts and registered in the Ae EffectCraft CPU registry:
+- `nova.effect.vignette`: centre, radius, softness, amount and tint.
+- `nova.effect.capcut.posterize`: per-channel level quantization.
+- `gm.custom.scanlines`: animated horizontal scanlines with density, strength, roll speed and mix.
+- `nova.effect.capcut.invert`: adjustable RGB negative.
+- `nova.effect.capcut.sepia`: adjustable sepia matrix blend.
+- `nova.effect.capcut.temperature`: temperature and green/magenta tint.
+- `nova.effect.capcut.saturation`: saturation gain.
+- `nova.effect.am-exposure`: offset, gamma and exposure in the order documented by the archive shader.
 
-The Ae browser's existing row size, selection, dragging, favourites and parameter panels are left intact. For these three effects only, the existing 12 px glyph is replaced by a cached 18 px dog-photo cover; other effects retain their existing icon. The build renders all three cover PNGs from the private `AE_DOG_REFERENCE_IMAGE_B64` secret using the matching algorithms. It never reads or reuses the Nova ZIP's `thumbs/` assets. The original dog photo is not copied into the repository or APK.
+The same eight effects are added to the AM EffectCatalog as native SkSL entries. Each entry has Chinese labels, typed controls and an alias back to the source effect ID. The original effect-browser layout and parameter-panel interaction are retained: Ae uses its existing parameter widgets; AM uses its native sliders. The AM vignette retains point and color controls.
 
-The Android build workflow now has explicit steps to:
-1. render all three dog-photo covers,
-2. copy/register the three native Ae effect implementations into the pinned EffectCraft source,
-3. import all three SkSL entries and their processed WebP thumbnails into the native AM EffectCatalog's expected `thumb/<effect-id>.webp` paths.
+The Ae browser cover renderer is extended to recognize all eight IDs. The build renders eight separate PNG covers from the private `AE_DOG_REFERENCE_IMAGE_B64` dog photo, applying each matching effect algorithm; AM receives the corresponding WebP thumbnails in its real `thumb/<effect-id>.webp` lookup paths. The original photo and the archive's old thumbnails are not copied into the APK.
 
-Status remains **source-integrated, pending CI and handset verification**. The new Rust regression tests, Python import tests and shader validation must pass before these are described as build-verified. No APK or on-device result is claimed by this source change. This batch does not yet include host-dependent 3D shatter, multipass Deep Glow, temporal Posterize Time, JavaScript effects, or the remaining archive catalog.
+The Android build workflow now checks all eight renderers, cover files, AM JSON definitions, WebP thumbnails and catalogue registrations. The dedicated validation workflow also tests cover generation, AM import, native Rust effect regression tests and the Ae effect-browser compilation.
+
+Status remains **source-integrated, pending CI and handset verification**. These eight effects are not yet APK-verified or device-tested. This batch does not yet include host-dependent 3D shatter, multipass Deep Glow, temporal Posterize Time, JavaScript effects, or the remaining archive catalogue. The count is eight actual source-level implementations, not a claim that the full 1,631/1,997 catalogue is complete.
