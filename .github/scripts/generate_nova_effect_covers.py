@@ -1545,10 +1545,16 @@ def self_test() -> None:
         assert not np.allclose(image, spatial_fixture)
 
 
-    for transform in (ae_checkerboard_cover, ae_circle_cover, ae_ellipse_cover, ae_color_emboss_cover, ae_color_range_cover, ae_extract_cover, ae_innerouterkey_cover, ae_iriswipe_cover, ae_leavecolor_cover, ae_median_cover, ae_noisehls_cover, ae_radialwipe_cover, ae_ramp_cover):
+    for transform in (ae_checkerboard_cover, ae_circle_cover, ae_ellipse_cover, ae_color_emboss_cover, ae_color_range_cover, ae_extract_cover, ae_innerouterkey_cover, ae_iriswipe_cover, ae_leavecolor_cover, ae_noisehls_cover, ae_radialwipe_cover, ae_ramp_cover):
         image = transform(fixture)
         assert image.shape == fixture.shape and np.isfinite(image).all()
         assert not np.allclose(image, fixture)
+
+    median_fixture = fixture.copy()
+    median_fixture[16, 16] = np.array([1.0, 0.0, 1.0], dtype=np.float32)
+    median_image = ae_median_cover(median_fixture)
+    assert median_image.shape == median_fixture.shape and np.isfinite(median_image).all()
+    assert not np.allclose(median_image, median_fixture)
     for transform in (ae_cornerpin_cover,):
         image = transform(np.tile(fixture, (8, 8, 1)))
         assert image.shape == (256, 256, 3) and np.isfinite(image).all()
