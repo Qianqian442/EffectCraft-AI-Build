@@ -12,6 +12,18 @@ use std::fmt::Write as _;
 use serde_json::Value;
 
 fn main() {
+    let cover_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/nova-effect-covers");
+    for (cfg, file) in [
+        ("nova_vignette_cover", "nova-effect-vignette.png"),
+        ("nova_capcut_posterize_cover", "nova-effect-capcut-posterize.png"),
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({cfg})");
+        let path = cover_dir.join(file);
+        println!("cargo:rerun-if-changed={}", path.display());
+        if path.is_file() {
+            println!("cargo:rustc-cfg={cfg}");
+        }
+    }
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../contributors");
     let json = read(&dir.join("contributors.json"), "the About window shows no contributors", |t| serde_json::from_str::<Value>(t).map_err(|e| e.to_string()))
         .unwrap_or(Value::Null);
