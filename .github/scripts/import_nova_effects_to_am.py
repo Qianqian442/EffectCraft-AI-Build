@@ -1108,6 +1108,33 @@ half4 main(float2 coord){{half4 src=image.eval(coord);float pulse=pow(1.0-fract(
 ""","cover_file":"nova-effect-capcut-flash.png"
     },
 
+
+    {
+        "id":"nova-ae-tritone","name":"三色调（AE）","category":"color","description":"按 Rec.601 亮度在阴影、中间调和高光三种颜色之间映射。","aliases":["Tritone (AE)","nova.effect.aetritone"],
+        "params":[{"id":"highlights","label":"高光颜色","type":"color","default":"#FFFFFF"},{"id":"midtones","label":"中间调颜色","type":"color","default":"#7F6446"},{"id":"shadows","label":"阴影颜色","type":"color","default":"#000000"},{"id":"blendWithOriginal","label":"原图混合","type":"float","default":0.0,"min":0.0,"max":100.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: AE Tritone XML formula.
+uniform shader image;uniform float4 highlights,midtones,shadows;uniform float blendWithOriginal;
+half4 main(float2 coord){{half4 src=image.eval(coord);float y=dot(float3(src.rgb),float3(0.299,0.587,0.114));float3 c=y<0.5?mix(shadows.rgb,midtones.rgb,clamp(y*2.0,0.0,1.0)):mix(midtones.rgb,highlights.rgb,clamp(y*2.0-1.0,0.0,1.0));return half4(mix(c,float3(src.rgb),clamp(blendWithOriginal/100.0,0.0,1.0)),src.a);}}
+""","cover_file":"nova-effect-ae-tritone.png"
+    },
+    {
+        "id":"nova-ae-luma-key","name":"亮度键控（AE）","category":"key","description":"以 Rec.601 亮度为依据，支持四种键控模式、阈值、容差、柔和度和基准。","aliases":["Luma Key (AE)","nova.effect.ae.lumakey"],
+        "params":[{"id":"mode","label":"键控模式","type":"float","default":0.0,"min":0.0,"max":3.0,"step":1.0},{"id":"threshold","label":"亮度阈值","type":"float","default":0.5,"min":0.0,"max":1.0,"step":0.005},{"id":"tolerance","label":"容差","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.005},{"id":"softness","label":"边缘柔和度","type":"float","default":0.05,"min":0.001,"max":1.0,"step":0.005},{"id":"pedestal","label":"基准","type":"float","default":0.0,"min":0.0,"max":1.0,"step":0.01}],
+        "sksl":f"""// {MARKER}: AE Luma Key XML formula.
+uniform shader image;uniform float mode,threshold,tolerance,softness,pedestal;
+half4 main(float2 coord){{half4 src=image.eval(coord);float y=dot(float3(src.rgb),float3(0.299,0.587,0.114));float d=abs(y-threshold);float s=max(softness,0.001);int m=int(clamp(mode,0.0,3.0));float a;if(m==0)a=1.0-clamp((y-threshold+tolerance)/s,0.0,1.0);else if(m==1)a=clamp((y-threshold+tolerance)/s,0.0,1.0);else if(m==2)a=clamp((d-tolerance)/s,0.0,1.0);else a=1.0-clamp((d-tolerance)/s,0.0,1.0);return half4(src.rgb,src.a*a*(1.0-pedestal));}}
+""","cover_file":"nova-effect-ae-luma-key.png"
+    },
+    {
+        "id":"nova-ae-grid","name":"网格（AE）","category":"generate","description":"生成可调间距、线宽、柔和度和颜色的横纵网格。","aliases":["Grid (AE)","nova.effect.ae.grid"],
+        "params":[{"id":"anchor","label":"锚点","type":"point","default":[0.0,0.0]},{"id":"sizeX","label":"横向间距","type":"float","default":50.0,"min":1.0,"max":500.0,"step":1.0},{"id":"sizeY","label":"纵向间距","type":"float","default":50.0,"min":1.0,"max":500.0,"step":1.0},{"id":"border","label":"线条宽度","type":"float","default":2.0,"min":0.1,"max":40.0,"step":0.1},{"id":"feather","label":"边缘柔和度","type":"float","default":0.0,"min":0.0,"max":20.0,"step":0.5},{"id":"gridColor","label":"网格颜色","type":"color","default":"#FFFFFF"},{"id":"opacity","label":"不透明度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01},{"id":"overBlack","label":"透明底叠加","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0}],
+        "sksl":f"""// {MARKER}: AE Grid XML formula.
+uniform shader image;uniform float2 size,anchor;uniform float sizeX,sizeY,border,feather,opacity,overBlack;uniform float4 gridColor;
+float lineMask(float v,float cell){{float d=mod(v,cell);float dist=min(d,cell-d);return 1.0-smoothstep(border-max(feather,0.001),border+max(feather,0.001),dist);}}
+half4 main(float2 coord){{half4 src=image.eval(coord);float2 p=coord-anchor*size;float m=max(lineMask(p.x,max(sizeX,1.0)),lineMask(p.y,max(sizeY,1.0)))*clamp(opacity,0.0,1.0);float4 base=mix(float4(src),float4(0.0),step(0.5,overBlack));return half4(mix(base,float4(gridColor.rgb,1.0),m));}}
+""","cover_file":"nova-effect-ae-grid.png"
+    },
+
 ]
 
 
@@ -1144,11 +1171,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported fifty-two Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported fifty-five Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 52
+    assert len({item["id"] for item in EFFECTS}) == 55
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
