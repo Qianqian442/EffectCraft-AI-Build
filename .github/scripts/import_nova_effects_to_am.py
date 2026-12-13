@@ -3304,11 +3304,11 @@ half4 main(float2 coord){
             {"id":"axis","label":"排序方向","type":"float","default":1.0,"min":0.0,"max":1.0,"step":1.0}
         ],
         "sksl": f"""// {MARKER}: native vertical brightness pixel sorting.
-uniform shader image;uniform float2 size;uniform float threshold;uniform float comprimento;
+uniform shader image;uniform float2 size;uniform float threshold;uniform float comprimento;uniform float axis;
 half4 main(float2 coord){
     half4 src=image.eval(coord);float3 L=float3(0.2126,0.7152,0.0722);float bestL=dot(float3(src.rgb),L);half4 best=src;
-    float maxN=min(comprimento*size.y,60.0);
-    for(int i=1;i<=60;i++){if(float(i)>maxN)break;half4 c=image.eval(clamp(coord-float2(0.0,float(i)),float2(0.0),size));float l=dot(float3(c.rgb),L);if(l>threshold&&l>bestL){best=c;bestL=l;}}
+    float maxN=min(comprimento*(axis<0.5?size.x:size.y),60.0);
+    for(int i=1;i<=60;i++){if(float(i)>maxN)break;float2 offset=axis<0.5?float2(float(i),0.0):float2(0.0,float(i));half4 c=image.eval(clamp(coord-offset,float2(0.0),size));float l=dot(float3(c.rgb),L);if(l>threshold&&l>bestL){best=c;bestL=l;}}
     return best;
 }
 """,
@@ -3354,7 +3354,7 @@ half4 main(float2 coord){
         "aliases": ["Dead Pixel", "nova.effect.ultramotion.dead_pixel"],
         "params": [
             {"id":"density","label":"坏点密度","type":"float","default":0.08,"min":0.0,"max":1.0,"step":0.001},
-            {"id":"size","label":"坏点簇尺寸","type":"float","default":2.0,"min":1.0,"max":12.0,"step":1.0},
+            {"id":"blockSize","label":"坏点簇尺寸","type":"float","default":2.0,"min":1.0,"max":12.0,"step":1.0},
             {"id":"seed","label":"随机种子","type":"float","default":13.0,"min":0.0,"max":10000.0,"step":1.0},
             {"id":"deadColor","label":"坏点颜色","type":"color","default":"#000000FF"},
             {"id":"softness","label":"边缘柔和度","type":"float","default":0.1,"min":0.0,"max":1.0,"step":0.01}
