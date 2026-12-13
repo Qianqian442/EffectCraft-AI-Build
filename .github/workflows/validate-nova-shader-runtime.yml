@@ -550,6 +550,9 @@ jobs:
       - name: Test native 3D, BCC shatter and advanced stylize renderers
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-effects nova_native::tests --lib
+      - name: Test BCC 3D Image Shatter forward/reverse motion
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects sim2::tests::bcc_image_shatter_forward_and_reverse_modes_change_fragment_motion --lib
       - name: Verify all built-in effect categories
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-effects registry_is_consistent --lib
