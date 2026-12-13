@@ -416,6 +416,29 @@ def capcut_pop(rgb: np.ndarray) -> np.ndarray:
 def capcut_flash(rgb: np.ndarray) -> np.ndarray:
     return np.clip(rgb*0.4+0.6,0.0,1.0)
 
+
+def ae_tritone(rgb: np.ndarray) -> np.ndarray:
+    y=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=-1,keepdims=True)
+    shadows=np.array([0.0,0.0,0.0],dtype=np.float32); mid=np.array([127,100,70],dtype=np.float32)/255.0
+    highlights=np.ones(3,dtype=np.float32)
+    low=np.clip(y*2.0,0.0,1.0); high=np.clip(y*2.0-1.0,0.0,1.0)
+    return np.where(y<0.5,shadows+(mid-shadows)*low,mid+(highlights-mid)*high)
+
+def ae_luma_key(rgb: np.ndarray) -> np.ndarray:
+    y=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=-1,keepdims=True)
+    alpha=1.0-np.clip((y-0.5+0.0)/0.05,0.0,1.0)
+    return np.clip(rgb*alpha,0.0,1.0)
+
+def ae_grid(rgb: np.ndarray) -> np.ndarray:
+    h,w,_=rgb.shape; yy,xx=np.mgrid[0:h,0:w]
+    dx=np.minimum(np.mod(xx+0.5,40.0),40.0-np.mod(xx+0.5,40.0))
+    dy=np.minimum(np.mod(yy+0.5,40.0),40.0-np.mod(yy+0.5,40.0))
+    feather=0.001; border=2.0
+    sx=np.clip((dx-(border-feather))/(2.0*feather),0.0,1.0); sy=np.clip((dy-(border-feather))/(2.0*feather),0.0,1.0)
+    smoothx=sx*sx*(3.0-2.0*sx); smoothy=sy*sy*(3.0-2.0*sy)
+    mask=np.maximum(1.0-smoothx,1.0-smoothy)*0.8
+    return np.clip(rgb*(1.0-mask[...,None])+mask[...,None],0.0,1.0)
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -468,6 +491,10 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.ae.noisealpha": ("nova-effect-ae-noise-alpha.png", ae_noise_alpha(base)),
         "nova.effect.ae.venetianblinds": ("nova-effect-ae-venetian-blinds.png", ae_venetian_blinds(base)),
         "nova.effect.ae.solidcomposite": ("nova-effect-ae-solid-composite.png", ae_solid_composite(base)),
+
+        "nova.effect.aetritone": ("nova-effect-ae-tritone.png", ae_tritone(base)),
+        "nova.effect.ae.lumakey": ("nova-effect-ae-luma-key.png", ae_luma_key(base)),
+        "nova.effect.ae.grid": ("nova-effect-ae-grid.png", ae_grid(base)),
 
         "nova.effect.capcut.wave": ("nova-effect-capcut-wave.png", capcut_wave(base)),
         "nova.effect.capcut.scan-lines": ("nova-effect-capcut-scan-lines.png", capcut_scan_lines(base)),
@@ -599,7 +626,10 @@ def self_test() -> None:
     assert np.all(np.isfinite(ae_simple_choker(fixture)))
     assert not np.allclose(ae_noise_alpha(fixture), fixture)
     assert not np.allclose(ae_venetian_blinds(fixture), fixture)
-    assert not np.allclose(ae_solid_composite(fixture), fixture) 
+    assert not np.allclose(ae_solid_composite(fixture), fixture)
+    assert not np.allclose(ae_tritone(fixture), fixture)
+    assert not np.allclose(ae_luma_key(fixture), fixture)
+    assert not np.allclose(ae_grid(fixture), fixture) 
     assert not np.allclose(capcut_wave(fixture), fixture)
     assert not np.allclose(capcut_scan_lines(fixture), fixture)
     assert not np.allclose(capcut_chromatic(fixture), fixture)
