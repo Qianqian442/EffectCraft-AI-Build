@@ -43,3 +43,10 @@ A catalogue card is not proof of an executable effect. Only mark an effect runna
 
 ## Current status
 This document is a source-first implementation policy and audit plan. It does not claim that effects have already been integrated into the APK.
+
+
+## Importer implementation milestone (2026-12-13)
+- Added `.github/scripts/import_nova_effect_archive.py` on branch `ae/nova-effects-audit` (commit `7f4e006`).
+- The importer validates ZIP paths and expansion limits, parses every `effects_xml/*.xml`, inventories IDs/stages/parameter counts, and stages the archive's XML, GLSL, runtime shaders, JS, docs and thumbnails into an Android asset destination while generating `nova_effects_import_manifest.json`.
+- It deliberately does not execute JS, enable special stages, or infer third-party redistribution rights. Ordinary image-stage effects still require GLES compile/link, uniform and device validation before enabling.
+- The importer is tooling only: it has not yet been run in the GitHub Android build, no archive assets have been bundled into the APK, and no effect is claimed runnable. The supplied ZIP is currently available in the ChatGPT Library, not in the repository's build workspace; a build-time archive handoff and renderer integration remain required.
