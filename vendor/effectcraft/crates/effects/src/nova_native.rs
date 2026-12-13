@@ -49,6 +49,29 @@ fn capcut_posterize(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn scanlines(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let density = ctx.params.f("density");
+    let strength = ctx.params.f("strength").clamp(0.0, 1.0) as f32;
+    let roll = ctx.params.f("roll");
+    let mix_amount = ctx.params.f("mixAmt").clamp(0.0, 1.0) as f32;
+    let height = ctx.layer_size[1].max(1.0);
+    let inv_scale = if buf.scale > 0.0 { 1.0 / buf.scale } else { 1.0 };
+    let width = buf.img.width as usize;
+    for (index, pixel) in buf.img.data.iter_mut().enumerate() {
+        let y = (index / width) as f64;
+        let v = (y + 0.5 - buf.offset[1]) * inv_scale / height;
+        let phase = v * density + ctx.time * roll;
+        let wave = 0.5 + 0.5 * (phase * std::f64::consts::TAU).sin();
+        let line = (1.0 - strength) + strength * wave as f32;
+        let factor = 1.0 + (line - 1.0) * mix_amount;
+        for channel in 0..3 {
+            pixel[channel] *= factor;
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -72,6 +95,19 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         render: capcut_posterize,
         gpu: false,
         float: true,
+    }, EffectSpec {
+        id: "gm.custom.scanlines",
+        name: "Scanlines",
+        category: "Stylize",
+        params: vec![
+            p("density", "Density", num(400.0), slider(50.0, 2000.0, 50.0, 2000.0, 0)),
+            p("strength", "Strength", num(0.35), slider(0.0, 1.0, 0.0, 1.0, 2)),
+            p("roll", "Roll Speed", num(0.0), slider(0.0, 20.0, 0.0, 20.0, 2)),
+            p("mixAmt", "Effect Strength", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
+        ],
+        render: scanlines,
+        gpu: false,
+        float: true,
     }]
 }
 
@@ -80,6 +116,34 @@ mod tests {
     use super::*;
     use crate::Params;
     use std::collections::HashMap;
+
+    #[test]
+    fn scanlines_preserve_alpha_and_follow_the_vertical_wave() {
+        let params = Params {
+            values: HashMap::from([
+                ("density".to_string(), Value::Scalar(1.0)),
+                ("strength".to_string(), Value::Scalar(1.0)),
+                ("roll".to_string(), Value::Scalar(0.0)),
+                ("mixAmt".to_string(), Value::Scalar(1.0)),
+            ]),
+        };
+        let mut image = effectcraft_raster::Image::new(1, 2);
+        image.data[0] = [1.0, 1.0, 1.0, 0.4];
+        image.data[1] = [1.0, 1.0, 1.0, 0.7];
+        let ctx = EffectCtx {
+            params: &params,
+            time: 0.0,
+            layer_size: [1.0, 2.0],
+            seed: 0,
+            adjustment: false,
+            env: Default::default(),
+        };
+        let out = scanlines(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert!(out.img.data[0][0] > 0.99);
+        assert!(out.img.data[1][0] < 0.01);
+        assert_eq!(out.img.data[0][3], 0.4);
+        assert_eq!(out.img.data[1][3], 0.7);
+    }
 
     #[test]
     fn capcut_posterize_quantizes_each_rgb_channel_and_keeps_alpha() {
