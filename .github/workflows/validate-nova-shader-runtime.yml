@@ -168,6 +168,7 @@ jobs:
           grep -Fq '"nova.effect.ultramotion.galaxy"' "$TMP/engine/crates/effects/src/lib.rs"
           grep -Fq '"nova.effect.ultramotion.neon_grid"' "$TMP/engine/crates/effects/src/lib.rs"
           grep -Fq '"com.alightcreative.effects.city_sdf"' "$TMP/engine/crates/effects/src/lib.rs"
+          grep -Fq '"nova.effect.bcc3dimageshatter"' "$TMP/engine/crates/effects/src/lib.rs"
           grep -Fq 'nova.effect.blurr.color_ramp' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.light-leak' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.pinch' "$TMP/engine/crates/effects/src/nova_native.rs"
