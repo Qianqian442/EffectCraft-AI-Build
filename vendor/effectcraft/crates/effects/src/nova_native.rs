@@ -206,6 +206,35 @@ fn capcut_pixelate(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn ae_brightness_contrast(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let brightness = (ctx.params.f("brightness") / 255.0) as f32;
+    let contrast = (1.0 + ctx.params.f("contrast") / 100.0) as f32;
+    let legacy = ctx.params.f("legacy") >= 0.5;
+    for pixel in &mut buf.img.data {
+        for channel in 0..3 {
+            let c = pixel[channel];
+            let lifted = if legacy { c + brightness } else { c + brightness * (1.0 - (2.0 * c - 1.0).abs()) };
+            pixel[channel] = ((lifted - 0.5) * contrast + 0.5).clamp(0.0, 1.0);
+        }
+    }
+    buf
+}
+
+fn ae_tint(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let black = ctx.params.color("mapBlackTo");
+    let white = ctx.params.color("mapWhiteTo");
+    let amount = (ctx.params.f("amountToTint") / 100.0).clamp(0.0, 1.0) as f32;
+    for pixel in &mut buf.img.data {
+        let luma = pixel[0] * 0.299 + pixel[1] * 0.587 + pixel[2] * 0.114;
+        for channel in 0..3 {
+            let mapped = black[channel] + (white[channel] - black[channel]) * luma;
+            pixel[channel] += (mapped - pixel[channel]) * amount;
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -304,6 +333,26 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         category: "Stylize",
         params: vec![p("size", "像素大小", num(60.0), slider(4.0, 200.0, 4.0, 200.0, 0))],
         render: capcut_pixelate, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.ae.brightnesscontrast",
+        name: "亮度与对比度（AE）",
+        category: "Color Correction",
+        params: vec![
+            p("brightness", "亮度", num(0.0), slider(-150.0, 150.0, -150.0, 150.0, 1)),
+            p("contrast", "对比度", num(0.0), slider(-50.0, 100.0, -50.0, 100.0, 1)),
+            p("legacy", "旧版算法", num(0.0), slider(0.0, 1.0, 0.0, 1.0, 0)),
+        ],
+        render: ae_brightness_contrast, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.aetint",
+        name: "双色映射（AE Tint）",
+        category: "Color Correction",
+        params: vec![
+            p("mapBlackTo", "黑色映射", col(0.0, 0.0, 0.0), ParamUi::Color),
+            p("mapWhiteTo", "白色映射", col(1.0, 1.0, 1.0), ParamUi::Color),
+            p("amountToTint", "着色强度", num(100.0), slider(0.0, 100.0, 0.0, 100.0, 1)),
+        ],
+        render: ae_tint, gpu: false, float: true,
     }]
 }
 
@@ -312,6 +361,34 @@ mod tests {
     use super::*;
     use crate::Params;
     use std::collections::HashMap;
+
+
+    #[test]
+    fn ae_brightness_contrast_and_tint_preserve_alpha() {
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [0.25, 0.5, 0.75, 0.42];
+        let bc_params = Params { values: HashMap::from([
+            ("brightness".to_string(), Value::Scalar(0.0)),
+            ("contrast".to_string(), Value::Scalar(100.0)),
+            ("legacy".to_string(), Value::Scalar(0.0)),
+        ]) };
+        let ctx = EffectCtx { params: &bc_params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let bc = ae_brightness_contrast(&ctx, Buf { img: image.clone(), offset: [0.0, 0.0], scale: 1.0 });
+        assert!((bc.img.data[0][0] - 0.0).abs() < 1e-6);
+        assert!((bc.img.data[0][1] - 0.5).abs() < 1e-6);
+        assert!((bc.img.data[0][2] - 1.0).abs() < 1e-6);
+        assert_eq!(bc.img.data[0][3], 0.42);
+        let tint_params = Params { values: HashMap::from([
+            ("mapBlackTo".to_string(), Value::Color([1.0, 0.0, 0.0, 1.0])),
+            ("mapWhiteTo".to_string(), Value::Color([0.0, 0.0, 1.0, 1.0])),
+            ("amountToTint".to_string(), Value::Scalar(100.0)),
+        ]) };
+        let tint_ctx = EffectCtx { params: &tint_params, ..ctx };
+        let tinted = ae_tint(&tint_ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        let luma = 0.25*0.299 + 0.5*0.587 + 0.75*0.114;
+        assert!((tinted.img.data[0][0] - (1.0-luma)).abs() < 1e-6);
+        assert_eq!(tinted.img.data[0][3], 0.42);
+    }
 
     #[test]
     fn threshold_and_pixelate_produce_expected_image_changes() {
