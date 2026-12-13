@@ -2403,6 +2403,17 @@ half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 rel=(coord/size-fl
 uniform shader image; uniform float2 size; uniform float2 startPt; uniform float2 endPt; uniform float4 startColor; uniform float4 endColor; uniform float shape; uniform float scatter; uniform float blend;
 float hashN(float2 p) {{return fract(sin(dot(p,float2(123.34,456.21)))*43758.5453);}}
 half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 uv=coord/size; float2 d=endPt-startPt; float t=shape<0.5?dot(uv-startPt,d)/max(dot(d,d),1e-6):distance(uv,startPt)/max(length(d),1e-6); t=clamp(t+(hashN(coord)-0.5)*scatter*0.1,0.0,1.0); return half4(mix(mix(startColor.rgb,endColor.rgb,t),float3(s.rgb),blend),s.a); }}""","cover_file":"nova-effect-ae-ramp.png"}
+
+  {"id":"nova-ultramotion-galaxy","name":"银河星云（Ultra Motion）","category":"generate","description":"生成可旋臂、旋涡和动态旋转的银河星云光效。","aliases":["Galaxy","nova.effect.ultramotion.galaxy"],"params":[{"id":"arms","label":"旋臂数量","type":"float","default":3.0,"min":1.0,"max":8.0,"step":1.0},{"id":"swirl","label":"旋涡强度","type":"float","default":4.0,"min":0.0,"max":12.0,"step":0.1},{"id":"speed","label":"动画速度","type":"float","default":0.15,"min":0.0,"max":2.0,"step":0.01},{"id":"blend","label":"叠加强度","type":"float","default":0.7,"min":0.0,"max":1.0,"step":0.01},{"id":"color","label":"星云颜色","type":"color","default":"#FFFF8844"}],"sksl":f"""// {MARKER}: native SkSL single-pass port.
+uniform shader image; uniform float2 size; uniform float arms; uniform float swirl; uniform float speed; uniform float blend; uniform float4 color; uniform float time;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 p=coord/size-0.5; p.x*=size.x/max(size.y,1.0); float r=length(p); float a=atan(p.y,p.x); float t=time*speed; float spiral=0.5+0.5*cos(a*arms+r*swirl-t); float core=exp(-r*r*12.0); float arm=pow(max(spiral,0.0),4.0)*exp(-r*r*6.0)*0.8; float3 glow=color.rgb*color.a*(core+arm)+float3(core*0.6); return half4(mix(float3(s.rgb),float3(s.rgb)+glow,blend),s.a); }}""","cover_file":"nova-effect-ultramotion-galaxy.png"},
+  {"id":"nova-ultramotion-neon-grid","name":"霓虹网格（Ultra Motion）","category":"stylize","description":"生成带滚动动画的透视霓虹网格叠加。","aliases":["Neon Grid","nova.effect.ultramotion.neon_grid"],"params":[{"id":"density","label":"网格密度","type":"float","default":20.0,"min":4.0,"max":60.0,"step":1.0},{"id":"speed","label":"滚动速度","type":"float","default":0.5,"min":-3.0,"max":3.0,"step":0.01},{"id":"thick","label":"线条粗细","type":"float","default":0.02,"min":0.002,"max":0.1,"step":0.001},{"id":"color","label":"霓虹颜色","type":"color","default":"#FFFFFF00"}],"sksl":f"""// {MARKER}: native SkSL single-pass port.
+uniform shader image; uniform float2 size; uniform float density; uniform float speed; uniform float thick; uniform float4 color; uniform float time;
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 uv=coord/size; float2 g=float2(uv.x,uv.y*uv.y+time*speed*0.1)*density; float2 f=fract(g); float d=min(min(f.x,1.0-f.x),min(f.y,1.0-f.y)); float line=1.0-smoothstep(0.0,thick,d); return half4(clamp(float3(s.rgb)+color.rgb*color.a*line*0.9,0.0,1.0),max(s.a,line)); }}""","cover_file":"nova-effect-ultramotion-neon-grid.png"},
+  {"id":"nova-ultramotion-neon-edges","name":"霓虹轮廓（Ultra Motion）","category":"stylize","description":"以八邻域边缘梯度生成内外两层霓虹发光轮廓。","aliases":["Neon Edges","nova.effect.ultramotion.neonedges"],"params":[{"id":"sens","label":"边缘灵敏度","type":"float","default":4.0,"min":0.5,"max":12.0,"step":0.1},{"id":"thickness","label":"描边厚度","type":"float","default":1.0,"min":0.5,"max":4.0,"step":0.1},{"id":"inner","label":"内侧发光颜色","type":"color","default":"#FFFFFFFF"},{"id":"outer","label":"外侧光晕颜色","type":"color","default":"#FFFF2899"},{"id":"dark","label":"暗色背景","type":"float","default":1.0,"min":0.0,"max":1.0,"step":1.0}],"sksl":f"""// {MARKER}: native SkSL eight-neighbour Sobel port.
+uniform shader image; uniform float2 size; uniform float sens; uniform float thickness; uniform float4 inner; uniform float4 outer; uniform float dark;
+float lum(float2 p) {{ float3 c=float3(image.eval(clamp(p,float2(0.0),size)).rgb); return dot(c,float3(0.2126,0.7152,0.0722)); }}
+half4 main(float2 coord) {{ half4 s=image.eval(coord); float2 t=float2(thickness)/size; float tl=lum(coord+t*float2(-1.0,-1.0)); float tc=lum(coord+t*float2(0.0,-1.0)); float tr=lum(coord+t*float2(1.0,-1.0)); float ml=lum(coord+t*float2(-1.0,0.0)); float mr=lum(coord+t*float2(1.0,0.0)); float bl=lum(coord+t*float2(-1.0,1.0)); float bc=lum(coord+t*float2(0.0,1.0)); float br=lum(coord+t*float2(1.0,1.0)); float gx=-tl-2.0*ml-bl+tr+2.0*mr+br; float gy=-tl-2.0*tc-tr+bl+2.0*bc+br; float m=length(float2(gx,gy)); float e=clamp(m*sens,0.0,1.0); float h=clamp(m*sens*0.4,0.0,1.0); float3 base=dark>0.5?float3(0.0):float3(s.rgb); float3 c=base+outer.rgb*outer.a*h+inner.rgb*inner.a*e; return half4(clamp(c,0.0,1.0),s.a); }}""","cover_file":"nova-effect-ultramotion-neon-edges.png"},
 ])
 
 def import_effects(am_root: Path, covers: Path) -> None:
@@ -2438,11 +2449,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported one hundred eighty Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported one hundred eighty-three Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 180
+    assert len({item["id"] for item in EFFECTS}) == 183
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
