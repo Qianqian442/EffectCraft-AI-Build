@@ -493,11 +493,55 @@ def patch_ui(effectcraft: Path) -> None:
         header.write_text(h, encoding="utf-8")
 
 
+
+def patch_engine(effectcraft: Path) -> None:
+    """Never mark a render Done unless its output is a real, non-empty file."""
+    path = effectcraft / "crates/engine/src/render_queue.rs"
+    source = path.read_text(encoding="utf-8")
+    marker = "        // EFFECTCRAFT_ANDROID_NONEMPTY_RENDER_OUTPUT_GUARD_V1"
+    if marker not in source:
+        old = """            match rr {
+                Ok(res) if mi == 0 => r = Ok(res),
+                Ok(_) => {}
+                Err(e) => {
+                    r = Err(e);
+                    break;
+                }
+            }"""
+        new = """            // EFFECTCRAFT_ANDROID_NONEMPTY_RENDER_OUTPUT_GUARD_V1
+            // The exporter must have closed a real output file before the queue can report Done.
+            let rr = match rr {
+                Ok(res) => match std::fs::metadata(&res.path) {
+                    Ok(metadata) if metadata.is_file() && metadata.len() > 0 => Ok(res),
+                    Ok(_) => Err(format!("导出失败：编码器生成了空文件（0 字节）：{}", res.path)),
+                    Err(error) => Err(format!("导出失败：无法验证视频文件 {}：{error}", res.path)),
+                },
+                Err(error) => Err(error),
+            };
+            match rr {
+                Ok(res) if mi == 0 => r = Ok(res),
+                Ok(_) => {}
+                Err(e) => {
+                    r = Err(e);
+                    break;
+                }
+            }"""
+        source = replace_once(source, old, new, "non-empty render output validation")
+    if marker not in source:
+        raise SystemExit("Non-empty render output guard was not installed.")
+    if "metadata(&res.path)" not in source or "metadata.len() > 0" not in source:
+        raise SystemExit("Render output validation is incomplete.")
+    path.write_text(source, encoding="utf-8")
+    print("Render Queue now rejects missing/zero-byte outputs before reporting Done.")
+
+
+
 def main() -> None:
     effectcraft = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
     builder = Path(os.environ["ARTCRAFT_DIR"]).resolve()
     if not effectcraft.is_dir() or not builder.is_dir():
         raise SystemExit("EFFECTCRAFT_DIR and ARTCRAFT_DIR must point to the checked-out sources.")
+    patch_engine(effectcraft)
     patch_ui(effectcraft)
     patch_builder(builder)
     patch_android_activity(builder)
