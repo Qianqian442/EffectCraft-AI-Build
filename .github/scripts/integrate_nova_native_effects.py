@@ -15,6 +15,16 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.capcut.posterize" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-posterize.png"))[..]),
         #[cfg(nova_gm_scanlines_cover)]
         "gm.custom.scanlines" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-gm-scanlines.png"))[..]),
+        #[cfg(nova_capcut_invert_cover)]
+        "nova.effect.capcut.invert" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-invert.png"))[..]),
+        #[cfg(nova_capcut_sepia_cover)]
+        "nova.effect.capcut.sepia" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-sepia.png"))[..]),
+        #[cfg(nova_capcut_temperature_cover)]
+        "nova.effect.capcut.temperature" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-temperature.png"))[..]),
+        #[cfg(nova_capcut_saturation_cover)]
+        "nova.effect.capcut.saturation" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-saturation.png"))[..]),
+        #[cfg(nova_am_exposure_cover)]
+        "nova.effect.am-exposure" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-am-exposure.png"))[..]),
         _ => None,
     }
 }
@@ -63,6 +73,11 @@ BUILD_COVER_CFG = '''    // NOVA_EFFECT_COVERS_BUILD_CFG_V1
         ("nova_vignette_cover", "nova-effect-vignette.png"),
         ("nova_capcut_posterize_cover", "nova-effect-capcut-posterize.png"),
         ("nova_gm_scanlines_cover", "nova-effect-gm-scanlines.png"),
+        ("nova_capcut_invert_cover", "nova-effect-capcut-invert.png"),
+        ("nova_capcut_sepia_cover", "nova-effect-capcut-sepia.png"),
+        ("nova_capcut_temperature_cover", "nova-effect-capcut-temperature.png"),
+        ("nova_capcut_saturation_cover", "nova-effect-capcut-saturation.png"),
+        ("nova_am_exposure_cover", "nova-effect-am-exposure.png"),
     ] {
         println!("cargo:rustc-check-cfg=cfg({cfg})");
         let path = cover_dir.join(file);
@@ -108,7 +123,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if not source.is_file():
         raise SystemExit(f"Nova native effect source is missing: {source}")
     text = source.read_text(encoding="utf-8")
-    required = ('nova.effect.vignette', 'nova.effect.capcut.posterize', 'gm.custom.scanlines', 'fn vignette(', 'fn capcut_posterize(', 'fn scanlines(')
+    required = ('nova.effect.vignette', 'nova.effect.capcut.posterize', 'gm.custom.scanlines', 'nova.effect.capcut.invert', 'nova.effect.capcut.sepia', 'nova.effect.capcut.temperature', 'nova.effect.capcut.saturation', 'nova.effect.am-exposure', 'fn vignette(', 'fn capcut_posterize(', 'fn scanlines(', 'fn capcut_invert(', 'fn capcut_sepia(', 'fn capcut_temperature(', 'fn capcut_saturation(', 'fn am_exposure(')
     missing = [token for token in required if token not in text]
     if missing:
         raise SystemExit(f"Nova native effect source is incomplete: {missing}")
@@ -138,7 +153,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     build = (effectcraft / "crates/ui-egui/build.rs").read_text(encoding="utf-8")
     if "paint_effect_cover(&ctx, lp" not in ui or "NOVA_EFFECT_COVERS_BUILD_CFG_V1" not in build:
         raise SystemExit("Nova effect cover renderer/build flags were not installed")
-    print("Integrated three native archive image effects and their dog-photo cover hooks.")
+    print("Integrated eight native archive image effects and their dog-photo cover hooks.")
 
 
 if __name__ == "__main__":
