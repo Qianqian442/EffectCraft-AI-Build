@@ -1348,18 +1348,21 @@ jobs:
           # The native-layout integration runs before this patch. Rewrite the AI patch's
           # original header.rs anchor to the exact post-layout header, preserving the layout
           # switcher while inserting the export queue control.
-          old_header = "old='''    let t = app.tokens;\\n    let rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);\\n    let mut rx = appearance_button(app, ui, rx, cy);\\n'''"
-          adapted_header = "old='''    let t = app.tokens;\\n    let mut rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);\\n    rx = native_layout_buttons(app, ui, p, rx, cy);\\n    let mut rx = appearance_button(app, ui, rx, cy);\\n'''"
+          # Match the actual multiline Rust header body irrespective of the quoting
+          # used by the generated patch script. Use real newline characters in these
+          # Python strings so the replacement targets the decoded patch source.
+          old_header = '    let t = app.tokens;\n    let rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);\n    let mut rx = appearance_button(app, ui, rx, cy);'
+          adapted_header = '    let t = app.tokens;\n    let mut rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);\n    rx = native_layout_buttons(app, ui, p, rx, cy);\n    let mut rx = appearance_button(app, ui, rx, cy);'
           if old_header not in patch_source:
-              raise SystemExit("AI patch legacy header source changed; refusing an unverified rewrite")
+              raise SystemExit("AI patch legacy header body changed; refusing an unverified rewrite")
           patch_source = patch_source.replace(old_header, adapted_header, 1)
-          old_new_header = "    let rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);\\n    let mut rx = appearance_button(app, ui, rx, cy);"
-          adapted_new_header = "    let mut rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);\\n    rx = native_layout_buttons(app, ui, p, rx, cy);\\n    let mut rx = appearance_button(app, ui, rx, cy);"
+          old_new_header = '    let rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);\n    let mut rx = appearance_button(app, ui, rx, cy);'
+          adapted_new_header = '    let mut rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);\n    rx = native_layout_buttons(app, ui, p, rx, cy);\n    let mut rx = appearance_button(app, ui, rx, cy);'
           if old_new_header not in patch_source:
-              raise SystemExit("AI patch export replacement header changed; refusing an unverified rewrite")
+              raise SystemExit("AI patch export replacement header body changed; refusing an unverified rewrite")
           patch_source = patch_source.replace(old_new_header, adapted_new_header, 1)
           patcher.write_text(patch_source, encoding="utf-8")
-          print("Adapted AI export patch to the verified native-layout header while preserving layout controls.")
+          print("Adapted AI export patch while preserving native layout controls.")
           PY
           mkdir -p "$EFFECTCRAFT_DIR/assets"
           cp "$GITHUB_WORKSPACE/build-assets/assets/ae-avatar.png" "$EFFECTCRAFT_DIR/assets/ae-avatar.png"
