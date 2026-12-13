@@ -183,3 +183,8 @@ Added four archive-backed CapCut image-stage effects to the EffectCraft CPU rend
 - Cinema Bars: configurable top/bottom letterbox bands.
 
 Each has Chinese parameter labels, a corresponding AM SkSL implementation, a dedicated dog-reference cover renderer, and CI assertions for source registration/catalogue/thumbnail presence. Native source registration is now thirty-five effects; AM catalogue and cover pipeline now include eighteen. The private dog image must still be configured in CI to produce final individual covers. Validation and Android build/device checks are pending.
+
+
+## Native image-stage batch 12 — AE Alpha Add
+
+Added the archive's single-layer AE Alpha Add formula, `1 - (1 - alpha)^2`, to the EffectCraft CPU registry with a regression test confirming RGB is unchanged and alpha is increased from 0.5 to 0.75. Added its matching AM SkSL catalogue entry and a dog-reference cover output (the fully opaque dog-photo preview remains visually unchanged, as the effect only changes alpha). The AM importer and validation workflow now expect nineteen effect entries/covers. Native source registration is now thirty-six; CI and Android verification remain pending.
