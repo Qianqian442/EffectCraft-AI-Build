@@ -29,6 +29,19 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
 
+    # The Ae browser keeps its existing row geometry and interaction; only the 18 px
+    # effect glyph is replaced by a cached, generated dog-photo cover when present.
+    for relative in (
+        "crates/ui-egui/src/panels/effects_presets.rs",
+        "crates/ui-egui/build.rs",
+    ):
+        from_path = assets_repo / "vendor/effectcraft" / relative
+        to_path = effectcraft / relative
+        if not from_path.is_file():
+            raise SystemExit(f"Nova effect cover UI source is missing: {from_path}")
+        to_path.parent.mkdir(parents=True, exist_ok=True)
+        to_path.write_text(from_path.read_text(encoding="utf-8"), encoding="utf-8")
+
     current = registry.read_text(encoding="utf-8")
     current = replace_once(current, "mod noise3;\n", "mod noise3;\nmod nova_native;\n", "declare Nova native effect module")
     current = replace_once(current, "        v.extend(noise3::specs());\n", "        v.extend(noise3::specs());\n        v.extend(nova_native::specs());\n", "register Nova native effects")
