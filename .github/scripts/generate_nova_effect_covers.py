@@ -618,6 +618,43 @@ def ae_alpha_levels_cover(rgb: np.ndarray) -> np.ndarray:
     y=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2,keepdims=True)
     return np.repeat(np.clip((y-0.08)/0.84,0.0,1.0),3,axis=2)
 
+
+def capcut_bw_film_cover(rgb: np.ndarray) -> np.ndarray:
+    y=np.sum(rgb*np.array([0.4,0.5,0.1],dtype=np.float32),axis=2,keepdims=True)
+    grain=(np.random.default_rng(42).random(y.shape,dtype=np.float32)-0.5)*0.08
+    return np.repeat(np.clip(y+grain,0.0,1.0),3,axis=2)
+def capcut_cel_shade_cover(rgb: np.ndarray) -> np.ndarray:
+    y=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2,keepdims=True)
+    q=np.floor(y*4.0)/3.0
+    return np.clip(rgb*q/np.maximum(y,0.001),0.0,1.0)
+def capcut_cinestill_cover(rgb: np.ndarray) -> np.ndarray:
+    y=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2,keepdims=True)
+    hot=np.clip((y-0.65)/0.35,0.0,1.0)
+    return np.clip(rgb+hot*np.array([0.9,0.18,0.09],dtype=np.float32),0.0,1.0)
+def capcut_clarity_cover(rgb: np.ndarray) -> np.ndarray:
+    blur=sum(np.roll(np.roll(rgb,dy,axis=0),dx,axis=1) for dy in (-2,0,2) for dx in (-2,0,2))/9.0
+    y=np.sum((rgb-blur)*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2,keepdims=True)
+    return np.clip(rgb+rgb*y*0.5,0.0,1.0)
+def capcut_dusk_cover(rgb: np.ndarray) -> np.ndarray:
+    y=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2,keepdims=True)
+    t=np.clip((y-0.1)/0.75,0.0,1.0);t=t*t*(3.0-2.0*t)
+    lo=np.array([0.20,0.18,0.40],dtype=np.float32);hi=np.array([1.05,0.70,0.45],dtype=np.float32)
+    return np.clip(np.power(np.maximum(rgb*(lo+(hi-lo)*t)*1.15,0.0),1.05),0.0,1.0)
+def capcut_dreamy_cover(rgb: np.ndarray) -> np.ndarray:
+    blur=sum(np.roll(np.roll(rgb,dy,axis=0),dx,axis=1) for dy in (-2,0,2) for dx in (-2,0,2))/9.0
+    y=np.sum(blur*np.array([0.299,0.587,0.114],dtype=np.float32),axis=2,keepdims=True)
+    glow=np.clip((y-0.4)/0.6,0.0,1.0)*0.6
+    return np.clip(rgb*0.7+blur*0.3+blur*np.array([1.0,0.75,0.9],dtype=np.float32)*glow,0.0,1.0)
+def capcut_digital_noise_cover(rgb: np.ndarray) -> np.ndarray:
+    noise=np.random.default_rng(17).random(rgb.shape,dtype=np.float32)-0.5
+    return np.clip(rgb+noise*0.15,0.0,1.0)
+def capcut_crt_cover(rgb: np.ndarray) -> np.ndarray:
+    out=rgb.copy();h,w=out.shape[:2]; yy=np.arange(h,dtype=np.float32)[:,None]
+    line=np.sin(yy*1.2)*0.5+0.5;out*=((1.0-0.4)+0.4*(line*0.7+0.5))[:,:,None]
+    xx=np.arange(w,dtype=np.float32)[None,:];ch=np.floor(np.mod(xx*0.33,1.0)*3.0).astype(int)
+    mask=np.stack((ch==0,ch==1,ch==2),axis=-1).astype(np.float32)
+    return np.clip(out*(1.0-0.3+mask*0.3)*1.3,0.0,1.0)
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -712,6 +749,14 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.ae.emboss": ("nova-effect-ae-emboss.png", ae_emboss_cover(base)),
         "nova.effect.ae.fastboxblur": ("nova-effect-ae-fastboxblur.png", ae_fast_box_blur_cover(base)),
         "nova.effect.ae.sharpen": ("nova-effect-ae-sharpen.png", ae_sharpen_cover(base)),
+        "nova.effect.capcut.bw.film": ("nova-effect-capcut-bw-film.png", capcut_bw_film_cover(base)),
+        "nova.effect.capcut.cel.shade": ("nova-effect-capcut-cel-shade.png", capcut_cel_shade_cover(base)),
+        "nova.effect.capcut.cinestill": ("nova-effect-capcut-cinestill.png", capcut_cinestill_cover(base)),
+        "nova.effect.capcut.clarity": ("nova-effect-capcut-clarity.png", capcut_clarity_cover(base)),
+        "nova.effect.capcut.dusk": ("nova-effect-capcut-dusk.png", capcut_dusk_cover(base)),
+        "nova.effect.capcut.dreamy": ("nova-effect-capcut-dreamy.png", capcut_dreamy_cover(base)),
+        "nova.effect.capcut.digital.noise": ("nova-effect-capcut-digital-noise.png", capcut_digital_noise_cover(base)),
+        "nova.effect.capcut.crt": ("nova-effect-capcut-crt.png", capcut_crt_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -749,6 +794,14 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.cinema.bars": {"size": 0.12},
                 "nova.effect.ae.alphaadd": {},
                 "nova.effect.ae.alphalevels": {"inputBlack": 0.0, "inputWhite": 1.0, "gamma": 1.0, "outputBlack": 0.0, "outputWhite": 1.0, "previewAlphaRamp": True},
+                "nova.effect.capcut.bw.film": {"red": 0.4, "green": 0.5, "blue": 0.1, "grain": 0.08},
+                "nova.effect.capcut.cel.shade": {"steps": 4.0},
+                "nova.effect.capcut.cinestill": {"halation": 0.7, "radius": 0.5},
+                "nova.effect.capcut.clarity": {"amount": 0.5, "radius": 3.0},
+                "nova.effect.capcut.dusk": {"intensity": 1.0},
+                "nova.effect.capcut.dreamy": {"softness": 0.5, "glow": 0.4},
+                "nova.effect.capcut.digital.noise": {"amount": 0.15},
+                "nova.effect.capcut.crt": {"scan": 0.4, "phosphor": 0.3, "curve": 0.15},
                 "nova.effect.ae.colorbalancehls": {"hue": 28.0, "lightness": 8.0, "saturation": 12.0},
                 "nova.effect.aeblackandwhite": {"reds": 40.0, "yellows": 60.0, "greens": 40.0, "cyans": 60.0, "blues": 20.0, "magentas": 80.0, "tint": False},
                 "nova.effect.capcut.matte": {"lift": 0.08, "gain": 0.92},
@@ -898,6 +951,15 @@ def self_test() -> None:
 
     assert not np.allclose(ae_maximum(fixture), fixture)
     assert not np.allclose(ae_minimum(fixture), fixture)
+    assert not np.allclose(capcut_bw_film_cover(fixture), fixture)
+    assert not np.allclose(capcut_cel_shade_cover(fixture), fixture)
+    assert not np.allclose(capcut_cinestill_cover(fixture), fixture)
+    assert not np.allclose(capcut_clarity_cover(fixture), fixture)
+    assert not np.allclose(capcut_dusk_cover(fixture), fixture)
+    assert not np.allclose(capcut_dreamy_cover(fixture), fixture)
+    assert not np.allclose(capcut_digital_noise_cover(fixture), fixture)
+    assert not np.allclose(capcut_crt_cover(fixture), fixture)
+
     assert not np.allclose(capcut_bleach_bypass_cover(fixture), fixture)
     assert not np.allclose(capcut_cross_process_cover(fixture), fixture)
     assert not np.allclose(capcut_clean_cover(fixture), fixture)
