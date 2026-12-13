@@ -154,6 +154,12 @@ fn main() {
         ("nova_nv_emboss_cover", "nova-effect-nv-emboss.png"),
         ("nova_nv_tint_cover", "nova-effect-nv-tint.png"),
         ("nova_nv_grain_cover", "nova-effect-nv-grain.png"),
+        ("nova_nv_channel_soften_cover", "nova-effect-nv-channel-soften.png"),
+        ("nova_nv_chroma_key_cover", "nova-effect-nv-chroma-key.png"),
+        ("nova_nv_circulate_cover", "nova-effect-nv-circulate.png"),
+        ("nova_nv_mosaic_cover", "nova-effect-nv-mosaic.png"),
+        ("nova_nv_led_cover", "nova-effect-nv-led.png"),
+        ("nova_nv_hexagon_cover", "nova-effect-nv-hexagon.png"),
         ("nova_capcut_duotone_pinkteal_cover", "nova-effect-capcut-duotone-pinkteal.png"),
         ("nova_capcut_duotone_redcyan_cover", "nova-effect-capcut-duotone-redcyan.png"),
 
