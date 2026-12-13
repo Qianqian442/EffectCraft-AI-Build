@@ -46,6 +46,7 @@ mod noise3;
 mod nova_native;
 mod city_sdf;
 mod point_cloud3d;
+mod stylize_port;
 pub mod object_matte;
 mod obsolete;
 mod ocio;
@@ -702,6 +703,7 @@ pub fn registry() -> &'static [EffectSpec] {
         v.extend(nova_native::specs());
         v.extend(city_sdf::specs());
         v.extend(point_cloud3d::specs());
+        v.extend(stylize_port::specs());
         v.extend(color3::specs());
         v.extend(obsolete::specs());
         v.extend(ocio::specs());
@@ -1418,6 +1420,7 @@ pub const TIME_DEPENDENT: &[&str] = &[
     "nova.effect.ultramotion.neon_grid",
     "nova.effect.bccdamagedtv",
     "nova.effect.bcc3dimageshatter",
+    "nova.effect.crt",
 ];
 
 /// See [`TIME_DEPENDENT`].
