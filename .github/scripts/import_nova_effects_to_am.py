@@ -120,6 +120,7 @@ def self_test() -> None:
 
 
 if __name__ == "__main__":
+    self_test()
     import_effects(
         Path(os.environ["ABSENTMOTION_DIR"]),
         Path(os.environ["NOVA_EFFECT_COVERS_DIR"]),
