@@ -311,6 +311,21 @@ def ae_solid_composite(rgb: np.ndarray) -> np.ndarray:
     color=np.array([1.0,0.31,0.31],dtype=np.float32); return np.clip((color+rgb)*0.5,0.0,1.0)
 
 
+def ae_maximum(rgb: np.ndarray) -> np.ndarray:
+    p=np.pad(rgb,((1,1),(1,1),(0,0)),mode="edge")
+    return np.maximum.reduce([rgb,p[:-2,1:-1],p[2:,1:-1],p[1:-1,:-2],p[1:-1,2:]])
+
+def ae_minimum(rgb: np.ndarray) -> np.ndarray:
+    p=np.pad(rgb,((1,1),(1,1),(0,0)),mode="edge")
+    return np.minimum.reduce([rgb,p[:-2,1:-1],p[2:,1:-1],p[1:-1,:-2],p[1:-1,2:]])
+
+def ae_tint_highlights_shadows(rgb: np.ndarray) -> np.ndarray:
+    shadow=np.array([0.10,0.18,0.36],dtype=np.float32); highlight=np.array([0.96,0.91,0.75],dtype=np.float32)
+    luma=np.sum(rgb*np.array([0.299,0.587,0.114],dtype=np.float32),axis=-1,keepdims=True)
+    t=np.clip((luma-0.4)/0.2,0.0,1.0); t=t*t*(3.0-2.0*t)
+    return np.clip(shadow*(1.0-t)+highlight*t,0.0,1.0)
+
+
 def ae_find_edges(rgb: np.ndarray) -> np.ndarray:
     padded = np.pad(rgb, ((1, 1), (1, 1), (0, 0)), mode="edge")
     center = padded[1:-1, 1:-1]
@@ -392,6 +407,9 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.aeinvert": ("nova-effect-ae-invert.png", ae_invert(base)),
         "nova.effect.ae.findedges": ("nova-effect-ae-find-edges.png", ae_find_edges(base)),
         "nova.effect.ae.mirror": ("nova-effect-ae-mirror.png", ae_mirror(base)),
+        "nova.effect.ae.maximum": ("nova-effect-ae-maximum.png", ae_maximum(base)),
+        "nova.effect.ae.minimum": ("nova-effect-ae-minimum.png", ae_minimum(base)),
+        "nova.effect.ae.tinthlsh": ("nova-effect-ae-tint-highlights-shadows.png", ae_tint_highlights_shadows(base)),
         "nova.effect.ae.motiontile": ("nova-effect-ae-motion-tile.png", ae_motion_tile(base)),
         "nova.effect.ae.polarcoord": ("nova-effect-ae-polar-coordinates.png", ae_polar_coordinates(base)),
         "nova.effect.ae.simplechoker": ("nova-effect-ae-simple-choker.png", ae_simple_choker(base)),
@@ -497,6 +515,9 @@ def self_test() -> None:
     assert not np.allclose(ae_noise_alpha(fixture), fixture)
     assert not np.allclose(ae_venetian_blinds(fixture), fixture)
     assert not np.allclose(ae_solid_composite(fixture), fixture)
+    assert not np.allclose(ae_maximum(fixture), fixture)
+    assert not np.allclose(ae_minimum(fixture), fixture)
+    assert not np.allclose(ae_tint_highlights_shadows(fixture), fixture)
     assert vignette(fixture)[16, 16, 0] > vignette(fixture)[0, 0, 0]
     assert np.all(np.isfinite(capcut_posterize(fixture)))
 
