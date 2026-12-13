@@ -140,6 +140,7 @@ pub use vr::{equi_dir as vr_equi_dir, rotation as vr_rotation};
 /// Effect categories in Effects & Presets order.
 pub const CATEGORIES: &[&str] = &[
     "3D Channel",
+    "3D",
     "Audio",
     "Blur & Sharpen",
     "Channel",
