@@ -134,6 +134,22 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nova.effect.capcut.pop" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pop.png"))[..]),
         #[cfg(nova_capcut_flash_cover)]
         "nova.effect.capcut.flash" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-flash.png"))[..]),
+        #[cfg(nova_capcut_fade_in_cover)]
+        "nova.effect.capcut.fade.in" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-fade-in.png"))[..]),
+        #[cfg(nova_capcut_fade_out_cover)]
+        "nova.effect.capcut.fade.out" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-fade-out.png"))[..]),
+        #[cfg(nova_capcut_strobe_cover)]
+        "nova.effect.capcut.strobe" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-strobe.png"))[..]),
+        #[cfg(nova_capcut_rolling_shutter_cover)]
+        "nova.effect.capcut.rolling.shutter" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-rolling-shutter.png"))[..]),
+        #[cfg(nova_capcut_heat_haze_cover)]
+        "nova.effect.capcut.heat.haze" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-heat-haze.png"))[..]),
+        #[cfg(nova_capcut_wiggle_cover)]
+        "nova.effect.capcut.wiggle" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-wiggle.png"))[..]),
+        #[cfg(nova_capcut_slit_scan_cover)]
+        "nova.effect.capcut.slit-scan" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-slit-scan.png"))[..]),
+        #[cfg(nova_capcut_butterfly_cover)]
+        "nova.effect.capcut.butterfly" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-butterfly.png"))[..]),
         _ => None,
     }
 }
