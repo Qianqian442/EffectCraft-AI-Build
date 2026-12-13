@@ -142,6 +142,12 @@ fn main() {
         ("nova_bcc_spiralblur_cover", "nova-effect-bcc-spiral-blur.png"),
         ("nova_bcc_fastlensblur_cover", "nova-effect-bcc-fast-lens-blur.png"),
         ("nova_bcc_videoglitch_cover", "nova-effect-bcc-video-glitch.png"),
+        ("nova_nv_gaussian_blur_cover", "nova-effect-nv-gaussian-blur.png"),
+        ("nova_nv_luma_key_cover", "nova-effect-nv-luma-key.png"),
+        ("nova_nv_rgb_radial_cover", "nova-effect-nv-rgb-radial.png"),
+        ("nova_nv_vignette_cover", "nova-effect-nv-vignette.png"),
+        ("nova_nv_depth_generator_cover", "nova-effect-nv-depth-generator.png"),
+        ("nova_nv_luma_fade_cover", "nova-effect-nv-luma-fade.png"),
         ("nova_capcut_duotone_pinkteal_cover", "nova-effect-capcut-duotone-pinkteal.png"),
         ("nova_capcut_duotone_redcyan_cover", "nova-effect-capcut-duotone-redcyan.png"),
 
