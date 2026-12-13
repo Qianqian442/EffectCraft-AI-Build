@@ -328,6 +328,27 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     point_target.parent.mkdir(parents=True, exist_ok=True)
     point_target.write_text(point_text, encoding="utf-8")
 
+    # Archive-specific Vox Pattern and Voxel Sorter geometry stages are implemented as bounded CPU ray traversers.
+    vox_source = assets_repo / "vendor/effectcraft/crates/effects/src/vox_advanced.rs"
+    vox_target = effectcraft / "crates/effects/src/vox_advanced.rs"
+    if not vox_source.is_file():
+        raise SystemExit(f"Vox Pattern / Voxel Sorter renderer source is missing: {vox_source}")
+    vox_text = vox_source.read_text(encoding="utf-8")
+    vox_required = (
+        'const VOX_PATTERN_ID: &str = "nova.effect.voxpattern"',
+        'const VOXEL_SORTER_ID: &str = "nova.effect.voxelsorter"',
+        'name: "Vox Pattern（三维网格）"',
+        'name: "Voxel Sorter（三维体素）"',
+        "fn vox_pattern(",
+        "fn voxel_sorter(",
+        "ray_grid_bounds(",
+    )
+    missing_vox = [token for token in vox_required if token not in vox_text]
+    if missing_vox:
+        raise SystemExit(f"Vox Pattern / Voxel Sorter renderer source is incomplete: {missing_vox}")
+    vox_target.parent.mkdir(parents=True, exist_ok=True)
+    vox_target.write_text(vox_text, encoding="utf-8")
+
     # Three additional image-stage stylizers use bounded per-pixel neighbourhood sampling.
     stylize_source = assets_repo / "vendor/effectcraft/crates/effects/src/stylize_port.rs"
     stylize_target = effectcraft / "crates/effects/src/stylize_port.rs"
@@ -367,13 +388,13 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     current = replace_once(
         current,
         "mod noise3;\n",
-        "mod noise3;\nmod nova_native;\nmod city_sdf;\nmod point_cloud3d;\nmod stylize_port;\n",
+        "mod noise3;\nmod nova_native;\nmod city_sdf;\nmod point_cloud3d;\nmod stylize_port;\nmod vox_advanced;\n",
         "declare Nova native and 3D City effect modules",
     )
     current = replace_once(
         current,
         "        v.extend(noise3::specs());\n",
-        "        v.extend(noise3::specs());\n        v.extend(nova_native::specs());\n        v.extend(city_sdf::specs());\n        v.extend(point_cloud3d::specs());\n        v.extend(stylize_port::specs());\n",
+        "        v.extend(noise3::specs());\n        v.extend(nova_native::specs());\n        v.extend(city_sdf::specs());\n        v.extend(point_cloud3d::specs());\n        v.extend(stylize_port::specs());\n        v.extend(vox_advanced::specs());\n",
         "register Nova native and 3D City effects",
     )
 
@@ -432,7 +453,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     current = current[:time_start] + time_block + current[time_end:]
     registry.write_text(current, encoding="utf-8")
     check = registry.read_text(encoding="utf-8")
-    for token in ("mod nova_native;", "mod city_sdf;", "mod point_cloud3d;", "mod stylize_port;", "v.extend(nova_native::specs());", "v.extend(city_sdf::specs());", "v.extend(point_cloud3d::specs());", "v.extend(stylize_port::specs());"):
+    for token in ("mod nova_native;", "mod city_sdf;", "mod point_cloud3d;", "mod stylize_port;", "mod vox_advanced;", "v.extend(nova_native::specs());", "v.extend(city_sdf::specs());", "v.extend(point_cloud3d::specs());", "v.extend(stylize_port::specs());", "v.extend(vox_advanced::specs());"):
         if check.count(token) != 1:
             raise SystemExit(f"Nova/3D City effects were not registered exactly once: {token}")
     gpu_start = check.find("pub const GPU_EFFECTS:")
@@ -453,7 +474,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     build = (effectcraft / "crates/ui-egui/build.rs").read_text(encoding="utf-8")
     if "paint_effect_cover(&ctx, lp" not in ui or "NOVA_EFFECT_COVERS_BUILD_CFG_V1" not in build:
         raise SystemExit("Nova effect cover renderer/build flags were not installed")
-    print("Integrated native Nova image effects, BCC 3D shatter adapter, clean-room 3D City, Gaussian point-cloud, crystallize, LED matrix and CRT renderers, and effect-cover hooks.")
+    print("Integrated native Nova image effects, BCC 3D shatter adapter, clean-room 3D City, Gaussian point-cloud, Vox Pattern, Voxel Sorter, crystallize, LED matrix and CRT renderers, and effect-cover hooks.")
 
 
 if __name__ == "__main__":
