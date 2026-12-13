@@ -1429,6 +1429,7 @@ pub const TIME_DEPENDENT: &[&str] = &[
     "nova.effect.crt",
     "nova.effect.hologram",
     "nova.effect.glitch",
+    "nova.effect.ultramotion.hyperspace_3d",
 ];
 
 /// See [`TIME_DEPENDENT`].
