@@ -321,6 +321,18 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
         "nv.effect.nodevideo-effect-stylize-led" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-led.png"))[..]),
         #[cfg(nova_nv_hexagon_cover)]
         "nv.effect.nodevideo-effect-stylize-hexagon" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-hexagon.png"))[..]),
+        #[cfg(nova_capcut_tv_static_cover)]
+        "nova.effect.capcut.tv.static" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-tv-static.png"))[..]),
+        #[cfg(nova_capcut_film_grain_cover)]
+        "nova.effect.capcut.film.grain" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-film-grain.png"))[..]),
+        #[cfg(nova_capcut_mosaic_cover)]
+        "nova.effect.capcut.mosaic" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-mosaic.png"))[..]),
+        #[cfg(nova_capcut_synthwave_cover)]
+        "nova.effect.capcut.synthwave" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-synthwave.png"))[..]),
+        #[cfg(nova_capcut_shaking_cover)]
+        "nova.effect.capcut.shaking" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-shaking.png"))[..]),
+        #[cfg(nova_capcut_ripple_cover)]
+        "nova.effect.capcut.ripple" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-ripple.png"))[..]),
 
 
 
