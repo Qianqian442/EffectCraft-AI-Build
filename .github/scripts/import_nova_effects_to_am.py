@@ -205,6 +205,79 @@ half4 main(float2 coord) {{
 }}
 """,
         "cover_file": "nova-effect-am-exposure.png",
+    },
+    {
+        "id": "nova-capcut-threshold",
+        "name": "黑白阈值（CapCut）",
+        "category": "stylize",
+        "description": "根据亮度阈值将画面转换为黑白效果，可调整过渡柔和度。",
+        "aliases": ["Threshold (CapCut)", "nova.effect.capcut.threshold"],
+        "params": [
+            {"id": "level", "label": "阈值", "type": "float", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01},
+            {"id": "softness", "label": "柔和度", "type": "float", "default": 0.02, "min": 0.0, "max": 0.2, "step": 0.005},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of CapCut threshold.
+uniform shader image;
+uniform float level;
+uniform float softness;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float y = dot(float3(src.rgb), float3(0.299, 0.587, 0.114));
+    float edge = max(softness, 0.000001);
+    float v = smoothstep(level - edge, level + edge, y);
+    return half4(float3(v), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-threshold.png",
+    },
+    {
+        "id": "nova-capcut-vignette",
+        "name": "暗角（CapCut）",
+        "category": "stylize",
+        "description": "按强度、柔和度和形状调整画面边缘暗角。",
+        "aliases": ["Vignette (CapCut)", "nova.effect.capcut.vignette"],
+        "params": [
+            {"id": "amount", "label": "强度", "type": "float", "default": 0.6, "min": 0.0, "max": 1.5, "step": 0.01},
+            {"id": "softness", "label": "柔和度", "type": "float", "default": 0.6, "min": 0.05, "max": 1.0, "step": 0.01},
+            {"id": "roundness", "label": "形状", "type": "float", "default": 1.0, "min": 0.5, "max": 2.0, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of CapCut vignette.
+uniform shader image;
+uniform float2 size;
+uniform float amount;
+uniform float softness;
+uniform float roundness;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float2 uv = coord / size;
+    float2 d = (uv - 0.5) * float2(roundness, 1.0);
+    float r = length(d) * 1.4142;
+    float v = smoothstep(softness, 1.0, r);
+    return half4(float3(src.rgb) * (1.0 - v * amount), src.a);
+}}
+""",
+        "cover_file": "nova-effect-capcut-vignette.png",
+    },
+    {
+        "id": "nova-capcut-pixelate",
+        "name": "像素化（CapCut）",
+        "category": "stylize",
+        "description": "将画面划分为方形像素块并按块中心采样。",
+        "aliases": ["Pixel (CapCut)", "nova.effect.capcut.pixelate"],
+        "params": [{"id": "size", "label": "像素大小", "type": "float", "default": 60.0, "min": 4.0, "max": 200.0, "step": 1.0}],
+        "sksl": f"""// {MARKER}: clean native SkSL port of CapCut square pixelate.
+uniform shader image;
+uniform float2 size;
+uniform float2 resolution;
+uniform float pixelSize;
+half4 main(float2 coord) {{
+    float2 grid = float2(pixelSize, pixelSize * resolution.y / max(resolution.x, 1.0));
+    float2 uv = coord / resolution;
+    float2 sampleUv = (floor(uv * grid) + 0.5) / grid;
+    return image.eval(sampleUv * resolution);
+}}
+""",
+        "cover_file": "nova-effect-capcut-pixelate.png",
     }
 ]
 
@@ -242,11 +315,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported eight Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported eleven Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 8
+    assert len({item["id"] for item in EFFECTS}) == 11
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
