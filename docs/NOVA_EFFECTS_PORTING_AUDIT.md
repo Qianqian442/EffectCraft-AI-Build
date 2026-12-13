@@ -138,3 +138,8 @@ Added four more image-stage implementations from the supplied AE XML shader cont
 - `nova.effect.ae.threshold`: Rec.601 luma thresholding.
 
 Each effect has its own native parameters and regression test. Source-registered native image-stage count is now twenty-two. These four are not yet present in the AM EffectCatalog or the per-effect dog-photo cover generator; their Android build and rendering validation remain pending.
+
+
+## Native image-stage batch 6 (2026-12-13)
+
+Added four CapCut image-stage colour looks from the archive XML shader formulas: Cold Fade, Pastel, Silver and Warm Fade. Each has an independent native parameter control and a regression test that checks its colour transform and preserves alpha. Source-registered native image-stage count is now twenty-six. These four are not yet mirrored in AM's EffectCatalog or the per-effect dog-photo cover pipeline; CI and Android verification remain pending.
