@@ -68,7 +68,7 @@ jobs:
           raw = BytesIO()
           image.save(raw, format="PNG")
           manifest = render_covers(raw.getvalue(), root)
-          assert len(manifest["covers"]) == 179
+          assert len(manifest["covers"]) == 182
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
@@ -162,6 +162,9 @@ jobs:
           grep -Fq 'nova.effect.ultramotion.height_displace' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ultramotion.gradient_flow' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.ultramotion.luminance_fog' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ultramotion.galaxy' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ultramotion.neon_grid' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ultramotion.neonedges' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.blurr.color_ramp' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.light-leak' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.capcut.pinch' "$TMP/engine/crates/effects/src/nova_native.rs"
@@ -187,7 +190,7 @@ jobs:
           grep -Fq 'nova.effect.am-invert' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.solarize' "$TMP/engine/crates/effects/src/nova_native.rs"
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
-          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 180
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 183
           test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-posterize.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-gm-scanlines.webp"
@@ -354,6 +357,9 @@ jobs:
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-height_displace.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-gradient_flow.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-luminance_fog.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-galaxy.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-neon-grid.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-neon-edges.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-blurr-color-ramp.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-light-leak.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-pinch.webp"
@@ -537,7 +543,7 @@ jobs:
       - name: Test clean-room 3D City renderer and camera controls
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-effects city_sdf::tests --lib
-      - name: Test native Nova and BCC 3D Image Shatter effects
+      - name: Test native 3D, BCC shatter and advanced stylize renderers
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-effects nova_native::tests --lib
       - name: Verify all built-in effect categories
@@ -576,7 +582,8 @@ jobs:
             nova.effect.ae.posterize nova.effect.ae.threshold nova.effect.capcut.cold.fade \
             nova.effect.capcut.pastel nova.effect.capcut.silver nova.effect.ae.alphafrommax nova.effect.capcut.warm.fade \
             nova.effect.aefill nova.effect.capcut.gradient.map nova.effect.ae.emboss \
-            nova.effect.ae.fastboxblur nova.effect.ae.sharpen nova.effect.capcut.bleach-bypass \
+            nova.effect.ae.fastboxblur nova.effect.ae.sharpen nova.effect.ultramotion.galaxy \
+            nova.effect.ultramotion.neon_grid nova.effect.ultramotion.neonedges nova.effect.capcut.bleach-bypass \
             nova.effect.capcut.cross.process nova.effect.capcut.clean nova.effect.capcut.cinema.bars \
             nova.effect.capcut.thermal nova.effect.capcut.duotone.pinkteal nova.effect.capcut.duotone.redcyan \
             nova.effect.capcut.pop.art nova.effect.ae.alphalevels; do
