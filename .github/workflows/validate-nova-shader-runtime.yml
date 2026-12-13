@@ -247,6 +247,14 @@ jobs:
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-tritone.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-luma-key.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-grid.json"
+          grep -Fq 'nova.effect.capcut.fade.in' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.capcut.fade.out' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.capcut.strobe' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.capcut.rolling.shutter' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.capcut.heat.haze' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.capcut.wiggle' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.capcut.slit-scan' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.capcut.butterfly' crates/effects/src/nova_native.rs
       - name: Test GLSL to WGSL translation
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-nova-shaders --lib
