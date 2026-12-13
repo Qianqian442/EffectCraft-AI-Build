@@ -2825,6 +2825,90 @@ half4 main(float2 coord) {{
 """,
         "cover_file": "nova-effect-posterize.png",
     },
+    {
+        "id": "nova-bcc-pin-art-3d",
+        "name": "三维针阵浮雕",
+        "category": "3d",
+        "description": "以原图亮度控制针阵高度，形成可调密度和颜色的针幕浮雕。",
+        "aliases": ["3D Pin Art", "Pin Art 3D", "nova.effect.bccpinart3d"],
+        "params": [
+            {"id": "density", "label": "针阵密度", "type": "float", "default": 60.0, "min": 10.0, "max": 300.0, "step": 1.0},
+            {"id": "pinSize", "label": "针体尺寸", "type": "float", "default": 0.7, "min": 0.1, "max": 1.0, "step": 0.01},
+            {"id": "heightKick", "label": "高度起伏", "type": "float", "default": 0.3, "min": 0.0, "max": 1.0, "step": 0.01},
+            {"id": "bgColor", "label": "背景颜色", "type": "color", "default": "#101010FF"},
+            {"id": "pinTint", "label": "针体颜色", "type": "color", "default": "#FFFFFFFF"},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied approximate pin-art image-stage contract.
+uniform shader image; uniform float2 size; uniform float density; uniform float pinSize; uniform float heightKick; uniform float4 bgColor; uniform float4 pinTint;
+half4 main(float2 coord) {{
+    float aspect=size.x/max(size.y,1.0);
+    float2 grid=coord/max(size.y,1.0)*density*float2(aspect,1.0);
+    float2 cell=floor(grid)+0.5;
+    float2 centerUv=cell/(density*float2(aspect,1.0));
+    half4 src=image.eval(centerUv*size);
+    float3 pin=float3(src.rgb)*pinTint.rgb;
+    float l=dot(pin,float3(0.299,0.587,0.114));
+    float2 pinCenter=cell+float2(0.0,-heightKick*l*0.4);
+    float d=length(grid-pinCenter);
+    float radius=pinSize*0.45;
+    float mask=1.0-smoothstep(radius,radius+0.05,d);
+    return half4(mix(bgColor.rgb,pin,mask),1.0);
+}}
+""",
+        "cover_file": "nova-effect-bcc-pin-art-3d.png",
+    },
+    {
+        "id": "nova-ultramotion-hyperspace-3d",
+        "name": "三维超空间跃迁",
+        "category": "stylize",
+        "description": "多层星点由中心向外飞驰，模拟科幻跃迁速度线。",
+        "aliases": ["Hyperspace 3D", "nova.effect.ultramotion.hyperspace_3d"],
+        "params": [
+            {"id": "speed", "label": "跃迁速度", "type": "float", "default": 2.0, "min": 0.0, "max": 10.0, "step": 0.1},
+            {"id": "density", "label": "星流密度", "type": "float", "default": 200.0, "min": 50.0, "max": 800.0, "step": 10.0},
+            {"id": "intensity", "label": "星光强度", "type": "float", "default": 1.3, "min": 0.0, "max": 3.0, "step": 0.05},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied Nova hyperspace fragment effect.
+uniform shader image; uniform float2 size; uniform float time; uniform float speed; uniform float density; uniform float intensity;
+float h12(float2 p) {{ return fract(sin(dot(p,float2(12.9898,78.233)))*43758.5453); }}
+half4 main(float2 coord) {{
+    float2 uv=coord/max(size,float2(1.0))-0.5; half4 src=image.eval(coord);
+    float r=length(uv); float a=atan(uv.y,uv.x); float t=time*speed; float acc=0.0;
+    for(int i=0;i<6;i++) {{
+        float fi=float(i); float z=fract(fi*0.17+t*0.1+fi); float radius=z*1.2;
+        float sang=h12(float2(floor(a*density*0.1),fi));
+        float distance=abs(radius-r);
+        float trail=exp(-distance*30.0*(1.0-z+0.1))*step(0.5,sang)*(1.0-z);
+        acc+=trail;
+    }}
+    return half4(clamp(float3(src.rgb)+float3(acc*intensity),0.0,1.0),src.a);
+}}
+""",
+        "cover_file": "nova-effect-hyperspace-3d.png",
+    },
+    {
+        "id": "nova-ultramotion-rotate-3d",
+        "name": "三维透视旋转",
+        "category": "3d",
+        "description": "以 Y 轴角度和透视强度进行实时图层透视变换。",
+        "aliases": ["3D Rotate", "nova.effect.ultramotion.rotate_3d"],
+        "params": [
+            {"id": "angleY", "label": "Y 轴旋转", "type": "float", "default": 0.5, "min": -1.4, "max": 1.4, "step": 0.01},
+            {"id": "perspective", "label": "透视强度", "type": "float", "default": 0.3, "min": 0.0, "max": 1.0, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied perspective Y-rotation shader.
+uniform shader image; uniform float2 size; uniform float angleY; uniform float perspective;
+half4 main(float2 coord) {{
+    float2 uv=coord/max(size,float2(1.0))-0.5;
+    float ca=cos(angleY); float sa=sin(angleY); float z=sa*uv.x;
+    float persp=1.0/(1.0+z*perspective);
+    float x=(ca*uv.x)*persp; float y=uv.y*persp; float2 sampleUv=float2(x,y)+0.5;
+    if(any(lessThan(sampleUv,float2(0.0)))||any(greaterThan(sampleUv,float2(1.0)))) return half4(0.0);
+    return image.eval(sampleUv*size);
+}}
+""",
+        "cover_file": "nova-effect-rotate-3d.png",
+    },
 ])
 
 
@@ -2861,11 +2945,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported 196 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
+    print("Imported 199 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 196
+    assert len({item["id"] for item in EFFECTS}) == 199
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
