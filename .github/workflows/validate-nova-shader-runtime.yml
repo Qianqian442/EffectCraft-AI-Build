@@ -63,7 +63,7 @@ jobs:
           raw = BytesIO()
           image.save(raw, format="PNG")
           manifest = render_covers(raw.getvalue(), root)
-          assert len(manifest["covers"]) == 98
+          assert len(manifest["covers"]) == 105
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
           printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
@@ -144,7 +144,7 @@ jobs:
           grep -Fq 'nova.effect.am-invert' "$TMP/engine/crates/effects/src/nova_native.rs"
           grep -Fq 'nova.effect.solarize' "$TMP/engine/crates/effects/src/nova_native.rs"
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
-          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 100
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 107
           test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-posterize.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-gm-scanlines.webp"
@@ -241,6 +241,14 @@ jobs:
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cyberpunk.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-diagonal-stripes.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-dust.webp"
+
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-anime-lines.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-block-glitch.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-crosshatch.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-edge-detect.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-edge-glow.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-end-reel.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-engraving.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-bleach-bypass.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cross-process.webp"
           test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-clean.webp"
