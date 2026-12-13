@@ -1052,6 +1052,47 @@ fn ae_tint_highlights_shadows(ctx:&EffectCtx,mut buf:Buf)->Buf{
  }buf
 }
 
+
+fn ae_tritone(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let sh=ctx.params.color("shadows"); let mid=ctx.params.color("midtones");
+    let hi=ctx.params.color("highlights");
+    let blend=(ctx.params.f("blendWithOriginal")/100.0).clamp(0.0,1.0) as f32;
+    for px in &mut buf.img.data {
+        let y=0.299*px[0]+0.587*px[1]+0.114*px[2];
+        let (a,b,t)=if y<0.5 {(sh,mid,(y*2.0).clamp(0.0,1.0))} else {(mid,hi,(y*2.0-1.0).clamp(0.0,1.0))};
+        for ch in 0..3 { let mapped=a[ch]+(b[ch]-a[ch])*t as f32; px[ch]=mapped*(1.0-blend)+px[ch]*blend; }
+    } buf
+}
+fn ae_luma_key(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let mode=ctx.params.f("mode").round() as i32;
+    let threshold=ctx.params.f("threshold").clamp(0.0,1.0);
+    let tolerance=ctx.params.f("tolerance").clamp(0.0,1.0);
+    let softness=ctx.params.f("softness").max(0.001);
+    let pedestal=ctx.params.f("pedestal").clamp(0.0,1.0);
+    for px in &mut buf.img.data {
+        let y=(0.299*px[0]+0.587*px[1]+0.114*px[2]).clamp(0.0,1.0);
+        let a=match mode { 0=>1.0-((y-threshold+tolerance-pedestal)/softness).clamp(0.0,1.0), 1=>((y-threshold+tolerance-pedestal)/softness).clamp(0.0,1.0), 2=>1.0-(((y-threshold).abs()-tolerance)/softness).clamp(0.0,1.0), _=>(((y-threshold).abs()-tolerance)/softness).clamp(0.0,1.0) };
+        px[3]=(px[3] as f64*a) as f32;
+    } buf
+}
+fn ae_grid(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let anchor=ctx.params.v2("anchor"); let sx=ctx.params.f("sizeX").max(1.0);
+    let sy=ctx.params.f("sizeY").max(1.0); let border=ctx.params.f("border").max(0.1);
+    let feather=ctx.params.f("feather").max(0.0001); let opacity=ctx.params.f("opacity").clamp(0.0,1.0) as f32;
+    let color=ctx.params.color("gridColor"); let over_black=ctx.params.f("overBlack")>=0.5;
+    let width=buf.img.width.max(1) as usize;
+    for (i,px) in buf.img.data.iter_mut().enumerate() {
+        let x=(i%width) as f64-anchor[0]*ctx.layer_size[0]; let y=(i/width) as f64-anchor[1]*ctx.layer_size[1];
+        let rx=x.rem_euclid(sx); let ry=y.rem_euclid(sy);
+        let dx=rx.min(sx-rx); let dy=ry.min(sy-ry);
+        let lx=(1.0-((dx-border*0.5+feather)/(2.0*feather)).clamp(0.0,1.0)) as f32;
+        let ly=(1.0-((dy-border*0.5+feather)/(2.0*feather)).clamp(0.0,1.0)) as f32;
+        let a=lx.max(ly)*opacity;
+        for ch in 0..3 { px[ch]=px[ch]*(1.0-a)+color[ch]*a; }
+        if over_black { px[3]=px[3]*(1.0-a)+a; }
+    } buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -1488,7 +1529,40 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         render: ae_simple_choker, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.ae.noisealpha", name: "透明度噪波（AE）", category: "风格化",
-        params: vec![p("noiseType","噪波类型",num(0.0),slider(0.0,3.0,0.0,3.0,0)),p("amount","噪波强度",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("randomSeed","随机种子",num(1.0),slider(1.0,999.0,1.0,999.0,0))],
+        params: vec![p("noiseType","噪波类型",num(0.0),slider(0.0,3.0,0.0,3.0,0)),p("amount","噪波强度",num(0.5),slider(0.0,1.0,0.0,1.0,2))
+    ,EffectSpec {
+        id: "nova.effect.aetritone", name: "三色调（AE）", category: "色彩校正",
+        params: vec![
+            p("shadows","阴影颜色",col(0.0,0.0,0.0),ParamUi::Color),
+            p("midtones","中间调颜色",col(0.498,0.392,0.275),ParamUi::Color),
+            p("highlights","高光颜色",col(1.0,1.0,1.0),ParamUi::Color),
+            p("blendWithOriginal","原图混合",num(0.0),slider(0.0,100.0,0.0,100.0,0)),
+        ], render: ae_tritone, gpu: false, float: true,
+    },
+    EffectSpec {
+        id: "nova.effect.ae.lumakey", name: "亮度键控（AE）", category: "抠像与透明度",
+        params: vec![
+            p("mode","键控模式",Value::Enum(0),ParamUi::Popup{options:vec!["去除较亮区域".into(),"去除较暗区域".into(),"保留相近亮度".into(),"去除相近亮度".into()]}),
+            p("threshold","亮度阈值",num(0.5),slider(0.0,1.0,0.0,1.0,3)),
+            p("tolerance","容差",num(0.0),slider(0.0,1.0,0.0,1.0,3)),
+            p("softness","边缘柔和度",num(0.05),slider(0.001,1.0,0.001,1.0,3)),
+            p("pedestal","基准",num(0.0),slider(0.0,1.0,0.0,1.0,2)),
+        ], render: ae_luma_key, gpu: false, float: true,
+    },
+    EffectSpec {
+        id: "nova.effect.ae.grid", name: "网格（AE）", category: "生成",
+        params: vec![
+            p("anchor","锚点",Value::Vec2([0.0,0.0]),ParamUi::Point),
+            p("sizeX","横向间距",num(50.0),slider(1.0,500.0,1.0,500.0,0)),
+            p("sizeY","纵向间距",num(50.0),slider(1.0,500.0,1.0,500.0,0)),
+            p("border","线条宽度",num(2.0),slider(0.1,40.0,0.1,40.0,1)),
+            p("feather","边缘柔和度",num(0.0),slider(0.0,20.0,0.0,20.0,1)),
+            p("gridColor","网格颜色",col(1.0,1.0,1.0),ParamUi::Color),
+            p("opacity","不透明度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),
+            p("overBlack","透明底叠加",num(0.0),slider(0.0,1.0,0.0,1.0,0)),
+        ], render: ae_grid, gpu: false, float: true,
+    }
+,p("randomSeed","随机种子",num(1.0),slider(1.0,999.0,1.0,999.0,0))],
         render: ae_noise_alpha, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.ae.venetianblinds", name: "百叶窗转场（AE）", category: "转场",
