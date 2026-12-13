@@ -114,6 +114,13 @@ fn main() {
         ("nova_capcut_cyberpunk_cover", "nova-effect-capcut-cyberpunk.png"),
         ("nova_capcut_diagonal_stripes_cover", "nova-effect-capcut-diagonal-stripes.png"),
         ("nova_capcut_dust_cover", "nova-effect-capcut-dust.png"),
+        ("nova_capcut_anime_lines_cover", "nova-effect-capcut-anime-lines.png"),
+        ("nova_capcut_block_glitch_cover", "nova-effect-capcut-block-glitch.png"),
+        ("nova_capcut_crosshatch_cover", "nova-effect-capcut-crosshatch.png"),
+        ("nova_capcut_edge_detect_cover", "nova-effect-capcut-edge-detect.png"),
+        ("nova_capcut_edge_glow_cover", "nova-effect-capcut-edge-glow.png"),
+        ("nova_capcut_end_reel_cover", "nova-effect-capcut-end-reel.png"),
+        ("nova_capcut_engraving_cover", "nova-effect-capcut-engraving.png"),
         ("nova_capcut_duotone_pinkteal_cover", "nova-effect-capcut-duotone-pinkteal.png"),
         ("nova_capcut_duotone_redcyan_cover", "nova-effect-capcut-duotone-redcyan.png"),
 
