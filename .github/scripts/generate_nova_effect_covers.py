@@ -806,6 +806,38 @@ def capcut_electricity_cover(rgb: np.ndarray) -> np.ndarray:
     arc=np.clip(1.0-np.abs(yy/h-line),0.0,1.0)**12
     return np.clip(rgb+arc[...,None]*np.array([0.5,0.82,1.0],dtype=np.float32)*0.9,0.0,1.0)
 
+
+def bcc_brightness_contrast_cover(rgb: np.ndarray) -> np.ndarray:
+    return np.clip((rgb-0.5)*1.25+0.5+0.0,0.0,1.0)
+def bcc_tritone_cover(rgb: np.ndarray) -> np.ndarray:
+    y=np.sum(rgb*np.array([0.2126,0.7152,0.0722],dtype=np.float32),axis=2,keepdims=True)
+    lo=np.array([0.08,0.04,0.14],dtype=np.float32);mid=np.array([0.66,0.35,0.24],dtype=np.float32);hi=np.array([1.0,0.95,0.85],dtype=np.float32)
+    return np.where(y<0.5,lo+(mid-lo)*y/0.5,mid+(hi-mid)*(y-0.5)/0.5)
+def bcc_scanline_cover(rgb: np.ndarray) -> np.ndarray:
+    h=rgb.shape[0];y=np.arange(h,dtype=np.float32)[:,None]
+    wave=0.5+0.5*np.sin(y*300.0)
+    return np.clip(rgb*(0.55+0.45*wave[:,:,None]),0.0,1.0)
+def bcc_weave_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];yy,xx=np.mgrid[0:h,0:w];cx=np.floor(xx/ max(w/40.0,1));cy=np.floor(yy/max(h/40.0,1));fx=np.mod(xx/max(w/40.0,1),1.0);fy=np.mod(yy/max(h/40.0,1),1.0)
+    vertical=np.mod(cx+cy,2.0)<1.0;inside=np.where(vertical,(fx>0.05)&(fx<0.95),(fy>0.05)&(fy<0.95))
+    shade=np.where(vertical,1.0-np.abs(fx-0.5)*0.6,1.0-np.abs(fy-0.5)*0.6)[...,None]
+    return np.where(inside[...,None],rgb*shade,0.0)
+def bcc_radial_blur_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];blur=sum(np.roll(np.roll(rgb,int((dy)*2),axis=0),int(dx*2),axis=1) for dx,dy in ((-1,0),(1,0),(0,-1),(0,1),(-1,-1),(1,1),(-1,1),(1,-1)))/8.0
+    return np.clip(rgb*0.5+blur*0.5,0.0,1.0)
+def bcc_spiral_blur_cover(rgb: np.ndarray) -> np.ndarray:
+    h,w=rgb.shape[:2];blur=sum(np.roll(np.roll(rgb,int(np.sin(i)*3),axis=0),int(np.cos(i)*3),axis=1) for i in np.linspace(0,2*np.pi,12,endpoint=False))/12.0
+    return np.clip(rgb*0.5+blur*0.5,0.0,1.0)
+def bcc_fast_lens_blur_cover(rgb: np.ndarray) -> np.ndarray:
+    blur=sum(np.roll(np.roll(rgb,dy,axis=0),dx,axis=1) for dx,dy in ((0,0),(3,0),(2,2),(-2,2),(-3,0),(-2,-2),(2,-2)))/7.0
+    return np.clip(blur*1.1,0.0,1.0)
+def bcc_video_glitch_cover(rgb: np.ndarray) -> np.ndarray:
+    out=rgb.copy();h,w=out.shape[:2]
+    for y in range(0,h,4):
+        if (y//4)%4==0: out[y:min(y+2,h)]=np.roll(out[y:min(y+2,h)],(y*3)%max(w,1),axis=1)
+    out[:,:,0],out[:,:,2]=out[:,:,2].copy(),out[:,:,0].copy()
+    return out
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -936,6 +968,14 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.capcut.color.splash": ("nova-effect-capcut-color-splash.png", capcut_color_splash_cover(base)),
         "nova.effect.capcut.circles.overlay": ("nova-effect-capcut-circles-overlay.png", capcut_circles_overlay_cover(base)),
         "nova.effect.capcut.electricity": ("nova-effect-capcut-electricity.png", capcut_electricity_cover(base)),
+        "nova.effect.bccbrightnesscontrast": ("nova-effect-bcc-brightnesscontrast.png", bcc_brightness_contrast_cover(base)),
+        "nova.effect.bcctritone": ("nova-effect-bcc-tritone.png", bcc_tritone_cover(base)),
+        "nova.effect.bccscanline": ("nova-effect-bcc-scanline.png", bcc_scanline_cover(base)),
+        "nova.effect.bccweave": ("nova-effect-bcc-weave.png", bcc_weave_cover(base)),
+        "nova.effect.bccradialblur": ("nova-effect-bcc-radial-blur.png", bcc_radial_blur_cover(base)),
+        "nova.effect.bccspiralblur": ("nova-effect-bcc-spiral-blur.png", bcc_spiral_blur_cover(base)),
+        "nova.effect.bccfastlensblur": ("nova-effect-bcc-fast-lens-blur.png", bcc_fast_lens_blur_cover(base)),
+        "nova.effect.bccvideoglitch": ("nova-effect-bcc-video-glitch.png", bcc_video_glitch_cover(base)),
 
     }
     output.mkdir(parents=True, exist_ok=True)
@@ -1009,6 +1049,14 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.capcut.color.splash": {"hue": 0.0, "tolerance": 0.08},
                 "nova.effect.capcut.circles.overlay": {"count": 8.0, "speed": 0.3, "opacity": 0.6},
                 "nova.effect.capcut.electricity": {"intensity": 0.8, "speed": 2.0, "arcColor": "#80D0FF"},
+                "nova.effect.bccbrightnesscontrast": {"bccBrightness": 0.0, "bccContrast": 0.0, "bccGamma": 1.0, "contrastCenter": 0.5},
+                "nova.effect.bcctritone": {"darkColor": "#140A24", "midColor": "#A85A3C", "brightColor": "#FFF1D8", "midPoint": 0.5, "lumaContrast": 0.0},
+                "nova.effect.bccscanline": {"frequency": 300.0, "amplitude": 0.45, "phase": 0.0, "speed": 0.0, "lineColor": "#000000"},
+                "nova.effect.bccweave": {"density": 40.0, "depth": 0.3, "gap": 0.1, "gapColor": "#000000"},
+                "nova.effect.bccradialblur": {"center": [0.5,0.5], "mode": 0.0, "amount": 0.15, "preserveHighlights": 0.3},
+                "nova.effect.bccspiralblur": {"center": [0.5,0.5], "radial": 0.08, "rotation": 12.0},
+                "nova.effect.bccfastlensblur": {"radius": 0.025, "highlightBoost": 1.5, "threshold": 0.7},
+                "nova.effect.bccvideoglitch": {"amount": 0.5, "blockSize": 60.0, "invert": 0.3, "speed": 2.0},
                 "nova.effect.ae.colorbalancehls": {"hue": 28.0, "lightness": 8.0, "saturation": 12.0},
                 "nova.effect.aeblackandwhite": {"reds": 40.0, "yellows": 60.0, "greens": 40.0, "cyans": 60.0, "blues": 20.0, "magentas": 80.0, "tint": False},
                 "nova.effect.capcut.matte": {"lift": 0.08, "gain": 0.92},
@@ -1194,6 +1242,15 @@ def self_test() -> None:
     assert not np.allclose(capcut_color_splash_cover(fixture), fixture)
     assert not np.allclose(capcut_circles_overlay_cover(fixture), fixture)
     assert not np.allclose(capcut_electricity_cover(fixture), fixture)
+    assert not np.allclose(bcc_brightness_contrast_cover(fixture), fixture)
+    assert not np.allclose(bcc_tritone_cover(fixture), fixture)
+    assert not np.allclose(bcc_scanline_cover(fixture), fixture)
+    assert not np.allclose(bcc_weave_cover(fixture), fixture)
+    assert not np.allclose(bcc_radial_blur_cover(fixture), fixture)
+    assert not np.allclose(bcc_spiral_blur_cover(fixture), fixture)
+    assert not np.allclose(bcc_fast_lens_blur_cover(fixture), fixture)
+    assert not np.allclose(bcc_video_glitch_cover(fixture), fixture)
+
 
 
 
