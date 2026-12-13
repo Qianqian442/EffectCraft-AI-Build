@@ -2909,6 +2909,229 @@ half4 main(float2 coord) {{
 """,
         "cover_file": "nova-effect-rotate-3d.png",
     },
+    {
+        "id": "nova-ultramotion-low-poly-triangulate",
+        "name": "低多边形三角拼贴",
+        "category": "stylize",
+        "description": "以三角网格对画面进行低多边形分区取样。",
+        "aliases": ["Low Poly Triangulate", "nova.effect.ultramotion.low_poly_triangulate"],
+        "params": [{"id":"scale","label":"三角网格密度","type":"float","default":30.0,"min":5.0,"max":100.0,"step":1.0}],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied Nova low-poly triangulation shader.
+uniform shader image; uniform float2 size; uniform float scale;
+half4 main(float2 coord) {{
+    float2 uv=coord/max(size,float2(1.0)); float2 p=uv*scale; float2 ip=floor(p); float2 fp=fract(p);
+    float2 tri=fp.x+fp.y<1.0?(ip+float2(0.33,0.33))/scale:(ip+float2(0.67,0.67))/scale;
+    return image.eval(clamp(tri*size,float2(0.0),size));
+}}
+""",
+        "cover_file": "nova-effect-low-poly-triangulate.png",
+    },
+    {
+        "id": "nova-ultramotion-oil-painting",
+        "name": "油画笔触（Ultra Motion）",
+        "category": "stylize",
+        "description": "通过四象限色彩方差选择，生成方形笔触油画效果。",
+        "aliases": ["Oil Painting", "nova.effect.ultramotion.oil_painting"],
+        "params": [{"id":"radius","label":"笔触半径","type":"float","default":4.0,"min":1.0,"max":8.0,"step":1.0}],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied simplified Kuwahara filter.
+uniform shader image; uniform float2 size; uniform float radius;
+float4 oilQ(float2 coord,float2 texel,int qx,int qy) {{
+    float3 sum=0.0; float3 sumSq=0.0; float count=0.0; int r=int(radius);
+    for(int x=0;x<=8;x++) {{ if(x>r) break; for(int y=0;y<=8;y++) {{ if(y>r) break;
+        float3 c=float3(image.eval(coord+float2(float(x*qx),float(y*qy))*texel).rgb);
+        sum+=c; sumSq+=c*c; count+=1.0;
+    }} }}
+    float3 mean=sum/max(count,1.0); float3 variance=sumSq/max(count,1.0)-mean*mean;
+    return float4(mean,variance.r+variance.g+variance.b);
+}}
+half4 main(float2 coord) {{
+    float2 texel=1.0/max(size,float2(1.0));
+    float4 a=oilQ(coord,texel,-1,-1); float4 b=oilQ(coord,texel,1,-1);
+    float4 c=oilQ(coord,texel,-1,1); float4 d=oilQ(coord,texel,1,1);
+    float3 result=a.rgb; float best=a.a;
+    if(b.a<best) {{best=b.a;result=b.rgb;}}
+    if(c.a<best) {{best=c.a;result=c.rgb;}}
+    if(d.a<best) {{result=d.rgb;}}
+    return half4(result,image.eval(coord).a);
+}}
+""",
+        "cover_file": "nova-effect-oil-painting.png",
+    },
+    {
+        "id": "nova-ultramotion-bayerdither",
+        "name": "Bayer 有序抖动",
+        "category": "stylize",
+        "description": "使用 4×4 Bayer 阈值矩阵生成复古 8-bit 有序抖动。",
+        "aliases": ["Bayer Dithering", "nova.effect.ultramotion.bayerdither"],
+        "params": [
+            {"id":"levels","label":"色彩层级","type":"float","default":4.0,"min":2.0,"max":16.0,"step":1.0},
+            {"id":"scale","label":"抖动网格尺寸","type":"float","default":2.0,"min":1.0,"max":12.0,"step":0.5},
+            {"id":"strength","label":"抖动强度","type":"float","default":1.0,"min":0.0,"max":1.0,"step":0.01},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied 4x4 Bayer matrix dither.
+uniform shader image; uniform float2 size; uniform float levels; uniform float scale; uniform float strength;
+float bayer4(int i) {{
+    if(i==0)return 0.0/16.0; if(i==1)return 8.0/16.0; if(i==2)return 2.0/16.0; if(i==3)return 10.0/16.0;
+    if(i==4)return 12.0/16.0; if(i==5)return 4.0/16.0; if(i==6)return 14.0/16.0; if(i==7)return 6.0/16.0;
+    if(i==8)return 3.0/16.0; if(i==9)return 11.0/16.0; if(i==10)return 1.0/16.0; if(i==11)return 9.0/16.0;
+    if(i==12)return 15.0/16.0; if(i==13)return 7.0/16.0; if(i==14)return 13.0/16.0; return 5.0/16.0;
+}}
+half4 main(float2 coord) {{
+    half4 src=image.eval(coord); float2 p=floor(coord/max(scale,1.0));
+    int ix=int(mod(p.x,4.0)); int iy=int(mod(p.y,4.0)); float t=bayer4(iy*4+ix)-0.5;
+    float n=max(floor(levels+0.5)-1.0,1.0);
+    float3 q=floor(float3(src.rgb)*n+t*strength+0.5)/n;
+    return half4(q,src.a);
+}}
+""",
+        "cover_file": "nova-effect-bayer-dither.png",
+    },
+    {
+        "id": "nova-ultramotion-halftoneplus",
+        "name": "旋转网点印刷",
+        "category": "stylize",
+        "description": "按亮度变化绘制旋转网格网点，支持颜色和边缘柔和度。",
+        "aliases": ["Halftone Plus", "nova.effect.ultramotion.halftoneplus"],
+        "params": [
+            {"id":"dotSize","label":"网点尺寸","type":"float","default":6.0,"min":2.0,"max":30.0,"step":0.5},
+            {"id":"angle","label":"网格角度","type":"float","default":30.0,"min":0.0,"max":90.0,"step":1.0},
+            {"id":"softness","label":"网点柔和度","type":"float","default":0.15,"min":0.0,"max":0.5,"step":0.01},
+            {"id":"dotColor","label":"网点颜色","type":"color","default":"#000000FF"},
+            {"id":"bgColor","label":"背景颜色","type":"color","default":"#FFFFFFFF"},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied rotated halftone grid.
+uniform shader image; uniform float2 size; uniform float dotSize; uniform float angle; uniform float softness; uniform float4 dotColor; uniform float4 bgColor;
+half4 main(float2 coord) {{
+    float2 px=coord; float a=radians(angle); float c=cos(a),s=sin(a);
+    float2 rot=float2(px.x*c-px.y*s,px.x*s+px.y*c);
+    float2 cell=floor(rot/max(dotSize,1.0))*dotSize+dotSize*0.5;
+    float2 center=float2(cell.x*c+cell.y*s,-cell.x*s+cell.y*c);
+    float2 uv=clamp(center/max(size,float2(1.0)),0.0,1.0);
+    float3 sampleColor=float3(image.eval(uv*size).rgb);
+    float l=dot(sampleColor,float3(0.2126,0.7152,0.0722));
+    float radius=sqrt(max(0.0,1.0-l))*dotSize*0.5;
+    float dist=length(rot-cell); float soft=softness*dotSize;
+    float point=1.0-smoothstep(radius-soft,radius+soft,dist);
+    return half4(mix(bgColor.rgb,dotColor.rgb,point),image.eval(coord).a);
+}}
+""",
+        "cover_file": "nova-effect-halftone-plus.png",
+    },
+    {
+        "id": "nova-ultramotion-cartoon-outline",
+        "name": "卡通边缘描线",
+        "category": "stylize",
+        "description": "Sobel 边缘检测生成清晰卡通轮廓线。",
+        "aliases": ["Cartoon Outline", "nova.effect.ultramotion.cartoon_outline"],
+        "params": [
+            {"id":"thickness","label":"描线粗细","type":"float","default":1.0,"min":0.2,"max":3.0,"step":0.05},
+            {"id":"threshold","label":"边缘阈值","type":"float","default":0.2,"min":0.0,"max":1.0,"step":0.01},
+            {"id":"color","label":"描线颜色","type":"color","default":"#000000FF"},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied Sobel cartoon outline.
+uniform shader image; uniform float2 size; uniform float thickness; uniform float threshold; uniform float4 color;
+float cartoonLuma(float2 p) {{ return dot(float3(image.eval(p).rgb),float3(0.2126,0.7152,0.0722)); }}
+half4 main(float2 coord) {{
+    float2 e=thickness/max(size,float2(1.0));
+    float tl=cartoonLuma(coord+float2(-e.x,-e.y)); float tm=cartoonLuma(coord+float2(0.0,-e.y)); float tr=cartoonLuma(coord+e);
+    float ml=cartoonLuma(coord+float2(-e.x,0.0)); float mr=cartoonLuma(coord+float2(e.x,0.0));
+    float bl=cartoonLuma(coord-e); float bm=cartoonLuma(coord+float2(0.0,e.y)); float br=cartoonLuma(coord+e);
+    float gx=-tl-2.0*ml-bl+tr+2.0*mr+br; float gy=-tl-2.0*tm-tr+bl+2.0*bm+br;
+    float edge=smoothstep(threshold,threshold+0.1,length(float2(gx,gy)));
+    half4 src=image.eval(coord); return half4(mix(float3(src.rgb),color.rgb*color.a,edge),src.a);
+}}
+""",
+        "cover_file": "nova-effect-cartoon-outline.png",
+    },
+    {
+        "id": "nova-ultramotion-pixel-sort-glitch",
+        "name": "亮度像素排序",
+        "category": "stylize",
+        "description": "沿水平或垂直方向提取亮度较高的像素形成拖拽条纹。",
+        "aliases": ["Pixel Sort Glitch", "nova.effect.ultramotion.pixel_sort_glitch"],
+        "params": [
+            {"id":"threshold","label":"亮度阈值","type":"float","default":0.6,"min":0.0,"max":1.0,"step":0.01},
+            {"id":"comprimento","label":"拖拽长度","type":"float","default":0.08,"min":0.0,"max":0.4,"step":0.005},
+            {"id":"axis","label":"排序方向","type":"float","default":0.0,"min":0.0,"max":1.0,"step":1.0},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied directional pixel-sort shader.
+uniform shader image; uniform float2 size; uniform float threshold; uniform float comprimento; uniform float axis;
+half4 main(float2 coord) {{
+    half4 src=image.eval(coord); float3 L= float3(0.2126,0.7152,0.0722);
+    float bestL=dot(float3(src.rgb),L); half4 best=src;
+    float maxN=min(comprimento*(axis<0.5?size.x:size.y),60.0);
+    for(int i=1;i<=60;i++) {{
+        if(float(i)>maxN) break;
+        float2 offset=axis<0.5?float2(-float(i),0.0):float2(0.0,-float(i));
+        half4 c=image.eval(clamp(coord+offset,float2(0.0),size));
+        float l=dot(float3(c.rgb),L);
+        if(l>threshold&&l>bestL) {{best=c;bestL=l;}}
+    }}
+    return best;
+}}
+""",
+        "cover_file": "nova-effect-pixel-sort-glitch.png",
+    },
+    {
+        "id": "nova-ultramotion-vhsscanline",
+        "name": "VHS 磁带扫描线",
+        "category": "stylize",
+        "description": "模拟 CRT 扫描线、滚动亮条和 RGB 色彩偏移。",
+        "aliases": ["VHS Scanline", "nova.effect.ultramotion.vhsscanline"],
+        "params": [
+            {"id":"lineDensity","label":"扫描线密度","type":"float","default":240.0,"min":40.0,"max":800.0,"step":5.0},
+            {"id":"lineStrength","label":"扫描线强度","type":"float","default":0.3,"min":0.0,"max":1.0,"step":0.01},
+            {"id":"rollSpeed","label":"滚动速度","type":"float","default":0.5,"min":0.0,"max":3.0,"step":0.05},
+            {"id":"chroma","label":"色彩偏移","type":"float","default":0.004,"min":0.0,"max":0.02,"step":0.0005},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied VHS scanline shader.
+uniform shader image; uniform float2 size; uniform float time; uniform float lineDensity; uniform float lineStrength; uniform float rollSpeed; uniform float chroma;
+half4 main(float2 coord) {{
+    float2 uv=coord/max(size,float2(1.0));
+    float r=image.eval(clamp(coord+float2(chroma*size.x,0.0),float2(0.0),size)).r;
+    float g=image.eval(coord).g; float b=image.eval(clamp(coord-float2(chroma*size.x,0.0),float2(0.0),size)).b;
+    half4 src=image.eval(coord);
+    float line=0.5+0.5*sin(uv.y*lineDensity*3.14159);
+    float3 c=float3(r,g,b)*(1.0-lineStrength*(1.0-line));
+    float bar=fract(uv.y+time*rollSpeed);
+    float gain=1.0-smoothstep(0.0,0.02,abs(bar-0.5)-0.48);
+    return half4(clamp(c+gain*0.08,0.0,1.0),src.a);
+}}
+""",
+        "cover_file": "nova-effect-vhs-scanline.png",
+    },
+    {
+        "id": "nova-ultramotion-starfield",
+        "name": "三层视差星空",
+        "category": "stylize",
+        "description": "叠加三层不同速度的星点视差，并可仅在暗部显示。",
+        "aliases": ["Starfield Overlay", "nova.effect.ultramotion.starfield"],
+        "params": [
+            {"id":"density","label":"星点密度","type":"float","default":140.0,"min":10.0,"max":400.0,"step":2.0},
+            {"id":"speed","label":"星空速度","type":"float","default":0.05,"min":0.0,"max":0.5,"step":0.002},
+            {"id":"intensity","label":"星光强度","type":"float","default":0.9,"min":0.0,"max":1.5,"step":0.02},
+            {"id":"onDark","label":"仅在暗部显示","type":"float","default":1.0,"min":0.0,"max":1.0,"step":1.0},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied three-layer parallax starfield.
+uniform shader image; uniform float2 size; uniform float time; uniform float density; uniform float speed; uniform float intensity; uniform float onDark;
+float starHash(float2 p) {{ p=fract(p*float2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }}
+float starLayer(float2 uv,float d,float velocity) {{
+    float2 g=uv*d+float2(time*velocity,0.0); float2 cell=floor(g); float2 f=fract(g)-0.5;
+    float r=starHash(cell); float r2=starHash(cell+31.1);
+    if(r<0.9)return 0.0;
+    float2 pos=(float2(r,r2)-0.5)*0.4; float dist=length(f-pos);
+    return (1.0-smoothstep(0.0,0.18,dist))*(0.5+r2*0.5);
+}}
+half4 main(float2 coord) {{
+    half4 orig=image.eval(coord); float2 uv=coord/max(size,float2(1.0));
+    float n=starLayer(uv,density*0.5,speed*0.4)*0.6+starLayer(uv,density,speed)+starLayer(uv,density*1.8,speed*1.8)*0.4;
+    float l=dot(float3(orig.rgb),float3(0.2126,0.7152,0.0722));
+    float weight=onDark>0.5?1.0-smoothstep(0.2,0.6,l):1.0;
+    return half4(float3(orig.rgb)+float3(n*intensity*weight),orig.a);
+}}
+""",
+        "cover_file": "nova-effect-starfield.png",
+    },
 ])
 
 
@@ -2945,11 +3168,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported 199 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
+    print("Imported 207 Nova image effects into AM EffectCatalog with individually indexed WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 199
+    assert len({item["id"] for item in EFFECTS}) == 207
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
