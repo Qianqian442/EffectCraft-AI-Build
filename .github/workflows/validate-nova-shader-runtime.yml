@@ -1,4 +1,5 @@
 name: Validate Nova shader runtime, native effects and covers
+# Duplicate-name regression is exercised by import_nova_effects_to_am.py --self-test.
 # Batch 13 adds localized AE Alpha Levels, HLS Color Balance and six-band Black & White.
 
 on:
