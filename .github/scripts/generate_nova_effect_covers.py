@@ -1817,6 +1817,127 @@ def star_tunnel_3d_cover(rgb: np.ndarray) -> np.ndarray:
     return np.clip(rgb*0.08+color,0.0,1.0).astype(np.float32)
 
 
+def sdf3d_cover(rgb: np.ndarray, shape: str) -> np.ndarray:
+    """Individually styled 3D primitive preview cover for native SDF effects."""
+    h, w, _ = rgb.shape
+    texture = Image.fromarray(np.uint8(np.clip(rgb * 255.0, 0, 255))).convert("RGB")
+    canvas = Image.new("RGB", (w, h), (10, 14, 24))
+    canvas.paste(ImageOps.fit(texture, (w, h), method=Image.Resampling.BICUBIC))
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    cx, cy = w * 0.50, h * 0.53
+    unit = min(w, h) * 0.19
+    avg = np.mean(rgb, axis=(0, 1))
+    base = tuple(int(np.clip(v * 255, 24, 230)) for v in avg)
+    def shade(factor):
+        return tuple(int(np.clip(v * factor, 0, 255)) for v in base)
+    ink = (205, 232, 255, 255)
+    front = (*shade(1.0), 245)
+    top = (*shade(1.33), 248)
+    side = (*shade(0.62), 248)
+    shadow = (0, 0, 0, 125)
+    draw.ellipse((cx-unit*1.35, cy+unit*0.95, cx+unit*1.35, cy+unit*1.35), fill=shadow)
+
+    def project(p):
+        x, y, z = p
+        perspective = 1.0 / max(0.55, 1.0 + z * 0.055)
+        return (cx + (x - z * 0.26) * unit * perspective,
+                cy + (y * 0.76 + z * 0.19) * unit * perspective)
+
+    def poly3(points, fill, outline=ink, width=2):
+        draw.polygon([project(p) for p in points], fill=fill)
+        if outline:
+            draw.line([project(p) for p in points + [points[0]]], fill=outline, width=width, joint="curve")
+
+    def prism(points, height=1.35):
+        n = len(points)
+        front3 = [(x, y, -height) for x, y in points]
+        back3 = [(x, y, height) for x, y in points]
+        # Draw side faces in depth order, then front cap.
+        for i in range(n):
+            j = (i + 1) % n
+            poly3([front3[i], front3[j], back3[j], back3[i]], side if i % 2 else top)
+        poly3(back3, side)
+        poly3(front3, front)
+
+    if shape in ("box", "hollowbox"):
+        a = 1.15
+        v = [(-a,-a,-a),(a,-a,-a),(a,a,-a),(-a,a,-a),
+             (-a,-a,a),(a,-a,a),(a,a,a),(-a,a,a)]
+        faces = [(0,1,2,3,front),(1,5,6,2,side),(0,4,5,1,top),(4,7,6,5,side),(3,2,6,7,top)]
+        for face in faces:
+            poly3([v[i] for i in face[:4]], face[4])
+        if shape == "hollowbox":
+            p = [project(v[i]) for i in (0,1,2,3)]
+            inner = [(cx+(x-cx)*0.48, cy+(y-cy)*0.48) for x,y in p]
+            draw.polygon(inner, fill=(8, 12, 21, 255), outline=ink)
+    elif shape == "octahedron":
+        vertices=[(0,-1.65,0),(1.2,0,0),(0,0,-1.2),(-1.2,0,0),(0,0,1.2),(0,1.65,0)]
+        faces=[(0,1,2),(0,2,3),(0,3,4),(0,4,1),(5,2,1),(5,3,2),(5,4,3),(5,1,4)]
+        for i,face in enumerate(faces):
+            poly3([vertices[j] for j in face], top if i%2==0 else side)
+    elif shape in ("torus", "ring"):
+        rx, ry = unit*1.28, unit*0.84
+        draw.ellipse((cx-rx,cy-ry,cx+rx,cy+ry), fill=top, outline=ink, width=3)
+        inner = (0.50 if shape=="torus" else 0.42)
+        draw.ellipse((cx-rx*inner,cy-ry*inner,cx+rx*inner,cy+ry*inner),
+                     fill=(7,11,19,255), outline=ink, width=2)
+        draw.arc((cx-rx,cy-ry,cx+rx,cy+ry), 8, 172, fill=front, width=max(5,int(unit*0.20)))
+        draw.arc((cx-rx*inner,cy-ry*inner,cx+rx*inner,cy+ry*inner), 185, 350, fill=side, width=max(4,int(unit*0.11)))
+    elif shape in ("cylinder", "hexprism", "triprism", "starprism"):
+        n = {"cylinder":28,"hexprism":6,"triprism":3,"starprism":10}[shape]
+        if shape == "starprism":
+            pts=[]
+            for i in range(n):
+                r=1.25 if i%2==0 else 0.55
+                a=-np.pi/2+i*np.pi*2/n
+                pts.append((np.cos(a)*r,np.sin(a)*r))
+        else:
+            pts=[(np.cos(-np.pi/2+i*np.pi*2/n)*1.25,np.sin(-np.pi/2+i*np.pi*2/n)*1.0) for i in range(n)]
+        prism(pts, 1.2)
+        poly3([(x,y,-1.2) for x,y in pts], top)
+    elif shape == "ellipsoid":
+        for i in range(10,0,-1):
+            scale=i/10.0
+            bbox=(cx-unit*1.15*scale,cy-unit*0.83*scale,cx+unit*1.15*scale,cy+unit*0.83*scale)
+            draw.ellipse(bbox, fill=(*shade(0.50+0.72*(1.0-scale)),245), outline=ink if i==10 else None, width=2)
+        draw.arc((cx-unit*0.8,cy-unit*0.57,cx+unit*0.9,cy+unit*0.6),195,330,fill=ink,width=3)
+    elif shape == "pyramid":
+        apex=(0,-1.7,-0.1)
+        base_pts=[(-1.2,0.9,-1.1),(1.2,0.9,-1.1),(1.2,0.9,1.1),(-1.2,0.9,1.1)]
+        poly3([apex,base_pts[0],base_pts[1]],top)
+        poly3([apex,base_pts[1],base_pts[2]],front)
+        poly3([apex,base_pts[2],base_pts[3]],side)
+        poly3(base_pts,side)
+    elif shape == "plus":
+        # Three intersecting extruded bars create a volumetric plus.
+        bars=[ [(-1.4,-0.42),(1.4,-0.42),(1.4,0.42),(-1.4,0.42)],
+               [(-0.42,-1.4),(0.42,-1.4),(0.42,1.4),(-0.42,1.4)] ]
+        for pts in bars: prism(pts,0.65)
+    elif shape in ("starpoly",):
+        pts=[]
+        for i in range(10):
+            r=1.35 if i%2==0 else 0.48
+            a=-np.pi/2+i*np.pi/5
+            pts.append((np.cos(a)*r,np.sin(a)*r))
+        prism(pts,0.8)
+        poly3([(x,y,0.8) for x,y in pts],top)
+    elif shape in ("heart","heart2"):
+        pts=[]
+        for t in np.linspace(0,2*np.pi,80,endpoint=False):
+            x=16*np.sin(t)**3/16*1.35
+            y=-(13*np.cos(t)-5*np.cos(2*t)-2*np.cos(3*t)-np.cos(4*t))/16*1.35
+            pts.append((x,y))
+        prism(pts,0.45 if shape=="heart" else 0.60)
+        poly3([(x,y,0.45 if shape=="heart" else 0.60) for x,y in pts],top)
+    else:
+        prism([(-1,-1),(1,-1),(1,1),(-1,1)],1.0)
+
+    canvas = Image.alpha_composite(canvas.convert("RGBA"), overlay).convert("RGB")
+    # Keep the actual source frame visible as the primitive's colour material.
+    return np.asarray(canvas, dtype=np.float32) / 255.0
+
+
 def render_covers(raw: bytes, output: Path) -> dict:
     try:
         with Image.open(io.BytesIO(raw)) as source:
@@ -1858,6 +1979,21 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "nova.effect.ultramotion.vhsscanline": ("nova-effect-vhs-scanline.png", vhs_scanline_cover(base)),
         "nova.effect.ultramotion.starfield": ("nova-effect-starfield.png", starfield_cover(base)),
         "com.alightcreative.effects.star_tunnel_camera": ("nova-effect-star-tunnel-3d.png", star_tunnel_3d_cover(base)),
+        "com.alightcreative.effects.box": ("nova-effect-s3d-box.png", sdf3d_cover(base, "box")),
+        "com.alightcreative.effects.octahedron": ("nova-effect-s3d-octahedron.png", sdf3d_cover(base, "octahedron")),
+        "com.alightcreative.effects.torus": ("nova-effect-s3d-torus.png", sdf3d_cover(base, "torus")),
+        "com.alightcreative.effects.cylinder": ("nova-effect-s3d-cylinder.png", sdf3d_cover(base, "cylinder")),
+        "com.alightcreative.effects.hexprism": ("nova-effect-s3d-hexprism.png", sdf3d_cover(base, "hexprism")),
+        "com.alightcreative.effects.triprism": ("nova-effect-s3d-triprism.png", sdf3d_cover(base, "triprism")),
+        "com.alightcreative.effects.hollowbox": ("nova-effect-s3d-hollowbox.png", sdf3d_cover(base, "hollowbox")),
+        "com.alightcreative.effects.ellipsoid": ("nova-effect-s3d-ellipsoid.png", sdf3d_cover(base, "ellipsoid")),
+        "com.alightcreative.effects.starpoly": ("nova-effect-s3d-starpoly.png", sdf3d_cover(base, "starpoly")),
+        "com.alightcreative.effects.pyramid": ("nova-effect-s3d-pyramid.png", sdf3d_cover(base, "pyramid")),
+        "com.alightcreative.effects.plus": ("nova-effect-s3d-plus.png", sdf3d_cover(base, "plus")),
+        "com.alightcreative.effects.starprism": ("nova-effect-s3d-starprism.png", sdf3d_cover(base, "starprism")),
+        "com.alightcreative.effects.ring": ("nova-effect-s3d-ring.png", sdf3d_cover(base, "ring")),
+        "com.alightcreative.effects.heart": ("nova-effect-s3d-heart.png", sdf3d_cover(base, "heart")),
+        "com.alightcreative.effects.heart2": ("nova-effect-s3d-heart2.png", sdf3d_cover(base, "heart2")),
         "nova.effect.ultramotion.galaxy": ("nova-effect-ultramotion-galaxy.png", ultramotion_galaxy_cover(base)),
         "nova.effect.ultramotion.neon_grid": ("nova-effect-ultramotion-neon-grid.png", ultramotion_neon_grid_cover(base)),
         "nova.effect.ultramotion.neonedges": ("nova-effect-ultramotion-neon-edges.png", ultramotion_neon_edges_cover(base)),
@@ -2288,6 +2424,10 @@ def self_test() -> None:
     tunnel_cover = star_tunnel_3d_cover(fixture)
     assert tunnel_cover.shape == fixture.shape and np.isfinite(tunnel_cover).all()
     assert not np.allclose(tunnel_cover, fixture)
+    for shape in ("box","octahedron","torus","cylinder","hexprism","triprism","hollowbox","ellipsoid","starpoly","pyramid","plus","starprism","ring","heart","heart2"):
+        rendered = sdf3d_cover(fixture, shape)
+        assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
+        assert not np.allclose(rendered, fixture)
     for transform in (ultramotion_galaxy_cover, ultramotion_neon_grid_cover, ultramotion_neon_edges_cover):
         image = transform(fixture)
         assert image.shape == fixture.shape and np.isfinite(image).all()
