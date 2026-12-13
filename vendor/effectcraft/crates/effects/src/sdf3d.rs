@@ -49,7 +49,6 @@ fn vabs(a: V3) -> V3 { [a[0].abs(),a[1].abs(),a[2].abs()] }
 #[inline]
 fn vmax(a: V3, s: f64) -> V3 { [a[0].max(s),a[1].max(s),a[2].max(s)] }
 #[inline]
-fn vmin(a: V3, s: f64) -> V3 { [a[0].min(s),a[1].min(s),a[2].min(s)] }
 #[inline]
 fn fract(x: f64) -> f64 { x-x.floor() }
 
@@ -127,7 +126,7 @@ fn sd_hex_prism(mut p:V3,h:V3)->f64 {
 }
 fn sd_tri_prism(p:V3,h:V3)->f64 {
     let q=vabs(p);
-    q[2]-h[1].max((q[0]*0.866025+p[1]*0.5).max(-p[1])-h[0]*0.5)
+    (q[2]-h[1]).max((q[0]*0.866025+p[1]*0.5).max(-p[1])-h[0]*0.5)
 }
 fn sd_ellipsoid(p:V3,r:V3)->f64 {
     let r=[r[0].max(1e-4),r[1].max(1e-4),r[2].max(1e-4)];
@@ -313,11 +312,6 @@ fn texture_uv(shape:SdfShape,local:V3,normal:V3,ctx:&EffectCtx)->[f64;2] {
             [normal[0].atan2(normal[2])/(2.0*PI)+0.5,normal[1].clamp(-1.0,1.0).asin()/PI+0.5]
         }
     };
-    if ctx.params.b("texStretch") {
-        // For primitive families whose source contract exposes texture stretch, use a stable
-        // face-space mapping rather than changing the geometry coordinates.
-        uv[0]=(uv[0]-0.5)*ctx.params.f("texStretchAmount").clamp(0.1,5.0)+0.5;
-    }
     map_texture(uv,ctx)
 }
 
@@ -375,7 +369,6 @@ fn render_sdf(shape:SdfShape,ctx:&EffectCtx,mut buf:Buf)->Buf {
     let rotation=[ctx.params.f("rotateX").to_radians(),ctx.params.f("rotateY").to_radians(),ctx.params.f("rotateZ").to_radians()];
     let camera_scale=ctx.params.f("scale").clamp(0.1,10.0);
     let steps=ctx.params.f("MAX_ITER").round().clamp(10.0,200.0) as usize;
-    let mut light_background=0.0f64;
     let camera=[0.0,1.0,-1.0];
     for y in 0..low_h {
         let py=((y as f64+0.5)*out_h as f64/low_h as f64-0.5-buf.offset[1])/buf.scale.max(0.01);
@@ -431,7 +424,6 @@ fn render_sdf(shape:SdfShape,ctx:&EffectCtx,mut buf:Buf)->Buf {
             }
         }
     }
-    let _=light_background;
     buf
 }
 
