@@ -27,6 +27,97 @@ impl std::fmt::Display for ShaderImportError {
 
 impl std::error::Error for ShaderImportError {}
 
+/// Normalize common Nova archive fragment syntax into a standalone GLSL 450 module.
+/// This prepares a shader for Naga; it does not allocate GPU resources or schedule passes.
+pub fn normalize_archive_fragment_glsl(
+    effect: &NovaEffectDefinition,
+) -> Result<String, ShaderImportError> {
+    if effect.metadata_only {
+        return Err(ShaderImportError::Parse(format!(
+            "effect {} uses host-side stage {:?}; it cannot run as a fragment shader",
+            effect.id, effect.stage
+        )));
+    }
+    let source = effect.shader_source.as_deref()
+        .ok_or_else(|| ShaderImportError::Parse(format!("effect {} has no shader source", effect.id)))?;
+
+    let mut body = String::new();
+    let mut has_version = false;
+    for line in source.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("#version") {
+            if !has_version {
+                body.push_str("#version 450\n");
+                has_version = true;
+            }
+            continue;
+        }
+        if trimmed.starts_with("precision ") && trimmed.ends_with(';') {
+            continue;
+        }
+        body.push_str(line);
+        body.push('\n');
+    }
+    if !has_version {
+        body.insert_str(0, "#version 450\n");
+    }
+    body = body.replace("texture2D(", "texture(");
+    body = body.replace("gl_FragColor", "fragColor");
+
+    let has_uniform = |name: &str| -> bool {
+        body.lines().any(|line| {
+            let t = line.trim();
+            t.starts_with("uniform ") && t.split_whitespace()
+                .last().unwrap_or("").trim_end_matches(';') == name
+        })
+    };
+    let mut declarations = String::new();
+    let mut binding = 0u32;
+    let mut add_uniform = |ty: &str, name: &str| {
+        if !has_uniform(name) {
+            declarations.push_str(&format!("layout(set = 0, binding = {binding}) uniform {ty} {name};\n"));
+            binding += 1;
+        }
+    };
+
+    for param in &effect.parameters {
+        if param.id.is_empty() || !param.id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
+            continue;
+        }
+        match param.kind.as_str() {
+            "texture" => add_uniform("sampler2D", &param.id),
+            "slider" | "spinner" | "angle" => add_uniform("float", &param.id),
+            "selector" | "checkbox" => add_uniform("int", &param.id),
+            "point" | "position" => add_uniform("vec2", &param.id),
+            "color" => add_uniform("vec4", &param.id),
+            _ => {}
+        }
+    }
+    for (ty, name) in [
+        ("vec2", "acScreenNorm"),
+        ("vec2", "acTexelSize"),
+        ("vec2", "acScreenSize"),
+        ("float", "acTime"),
+        ("float", "acEscalaDePixel"),
+        ("int", "acPass"),
+    ] {
+        add_uniform(ty, name);
+    }
+
+    if !body.contains("fragColor") {
+        return Err(ShaderImportError::Parse(format!(
+            "effect {} shader has no fragment output",
+            effect.id
+        )));
+    }
+    if !body.contains("out vec4 fragColor") && !body.contains("out highp vec4 fragColor") {
+        declarations.push_str("layout(location = 0) out vec4 fragColor;\n");
+    }
+    Ok(format!("#version 450\n{declarations}{}", body.lines()
+        .filter(|line| !line.trim().starts_with("#version"))
+        .collect::<Vec<_>>().join("\n")))
+}
+
 /// Translate one self-contained GLSL fragment shader to validated WGSL.
 /// Archive-specific uniforms, texture aliases, acScreenNorm, precision macros
 /// and multipass inputs must be normalized by the archive adapter first.
@@ -138,13 +229,21 @@ pub fn parse_effect_xml(source: &str) -> Result<NovaEffectDefinition, ShaderImpo
     if let Some(params) = root.children().find(|n| n.has_tag_name("params")) {
         for node in params.children().filter(|n| n.is_element()) {
             let Some(id) = node.attribute("id") else { continue };
-            let choices = node.children()
+            let mut choices: Vec<NovaChoice> = node.children()
                 .filter(|n| n.is_element() && (n.has_tag_name("choice") || n.has_tag_name("option")))
                 .map(|choice| NovaChoice {
                     label: choice.attribute("label").map(str::to_owned),
                     value: choice.attribute("value").map(str::to_owned),
                 })
                 .collect();
+            if choices.is_empty() {
+                if let Some(options) = node.attribute("options") {
+                    choices = options.split('|').enumerate().map(|(index, label)| NovaChoice {
+                        label: Some(label.trim().to_owned()),
+                        value: Some(index.to_string()),
+                    }).collect();
+                }
+            }
             parameters.push(NovaParameter {
                 kind: node.tag_name().name().to_owned(),
                 id: id.to_owned(),
@@ -291,4 +390,35 @@ mod catalog_tests {
         assert_eq!(catalog.metadata_only_count, 1);
         assert!(parse_effect_catalog([ordinary, ordinary]).is_err());
     }
+    #[test]
+    fn normalizes_archive_fragment_dialect_and_declares_parameters() {
+        let xml = r##"<effect id="fx.neon" name="Neon" category="light">
+          <params><texture id="inputImg" src="content"/><color id="glowColor" default="#ff00ff"/>
+          <slider id="strength" default="1" min="0" max="3"/></params>
+          <shader><![CDATA[
+            precision highp float;
+            void main() {
+              vec4 src = texture2D(inputImg, acScreenNorm);
+              fragColor = vec4(src.rgb * strength + glowColor.rgb, src.a);
+            }
+          ]]></shader>
+        </effect>"##;
+        let effect = parse_effect_xml(xml).unwrap();
+        let normalized = normalize_archive_fragment_glsl(&effect).unwrap();
+        assert!(normalized.starts_with("#version 450"));
+        assert!(normalized.contains("uniform sampler2D inputImg"));
+        assert!(normalized.contains("uniform vec4 glowColor"));
+        assert!(normalized.contains("uniform float strength"));
+        assert!(normalized.contains("layout(location = 0) out vec4 fragColor"));
+        assert!(normalized.contains("texture(inputImg"));
+        assert!(!normalized.contains("precision highp"));
+    }
+
+    #[test]
+    fn rejects_host_stage_shader_normalization() {
+        let xml = r#"<effect id="fx.shatter" name="Shatter" stage="bccshatter"><shader>void main(){ fragColor=vec4(1.0); }</shader></effect>"#;
+        let effect = parse_effect_xml(xml).unwrap();
+        assert!(normalize_archive_fragment_glsl(&effect).is_err());
+    }
+
 }
