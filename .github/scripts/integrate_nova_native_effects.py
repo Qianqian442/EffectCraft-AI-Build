@@ -388,6 +388,22 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
         "fn pin_art_3d(",
         "fn hyperspace_3d(",
         "fn rotate_3d(",
+        'const LOW_POLY_ID: &str = "nova.effect.ultramotion.low_poly_triangulate"',
+        'const UM_OIL_PAINT_ID: &str = "nova.effect.ultramotion.oil_painting"',
+        'const BAYER_DITHER_ID: &str = "nova.effect.ultramotion.bayerdither"',
+        'const HALFTONE_PLUS_ID: &str = "nova.effect.ultramotion.halftoneplus"',
+        'const CARTOON_OUTLINE_ID: &str = "nova.effect.ultramotion.cartoon_outline"',
+        'const PIXEL_SORT_GLITCH_ID: &str = "nova.effect.ultramotion.pixel_sort_glitch"',
+        'const VHS_SCANLINE_ID: &str = "nova.effect.ultramotion.vhsscanline"',
+        'const STARFIELD_ID: &str = "nova.effect.ultramotion.starfield"',
+        "fn low_poly(",
+        "fn um_oil_paint(",
+        "fn bayer_dither(",
+        "fn halftone_plus(",
+        "fn cartoon_outline(",
+        "fn pixel_sort_glitch(",
+        "fn vhs_scanline(",
+        "fn starfield(",
     )
     missing_stylize = [token for token in stylize_required if token not in stylize_text]
     if missing_stylize:
@@ -500,7 +516,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     build = (effectcraft / "crates/ui-egui/build.rs").read_text(encoding="utf-8")
     if "paint_effect_cover(&ctx, lp" not in ui or "NOVA_EFFECT_COVERS_BUILD_CFG_V1" not in build:
         raise SystemExit("Nova effect cover renderer/build flags were not installed")
-    print("Integrated native Nova image effects, clean-room 3D City, Gaussian point-cloud, Vox Pattern, Voxel Sorter, three more 3D/space effects and ten stylizers, with localized controls and browser covers.")
+    print("Integrated native Nova image effects, clean-room 3D City, Gaussian point-cloud, Vox Pattern, Voxel Sorter, three more 3D/space effects and eighteen archive-driven stylizers, with localized controls and browser covers.")
 
 
 if __name__ == "__main__":
