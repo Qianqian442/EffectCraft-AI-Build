@@ -5,7 +5,9 @@ on:
     branches: [ae/nova-effects-audit]
     paths:
       - 'vendor/effectcraft/crates/nova-shaders/**'
+      - 'vendor/effectcraft/crates/effects/**'
       - 'vendor/effectcraft/Cargo.toml'
+      - 'vendor/effectcraft/Cargo.lock'
       - '.github/workflows/validate-nova-shader-runtime.yml'
   pull_request:
     paths:
