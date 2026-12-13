@@ -41,18 +41,33 @@ jobs:
           set -euo pipefail
           python3 -m pip install --disable-pip-version-check --user pillow numpy
           python3 -m py_compile .github/scripts/generate_nova_effect_covers.py .github/scripts/import_nova_effects_to_am.py .github/scripts/integrate_nova_native_effects.py
-          python3 .github/scripts/generate_nova_effect_covers.py --self-test
+          PYTHONPATH=.github/scripts python3 .github/scripts/generate_nova_effect_covers.py --self-test
           TMP="$(mktemp -d)"
-          mkdir -p "$TMP/am/shared/assets/effects" "$TMP/covers"
+          mkdir -p "$TMP/am/shared/assets/effects"
           printf '[]\n' > "$TMP/am/shared/assets/effects/index.json"
           python3 - "$TMP/covers" <<'PY'
+          from io import BytesIO
           from pathlib import Path
           import sys
+          import numpy as np
           from PIL import Image
+          from generate_nova_effect_covers import render_covers
           root = Path(sys.argv[1])
-          for name in ("nova-effect-vignette.png", "nova-effect-capcut-posterize.png", "nova-effect-gm-scanlines.png"):
-              Image.new("RGB", (4, 4), (120, 80, 40)).save(root / name)
+          root.mkdir(parents=True, exist_ok=True)
+          fixture = np.zeros((32, 32, 3), dtype=np.uint8)
+          fixture[:, :, 0] = np.arange(32, dtype=np.uint8)[None, :] * 8
+          fixture[:, :, 1] = np.arange(32, dtype=np.uint8)[:, None] * 8
+          image = Image.fromarray(fixture, "RGB")
+          raw = BytesIO()
+          image.save(raw, format="PNG")
+          manifest = render_covers(raw.getvalue(), root)
+          assert len(manifest["covers"]) == 3
           PY
+          mkdir -p "$TMP/engine/crates/effects/src"
+          printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
+          EFFECTCRAFT_DIR="$TMP/engine" BUILD_ASSETS_DIR="${GITHUB_WORKSPACE}" python3 .github/scripts/integrate_nova_native_effects.py
+          grep -Fq 'v.extend(nova_native::specs());' "$TMP/engine/crates/effects/src/lib.rs"
+          grep -Fq 'nova.effect.capcut.posterize' "$TMP/engine/crates/effects/src/nova_native.rs"
           ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
           test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 3
           test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
