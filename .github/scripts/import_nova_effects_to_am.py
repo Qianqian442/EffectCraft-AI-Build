@@ -3444,11 +3444,11 @@ def build_sdf3d_effects():
     for slug,effect_id,name,alias,expression,shape_params in SDF3D_SHAPES:
         shader=SDF3D_SHADER_TEMPLATE.replace("__MARKER__",MARKER).replace("__SDF_EXPR__",expression)
         results.append({
-            "id":effect_id,
+            "id":f"nova-s3d-{slug}",
             "name":name,
             "category":"3d",
             "description":"基于 SDF 距离场、透视光线步进、法线估算和可调材质灯光构建的三维模型。",
-            "aliases":[alias,effect_id],
+            "aliases":[alias,f"com.alightcreative.effects.{slug}"],
             "params":[dict(p) for p in SDF3D_COMMON_PARAMS]+[dict(p) for p in shape_params],
             "sksl":shader,
             "cover_file":f"nova-effect-s3d-{slug}.png",
@@ -3458,7 +3458,7 @@ def build_sdf3d_effects():
 EFFECTS.extend(build_sdf3d_effects())
 
 def self_test() -> None:
-    sdf_effects = [effect for effect in EFFECTS if effect["id"].startswith("com.alightcreative.effects.")]
+    sdf_effects = [effect for effect in EFFECTS if effect["id"].startswith("nova-s3d-")]
     assert len(sdf_effects) == 15, f"Expected 15 native SDF effects, got {len(sdf_effects)}"
     for effect in sdf_effects:
         param_ids = [param["id"] for param in effect["params"]]
