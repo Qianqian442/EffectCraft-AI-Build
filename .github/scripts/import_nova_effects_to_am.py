@@ -840,30 +840,7 @@ half4 main(float2 coord) {{
 """,
         "cover_file": "nova-effect-ae-cc-threshold-rgb.png",
     },
-    {
-        "id": "nova-ae-exposure",
-        "name": "曝光（AE）",
-        "category": "color",
-        "description": "使用曝光档位、偏移和伽马校正调整亮度。",
-        "aliases": ["Exposure (AE)", "nova.effect.ae.exposure"],
-        "params": [
-            {"id":"exposureStops","label":"曝光档位","type":"float","default":0.0,"min":-6.0,"max":6.0,"step":0.01},
-            {"id":"offset","label":"偏移","type":"float","default":0.0,"min":-0.5,"max":0.5,"step":0.001},
-            {"id":"gammaCorr","label":"伽马校正","type":"float","default":1.0,"min":0.1,"max":3.0,"step":0.01}
-        ],
-        "sksl": f"""// {MARKER}: native SkSL port of the supplied AE Exposure shader.
-uniform shader image;
-uniform float exposureStops, offset, gammaCorr;
-half4 main(float2 coord) {{
-    half4 src=image.eval(coord);
-    float3 linear=pow(float3(src.rgb),float3(2.2));
-    float3 gained=(linear+offset)*exp2(exposureStops);
-    float3 result=pow(max(gained,float3(0.0)),float3(1.0/max(gammaCorr,0.01)));
-    return half4(clamp(result,0.0,1.0),src.a);
-}}
-""",
-        "cover_file": "nova-effect-ae-exposure-native.png",
-    }
+
 ]
 
 
@@ -900,11 +877,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported thirty-two Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported thirty-one Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 32
+    assert len({item["id"] for item in EFFECTS}) == 31
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
