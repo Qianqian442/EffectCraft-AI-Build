@@ -66,6 +66,37 @@ half4 main(float2 coord) {{
 """,
         "cover_file": "nova-effect-capcut-posterize.png",
     },
+    {
+        "id": "nova-gm-scanlines",
+        "name": "扫描线",
+        "category": "distort",
+        "description": "以可调密度、强度和滚动速度生成动态扫描线。",
+        "aliases": ["Scanlines", "GM Scanlines", "gm.custom.scanlines"],
+        "params": [
+            {"id": "density", "label": "密度", "type": "float", "default": 400.0, "min": 50.0, "max": 2000.0, "step": 10.0},
+            {"id": "strength", "label": "强度", "type": "float", "default": 0.35, "min": 0.0, "max": 1.0, "step": 0.01},
+            {"id": "roll", "label": "滚动速度", "type": "float", "default": 0.0, "min": 0.0, "max": 20.0, "step": 0.05},
+            {"id": "mixAmt", "label": "效果强度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01},
+        ],
+        "sksl": f"""// {MARKER}: clean native SkSL port of the supplied GM scanlines shader.
+uniform shader image;
+uniform float2 size;
+uniform float time;
+uniform float density;
+uniform float strength;
+uniform float roll;
+uniform float mixAmt;
+half4 main(float2 coord) {{
+    half4 src = image.eval(coord);
+    float y = (coord.y / max(size.y, 1.0)) * density + time * roll;
+    float wave = 0.5 + 0.5 * sin(y * 6.2831853);
+    float line = mix(1.0 - strength, 1.0, wave);
+    float factor = mix(1.0, line, mixAmt);
+    return half4(float3(src.rgb) * factor, src.a);
+}}
+""",
+        "cover_file": "nova-effect-gm-scanlines.png",
+    },
 ]
 
 
@@ -102,11 +133,11 @@ def import_effects(am_root: Path, covers: Path) -> None:
         if effect["id"] not in index:
             index.append(effect["id"])
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print("Imported two Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
+    print("Imported three Nova image effects into AM EffectCatalog with correctly indexed dog-photo WebP thumbnails.")
 
 
 def self_test() -> None:
-    assert len({item["id"] for item in EFFECTS}) == 2
+    assert len({item["id"] for item in EFFECTS}) == 3
     for item in EFFECTS:
         assert len(item["params"]) <= 8
         assert item["sksl"].count("half4 main(float2 coord)") == 1
