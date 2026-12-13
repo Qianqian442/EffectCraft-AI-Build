@@ -85,7 +85,7 @@ The current Ae build workflow checks out the EffectCraft Rust engine and builds 
 
 ## Native image-stage batches (2026-12-13)
 
-Thirteen source-level effects are now implemented from the supplied archive contracts and registered in the Ae EffectCraft CPU registry:
+Sixteen source-level effects are now implemented from the supplied archive contracts and registered in the Ae EffectCraft CPU registry:
 - `nova.effect.vignette`: centre, radius, softness, amount and tint.
 - `nova.effect.capcut.posterize`: per-channel level quantization.
 - `gm.custom.scanlines`: animated horizontal scanlines with density, strength, roll speed and mix.
@@ -112,3 +112,8 @@ Status remains **source-integrated, pending CI and handset verification**. These
 ## Native image-stage batch 2 (2026-12-13)
 
 Added two more independent CPU renderers to `crates/effects/src/nova_native.rs` from the archive XML contracts: `nova.effect.ae.brightnesscontrast` (legacy and non-legacy brightness math plus contrast) and `nova.effect.aetint` (luma interpolation between Map Black To and Map White To). Both preserve source alpha and have unit coverage for endpoint/alpha behavior. This raises the source-registered native batch from eleven to thirteen. They are not yet confirmed in the Android package, AM browser catalogue, or dog-photo cover pipeline; CI and UI integration remain gates.
+
+
+## Native image-stage batch 3 (2026-12-13)
+
+Added three more image-stage implementations based on the archive XML contracts: `nova.effect.vegasblackandwhite` (simple RGB mean with linear blend), `nova.effect.vegasbrightnesscontrast` (VEGAS contrast pivot formula), and `nova.effect.vibrance` (saturation-weighted vibrance with optional orange/skin-range protection). Each is registered with its own native controls; tests cover formula endpoints/identity and alpha preservation. Source-registered total is now sixteen. Android APK inclusion, AM catalogue registration and generated dog-reference covers are still unverified and remain separate integration tasks.
