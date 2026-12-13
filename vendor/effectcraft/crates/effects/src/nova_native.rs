@@ -439,6 +439,21 @@ fn ae_fill(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     buf
 }
 
+
+fn capcut_gradient_map(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let low = ctx.params.color("low");
+    let high = ctx.params.color("high");
+    let gamma = ctx.params.f("gamma").clamp(0.3, 3.0) as f32;
+    for px in &mut buf.img.data {
+        let luma = (px[0] * 0.299 + px[1] * 0.587 + px[2] * 0.114).max(0.0);
+        let t = luma.powf(gamma);
+        for c in 0..3 {
+            px[c] = low[c] + (high[c] - low[c]) * t;
+        }
+    }
+    buf
+}
+
 pub(crate) fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: "nova.effect.vignette",
@@ -670,6 +685,16 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             p("opacity", "不透明度", num(1.0), slider(0.0, 1.0, 0.0, 1.0, 2)),
         ],
         render: ae_fill, gpu: false, float: true,
+    }, EffectSpec {
+        id: "nova.effect.capcut.gradient.map",
+        name: "渐变映射（CapCut）",
+        category: "Color Correction",
+        params: vec![
+            p("low", "暗部颜色", col(0.07, 0.0, 0.2), ParamUi::Color),
+            p("high", "亮部颜色", col(1.0, 0.75, 0.44), ParamUi::Color),
+            p("gamma", "伽马", num(1.0), slider(0.3, 3.0, 0.3, 3.0, 2)),
+        ],
+        render: capcut_gradient_map, gpu: false, float: true,
     }]
 }
 
@@ -773,6 +798,21 @@ mod tests {
         let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
         let out = ae_fill(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
         assert_eq!(out.img.data[0], [0.1, 0.7, 0.3, 0.3]);
+    }
+
+
+    #[test]
+    fn capcut_gradient_map_interpolates_low_and_high_colors() {
+        let params = Params { values: HashMap::from([
+            ("low".to_string(), Value::Color([0.0, 0.0, 0.0, 1.0])),
+            ("high".to_string(), Value::Color([1.0, 0.5, 0.25, 1.0])),
+            ("gamma".to_string(), Value::Scalar(1.0)),
+        ])};
+        let mut image = effectcraft_raster::Image::new(1, 1);
+        image.data[0] = [1.0, 1.0, 1.0, 0.53];
+        let ctx = EffectCtx { params: &params, time: 0.0, layer_size: [1.0, 1.0], seed: 0, adjustment: false, env: Default::default() };
+        let out = capcut_gradient_map(&ctx, Buf { img: image, offset: [0.0, 0.0], scale: 1.0 });
+        assert_eq!(out.img.data[0], [1.0, 0.5, 0.25, 0.53]);
     }
 
     #[test]
