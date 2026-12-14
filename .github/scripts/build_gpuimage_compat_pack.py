@@ -12,7 +12,6 @@ from pathlib import Path
 UPSTREAM_COMMIT = "ceea576ec931c2968431ad46f1fb2e6d68a542e2"
 MARKER = "EFFECTCRAFT_ANDROID_GPUIMAGE_COMPAT_PACK_V1"
 BUILTIN_VERSION = "5.5.0"
-ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
 WIDTH = {"slider": 1, "angle": 1, "checkbox": 1, "popup": 1, "point": 2, "color": 4}
 
 # Each portable Rust/WASM renderer is a clean-room implementation of the documented filter
@@ -216,20 +215,56 @@ def main() -> None:
         fail(f"Android 内置效果安装版本必须为 {BUILTIN_VERSION}")
     if MARKER not in builder:
         # Accept both the fixed-size production array and the slice declaration used by CI
-        # fixtures. Locate the declaration structurally; indentation and the current array
-        # length must not make a safe source edit fail.
+        # fixtures. Locate the declaration structurally; indentation and array length may vary.
         declarations = list(re.finditer(
-            r'(?m)^(?P<indent>[ \\t]*)let\\s+bundled_modules:[^\\n]*=\\s*&?\\[\\s*\\n',
+            r'(?m)^(?P<indent>[ \t]*)let\s+bundled_modules:[^\n]*=\s*&?\[\s*\n',
             builder,
         ))
         if len(declarations) != 1:
             fail(f"应恰好找到一个 bundled_modules 数组，实际找到 {len(declarations)} 个；拒绝盲目修改")
         declaration = declarations[0]
-        line_end = builder.find("\\n", declaration.start())
+
+        line_end = builder.find("\n", declaration.start())
         if line_end < 0:
             fail("bundled_modules 声明行不完整")
         declaration_line = builder[declaration.start():line_end]
-        size_match = re.search(r';\\s*(\\d+)\\s*\\]\\s*=\\s*&?\\[\\s*
+        size_match = re.search(r';\s*(\d+)\s*\]\s*=\s*&?\[\s*$', declaration_line)
+        if size_match:
+            current_count = int(size_match.group(1))
+            declaration_line = (
+                declaration_line[:size_match.start(1)]
+                + str(current_count + len(MODULES))
+                + declaration_line[size_match.end(1):]
+            )
+            builder = builder[:declaration.start()] + declaration_line + builder[line_end:]
+            declarations = list(re.finditer(
+                r'(?m)^(?P<indent>[ \t]*)let\s+bundled_modules:[^\n]*=\s*&?\[\s*\n',
+                builder,
+            ))
+            if len(declarations) != 1:
+                fail("更新 bundled_modules 固定数组长度后无法重新定位声明")
+            declaration = declarations[0]
+
+        body = builder[declaration.end():]
+        first_entry = re.search(r'(?m)^(?P<indent>[ \t]*)\(', body)
+        entry_indent = first_entry.group("indent") if first_entry else declaration.group("indent") + "    "
+        entries = "".join(
+            f'{entry_indent}("ec_gpuimage_{slug}.wasm", include_bytes!("../../../assets/gpuimage-compat/ec_gpuimage_{slug}.wasm")),\n'
+            for slug in MODULES
+        )
+        builder = builder[:declaration.end()] + entries + builder[declaration.end():]
+        marker_line = f'{declaration.group("indent")}// {MARKER}\n'
+        builder = builder[:declaration.start()] + marker_line + builder[declaration.start():]
+        builder_path.write_text(builder, encoding="utf-8")
+    else:
+        missing = [
+            f'include_bytes!("../../../assets/gpuimage-compat/ec_gpuimage_{slug}.wasm")'
+            for slug in MODULES
+            if f'include_bytes!("../../../assets/gpuimage-compat/ec_gpuimage_{slug}.wasm")' not in builder
+        ]
+        if missing:
+            fail("GPUImage 插件包标记存在但内置模块引用不完整：" + "; ".join(missing))
+
     print(f"已编译并登记 {len(records)} 个 GPUImage 兼容滤镜。")
     print("许可：Apache-2.0；实现：独立 Rust/WASM 渲染器；清单及 NOTICE 已写入效果资源目录。")
 
