@@ -278,10 +278,9 @@ pub(crate) fn run_bundle(
         );
         return None;
     }
-    if !e.g.device.features().contains(wgpu::Features::FLOAT32_FILTERABLE) {
-        log::debug!("API-v2 bundle renderer requires FLOAT32_FILTERABLE for its source texture");
-        return None;
-    }
+    // Rgba32Float is not filterable on every mobile adapter. Use a filtering sampler
+    // when the feature exists; otherwise keep the shader executable with nearest sampling.
+    let filterable = e.g.device.features().contains(wgpu::Features::FLOAT32_FILTERABLE);
     let compiled = crate::effect_bundle_shader::compile_prepared_effect(effect).ok()?;
     if compiled.is_empty() { return None; }
     for group in &compiled {
@@ -294,7 +293,7 @@ pub(crate) fn run_bundle(
         ).ok()?;
         let source_view = current.img.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let sampler = crate::effect_bundle_executor::create_effect_sampler(
-            &e.g.device, wgpu::FilterMode::Linear,
+            &e.g.device, if filterable { wgpu::FilterMode::Linear } else { wgpu::FilterMode::Nearest },
         );
         let mut pipelines = Vec::with_capacity(group.passes.len());
         let mut bind_groups = Vec::with_capacity(group.passes.len());
@@ -308,8 +307,8 @@ pub(crate) fn run_bundle(
             let uniform_slots: Vec<_> = bindings.uniforms.iter().map(|uniform|
                 crate::effect_bundle_executor::EffectUniformSlot { binding: uniform.binding }
             ).collect();
-            let layout = crate::effect_bundle_executor::create_effect_bind_group_layout_with_uniforms(
-                &e.g.device, &slots, &uniform_slots,
+            let layout = crate::effect_bundle_executor::create_effect_bind_group_layout_with_options(
+                &e.g.device, &slots, &uniform_slots, filterable,
             ).ok()?;
             let input_view = if index == 0 { &source_view } else { &targets[index - 1].view };
             let input = [crate::effect_bundle_executor::EffectTextureInput {
