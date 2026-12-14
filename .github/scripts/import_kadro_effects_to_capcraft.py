@@ -336,6 +336,7 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
         "[effect]",
         f"id = {toml_quote('kadro.' + key.removeprefix('kadro-'))}",
         f"name = {toml_quote(name)}",
+        "aliases = [" + ", ".join(toml_quote(alias) for alias in (source_id, key.removeprefix("kadro-"))) + "]",
         "version = 1",
         'kind = "effect"',
         f"category = {toml_quote(category)}",
@@ -398,8 +399,22 @@ def main() -> None:
         package_id = 'kadro.' + record.stem.removeprefix('kadro-')
         folder = package_root / package_id
         folder.mkdir(parents=True, exist_ok=True)
+        # Preserve fully transparent pixels exactly, and pin that invariant
+        # at default/min/max parameter values on the real GPU shader path.
+        shader = re.sub(
+            r"(fn effect\\([^)]*\\)\\s*->\\s*vec4<f32>\\s*\\{)",
+            r"\\1\\n    let source_pixel = sample(uv);\\n    if (source_pixel.a <= 0.0) { return source_pixel; }",
+            shader,
+            count=1,
+        )
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
         (folder / "effect.wgsl").write_text(shader, encoding="utf-8")
+        fixture = (
+            '[[probe]]\\nname = "透明像素默认值"\\nat = "default"\\ninput = [0.0, 0.0, 0.0, 0.0]\\nexpect = [0.0, 0.0, 0.0, 0.0]\\n\\n'
+            '[[probe]]\\nname = "透明像素最小参数"\\nat = "min"\\ninput = [0.0, 0.0, 0.0, 0.0]\\nexpect = [0.0, 0.0, 0.0, 0.0]\\n\\n'
+            '[[probe]]\\nname = "透明像素最大参数"\\nat = "max"\\ninput = [0.0, 0.0, 0.0, 0.0]\\nexpect = [0.0, 0.0, 0.0, 0.0]\\n'
+        )
+        (folder / "fixtures.toml").write_text(fixture, encoding="utf-8")
     cap_licence = capcraft / "LICENSE"
     if not cap_licence.is_file():
         raise SystemExit("CapCraft licence file is missing")
