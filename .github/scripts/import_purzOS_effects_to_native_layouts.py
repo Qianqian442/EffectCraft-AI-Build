@@ -309,7 +309,7 @@ def capcraft_manifest(effect: dict, order: int) -> str:
         f"name = {quote(effect['name'])}",
         # CapCraft aliases are stable IDs, never human-readable display labels.
         "aliases = [" + ", ".join(quote(alias) for alias in
-            ("purzos." + slug, slug)) + "]",
+            ("purzos." + slug,)) + "]",
         "version = 1",
         'kind = "effect"',
         f"category = {quote(effect['category'])}",
