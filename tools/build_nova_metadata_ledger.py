@@ -6,6 +6,7 @@ executes archive content. Its output is a triage aid, not redistribution approva
 """
 from __future__ import annotations
 
+import difflib
 import hashlib
 import json
 import re
@@ -35,8 +36,50 @@ def sha256_file(path: Path) -> str:
             digest.update(chunk)
     return digest.hexdigest()
 
+NATIVE_DOC = Path("vendor/effectcraft/docs/effects.md")
+NATIVE_ROW = re.compile(r"^\|\s*(.*?)\s*\|\s*[\x60]([^\x60]+)[\x60]\s*\|\s*(\d+)\s*\|")
+
+def name_key(value: str) -> str:
+    return "".join(ch.casefold() for ch in value if ch.isalnum())
+
+def load_native_catalog() -> list[dict]:
+    if not NATIVE_DOC.is_file():
+        raise SystemExit(f"Native effect catalogue not found: {NATIVE_DOC}")
+    effects = []
+    for line in NATIVE_DOC.read_text(encoding="utf-8").splitlines():
+        match = NATIVE_ROW.match(line)
+        if match:
+            name, effect_id, params = match.groups()
+            effects.append({"name": name.strip(), "id": effect_id.strip(), "parameters": int(params)})
+    if len(effects) < 250:
+        raise SystemExit(f"Native effect catalogue looks incomplete: {len(effects)} rows")
+    return effects
+
+def native_name_candidates(name: str, native_effects: list[dict]) -> list[dict]:
+    key = name_key(name)
+    if not key:
+        return []
+    ranked = []
+    for effect in native_effects:
+        candidate_key = name_key(effect["name"])
+        if not candidate_key:
+            continue
+        ratio = difflib.SequenceMatcher(None, key, candidate_key).ratio()
+        left, right = set(key), set(candidate_key)
+        overlap = len(left & right) / max(1, len(left | right))
+        score = max(ratio, overlap)
+        if score >= 0.45:
+            ranked.append((score, effect))
+    ranked.sort(key=lambda item: (-item[0], item[1]["id"]))
+    return [
+        {"name": effect["name"], "id": effect["id"], "score": round(score, 3),
+         "native_parameter_count": effect["parameters"]}
+        for score, effect in ranked[:3]
+    ]
+
 if not ARCHIVE.is_file():
     raise SystemExit(f"Archive not found: {ARCHIVE}")
+native_effects = load_native_catalog()
 
 with zipfile.ZipFile(ARCHIVE) as archive:
     bad = archive.testzip()
@@ -117,6 +160,15 @@ with zipfile.ZipFile(ARCHIVE) as archive:
         else:
             status = "HOLD_LICENSE_AND_RUNTIME_REVIEW"
 
+        candidates = native_name_candidates(name, native_effects)
+        best_score = candidates[0]["score"] if candidates else 0.0
+        if best_score == 1.0:
+            native_match_status = "EXACT_NAME_REQUIRES_BEHAVIOUR_PARITY_CHECK"
+        elif best_score >= 0.84:
+            native_match_status = "SIMILAR_NAME_REQUIRES_BEHAVIOUR_PARITY_CHECK"
+        else:
+            native_match_status = "NO_STRONG_NATIVE_NAME_MATCH"
+
         records.append({
             "id": effect_id,
             "name": name,
@@ -127,6 +179,9 @@ with zipfile.ZipFile(ARCHIVE) as archive:
             "stage_hints": dict(stages),
             "unresolved_asset_references": references,
             "provenance_markers": provenance_hits,
+            "native_match_candidates": candidates,
+            "native_match_status": native_match_status,
+            "native_match_note": "Name similarity is triage only; it does not prove parameter or pixel-output equivalence.",
             "review_status": status,
             "imported": False
         })
@@ -147,6 +202,8 @@ with zipfile.ZipFile(ARCHIVE) as archive:
         "xml_unmapped_records": missing_xml,
         "provenance_flagged_records": provenance_count,
         "review_status_counts": dict(Counter(r["review_status"] for r in records)),
+        "native_match_status_counts": dict(Counter(r["native_match_status"] for r in records)),
+        "native_catalog_effects": len(native_effects),
         "integration_status": "METADATA_ONLY_NOT_IMPORTED",
         "payload_extracted": False,
         "payload_executed": False,
