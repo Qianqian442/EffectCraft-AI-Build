@@ -11,7 +11,9 @@ use crate::ops;
 /// Effects with a GPU implementation (must equal `effectcraft_effects::GPU_EFFECTS`), plus the
 /// expression controls (pass-throughs).
 pub fn supports(id: &str) -> bool {
-    effectcraft_effects::GPU_EFFECTS.contains(&id) || id.starts_with("ec.control.")
+    effectcraft_effects::GPU_EFFECTS.contains(&id)
+        || effectcraft_effects::plugin::gpu_plugin(id).is_some()
+        || id.starts_with("ec.control.")
 }
 
 /// A layer buffer on the GPU (see [`Buf`]).
@@ -207,7 +209,42 @@ impl effectcraft_render::FxTarget for GpuFx<'_, '_> {
     }
 }
 
+fn apply_plugin(e: &mut Enc, id: &str, ctx: &EffectCtx, b: GBuf) -> Option<GBuf> {
+    let plugin = effectcraft_effects::plugin::gpu_plugin(id)?;
+    let program = plugin.gpu_program()?;
+    let flat = effectcraft_effects::plugin::flatten_with_geometry(
+        plugin.manifest(),
+        ctx,
+        b.offset,
+        b.scale,
+    );
+    // The effect API exposes f64 parameters while WGSL's storage buffer is f32. Reject
+    // non-finite/out-of-range conversions rather than passing NaNs or infinities to a shader.
+    let values: Vec<f32> = flat
+        .into_iter()
+        .map(|value| {
+            let converted = value as f32;
+            if converted.is_finite() { converted } else { 0.0 }
+        })
+        .collect();
+
+    let mut params = Params::default();
+    params.u[0] = [b.img.width, b.img.height, program.api, 0];
+    params.f[0] = [ctx.time as f32, b.scale as f32, b.img.width as f32, b.img.height as f32];
+
+    let out = e.scratch(b.img.width, b.img.height);
+    if !e.dispatch_plugin(id, &program.wgsl, &program.entry, &params, &values, &b.img, &out) {
+        return None;
+    }
+    Some(GBuf { img: out, ..b })
+}
+
 fn apply(e: &mut Enc, id: &str, ctx: &EffectCtx, b: GBuf) -> Option<GBuf> {
+    // Dynamically registered GPU plug-ins run through the same GPU target and memory gates.
+    // A missing/invalid shader returns None so the stack falls back to the CPU plug-in renderer.
+    if effectcraft_effects::plugin::gpu_plugin(id).is_some() {
+        return apply_plugin(e, id, ctx, b);
+    }
     // Controls the kernels do not implement render on the CPU.
     if !effectcraft_effects::catalog::gpu_supported(id, ctx) {
         return None;
