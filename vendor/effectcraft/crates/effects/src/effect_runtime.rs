@@ -184,7 +184,7 @@ mod tests {
             "runtime": {
                 "renderer": {
                     "kind": "glsl",
-                    "dialect": "glsl_es_300",
+                    "dialect": "glsl_es300",
                     "compatibility": ["native"],
                     "groups": [{
                         "id": "raymarch",
@@ -283,6 +283,6 @@ mod tests {
         };
         let error = PreparedEffect::prepare(&manifest, &assets, &capabilities)
             .expect_err("JS must not execute without a sandbox");
-        assert!(error.contains("without the JavaScript VM capability"));
+        assert!(error.contains("requires a sandboxed JavaScript VM"));
     }
 }
