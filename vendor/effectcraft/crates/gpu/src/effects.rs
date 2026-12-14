@@ -253,10 +253,13 @@ fn bundle_builtin_value(
             let matrix = ctx.env.host?.layer_to_screen()?;
             let center_x = ctx.layer_size[0] * 0.5;
             let center_y = ctx.layer_size[1] * 0.5;
-            Some(vec![
-                matrix[0][0] * center_x + matrix[0][1] * center_y + matrix[0][2],
-                matrix[1][0] * center_x + matrix[1][1] * center_y + matrix[1][2],
-            ])
+            let screen_x = matrix[0][0] * center_x + matrix[0][1] * center_y + matrix[0][2];
+            let screen_y = matrix[1][0] * center_x + matrix[1][1] * center_y + matrix[1][2];
+            let projective_w = matrix[2][0] * center_x + matrix[2][1] * center_y + matrix[2][2];
+            if !projective_w.is_finite() || projective_w.abs() < 1e-12 {
+                return None;
+            }
+            Some(vec![screen_x / projective_w, screen_y / projective_w])
         }
         "acResolution" | "acScreenSize" => Some(vec![width, height]),
         "acTexelSize" => Some(vec![1.0 / width, 1.0 / height]),
