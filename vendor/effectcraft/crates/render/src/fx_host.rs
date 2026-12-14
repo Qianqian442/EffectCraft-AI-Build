@@ -74,7 +74,7 @@ impl EffectHost for FxHost<'_, '_, '_> {
         if self.layer.switches.adjustment {
             Some([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
         } else {
-            Some(self.ctx.effect_to_comp(self.layer).0.0)
+            Some(self.ctx.effect_to_comp(self.layer).0)
         }
     }
 
