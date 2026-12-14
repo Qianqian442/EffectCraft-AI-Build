@@ -706,7 +706,7 @@ half4 main(float2 coord) {{
     return half4(mix(float3(src.rgb), mapped, clamp(intensity,0.0,1.0)), src.a);
 }}
 """,
-        "cover_file": "nova-effect-capcut-duotone-pink-teal.png",
+        "cover_file": "nova-effect-capcut-duotone-pinkteal.png",
     },
     {
         "id": "nova-capcut-duotone-red-cyan",
@@ -725,7 +725,7 @@ half4 main(float2 coord) {{
     return half4(mix(float3(src.rgb), mapped, clamp(intensity,0.0,1.0)), src.a);
 }}
 """,
-        "cover_file": "nova-effect-capcut-duotone-red-cyan.png",
+        "cover_file": "nova-effect-capcut-duotone-redcyan.png",
     },
     {
         "id": "nova-capcut-pop-art",
