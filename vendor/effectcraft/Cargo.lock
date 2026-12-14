@@ -1614,6 +1614,7 @@ dependencies = [
 name = "effectcraft-gpu"
 version = "0.21.1"
 dependencies = [
+ "naga",
  "bytemuck",
  "effectcraft-color",
  "effectcraft-effects",
