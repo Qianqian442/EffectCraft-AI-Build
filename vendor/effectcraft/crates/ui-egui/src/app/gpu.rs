@@ -286,6 +286,32 @@ impl EffectcraftApp {
     pub fn gpu_adapter(&self) -> Option<String> {
         self.gpu.as_ref().map(effectcraft_engine::render::Accelerator::name)
     }
+
+    /// Submit one prepared effect-bundle group on the same live device used by the viewer.
+    ///
+    /// Android and desktop effect hosts call this after preparing pipelines, texture inputs,
+    /// intermediate targets, and per-pass bind groups. The method intentionally refuses to
+    /// claim success while GPU initialization is pending or unavailable; callers can keep the
+    /// existing CPU preview path in that case.
+    pub fn execute_effect_bundle_group(
+        &self,
+        plan: &effectcraft_gpu::effect_bundle_plan::GroupExecutionPlan,
+        draws: &[effectcraft_gpu::effect_bundle_executor::EffectPassDraw<'_>],
+    ) -> Result<(), String> {
+        let gpu = self.gpu.as_ref().ok_or_else(|| {
+            if self.gpu_initializing() {
+                "GPU compositor is still initializing".to_owned()
+            } else {
+                "GPU compositor is unavailable; use the CPU preview path".to_owned()
+            }
+        })?;
+        gpu.execute_effect_bundle_group(plan, draws)
+    }
+
+    /// Whether the live viewer compositor can accept effect-bundle GPU work.
+    pub fn effect_bundle_gpu_ready(&self) -> bool {
+        self.gpu.is_some()
+    }
 }
 
 #[cfg(test)]
