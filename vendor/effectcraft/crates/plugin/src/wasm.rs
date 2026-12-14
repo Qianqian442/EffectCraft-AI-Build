@@ -78,14 +78,18 @@ fn instantiate(engine: &Engine, module: &Module) -> Result<Inst, String> {
 /// Read the optional, static GPU program description. Existing v1 modules without these
 /// exports remain CPU-only and keep their original ABI.
 fn optional_gpu_program(inst: &mut Inst) -> Result<Option<PluginGpuProgram>, String> {
-    let ptr_fn = inst.func::<(), i32>("ec_gpu_manifest_ptr").ok();
-    let len_fn = inst.func::<(), i32>("ec_gpu_manifest_len").ok();
-    match (ptr_fn, len_fn) {
-        (None, None) => Ok(None),
-        (Some(_), None) | (None, Some(_)) => {
+    let has_ptr = inst.instance.get_export(&inst.store, "ec_gpu_manifest_ptr").is_some();
+    let has_len = inst.instance.get_export(&inst.store, "ec_gpu_manifest_len").is_some();
+    match (has_ptr, has_len) {
+        (false, false) => Ok(None),
+        (true, false) | (false, true) => {
             Err("GPU plug-ins must export both ec_gpu_manifest_ptr and ec_gpu_manifest_len".into())
         }
-        (Some(ptr_fn), Some(len_fn)) => {
+        (true, true) => {
+            // Do not silently downgrade an invalid GPU extension to CPU-only: exports that
+            // exist with the wrong signature are a malformed manifest and must fail closed.
+            let ptr_fn = inst.func::<(), i32>("ec_gpu_manifest_ptr")?;
+            let len_fn = inst.func::<(), i32>("ec_gpu_manifest_len")?;
             let ptr = ptr_fn.call(&mut inst.store, ()).map_err(err)?;
             let len = len_fn.call(&mut inst.store, ()).map_err(err)?;
             if ptr < 0 || !(0..=MAX_MANIFEST).contains(&len) {
