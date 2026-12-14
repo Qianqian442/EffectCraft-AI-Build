@@ -499,7 +499,9 @@ mod catalog_tests {
         let effect = parse_effect_xml(xml).unwrap();
         let normalized = normalize_archive_fragment_glsl(&effect).unwrap();
         assert!(normalized.starts_with("#version 450"));
-        assert!(normalized.contains("uniform sampler2D inputImg"));
+        assert!(normalized.contains("uniform texture2D inputImg_texture"));
+        assert!(normalized.contains("uniform sampler inputImg_sampler"));
+        assert!(normalized.contains("sampler2D(inputImg_texture, inputImg_sampler)"));
         assert!(normalized.contains("uniform vec4 glowColor"));
         assert!(normalized.contains("uniform float strength"));
         assert!(normalized.contains("layout(location = 0) out vec4 fragColor"));
