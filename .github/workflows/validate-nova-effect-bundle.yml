@@ -10,6 +10,7 @@ on:
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_plan.rs'
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_executor.rs'
       - 'vendor/effectcraft/crates/gpu/src/lib.rs'
+      - 'vendor/effectcraft/crates/engine/src/cmd/effect.rs'
       - 'vendor/effectcraft/crates/ui-egui/src/app/gpu.rs'
       - 'vendor/effectcraft/crates/ui-egui/Cargo.toml'
       - 'vendor/effectcraft/crates/gpu/Cargo.toml'
