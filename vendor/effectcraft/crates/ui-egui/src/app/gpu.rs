@@ -251,6 +251,7 @@ impl EffectcraftApp {
                 self.session.accel = Some(Arc::new(g.clone()));
                 self.gpu = Some(g);
                 self.wgpu = Some(rs.clone());
+                self.load_effect_bundle_from_environment();
             }
             Ok(Err(e)) => {
                 log::info!("GPU compositor unavailable: {e}");
@@ -306,6 +307,27 @@ impl EffectcraftApp {
             }
         })?;
         gpu.execute_effect_bundle_group(plan, draws)
+    }
+
+    /// Optional development/packaging hook: when both paths are supplied by the embedding
+    /// host, load the catalog after the shared GPU device is ready. Mobile hosts can call the
+    /// public path-based method directly when their app-private asset directory is prepared.
+    fn load_effect_bundle_from_environment(&mut self) {
+        let (Ok(catalog), Ok(assets)) = (
+            std::env::var("AE_EFFECT_BUNDLE_CATALOG"),
+            std::env::var("AE_EFFECT_BUNDLE_ASSETS"),
+        ) else { return };
+        match self.load_effect_bundle_catalog(&catalog, &assets) {
+            Ok(result) => {
+                let loaded = result.get("loaded").and_then(serde_json::Value::as_array).map_or(0, Vec::len);
+                let rejected = result.get("rejected").and_then(serde_json::Value::as_array).map_or(0, Vec::len);
+                self.ui.status = format!("API-v2 catalog: {loaded} effects prepared, {rejected} rejected.");
+            }
+            Err(error) => {
+                self.ui.status = format!("API-v2 catalog load failed: {error}");
+                log::warn!("API-v2 catalog load failed: {error}");
+            }
+        }
     }
 
     /// Load an API-v2 catalog through the engine command, using the currently initialized
