@@ -155,6 +155,7 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
                 normalized.push(line.to_owned());
             }
         } else if let Some(declaration) = trimmed.strip_prefix("uniform sampler2D ") {
+            let declaration = declaration.split("//").next().unwrap_or_default().trim();
             let name = declaration.strip_suffix(';').unwrap_or_default().trim();
             if !name.is_empty()
                 && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
@@ -294,7 +295,7 @@ mod tests {
 
         let wrapped_sampler = r#"#version 300 es
             precision highp float;
-            uniform sampler2D envTex;
+            uniform sampler2D envTex; // src=textures/env.png
             in vec2 uv;
             out vec4 fragColor;
             void main() { fragColor = texture(envTex.texture, uv); }
