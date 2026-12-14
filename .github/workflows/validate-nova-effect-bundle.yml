@@ -16,6 +16,9 @@ on:
       - 'vendor/effectcraft/crates/ui-egui/src/app/gpu.rs'
       - 'vendor/effectcraft/crates/ui-egui/Cargo.toml'
       - 'vendor/effectcraft/crates/gpu/Cargo.toml'
+      - 'vendor/effectcraft/crates/render/src/accel.rs'
+      - 'vendor/effectcraft/crates/render/src/pipeline.rs'
+      - 'vendor/effectcraft/crates/render/Cargo.toml'
       - 'vendor/effectcraft/Cargo.toml'
       - 'vendor/effectcraft/Cargo.lock'
       - '.github/scripts/import_nova_effect_bundle.py.gz.b64'
@@ -103,3 +106,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Check engine command integration
         run: cargo check --manifest-path vendor/effectcraft/crates/engine/Cargo.toml --lib
+  render-bundle-dispatch:
+    name: Compile API-v2 dispatch in normal layer renderer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check compositor bundle dispatch and CPU fallback contract
+        run: cargo check --manifest-path vendor/effectcraft/crates/render/Cargo.toml --lib
