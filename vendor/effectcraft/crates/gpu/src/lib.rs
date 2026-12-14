@@ -61,6 +61,7 @@ pub mod deferred;
 mod effects;
 pub mod effect_bundle_shader;
 pub mod effect_bundle_plan;
+pub mod effect_bundle_executor;
 mod fx_color;
 mod fx_depth;
 mod fx_distort;
