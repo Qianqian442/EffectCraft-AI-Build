@@ -177,10 +177,14 @@ fn bundle_shader_bindings(wgsl: &str) -> Option<BundleShaderBindings> {
     let mut textures = Vec::with_capacity(images.len());
     for (name, texture) in images {
         let sampler_name = format!("{name}_sampler");
-        let sampler = samplers.remove(&sampler_name).or_else(|| {
-            if samplers.len() == 1 { samplers.values().next().copied() } else { None }
-        })?;
-        samplers.remove(&sampler_name);
+        let resolved_sampler = if samplers.contains_key(&sampler_name) {
+            sampler_name
+        } else if samplers.len() == 1 {
+            samplers.keys().next()?.clone()
+        } else {
+            return None;
+        };
+        let sampler = samplers.remove(&resolved_sampler)?;
         textures.push(BundleTextureBinding { name, texture, sampler });
     }
     if !samplers.is_empty() { return None; }
