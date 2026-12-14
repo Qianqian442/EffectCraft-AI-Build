@@ -94,9 +94,15 @@ struct BundleUniform {
     fields: Vec<BundleUniformField>,
 }
 
-struct BundleShaderBindings {
+#[derive(Clone)]
+struct BundleTextureBinding {
+    name: String,
     texture: u32,
     sampler: u32,
+}
+
+struct BundleShaderBindings {
+    textures: Vec<BundleTextureBinding>,
     uniforms: Vec<BundleUniform>,
 }
 
@@ -115,12 +121,13 @@ fn scalar_components(inner: &naga::TypeInner) -> Option<(usize, naga::ScalarKind
     }
 }
 
-/// Reflect one source texture, its sampler, and scalar/vector uniforms from translated WGSL.
-/// Unknown resource kinds fail closed rather than receiving a fabricated binding.
+/// Reflect every sampled 2D image/sampler pair and scalar/vector uniform from translated WGSL.
+/// Sampler names follow Naga's GLSL convention (<texture-name>_sampler); a single unnamed
+/// pairing is accepted only when there is exactly one texture and one sampler.
 fn bundle_shader_bindings(wgsl: &str) -> Option<BundleShaderBindings> {
     let module = naga::front::wgsl::parse_str(wgsl).ok()?;
-    let mut texture = None;
-    let mut sampler = None;
+    let mut images = std::collections::BTreeMap::<String, u32>::new();
+    let mut samplers = std::collections::BTreeMap::<String, u32>::new();
     let mut uniforms = Vec::new();
     for (_, global) in module.global_variables.iter() {
         let Some(binding) = global.binding else { continue };
@@ -131,10 +138,12 @@ fn bundle_shader_bindings(wgsl: &str) -> Option<BundleShaderBindings> {
                 arrayed: false,
                 class: naga::ImageClass::Sampled { kind: naga::ScalarKind::Float, multi: false },
             } => {
-                if texture.replace(binding.binding).is_some() { return None; }
+                let name = global.name.clone()?;
+                if images.insert(name, binding.binding).is_some() { return None; }
             }
             naga::TypeInner::Sampler { comparison: false } => {
-                if sampler.replace(binding.binding).is_some() { return None; }
+                let name = global.name.clone()?;
+                if samplers.insert(name, binding.binding).is_some() { return None; }
             }
             inner if global.space == naga::AddressSpace::Uniform => {
                 let mut fields = Vec::new();
@@ -164,7 +173,18 @@ fn bundle_shader_bindings(wgsl: &str) -> Option<BundleShaderBindings> {
             _ => return None,
         }
     }
-    Some(BundleShaderBindings { texture: texture?, sampler: sampler?, uniforms })
+    if images.is_empty() || images.len() != samplers.len() { return None; }
+    let mut textures = Vec::with_capacity(images.len());
+    for (name, texture) in images {
+        let sampler_name = format!("{name}_sampler");
+        let sampler = samplers.remove(&sampler_name).or_else(|| {
+            if samplers.len() == 1 { samplers.values().next().copied() } else { None }
+        })?;
+        samplers.remove(&sampler_name);
+        textures.push(BundleTextureBinding { name, texture, sampler });
+    }
+    if !samplers.is_empty() { return None; }
+    Some(BundleShaderBindings { textures, uniforms })
 }
 
 fn bundle_builtin_value(name: &str, ctx: &EffectCtx<'_>) -> Option<Vec<f64>> {
