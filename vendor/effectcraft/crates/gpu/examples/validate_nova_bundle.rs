@@ -74,6 +74,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut rejected = Vec::<serde_json::Value>::new();
 
     for manifest in &catalog.effects {
+        if !manifest.review_flags.is_empty() {
+            rejected.push(serde_json::json!({
+                "id": manifest.id,
+                "stage": manifest.stage,
+                "reason": "rights/security review flags require manual clearance before runtime integration",
+                "review_flags": manifest.review_flags,
+            }));
+            continue;
+        }
         let effect = match PreparedEffect::prepare(manifest, &assets, &capabilities) {
             Ok(effect) => effect,
             Err(error) => {
