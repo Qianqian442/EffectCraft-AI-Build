@@ -302,9 +302,9 @@ fn create_bundle_uniform_buffers(
 }
 
 /// Execute one prepared API-v2 GLSL effect on a resident layer buffer.
-/// This renderer slice supports ordered groups/passes with one sampled image input plus
-/// scalar/vector uniforms mapped to manifest parameter IDs or source tags. Additional textures,
-/// matrices, storage resources, and unknown uniforms fail closed until their bindings are added.
+/// This renderer slice supports ordered groups/passes with content and prior-pass buffer textures,
+/// plus scalar/vector uniforms mapped to manifest parameter IDs/source tags and known SDK built-ins.
+//// Auxiliary history/backdrop/layer/audio/state sources, matrices and storage resources fail closed.
 pub(crate) fn run_bundle(
     e: &mut Enc<'_>,
     effect: &effectcraft_effects::effect_runtime::PreparedEffect,
@@ -1045,6 +1045,28 @@ mod api_v2_bundle_binding_tests {
         let bindings = bundle_shader_bindings(source).expect("sampled input bindings");
         assert_eq!(bindings.textures.len(), 1);
         assert_eq!((bindings.textures[0].texture, bindings.textures[0].sampler), (0, 1));
+    }
+
+    #[test]
+    fn reflects_multiple_named_texture_sampler_pairs() {
+        let source = r#"
+            @group(0) @binding(0) var inputImg: texture_2d<f32>;
+            @group(0) @binding(1) var inputImg_sampler: sampler;
+            @group(0) @binding(2) var meio: texture_2d<f32>;
+            @group(0) @binding(3) var meio_sampler: sampler;
+            @fragment fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+                return textureSample(inputImg, inputImg_sampler, uv)
+                    + textureSample(meio, meio_sampler, uv);
+            }
+        "#;
+        let bindings = bundle_shader_bindings(source).expect("two declared texture inputs");
+        assert_eq!(bindings.textures.len(), 2);
+        assert!(bindings.textures.iter().any(|binding|
+            binding.name == "inputImg" && binding.texture == 0 && binding.sampler == 1
+        ));
+        assert!(bindings.textures.iter().any(|binding|
+            binding.name == "meio" && binding.texture == 2 && binding.sampler == 3
+        ));
     }
 
     #[test]
