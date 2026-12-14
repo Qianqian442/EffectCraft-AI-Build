@@ -1,0 +1,20 @@
+name: Validate D1 temporary archive safety
+
+on:
+  pull_request:
+    paths:
+      - 'cloudflare-worker/migrations/0002_temporary_effect_archive.sql'
+      - '.github/scripts/test_d1_temporary_archive.py'
+      - '.github/workflows/test-d1-temporary-archive.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite-isolation-and-delete-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test isolated D1 archive schema and deletion behavior
+        run: python3 .github/scripts/test_d1_temporary_archive.py
