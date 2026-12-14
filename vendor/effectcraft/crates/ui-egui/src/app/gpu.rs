@@ -308,6 +308,27 @@ impl EffectcraftApp {
         gpu.execute_effect_bundle_group(plan, draws)
     }
 
+    /// Load an API-v2 catalog through the engine command, using the currently initialized
+    /// shared GPU device as the capability gate. Asset paths are resolved by the engine beneath
+    /// the supplied bundle root and are never accepted from an arbitrary external path.
+    pub fn load_effect_bundle_catalog(
+        &mut self,
+        catalog_path: &str,
+        assets_dir: &str,
+    ) -> Result<serde_json::Value, String> {
+        if !self.effect_bundle_gpu_ready() {
+            return Err("GPU compositor is not ready; API-v2 effects were not registered".to_owned());
+        }
+        self.session.execute(
+            "effect.bundle.load",
+            serde_json::json!({
+                "catalog": catalog_path,
+                "assets_dir": assets_dir,
+                "gpu_ready": true
+            }),
+        ).map_err(|error| error.to_string())
+    }
+
     /// Whether the live viewer compositor can accept effect-bundle GPU work.
     pub fn effect_bundle_gpu_ready(&self) -> bool {
         self.gpu.is_some()
