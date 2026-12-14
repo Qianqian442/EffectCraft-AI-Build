@@ -9,7 +9,7 @@ from pathlib import Path
 import sqlite3
 
 ROOT = Path(__file__).resolve().parents[2]
-MIGRATION = ROOT / "cloudflare-worker/migrations/0002_temporary_effect_archive.sql"
+MIGRATION = ROOT / "cloudflare-worker/migrations/0003_temporary_effect_archive.sql"
 
 db = sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys = ON")
