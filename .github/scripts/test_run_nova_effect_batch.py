@@ -18,6 +18,7 @@ class NovaBatchPackagingTests(unittest.TestCase):
                 archive.writestr("shaders/effect.frag", "#version 300 es\nvoid main(){}")
                 archive.writestr("thumbs/effect.webp", b"webp-data")
                 archive.writestr("../outside.txt", "must never be extracted")
+                archive.writestr("shaders/restricted.frag", "pending rights review")
 
             catalog = {
                 "effects": [
@@ -28,7 +29,13 @@ class NovaBatchPackagingTests(unittest.TestCase):
                             {"path": "../outside.txt"},
                         ],
                         "thumbnail": "thumbs/effect.webp",
-                    }
+                    },
+                    {
+                        "id": "org.test.review",
+                        "review_flags": ["third_party_algorithm_rights_review"],
+                        "assets": [{"path": "shaders/restricted.frag"}],
+                        "thumbnail": None,
+                    },
                 ]
             }
             output = root / "assets"
@@ -38,7 +45,10 @@ class NovaBatchPackagingTests(unittest.TestCase):
             self.assertEqual(report["extracted"], 2)
             self.assertEqual(report["missing"], ["missing/required.frag"])
             self.assertEqual(report["rejected"], ["../outside.txt"])
+            self.assertEqual(len(report["rights_review_blocked"]), 1)
+            self.assertEqual(report["rights_review_blocked"][0]["effect"], "org.test.review")
             self.assertTrue((output / "shaders/effect.frag").is_file())
+            self.assertFalse((output / "shaders/restricted.frag").exists())
             self.assertTrue((output / "thumbs/effect.webp").is_file())
             self.assertFalse((root / "outside.txt").exists())
 
