@@ -232,11 +232,28 @@ fn apply_plugin(e: &mut Enc, id: &str, ctx: &EffectCtx, b: GBuf) -> Option<GBuf>
     params.u[0] = [b.img.width, b.img.height, program.api, 0];
     params.f[0] = [ctx.time as f32, b.scale as f32, b.img.width as f32, b.img.height as f32];
 
-    let out = e.scratch(b.img.width, b.img.height);
-    if !e.dispatch_plugin(id, &program.wgsl, &program.entry, &params, &values, &b.img, &out) {
-        return None;
+    // Every pass sees the original input as `src` and the preceding pass output as `aux`.
+    // Intermediate images stay GPU-resident; no CPU readback is needed between passes.
+    let original = b.img.clone();
+    let mut previous: Option<GpuImage> = None;
+    for (pass_index, pass) in program.passes.iter().enumerate() {
+        params.u[0][3] = pass_index as u32;
+        let out = e.scratch(b.img.width, b.img.height);
+        if !e.dispatch_plugin(
+            id,
+            &program.wgsl,
+            &pass.entry,
+            &params,
+            &values,
+            &original,
+            previous.as_ref(),
+            &out,
+        ) {
+            return None;
+        }
+        previous = Some(out);
     }
-    Some(GBuf { img: out, ..b })
+    Some(GBuf { img: previous?, ..b })
 }
 
 fn apply(e: &mut Enc, id: &str, ctx: &EffectCtx, b: GBuf) -> Option<GBuf> {
