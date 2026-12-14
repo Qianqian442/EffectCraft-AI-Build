@@ -59,6 +59,7 @@ mod classic3d;
 mod context;
 pub mod deferred;
 mod effects;
+pub use effects::validate_effect_bundle_wgsl_bindings;
 pub mod effect_bundle_shader;
 pub mod effect_bundle_plan;
 pub mod effect_bundle_executor;
