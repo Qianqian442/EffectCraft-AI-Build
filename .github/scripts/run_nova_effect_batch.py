@@ -34,13 +34,24 @@ def extract_declared_assets(archive_path: Path, catalog: dict, assets_dir: Path)
     assets_dir.mkdir(parents=True, exist_ok=True)
     root = assets_dir.resolve()
     declared: set[str] = set()
+    rights_review_blocked: list[dict] = []
     for effect in catalog.get("effects", []):
-        for asset in effect.get("assets", []):
-            if isinstance(asset, dict) and isinstance(asset.get("path"), str):
-                declared.add(asset["path"])
+        review_flags = effect.get("review_flags") or []
+        paths = [
+            asset.get("path") for asset in effect.get("assets", [])
+            if isinstance(asset, dict) and isinstance(asset.get("path"), str)
+        ]
         thumbnail = effect.get("thumbnail")
         if isinstance(thumbnail, str) and thumbnail:
-            declared.add(thumbnail)
+            paths.append(thumbnail)
+        if review_flags:
+            rights_review_blocked.append({
+                "effect": effect.get("id", ""),
+                "flags": review_flags,
+                "assets_not_packaged": paths,
+            })
+        else:
+            declared.update(paths)
 
     extracted, missing, rejected = [], [], []
     with zipfile.ZipFile(archive_path) as archive:
@@ -71,6 +82,7 @@ def extract_declared_assets(archive_path: Path, catalog: dict, assets_dir: Path)
         "extracted": len(extracted),
         "missing": missing,
         "rejected": rejected,
+        "rights_review_blocked": rights_review_blocked,
         "assets_dir": str(assets_dir),
     }
 
@@ -124,6 +136,7 @@ def main() -> int:
     print(f"Packaged assets: {asset_report['extracted']}")
     print(f"Missing assets: {len(asset_report['missing'])}")
     print(f"Rejected unsafe assets: {len(asset_report['rejected'])}")
+    print(f"Effects blocked for rights/security review: {len(asset_report['rights_review_blocked'])}")
     print(f"Catalog: {catalog_path}")
     print(f"Assets: {assets_dir}")
     print(f"Report: {report_path}")
