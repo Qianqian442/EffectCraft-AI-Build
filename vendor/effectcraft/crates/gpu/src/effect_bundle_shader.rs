@@ -189,7 +189,7 @@ fn rewrite_get_tex_size_calls(source: &str) -> String {
     let mut index = 0usize;
 
     while index < bytes.len() {
-        if source[index..].starts_with("getTexSize")
+        if bytes[index..].starts_with(b"getTexSize")
             && (index == 0 || !(bytes[index - 1].is_ascii_alphanumeric() || bytes[index - 1] == b'_'))
         {
             let mut open = index + "getTexSize".len();
