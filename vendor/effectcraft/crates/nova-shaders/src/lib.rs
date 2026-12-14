@@ -27,6 +27,67 @@ impl std::fmt::Display for ShaderImportError {
 
 impl std::error::Error for ShaderImportError {}
 
+/// Rewrite the first argument of a GLSL texture function when it refers to an archive
+/// sampler2D parameter. Naga's GLSL frontend models textures and samplers as separate
+/// resources, so texture2D(input, uv) becomes
+/// texture(sampler2D(input_texture, input_sampler), uv).
+fn rewrite_texture_call_first_argument(
+    source: &str,
+    function: &str,
+    argument: &str,
+    replacement: &str,
+) -> String {
+    let needle = format!("{function}(");
+    let mut output = String::with_capacity(source.len() + replacement.len());
+    let mut cursor = 0usize;
+
+    while let Some(relative) = source[cursor..].find(&needle) {
+        let call_start = cursor + relative;
+        let argument_start = call_start + needle.len();
+        let after_open = &source[argument_start..];
+        let leading_ws = after_open.len() - after_open.trim_start().len();
+        let name_start = argument_start + leading_ws;
+
+        if source[name_start..].starts_with(argument) {
+            let after_name = &source[name_start + argument.len()..];
+            let after_name_ws = after_name.len() - after_name.trim_start().len();
+            if after_name[after_name_ws..].starts_with(',') {
+                output.push_str(&source[cursor..name_start]);
+                output.push_str(replacement);
+                cursor = name_start + argument.len();
+                continue;
+            }
+        }
+
+        // This call uses a different first argument. Advance past its opening parenthesis
+        // so a nested texture function inside the argument can still be considered.
+        output.push_str(&source[cursor..argument_start]);
+        cursor = argument_start;
+    }
+
+    output.push_str(&source[cursor..]);
+    output
+}
+
+fn rewrite_archive_texture_inputs(source: &str, texture_ids: &[String]) -> String {
+    let mut output = source.to_string();
+    for id in texture_ids {
+        let combined = format!("sampler2D({id}_texture, {id}_sampler)");
+        for function in [
+            "texture", "textureLod", "textureGrad", "textureProj", "textureOffset",
+            "textureLodOffset", "textureProjOffset", "textureGather", "textureGatherOffset",
+            "textureQueryLod",
+        ] {
+            output = rewrite_texture_call_first_argument(&output, function, id, &combined);
+        }
+        let texture_only = format!("{id}_texture");
+        for function in ["textureSize", "texelFetch", "textureQueryLevels", "textureSamples"] {
+            output = rewrite_texture_call_first_argument(&output, function, id, &texture_only);
+        }
+    }
+    output
+}
+
 /// Normalize common Nova archive fragment syntax into a standalone GLSL 450 module.
 /// This prepares a shader for Naga; it does not allocate GPU resources or schedule passes.
 pub fn normalize_archive_fragment_glsl(
@@ -41,10 +102,21 @@ pub fn normalize_archive_fragment_glsl(
     let source = effect.shader_source.as_deref()
         .ok_or_else(|| ShaderImportError::Parse(format!("effect {} has no shader source", effect.id)))?;
 
+    let texture_inputs: Vec<String> = effect.parameters.iter()
+        .filter(|param| param.kind == "texture" && !param.id.is_empty()
+            && param.id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_'))
+        .map(|param| param.id.clone())
+        .collect();
     let mut body = String::new();
     let mut has_version = false;
     for line in source.lines() {
         let trimmed = line.trim();
+        let declared_name = trimmed.trim_end_matches(';').split_whitespace().last().unwrap_or("");
+        if trimmed.contains("sampler2D") && texture_inputs.iter().any(|id| id == declared_name) {
+            // Replace old combined sampler declarations with the split texture/sampler pair
+            // generated below. Keep unrelated samplers untouched for explicit adapters.
+            continue;
+        }
         if trimmed.starts_with("#version") {
             if !has_version {
                 body.push_str("#version 450\n");
@@ -85,7 +157,12 @@ pub fn normalize_archive_fragment_glsl(
             continue;
         }
         match param.kind.as_str() {
-            "texture" => add_uniform("sampler2D", &param.id),
+            "texture" => {
+                let texture_name = format!("{}_texture", param.id);
+                let sampler_name = format!("{}_sampler", param.id);
+                add_uniform("texture2D", &texture_name);
+                add_uniform("sampler", &sampler_name);
+            }
             "slider" | "spinner" | "angle" => add_uniform("float", &param.id),
             "selector" | "checkbox" => add_uniform("int", &param.id),
             "point" | "position" => add_uniform("vec2", &param.id),
@@ -103,6 +180,9 @@ pub fn normalize_archive_fragment_glsl(
     ] {
         add_uniform(ty, name);
     }
+
+    drop(add_uniform);
+    body = rewrite_archive_texture_inputs(&body, &texture_inputs);
 
     if !body.contains("fragColor") {
         return Err(ShaderImportError::Parse(format!(
