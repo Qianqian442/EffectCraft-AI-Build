@@ -95,6 +95,8 @@ jobs:
         run: |
           cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_shader
           cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_plan
+          cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib api_v2_bundle_binding_tests
+          cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib glsl_texture_binding_translation_tests
       - name: Require real software-GPU multi-pass texture handoff
         env:
           EFFECTCRAFT_REQUIRE_GPU: "1"
