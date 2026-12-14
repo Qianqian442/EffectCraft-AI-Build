@@ -320,6 +320,45 @@ fn encode_bundle_uniform_value(kind: naga::ScalarKind, value: f64) -> Option<[u8
     }
 }
 
+fn bundle_builtin_uniform_supported(name: &str) -> bool {
+    matches!(
+        name,
+        "acTime" | "time" | "u_time" | "iTime" | "compTime" | "u_compTime"
+            | "acProgress" | "acLayerToScreen" | "acLayerSize" | "acLayerCenter"
+            | "acResolution" | "acScreenSize" | "acTexelSize" | "acAspect"
+            | "acEscalaDePixel" | "acPass" | "acRascunho" | "iResolution"
+            | "resolution" | "u_resolution" | "layerSize" | "u_layerSize"
+            | "width" | "u_width" | "height" | "u_height" | "seed" | "u_seed"
+    )
+}
+
+/// Validate the same texture/sampler/uniform contract used by the live API-v2 GPU binder.
+pub fn validate_effect_bundle_wgsl_bindings(
+    effect: &effectcraft_effects::effect_runtime::PreparedEffect,
+    wgsl: &str,
+) -> Result<(), String> {
+    let bindings = bundle_shader_bindings(wgsl)
+        .ok_or_else(|| "shader uses an unsupported texture, sampler, or uniform layout".to_owned())?;
+    for uniform in bindings.uniforms {
+        for field in uniform.fields {
+            if bundle_builtin_uniform_supported(&field.name) {
+                continue;
+            }
+            let normalized = field.name.strip_prefix("u_")
+                .or_else(|| field.name.strip_prefix("i_"))
+                .or_else(|| field.name.strip_prefix("param_"))
+                .unwrap_or(&field.name);
+            if !effect.params.iter().any(|parameter|
+                parameter.id == field.name || parameter.source_tag == field.name
+                    || parameter.id.eq_ignore_ascii_case(normalized)
+                    || parameter.source_tag.eq_ignore_ascii_case(normalized)
+            ) {
+                return Err(format!("uniform '{}' has no manifest parameter or host built-in", field.name));
+            }
+        }
+    }
+    Ok(())
+}
 fn create_bundle_uniform_buffers(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
