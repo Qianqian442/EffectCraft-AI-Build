@@ -73,6 +73,7 @@ jobs:
           for manifest_path in entries:
               data = tomllib.loads(manifest_path.read_text())
               effect = data["effect"]
+              assert manifest_path.parent.name == effect["id"], (manifest_path, effect["id"])
               shader_path = manifest_path.parent / data["wgsl"]["entry"]
               shader = shader_path.read_text()
               assert effect["id"].startswith("kadro.")
