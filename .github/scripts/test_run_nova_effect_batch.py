@@ -4,7 +4,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from run_nova_effect_batch import extract_declared_assets, safe_asset_path
 
@@ -45,7 +45,7 @@ class NovaBatchPackagingTests(unittest.TestCase):
     def test_rejects_absolute_traversal_and_windows_paths(self) -> None:
         for path in ["", "/absolute.frag", "../escape.frag", "shaders/../../escape.frag", "shaders\\escape.frag", "C:/escape.frag"]:
             self.assertIsNone(safe_asset_path(path), path)
-        self.assertEqual(safe_asset_path("shaders/effect.frag").as_posix(), "shaders/effect.frag")
+        self.assertEqual(safe_asset_path("shaders/effect.frag"), PurePosixPath("shaders/effect.frag"))
 
 
 if __name__ == "__main__":
