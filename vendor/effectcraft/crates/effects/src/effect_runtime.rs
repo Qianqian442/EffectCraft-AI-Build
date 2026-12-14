@@ -283,6 +283,6 @@ mod tests {
         };
         let error = PreparedEffect::prepare(&manifest, &assets, &capabilities)
             .expect_err("JS must not execute without a sandbox");
-        assert!(error.contains("sandboxed JavaScript VM"));
+        assert!(error.contains("without the JavaScript VM capability"));
     }
 }
