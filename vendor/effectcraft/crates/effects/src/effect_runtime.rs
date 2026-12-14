@@ -269,7 +269,7 @@ mod tests {
         });
         value["assets"].as_array_mut().expect("asset array").push(json!({
             "path": "scripts/controller.js",
-            "kind": "javascript"
+            "kind": "java_script"
         }));
         let manifest: EffectBundleManifest = serde_json::from_value(value).expect("JS manifest");
         let assets = BTreeMap::from([
