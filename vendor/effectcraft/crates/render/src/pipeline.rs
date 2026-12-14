@@ -589,7 +589,7 @@ impl<'a> Renderer<'a> {
         let has_bundle = fx.groups().take(limit).any(|g| {
             g.enabled && matches!(&g.kind, GroupKind::Effect { effect }
                 if effectcraft_effects::effect_runtime::find_registered(effect).ok().flatten()
-                    .is_some_and(|prepared| matches!(prepared.renderer,
+                    .is_some_and(|prepared| matches!(&prepared.renderer,
                         effectcraft_effects::effect_runtime::PreparedRenderer::Glsl { .. })))
         });
         if !adjustment && (video().next().is_some() || has_bundle) {
@@ -641,7 +641,7 @@ impl<'a> Renderer<'a> {
                         Some((i, g, StackEffect::Builtin(spec)))
                     } else {
                         effectcraft_effects::effect_runtime::find_registered(effect).ok().flatten()
-                            .filter(|prepared| matches!(prepared.renderer,
+                            .filter(|prepared| matches!(&prepared.renderer,
                                 effectcraft_effects::effect_runtime::PreparedRenderer::Glsl { .. }))
                             .map(|prepared| (i, g, StackEffect::Bundle(prepared)))
                     }
