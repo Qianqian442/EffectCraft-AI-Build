@@ -849,7 +849,8 @@ mod gpu_api_tests {
         // their manifest defaults rather than silently falling back to ec_render v1.
         let empty_values = crate::Params::default();
         let defaults = PluginParams { manifest: &manifest, flat: &[], values: &empty_values };
-        assert_eq!(defaults.typed_values().len(), 4);
+        // Text, file, layer, gradient and path defaults are all preserved.
+        assert_eq!(defaults.typed_values().len(), 5);
         assert_eq!(defaults.typed_values().get("title"), Some(&Value::Str("Title".into())));
     }
 
