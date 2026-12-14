@@ -192,7 +192,7 @@ fn create_bundle_uniform_buffers(
         let mut bytes = vec![0u8; uniform.size.max(16)];
         for field in &uniform.fields {
             let values = ctx.params.get(&field.name)
-                .map(effectcraft_keyframe::Value::components)
+                .map(|value| value.components())
                 .or_else(|| bundle_builtin_value(&field.name, ctx))?;
             if values.len() != field.components { return None; }
             for (index, value) in values.iter().enumerate() {
