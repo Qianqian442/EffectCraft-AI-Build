@@ -94,7 +94,7 @@ jobs:
           python3 -m py_compile .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
           python3 .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
           python3 .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
-          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage.*' | wc -l)" -eq 8
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage-*' | wc -l)" -eq 8
 
       - name: Load every GPUImage shader package through the CapCraft catalogue and Naga
         working-directory: capcraft-source/src
