@@ -183,6 +183,90 @@ fn edit(base: &str, from: &str, to: &str) -> String {
     base.replace(from, to)
 }
 
+/// Add the optional GPU manifest and exports to the ordinary CPU test module.
+fn gpu_module(id: &str, gpu_manifest: &str, exports: &str) -> String {
+    let base = gain_module(id, "");
+    let escaped = gpu_manifest.replace('\\\\', "\\\\\\\\").replace('"', "\\\\\"");
+    let with_gpu_data = base.replacen(
+        "  (data (i32.const 16)",
+        &format!("  (data (i32.const 2048) \"{escaped}\")\\n  (data (i32.const 16)"),
+        1,
+    );
+    with_gpu_data.replacen(
+        "  (func (export \"ec_alloc\")",
+        &format!("{exports}\\n  (func (export \"ec_alloc\")"),
+        1,
+    )
+}
+
+#[test]
+fn wasm_plugin_loads_optional_gpu_manifest_and_duplicate_keeps_it() {
+    let gpu_manifest = r#"{"api":1,"wgsl":"@compute @workgroup_size(16, 16) fn first_pass() {}","passes":[{"entry":"first_pass"}]}"#;
+    let exports = format!(
+        "  (func (export \"ec_gpu_manifest_ptr\") (result i32) i32.const 2048)\\n  (func (export \"ec_gpu_manifest_len\") (result i32) i32.const {})",
+        gpu_manifest.len()
+    );
+    let module = gpu_module("org.test.gpu-extension", gpu_manifest, &exports);
+
+    let spec = load_wasm(module.as_bytes(), "gpu-extension.wat").unwrap();
+    let plugin = effectcraft_effects::plugin::plugin(spec.id).unwrap();
+    let program = plugin.gpu_program().expect("GPU program must be exposed to the host");
+    assert_eq!(program.api, 1);
+    assert_eq!(program.passes.len(), 1);
+    assert_eq!(program.passes[0].entry, "first_pass");
+
+    // Duplicate IDs still register as a separate effect, and must retain the GPU extension.
+    let duplicate = load_wasm(module.as_bytes(), "gpu-extension-copy.wat").unwrap();
+    assert_eq!(duplicate.id, "org.test.gpu-extension.imported2");
+    let duplicate_plugin = effectcraft_effects::plugin::plugin(duplicate.id).unwrap();
+    assert_eq!(
+        duplicate_plugin.gpu_program().map(|p| p.passes.len()),
+        Some(1)
+    );
+}
+
+#[test]
+fn wasm_gpu_manifest_exports_must_be_a_valid_pair() {
+    let gpu_manifest = r#"{"api":1,"wgsl":"@compute @workgroup_size(16, 16) fn first_pass() {}","passes":[{"entry":"first_pass"}]}"#;
+    let ptr_only = gpu_module(
+        "org.test.gpu-ptr-only",
+        gpu_manifest,
+        "  (func (export \"ec_gpu_manifest_ptr\") (result i32) i32.const 2048)",
+    );
+    assert!(load_err(load_wasm(ptr_only.as_bytes(), "ptr-only.wat")).contains("both"));
+
+    let len_only = gpu_module(
+        "org.test.gpu-len-only",
+        gpu_manifest,
+        "  (func (export \"ec_gpu_manifest_len\") (result i32) i32.const 1)",
+    );
+    assert!(load_err(load_wasm(len_only.as_bytes(), "len-only.wat")).contains("both"));
+
+    // Existing exports with incompatible signatures must not be silently treated as absent.
+    let wrong_signature = gpu_module(
+        "org.test.gpu-wrong-signature",
+        gpu_manifest,
+        &format!(
+            "  (func (export \"ec_gpu_manifest_ptr\") (result f64) f64.const 2048)\\n  (func (export \"ec_gpu_manifest_len\") (result i32) i32.const {})",
+            gpu_manifest.len()
+        ),
+    );
+    assert!(load_err(load_wasm(wrong_signature.as_bytes(), "wrong-signature.wat"))
+        .contains("ec_gpu_manifest_ptr"));
+}
+
+#[test]
+fn wasm_gpu_manifest_is_validated_before_registration() {
+    let invalid_manifest = r#"{"api":1,"wgsl":"","passes":[]}"#;
+    let exports = format!(
+        "  (func (export \"ec_gpu_manifest_ptr\") (result i32) i32.const 2048)\\n  (func (export \"ec_gpu_manifest_len\") (result i32) i32.const {})",
+        invalid_manifest.len()
+    );
+    let module = gpu_module("org.test.gpu-invalid-manifest", invalid_manifest, &exports);
+    assert!(load_err(load_wasm(module.as_bytes(), "invalid-gpu-manifest.wat"))
+        .contains("WGSL"));
+}
+
 #[test]
 fn abi_violations_fail_to_load_with_reasons() {
     let base = gain_module("org.test.abi", "");
