@@ -10,6 +10,7 @@ on:
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_plan.rs'
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_executor.rs'
       - 'vendor/effectcraft/crates/gpu/src/effects.rs'
+      - 'vendor/effectcraft/crates/gpu/examples/validate_nova_bundle.rs'
       - 'vendor/effectcraft/crates/gpu/src/lib.rs'
       - 'vendor/effectcraft/crates/engine/src/cmd/effect.rs'
       - 'vendor/effectcraft/crates/ui-egui/src/panels/effects_presets.rs'
@@ -95,6 +96,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libvulkan1 mesa-vulkan-drivers
+      - name: Check batch catalog compiler example
+        run: cargo check --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --example validate_nova_bundle
       - name: Test GPU effect compiler and planner
         run: |
           cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_shader
