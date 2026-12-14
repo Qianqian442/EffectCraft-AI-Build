@@ -566,7 +566,7 @@ mod gpu_texture_handoff_tests {
             };
 
             let validation_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-            let format = wgpu::TextureFormat::Rgba8Unorm;
+            let format = wgpu::TextureFormat::Rgba32Float;
             let plan = GroupExecutionPlan {
                 group_id: "texture_handoff".into(),
                 passes: vec![
@@ -693,11 +693,13 @@ mod gpu_texture_handoff_tests {
             mapped_rx.recv().expect("readback mapping callback").expect("GPU output maps for reading");
             {
                 let pixels = readback.slice(..).get_mapped_range().expect("GPU output readback range is available");
-                let actual = &pixels[0..4];
-                let expected = [64u8, 128u8, 191u8, 255u8];
+                let actual: Vec<f32> = pixels[0..16].chunks_exact(4)
+                    .map(|bytes| f32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+                    .collect();
+                let expected = [0.25f32, 0.5, 0.75, 1.0];
                 for (channel, (actual, expected)) in actual.iter().zip(expected).enumerate() {
                     assert!(
-                        actual.abs_diff(expected) <= 1,
+                        (actual - expected).abs() <= 0.001,
                         "consumer pixel channel {channel} should preserve producer output: got {actual}, expected {expected}"
                     );
                 }
