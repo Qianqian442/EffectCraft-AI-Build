@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Batch-import a Nova effects archive into an API-v2 catalog artifact.
+"""Batch-import Nova manifests and copy only their declared runtime assets.
 
-The importer itself is restored by the workflow from the checked-in compressed
-source. This wrapper deliberately emits metadata only; it does not claim that
-every imported effect has a working renderer.
+The output is ready for API-v2 catalog preparation; the separate Rust batch
+compiler reports shader translation and host-resource blockers without claiming
+that every effect renders correctly on a device.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ import import_nova_effect_bundle as importer  # noqa: E402
 
 
 def safe_asset_path(value: str) -> PurePosixPath | None:
-    if not isinstance(value, str) or not value or "\\" in value or "\\0" in value or ":" in value:
+    if not isinstance(value, str) or not value or "\\" in value or "\0" in value or ":" in value:
         return None
     path = PurePosixPath(value)
     if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
