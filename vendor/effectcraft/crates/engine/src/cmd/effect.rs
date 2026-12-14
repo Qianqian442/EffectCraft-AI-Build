@@ -124,43 +124,61 @@ fn bundle_load(_: &mut Session, p: &Value) -> Result<Value> {
         serde_json::from_slice(&bytes).map_err(|e| EngineError::Other(format!("invalid API-v2 catalog: {e}")))?;
     let root = std::path::Path::new(assets_dir).canonicalize()
         .map_err(|e| EngineError::Other(format!("cannot resolve assets_dir: {e}")))?;
-    let mut required = std::collections::BTreeSet::<String>::new();
+    let mut assets = std::collections::BTreeMap::<String, std::sync::Arc<str>>::new();
+    let mut asset_errors = Vec::new();
+    let mut invalid_effects = std::collections::HashSet::<String>::new();
     for manifest in &catalog.effects {
         for asset in &manifest.assets {
-            if matches!(asset.kind,
+            let relative = &asset.path;
+            let rel = std::path::Path::new(relative);
+            if rel.is_absolute() || rel.components().any(|part| matches!(part,
+                std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_))) {
+                invalid_effects.insert(manifest.id.clone());
+                asset_errors.push(json!({"effect":manifest.id,"path":relative,"error":"asset path escapes bundle root"}));
+                continue;
+            }
+            let full = match root.join(rel).canonicalize() {
+                Ok(path) if path.starts_with(&root) => path,
+                Ok(_) => {
+                    invalid_effects.insert(manifest.id.clone());
+                    asset_errors.push(json!({"effect":manifest.id,"path":relative,"error":"asset symlink escapes bundle root"}));
+                    continue;
+                }
+                Err(error) => {
+                    invalid_effects.insert(manifest.id.clone());
+                    asset_errors.push(json!({"effect":manifest.id,"path":relative,"error":format!("asset unavailable: {error}")}));
+                    continue;
+                }
+            };
+            let text_asset = matches!(asset.kind,
                 effectcraft_effects::effect_bundle::EffectAssetKind::FragmentShader
                 | effectcraft_effects::effect_bundle::EffectAssetKind::VertexShader
                 | effectcraft_effects::effect_bundle::EffectAssetKind::ComputeShader
                 | effectcraft_effects::effect_bundle::EffectAssetKind::JavaScript
                 | effectcraft_effects::effect_bundle::EffectAssetKind::ShaderInclude
-            ) { required.insert(asset.path.clone()); }
-        }
-        if let effectcraft_effects::effect_bundle::EffectRenderer::Glsl { groups, .. } = &manifest.runtime.renderer {
-            for group in groups { for pass in &group.passes { required.insert(pass.source.clone()); } }
-        }
-        if let effectcraft_effects::effect_bundle::EffectController::JavaScript { entry, .. } = &manifest.runtime.controller {
-            required.insert(entry.clone());
-        }
-    }
-    let mut assets = std::collections::BTreeMap::<String, std::sync::Arc<str>>::new();
-    let mut asset_errors = Vec::new();
-    for relative in required {
-        let rel = std::path::Path::new(&relative);
-        if rel.is_absolute() || rel.components().any(|part| matches!(part,
-            std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_))) {
-            asset_errors.push(json!({"path":relative,"error":"asset path escapes bundle root"}));
-            continue;
-        }
-        let full = match root.join(rel).canonicalize() {
-            Ok(path) if path.starts_with(&root) => path,
-            Ok(_) => { asset_errors.push(json!({"path":relative,"error":"asset symlink escapes bundle root"})); continue; }
-            Err(error) => { asset_errors.push(json!({"path":relative,"error":format!("asset unavailable: {error}")})); continue; }
-        };
-        match std::fs::read_to_string(&full) {
-            Ok(source) => { assets.insert(relative, std::sync::Arc::<str>::from(source)); }
-            Err(error) => asset_errors.push(json!({"path":relative,"error":format!("asset is not readable UTF-8 text: {error}")})),
+            );
+            if text_asset {
+                match std::fs::read_to_string(&full) {
+                    Ok(source) => { assets.insert(relative.clone(), std::sync::Arc::<str>::from(source)); }
+                    Err(error) => {
+                        invalid_effects.insert(manifest.id.clone());
+                        asset_errors.push(json!({"effect":manifest.id,"path":relative,"error":format!("asset is not readable UTF-8 text: {error}")}));
+                    }
+                }
+            }
         }
     }
+    let eligible_catalog = effectcraft_effects::effect_bundle::EffectBundleCatalog {
+        api: catalog.api,
+        source_archive: catalog.source_archive.clone(),
+        effects: catalog.effects.iter()
+            .filter(|manifest| !invalid_effects.contains(&manifest.id))
+            .cloned()
+            .collect(),
+    };
+    let invalid_asset_rejections: Vec<Value> = invalid_effects.iter()
+        .map(|id| json!({"id":id,"error":"one or more declared assets are missing or unsafe"}))
+        .collect();
     let capabilities = effectcraft_effects::effect_runtime::RuntimeCapabilities {
         features: std::collections::HashSet::from([
             effectcraft_effects::effect_bundle::EffectCapability::Gles30,
@@ -168,10 +186,12 @@ fn bundle_load(_: &mut Session, p: &Value) -> Result<Value> {
         ]),
         native_handlers: std::collections::HashSet::new(),
     };
-    let (loaded, rejected) = effectcraft_effects::effect_runtime::register_catalog_partial(&catalog, &assets, &capabilities)
+    let (loaded, mut rejected) = effectcraft_effects::effect_runtime::register_catalog_partial(&eligible_catalog, &assets, &capabilities)
         .map_err(EngineError::Other)?;
+    let mut rejected_json = invalid_asset_rejections;
+    rejected_json.extend(rejected.drain(..).map(|(id,error)| json!({"id":id,"error":error})));
     Ok(json!({"api":2,"catalogEffects":catalog.effects.len(),"loaded":loaded,
-        "rejected":rejected.into_iter().map(|(id,error)| json!({"id":id,"error":error})).collect::<Vec<_>>(),
+        "rejected":rejected_json,
         "assetErrors":asset_errors}))
 }
 
