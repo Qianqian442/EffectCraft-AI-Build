@@ -56,6 +56,10 @@ The GLSL bridge now recognizes the Alight Motion `textureName.texture` sampler w
 
 The effect host exposes audio reads in two explicit time domains: the existing composition-time API and `audio_at_layer_time`, which accepts the running effect's layer time. The compositor maps the effect layer time through its own stretch/offset into composition time, then maps composition time into the referenced footage layer. This prevents audio windows from drifting when either layer is trimmed, stretched, or offset. API-v2 audio-spectrum textures use a fixed 512-frame stereo radix-2 FFT window and are bound as host-owned GPU textures; persistent state textures remain unimplemented.
 
+## Raw archive texture-source inventory
+
+The supplied ZIP contains 3,744 texture declarations across its 1,997 effects (an effect may declare multiple inputs). A raw XML scan counted: `content` 2,263; `buffer` 1,145; `layer` 80; `image` 78; `comp` 67; `history` 54; `backdrop` 24; `state` 21; `spectrum` 3; `audio` 3; `video` 2; and one each of `waveform`, `mask`, `original`, and `camada`. These are source-tag counts, not unique effects or runtime-ready counts. The current host supports content, prior-pass buffers, backdrop, history, explicit layer IDs/masks, and explicit audio-spectrum layer IDs. Generic selectable `layer`, stateful targets, packaged image/video assets, composition-audio spectrum/waveform formats, and the remaining legacy aliases need explicit resolvers before those inputs are classified as runnable.
+
 ## Batch archive preparation and shader validation
 
 The batch-import workflow now copies only asset paths declared by validated manifests, rejects traversal/symlink/oversized entries, and does not package assets for effects carrying rights/security review flags. It then runs the Rust validate_nova_bundle example over the entire imported catalog. The report separates prepared manifests, GLSL/WGSL-compiled passes, source-compatible image-stage candidates, missing assets, shader failures, and effects blocked by unsupported stages/controllers/texture sources.
