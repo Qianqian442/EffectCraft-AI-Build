@@ -602,10 +602,11 @@ mod gpu_texture_handoff_tests {
                 @group(0) @binding(1) var source_sampler: sampler;
                 @group(0) @binding(2) var second_texture: texture_2d<f32>;
                 @group(0) @binding(3) var second_sampler: sampler;
+                @group(0) @binding(4) var<uniform> tint: vec4<f32>;
                 @fragment
                 fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-                    return (textureSample(source_texture, source_sampler, uv)
-                        + textureSample(second_texture, second_sampler, uv)) * 0.5;
+                    return ((textureSample(source_texture, source_sampler, uv)
+                        + textureSample(second_texture, second_sampler, uv)) * 0.5) * tint;
                 }
             "#;
             let producer = create_effect_render_pipeline(&device, "producer", producer_source, &[], format);
@@ -613,9 +614,10 @@ mod gpu_texture_handoff_tests {
                 EffectTextureSlot { texture_binding: 0, sampler_binding: 1 },
                 EffectTextureSlot { texture_binding: 2, sampler_binding: 3 },
             ];
+            let uniform_slots = [EffectUniformSlot { binding: 4 }];
             let consumer_layout = create_effect_bind_group_layout_with_options(
-                &device, &texture_slots, &[], false,
-            ).expect("nearest-only multi-texture consumer layout");
+                &device, &texture_slots, &uniform_slots, false,
+            ).expect("nearest-only multi-texture and uniform consumer layout");
             let consumer = create_effect_render_pipeline(
                 &device, "consumer", consumer_source, &[&consumer_layout], format
             );
@@ -634,9 +636,18 @@ mod gpu_texture_handoff_tests {
                     sampler: &sampler,
                 },
             ];
-            let consumer_bind_group = create_effect_bind_group(
-                &device, "producer output -> consumer input", &consumer_layout, &handoff, None
-            ).expect("the second pass binds the first pass output texture");
+            let tint = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("consumer tint uniform"),
+                size: 16,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            queue.write_buffer(&tint, 0, bytemuck::cast_slice(&[1.0f32, 1.0, 1.0, 1.0]));
+            let uniform_bindings = [(4, &tint)];
+            let consumer_bind_group = create_effect_bind_group_with_uniforms(
+                &device, "producer output -> consumer input", &consumer_layout,
+                &handoff, &uniform_bindings,
+            ).expect("the second pass binds both source textures and its parameter uniform");
 
             let draws = [
                 EffectPassDraw {
