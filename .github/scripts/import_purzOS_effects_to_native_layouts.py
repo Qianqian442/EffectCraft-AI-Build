@@ -307,8 +307,9 @@ def capcraft_manifest(effect: dict, order: int) -> str:
         # CapCraft built-ins reserve capcraft.*; preserve upstream IDs as aliases.
         f"id = {quote('capcraft.purzos-' + slug)}",
         f"name = {quote(effect['name'])}",
+        # CapCraft aliases are stable IDs, never human-readable display labels.
         "aliases = [" + ", ".join(quote(alias) for alias in
-            (['purzos.' + slug, slug] + effect['aliases'])) + "]",
+            ("purzos." + slug, slug)) + "]",
         "version = 1",
         'kind = "effect"',
         f"category = {quote(effect['category'])}",
@@ -374,7 +375,7 @@ def main() -> None:
         folder=packages/package_id
         folder.mkdir(parents=True,exist_ok=True)
         manifest=capcraft_manifest(effect,order)
-        shader="struct Params { "+", ".join(f"{p[0]}: f32" for p in effect["params"])+" }\\n"+effect["wgsl"].strip()+"\\n"
+        shader="struct Params { "+", ".join(f"{p[0]}: f32" for p in effect["params"])+" }\n"+effect["wgsl"].strip()+"\n"
         (folder/"effect.toml").write_text(manifest,encoding="utf-8")
         (folder/"effect.wgsl").write_text(shader,encoding="utf-8")
         # Pin the shader at defaults and at both complete parameter bounds.
