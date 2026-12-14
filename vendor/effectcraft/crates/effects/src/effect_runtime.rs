@@ -239,6 +239,34 @@ pub fn register_catalog(
     Ok(ids)
 }
 
+/// Prepare effects independently so a catalog containing unsupported native/JS stages can
+/// still publish its fully validated GLSL subset. Every successful effect is inserted atomically;
+/// failed entries are returned with their stable IDs and never appear as executable placeholders.
+pub fn register_catalog_partial(
+    catalog: &crate::effect_bundle::EffectBundleCatalog,
+    assets: &BTreeMap<String, Arc<str>>,
+    capabilities: &RuntimeCapabilities,
+) -> Result<(Vec<String>, Vec<(String, String)>), String> {
+    catalog.validate()?;
+    let mut prepared = BTreeMap::new();
+    let mut rejected = Vec::new();
+    for manifest in &catalog.effects {
+        match PreparedEffect::prepare(manifest, assets, capabilities) {
+            Ok(effect) => { prepared.insert(effect.id.clone(), Arc::new(effect)); }
+            Err(error) => rejected.push((manifest.id.clone(), error)),
+        }
+    }
+    let mut registry = bundle_registry().write()
+        .map_err(|_| "API-v2 effect registry lock is poisoned".to_string())?;
+    for id in prepared.keys().filter(|id| registry.contains_key(*id)) {
+        rejected.push((id.clone(), "effect ID is already registered".to_string()));
+    }
+    prepared.retain(|id, _| !registry.contains_key(id));
+    let ids = prepared.keys().cloned().collect::<Vec<_>>();
+    registry.extend(prepared);
+    Ok((ids, rejected))
+}
+
 /// Snapshot of the registered API-v2 effects, sorted by stable id.
 pub fn registered_effects() -> Result<Vec<Arc<PreparedEffect>>, String> {
     let registry = bundle_registry()
