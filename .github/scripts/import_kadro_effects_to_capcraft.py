@@ -358,7 +358,14 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
             "animate = true",
         ])
     lines.extend(["", "[wgsl]", 'entry = "effect.wgsl"', 'space = "display"', ""])
-    return "\n".join(lines), wgsl.strip() + "\n"
+    # The CapCraft WGSL contract requires an explicit Params struct for every
+    # manifest knob; defining params only in effect.toml is not sufficient.
+    params = definition["params"]
+    if not params:
+        raise ValueError(f"{key}: the native WGSL port has no declared parameters")
+    fields = ", ".join(f"{p['id']}: f32" for p in params)
+    params_struct = f"struct Params {{ {fields} }}\n"
+    return "\n".join(lines), params_struct + wgsl.strip() + "\n"
 
 def main() -> None:
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
