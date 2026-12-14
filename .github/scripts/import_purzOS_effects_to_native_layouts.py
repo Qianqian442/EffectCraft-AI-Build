@@ -392,6 +392,10 @@ def main() -> None:
             'input = [0.2, 0.3, 0.4, 1.0]\nexpect = [0.2, 0.3, 0.4, 1.0]\n'
         )
         (folder/"fixtures.toml").write_text(fixture,encoding="utf-8")
+        parsed_fixtures=tomllib.loads(fixture)
+        probe_bounds={p.get("at", "default") for p in parsed_fixtures["probe"] if not p.get("params")}
+        assert {"default", "min", "max"} <= probe_bounds
+        assert len(parsed_fixtures["probe"]) >= 4
         parsed=tomllib.loads(manifest)
         assert parsed["effect"]["id"]==package_id
         assert "purzos."+effect["slug"] in parsed["effect"]["aliases"]
