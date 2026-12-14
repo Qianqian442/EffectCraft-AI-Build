@@ -869,7 +869,7 @@ fn pointwise(e: &mut Enc, id: &str, ctx: &EffectCtx, b: GBuf) -> Option<GBuf> {
 
 #[cfg(test)]
 mod glsl_texture_binding_translation_tests {
-    use super::bundle_input_bindings;
+    use super::bundle_shader_bindings;
 
     #[test]
     fn translated_glsl_sampler2d_exposes_one_bindable_texture_pair() {
@@ -884,7 +884,7 @@ mod glsl_texture_binding_translation_tests {
             source, crate::effect_bundle_shader::GlslStage::Fragment,
         ).expect("GLSL input sampler should translate");
         assert!(
-            bundle_input_bindings(&wgsl).is_some(),
+            bundle_shader_bindings(&wgsl).is_some(),
             "translated shader must expose one texture/sampler pair: {wgsl}"
         );
     }
@@ -903,11 +903,12 @@ mod api_v2_bundle_binding_tests {
                 return textureSample(inputImg, inputImg_sampler, uv);
             }
         "#;
-        assert_eq!(bundle_input_bindings(source), Some((0, 1)));
+        let bindings = bundle_shader_bindings(source).expect("sampled input bindings");
+        assert_eq!((bindings.texture, bindings.sampler), (0, 1));
     }
 
     #[test]
-    fn rejects_parameter_uniforms_until_typed_uniform_packing_exists() {
+    fn reflects_scalar_vector_uniforms_for_parameter_packing() {
         let source = r#"
             @group(0) @binding(0) var inputImg: texture_2d<f32>;
             @group(0) @binding(1) var inputImg_sampler: sampler;
@@ -916,6 +917,9 @@ mod api_v2_bundle_binding_tests {
                 return textureSample(inputImg, inputImg_sampler, uv) * effect_params;
             }
         "#;
-        assert_eq!(bundle_input_bindings(source), None);
+        let bindings = bundle_shader_bindings(source).expect("typed uniform bindings");
+        assert_eq!(bindings.uniforms.len(), 1);
+        assert_eq!(bindings.uniforms[0].fields[0].name, "effect_params");
+        assert_eq!(bindings.uniforms[0].fields[0].components, 4);
     }
 }
