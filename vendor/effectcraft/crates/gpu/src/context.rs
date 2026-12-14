@@ -687,7 +687,7 @@ pub struct GpuContext {
     effect_pipelines: EffectPipelines,
     /// Optional third-party WGSL effects, compiled and cached by stable plug-in ID on first use.
     /// Each failure is cached too, so a broken plug-in shader falls back to CPU without retry loops.
-    plugin_effect_pipelines: Mutex<HashMap<String, Result<Arc<wgpu::ComputePipeline>, String>>>,
+    plugin_effect_pipelines: Mutex<HashMap<(String, String), Result<Arc<wgpu::ComputePipeline>, String>>>,
     display_bgl: wgpu::BindGroupLayout,
     display: wgpu::ComputePipeline,
     /// The display texture's next mip level from the one above (`display.wgsl` `mip`).
@@ -1378,11 +1378,12 @@ impl GpuContext {
         entry: &str,
     ) -> Result<Arc<wgpu::ComputePipeline>, String> {
         let mut cache = self.plugin_effect_pipelines.lock().map_err(|_| "GPU plug-in pipeline cache poisoned".to_string())?;
-        if let Some(result) = cache.get(id) {
+        let key = (id.to_owned(), entry.to_owned());
+        if let Some(result) = cache.get(&key) {
             return result.clone();
         }
 
-        let label = format!("plug-in effect {id}");
+        let label = format!("plug-in effect {id} ({entry})");
         let built = (|| {
             let module = kernel_module(&self.device, &label, &[source])?;
             init_resource(&self.device, &label, || {
@@ -1401,7 +1402,7 @@ impl GpuContext {
         if let Err(why) = &built {
             log::warn!("gpu {}: plug-in effect {id} unavailable, using CPU fallback: {why}", self.name);
         }
-        cache.insert(id.to_string(), built.clone());
+        cache.insert(key, built.clone());
         built
     }
 
@@ -1910,6 +1911,7 @@ impl<'g> Enc<'g> {
         p: &Params,
         values: &[f32],
         src: &GpuImage,
+        aux: Option<&GpuImage>,
         out: &GpuImage,
     ) -> bool {
         let g = self.g;
@@ -1927,6 +1929,7 @@ impl<'g> Enc<'g> {
             Some(g.buffer_init(None, bytemuck::cast_slice(values), wgpu::BufferUsages::STORAGE))
         };
         let sv = src.texture.create_view(&Default::default());
+        let av = aux.map(|image| image.texture.create_view(&Default::default()));
         let ov = out.texture.create_view(&Default::default());
         let bg = g.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some(id),
@@ -1934,14 +1937,15 @@ impl<'g> Enc<'g> {
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: ub.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&sv) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&g.dummy_tex) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(av.as_ref().unwrap_or(&g.dummy_tex)) },
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&ov) },
                 wgpu::BindGroupEntry { binding: 4, resource: data.as_ref().unwrap_or(&g.dummy_buf).as_entire_binding() },
             ],
         });
-        let enc = self.record(&[src, out]);
+        let imgs: Vec<&GpuImage> = [Some(src), aux, Some(out)].into_iter().flatten().collect();
+        let enc = self.record(&imgs);
         {
-            let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some(id), timestamp_writes: None });
+            let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some(entry), timestamp_writes: None });
             pass.set_pipeline(pipe.as_ref());
             pass.set_bind_group(0, &bg, &[]);
             pass.dispatch_workgroups(out.width.div_ceil(16).max(1), out.height.div_ceil(16).max(1), 1);
