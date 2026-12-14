@@ -39,7 +39,7 @@ jobs:
           assert report["payload_extracted"] is False
           assert report["payload_executed"] is False
           assert all(row["imported"] is False for row in report["records"])
-          assert len(report["unique_ids"]) == len(set(report["unique_ids"])) if isinstance(report["unique_ids"], list) else True
+          assert report["unique_ids"] == len({row["id"] for row in report["records"] if row["id"]})
           print("Per-effect metadata ledger validated; no archive payload was extracted or executed.")
           PY
       - name: Upload per-effect review ledger
