@@ -84,6 +84,8 @@ struct BundleUniformField {
     offset: usize,
     components: usize,
     kind: naga::ScalarKind,
+    /// (columns, rows, byte stride per column) for WGSL matrices.
+    matrix: Option<(usize, usize, usize)>,
 }
 
 /// One WGSL uniform resource and the manifest parameter fields packed into it.
@@ -121,6 +123,30 @@ fn scalar_components(inner: &naga::TypeInner) -> Option<(usize, naga::ScalarKind
     }
 }
 
+fn uniform_shape(
+    inner: &naga::TypeInner,
+) -> Option<(usize, naga::ScalarKind, u8, Option<(usize, usize, usize)>)> {
+    if let Some((components, kind, width)) = scalar_components(inner) {
+        return Some((components, kind, width, None));
+    }
+    let naga::TypeInner::Matrix { columns, rows, scalar } = inner else {
+        return None;
+    };
+    let columns = match columns {
+        naga::MatrixSize::Bi => 2,
+        naga::MatrixSize::Tri => 3,
+        naga::MatrixSize::Quad => 4,
+    };
+    let rows = match rows {
+        naga::VectorSize::Bi => 2,
+        naga::VectorSize::Tri => 3,
+        naga::VectorSize::Quad => 4,
+    };
+    // WGSL uniform matrices are arrays of column vectors. vec3 columns are padded to 16 bytes.
+    let stride = if rows == 2 { 8 } else { 16 };
+    Some((columns * rows, scalar.kind, scalar.width, Some((columns, rows, stride))))
+}
+
 /// Reflect every sampled 2D image/sampler pair and scalar/vector uniform from translated WGSL.
 /// Sampler names follow Naga's GLSL convention (<texture-name>_sampler); a single unnamed
 /// pairing is accepted only when there is exactly one texture and one sampler.
@@ -151,20 +177,21 @@ fn bundle_shader_bindings(wgsl: &str) -> Option<BundleShaderBindings> {
                     naga::TypeInner::Struct { members, span } => {
                         for member in members {
                             let name = member.name.clone()?;
-                            let (components, kind, width) = scalar_components(&module.types[member.ty].inner)?;
+                            let (components, kind, width, matrix) = uniform_shape(&module.types[member.ty].inner)?;
                             if width != 4 { return None; }
                             fields.push(BundleUniformField {
-                                name, offset: member.offset as usize, components, kind,
+                                name, offset: member.offset as usize, components, kind, matrix,
                             });
                         }
                         *span as usize
                     }
                     _ => {
                         let name = global.name.clone()?;
-                        let (components, kind, width) = scalar_components(inner)?;
+                        let (components, kind, width, matrix) = uniform_shape(inner)?;
                         if width != 4 { return None; }
-                        fields.push(BundleUniformField { name, offset: 0, components, kind });
-                        16
+                        let size = matrix.map_or(16, |(columns, _, stride)| columns * stride);
+                        fields.push(BundleUniformField { name, offset: 0, components, kind, matrix });
+                        size
                     }
                 };
                 if fields.is_empty() || size == 0 { return None; }
@@ -205,6 +232,17 @@ fn bundle_builtin_value(
         "acProgress" => {
             let (start, end) = ctx.env.host?.layer_time_range()?;
             Some(vec![((ctx.time - start) / (end - start)).clamp(0.0, 1.0)])
+        }
+        "acLayerToScreen" => {
+            let m = ctx.env.host?.layer_to_screen()?;
+            // WGSL matrix storage is column-major. The GLSL source multiplies row vectors,
+            // so pack the row-major layer-to-comp matrix as columns of its transpose.
+            Some(vec![
+                m[0][0], m[0][1], 0.0, m[0][2],
+                m[1][0], m[1][1], 0.0, m[1][2],
+                0.0, 0.0, 1.0, 0.0,
+                0.0, 0.0, 0.0, 1.0,
+            ])
         }
         "acResolution" | "acScreenSize" => Some(vec![width, height]),
         "acTexelSize" => Some(vec![1.0 / width, 1.0 / height]),
@@ -285,12 +323,28 @@ fn create_bundle_uniform_buffers(
             let values = bundle_param_components(effect, ctx, &field.name)
                 .or_else(|| bundle_builtin_value(&field.name, ctx, pass_index, output_size, pixel_scale))?;
             if values.len() != field.components { return None; }
-            for (index, value) in values.iter().enumerate() {
-                let offset = field.offset.checked_add(index.checked_mul(4)?)?;
-                let end = offset.checked_add(4)?;
-                if end > bytes.len() { return None; }
-                let encoded = encode_bundle_uniform_value(field.kind, *value)?;
-                bytes[offset..end].copy_from_slice(&encoded);
+            if let Some((columns, rows, stride)) = field.matrix {
+                if values.len() != columns.checked_mul(rows)? { return None; }
+                for column in 0..columns {
+                    for row in 0..rows {
+                        let value = values[column * rows + row];
+                        let offset = field.offset
+                            .checked_add(column.checked_mul(stride)?)?
+                            .checked_add(row.checked_mul(4)?)?;
+                        let end = offset.checked_add(4)?;
+                        if end > bytes.len() { return None; }
+                        let encoded = encode_bundle_uniform_value(field.kind, value)?;
+                        bytes[offset..end].copy_from_slice(&encoded);
+                    }
+                }
+            } else {
+                for (index, value) in values.iter().enumerate() {
+                    let offset = field.offset.checked_add(index.checked_mul(4)?)?;
+                    let end = offset.checked_add(4)?;
+                    if end > bytes.len() { return None; }
+                    let encoded = encode_bundle_uniform_value(field.kind, *value)?;
+                    bytes[offset..end].copy_from_slice(&encoded);
+                }
             }
         }
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
