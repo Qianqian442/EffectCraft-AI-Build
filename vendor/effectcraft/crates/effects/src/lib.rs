@@ -800,6 +800,128 @@ pub fn instantiate(spec: &EffectSpec, ids: &mut Ids, instance_name: &str, layer_
     g
 }
 
+
+/// Build a native editor property group from an API-v2 effect manifest.
+///
+/// This is the typed bridge between API-v2 parameter metadata and the existing
+/// Effect Controls model. Rendering remains the responsibility of the API-v2 GPU
+/// host; this function never substitutes a CPU no-op renderer for a GLSL effect.
+pub fn instantiate_bundle(
+    manifest: &effect_bundle::EffectBundleManifest,
+    ids: &mut Ids,
+    instance_name: &str,
+) -> Result<PropGroup, String> {
+    use effect_bundle::EffectParameterKind as K;
+    use serde_json::Value as Json;
+
+    manifest.validate()?;
+    let mut group = ids.group(&manifest.id, instance_name);
+    group.kind = GroupKind::Effect { effect: manifest.id.clone() };
+
+    for parameter in &manifest.params {
+        let raw = parameter.default.as_ref().or(parameter.source_default.as_ref());
+        let (value, ui, static_only) = match parameter.kind {
+            K::Float | K::Integer => {
+                let value = raw.and_then(Json::as_f64).unwrap_or_else(|| parameter.min.unwrap_or(0.0));
+                let ui = match (parameter.min, parameter.max) {
+                    (Some(min), Some(max)) if min.is_finite() && max.is_finite() && min <= max => {
+                        let decimals = if parameter.kind == K::Integer { 0 } else {
+                            parameter.step.map(|step| {
+                                let text = format!("{step:.8}");
+                                text.trim_end_matches('0').trim_end_matches('.')
+                                    .split('.').nth(1).map_or(0, |v| v.len().min(8) as u8)
+                            }).unwrap_or(2)
+                        };
+                        ParamUi::Slider { min, max, slider_min: min, slider_max: max, decimals }
+                    }
+                    _ => ParamUi::Number,
+                };
+                (effectcraft_keyframe::Value::Scalar(value), ui, false)
+            }
+            K::Angle => (
+                effectcraft_keyframe::Value::Scalar(raw.and_then(Json::as_f64).unwrap_or(0.0)),
+                ParamUi::Angle,
+                false,
+            ),
+            K::Boolean => (
+                effectcraft_keyframe::Value::Bool(raw.and_then(Json::as_bool).unwrap_or(false)),
+                ParamUi::Checkbox,
+                false,
+            ),
+            K::Choice | K::Cycle => {
+                let options: Vec<String> = if !parameter.choices.is_empty() {
+                    parameter.choices.iter().map(|choice| choice.label.clone()).collect()
+                } else {
+                    parameter.options.clone()
+                };
+                if options.is_empty() {
+                    return Err(format!("effect {} parameter {} has no choice options", manifest.id, parameter.id));
+                }
+                let index = raw.and_then(|v| {
+                    parameter.choices.iter().position(|choice| &choice.value == v)
+                        .or_else(|| v.as_u64().and_then(|n| usize::try_from(n).ok()))
+                        .or_else(|| v.as_str().and_then(|s| options.iter().position(|option| option == s)))
+                }).unwrap_or(0);
+                if index >= options.len() {
+                    return Err(format!("effect {} parameter {} has an out-of-range choice default", manifest.id, parameter.id));
+                }
+                (effectcraft_keyframe::Value::Enum(index as u32), ParamUi::Popup { options }, false)
+            }
+            K::Point2 => {
+                let values = raw.and_then(Json::as_array);
+                let point = values.filter(|v| v.len() >= 2).map(|v| {
+                    [v[0].as_f64().unwrap_or(0.0), v[1].as_f64().unwrap_or(0.0)]
+                }).unwrap_or([0.5, 0.5]);
+                (effectcraft_keyframe::Value::Vec2(point), ParamUi::Point, false)
+            }
+            K::Vector3 | K::Orientation3 => {
+                let values = raw.and_then(Json::as_array);
+                let vector = values.filter(|v| v.len() >= 3).map(|v| {
+                    [v[0].as_f64().unwrap_or(0.0), v[1].as_f64().unwrap_or(0.0), v[2].as_f64().unwrap_or(0.0)]
+                }).unwrap_or([0.0; 3]);
+                (effectcraft_keyframe::Value::Vec3(vector), ParamUi::Point3, false)
+            }
+            K::ColorRgba => {
+                let values = raw.and_then(Json::as_array);
+                let color = values.filter(|v| v.len() >= 4).map(|v| {
+                    [v[0].as_f64().unwrap_or(0.0), v[1].as_f64().unwrap_or(0.0), v[2].as_f64().unwrap_or(0.0), v[3].as_f64().unwrap_or(1.0)]
+                }).unwrap_or([1.0; 4]);
+                (effectcraft_keyframe::Value::Color(color), ParamUi::Color, false)
+            }
+            K::Path | K::Texture | K::Lut => {
+                let value = raw.and_then(Json::as_str).unwrap_or("").to_owned();
+                let ui = match parameter.kind {
+                    K::Path => ParamUi::Path,
+                    K::Texture => ParamUi::File { filters: vec!["png".into(), "jpg".into(), "webp".into()] },
+                    K::Lut => ParamUi::File { filters: vec!["cube".into(), "3dl".into()] },
+                    _ => ParamUi::Hidden,
+                };
+                (effectcraft_keyframe::Value::Str(value), ui, false)
+            }
+            K::Informational | K::Curve | K::Mesh | K::Flare | K::NodeGrading | K::Opaque => {
+                let value = raw.map(|v| serde_json::to_string(v).unwrap_or_default()).unwrap_or_default();
+                (effectcraft_keyframe::Value::Str(value), ParamUi::Hidden, true)
+            }
+        };
+
+        let mut property = Property::new(ids.alloc(), &parameter.id, &parameter.label, value).with_ui(ui);
+        property.static_only = static_only;
+        if matches!(parameter.kind, K::Boolean | K::Choice | K::Cycle) {
+            property.hold_only = true;
+        }
+        let parent = match parameter.group.as_deref() {
+            Some(path) if !path.trim().is_empty() => nested_group(&mut group, ids, path),
+            _ => None,
+        };
+        match parent {
+            Some(parent) => parent.children.push(property.into()),
+            None => group.children.push(property.into()),
+        }
+    }
+
+    Ok(group)
+}
+
 /// Display names of twirl-down parameter groups (`group/param` spec ids) by match id, for
 /// effects without their own table.
 pub const PARAM_GROUPS: &[(&str, &str)] = &[
