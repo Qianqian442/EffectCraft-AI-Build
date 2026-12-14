@@ -70,4 +70,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Test GPU shader compiler bridge
-        run: cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_shader::tests
+        run: cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_shader
