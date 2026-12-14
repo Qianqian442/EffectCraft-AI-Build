@@ -425,7 +425,7 @@ impl PluginParams<'_> {
         if !self.manifest.params.iter().any(|p| p.id == id) {
             return None;
         }
-        self.values.get(id)
+        self.values.values.get(id)
     }
 
     /// Convenience accessors for structured controls.
@@ -452,7 +452,7 @@ impl PluginParams<'_> {
     pub fn typed_values(&self) -> BTreeMap<String, Value> {
         self.manifest.params.iter()
             .filter(|p| p.kind.requires_structured_abi())
-            .filter_map(|p| self.values.get(&p.id).map(|value| (p.id.clone(), value.clone())))
+            .filter_map(|p| self.values.values.get(&p.id).map(|value| (p.id.clone(), value.clone())))
             .collect()
     }
 }
