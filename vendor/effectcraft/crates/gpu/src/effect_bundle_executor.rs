@@ -591,8 +591,8 @@ mod gpu_texture_handoff_tests {
                 @group(0) @binding(0) var source_texture: texture_2d<f32>;
                 @group(0) @binding(1) var source_sampler: sampler;
                 @fragment
-                fn main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-                    return textureSample(source_texture, source_sampler, position.xy / vec2<f32>(8.0, 8.0));
+                fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+                    return textureSample(source_texture, source_sampler, uv);
                 }
             "#;
             let producer = create_effect_render_pipeline(&device, "producer", producer_source, &[], format);
