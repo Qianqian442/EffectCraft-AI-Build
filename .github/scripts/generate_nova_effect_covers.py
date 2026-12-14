@@ -2592,7 +2592,10 @@ def self_test() -> None:
     assert not np.allclose(am_exposure(fixture), fixture)
     assert not np.allclose(capcut_threshold(fixture), fixture)
     assert not np.allclose(capcut_vignette(fixture), fixture)
-    assert not np.allclose(capcut_pixelate(fixture), fixture)
+    pixel_fixture = np.stack((np.broadcast_to(np.linspace(0.0, 1.0, 128, dtype=np.float32), (128, 128)),
+                               np.broadcast_to(np.linspace(1.0, 0.0, 128, dtype=np.float32)[:, None], (128, 128)),
+                               np.full((128, 128), 0.6, dtype=np.float32)), axis=-1)
+    assert not np.allclose(capcut_pixelate(pixel_fixture), pixel_fixture)
     assert not np.allclose(ae_exposure(fixture), fixture)
     assert np.allclose(ae_remove_color_matting(fixture), fixture)
     assert not np.allclose(ae_mosaic(fixture), fixture)
