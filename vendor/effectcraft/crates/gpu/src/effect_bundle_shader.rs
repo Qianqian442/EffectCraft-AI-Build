@@ -80,7 +80,7 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
         }
     }
 
-    normalized.join("\\n")
+    normalized.join("\n")
 }
 
 /// Parse GLSL, validate its IR, and translate it to WGSL for the wgpu backend.
