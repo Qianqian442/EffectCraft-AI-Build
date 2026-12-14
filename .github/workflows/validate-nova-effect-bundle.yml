@@ -10,6 +10,8 @@ on:
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_plan.rs'
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_executor.rs'
       - 'vendor/effectcraft/crates/gpu/src/lib.rs'
+      - 'vendor/effectcraft/crates/ui-egui/src/app/gpu.rs'
+      - 'vendor/effectcraft/crates/ui-egui/Cargo.toml'
       - 'vendor/effectcraft/crates/gpu/Cargo.toml'
       - 'vendor/effectcraft/Cargo.toml'
       - 'vendor/effectcraft/Cargo.lock'
@@ -25,7 +27,10 @@ on:
       - 'vendor/effectcraft/crates/effects/src/lib.rs'
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_shader.rs'
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_plan.rs'
+      - 'vendor/effectcraft/crates/gpu/src/effect_bundle_executor.rs'
       - 'vendor/effectcraft/crates/gpu/src/lib.rs'
+      - 'vendor/effectcraft/crates/ui-egui/src/app/gpu.rs'
+      - 'vendor/effectcraft/crates/ui-egui/Cargo.toml'
       - 'vendor/effectcraft/crates/gpu/Cargo.toml'
       - 'vendor/effectcraft/Cargo.toml'
       - 'vendor/effectcraft/Cargo.lock'
@@ -77,3 +82,12 @@ jobs:
           cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_shader
           cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_plan
           cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_executor
+
+  ui-gpu-host:
+    name: Compile the live UI GPU host bridge
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check UI crate and shared-compositor effect host entry point
+        run: cargo check --manifest-path vendor/effectcraft/crates/ui-egui/Cargo.toml --lib
