@@ -51,6 +51,7 @@ pub mod paint;
 mod perspective;
 mod perspective2;
 pub mod plugin;
+pub mod effect_bundle;
 pub mod psim;
 pub mod puppet;
 pub mod roto;
