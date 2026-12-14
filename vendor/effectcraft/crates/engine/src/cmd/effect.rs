@@ -111,6 +111,35 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"effects": uids, "paths": paths, "effect": spec.id}))
 }
 
+/// List only API-v2 effects that have passed manifest, asset and runtime-capability validation.
+fn bundle_list(_: &mut Session, p: &Value) -> Result<Value> {
+    let filter = str_p(p, "filter").map(str::to_lowercase);
+    let effects = effectcraft_effects::effect_runtime::registered_effects().map_err(EngineError::Other)?;
+    let list: Vec<Value> = effects.into_iter().filter(|effect| {
+        filter.as_ref().is_none_or(|f| effect.id.to_lowercase().contains(f)
+            || effect.name.to_lowercase().contains(f) || effect.category.to_lowercase().contains(f))
+    }).map(|effect| {
+        let renderer = match &effect.renderer {
+            effectcraft_effects::effect_runtime::PreparedRenderer::Glsl { groups, .. } =>
+                json!({"kind":"glsl","groups":groups.iter().map(|g| json!({"id":g.id,"passes":g.passes.iter().map(|pass| json!({"id":pass.id,"target":pass.target,"scale":pass.scale})).collect::<Vec<_>>()})).collect::<Vec<_>>()}),
+            effectcraft_effects::effect_runtime::PreparedRenderer::NativeStage { stage, handler } =>
+                json!({"kind":"native_stage","stage":stage,"handler":handler}),
+            effectcraft_effects::effect_runtime::PreparedRenderer::ControllerOnly =>
+                json!({"kind":"controller_only"}),
+        };
+        json!({
+            "id":effect.id,"name":effect.name,"category":effect.category,"stage":effect.stage,
+            "renderer":renderer,
+            "params":effect.params.iter().map(|param| json!({"id":param.id,"label":param.label,"kind":format!("{:?}",param.kind),"default":param.default})).collect::<Vec<_>>(),
+            "thumbnail":effect.thumbnail,
+            "capabilities":effect.capabilities.iter().map(|cap| format!("{:?}",cap)).collect::<Vec<_>>(),
+            "reviewFlags":effect.review_flags,
+            "license":{"spdx":effect.license.spdx,"origin":effect.license.origin}
+        })
+    }).collect();
+    Ok(json!({"api":2,"effects":list}))
+}
+
 fn find_fx(s: &Session, p: &Value, cmd: &str) -> Result<(effectcraft_project::ItemId, effectcraft_project::LayerId, Uid)> {
     let (cid, lid) = super::layer_p(s, p, cmd)?;
     let layer = s.project.comp(cid).and_then(|c| c.layer(lid)).ok_or(EngineError::NoComp)?;
@@ -1130,6 +1159,12 @@ pub fn specs() -> Vec<CommandSpec> {
             "List Effects",
             "{filter?} → [{params: [{id, name, type, default, options?, min?, max?, sliderMin?, sliderMax?, decimals?}]}]; popup indices are zero-based (JSX uses one-based values)",
             list
+        ),
+        crate::query!(
+            "effect.bundle.list",
+            "List Prepared API-v2 Effects",
+            "{filter?} → {api, effects: [{id, name, category, renderer, params, thumbnail, capabilities, reviewFlags, license}]} — only prepared bundles with verified assets and host capabilities",
+            bundle_list
         ),
         crate::query!(
             "effect.warning",
