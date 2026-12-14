@@ -1,0 +1,702 @@
+//! Versioned, runtime-neutral effect bundle contract.
+//!
+//! API v1 (plugin) remains untouched for existing WASM/Rust plug-ins. API v2 separates the
+//! controller from the renderer so a manifest can describe GLSL image passes, JavaScript
+//! animation controllers, or native CPU/3D stages without pretending they are interchangeable.
+
+use std::collections::{BTreeMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+pub const EFFECT_BUNDLE_API_VERSION: u32 = 2;
+pub const MAX_BUNDLE_EFFECTS: usize = 4096;
+pub const MAX_EFFECT_PARAMETERS: usize = 512;
+pub const MAX_EFFECT_PASSES: usize = 128;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EffectBundleCatalog {
+    pub api: u32,
+    pub source_archive: String,
+    pub effects: Vec<EffectBundleManifest>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EffectBundleManifest {
+    pub api: u32,
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub name_en: Option<String>,
+    pub category: String,
+    #[serde(default = "default_image_stage")]
+    pub stage: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub description_en: Option<String>,
+    pub runtime: EffectRuntimeSpec,
+    #[serde(default)]
+    pub capabilities: Vec<EffectCapability>,
+    #[serde(default)]
+    pub params: Vec<EffectParameter>,
+    #[serde(default)]
+    pub textures: Vec<EffectTextureInput>,
+    #[serde(default)]
+    pub hints: Vec<String>,
+    #[serde(default)]
+    pub assets: Vec<EffectAsset>,
+    #[serde(default)]
+    pub thumbnail: Option<String>,
+    #[serde(default)]
+    pub presets: Vec<EffectPreset>,
+    pub license: EffectLicense,
+    #[serde(default)]
+    pub review_flags: Vec<String>,
+}
+
+fn default_image_stage() -> String {
+    "image".to_string()
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EffectRuntimeSpec {
+    pub renderer: EffectRenderer,
+    #[serde(default)]
+    pub controller: EffectController,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum EffectRenderer {
+    Glsl {
+        dialect: ShaderDialect,
+        #[serde(default)]
+        compatibility: Vec<ShaderCompatibility>,
+        groups: Vec<EffectShaderGroup>,
+    },
+    NativeStage {
+        stage: String,
+        handler: String,
+    },
+    ControllerOnly,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum EffectController {
+    #[default]
+    None,
+    JavaScript {
+        entry: String,
+        api: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShaderDialect {
+    GlslEs100,
+    GlslEs300,
+    GlslEs310,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShaderCompatibility {
+    Native,
+    AlightMotion,
+    Shadertoy,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EffectShaderGroup {
+    pub id: String,
+    pub passes: Vec<EffectPass>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EffectPass {
+    pub id: String,
+    pub source: String,
+    #[serde(default)]
+    pub target: Option<String>,
+    #[serde(default = "default_pass_scale")]
+    pub scale: f32,
+}
+
+fn default_pass_scale() -> f32 {
+    1.0
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectCapability {
+    Gles30,
+    Gles31,
+    CpuGeometry,
+    Scene3d,
+    FrameHistory,
+    PersistentState,
+    BackdropTexture,
+    AudioSpectrum,
+    MultiLayerInput,
+    JavascriptVm,
+    Timewarp,
+    TextPerLetter,
+    MultiPass,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EffectTextureInput {
+    pub id: String,
+    pub source: String,
+    #[serde(default)]
+    pub asset: Option<String>,
+    #[serde(default)]
+    pub scale: Option<f32>,
+    #[serde(default)]
+    pub downsample: Option<f32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EffectParameter {
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub label_en: Option<String>,
+    pub source_tag: String,
+    pub kind: EffectParameterKind,
+    #[serde(default)]
+    pub group: Option<String>,
+    #[serde(default)]
+    pub default: Option<Value>,
+    #[serde(default)]
+    pub source_default: Option<Value>,
+    #[serde(default)]
+    pub warnings: Vec<String>,
+    #[serde(default)]
+    pub min: Option<f64>,
+    #[serde(default)]
+    pub max: Option<f64>,
+    #[serde(default)]
+    pub step: Option<f64>,
+    #[serde(default)]
+    pub options: Vec<String>,
+    #[serde(default)]
+    pub choices: Vec<EffectChoice>,
+    #[serde(default)]
+    pub dynamic_options: bool,
+    #[serde(default)]
+    pub texture_source: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EffectChoice {
+    pub label: String,
+    pub value: Value,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectParameterKind {
+    Float,
+    Integer,
+    Angle,
+    Boolean,
+    Choice,
+    Point2,
+    Vector3,
+    Orientation3,
+    ColorRgba,
+    Texture,
+    Curve,
+    Lut,
+    Informational,
+    Path,
+    Cycle,
+    NodeGrading,
+    Mesh,
+    Flare,
+    Opaque,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EffectAsset {
+    pub path: String,
+    pub kind: EffectAssetKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EffectAssetKind {
+    FragmentShader,
+    VertexShader,
+    ComputeShader,
+    JavaScript,
+    Texture,
+    Thumbnail,
+    Lut,
+    Model,
+    Data,
+    WasmModule,
+    ShaderInclude,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EffectPreset {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub name_en: Option<String>,
+    #[serde(default)]
+    pub values: BTreeMap<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EffectLicense {
+    pub spdx: String,
+    pub origin: String,
+    #[serde(default)]
+    pub source_url: Option<String>,
+    #[serde(default)]
+    pub notices: Vec<String>,
+}
+
+impl EffectBundleCatalog {
+    /// Validate the complete catalog before it is exposed to the editor.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.api != EFFECT_BUNDLE_API_VERSION {
+            return Err(format!("effect catalog API {} is not supported (expected {})", self.api, EFFECT_BUNDLE_API_VERSION));
+        }
+        if self.source_archive.trim().is_empty() {
+            return Err("effect catalog must identify its source archive".to_string());
+        }
+        if self.effects.len() > MAX_BUNDLE_EFFECTS {
+            return Err(format!("effect catalog has {} entries (limit {})", self.effects.len(), MAX_BUNDLE_EFFECTS));
+        }
+        let mut ids = HashSet::new();
+        for effect in &self.effects {
+            effect.validate()?;
+            if !ids.insert(effect.id.as_str()) {
+                return Err(format!("duplicate effect id {} in catalog", effect.id));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl EffectBundleManifest {
+    /// Validate manifest metadata, runtime routing and all referenced bundle paths.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.api != EFFECT_BUNDLE_API_VERSION {
+            return Err(format!("effect {} targets API {}, expected {}", self.id, self.api, EFFECT_BUNDLE_API_VERSION));
+        }
+        if !valid_identifier(&self.id) {
+            return Err(format!("effect has an invalid stable id {}", self.id));
+        }
+        if self.name.trim().is_empty() || self.category.trim().is_empty() || self.stage.trim().is_empty() {
+            return Err(format!("effect {} needs a name, category and stage", self.id));
+        }
+        if self.params.len() > MAX_EFFECT_PARAMETERS {
+            return Err(format!("effect {} exceeds the {}-parameter limit", self.id, MAX_EFFECT_PARAMETERS));
+        }
+        if self.license.spdx.trim().is_empty() || self.license.origin.trim().is_empty() {
+            return Err(format!("effect {} is missing license provenance", self.id));
+        }
+
+        let mut asset_paths = HashSet::new();
+        for asset in &self.assets {
+            if !safe_asset_path(&asset.path) {
+                return Err(format!("effect {} contains an unsafe asset path {}", self.id, asset.path));
+            }
+            if !asset_paths.insert(asset.path.as_str()) {
+                return Err(format!("effect {} declares asset {} more than once", self.id, asset.path));
+            }
+        }
+
+        if let Some(thumbnail) = &self.thumbnail {
+            require_asset(&self.id, thumbnail, &self.assets, &[EffectAssetKind::Thumbnail])?;
+        }
+
+        let mut texture_ids = HashSet::new();
+        for texture in &self.textures {
+            if !valid_identifier(&texture.id) || !texture_ids.insert(texture.id.as_str()) || texture.source.trim().is_empty() {
+                return Err(format!("effect {} has an invalid or duplicate texture input {}", self.id, texture.id));
+            }
+            if texture.scale.is_some_and(|scale| !scale.is_finite() || !(0.00390625..=1.0).contains(&scale)) {
+                return Err(format!("effect {} texture {} has an invalid scale", self.id, texture.id));
+            }
+            if texture.downsample.is_some_and(|factor| !factor.is_finite() || factor < 1.0 || factor > 256.0) {
+                return Err(format!("effect {} texture {} has an invalid downsample factor", self.id, texture.id));
+            }
+            if let Some(asset) = &texture.asset {
+                require_asset(&self.id, asset, &self.assets, &[EffectAssetKind::Texture])?;
+            }
+        }
+
+        let mut parameter_ids = HashSet::new();
+        let mut parameter_labels = HashSet::new();
+        let mut parameter_labels_en = HashSet::new();
+        for parameter in &self.params {
+            if !valid_identifier(&parameter.id) || !parameter_ids.insert(parameter.id.as_str()) {
+                return Err(format!("effect {} has an invalid or duplicate parameter id {}", self.id, parameter.id));
+            }
+            if parameter.label.trim().is_empty() || !parameter_labels.insert(parameter.label.as_str()) {
+                return Err(format!("effect {} has an empty or duplicate parameter label {}", self.id, parameter.label));
+            }
+            if let Some(label_en) = &parameter.label_en {
+                if label_en.trim().is_empty() || !parameter_labels_en.insert(label_en.as_str()) {
+                    return Err(format!("effect {} has an empty or duplicate English parameter label {}", self.id, label_en));
+                }
+            }
+            if parameter.min.is_some_and(|value| !value.is_finite())
+                || parameter.max.is_some_and(|value| !value.is_finite())
+            {
+                return Err(format!("effect {} parameter {} has a non-finite range", self.id, parameter.id));
+            }
+            if let (Some(min), Some(max)) = (parameter.min, parameter.max) {
+                if min > max {
+                    return Err(format!("effect {} parameter {} has an invalid range", self.id, parameter.id));
+                }
+            }
+            if let Some(default) = parameter.default.as_ref().and_then(Value::as_f64) {
+                if !default.is_finite()
+                    || parameter.min.is_some_and(|min| default < min)
+                    || parameter.max.is_some_and(|max| default > max)
+                {
+                    return Err(format!("effect {} parameter {} default is outside its range", self.id, parameter.id));
+                }
+            }
+            if parameter.step.is_some_and(|step| !step.is_finite() || step <= 0.0) {
+                return Err(format!("effect {} parameter {} has an invalid step", self.id, parameter.id));
+            }
+            if parameter.kind == EffectParameterKind::Choice {
+                if parameter.options.is_empty() && parameter.choices.is_empty() && !parameter.dynamic_options {
+                    return Err(format!("effect {} choice {} has no options", self.id, parameter.id));
+                }
+                if !parameter.choices.is_empty() {
+                    let mut choice_values = HashSet::new();
+                    for choice in &parameter.choices {
+                        let key = choice.value.to_string();
+                        if choice.label.trim().is_empty() || !choice_values.insert(key) {
+                            return Err(format!("effect {} choice {} has an empty label or duplicate value", self.id, parameter.id));
+                        }
+                    }
+                    if let Some(default) = &parameter.default {
+                        if !parameter.choices.iter().any(|choice| &choice.value == default) {
+                            return Err(format!("effect {} choice {} default is not one of its declared values", self.id, parameter.id));
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut preset_ids = HashSet::new();
+        for preset in &self.presets {
+            if !valid_identifier(&preset.id) || preset.name.trim().is_empty() || !preset_ids.insert(preset.id.as_str()) {
+                return Err(format!("effect {} has an invalid or duplicate preset {}", self.id, preset.id));
+            }
+            for parameter_id in preset.values.keys() {
+                if !valid_identifier(parameter_id) {
+                    return Err(format!("effect {} preset {} contains an invalid parameter key {}", self.id, preset.id, parameter_id));
+                }
+            }
+        }
+
+        match &self.runtime.renderer {
+            EffectRenderer::Glsl { groups, .. } => {
+                if groups.is_empty() || groups.len() > MAX_EFFECT_PASSES {
+                    return Err(format!("effect {} must have 1..{} GLSL shader groups", self.id, MAX_EFFECT_PASSES));
+                }
+                let mut group_ids = HashSet::new();
+                for group in groups {
+                    if !valid_identifier(&group.id) || !group_ids.insert(group.id.as_str()) || group.passes.is_empty() {
+                        return Err(format!("effect {} has an invalid or empty GLSL shader group {}", self.id, group.id));
+                    }
+                    if group.passes.len() > MAX_EFFECT_PASSES {
+                        return Err(format!("effect {} shader group {} exceeds the pass limit", self.id, group.id));
+                    }
+                    let mut pass_ids = HashSet::new();
+                    let mut targets = HashSet::new();
+                    for (index, pass) in group.passes.iter().enumerate() {
+                        if !valid_identifier(&pass.id) || !pass_ids.insert(pass.id.as_str()) {
+                            return Err(format!("effect {} has an invalid or duplicate pass id {}", self.id, pass.id));
+                        }
+                        require_asset(&self.id, &pass.source, &self.assets, &[EffectAssetKind::FragmentShader])?;
+                        if !pass.scale.is_finite() || !(0.00390625..=1.0).contains(&pass.scale) {
+                            return Err(format!("effect {} pass {} has an unsafe resolution scale", self.id, pass.id));
+                        }
+                        if let Some(target) = &pass.target {
+                            if index + 1 == group.passes.len() || !valid_identifier(target) || !targets.insert(target.as_str()) {
+                                return Err(format!("effect {} pass {} has an invalid or repeated target", self.id, pass.id));
+                            }
+                        } else if index + 1 != group.passes.len() {
+                            return Err(format!("effect {} only the final pass in a shader group may omit a target", self.id));
+                        }
+                    }
+                }
+            }
+            EffectRenderer::NativeStage { stage, handler } => {
+                if stage != &self.stage || !valid_identifier(handler) {
+                    return Err(format!("effect {} has an invalid native stage route", self.id));
+                }
+            }
+            EffectRenderer::ControllerOnly => {}
+        }
+
+        if let EffectController::JavaScript { entry, api } = &self.runtime.controller {
+            if api.trim().is_empty() {
+                return Err(format!("effect {} has no JavaScript controller API version", self.id));
+            }
+            require_asset(&self.id, entry, &self.assets, &[EffectAssetKind::JavaScript])?;
+            if !self.capabilities.contains(&EffectCapability::JavascriptVm) {
+                return Err(format!("effect {} declares JavaScript without the JavaScript VM capability", self.id));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn require_asset(
+    effect_id: &str,
+    path: &str,
+    assets: &[EffectAsset],
+    allowed: &[EffectAssetKind],
+) -> Result<(), String> {
+    if !safe_asset_path(path) {
+        return Err(format!("effect {effect_id} references unsafe asset {path}"));
+    }
+    match assets.iter().find(|asset| asset.path == path) {
+        Some(asset) if allowed.contains(&asset.kind) => Ok(()),
+        Some(_) => Err(format!("effect {effect_id} references {path} with the wrong asset type")),
+        None => Err(format!("effect {effect_id} references undeclared asset {path}")),
+    }
+}
+
+fn valid_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 180
+        && value.chars().all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-'))
+}
+
+fn safe_asset_path(value: &str) -> bool {
+    if value.is_empty() || value.starts_with('/') || value.contains('\\') || value.contains('\0') || value.contains(':') {
+        return false;
+    }
+    value.split('/').all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn valid_manifest() -> EffectBundleManifest {
+        EffectBundleManifest {
+            api: EFFECT_BUNDLE_API_VERSION,
+            id: "org.ae.test.blur".to_string(),
+            name: "测试模糊".to_string(),
+            name_en: Some("Test Blur".to_string()),
+            category: "blur".to_string(),
+            stage: "image".to_string(),
+            description: String::new(),
+            description_en: None,
+            runtime: EffectRuntimeSpec {
+                renderer: EffectRenderer::Glsl {
+                    dialect: ShaderDialect::GlslEs300,
+                    compatibility: vec![ShaderCompatibility::Native],
+                    groups: vec![EffectShaderGroup {
+                        id: "default".to_string(),
+                        passes: vec![EffectPass {
+                            id: "main".to_string(),
+                            source: "shaders/test.frag".to_string(),
+                            target: None,
+                            scale: 1.0,
+                        }],
+                    }],
+                },
+                controller: EffectController::None,
+            },
+            capabilities: vec![EffectCapability::Gles30],
+            params: vec![EffectParameter {
+                id: "amount".to_string(),
+                label: "强度".to_string(),
+                label_en: Some("Amount".to_string()),
+                source_tag: "slider".to_string(),
+                kind: EffectParameterKind::Float,
+                group: None,
+                default: Some(json!(0.5)),
+                source_default: None,
+                warnings: vec![],
+                min: Some(0.0),
+                max: Some(1.0),
+                step: Some(0.01),
+                options: vec![],
+                choices: vec![],
+                dynamic_options: false,
+                texture_source: None,
+            }],
+            textures: vec![],
+            hints: vec![],
+            assets: vec![EffectAsset {
+                path: "shaders/test.frag".to_string(),
+                kind: EffectAssetKind::FragmentShader,
+            }],
+            thumbnail: None,
+            presets: vec![],
+            license: EffectLicense {
+                spdx: "MIT".to_string(),
+                origin: "unit-test fixture".to_string(),
+                source_url: None,
+                notices: vec![],
+            },
+            review_flags: vec![],
+        }
+    }
+
+    #[test]
+    fn accepts_a_valid_glsl_manifest() {
+        assert!(valid_manifest().validate().is_ok());
+    }
+
+    #[test]
+    fn rejects_duplicate_parameter_ids_and_labels() {
+        let mut manifest = valid_manifest();
+        let mut duplicate = manifest.params[0].clone();
+        duplicate.label = "另一個名称".to_string();
+        manifest.params.push(duplicate);
+        assert!(manifest.validate().is_err());
+
+        let mut manifest = valid_manifest();
+        let mut duplicate = manifest.params[0].clone();
+        duplicate.id = "another_id".to_string();
+        manifest.params.push(duplicate);
+        assert!(manifest.validate().is_err());
+    }
+
+    #[test]
+    fn rejects_path_traversal_and_unregistered_shader_assets() {
+        let mut manifest = valid_manifest();
+        manifest.assets[0].path = "shaders/../../outside.frag".to_string();
+        assert!(manifest.validate().is_err());
+
+        let mut manifest = valid_manifest();
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].source = "shaders/missing.frag".to_string();
+        }
+        assert!(manifest.validate().is_err());
+    }
+
+    #[test]
+    fn validates_mult_pass_output_target_order() {
+        let mut manifest = valid_manifest();
+        manifest.assets.push(EffectAsset {
+            path: "shaders/second.frag".to_string(),
+            kind: EffectAssetKind::FragmentShader,
+        });
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some("half_res".to_string());
+            groups[0].passes.push(EffectPass {
+                id: "composite".to_string(),
+                source: "shaders/second.frag".to_string(),
+                target: None,
+                scale: 1.0,
+            });
+        }
+        assert!(manifest.validate().is_ok());
+
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = None;
+        }
+        assert!(manifest.validate().is_err());
+    }
+
+    #[test]
+    fn accepts_the_77_pass_nova_chain_without_truncation() {
+        let mut manifest = valid_manifest();
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            let mut passes = Vec::with_capacity(77);
+            for index in 0..77 {
+                let id = format!("pass_{index:02}");
+                let target = if index == 76 { None } else { Some(format!("buffer_{index:02}")) };
+                passes.push(EffectPass {
+                    id,
+                    source: "shaders/test.frag".to_string(),
+                    target,
+                    scale: 0.00390625,
+                });
+            }
+            groups[0].passes = passes;
+        }
+        assert!(manifest.validate().is_ok());
+    }
+
+    #[test]
+    fn round_trips_manifest_json_without_losing_runtime_metadata() {
+        let mut manifest = valid_manifest();
+        manifest.runtime.controller = EffectController::JavaScript {
+            entry: "scripts/control.js".to_string(),
+            api: "alight_motion_v1".to_string(),
+        };
+        manifest.assets.push(EffectAsset {
+            path: "scripts/control.js".to_string(),
+            kind: EffectAssetKind::JavaScript,
+        });
+        manifest.capabilities.push(EffectCapability::JavascriptVm);
+        let encoded_result = serde_json::to_string(&manifest);
+        assert!(encoded_result.is_ok(), "manifest serialization must succeed");
+        let encoded = match encoded_result {
+            Ok(value) => value,
+            Err(_) => String::new(),
+        };
+        let decoded_result: Result<EffectBundleManifest, _> = serde_json::from_str(&encoded);
+        assert!(decoded_result.is_ok(), "manifest deserialization must succeed");
+        let decoded = match decoded_result {
+            Ok(value) => value,
+            Err(_) => manifest.clone(),
+        };
+        assert_eq!(decoded, manifest);
+        assert!(decoded.validate().is_ok());
+    }
+
+    #[test]
+    fn validates_javascript_controller_separately_from_shader_renderer() {
+        let mut manifest = valid_manifest();
+        manifest.assets.push(EffectAsset {
+            path: "scripts/control.js".to_string(),
+            kind: EffectAssetKind::JavaScript,
+        });
+        manifest.capabilities.push(EffectCapability::JavascriptVm);
+        manifest.runtime.controller = EffectController::JavaScript {
+            entry: "scripts/control.js".to_string(),
+            api: "alight_motion_v1".to_string(),
+        };
+        assert!(manifest.validate().is_ok());
+    }
+
+    #[test]
+    fn rejects_missing_javascript_runtime_capability() {
+        let mut manifest = valid_manifest();
+        manifest.assets.push(EffectAsset {
+            path: "scripts/control.js".to_string(),
+            kind: EffectAssetKind::JavaScript,
+        });
+        manifest.runtime.controller = EffectController::JavaScript {
+            entry: "scripts/control.js".to_string(),
+            api: "alight_motion_v1".to_string(),
+        };
+        assert!(manifest.validate().is_err());
+    }
+
+    #[test]
+    fn routes_native_geometry_stages_without_fake_glsl_execution() {
+        let mut manifest = valid_manifest();
+        manifest.stage = "bccshatter".to_string();
+        manifest.runtime.renderer = EffectRenderer::NativeStage {
+            stage: "bccshatter".to_string(),
+            handler: "bccshatter".to_string(),
+        };
+        assert!(manifest.validate().is_ok());
+    }
+}
