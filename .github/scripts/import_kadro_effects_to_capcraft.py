@@ -336,7 +336,7 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
         "[effect]",
         f"id = {toml_quote('capcraft.kadro-' + key.removeprefix('kadro-'))}",
         f"name = {toml_quote(name)}",
-        "aliases = [" + ", ".join(toml_quote(alias) for alias in (source_id, key.removeprefix("kadro-"))) + "]",
+        "aliases = [" + ", ".join(toml_quote(alias) for alias in (source_id, "kadro." + key.removeprefix("kadro-"))) + "]",
         "version = 1",
         'kind = "effect"',
         f"category = {toml_quote(category)}",
