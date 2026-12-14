@@ -1370,7 +1370,7 @@ impl GpuContext {
 
     /// Compile or reuse a plug-in compute pipeline. Plug-in source is appended to the
     /// shared EffectCraft WGSL prelude and uses the same fixed bind-group layout as built-ins.
-    /// The result (including failures) is cached by immutable effect ID.
+    /// The result (including failures) is cached by immutable effect ID and pass entry point.
     pub(crate) fn plugin_pipeline(
         &self,
         id: &str,
@@ -1928,8 +1928,10 @@ impl<'g> Enc<'g> {
         } else {
             Some(g.buffer_init(None, bytemuck::cast_slice(values), wgpu::BufferUsages::STORAGE))
         };
+        let zero_aux = if aux.is_none() { Some(self.zeros(src.width, src.height)) } else { None };
+        let aux_image = aux.or(zero_aux.as_ref());
         let sv = src.texture.create_view(&Default::default());
-        let av = aux.map(|image| image.texture.create_view(&Default::default()));
+        let av = aux_image.map(|image| image.texture.create_view(&Default::default()));
         let ov = out.texture.create_view(&Default::default());
         let bg = g.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some(id),
@@ -1942,7 +1944,7 @@ impl<'g> Enc<'g> {
                 wgpu::BindGroupEntry { binding: 4, resource: data.as_ref().unwrap_or(&g.dummy_buf).as_entire_binding() },
             ],
         });
-        let imgs: Vec<&GpuImage> = [Some(src), aux, Some(out)].into_iter().flatten().collect();
+        let imgs: Vec<&GpuImage> = [Some(src), aux_image, Some(out)].into_iter().flatten().collect();
         let enc = self.record(&imgs);
         {
             let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some(entry), timestamp_writes: None });
