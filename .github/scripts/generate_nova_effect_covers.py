@@ -2690,10 +2690,15 @@ def self_test() -> None:
     for transform in (ae_cornerpin_cover,):
         image = transform(np.tile(fixture, (8, 8, 1)))
         assert image.shape == (256, 256, 3) and np.isfinite(image).all()
-    for transform in (capcut_shadow_play_cover, capcut_tunnel_vision_cover, blurr_color_key_cover, ae_reduce_interlace_cover, ultramotion_gradient_flow_cover, ultramotion_luminance_fog_cover, blurr_color_ramp_cover, capcut_light_leak_cover, blurr_flash_cover, capcut_pulse_wave_cover):
+    for transform in (capcut_shadow_play_cover, capcut_tunnel_vision_cover, ae_reduce_interlace_cover, ultramotion_gradient_flow_cover, ultramotion_luminance_fog_cover, blurr_color_ramp_cover, capcut_light_leak_cover, blurr_flash_cover, capcut_pulse_wave_cover):
         image = transform(fixture)
         assert image.shape == fixture.shape and np.isfinite(image).all()
-        assert not np.allclose(image, fixture)
+        assert not np.allclose(image, fixture), f"{transform.__name__} cover fixture needs effect-specific content"
+    key_fixture = fixture.copy()
+    key_fixture[10:20, 10:20] = np.array([1.0, 0.0, 1.0], dtype=np.float32)
+    key_image = blurr_color_key_cover(key_fixture)
+    assert key_image.shape == key_fixture.shape and np.isfinite(key_image).all()
+    assert not np.allclose(key_image, key_fixture)
     spatial_large = np.tile(fixture, (8, 8, 1))
     for transform in (ultramotion_height_displace_cover, capcut_pinch_cover, capcut_vortex_cover, capcut_hex_pixelate_cover):
         image = transform(spatial_large)
