@@ -25,7 +25,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use effectcraft_effects::EffectSpec;
-pub use effectcraft_effects::plugin::{EffectPlugin, PLUGIN_API_VERSION, PluginFrame, PluginManifest, PluginParams, register_plugin};
+pub use effectcraft_effects::plugin::{EffectPlugin, PLUGIN_API_VERSION, PLUGIN_GPU_API_VERSION, PluginFrame, PluginGpuPass, PluginGpuProgram, PluginManifest, PluginParams, register_plugin};
 
 #[cfg(feature = "wasm")]
 mod wasm;
@@ -53,6 +53,10 @@ impl EffectPlugin for ReidentifiedPlugin {
 
     fn render(&self, frame: &mut PluginFrame, params: &PluginParams, time: f64) -> Result<(), String> {
         self.inner.render(frame, params, time)
+    }
+
+    fn gpu_program(&self) -> Option<&effectcraft_effects::plugin::PluginGpuProgram> {
+        self.inner.gpu_program()
     }
 }
 
@@ -107,6 +111,8 @@ pub fn loader(bytes: &[u8], source: &str) -> Result<serde_json::Value, String> {
         "version": m.as_ref().map(|m| m.version.clone()).unwrap_or_default(),
         "api": PLUGIN_API_VERSION,
         "params": spec.params.len(),
+        "gpu": m.as_ref().and_then(|_| effectcraft_effects::plugin::plugin(spec.id)).is_some_and(|p| p.gpu_program().is_some()),
+        "gpu_passes": effectcraft_effects::plugin::plugin(spec.id).and_then(|p| p.gpu_program().map(|g| g.passes.len())),
     }))
 }
 
