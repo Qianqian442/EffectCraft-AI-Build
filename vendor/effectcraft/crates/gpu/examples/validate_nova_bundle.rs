@@ -110,6 +110,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    let rejected_count = rejected.len();
     let report = serde_json::json!({
         "catalog_effects": catalog.effects.len(),
         "prepared": prepared,
@@ -125,7 +126,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     fs::write(report_path, serde_json::to_vec_pretty(&report)?)?;
     println!(
         "Catalog: {}; prepared: {}; compiled GLSL effects: {}; compiled passes: {}; GPU-bindable candidates: {}; rejected/host-blocked: {}",
-        catalog.effects.len(), prepared, compiled, total_passes, bindable_candidates, rejected.len()
+        catalog.effects.len(), prepared, compiled, total_passes, bindable_candidates, rejected_count
     );
     Ok(())
 }
