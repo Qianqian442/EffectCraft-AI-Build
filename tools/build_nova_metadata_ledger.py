@@ -154,7 +154,7 @@ with zipfile.ZipFile(ARCHIVE) as archive:
         "notice": "This ledger is not legal approval, renderer compatibility proof, or evidence that any effect runs in Ae."
     }
 
-OUT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+OUT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print(json.dumps({k: report[k] for k in (
     "archive_sha256", "catalog_records", "unique_ids", "xml_mapped_records",
     "xml_unmapped_records", "provenance_flagged_records", "review_status_counts",
