@@ -2508,6 +2508,19 @@ def render_covers(raw: bytes, output: Path) -> dict:
                 "nova.effect.ae.emboss": {"direction": 45.0, "relief": 1.0, "contrast": 100.0},
                 "nova.effect.ae.fastboxblur": {"blurRadius": 2.0, "repeatEdge": 1.0},
                 "nova.effect.ae.sharpen": {"sharpenAmount": 80.0},
+                "nova.effect.bcc3dimageshatter": {
+                    "scatter": 0.0, "automate": 2, "particleX": 2, "shatter": 1,
+                    "shatterExtra": 4.0, "explosion": 1, "speed": 800.0,
+                    "light": 30.0, "lightAngle": 45.0, "lightColor": "#FFFFFFFF",
+                    "velocity": 3, "speedZ": 15.0, "variance": 5.0,
+                    "velocityAngle": 90.0, "centerOfVelocity": [0.6, 0.4],
+                    "radius": 100.0, "rotX": 60.0, "rotY": 30.0, "rotZ": 30.0,
+                    "rotateVariance": 50.0, "gravity": 400.0, "gravityAngle": 180.0,
+                    "centerOfGravity": [0.5, 0.5], "grid": 75.0, "density": 100.0,
+                    "positionVariance": 0.0, "size": 100.0, "sizeVariance": 0.0,
+                    "xyRatio": 5.0, "opacity": 100.0, "seed": 0.0,
+                    "mixWithOriginal": 0.0,
+                },
 
             }[effect_id],
         }
