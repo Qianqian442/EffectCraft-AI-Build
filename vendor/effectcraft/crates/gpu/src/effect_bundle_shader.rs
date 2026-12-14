@@ -19,19 +19,84 @@ impl From<GlslStage> for ShaderStage {
     }
 }
 
+/// Naga's GLSL frontend accepts desktop GLSL, not the GLSL ES 3.00 profile.
+/// Normalize the portable ES 3.00 declaration subset into equivalent desktop GLSL 450
+/// declarations before parsing. Unsupported declaration forms are left untouched so the
+/// compiler fails closed instead of silently changing shader semantics.
+fn normalize_glsl_es300_for_naga(source: &str) -> String {
+    let is_es300 = source.lines().any(|line| {
+        let line = line.trim();
+        line == "#version 300 es" || line == "#version 300es"
+    });
+    if !is_es300 {
+        return source.to_owned();
+    }
+
+    let mut next_input_location = 0u32;
+    let mut next_output_location = 0u32;
+    let mut next_texture_binding = 0u32;
+    let mut normalized = Vec::with_capacity(source.lines().count());
+
+    for line in source.lines() {
+        let trimmed = line.trim();
+        if trimmed == "#version 300 es" || trimmed == "#version 300es" {
+            normalized.push("#version 450".to_owned());
+        } else if trimmed.starts_with("precision ")
+            && (trimmed.ends_with(';') || trimmed.ends_with("; //"))
+        {
+            // Precision statements are mandatory ES syntax but have no desktop GLSL meaning.
+        } else if let Some(declaration) = trimmed.strip_prefix("in ") {
+            if declaration.ends_with(';') && !declaration.contains('=') {
+                normalized.push(format!(
+                    "layout(location = {}) in {}",
+                    next_input_location, declaration
+                ));
+                next_input_location += 1;
+            } else {
+                normalized.push(line.to_owned());
+            }
+        } else if let Some(declaration) = trimmed.strip_prefix("out ") {
+            if declaration.ends_with(';') && !declaration.contains('=') {
+                normalized.push(format!(
+                    "layout(location = {}) out {}",
+                    next_output_location, declaration
+                ));
+                next_output_location += 1;
+            } else {
+                normalized.push(line.to_owned());
+            }
+        } else if let Some(declaration) = trimmed.strip_prefix("uniform sampler2D ") {
+            if declaration.ends_with(';') && !declaration.contains('=') {
+                normalized.push(format!(
+                    "layout(binding = {}) uniform sampler2D {}",
+                    next_texture_binding, declaration
+                ));
+                next_texture_binding += 1;
+            } else {
+                normalized.push(line.to_owned());
+            }
+        } else {
+            normalized.push(line.to_owned());
+        }
+    }
+
+    normalized.join("\\n")
+}
+
 /// Parse GLSL, validate its IR, and translate it to WGSL for the wgpu backend.
 /// The caller must supply the actual stage; guessing a stage can silently change shader semantics.
 pub fn compile_glsl_to_wgsl(source: &str, stage: GlslStage) -> Result<String, String> {
     if source.trim().is_empty() {
         return Err("GLSL source is empty".to_owned());
     }
+    let normalized_source = normalize_glsl_es300_for_naga(source);
     let options = glsl::Options {
         stage: stage.into(),
         defines: Default::default(),
     };
     let mut frontend = glsl::Frontend::default();
     let module = frontend
-        .parse(&options, source)
+        .parse(&options, &normalized_source)
         .map_err(|errors| format!("GLSL parse failed: {errors:?}"))?;
     let info = Validator::new(ValidationFlags::all(), Capabilities::all())
         .validate(&module)
@@ -63,11 +128,19 @@ mod tests {
             out vec4 fragColor;
             void main() { fragColor = texture(inputImg, acScreenNorm); }
         "#;
+        let normalized = normalize_glsl_es300_for_naga(source);
+        assert!(normalized.contains("#version 450"));
+        assert!(!normalized.contains("precision highp"));
+        assert!(normalized.contains("layout(location = 0) in vec2 acScreenNorm;"));
+        assert!(normalized.contains("layout(location = 0) out vec4 fragColor;"));
+        assert!(normalized.contains("layout(binding = 0) uniform sampler2D inputImg;"));
+
         let result = compile_glsl_to_wgsl(source, GlslStage::Fragment);
-        assert!(result.is_ok(), "ES 3.00 texture shader should parse: {result:?}");
+        assert!(result.is_ok(), "ES 3.00 texture shader should translate: {result:?}");
         let wgsl = result.unwrap_or_default();
         assert!(wgsl.contains("@fragment"));
         assert!(wgsl.contains("inputImg"));
+        assert!(wgsl.contains("@group(0) @binding(0)"));
     }
 
     #[test]
