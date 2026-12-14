@@ -10,7 +10,7 @@ rust-version.workspace = true
 workspace = true
 
 [dependencies]
-naga = { version = "30.0.1", features = ["glsl-in", "wgsl-out"] }
+naga = { version = "30.0.1", features = ["glsl-in", "wgsl-in", "wgsl-out"] }
 roxmltree = "0.21.2"
 serde = { workspace = true }
 serde_json = { workspace = true }
