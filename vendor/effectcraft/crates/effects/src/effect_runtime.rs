@@ -267,6 +267,7 @@ mod tests {
             "entry": "scripts/controller.js",
             "api": "nova_v1"
         });
+        value["capabilities"].as_array_mut().expect("capability array").push(json!("javascript_vm"));
         value["assets"].as_array_mut().expect("asset array").push(json!({
             "path": "scripts/controller.js",
             "kind": "java_script"
