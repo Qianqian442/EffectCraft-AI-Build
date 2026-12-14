@@ -912,7 +912,7 @@ mod glsl_texture_binding_translation_tests {
 
 #[cfg(test)]
 mod api_v2_bundle_binding_tests {
-    use super::bundle_input_bindings;
+    use super::bundle_shader_bindings;
 
     #[test]
     fn accepts_one_explicit_sampled_image_and_sampler() {
