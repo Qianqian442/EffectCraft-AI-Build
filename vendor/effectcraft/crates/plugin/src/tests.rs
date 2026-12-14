@@ -235,7 +235,8 @@ fn structured_manifest(id: &str) -> String {
           {{"id":"title","name":"Title","type":"text","default":"Hello"}},
           {{"id":"lut","name":"LUT","type":"file","default":"warm.cube","filters":["cube","3dl"]}},
           {{"id":"source","name":"Source","type":"layer","default":null}},
-          {{"id":"ramp","name":"Ramp","type":"gradient","default":{{"colors":[[0.0,[1.0,1.0,1.0,1.0]],[1.0,[0.0,0.0,0.0,1.0]]],"opacities":[[0.0,1.0],[1.0,1.0]]}}}}
+          {{"id":"ramp","name":"Ramp","type":"gradient","default":{{"colors":[[0.0,[1.0,1.0,1.0,1.0]],[1.0,[0.0,0.0,0.0,1.0]]],"opacities":[[0.0,1.0],[1.0,1.0]]}}}},
+          {{"id":"path","name":"Path","type":"path","default":{{"vertices":[[0.0,0.0],[1.0,1.0]],"in_tangents":[],"out_tangents":[],"closed":true}}}}
         ]}}"#
     )
 }
