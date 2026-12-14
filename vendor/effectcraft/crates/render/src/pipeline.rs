@@ -701,7 +701,7 @@ impl<'a> Renderer<'a> {
                     }
                 }
                 k += 1;
-                let params = self.effect_params(ctx, g);
+                let params = self.effect_params(ctx, layer, g);
                 let host = FxHost { index: *i, ..host };
                 let env = EffectEnv { host: Some(&host), effect_index: *i, ..env };
                 let ectx = EffectCtx { params: &params, time: lt.seconds(), layer_size, seed: g.uid as u32, adjustment, env };
@@ -716,7 +716,7 @@ impl<'a> Renderer<'a> {
                 }
             } else if let StackEffect::Bundle(effect) = runtime {
                 k += 1;
-                let params = self.effect_params(ctx, g);
+                let params = self.effect_params(ctx, layer, g);
                 let host = FxHost { index: *i, ..host };
                 let env = EffectEnv { host: Some(&host), effect_index: *i, ..env };
                 let ectx = EffectCtx {
