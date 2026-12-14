@@ -508,7 +508,7 @@ mod catalog_tests {
         assert!(normalized.contains("uniform vec4 glowColor"));
         assert!(normalized.contains("uniform float strength"));
         assert!(normalized.contains("layout(location = 0) out vec4 fragColor"));
-        assert!(normalized.contains("texture(inputImg"));
+        assert!(normalized.contains("texture(sampler2D(inputImg_texture, inputImg_sampler)"));
         assert!(!normalized.contains("precision highp"));
         let translated = fragment_glsl_to_wgsl(&normalized).expect("normalized archive shader should validate");
         assert!(translated.contains("@fragment"));
