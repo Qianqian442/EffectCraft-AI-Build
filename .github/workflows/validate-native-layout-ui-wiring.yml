@@ -8,6 +8,7 @@ on:
       - ".github/workflows/validate-native-layout-ui-wiring.yml"
       - "vendor/effectcraft/crates/ui-egui/src/hooks.rs"
       - "vendor/effectcraft/crates/ui-egui/src/header.rs"
+      - "vendor/effectcraft/crates/nova-shaders/src/lib.rs"
   workflow_dispatch:
 
 permissions:
