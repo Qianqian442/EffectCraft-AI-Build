@@ -20,7 +20,7 @@ jobs:
   import:
     name: Generate API-v2 effect catalog
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -57,17 +57,25 @@ jobs:
               xml_count = sum(name.startswith("effects_xml/") and name.endswith(".xml") for name in archive.namelist())
               print(f"ZIP integrity OK; XML files: {xml_count}")
           PY
+      - uses: dtolnay/rust-toolchain@stable
       - name: Batch import all effect manifests
         run: |
           python .github/scripts/run_nova_effect_batch.py \
             --archive /tmp/nova-effects.zip \
             --output-dir /tmp/nova-effect-output \
             --expected-effects "${{ inputs.expected_effects }}"
+      - name: Compile every imported GLSL pass and classify runtime blockers
+        run: |
+          cargo run --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --example validate_nova_bundle -- \
+            /tmp/nova-effect-output/effect-bundle-catalog.json \
+            /tmp/nova-effect-output/assets \
+            /tmp/nova-effect-output/runtime-validation-report.json
       - uses: actions/upload-artifact@v4
         with:
           name: nova-effect-batch-import
           path: |
             /tmp/nova-effect-output/effect-bundle-catalog.json
             /tmp/nova-effect-output/effect-bundle-import-report.json
+            /tmp/nova-effect-output/runtime-validation-report.json
           if-no-files-found: error
           retention-days: 30
