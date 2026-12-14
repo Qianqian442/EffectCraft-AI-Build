@@ -439,7 +439,7 @@ mod gpu_api_tests {
     use super::*;
 
     #[test]
-    fn gpu_program_checks_api_entry_and_source_budget() {
+    fn gpu_program_checks_pass_entries_and_source_budget() {
         let valid = PluginGpuProgram {
             api: PLUGIN_GPU_API_VERSION,
             wgsl: "@compute @workgroup_size(16, 16) fn plugin_main() {}".into(),
