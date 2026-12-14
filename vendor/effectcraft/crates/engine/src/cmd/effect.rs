@@ -181,7 +181,7 @@ fn bundle_apply(s: &mut Session, p: &Value) -> Result<Value> {
     let id = str_p(p, "effect").ok_or_else(|| bad("effect.bundle.apply", "missing effect ID"))?;
     let effect = effectcraft_effects::effect_runtime::find_registered(id).map_err(EngineError::Other)?
         .ok_or_else(|| bad("effect.bundle.apply", format!("effect {id} is not registered")))?;
-    if !matches!(effect.renderer, effectcraft_effects::effect_runtime::PreparedRenderer::Glsl { .. }) {
+    if !matches!(&effect.renderer, effectcraft_effects::effect_runtime::PreparedRenderer::Glsl { .. }) {
         return Err(EngineError::Other(format!("effect {id} has no executable GLSL renderer in this host")));
     }
     let (cid, layer_ids) = layers_p(s, p)?;
