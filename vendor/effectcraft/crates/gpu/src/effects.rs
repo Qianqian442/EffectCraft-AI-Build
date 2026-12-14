@@ -738,6 +738,29 @@ fn pointwise(e: &mut Enc, id: &str, ctx: &EffectCtx, b: GBuf) -> Option<GBuf> {
 }
 
 #[cfg(test)]
+mod glsl_texture_binding_translation_tests {
+    use super::bundle_input_bindings;
+
+    #[test]
+    fn translated_glsl_sampler2d_exposes_one_bindable_texture_pair() {
+        let source = r#"#version 300 es
+            precision highp float;
+            uniform sampler2D inputImg;
+            in vec2 acScreenNorm;
+            out vec4 fragColor;
+            void main() { fragColor = texture(inputImg, acScreenNorm); }
+        "#;
+        let wgsl = crate::effect_bundle_shader::compile_glsl_to_wgsl(
+            source, crate::effect_bundle_shader::GlslStage::Fragment,
+        ).expect("GLSL input sampler should translate");
+        assert!(
+            bundle_input_bindings(&wgsl).is_some(),
+            "translated shader must expose one texture/sampler pair: {wgsl}"
+        );
+    }
+}
+
+#[cfg(test)]
 mod api_v2_bundle_binding_tests {
     use super::bundle_input_bindings;
 
