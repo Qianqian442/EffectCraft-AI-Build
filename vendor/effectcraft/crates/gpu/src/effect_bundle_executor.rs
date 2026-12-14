@@ -450,3 +450,134 @@ mod tests {
         assert!(validate_planned_pass_order(&plan, &[]).unwrap_err().contains("planned 2 passes"));
     }
 }
+
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod gpu_texture_handoff_tests {
+    use super::*;
+    use crate::effect_bundle_plan::{GroupExecutionPlan, PassTargetSize, ScheduledPass};
+
+    /// Exercises a real producer -> sampled texture -> consumer chain on an available adapter.
+    /// Headless machines without a wgpu adapter skip; CI can require hardware/software GPU by
+    /// setting EFFECTCRAFT_REQUIRE_GPU=1.
+    #[test]
+    fn second_pass_samples_the_first_pass_render_target() {
+        crate::tests::hold_gpu_lock();
+        pollster::block_on(async {
+            let instance = wgpu::Instance::new(
+                wgpu::InstanceDescriptor::new_without_display_handle().with_env()
+            );
+            let adapter = match instance.request_adapter(&wgpu::RequestAdapterOptions::default()).await {
+                Ok(adapter) => adapter,
+                Err(error) => {
+                    assert!(
+                        !std::env::var("EFFECTCRAFT_REQUIRE_GPU").is_ok_and(|v| v == "1"),
+                        "required GPU adapter unavailable: {error}"
+                    );
+                    eprintln!("multi-pass texture handoff test skipped: no adapter ({error})");
+                    return;
+                }
+            };
+            let (device, queue) = match adapter.request_device(&wgpu::DeviceDescriptor::default()).await {
+                Ok(pair) => pair,
+                Err(error) => {
+                    assert!(
+                        !std::env::var("EFFECTCRAFT_REQUIRE_GPU").is_ok_and(|v| v == "1"),
+                        "required GPU device unavailable: {error}"
+                    );
+                    eprintln!("multi-pass texture handoff test skipped: no device ({error})");
+                    return;
+                }
+            };
+
+            let format = wgpu::TextureFormat::Rgba8Unorm;
+            let plan = GroupExecutionPlan {
+                group_id: "texture_handoff".into(),
+                passes: vec![
+                    ScheduledPass {
+                        group_id: "texture_handoff".into(),
+                        pass_id: "producer".into(),
+                        output_target: Some("intermediate".into()),
+                        output_size: PassTargetSize { width: 8, height: 8 },
+                        is_final_output: false,
+                    },
+                    ScheduledPass {
+                        group_id: "texture_handoff".into(),
+                        pass_id: "consumer".into(),
+                        output_target: None,
+                        output_size: PassTargetSize { width: 8, height: 8 },
+                        is_final_output: true,
+                    },
+                ],
+            };
+            let targets = allocate_effect_group_targets(&device, &plan, format)
+                .expect("all planned render targets allocate");
+            assert_eq!(targets.len(), 2);
+            assert_eq!(targets[0].id, "intermediate");
+
+            let producer_source = r#"
+                @fragment
+                fn main() -> @location(0) vec4<f32> {
+                    return vec4<f32>(0.25, 0.5, 0.75, 1.0);
+                }
+            "#;
+            let consumer_source = r#"
+                @group(0) @binding(0) var source_texture: texture_2d<f32>;
+                @group(0) @binding(1) var source_sampler: sampler;
+                @fragment
+                fn main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+                    return textureSample(source_texture, source_sampler, position.xy / vec2<f32>(8.0, 8.0));
+                }
+            "#;
+            let producer = create_effect_render_pipeline(&device, "producer", producer_source, &[], format);
+            let texture_slots = [EffectTextureSlot { texture_binding: 0, sampler_binding: 1 }];
+            let consumer_layout = create_effect_bind_group_layout(&device, &texture_slots, None)
+                .expect("consumer texture layout");
+            let consumer = create_effect_render_pipeline(
+                &device, "consumer", consumer_source, &[&consumer_layout], format
+            );
+            let sampler = create_effect_sampler(&device, wgpu::FilterMode::Nearest);
+            let handoff = [EffectTextureInput {
+                texture_binding: 0,
+                sampler_binding: 1,
+                view: &targets[0].view,
+                sampler: &sampler,
+            }];
+            let consumer_bind_group = create_effect_bind_group(
+                &device, "producer output -> consumer input", &consumer_layout, &handoff, None
+            ).expect("the second pass binds the first pass output texture");
+
+            let draws = [
+                EffectPassDraw {
+                    group_id: "texture_handoff",
+                    id: "producer",
+                    output_target: Some("intermediate"),
+                    pipeline: &producer,
+                    bind_groups: &[],
+                    output: &targets[0].view,
+                    clear: Some(wgpu::Color::BLACK),
+                },
+                EffectPassDraw {
+                    group_id: "texture_handoff",
+                    id: "consumer",
+                    output_target: None,
+                    pipeline: &consumer,
+                    bind_groups: &[(0, &consumer_bind_group)],
+                    output: &targets[1].view,
+                    clear: Some(wgpu::Color::BLACK),
+                },
+            ];
+
+            execute_planned_effect_group(&device, &queue, &plan, &draws)
+                .expect("the two passes encode and submit in declared order");
+            let _ = device.poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(std::time::Duration::from_secs(5)),
+            });
+            assert!(
+                pollster::block_on(device.pop_error_scope()).is_none(),
+                "wgpu reported a validation error in the real multi-pass handoff"
+            );
+        });
+    }
+}
