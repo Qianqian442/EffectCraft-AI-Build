@@ -600,26 +600,40 @@ mod gpu_texture_handoff_tests {
             let consumer_source = r#"
                 @group(0) @binding(0) var source_texture: texture_2d<f32>;
                 @group(0) @binding(1) var source_sampler: sampler;
+                @group(0) @binding(2) var second_texture: texture_2d<f32>;
+                @group(0) @binding(3) var second_sampler: sampler;
                 @fragment
                 fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-                    return textureSample(source_texture, source_sampler, uv);
+                    return (textureSample(source_texture, source_sampler, uv)
+                        + textureSample(second_texture, second_sampler, uv)) * 0.5;
                 }
             "#;
             let producer = create_effect_render_pipeline(&device, "producer", producer_source, &[], format);
-            let texture_slots = [EffectTextureSlot { texture_binding: 0, sampler_binding: 1 }];
+            let texture_slots = [
+                EffectTextureSlot { texture_binding: 0, sampler_binding: 1 },
+                EffectTextureSlot { texture_binding: 2, sampler_binding: 3 },
+            ];
             let consumer_layout = create_effect_bind_group_layout_with_options(
                 &device, &texture_slots, &[], false,
-            ).expect("nearest-only consumer texture layout");
+            ).expect("nearest-only multi-texture consumer layout");
             let consumer = create_effect_render_pipeline(
                 &device, "consumer", consumer_source, &[&consumer_layout], format
             );
             let sampler = create_effect_sampler(&device, wgpu::FilterMode::Nearest);
-            let handoff = [EffectTextureInput {
-                texture_binding: 0,
-                sampler_binding: 1,
-                view: &targets[0].view,
-                sampler: &sampler,
-            }];
+            let handoff = [
+                EffectTextureInput {
+                    texture_binding: 0,
+                    sampler_binding: 1,
+                    view: &targets[0].view,
+                    sampler: &sampler,
+                },
+                EffectTextureInput {
+                    texture_binding: 2,
+                    sampler_binding: 3,
+                    view: &targets[0].view,
+                    sampler: &sampler,
+                },
+            ];
             let consumer_bind_group = create_effect_bind_group(
                 &device, "producer output -> consumer input", &consumer_layout, &handoff, None
             ).expect("the second pass binds the first pass output texture");
