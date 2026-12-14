@@ -209,6 +209,27 @@ impl Gpu {
         &self.ctx
     }
 
+    /// Execute a prepared API-v2 effect group on this compositor's shared wgpu device.
+    ///
+    /// The caller prepares each pass pipeline and bind groups (including prior-pass texture
+    /// views), while this method guarantees the group is submitted through the same device and
+    /// queue used by the live compositor. This is the host-facing integration point; merely
+    /// compiling a bundle or allocating its targets does not execute it.
+    pub fn execute_effect_bundle_group(
+        &self,
+        plan: &effect_bundle_plan::GroupExecutionPlan,
+        draws: &[effect_bundle_executor::EffectPassDraw<'_>],
+    ) -> Result<(), String> {
+        self.ctx.check_health().map_err(|error| error.to_string())?;
+        effect_bundle_executor::execute_planned_effect_group(
+            &self.ctx.device,
+            &self.ctx.queue,
+            plan,
+            draws,
+        )?;
+        self.ctx.check_health().map_err(|error| error.to_string())
+    }
+
     pub fn device(&self) -> &wgpu::Device {
         &self.ctx.device
     }
