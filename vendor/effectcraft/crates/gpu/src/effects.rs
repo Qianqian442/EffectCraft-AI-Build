@@ -312,15 +312,14 @@ pub(crate) fn run_bundle(
     mut current: GBuf,
     levels: Option<f32>,
 ) -> Option<GBuf> {
-    if !effect.textures.is_empty() {
-        log::debug!(
-            "API-v2 effect {} declares auxiliary textures that are not yet wired to the live layer renderer",
-            effect.id
-        );
+    // Content and pass-buffer textures are the first supported sources. History, backdrop,
+    // layer, audio, state and external asset textures need host-owned resources and fail closed.
+    if effect.textures.iter().any(|texture|
+        !matches!(texture.source.as_str(), "content" | "buffer") || texture.asset.is_some()
+    ) {
+        log::debug!("API-v2 effect {} declares texture sources not yet available in the layer compositor", effect.id);
         return None;
     }
-    // Rgba32Float is not filterable on every mobile adapter. Use a filtering sampler
-    // when the feature exists; otherwise keep the shader executable with nearest sampling.
     let filterable = e.g.device.features().contains(wgpu::Features::FLOAT32_FILTERABLE);
     let compiled = crate::effect_bundle_shader::compile_prepared_effect(effect).ok()?;
     if compiled.is_empty() { return None; }
@@ -332,6 +331,7 @@ pub(crate) fn run_bundle(
         let targets = crate::effect_bundle_executor::allocate_effect_group_targets(
             &e.g.device, plan, crate::context::FORMAT,
         ).ok()?;
+        // content/inputImg always means the input to this group, not the previous pass output.
         let source_view = current.img.texture.create_view(&wgpu::TextureViewDescriptor::default());
         let sampler = crate::effect_bundle_executor::create_effect_sampler(
             &e.g.device, if filterable { wgpu::FilterMode::Linear } else { wgpu::FilterMode::Nearest },
@@ -340,31 +340,56 @@ pub(crate) fn run_bundle(
         let mut bind_groups = Vec::with_capacity(group.passes.len());
         let mut uniform_buffers_per_pass = Vec::with_capacity(group.passes.len());
         for (index, pass) in group.passes.iter().enumerate() {
+            let scheduled = plan.passes.get(index)?;
             let bindings = bundle_shader_bindings(&pass.wgsl)?;
-            let slots = [crate::effect_bundle_executor::EffectTextureSlot {
-                texture_binding: bindings.texture,
-                sampler_binding: bindings.sampler,
-            }];
+            let texture_slots: Vec<_> = bindings.textures.iter().map(|texture|
+                crate::effect_bundle_executor::EffectTextureSlot {
+                    texture_binding: texture.texture,
+                    sampler_binding: texture.sampler,
+                }
+            ).collect();
             let uniform_slots: Vec<_> = bindings.uniforms.iter().map(|uniform|
                 crate::effect_bundle_executor::EffectUniformSlot { binding: uniform.binding }
             ).collect();
             let layout = crate::effect_bundle_executor::create_effect_bind_group_layout_with_options(
-                &e.g.device, &slots, &uniform_slots, filterable,
+                &e.g.device, &texture_slots, &uniform_slots, filterable,
             ).ok()?;
-            let input_view = if index == 0 { &source_view } else { &targets[index - 1].view };
-            let input = [crate::effect_bundle_executor::EffectTextureInput {
-                texture_binding: bindings.texture,
-                sampler_binding: bindings.sampler,
-                view: input_view,
-                sampler: &sampler,
-            }];
+            let mut inputs = Vec::with_capacity(bindings.textures.len());
+            for texture in &bindings.textures {
+                let declared = effect.textures.iter().find(|input| input.id == texture.name);
+                let source = declared.map(|input| input.source.as_str()).or_else(|| {
+                    if texture.name == "inputImg" { Some("content") } else { None }
+                })?;
+                let view = match source {
+                    "content" => &source_view,
+                    "buffer" => {
+                        let target_index = plan.passes.iter().position(|candidate|
+                            candidate.output_target.as_deref() == Some(texture.name.as_str())
+                        )?;
+                        if target_index >= index { return None; }
+                        &targets.get(target_index)?.view
+                    }
+                    _ => return None,
+                };
+                inputs.push(crate::effect_bundle_executor::EffectTextureInput {
+                    texture_binding: texture.texture,
+                    sampler_binding: texture.sampler,
+                    view,
+                    sampler: &sampler,
+                });
+            }
+            let pixel_scale = current.scale
+                * (scheduled.output_size.width as f64 / current.img.width.max(1) as f64);
+            let output_size = [scheduled.output_size.width, scheduled.output_size.height];
             let uniform_buffers = create_bundle_uniform_buffers(
                 &e.g.device, &e.g.queue, &bindings.uniforms, effect, ctx,
+                index, output_size, pixel_scale,
             )?;
-            let uniform_refs: Vec<_> = uniform_buffers.iter().map(|(binding, buffer)| (*binding, buffer)).collect();
+            let uniform_refs: Vec<_> = uniform_buffers.iter()
+                .map(|(binding, buffer)| (*binding, buffer)).collect();
             let bind_group = crate::effect_bundle_executor::create_effect_bind_group_with_uniforms(
-                &e.g.device, &format!("{}:{} input", effect.id, pass.id),
-                &layout, &input, &uniform_refs,
+                &e.g.device, &format!("{}:{} inputs", effect.id, pass.id),
+                &layout, &inputs, &uniform_refs,
             ).ok()?;
             uniform_buffers_per_pass.push(uniform_buffers);
             let pipeline = crate::effect_bundle_executor::create_effect_render_pipeline(
