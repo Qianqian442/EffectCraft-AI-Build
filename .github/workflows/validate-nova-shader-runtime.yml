@@ -92,7 +92,9 @@ jobs:
           pub const CATEGORIES: &[&str] = &[
               "Utility",
           ];
-          pub const TIME_DEPENDENT: &[&str] = &[];
+          pub const TIME_DEPENDENT: &[&str] = &[
+              "com.alightcreative.effects.city_sdf",
+          ];
           RS
           cp vendor/effectcraft/crates/effects/src/sdf3d.rs "$TMP/engine/crates/effects/src/sdf3d.rs"
           cp vendor/effectcraft/crates/effects/src/sim2.rs "$TMP/engine/crates/effects/src/sim2.rs"
