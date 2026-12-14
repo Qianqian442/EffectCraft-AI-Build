@@ -1471,7 +1471,7 @@ uniform shader image; uniform float2 size; uniform float2 center; half4 main(flo
         ],
         "sksl": "// NOVA_ARCHIVE_EFFECT_PORT_V1: silver monochrome grade.\nuniform shader image;uniform float intensity;half4 main(float2 coord){half4 c=image.eval(coord);float y=dot(float3(c.rgb),float3(0.299,0.587,0.114));float3 silver=float3(y*0.88,y*0.94,y);return half4(mix(float3(c.rgb),silver,clamp(intensity,0.0,1.0)),c.a);}",
         "cover_file": "nova-effect-capcut-silver.png"
-    }
+    },
 
     {
         "id": "nova-ae-alpha-from-max",
