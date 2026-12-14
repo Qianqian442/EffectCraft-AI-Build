@@ -905,6 +905,20 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                 app.ui.focused = crate::dock::PanelKind::EffectsPresets;
                 crate::panels::effect_controls::choose_files_after_apply(app, &applied);
             }
+            if let Apply::Bundle(id) = &apply {
+                match app.compile_effect_bundle(id) {
+                    Ok(groups) => {
+                        let passes: usize = groups.iter().map(|group| group.passes.len()).sum();
+                        app.ui.status = format!(
+                            "已创建参数实例，{} 个 GLSL 分组、{} 个 Pass 编译通过；GPU 输入纹理绑定与实时预览尚未接通。",
+                            groups.len(), passes
+                        );
+                    }
+                    Err(error) => {
+                        app.ui.status = format!("效果实例已创建，但 GLSL 编译失败：{error}");
+                    }
+                }
+            }
         }
     }
 }
