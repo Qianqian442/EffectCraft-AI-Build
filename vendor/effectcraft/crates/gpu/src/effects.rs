@@ -347,7 +347,7 @@ pub fn validate_effect_bundle_wgsl_bindings(
             let normalized = field.name.strip_prefix("u_")
                 .or_else(|| field.name.strip_prefix("i_"))
                 .or_else(|| field.name.strip_prefix("param_"))
-                .unwrap_or(&field.name);
+                .unwrap_or(field.name.as_str());
             if !effect.params.iter().any(|parameter|
                 parameter.id == field.name || parameter.source_tag == field.name
                     || parameter.id.eq_ignore_ascii_case(normalized)
