@@ -1260,4 +1260,46 @@ mod api_v2_bundle_binding_tests {
             binding.name == "lookupImg" && binding.texture == 2 && binding.sampler == 3
         ));
     }
+    #[test]
+    fn parses_audio_spectrum_layer_ids_strictly() {
+        assert_eq!(parse_audio_spectrum_texture_source("audio_spectrum:42"), Some(42));
+        assert_eq!(parse_audio_spectrum_texture_source("audio_spectrum:0"), Some(0));
+        assert_eq!(parse_audio_spectrum_texture_source("audio_spectrum:"), None);
+        assert_eq!(parse_audio_spectrum_texture_source("audio_spectrum:-1"), None);
+        assert_eq!(parse_audio_spectrum_texture_source("audio_spectrum:abc"), None);
+        assert_eq!(parse_audio_spectrum_texture_source("audio:42"), None);
+    }
+
+    #[test]
+    fn builds_stereo_spectrum_rows_from_audio_samples() {
+        const N: usize = 512;
+        let mut samples = vec![0.0f32; N * 2];
+        let frequency = 10.0f32 * 22_050.0 / N as f32;
+        for n in 0..N {
+            let wave = (std::f32::consts::TAU * frequency * n as f32 / 22_050.0).sin() * 0.8;
+            samples[n * 2] = wave;
+            samples[n * 2 + 1] = wave * 0.5;
+        }
+        let image = audio_spectrum_image(&samples).expect("valid stereo audio window");
+        assert_eq!((image.width, image.height), (256, 2));
+        let left_peak = (0..256).max_by(|a, b|
+            image.data[*a][0].total_cmp(&image.data[*b][0])
+        ).expect("left spectrum bins");
+        let right_peak = (0..256).max_by(|a, b|
+            image.data[256 + *a][0].total_cmp(&image.data[256 + *b][0])
+        ).expect("right spectrum bins");
+        assert_eq!(left_peak, 10);
+        assert_eq!(right_peak, 10);
+        assert!(image.data[10][0] > image.data[256 + 10][0]);
+        assert!(image.data.iter().all(|pixel| pixel[3] == 1.0));
+    }
+
+    #[test]
+    fn rejects_incomplete_or_non_finite_audio_windows() {
+        assert!(audio_spectrum_image(&vec![0.0; 1023]).is_none());
+        let mut samples = vec![0.0f32; 1024];
+        samples[17] = f32::NAN;
+        assert!(audio_spectrum_image(&samples).is_none());
+    }
+
 }
