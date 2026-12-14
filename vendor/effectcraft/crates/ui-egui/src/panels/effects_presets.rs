@@ -832,18 +832,33 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
             }
         }
     }
-    // Prepared API-v2 bundles are loaded by the host and queried through the engine command.
-    // Only effects that passed asset and capability checks appear here.
-    let bundle_value = app.session.execute("effect.bundle.list", json!({"filter": query}));
-    let mut bundles: Vec<(String, String, String)> = bundle_value.ok()
-        .and_then(|value| value.get("effects").and_then(serde_json::Value::as_array).cloned())
-        .unwrap_or_default().into_iter().filter_map(|value| {
-            Some((
-                value.get("id")?.as_str()?.to_string(),
-                value.get("name")?.as_str()?.to_string(),
-                value.get("category").and_then(serde_json::Value::as_str).unwrap_or("Nova").to_string(),
-            ))
-        }).collect();
+    // Cache the API-v2 registry snapshot; the panel redraws every frame, so querying the
+    // engine on every repaint would repeatedly serialize the whole effect catalog.
+    let bundle_cache_id = egui::Id::new("effects-api-v2-registry-cache");
+    if force_scan {
+        ctx.data_mut(|data| { data.remove_temp::<Vec<(String, String, String)>>(bundle_cache_id); });
+    }
+    let cached_bundles = ctx.data(|data| data.get_temp::<Vec<(String, String, String)>>(bundle_cache_id));
+    let all_bundles = if let Some(cached) = cached_bundles {
+        cached
+    } else {
+        let loaded = app.session.execute("effect.bundle.list", json!({}));
+        let rows: Vec<(String, String, String)> = loaded.ok()
+            .and_then(|value| value.get("effects").and_then(serde_json::Value::as_array).cloned())
+            .unwrap_or_default().into_iter().filter_map(|value| {
+                Some((
+                    value.get("id")?.as_str()?.to_string(),
+                    value.get("name")?.as_str()?.to_string(),
+                    value.get("category").and_then(serde_json::Value::as_str).unwrap_or("Nova").to_string(),
+                ))
+            }).collect();
+        ctx.data_mut(|data| data.insert_temp(bundle_cache_id, rows.clone()));
+        rows
+    };
+    let mut bundles: Vec<_> = all_bundles.into_iter().filter(|(id, name, category)| {
+        query.is_empty() || id.to_lowercase().contains(&query)
+            || name.to_lowercase().contains(&query) || category.to_lowercase().contains(&query)
+    }).collect();
     bundles.sort_by_key(|(_, name, _)| name.to_lowercase());
     if !bundles.is_empty() && folder_row(app, ui, &lp, list, &mut y, &mut nav,
         "api-v2-bundles", "Nova 效果库", 1, 0.0, searching, None) {
