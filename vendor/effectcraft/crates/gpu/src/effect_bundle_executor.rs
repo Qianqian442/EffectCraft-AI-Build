@@ -327,6 +327,17 @@ pub fn create_effect_bind_group_with_uniforms(
     }))
 }
 
+/// One concrete GPU render pass prepared for ordered command encoding.
+pub struct EffectPassDraw<'a> {
+    pub group_id: &'a str,
+    pub id: &'a str,
+    pub output_target: Option<&'a str>,
+    pub pipeline: &'a wgpu::RenderPipeline,
+    pub bind_groups: &'a [(u32, &'a wgpu::BindGroup)],
+    pub output: &'a wgpu::TextureView,
+    pub clear: Option<wgpu::Color>,
+}
+
 /// Validate that executable draws exactly match the planner's pass order and IDs.
 fn validate_planned_pass_order(plan: &GroupExecutionPlan, draws: &[EffectPassDraw<'_>]) -> Result<(), String> {
     if plan.passes.len() != draws.len() {
