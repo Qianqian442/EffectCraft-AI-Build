@@ -1,0 +1,50 @@
+name: Validate Effect Plug-in API
+
+on:
+  push:
+    branches: [ae/plugin-api-wasm-gpu-20261214]
+    paths:
+      - 'vendor/effectcraft/crates/effects/src/plugin.rs'
+      - 'vendor/effectcraft/crates/plugin/src/**'
+      - 'vendor/effectcraft/docs/plugins.md'
+      - '.github/workflows/validate-effect-plugin-api.yml'
+  pull_request:
+    paths:
+      - 'vendor/effectcraft/crates/effects/src/plugin.rs'
+      - 'vendor/effectcraft/crates/plugin/src/**'
+      - 'vendor/effectcraft/crates/gpu/src/effects.rs'
+      - 'vendor/effectcraft/docs/plugins.md'
+      - '.github/workflows/validate-effect-plugin-api.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: effect-plugin-api-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  plugin-api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: vendor/effectcraft -> target
+      - name: Check formatting
+        working-directory: vendor/effectcraft
+        run: cargo fmt --all -- --check
+      - name: Test effect registry and typed controls
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects plugin:: --lib --locked
+      - name: Test sandboxed WASM loader and GPU manifest bridge
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-plugin --features wasm --lib --locked
+      - name: Compile GPU multipass integration
+        working-directory: vendor/effectcraft
+        run: cargo check -p effectcraft-gpu --locked
