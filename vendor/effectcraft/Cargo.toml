@@ -109,7 +109,7 @@ filmcraft-geom = { git = "https://github.com/storytold/filmcraft", rev = "09aaf9
 
 # gpu (the same wgpu eframe / egui-wgpu use)
 wgpu = { version = "30.0.1", features = ["fragile-send-sync-non-atomic-wasm"] }
-naga = { version = "30.0.1", features = ["glsl-in", "wgsl-out"] }
+naga = { version = "30.0.1", features = ["glsl-in", "wgsl-in", "wgsl-out"] }
 bytemuck = "1"
 pollster = "1"
 
