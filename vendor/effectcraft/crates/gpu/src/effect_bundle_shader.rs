@@ -123,7 +123,19 @@ mod prepared_effect_tests {
         PreparedEffect {
             id: "nova.test.chain".to_owned(),
             name: "测试多通道".to_owned(),
+            category: "测试".to_owned(),
+            description: String::new(),
             stage: "image".to_owned(),
+            params: Vec::new(),
+            textures: Vec::new(),
+            thumbnail: None,
+            presets: Vec::new(),
+            license: effectcraft_effects::effect_bundle::EffectLicense {
+                spdx: "MIT".to_owned(),
+                origin: "test".to_owned(),
+                source_url: None,
+                notices: Vec::new(),
+            },
             renderer: PreparedRenderer::Glsl {
                 dialect: effectcraft_effects::effect_bundle::ShaderDialect::GlslEs300,
                 groups: vec![PreparedShaderGroup {
