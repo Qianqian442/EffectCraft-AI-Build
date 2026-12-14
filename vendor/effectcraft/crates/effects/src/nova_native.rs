@@ -2812,6 +2812,166 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
     ]
 }
 
+// CapCut image-stage effects adapted to the native CPU renderer.
+fn capcut_wave(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let src = buf.img.data.clone();
+    let amount = ctx.params.f("amount").clamp(0.0, 0.1);
+    let frequency = ctx.params.f("frequency").clamp(1.0, 50.0);
+    let speed = ctx.params.f("speed");
+    for y in 0..h {
+        let v = (y as f64 + 0.5) / h as f64;
+        let phase = v * frequency * std::f64::consts::TAU + ctx.time * speed;
+        let dx = phase.sin() * amount;
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            buf.img.data[y*w+x] = nova_sample(&src, w, h, u + dx, v);
+        }
+    }
+    buf
+}
+
+fn capcut_scan_lines(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let density = ctx.params.f("density").clamp(40.0, 900.0);
+    let intensity = ctx.params.f("intensity").clamp(0.0, 1.0) as f32;
+    let thickness = ctx.params.f("thickness").clamp(0.05, 0.95);
+    for (i, p) in buf.img.data.iter_mut().enumerate() {
+        let y = (i / w) as f64;
+        let phase = (y / h as f64 * density).fract();
+        let line = 1.0 - nova_smoothstep(thickness, (thickness + 0.08).min(1.0), phase);
+        let shade = (1.0 - intensity * line as f32 * 0.75).clamp(0.0, 1.0);
+        for c in 0..3 { p[c] *= shade; }
+    }
+    buf
+}
+
+fn capcut_chromatic(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let src = buf.img.data.clone();
+    let amount = ctx.params.f("amount").clamp(0.0, 0.08);
+    for y in 0..h {
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            let v = (y as f64 + 0.5) / h as f64;
+            let left = nova_sample(&src, w, h, u - amount, v);
+            let right = nova_sample(&src, w, h, u + amount, v);
+            let i = y*w+x;
+            buf.img.data[i][0] = right[0];
+            buf.img.data[i][2] = left[2];
+        }
+    }
+    buf
+}
+
+fn capcut_bulge(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let src = buf.img.data.clone();
+    let cx = ctx.params.f("centerX").clamp(0.0, 1.0);
+    let cy = ctx.params.f("centerY").clamp(0.0, 1.0);
+    let radius = ctx.params.f("radius").clamp(0.05, 1.0);
+    let strength = ctx.params.f("strength").clamp(-1.0, 1.0);
+    let aspect = (ctx.layer_size[0] / ctx.layer_size[1].max(1.0e-6)).max(1.0e-6);
+    for y in 0..h {
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            let v = (y as f64 + 0.5) / h as f64;
+            let dx = (u - cx) * aspect;
+            let dy = v - cy;
+            let d = (dx*dx + dy*dy).sqrt();
+            let t = (1.0 - d / radius).clamp(0.0, 1.0);
+            let factor = 1.0 + strength * t * t;
+            let su = cx + dx * factor / aspect;
+            let sv = cy + dy * factor;
+            buf.img.data[y*w+x] = nova_sample(&src, w, h, su, sv);
+        }
+    }
+    buf
+}
+
+fn capcut_zigzag(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let src = buf.img.data.clone();
+    let amount = ctx.params.f("amount").clamp(0.0, 0.08);
+    let frequency = ctx.params.f("frequency").clamp(1.0, 60.0);
+    let speed = ctx.params.f("speed");
+    for y in 0..h {
+        let v = (y as f64 + 0.5) / h as f64;
+        let q = (v * frequency + ctx.time * speed).fract();
+        let triangle = 1.0 - 4.0 * (q - 0.5).abs();
+        let dx = triangle * amount;
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            buf.img.data[y*w+x] = nova_sample(&src, w, h, u + dx, v);
+        }
+    }
+    buf
+}
+
+fn capcut_zoom(ctx: &EffectCtx, mut buf: Buf, zoom_in: bool) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let src = buf.img.data.clone();
+    let focus = ctx.params.v2("focus");
+    let speed = ctx.params.f("speed").clamp(0.0, 0.3);
+    let direction = if zoom_in { 1.0 } else { -1.0 };
+    let zoom = (1.0 + direction * speed * ctx.time.max(0.0)).clamp(0.1, 8.0);
+    for y in 0..h {
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            let v = (y as f64 + 0.5) / h as f64;
+            let su = focus[0] + (u - focus[0]) / zoom;
+            let sv = focus[1] + (v - focus[1]) / zoom;
+            buf.img.data[y*w+x] = nova_sample(&src, w, h, su, sv);
+        }
+    }
+    buf
+}
+
+fn capcut_pop(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let src = buf.img.data.clone();
+    let rate = ctx.params.f("rate").clamp(0.2, 10.0);
+    let amount = ctx.params.f("amount").clamp(0.0, 0.5);
+    let pulse = (0.5 - 0.5 * (ctx.time * rate * std::f64::consts::TAU).cos()).powi(2);
+    let zoom = 1.0 + amount * pulse;
+    for y in 0..h {
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            let v = (y as f64 + 0.5) / h as f64;
+            buf.img.data[y*w+x] = nova_sample(
+                &src, w, h, 0.5 + (u - 0.5) / zoom, 0.5 + (v - 0.5) / zoom
+            );
+        }
+    }
+    buf
+}
+
+fn capcut_flash(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let rate = ctx.params.f("rate").clamp(0.2, 10.0);
+    let strength = ctx.params.f("strength").clamp(0.0, 1.0) as f32;
+    let color = ctx.params.color("color");
+    let pulse = (0.5 + 0.5 * (ctx.time * rate * std::f64::consts::TAU).sin()).max(0.0) as f32;
+    let mix = strength * pulse;
+    for p in &mut buf.img.data {
+        for c in 0..3 { p[c] = p[c] * (1.0 - mix) + color[c] * mix; }
+    }
+    buf
+}
+
 #[cfg(test)]
 mod tests {
 
