@@ -9,6 +9,7 @@ on:
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_shader.rs'
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_plan.rs'
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_executor.rs'
+      - 'vendor/effectcraft/crates/gpu/src/effects.rs'
       - 'vendor/effectcraft/crates/gpu/src/lib.rs'
       - 'vendor/effectcraft/crates/engine/src/cmd/effect.rs'
       - 'vendor/effectcraft/crates/ui-egui/src/panels/effects_presets.rs'
@@ -84,6 +85,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Check GPU API v2 renderer integration
+        run: cargo check --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib
       - name: Test GPU effect compiler, planner and executor
         run: |
           cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_shader
