@@ -98,14 +98,22 @@ pub fn create_effect_render_pipeline(
     target_format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
     const VERTEX: &str = r#"
+        struct VertexOut {
+            @builtin(position) position: vec4<f32>,
+            @location(0) uv: vec2<f32>,
+        };
         @vertex
-        fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
+        fn vs_main(@builtin(vertex_index) index: u32) -> VertexOut {
             var positions = array<vec2<f32>, 3>(
                 vec2<f32>(-1.0, -1.0),
                 vec2<f32>( 3.0, -1.0),
                 vec2<f32>(-1.0,  3.0)
             );
-            return vec4<f32>(positions[index], 0.0, 1.0);
+            let position = positions[index];
+            var output: VertexOut;
+            output.position = vec4<f32>(position, 0.0, 1.0);
+            output.uv = vec2<f32>(position.x * 0.5 + 0.5, 0.5 - position.y * 0.5);
+            return output;
         }
     "#;
     let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
