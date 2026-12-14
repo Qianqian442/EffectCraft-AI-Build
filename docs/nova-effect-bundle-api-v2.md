@@ -49,3 +49,10 @@ Here `<id>` is the decimal project layer ID (not a display name or array index).
 ## Audio time-domain bridge
 
 The effect host exposes audio reads in two explicit time domains: the existing composition-time API and `audio_at_layer_time`, which accepts the running effect's layer time. The compositor maps the effect layer time through its own stretch/offset into composition time, then maps composition time into the referenced footage layer. This prevents audio windows from drifting when either layer is trimmed, stretched, or offset. This is a timing bridge only: API-v2 audio-spectrum textures use a fixed 512-frame stereo FFT window and are bound as host-owned GPU textures; persistent state textures remain unimplemented.
+
+
+## Batch archive preparation and shader validation
+
+The batch-import workflow now copies only asset paths declared by validated manifests, rejects traversal/symlink/oversized entries, and does not package assets for effects carrying rights/security review flags. It then runs the Rust validate_nova_bundle example over the entire imported catalog. The report separates prepared manifests, GLSL/WGSL-compiled passes, source-compatible image-stage candidates, missing assets, shader failures, and effects blocked by unsupported stages/controllers/texture sources.
+
+A compiled shader is not a rendered effect. The batch report does not verify uniform reflection for every shader, correct pixels, frame-to-frame state, export parity, or Android device execution. In particular, archive texture sources such as spectrum, audio, and external image assets remain blocked until their exact host data contract is implemented; the current explicit audio bridge is audio_spectrum:<layer-id>. Effects with rights/security review flags remain excluded from packaged assets and runtime candidate counts until separately cleared.
