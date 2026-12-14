@@ -172,8 +172,8 @@ pub(crate) fn run_bundle(
                     clear: Some(wgpu::Color::TRANSPARENT),
                 }
             }).collect();
-        crate::effect_bundle_executor::execute_planned_effect_group(
-            &e.g.device, &e.g.queue, plan, &draws,
+        crate::effect_bundle_executor::encode_planned_effect_group(
+            e.record(&[&current.img]), plan, &draws,
         ).ok()?;
         let final_target = targets.into_iter().last()?;
         let output_scale = group.passes.last()?.scale as f64;
