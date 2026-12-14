@@ -50,7 +50,7 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     macro_rules! sc{($id:expr,$v:expr)=>{values.insert($id.to_string(),Value::Scalar($v));};}
     macro_rules! en{($id:expr,$v:expr)=>{values.insert($id.to_string(),Value::Enum($v));};}
     macro_rules! pt{($id:expr,$v:expr)=>{values.insert($id.to_string(),Value::Vec2($v));};}
-    macro_rules! co{($id:expr,$v:expr)=>{values.insert($id.to_string(),Value::Color($v));};}
+    macro_rules! co{($id:expr,$v:expr)=>{{let c=$v;values.insert($id.to_string(),Value::Color([c[0] as f64,c[1] as f64,c[2] as f64,c[3] as f64]));}};}
     let width=ctx.layer_size[0].max(1.0);
     let density=ctx.params.f("density").clamp(0.0,300.0);
     let grid=ctx.params.f("grid").clamp(1.0,300.0);
