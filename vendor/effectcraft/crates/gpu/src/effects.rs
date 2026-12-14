@@ -248,6 +248,16 @@ fn bundle_builtin_value(
             // so pack the row-major layer-to-comp matrix as columns of its transpose.
             Some(layer_to_screen_components(matrix))
         }
+        "acLayerSize" => Some(ctx.layer_size.to_vec()),
+        "acLayerCenter" => {
+            let matrix = ctx.env.host?.layer_to_screen()?;
+            let center_x = ctx.layer_size[0] * 0.5;
+            let center_y = ctx.layer_size[1] * 0.5;
+            Some(vec![
+                matrix[0][0] * center_x + matrix[0][1] * center_y + matrix[0][2],
+                matrix[1][0] * center_x + matrix[1][1] * center_y + matrix[1][2],
+            ])
+        }
         "acResolution" | "acScreenSize" => Some(vec![width, height]),
         "acTexelSize" => Some(vec![1.0 / width, 1.0 / height]),
         "acAspect" => Some(vec![width / height]),
