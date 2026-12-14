@@ -2655,7 +2655,7 @@ def self_test() -> None:
     for transform in (ae_alpha_from_max, capcut_warm_fade, ae_fill, capcut_gradient_map, ae_emboss_cover, ae_fast_box_blur_cover, ae_sharpen_cover, capcut_bleach_bypass_cover, capcut_cross_process_cover, capcut_clean_cover, capcut_cinema_bars_cover, capcut_thermal_cover, capcut_pop_art_cover, ae_alpha_levels_cover):
         result = transform(fixture)
         assert result.shape == fixture.shape and np.isfinite(result).all()
-        assert not np.allclose(result, fixture)
+        assert not np.allclose(result, fixture), f"{transform.__name__} cover fixture needs more contrast"
 
     for transform in (capcut_tv_static_cover, capcut_film_grain_cover, capcut_synthwave_cover):
         image = transform(fixture)
