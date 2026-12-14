@@ -55,6 +55,22 @@ mod tests {
     }
 
     #[test]
+    fn parses_a_texture_sampling_es_fragment_for_runtime_binding_work() {
+        let source = r#"#version 300 es
+            precision highp float;
+            uniform sampler2D inputImg;
+            in vec2 acScreenNorm;
+            out vec4 fragColor;
+            void main() { fragColor = texture(inputImg, acScreenNorm); }
+        "#;
+        let result = compile_glsl_to_wgsl(source, GlslStage::Fragment);
+        assert!(result.is_ok(), "ES 3.00 texture shader should parse: {result:?}");
+        let wgsl = result.unwrap_or_default();
+        assert!(wgsl.contains("@fragment"));
+        assert!(wgsl.contains("inputImg"));
+    }
+
+    #[test]
     fn rejects_empty_shader_source() {
         assert!(compile_glsl_to_wgsl("  ", GlslStage::Fragment)
             .expect_err("empty shader must be rejected")
