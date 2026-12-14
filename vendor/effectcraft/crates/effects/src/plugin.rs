@@ -812,6 +812,7 @@ mod gpu_api_tests {
                 PluginParam { id: "lut".into(), name: "LUT".into(), kind: PluginParamKind::File { default: String::new(), filters: vec!["cube".into(), "3dl".into()] } },
                 PluginParam { id: "source".into(), name: "Source layer".into(), kind: PluginParamKind::Layer { default: None } },
                 PluginParam { id: "ramp".into(), name: "Ramp".into(), kind: PluginParamKind::Gradient { default: Gradient::default() } },
+                PluginParam { id: "path".into(), name: "Path".into(), kind: PluginParamKind::Path { default: ShapePath::polygon(&[[0.0, 0.0], [1.0, 1.0]], true) } },
                 PluginParam { id: "mask".into(), name: "Mask".into(), kind: PluginParamKind::Mask { default: 0.0 } },
                 PluginParam { id: "internal".into(), name: "Internal".into(), kind: PluginParamKind::Hidden { default: 1.0 } },
             ],
@@ -822,14 +823,16 @@ mod gpu_api_tests {
         assert!(matches!(param_spec(&manifest.params[1]).ui, ParamUi::File { .. }));
         assert!(matches!(param_spec(&manifest.params[2]).ui, ParamUi::Layer));
         assert!(matches!(param_spec(&manifest.params[3]).ui, ParamUi::Gradient));
-        assert!(matches!(param_spec(&manifest.params[4]).ui, ParamUi::Mask));
-        assert!(matches!(param_spec(&manifest.params[5]).ui, ParamUi::Hidden));
+        assert!(matches!(param_spec(&manifest.params[4]).ui, ParamUi::Path));
+        assert!(matches!(param_spec(&manifest.params[5]).ui, ParamUi::Mask));
+        assert!(matches!(param_spec(&manifest.params[6]).ui, ParamUi::Hidden));
 
         let mut values = crate::Params::default();
         values.values.insert("title".into(), Value::Str("Ae plugin".into()));
         values.values.insert("lut".into(), Value::Str("warm.cube".into()));
         values.values.insert("source".into(), Value::Layer(Some(77)));
         values.values.insert("ramp".into(), Value::Gradient(Gradient::default()));
+        values.values.insert("path".into(), Value::Path(ShapePath::polygon(&[[0.0, 0.0], [3.0, 4.0]], true)));
         values.values.insert("mask".into(), Value::Scalar(2.0));
         values.values.insert("internal".into(), Value::Scalar(0.5));
         let params = PluginParams { manifest: &manifest, flat: &[2.0, 0.5], values: &values };
@@ -838,7 +841,8 @@ mod gpu_api_tests {
         assert_eq!(params.string("lut"), Some("warm.cube"));
         assert_eq!(params.layer("source"), Some(Some(77)));
         assert!(params.gradient("ramp").is_some());
-        assert_eq!(params.typed_values().len(), 4);
+        assert_eq!(params.path("path").unwrap().vertices.len(), 2);
+        assert_eq!(params.typed_values().len(), 5);
         assert!(params.value("not-declared").is_none());
 
         // Older project files may omit new properties; the structured ABI still receives
