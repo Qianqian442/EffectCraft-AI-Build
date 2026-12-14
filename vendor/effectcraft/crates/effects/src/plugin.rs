@@ -38,7 +38,7 @@ pub const PLUGIN_API_VERSION: u32 = 1;
 /// This is deliberately larger than the original 64-slot table so a single
 /// installation can load complete open-source effect packs (e.g. Frei0r)
 /// alongside the built-in and user-imported WebAssembly effects.
-pub const MAX_PLUGINS: usize = 256;
+pub const MAX_PLUGINS: usize = 512;
 
 /// A plug-in parameter's kind, default and range.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -62,6 +62,21 @@ pub enum PluginParamKind {
         #[serde(default)]
         default: f64,
     },
+    /// A generic scalar control (for numeric/spinner controls without slider styling).
+    Number {
+        #[serde(default)]
+        default: f64,
+    },
+    /// Scalar displayed and edited as a percentage.
+    Percent {
+        #[serde(default)]
+        default: f64,
+    },
+    /// Scalar displayed and edited in pixels.
+    Pixels {
+        #[serde(default)]
+        default: f64,
+    },
     Checkbox {
         #[serde(default)]
         default: bool,
@@ -76,6 +91,12 @@ pub enum PluginParamKind {
     Point {
         #[serde(default = "centre")]
         default: [f64; 2],
+    },
+    /// XYZ vector in layer/world units (not scaled like a 2D screen-space point).
+    #[serde(rename = "xyz")]
+    Point3 {
+        #[serde(default = "origin3")]
+        default: [f64; 3],
     },
     /// RGBA, 0–1.
     Color {
@@ -93,6 +114,9 @@ fn two() -> u8 {
 fn centre() -> [f64; 2] {
     [0.5, 0.5]
 }
+fn origin3() -> [f64; 3] {
+    [0.0; 3]
+}
 fn white() -> [f64; 4] {
     [1.0; 4]
 }
@@ -102,6 +126,7 @@ impl PluginParamKind {
     pub fn width(&self) -> usize {
         match self {
             PluginParamKind::Point { .. } => 2,
+            PluginParamKind::Point3 { .. } => 3,
             PluginParamKind::Color { .. } => 4,
             _ => 1,
         }
@@ -211,15 +236,49 @@ impl PluginManifest {
                 return Err(format!("plug-in `{}`: bad or duplicate parameter id `{}`", self.id, p.id));
             }
             if let PluginParamKind::Popup { options, default } = &p.kind
-                && (options.is_empty() || *default as usize >= options.len())
+                && (options.is_empty()
+                    || options.len() > 256
+                    || *default as usize >= options.len()
+                    || options.iter().any(|s| s.trim().is_empty() || s.len() > 128))
             {
-                return Err(format!("plug-in `{}`: popup `{}` needs options and a default index in range", self.id, p.id));
+                return Err(format!("plug-in `{}`: popup `{}` needs 1–256 non-empty options and a default index in range", self.id, p.id));
             }
-            if let PluginParamKind::Slider { default, min, max, slider_min, slider_max, .. } = &p.kind {
-                let (lo, hi) = (slider_min.unwrap_or(*min), slider_max.unwrap_or(*max));
-                if [*default, *min, *max, lo, hi].iter().any(|v| !v.is_finite()) || min > max || lo > hi || default < min || default > max {
-                    return Err(format!("plug-in `{}`: slider `{}` needs min ≤ default ≤ max (and sliderMin ≤ sliderMax)", self.id, p.id));
+            let finite = |values: &[f64]| values.iter().all(|v| v.is_finite());
+            match &p.kind {
+                PluginParamKind::Slider { default, min, max, slider_min, slider_max, decimals } => {
+                    let (lo, hi) = (slider_min.unwrap_or(*min), slider_max.unwrap_or(*max));
+                    if !finite(&[*default, *min, *max, lo, hi])
+                        || min > max
+                        || lo > hi
+                        || lo < min
+                        || hi > max
+                        || default < min
+                        || default > max
+                        || *decimals > 8
+                    {
+                        return Err(format!("plug-in `{}`: slider `{}` needs finite min ≤ sliderMin ≤ sliderMax ≤ max, min ≤ default ≤ max, and at most 8 decimals", self.id, p.id));
+                    }
                 }
+                PluginParamKind::Angle { default }
+                | PluginParamKind::Number { default }
+                | PluginParamKind::Percent { default }
+                | PluginParamKind::Pixels { default }
+                    if !default.is_finite() =>
+                {
+                    return Err(format!("plug-in `{}`: parameter `{}` has a non-finite default", self.id, p.id));
+                }
+                PluginParamKind::Point { default } if !finite(default) => {
+                    return Err(format!("plug-in `{}`: point `{}` has a non-finite default", self.id, p.id));
+                }
+                PluginParamKind::Point3 { default } if !finite(default) => {
+                    return Err(format!("plug-in `{}`: xyz `{}` has a non-finite default", self.id, p.id));
+                }
+                PluginParamKind::Color { default }
+                    if !finite(default) || default.iter().any(|v| !(0.0..=1.0).contains(v)) =>
+                {
+                    return Err(format!("plug-in `{}`: colour `{}` must use finite RGBA values in 0..1", self.id, p.id));
+                }
+                _ => {}
             }
         }
         Ok(())
@@ -269,6 +328,10 @@ impl PluginParams<'_> {
     /// Point in frame pixels.
     pub fn point(&self, id: &str) -> [f64; 2] {
         self.slot(id).map(|s| [s[0], s[1]]).unwrap_or([0.0; 2])
+    }
+    /// XYZ vector in layer/world units.
+    pub fn point3(&self, id: &str) -> [f64; 3] {
+        self.slot(id).map(|s| [s[0], s[1], s[2]]).unwrap_or([0.0; 3])
     }
     pub fn color(&self, id: &str) -> [f64; 4] {
         self.slot(id).map(|s| [s[0], s[1], s[2], s[3]]).unwrap_or([1.0; 4])
@@ -326,9 +389,13 @@ fn param_spec(p: &PluginParam) -> ParamSpec {
             ParamUi::Slider { min: *min, max: *max, slider_min: slider_min.unwrap_or(*min), slider_max: slider_max.unwrap_or(*max), decimals: *decimals },
         ),
         PluginParamKind::Angle { default } => (Value::Scalar(*default), ParamUi::Angle),
+        PluginParamKind::Number { default } => (Value::Scalar(*default), ParamUi::Number),
+        PluginParamKind::Percent { default } => (Value::Scalar(*default), ParamUi::Percent),
+        PluginParamKind::Pixels { default } => (Value::Scalar(*default), ParamUi::Pixels),
         PluginParamKind::Checkbox { default } => (Value::Bool(*default), ParamUi::Checkbox),
         PluginParamKind::Popup { options, default } => (Value::Enum(*default), ParamUi::Popup { options: options.clone() }),
         PluginParamKind::Point { default } => (Value::Vec2(*default), ParamUi::Point),
+        PluginParamKind::Point3 { default } => (Value::Vec3(*default), ParamUi::Point3),
         PluginParamKind::Color { default } => (Value::Color(*default), ParamUi::Color),
     };
     ParamSpec { id: leak(&p.id), name: leak(&p.name), default, ui }
@@ -389,6 +456,22 @@ const TRAMPOLINES: [RenderFn; MAX_PLUGINS] = trampolines!(
 208 209 210 211 212 213 214 215 216 217 218 219 220 221 222 223
 224 225 226 227 228 229 230 231 232 233 234 235 236 237 238 239
 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255
+256 257 258 259 260 261 262 263 264 265 266 267 268 269 270 271
+272 273 274 275 276 277 278 279 280 281 282 283 284 285 286 287
+288 289 290 291 292 293 294 295 296 297 298 299 300 301 302 303
+304 305 306 307 308 309 310 311 312 313 314 315 316 317 318 319
+320 321 322 323 324 325 326 327 328 329 330 331 332 333 334 335
+336 337 338 339 340 341 342 343 344 345 346 347 348 349 350 351
+352 353 354 355 356 357 358 359 360 361 362 363 364 365 366 367
+368 369 370 371 372 373 374 375 376 377 378 379 380 381 382 383
+384 385 386 387 388 389 390 391 392 393 394 395 396 397 398 399
+400 401 402 403 404 405 406 407 408 409 410 411 412 413 414 415
+416 417 418 419 420 421 422 423 424 425 426 427 428 429 430 431
+432 433 434 435 436 437 438 439 440 441 442 443 444 445 446 447
+448 449 450 451 452 453 454 455 456 457 458 459 460 461 462 463
+464 465 466 467 468 469 470 471 472 473 474 475 476 477 478 479
+480 481 482 483 484 485 486 487 488 489 490 491 492 493 494 495
+496 497 498 499 500 501 502 503 504 505 506 507 508 509 510 511
 );
 
 /// Flatten an instance's evaluated parameters for the CPU plug-in (points mapped to frame pixels).
@@ -405,6 +488,13 @@ pub fn flatten_with_geometry(m: &PluginManifest, ctx: &EffectCtx, offset: [f64; 
             PluginParamKind::Point { .. } => {
                 let q = v.map(Value::as_vec2).unwrap_or([0.0; 2]);
                 out.extend([q[0] * scale + offset[0], q[1] * scale + offset[1]]);
+            }
+            PluginParamKind::Point3 { .. } => {
+                let q = match v {
+                    Some(Value::Vec3(q)) => *q,
+                    _ => [0.0; 3],
+                };
+                out.extend(q);
             }
             PluginParamKind::Color { .. } => {
                 let c = v.map(Value::as_color).unwrap_or([1.0; 4]);
