@@ -275,6 +275,18 @@ pub fn registered_effects() -> Result<Vec<Arc<PreparedEffect>>, String> {
     Ok(registry.values().cloned().collect())
 }
 
+/// Remove only the supplied IDs from the prepared registry. Intended for host-side shader
+/// compilation rejection immediately after catalog preparation.
+pub fn unregister_effects(ids: &[String]) -> Result<Vec<String>, String> {
+    let mut registry = bundle_registry().write()
+        .map_err(|_| "API-v2 effect registry lock is poisoned".to_string())?;
+    let mut removed = Vec::new();
+    for id in ids {
+        if registry.remove(id).is_some() { removed.push(id.clone()); }
+    }
+    Ok(removed)
+}
+
 /// Look up a prepared API-v2 effect by its stable id.
 pub fn find_registered(id: &str) -> Result<Option<Arc<PreparedEffect>>, String> {
     let registry = bundle_registry()
