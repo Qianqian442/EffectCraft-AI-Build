@@ -333,6 +333,32 @@ impl EffectBundleManifest {
             if let Some(asset) = &texture.asset {
                 require_asset(&self.id, asset, &self.assets, &[EffectAssetKind::Texture])?;
             }
+
+            // Host-owned inputs are capability-gated at import time as well as at render
+            // time. This prevents a bundle from silently requesting compositor data that
+            // its manifest did not declare, even if the current device later rejects it.
+            let required_capability = match texture.source.as_str() {
+                "backdrop" => Some(EffectCapability::BackdropTexture),
+                "history" => Some(EffectCapability::FrameHistory),
+                source if source.starts_with("layer:") || source.starts_with("layer_masks:") => {
+                    Some(EffectCapability::MultiLayerInput)
+                }
+                _ => None,
+            };
+            if let Some(capability) = required_capability {
+                if !self.capabilities.contains(&capability) {
+                    return Err(format!(
+                        "effect {} texture {} source {} requires capability {:?}",
+                        self.id, texture.id, texture.source, capability
+                    ));
+                }
+                if texture.asset.is_some() {
+                    return Err(format!(
+                        "effect {} host texture {} cannot also reference an external asset",
+                        self.id, texture.id
+                    ));
+                }
+            }
         }
 
         let mut parameter_ids = HashSet::new();
@@ -572,6 +598,39 @@ mod tests {
         let mut duplicate = manifest.params[0].clone();
         duplicate.id = "another_id".to_string();
         manifest.params.push(duplicate);
+        assert!(manifest.validate().is_err());
+    }
+
+    #[test]
+    fn requires_declared_capabilities_for_host_texture_sources() {
+        let mut manifest = valid_manifest();
+        manifest.textures.push(EffectTextureInput {
+            id: "scene_backdrop".to_string(),
+            source: "backdrop".to_string(),
+            asset: None,
+            scale: None,
+            downsample: None,
+        });
+        assert!(manifest.validate().is_err());
+
+        manifest.capabilities.push(EffectCapability::BackdropTexture);
+        assert!(manifest.validate().is_ok());
+
+        manifest.textures[0].source = "history".to_string();
+        assert!(manifest.validate().is_err());
+        manifest.capabilities.push(EffectCapability::FrameHistory);
+        assert!(manifest.validate().is_ok());
+
+        manifest.textures[0].source = "layer:42".to_string();
+        assert!(manifest.validate().is_err());
+        manifest.capabilities.push(EffectCapability::MultiLayerInput);
+        assert!(manifest.validate().is_ok());
+
+        manifest.textures[0].asset = Some("textures/input.png".to_string());
+        manifest.assets.push(EffectAsset {
+            path: "textures/input.png".to_string(),
+            kind: EffectAssetKind::Texture,
+        });
         assert!(manifest.validate().is_err());
     }
 
