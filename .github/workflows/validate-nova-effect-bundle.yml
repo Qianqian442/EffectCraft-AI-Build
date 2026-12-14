@@ -70,6 +70,7 @@ jobs:
         run: |
           cargo test --manifest-path vendor/effectcraft/crates/effects/Cargo.toml --lib effect_bundle::tests
           cargo test --manifest-path vendor/effectcraft/crates/effects/Cargo.toml --lib effect_runtime::tests
+          cargo test --manifest-path vendor/effectcraft/crates/effects/Cargo.toml --lib effect_bundle_property_bridge_tests
 
   gpu-shader-compiler:
     name: Compile and test GLSL to WGSL bridge
