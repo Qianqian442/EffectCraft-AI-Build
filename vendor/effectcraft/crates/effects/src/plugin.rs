@@ -455,7 +455,10 @@ impl PluginParams<'_> {
     pub fn typed_values(&self) -> BTreeMap<String, Value> {
         self.manifest.params.iter()
             .filter(|p| p.kind.requires_structured_abi())
-            .filter_map(|p| self.values.values.get(&p.id).map(|value| (p.id.clone(), value.clone())))
+            .map(|p| {
+                let value = self.values.values.get(&p.id).cloned().unwrap_or_else(|| param_spec(p).default);
+                (p.id.clone(), value)
+            })
             .collect()
     }
 }
@@ -805,6 +808,13 @@ mod gpu_api_tests {
         assert!(params.gradient("ramp").is_some());
         assert_eq!(params.typed_values().len(), 4);
         assert!(params.value("not-declared").is_none());
+
+        // Older project files may omit new properties; the structured ABI still receives
+        // their manifest defaults rather than silently falling back to ec_render v1.
+        let empty_values = crate::Params::default();
+        let defaults = PluginParams { manifest: &manifest, flat: &[], values: &empty_values };
+        assert_eq!(defaults.typed_values().len(), 4);
+        assert_eq!(defaults.typed_values().get("title"), Some(&Value::Str("Title".into())));
     }
 
     #[test]
