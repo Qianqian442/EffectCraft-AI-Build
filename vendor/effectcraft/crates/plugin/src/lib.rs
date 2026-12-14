@@ -11,6 +11,11 @@
 //! | `ec_manifest_ptr`, `ec_manifest_len` | `() -> i32` | a UTF-8 JSON [`PluginManifest`] in memory |
 //! | `ec_alloc` | `(bytes: i32) -> i32` | a buffer of at least `bytes` bytes, 8-byte aligned; it may reuse the previous one |
 //! | `ec_render` | `(pixels: i32, width: i32, height: i32, params: i32, nparams: i32, time: f64, scale: f64) -> i32` | process the pixels in place; 0 = ok |
+//! | `ec_gpu_manifest_ptr`, `ec_gpu_manifest_len` | `() -> i32` | optional pair: UTF-8 JSON `PluginGpuProgram` for the host's multi-pass GPU path |
+//!
+//! The optional GPU exports must be provided together. Existing CPU-only API-v1 modules omit
+//! both exports and remain valid. A GPU manifest is static metadata; the host compiles and
+//! dispatches its WGSL passes, while `ec_render` remains the CPU fallback/reference path.
 //!
 //! For each render the host asks `ec_alloc` for one buffer holding the parameters (`nparams`
 //! little-endian `f64`s) followed by the pixels (`width × height × 4` little-endian `f32`s,
