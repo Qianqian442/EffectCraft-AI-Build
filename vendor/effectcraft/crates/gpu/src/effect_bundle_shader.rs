@@ -62,8 +62,13 @@ fn rewrite_combined_sampler_calls(source: &str, sampler_names: &[String]) -> Str
                             argument_end += 1;
                         }
                         let argument = &source[argument_start..argument_end];
+                        let mut argument_suffix_end = argument_end;
+                        // Alight Motion's sampler wrapper exposes the texture as `.texture`.
+                        if source[argument_end..].starts_with(".texture") {
+                            argument_suffix_end += ".texture".len();
+                        }
                         if sampler_names.iter().any(|name| name == argument) {
-                            let mut comma = argument_end;
+                            let mut comma = argument_suffix_end;
                             while comma < bytes.len() && bytes[comma].is_ascii_whitespace() {
                                 comma += 1;
                             }
@@ -73,7 +78,7 @@ fn rewrite_combined_sampler_calls(source: &str, sampler_names: &[String]) -> Str
                                     "sampler2D({}_texture, {}_sampler)",
                                     argument, argument
                                 ));
-                                output.push_str(&source[argument_end..=comma]);
+                                output.push_str(&source[argument_suffix_end..=comma]);
                                 cursor = comma + 1;
                                 index = cursor;
                                 continue;
@@ -225,6 +230,17 @@ mod tests {
         assert!(wgsl.contains("inputImg_sampler"));
         assert!(wgsl.contains("@group(0) @binding(0)"));
         assert!(wgsl.contains("@group(0) @binding(1)"));
+
+        let wrapped_sampler = r#"#version 300 es
+            precision highp float;
+            uniform sampler2D envTex;
+            in vec2 uv;
+            out vec4 fragColor;
+            void main() { fragColor = texture(envTex.texture, uv); }
+        "#;
+        let normalized = normalize_glsl_es300_for_naga(wrapped_sampler);
+        assert!(normalized.contains("texture(sampler2D(envTex_texture, envTex_sampler), uv)"));
+        assert!(compile_glsl_to_wgsl(wrapped_sampler, GlslStage::Fragment).is_ok());
     }
 
     #[test]
