@@ -15,7 +15,7 @@ use effectcraft_effects::{
 };
 
 fn supported_host_source(source: &str) -> bool {
-    matches!(source, "" | "content" | "buffer" | "backdrop" | "history")
+    matches!(source, "content" | "buffer" | "backdrop" | "history")
         || source.starts_with("layer:")
         || source.starts_with("layer_masks:")
         || source.starts_with("audio_spectrum:")
@@ -87,7 +87,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 compiled += 1;
                 total_passes += groups.iter().map(|group| group.passes.len()).sum::<usize>();
                 let textures_supported = manifest.textures.iter().all(|texture| {
-                    texture.asset.is_none() && supported_host_source(&texture.source)
+                    texture.asset.is_none() && (supported_host_source(&texture.source)
+                        || (texture.id == "inputImg" && texture.source.is_empty()))
                 });
                 if manifest.stage == "image"
                     && textures_supported
@@ -116,7 +117,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "prepared": prepared,
         "compiled_glsl_effects": compiled,
         "compiled_shader_passes": total_passes,
-        "gpu_bindable_candidates": bindable_candidates,
+        "source_compatible_shader_candidates": bindable_candidates,
         "rejected_or_host_blocked": rejected.len(),
         "missing_text_assets": missing_assets,
         "rejected": rejected,
@@ -125,7 +126,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(parent) = report_path.parent() { fs::create_dir_all(parent)?; }
     fs::write(report_path, serde_json::to_vec_pretty(&report)?)?;
     println!(
-        "Catalog: {}; prepared: {}; compiled GLSL effects: {}; compiled passes: {}; GPU-bindable candidates: {}; rejected/host-blocked: {}",
+        "Catalog: {}; prepared: {}; compiled GLSL effects: {}; compiled passes: {}; source-compatible candidates: {}; rejected/host-blocked: {}",
         catalog.effects.len(), prepared, compiled, total_passes, bindable_candidates, rejected_count
     );
     Ok(())
