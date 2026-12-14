@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use crate::effect_bundle::{
-    EffectBundleManifest, EffectCapability, EffectController, EffectRenderer, ShaderDialect,
+    EffectBundleManifest, EffectCapability, EffectController, EffectLicense, EffectParameter,
+    EffectPreset, EffectRenderer, EffectTextureInput, ShaderDialect,
 };
 
 #[derive(Clone, Debug, Default)]
@@ -22,7 +23,15 @@ pub struct RuntimeCapabilities {
 pub struct PreparedEffect {
     pub id: String,
     pub name: String,
+    pub category: String,
+    pub description: String,
     pub stage: String,
+    /// Typed controls and presentation metadata consumed by the editor's parameter panel.
+    pub params: Vec<EffectParameter>,
+    pub textures: Vec<EffectTextureInput>,
+    pub thumbnail: Option<String>,
+    pub presets: Vec<EffectPreset>,
+    pub license: EffectLicense,
     pub renderer: PreparedRenderer,
     pub controller: PreparedController,
 }
@@ -168,7 +177,14 @@ impl PreparedEffect {
         Ok(Self {
             id: manifest.id.clone(),
             name: manifest.name.clone(),
+            category: manifest.category.clone(),
+            description: manifest.description.clone(),
             stage: manifest.stage.clone(),
+            params: manifest.params.clone(),
+            textures: manifest.textures.clone(),
+            thumbnail: manifest.thumbnail.clone(),
+            presets: manifest.presets.clone(),
+            license: manifest.license.clone(),
             renderer,
             controller,
         })
@@ -224,6 +240,11 @@ mod tests {
         };
         let prepared = PreparedEffect::prepare(&manifest, &assets, &capabilities)
             .expect("all declared assets and capabilities are available");
+        assert_eq!(prepared.category, "3d");
+        assert_eq!(prepared.description, "");
+        assert!(prepared.params.is_empty());
+        assert!(prepared.textures.is_empty());
+        assert!(prepared.license.spdx == "MIT");
         let PreparedRenderer::Glsl { groups, .. } = prepared.renderer else {
             panic!("GLSL manifest must prepare as GLSL");
         };
