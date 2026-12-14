@@ -19,10 +19,80 @@ impl From<GlslStage> for ShaderStage {
     }
 }
 
-/// Naga's GLSL frontend accepts desktop GLSL, not the GLSL ES 3.00 profile.
-/// Normalize the portable ES 3.00 declaration subset into equivalent desktop GLSL 450
-/// declarations before parsing. Unsupported declaration forms are left untouched so the
-/// compiler fails closed instead of silently changing shader semantics.
+/// Naga's GLSL frontend does not accept GLSL ES 3.00's combined sampler2D type.
+/// Normalize the portable ES 3.00 subset to desktop GLSL 450 and split every combined
+/// sampler into the separate texture and sampler resources expected by wgpu/WGSL.
+fn rewrite_combined_sampler_calls(source: &str, sampler_names: &[String]) -> String {
+    let bytes = source.as_bytes();
+    let mut output = String::with_capacity(source.len());
+    let mut cursor = 0usize;
+    let mut index = 0usize;
+
+    while index < bytes.len() {
+        if bytes[index].is_ascii_alphabetic() || bytes[index] == b'_' {
+            let token_start = index;
+            index += 1;
+            while index < bytes.len()
+                && (bytes[index].is_ascii_alphanumeric() || bytes[index] == b'_')
+            {
+                index += 1;
+            }
+            let function = &source[token_start..index];
+            if function.starts_with("texture") || function.starts_with("texelFetch") {
+                let mut open = index;
+                while open < bytes.len() && bytes[open].is_ascii_whitespace() {
+                    open += 1;
+                }
+                if open < bytes.len() && bytes[open] == b'(' {
+                    let mut argument_start = open + 1;
+                    while argument_start < bytes.len()
+                        && bytes[argument_start].is_ascii_whitespace()
+                    {
+                        argument_start += 1;
+                    }
+                    if argument_start < bytes.len()
+                        && (bytes[argument_start].is_ascii_alphabetic()
+                            || bytes[argument_start] == b'_')
+                    {
+                        let mut argument_end = argument_start + 1;
+                        while argument_end < bytes.len()
+                            && (bytes[argument_end].is_ascii_alphanumeric()
+                                || bytes[argument_end] == b'_')
+                        {
+                            argument_end += 1;
+                        }
+                        let argument = &source[argument_start..argument_end];
+                        if sampler_names.iter().any(|name| name == argument) {
+                            let mut comma = argument_end;
+                            while comma < bytes.len() && bytes[comma].is_ascii_whitespace() {
+                                comma += 1;
+                            }
+                            if comma < bytes.len() && bytes[comma] == b',' {
+                                output.push_str(&source[cursor..argument_start]);
+                                output.push_str(&format!(
+                                    "sampler2D({}_texture, {}_sampler)",
+                                    argument, argument
+                                ));
+                                output.push_str(&source[argument_end..=comma]);
+                                cursor = comma + 1;
+                                index = cursor;
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            index += 1;
+        }
+    }
+
+    output.push_str(&source[cursor..]);
+    output
+}
+
+/// Normalize the portable GLSL ES 3.00 declaration subset for Naga.
+/// Unsupported declaration forms remain unchanged and therefore fail closed at parsing.
 fn normalize_glsl_es300_for_naga(source: &str) -> String {
     let is_es300 = source.lines().any(|line| {
         let line = line.trim();
@@ -35,7 +105,8 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
     let mut next_input_location = 0u32;
     let mut next_output_location = 0u32;
     let mut next_texture_binding = 0u32;
-    let mut normalized = Vec::with_capacity(source.lines().count());
+    let mut sampler_names = Vec::new();
+    let mut normalized = Vec::with_capacity(source.lines().count() + 4);
 
     for line in source.lines() {
         let trimmed = line.trim();
@@ -66,12 +137,21 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
                 normalized.push(line.to_owned());
             }
         } else if let Some(declaration) = trimmed.strip_prefix("uniform sampler2D ") {
-            if declaration.ends_with(';') && !declaration.contains('=') {
+            let name = declaration.strip_suffix(';').unwrap_or_default().trim();
+            if !name.is_empty()
+                && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                && !name.as_bytes()[0].is_ascii_digit()
+            {
                 normalized.push(format!(
-                    "layout(binding = {}) uniform sampler2D {}",
-                    next_texture_binding, declaration
+                    "layout(set = 0, binding = {}) uniform texture2D {}_texture;",
+                    next_texture_binding, name
                 ));
-                next_texture_binding += 1;
+                normalized.push(format!(
+                    "layout(set = 0, binding = {}) uniform sampler {}_sampler;",
+                    next_texture_binding + 1, name
+                ));
+                next_texture_binding += 2;
+                sampler_names.push(name.to_owned());
             } else {
                 normalized.push(line.to_owned());
             }
@@ -80,7 +160,7 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
         }
     }
 
-    normalized.join("\n")
+    rewrite_combined_sampler_calls(&normalized.join("\n"), &sampler_names)
 }
 
 /// Parse GLSL, validate its IR, and translate it to WGSL for the wgpu backend.
@@ -133,14 +213,18 @@ mod tests {
         assert!(!normalized.contains("precision highp"));
         assert!(normalized.contains("layout(location = 0) in vec2 acScreenNorm;"));
         assert!(normalized.contains("layout(location = 0) out vec4 fragColor;"));
-        assert!(normalized.contains("layout(binding = 0) uniform sampler2D inputImg;"));
+        assert!(normalized.contains("layout(set = 0, binding = 0) uniform texture2D inputImg_texture;"));
+        assert!(normalized.contains("layout(set = 0, binding = 1) uniform sampler inputImg_sampler;"));
+        assert!(normalized.contains("texture(sampler2D(inputImg_texture, inputImg_sampler), acScreenNorm)"));
 
         let result = compile_glsl_to_wgsl(source, GlslStage::Fragment);
         assert!(result.is_ok(), "ES 3.00 texture shader should translate: {result:?}");
         let wgsl = result.unwrap_or_default();
         assert!(wgsl.contains("@fragment"));
-        assert!(wgsl.contains("inputImg"));
+        assert!(wgsl.contains("inputImg_texture"));
+        assert!(wgsl.contains("inputImg_sampler"));
         assert!(wgsl.contains("@group(0) @binding(0)"));
+        assert!(wgsl.contains("@group(0) @binding(1)"));
     }
 
     #[test]
