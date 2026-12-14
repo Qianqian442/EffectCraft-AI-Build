@@ -68,9 +68,6 @@ pub fn create_effect_bind_group_layout(
         });
     }
     if let Some(slot) = uniform_slot {
-        if !used.insert(slot.binding) {
-            return Err(format!("duplicate effect binding {}", slot.binding));
-        }
         entries.push(wgpu::BindGroupLayoutEntry {
             binding: slot.binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -86,6 +83,93 @@ pub fn create_effect_bind_group_layout(
     Ok(device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("Nova effect input bindings"),
         entries: &entries,
+    }))
+}
+
+/// Create a render pipeline for an effect fragment shader using the supplied explicit bind-group
+/// layouts. WGSL must expose a fragment entry point named "main".
+pub fn create_effect_render_pipeline(
+    device: &wgpu::Device,
+    label: &str,
+    fragment_wgsl: &str,
+    bind_group_layouts: &[&wgpu::BindGroupLayout],
+    target_format: wgpu::TextureFormat,
+) -> wgpu::RenderPipeline {
+    const VERTEX: &str = r#"
+        @vertex
+        fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
+            var positions = array<vec2<f32>, 3>(
+                vec2<f32>(-1.0, -1.0),
+                vec2<f32>( 3.0, -1.0),
+                vec2<f32>(-1.0,  3.0)
+            );
+            return vec4<f32>(positions[index], 0.0, 1.0);
+        }
+    "#;
+    let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("Nova effect fullscreen vertex"),
+        source: wgpu::ShaderSource::Wgsl(VERTEX.into()),
+    });
+    let fragment = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(label),
+        source: wgpu::ShaderSource::Wgsl(fragment_wgsl.into()),
+    });
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some(label),
+        bind_group_layouts,
+        push_constant_ranges: &[],
+    });
+    let targets = [Some(wgpu::ColorTargetState {
+        format: target_format,
+        blend: None,
+        write_mask: wgpu::ColorWrites::ALL,
+    })];
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(label),
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: &vertex,
+            entry_point: Some("vs_main"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: &fragment,
+            entry_point: Some("main"),
+            compilation_options: Default::default(),
+            targets: &targets,
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+/// Allocate an intermediate/final effect render target that can be rendered into and sampled
+/// by later passes. The caller retains the texture for the lifetime of every referencing bind group.
+pub fn create_effect_render_target(
+    device: &wgpu::Device,
+    label: &str,
+    width: u32,
+    height: u32,
+    format: wgpu::TextureFormat,
+) -> Result<wgpu::Texture, String> {
+    if width == 0 || height == 0 {
+        return Err("effect render target dimensions must be non-zero".to_owned());
+    }
+    Ok(device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
     }))
 }
 
@@ -181,21 +265,6 @@ pub fn execute_effect_pass_chain(
         }
     }
 
-    const VERTEX: &str = r#"
-        @vertex
-        fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
-            var positions = array<vec2<f32>, 3>(
-                vec2<f32>(-1.0, -1.0),
-                vec2<f32>( 3.0, -1.0),
-                vec2<f32>(-1.0,  3.0)
-            );
-            return vec4<f32>(positions[index], 0.0, 1.0);
-        }
-    "#;
-    let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("Nova effect fullscreen vertex"),
-        source: wgpu::ShaderSource::Wgsl(VERTEX.into()),
-    });
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("Nova multi-pass effect encoder"),
     });
