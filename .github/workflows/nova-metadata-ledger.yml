@@ -1,0 +1,51 @@
+name: Build Nova metadata review ledger
+on:
+  push:
+    branches:
+      - Qianqian442-patch-1
+    paths:
+      - 'tools/build_nova_metadata_ledger.py'
+      - 'vendor/nova-effects-source/Nova效果库-完整提取.zip'
+      - '.github/workflows/nova-metadata-ledger.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-metadata-ledger-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  metadata-ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out uploaded archive and metadata-only builder
+        uses: actions/checkout@v4
+      - name: Build per-effect review ledger without extracting payloads
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/build_nova_metadata_ledger.py
+          python3 tools/build_nova_metadata_ledger.py
+      - name: Validate ledger invariants
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("nova-effect-review-ledger.json").read_text(encoding="utf-8"))
+          assert report["catalog_records"] == len(report["records"])
+          assert report["integration_status"] == "METADATA_ONLY_NOT_IMPORTED"
+          assert report["payload_extracted"] is False
+          assert report["payload_executed"] is False
+          assert all(row["imported"] is False for row in report["records"])
+          assert len(report["unique_ids"]) == len(set(report["unique_ids"])) if isinstance(report["unique_ids"], list) else True
+          print("Per-effect metadata ledger validated; no archive payload was extracted or executed.")
+          PY
+      - name: Upload per-effect review ledger
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-per-effect-metadata-review-ledger
+          path: nova-effect-review-ledger.json
+          if-no-files-found: error
+          retention-days: 30
