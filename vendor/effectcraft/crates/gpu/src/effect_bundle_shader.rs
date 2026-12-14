@@ -110,3 +110,67 @@ pub fn compile_prepared_effect(
     }
     Ok(compiled_groups)
 }
+
+
+#[cfg(test)]
+mod prepared_effect_tests {
+    use super::*;
+    use effectcraft_effects::effect_runtime::{
+        PreparedController, PreparedEffect, PreparedRenderer, PreparedShaderGroup, PreparedShaderPass,
+    };
+    use crate::effect_bundle_shader::compile_prepared_effect;
+    use std::sync::Arc;
+
+    fn prepared(source: &str) -> PreparedEffect {
+        PreparedEffect {
+            id: "nova.test.chain".to_owned(),
+            name: "测试多通道".to_owned(),
+            stage: "image".to_owned(),
+            renderer: PreparedRenderer::Glsl {
+                dialect: effectcraft_effects::effect_bundle::ShaderDialect::GlslEs300,
+                groups: vec![PreparedShaderGroup {
+                    id: "main".to_owned(),
+                    passes: vec![
+                        PreparedShaderPass {
+                            id: "first".to_owned(),
+                            target: Some("intermediate".to_owned()),
+                            scale: 0.5,
+                            source: Arc::from(source),
+                        },
+                        PreparedShaderPass {
+                            id: "second".to_owned(),
+                            target: None,
+                            scale: 1.0,
+                            source: Arc::from(source),
+                        },
+                    ],
+                }],
+            },
+            controller: PreparedController::None,
+        }
+    }
+
+    #[test]
+    fn compiles_all_passes_and_preserves_execution_order_metadata() {
+        let source = r#"#version 450
+            layout(location = 0) out vec4 out_color;
+            void main() { out_color = vec4(0.25, 0.5, 0.75, 1.0); }
+        "#;
+        let compiled = compile_prepared_effect(&prepared(source))
+            .expect("every pass should compile");
+        assert_eq!(compiled.len(), 1);
+        assert_eq!(compiled[0].passes.len(), 2);
+        assert_eq!(compiled[0].passes[0].id, "first");
+        assert_eq!(compiled[0].passes[0].target.as_deref(), Some("intermediate"));
+        assert_eq!(compiled[0].passes[0].scale, 0.5);
+        assert_eq!(compiled[0].passes[1].id, "second");
+        assert!(compiled[0].passes.iter().all(|pass| pass.wgsl.contains("@fragment")));
+    }
+
+    #[test]
+    fn rejects_the_entire_chain_when_one_pass_fails_compilation() {
+        let effect = prepared("not valid GLSL");
+        let error = compile_prepared_effect(&effect).expect_err("invalid pass must fail");
+        assert!(error.contains("effect nova.test.chain pass first"));
+    }
+}
