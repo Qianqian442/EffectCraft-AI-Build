@@ -321,11 +321,52 @@ fn parse_layer_texture_source(source: &str) -> Option<(u64, bool)> {
     id.parse::<u64>().ok().map(|id| (id, masks_and_effects))
 }
 
+/// Parse an explicit audio spectrum texture reference (stable decimal project layer ID).
+fn parse_audio_spectrum_texture_source(source: &str) -> Option<u64> {
+    let id = source.strip_prefix("audio_spectrum:")?;
+    if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    id.parse::<u64>().ok()
+}
+
+/// Build a two-row, linear-magnitude spectrum texture (left channel on row 0, right on row 1).
+/// The input is 512 interleaved stereo frames at 22.05 kHz. A Hann window limits spectral leakage;
+/// the output's red channel is normalized magnitude and alpha is one.
+fn audio_spectrum_image(samples: &[f32]) -> Option<effectcraft_raster::Image> {
+    const FFT_SIZE: usize = 512;
+    const BINS: usize = FFT_SIZE / 2;
+    if samples.len() < FFT_SIZE.checked_mul(2)? || samples[..FFT_SIZE * 2].iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    let mut image = effectcraft_raster::Image::new(BINS as u32, 2);
+    let window_sum: f32 = (0..FFT_SIZE)
+        .map(|n| 0.5 - 0.5 * (std::f32::consts::TAU * n as f32 / (FFT_SIZE - 1) as f32).cos())
+        .sum();
+    if !window_sum.is_finite() || window_sum <= 0.0 { return None; }
+    for channel in 0..2 {
+        for bin in 0..BINS {
+            let mut real = 0.0f32;
+            let mut imaginary = 0.0f32;
+            for n in 0..FFT_SIZE {
+                let window = 0.5 - 0.5 * (std::f32::consts::TAU * n as f32 / (FFT_SIZE - 1) as f32).cos();
+                let sample = samples[n * 2 + channel] * window;
+                let angle = std::f32::consts::TAU * bin as f32 * n as f32 / FFT_SIZE as f32;
+                real += sample * angle.cos();
+                imaginary -= sample * angle.sin();
+            }
+            let magnitude = ((real * real + imaginary * imaginary).sqrt() * 2.0 / window_sum).clamp(0.0, 1.0);
+            image.data[channel * BINS + bin] = [magnitude, magnitude, magnitude, 1.0];
+        }
+    }
+    Some(image)
+}
+
 /// Execute one prepared API-v2 GLSL effect on a resident layer buffer.
 /// This renderer slice supports ordered groups/passes with content, prior-pass buffers, and
-/// host-provided backdrop/history/layer textures, plus scalar/vector uniforms mapped to manifest
-/// parameter IDs/source tags and known SDK built-ins. Audio/state textures, matrices, storage
-/// resources, and external asset textures still fail closed.
+/// host-provided backdrop/history/layer/audio-spectrum textures, plus scalar/vector uniforms mapped to manifest
+/// parameter IDs/source tags and known SDK built-ins. Persistent state, matrices, storage resources,
+/// and external asset textures still fail closed.
 pub(crate) fn run_bundle(
     e: &mut Enc<'_>,
     effect: &effectcraft_effects::effect_runtime::PreparedEffect,
@@ -342,7 +383,8 @@ pub(crate) fn run_bundle(
             texture.source.as_str()
         };
         !(matches!(source, "content" | "buffer" | "backdrop" | "history")
-            || parse_layer_texture_source(source).is_some()) || texture.asset.is_some()
+            || parse_layer_texture_source(source).is_some()
+            || parse_audio_spectrum_texture_source(source).is_some()) || texture.asset.is_some()
     }) {
         log::debug!("API-v2 effect {} declares texture sources not yet available in the layer compositor", effect.id);
         return None;
@@ -360,6 +402,13 @@ pub(crate) fn run_bundle(
             "history" => ctx.env.host
                 .and_then(|host| host.self_at(ctx.time - 1.0 / ctx.fps(), ctx.env.effect_index))
                 .and_then(|buf| e.g.upload_image(&buf.img)),
+            source if parse_audio_spectrum_texture_source(source).is_some() => {
+                let layer_id = parse_audio_spectrum_texture_source(source)?;
+                let samples = ctx.env.host?
+                    .audio_at_layer_time(layer_id, ctx.time, 512, 22_050)?;
+                let spectrum = audio_spectrum_image(&samples)?;
+                e.g.upload_image(&spectrum)
+            }
             source => parse_layer_texture_source(source)
                 .and_then(|(layer_id, masks_and_effects)| ctx.env.host
                     .and_then(|host| host.layer(layer_id, masks_and_effects))
@@ -368,6 +417,7 @@ pub(crate) fn run_bundle(
         };
         if matches!(texture.source.as_str(), "backdrop" | "history")
             || parse_layer_texture_source(&texture.source).is_some()
+            || parse_audio_spectrum_texture_source(&texture.source).is_some()
         {
             host_images.insert(texture.id.clone(), image?);
         }
@@ -433,7 +483,8 @@ pub(crate) fn run_bundle(
                         &targets.get(target_index)?.view
                     }
                     "backdrop" | "history" => host_views.get(&texture.name)?,
-                    source if parse_layer_texture_source(source).is_some() => host_views.get(&texture.name)?,
+                    source if parse_layer_texture_source(source).is_some()
+                        || parse_audio_spectrum_texture_source(source).is_some() => host_views.get(&texture.name)?,
                     _ => return None,
                 };
                 inputs.push(crate::effect_bundle_executor::EffectTextureInput {
