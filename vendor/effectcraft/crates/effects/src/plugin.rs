@@ -87,6 +87,7 @@ pub enum PluginParamKind {
     File {
         #[serde(default)]
         default: String,
+        #[serde(default)]
         filters: Vec<String>,
     },
     /// Optional reference to another layer in the active composition.
@@ -310,6 +311,8 @@ impl PluginManifest {
                 | PluginParamKind::Number { default }
                 | PluginParamKind::Percent { default }
                 | PluginParamKind::Pixels { default }
+                | PluginParamKind::Mask { default }
+                | PluginParamKind::Hidden { default }
                     if !default.is_finite() =>
                 {
                     return Err(format!("plug-in `{}`: parameter `{}` has a non-finite default", self.id, p.id));
