@@ -629,6 +629,59 @@ mod gpu_texture_handoff_tests {
                 submission_index: None,
                 timeout: Some(std::time::Duration::from_secs(5)),
             });
+
+            // Read back the consumer output and assert that it contains the producer's colour.
+            // A validation-only check would miss a broken handoff that rendered black.
+            let bytes_per_row = 256u32; // wgpu copy rows are aligned to COPY_BYTES_PER_ROW_ALIGNMENT.
+            let readback = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Nova multi-pass output readback"),
+                size: (bytes_per_row * 8) as u64,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let mut copy_encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("Nova multi-pass output readback encoder"),
+            });
+            copy_encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &targets[1].texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &readback,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(bytes_per_row),
+                        rows_per_image: Some(8),
+                    },
+                },
+                wgpu::Extent3d { width: 8, height: 8, depth_or_array_layers: 1 },
+            );
+            queue.submit([copy_encoder.finish()]);
+            let (mapped_tx, mapped_rx) = std::sync::mpsc::channel();
+            readback.slice(..).map_async(wgpu::MapMode::Read, move |result| {
+                let _ = mapped_tx.send(result);
+            });
+            let _ = device.poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(std::time::Duration::from_secs(5)),
+            });
+            mapped_rx.recv().expect("readback mapping callback").expect("GPU output maps for reading");
+            {
+                let pixels = readback.slice(..).get_mapped_range();
+                let actual = &pixels[0..4];
+                let expected = [64u8, 128u8, 191u8, 255u8];
+                for (channel, (actual, expected)) in actual.iter().zip(expected).enumerate() {
+                    assert!(
+                        actual.abs_diff(expected) <= 1,
+                        "consumer pixel channel {channel} should preserve producer output: got {actual}, expected {expected}"
+                    );
+                }
+            }
+            readback.unmap();
+
             assert!(
                 pollster::block_on(validation_scope.pop()).is_none(),
                 "wgpu reported a validation error in the real multi-pass handoff"
