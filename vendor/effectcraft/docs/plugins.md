@@ -216,8 +216,8 @@ Every plug-in describes itself with a JSON manifest:
   layer size, `[0.5, 0.5]` = centre), `xyz` (`default` as `[x, y, z]` in layer/world units),
   `color` (`default` RGBA 0–1), `text` (UTF-8 `default`), `file` (path `default`, optional
   extension `filters`), `layer` (nullable layer-id `default`), `gradient` (native colour and
-  opacity stops), `mask` (0 = none, 1-based mask index), and `hidden` (stored scalar not shown in
-  Effect Controls). Text/file/layer/gradient values use the optional structured-value render
+  opacity stops), `path` (vertices, Bezier tangents and feather points), `mask` (0 = none, 1-based mask index), and `hidden` (stored scalar not shown in
+  Effect Controls). Text/file/layer/gradient/path values use the optional structured-value render
   extension; numeric controls, mask and hidden values remain flattened little-endian `f64`s.
   Parameter ids are letters, digits and `_`, unique; at most 256 parameters; defaults must be
   finite; colours are RGBA 0–1; gradient stops must be finite, ordered and in 0–1; file filters
