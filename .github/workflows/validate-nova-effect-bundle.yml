@@ -30,6 +30,16 @@ on:
       - '.github/scripts/test_run_nova_effect_batch.py'
       - 'docs/nova-effect-bundle-api-v2.md'
       - '.github/workflows/validate-nova-effect-bundle.yml'
+  workflow_dispatch:
+    inputs:
+      archive_url:
+        description: "HTTPS direct-download URL for Nova效果库-完整提取.zip"
+        required: true
+        type: string
+      archive_sha256:
+        description: "Expected SHA-256 of the ZIP (64 hex characters)"
+        required: true
+        type: string
   push:
     branches: [main]
     paths:
@@ -54,6 +64,56 @@ permissions:
   contents: read
 
 jobs:
+  batch-import:
+    name: Import and compile all 1,997 Nova effects
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Validate archive URL and checksum input
+        env:
+          ARCHIVE_URL: ${{ inputs.archive_url }}
+          EXPECTED_SHA256: ${{ inputs.archive_sha256 }}
+        run: |
+          set -euo pipefail
+          case "$ARCHIVE_URL" in https://*) ;; *) echo "archive_url must use HTTPS"; exit 2;; esac
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "archive_sha256 must be 64 hex characters"; exit 2; }
+      - name: Restore importer source
+        run: |
+          set -euo pipefail
+          base64 --decode .github/scripts/import_nova_effect_bundle.py.gz.b64 | gzip --decompress > .github/scripts/import_nova_effect_bundle.py
+      - name: Download and verify source archive
+        env:
+          ARCHIVE_URL: ${{ inputs.archive_url }}
+          EXPECTED_SHA256: ${{ inputs.archive_sha256 }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --retry-all-errors --output /tmp/nova-effects.zip "$ARCHIVE_URL"
+          printf '%s  %s\n' "$EXPECTED_SHA256" /tmp/nova-effects.zip | sha256sum --check -
+      - name: Batch-import all effects and declared assets
+        run: |
+          python .github/scripts/run_nova_effect_batch.py \
+            --archive /tmp/nova-effects.zip \
+            --output-dir /tmp/nova-effect-batch \
+            --expected-effects 1997
+      - name: Compile every imported GLSL effect and validate runtime bindings
+        run: |
+          cargo run --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml \
+            --example validate_nova_bundle -- \
+            /tmp/nova-effect-batch/effect-bundle-catalog.json \
+            /tmp/nova-effect-batch/assets \
+            /tmp/nova-effect-batch/effect-bundle-runtime-report.json
+      - name: Publish batch import and runtime audit reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-1997-effect-batch-audit
+          path: /tmp/nova-effect-batch/
+          if-no-files-found: error
+          retention-days: 30
   importer:
     name: Validate archive importer and safety checks
     runs-on: ubuntu-latest
