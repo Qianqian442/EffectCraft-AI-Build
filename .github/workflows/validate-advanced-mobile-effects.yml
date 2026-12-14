@@ -1,16 +1,22 @@
 name: Validate Ae advanced mobile effects
 on:
   push:
-    branches: [main]
+    branches: [main, Qianqian442-patch-1]
     paths:
       - '.github/scripts/advanced_mobile_effects_pack.rs'
       - '.github/scripts/build_advanced_mobile_effects_pack.py'
       - '.github/workflows/validate-advanced-mobile-effects.yml'
+      - 'tools/build_nova_metadata_ledger.py'
+      - 'vendor/nova-effects-source/**'
+      - 'docs/NOVA_EDITOR_EFFECT_COMPATIBILITY.md'
   pull_request:
     paths:
       - '.github/scripts/advanced_mobile_effects_pack.rs'
       - '.github/scripts/build_advanced_mobile_effects_pack.py'
       - '.github/workflows/validate-advanced-mobile-effects.yml'
+      - 'tools/build_nova_metadata_ledger.py'
+      - 'vendor/nova-effects-source/**'
+      - 'docs/NOVA_EDITOR_EFFECT_COMPATIBILITY.md'
   workflow_dispatch:
 
 permissions:
@@ -67,7 +73,9 @@ jobs:
           assert len(bundle["effects"]) == 25
           assert len({e["id"] for e in bundle["effects"]}) == 25
           assert all(e["bytes"] >= 1024 for e in bundle["effects"])
-          print("Validated", len(bundle["effects"]), "advanced effects including three 3D renderers, seven NE-style effects, and six additional GPUImage-family effects")
+          ne = [e for e in bundle["effects"] if e["id"].startswith("org.effectcraft.necompat.")]
+          assert len(ne) == 7, f"expected 7 clean-room NE compatibility modules, got {len(ne)}"
+          print("Validated", len(bundle["effects"]), "advanced effects, including", len(ne), "clean-room NE compatibility renderers")
           PY
 
       - name: Upload verified isolated WASM modules
