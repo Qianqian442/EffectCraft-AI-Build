@@ -40,6 +40,9 @@ jobs:
           assert report["payload_executed"] is False
           assert all(row["imported"] is False for row in report["records"])
           assert report["unique_ids"] == len({row["id"] for row in report["records"] if row["id"]})
+          assert report["native_catalog_effects"] >= 250
+          assert all("native_match_status" in row and "native_match_candidates" in row for row in report["records"])
+          print("Native name-crosswalk triage:", report["native_match_status_counts"])
           print("Per-effect metadata ledger validated; no archive payload was extracted or executed.")
           PY
       - name: Upload per-effect review ledger
