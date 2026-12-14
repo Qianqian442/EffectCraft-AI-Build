@@ -1,6 +1,12 @@
 name: Validate D1 temporary archive safety
 
 on:
+  push:
+    branches: [feat/d1-temporary-effect-archive]
+    paths:
+      - 'cloudflare-worker/migrations/0003_temporary_effect_archive.sql'
+      - '.github/scripts/test_d1_temporary_archive.py'
+      - '.github/workflows/test-d1-temporary-archive.yml'
   pull_request:
     paths:
       - 'cloudflare-worker/migrations/0002_temporary_effect_archive.sql'
