@@ -333,7 +333,7 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {toml_quote('capcraft.kadro.' + key.removeprefix('kadro-'))}",
+        f"id = {toml_quote('kadro.' + key.removeprefix('kadro-'))}",
         f"name = {toml_quote(name)}",
         "version = 1",
         'kind = "effect"',
@@ -388,7 +388,7 @@ def main() -> None:
     for order, record in enumerate(records, start=900):
         definition = json.loads(record.read_text(encoding="utf-8"))
         manifest, shader = make_package(record.stem, definition, order)
-        package_id = 'capcraft.kadro.' + record.stem.removeprefix('kadro-')
+        package_id = 'kadro.' + record.stem.removeprefix('kadro-')
         folder = package_root / package_id
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
