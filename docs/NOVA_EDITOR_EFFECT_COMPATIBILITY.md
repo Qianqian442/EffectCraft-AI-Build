@@ -34,7 +34,7 @@ AM and CapCraft use separate native catalogues. The Kadro batch is added to AM's
 
 ## First clean-room NE-style batch
 
-The seven new modules use Ae's API-v1 WASM interface and independent Rust rendering code. They do not include Nova's decompiled implementation or assets.
+The seven new modules use Ae's API-v1 WASM interface and independent Rust rendering code. They do not include Nova's decompiled implementation or assets. The complete 25-module advanced batch has now passed the native per-effect render regression suite and API-v1 WASM compilation/manifest/export-symbol checks in GitHub Actions run 49357530150; the seven `org.effectcraft.necompat.*` modules are included in that successful batch. This is CI-level renderer validation, not yet proof of APK installation or on-device preview/export.
 
 | Display name | Module ID | Status / limits |
 |---|---|---|
