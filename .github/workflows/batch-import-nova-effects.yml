@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           base64 --decode .github/scripts/import_nova_effect_bundle.py.gz.b64 | gzip --decompress > .github/scripts/import_nova_effect_bundle.py
-          python -m py_compile .github/scripts/import_nova_effect_bundle.py
+          python -m py_compile .github/scripts/import_nova_effect_bundle.py .github/scripts/run_nova_effect_batch.py
       - name: Download and validate archive
         env:
           ARCHIVE_URL: ${{ inputs.archive_url }}
