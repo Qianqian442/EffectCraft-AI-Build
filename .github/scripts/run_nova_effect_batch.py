@@ -9,13 +9,70 @@ from __future__ import annotations
 
 import argparse
 import json
+import stat
 import sys
-from pathlib import Path
+import zipfile
+from pathlib import Path, PurePosixPath
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import import_nova_effect_bundle as importer  # noqa: E402
+
+
+def safe_asset_path(value: str) -> PurePosixPath | None:
+    if not isinstance(value, str) or not value or "\\" in value or "\\0" in value or ":" in value:
+        return None
+    path = PurePosixPath(value)
+    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+        return None
+    return path
+
+
+def extract_declared_assets(archive_path: Path, catalog: dict, assets_dir: Path) -> dict:
+    """Copy only manifest-declared assets from the ZIP; never extract arbitrary ZIP paths."""
+    assets_dir.mkdir(parents=True, exist_ok=True)
+    root = assets_dir.resolve()
+    declared: set[str] = set()
+    for effect in catalog.get("effects", []):
+        for asset in effect.get("assets", []):
+            if isinstance(asset, dict) and isinstance(asset.get("path"), str):
+                declared.add(asset["path"])
+        thumbnail = effect.get("thumbnail")
+        if isinstance(thumbnail, str) and thumbnail:
+            declared.add(thumbnail)
+
+    extracted, missing, rejected = [], [], []
+    with zipfile.ZipFile(archive_path) as archive:
+        members = set(archive.namelist())
+        for name in sorted(declared):
+            relative = safe_asset_path(name)
+            if relative is None:
+                rejected.append(name)
+                continue
+            if name not in members:
+                missing.append(name)
+                continue
+            info = archive.getinfo(name)
+            mode = (info.external_attr >> 16) & 0xFFFF
+            if info.is_dir() or stat.S_ISLNK(mode) or info.file_size > 64 * 1024 * 1024:
+                rejected.append(name)
+                continue
+            destination = assets_dir.joinpath(*relative.parts)
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            resolved = destination.resolve()
+            if not resolved.is_relative_to(root):
+                rejected.append(name)
+                continue
+            destination.write_bytes(archive.read(info))
+            extracted.append(name)
+    return {
+        "declared": len(declared),
+        "extracted": len(extracted),
+        "missing": missing,
+        "rejected": rejected,
+        "assets_dir": str(assets_dir),
+    }
 
 
 def main() -> int:
@@ -44,6 +101,10 @@ def main() -> int:
     if len(ids) != len(set(ids)):
         raise SystemExit("batch import stopped: duplicate stable effect IDs detected")
 
+    assets_dir = args.output_dir / "assets"
+    asset_report = extract_declared_assets(args.archive, catalog, assets_dir)
+    report["asset_packaging"] = asset_report
+
     catalog_path = args.output_dir / "effect-bundle-catalog.json"
     report_path = args.output_dir / "effect-bundle-import-report.json"
     catalog_path.write_text(
@@ -59,9 +120,14 @@ def main() -> int:
     print(f"Imported manifests: {len(effects)}")
     for key in sorted(counts):
         print(f"{key}: {counts[key]}")
+    print(f"Declared assets: {asset_report['declared']}")
+    print(f"Packaged assets: {asset_report['extracted']}")
+    print(f"Missing assets: {len(asset_report['missing'])}")
+    print(f"Rejected unsafe assets: {len(asset_report['rejected'])}")
     print(f"Catalog: {catalog_path}")
+    print(f"Assets: {assets_dir}")
     print(f"Report: {report_path}")
-    print("NOTE: catalog import is not proof of successful runtime rendering.")
+    print("NOTE: packaging assets and preparing manifests is not proof of successful runtime rendering.")
     return 0
 
 
