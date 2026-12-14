@@ -2631,7 +2631,10 @@ def self_test() -> None:
     assert not np.allclose(ae_grid(fixture), fixture) 
     assert not np.allclose(capcut_wave(fixture), fixture)
     assert not np.allclose(capcut_scan_lines(fixture), fixture)
-    assert not np.allclose(capcut_chromatic(fixture), fixture)
+    chromatic_fixture = np.stack((np.broadcast_to(np.linspace(0.0, 1.0, 128, dtype=np.float32), (128, 128)),
+                                  np.broadcast_to(np.linspace(1.0, 0.0, 128, dtype=np.float32)[:, None], (128, 128)),
+                                  np.full((128, 128), 0.6, dtype=np.float32)), axis=-1)
+    assert not np.allclose(capcut_chromatic(chromatic_fixture), chromatic_fixture)
     assert not np.allclose(capcut_bulge(fixture), fixture)
     assert not np.allclose(capcut_zigzag(fixture), fixture)
     assert not np.allclose(capcut_zoom(fixture, True), fixture)
