@@ -334,7 +334,7 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {toml_quote('kadro.' + key.removeprefix('kadro-'))}",
+        f"id = {toml_quote('capcraft.kadro-' + key.removeprefix('kadro-'))}",
         f"name = {toml_quote(name)}",
         "aliases = [" + ", ".join(toml_quote(alias) for alias in (source_id, key.removeprefix("kadro-"))) + "]",
         "version = 1",
@@ -378,9 +378,10 @@ def main() -> None:
     # Remove obsolete generated packages from the former three-part namespace.
     # CapCraft accepts only author.name IDs; leaving these stale folders in its
     # built-in package tree makes the whole catalogue fail before tests run.
-    for stale in package_root.glob("capcraft.kadro.*"):
-        if stale.is_dir():
-            shutil.rmtree(stale)
+    for pattern in ("capcraft.kadro.*", "kadro.*"):
+        for stale in package_root.glob(pattern):
+            if stale.is_dir():
+                shutil.rmtree(stale)
     records = sorted(assets.glob("kadro-*.json"))
     if len(records) != 26:
         raise SystemExit(f"AM canonical Kadro inventory not ready: expected 26 definitions, found {len(records)}")
@@ -396,7 +397,7 @@ def main() -> None:
     for order, record in enumerate(records, start=900):
         definition = json.loads(record.read_text(encoding="utf-8"))
         manifest, shader = make_package(record.stem, definition, order)
-        package_id = 'kadro.' + record.stem.removeprefix('kadro-')
+        package_id = 'capcraft.kadro-' + record.stem.removeprefix('kadro-')
         folder = package_root / package_id
         folder.mkdir(parents=True, exist_ok=True)
         # Preserve fully transparent pixels exactly, and pin that invariant
