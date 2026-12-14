@@ -237,7 +237,7 @@ fn ae_tint(ctx: &EffectCtx, mut buf: Buf) -> Buf {
 
 
 fn vegas_black_white(ctx: &EffectCtx, mut buf: Buf) -> Buf {
-    let blend = ctx.params.f("blend").clamp(0.0, 1.0) as f32;
+    let blend = ctx.params.f("blend").clamp(0.0, 1.0);
     for px in &mut buf.img.data {
         let gray = (px[0] + px[1] + px[2]) / 3.0;
         for c in 0..3 { px[c] += (gray - px[c]) * blend; }
@@ -1302,11 +1302,11 @@ fn capcut_dusk(ctx:&EffectCtx,mut buf:Buf)->Buf {
 }
 fn capcut_dreamy(ctx:&EffectCtx,mut buf:Buf)->Buf {
     let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
-    let src=buf.img.data.clone();let softness=ctx.params.f("softness").clamp(0.0,1.0) as f32;
+    let src=buf.img.data.clone();let softness=ctx.params.f("softness").clamp(0.0,1.0);
     let glow=ctx.params.f("glow").clamp(0.0,1.0) as f32;
     let radius=((softness as f64)*6.0*buf.scale.max(0.01)).round() as isize;
     for y in 0..h{for x in 0..w{
-        let mut blur=[0.0_f32;3];let mut n=0.0;
+        let mut blur=[0.0_f32;3];let mut n=0.0_f32;
         for oy in -2_isize..=2{for ox in -2_isize..=2{
             let sx=(x as isize+ox*radius/2).clamp(0,w as isize-1) as usize;
             let sy=(y as isize+oy*radius/2).clamp(0,h as isize-1) as usize;
@@ -1808,9 +1808,9 @@ fn ultramotion_galaxy(ctx: &EffectCtx, mut buf: Buf) -> Buf {
             let strength = core + arms_mask;
             let i = y * w + x;
             for c in 0..3 {
-                let glow = color[c] * color[3] * strength + core * 0.6;
-                buf.img.data[i][c] = source[i][c] * (1.0 - blend)
-                    + (source[i][c] + glow as f32) * blend;
+                let glow = color[c] as f64 * color[3] as f64 * strength + core * 0.6;
+                buf.img.data[i][c] = source[i][c] * (1.0 - blend as f32)
+                    + (source[i][c] + glow as f32) * blend as f32;
             }
             buf.img.data[i][3] = source[i][3];
         }
