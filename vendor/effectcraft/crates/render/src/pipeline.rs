@@ -662,7 +662,7 @@ impl<'a> Renderer<'a> {
                     let run: Vec<_> = stack[k..].iter().take_while(|(_, _, runtime)| {
                         matches!(runtime, StackEffect::Builtin(next) if next.gpu && a.supports_effect(next.id))
                     }).collect();
-                    let params: Vec<Params> = run.iter().map(|(_, g, _)| self.effect_params(ctx, g)).collect();
+                    let params: Vec<Params> = run.iter().map(|(_, g, _)| self.effect_params(ctx, layer, g)).collect();
                     let hosts: Vec<_> = run.iter().map(|(i, _, _)| FxHost { index: *i, ..host }).collect();
                     let steps: Vec<FxStep> = run
                         .iter()
