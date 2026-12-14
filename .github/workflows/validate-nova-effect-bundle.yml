@@ -25,6 +25,8 @@ on:
       - 'vendor/effectcraft/Cargo.lock'
       - '.github/scripts/import_nova_effect_bundle.py.gz.b64'
       - '.github/scripts/test_import_nova_effect_bundle.py'
+      - '.github/scripts/run_nova_effect_batch.py'
+      - '.github/scripts/test_run_nova_effect_batch.py'
       - 'docs/nova-effect-bundle-api-v2.md'
       - '.github/workflows/validate-nova-effect-bundle.yml'
   push:
@@ -65,8 +67,9 @@ jobs:
           base64 --decode .github/scripts/import_nova_effect_bundle.py.gz.b64 | gzip --decompress > .github/scripts/import_nova_effect_bundle.py
       - name: Compile importer and run unit tests
         run: |
-          python -m py_compile .github/scripts/import_nova_effect_bundle.py
+          python -m py_compile .github/scripts/import_nova_effect_bundle.py .github/scripts/run_nova_effect_batch.py
           python -m unittest discover -s .github/scripts -p 'test_import_nova_effect_bundle.py' -v
+          python -m unittest discover -s .github/scripts -p 'test_run_nova_effect_batch.py' -v
 
   rust-api:
     name: Compile and test Rust API v2
