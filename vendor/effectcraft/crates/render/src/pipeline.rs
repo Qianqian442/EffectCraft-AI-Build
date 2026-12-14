@@ -18,6 +18,12 @@ pub(crate) struct EffectStack {
     pub origin: [f64; 2],
 }
 
+/// A stack entry is either a built-in CPU/GPU effect or a prepared API-v2 GLSL bundle.
+enum StackEffect {
+    Builtin(&'static effectcraft_effects::EffectSpec),
+    Bundle(Arc<effectcraft_effects::effect_runtime::PreparedEffect>),
+}
+
 /// A property value an Essential Properties override gives a layer of a collapsed precomp.
 #[derive(Clone, Debug)]
 pub struct PropertyOverride {
@@ -580,8 +586,14 @@ impl<'a> Renderer<'a> {
                 _ => None,
             })
         };
-        if !adjustment && video().next().is_some() {
-            if video().all(|s| s.skips_cover()) {
+        let has_bundle = fx.groups().take(limit).any(|g| {
+            g.enabled && matches!(&g.kind, GroupKind::Effect { effect }
+                if effectcraft_effects::effect_runtime::find_registered(effect).ok().flatten()
+                    .is_some_and(|prepared| matches!(prepared.renderer,
+                        effectcraft_effects::effect_runtime::PreparedRenderer::Glsl { .. })))
+        });
+        if !adjustment && (video().next().is_some() || has_bundle) {
+            if !has_bundle && video().all(|s| s.skips_cover()) {
                 target.align(layer_size);
             } else {
                 target.cover(layer_size);
@@ -616,70 +628,114 @@ impl<'a> Renderer<'a> {
             float_depth: self.pipe.levels.is_none(),
             shutter: self.mb_on(ctx, layer).then_some((ctx.comp.shutter_angle, ctx.comp.shutter_phase, ctx.comp.motion_blur_samples)),
         };
-        // Video effects in stack order (index, group, spec); disabled and audio effects skipped.
-        let stack: Vec<(usize, &effectcraft_project::PropGroup, &'static effectcraft_effects::EffectSpec)> = fx
+        // Video effects in stack order; API-v2 entries remain distinct from built-in specs.
+        let stack: Vec<(usize, &effectcraft_project::PropGroup, StackEffect)> = fx
             .groups()
             .enumerate()
             .take_while(|(i, _)| *i < limit)
             .filter(|(_, g)| g.enabled)
             .filter_map(|(i, g)| match &g.kind {
-                GroupKind::Effect { effect } => effectcraft_effects::find(effect).map(|s| (i, g, s)),
+                GroupKind::Effect { effect } => {
+                    if let Some(spec) = effectcraft_effects::find(effect)
+                        .filter(|spec| !effectcraft_effects::audio_fx::is_audio_effect(spec.id)) {
+                        Some((i, g, StackEffect::Builtin(spec)))
+                    } else {
+                        effectcraft_effects::effect_runtime::find_registered(effect).ok().flatten()
+                            .filter(|prepared| matches!(prepared.renderer,
+                                effectcraft_effects::effect_runtime::PreparedRenderer::Glsl { .. }))
+                            .map(|prepared| (i, g, StackEffect::Bundle(prepared)))
+                    }
+                }
                 _ => None,
             })
-            .filter(|(_, _, s)| !effectcraft_effects::audio_fx::is_audio_effect(s.id))
             .collect();
         let accel = self.active_accel();
         let mut k = 0;
         while k < stack.len() {
-            let (i, g, spec) = stack[k];
-            // A run of GPU effects goes to the accelerator in one go.
-            if let Some(a) = accel
-                && spec.gpu
-                && a.supports_effect(spec.id)
-            {
-                let run: Vec<_> = stack[k..].iter().take_while(|(_, _, s)| s.gpu && a.supports_effect(s.id)).collect();
-                let params: Vec<Params> = run.iter().map(|(_, g, _)| self.effect_params(ctx, layer, g)).collect();
-                let hosts: Vec<_> = run.iter().map(|(i, _, _)| FxHost { index: *i, ..host }).collect();
-                let steps: Vec<FxStep> = run
-                    .iter()
-                    .zip(&params)
-                    .zip(&hosts)
-                    .map(|(((i, g, s), params), host)| FxStep {
-                        spec: s,
-                        ctx: EffectCtx {
-                            params,
-                            time: lt.seconds(),
-                            layer_size,
-                            seed: g.uid as u32,
-                            adjustment,
-                            env: EffectEnv { host: Some(host), effect_index: *i, ..env },
-                        },
-                    })
-                    .collect();
-                let t0 = web_time::Instant::now();
-                if target.gpu(&steps) {
-                    if let Some(v) = timing.as_deref_mut() {
-                        let ms = t0.elapsed().as_secs_f64() * 1e3 / run.len() as f64;
-                        v.extend(run.iter().map(|(_, _, s)| (format!("{} (gpu)", s.id), ms)));
+            let (i, g, runtime) = &stack[k];
+            if let StackEffect::Builtin(spec) = runtime {
+                // A run of built-in GPU effects goes to the existing accelerator in one go.
+                if let Some(a) = accel
+                    && spec.gpu
+                    && a.supports_effect(spec.id)
+                {
+                    let run: Vec<_> = stack[k..].iter().take_while(|(_, _, runtime)| {
+                        matches!(runtime, StackEffect::Builtin(next) if next.gpu && a.supports_effect(next.id))
+                    }).collect();
+                    let params: Vec<Params> = run.iter().map(|(_, g, _)| self.effect_params(ctx, g)).collect();
+                    let hosts: Vec<_> = run.iter().map(|(i, _, _)| FxHost { index: *i, ..host }).collect();
+                    let steps: Vec<FxStep> = run
+                        .iter()
+                        .zip(&params)
+                        .zip(&hosts)
+                        .map(|(((i, g, runtime), params), host)| {
+                            let StackEffect::Builtin(spec) = runtime else { unreachable!("filtered built-in run") };
+                            FxStep {
+                                spec,
+                                ctx: EffectCtx {
+                                    params,
+                                    time: lt.seconds(),
+                                    layer_size,
+                                    seed: g.uid as u32,
+                                    adjustment,
+                                    env: EffectEnv { host: Some(host), effect_index: *i, ..env },
+                                },
+                            }
+                        })
+                        .collect();
+                    let t0 = web_time::Instant::now();
+                    if target.gpu(&steps) {
+                        if let Some(v) = timing.as_deref_mut() {
+                            let ms = t0.elapsed().as_secs_f64() * 1e3 / run.len() as f64;
+                            v.extend(run.iter().map(|(_, _, runtime)| {
+                                let StackEffect::Builtin(spec) = runtime else { unreachable!("filtered built-in run") };
+                                (format!("{} (gpu)", spec.id), ms)
+                            }));
+                        }
+                        k += run.len();
+                        continue;
                     }
-                    k += run.len();
-                    continue;
                 }
-            }
-            k += 1;
-            let params = self.effect_params(ctx, layer, g);
-            let host = FxHost { index: i, ..host };
-            let env = EffectEnv { host: Some(&host), effect_index: i, ..env };
-            let ectx = EffectCtx { params: &params, time: lt.seconds(), layer_size, seed: g.uid as u32, adjustment, env };
-            let t0 = web_time::Instant::now();
-            target.cpu(&mut |buf| {
-                let mut buf = effectcraft_effects::apply(spec, &ectx, buf);
-                // 8/16 bpc effects write integer pixels.
-                self.pipe.quantize(&mut buf.img);
-                buf
-            });
-            if let Some(v) = timing.as_deref_mut() {
-                v.push((spec.id.to_string(), t0.elapsed().as_secs_f64() * 1e3));
+                k += 1;
+                let params = self.effect_params(ctx, g);
+                let host = FxHost { index: *i, ..host };
+                let env = EffectEnv { host: Some(&host), effect_index: *i, ..env };
+                let ectx = EffectCtx { params: &params, time: lt.seconds(), layer_size, seed: g.uid as u32, adjustment, env };
+                let t0 = web_time::Instant::now();
+                target.cpu(&mut |buf| {
+                    let mut buf = effectcraft_effects::apply(spec, &ectx, buf);
+                    self.pipe.quantize(&mut buf.img);
+                    buf
+                });
+                if let Some(v) = timing.as_deref_mut() {
+                    v.push((spec.id.to_string(), t0.elapsed().as_secs_f64() * 1e3));
+                }
+            } else if let StackEffect::Bundle(effect) = runtime {
+                k += 1;
+                let params = self.effect_params(ctx, g);
+                let host = FxHost { index: *i, ..host };
+                let env = EffectEnv { host: Some(&host), effect_index: *i, ..env };
+                let ectx = EffectCtx {
+                    params: &params,
+                    time: lt.seconds(),
+                    layer_size,
+                    seed: g.uid as u32,
+                    adjustment,
+                    env,
+                };
+                let t0 = web_time::Instant::now();
+                let rendered = target.bundle(effect, &ectx);
+                if rendered {
+                    if let Some(v) = timing.as_deref_mut() {
+                        v.push((format!("{} (api-v2 gpu)", effect.id), t0.elapsed().as_secs_f64() * 1e3));
+                    }
+                } else {
+                    log::warn!(
+                        target: "effectcraft_effects",
+                        "API-v2 effect {} was not rendered: active target/backend has no compatible bundle executor",
+                        effect.id
+                    );
+                }
             }
         }
     }
