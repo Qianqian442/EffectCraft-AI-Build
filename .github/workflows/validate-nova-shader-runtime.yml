@@ -8,6 +8,8 @@ on:
     paths:
       - 'vendor/effectcraft/crates/nova-shaders/**'
       - 'vendor/effectcraft/crates/effects/**'
+      - 'vendor/effectcraft/crates/gpu/**'
+      - 'vendor/effectcraft/docs/plugins.md'
       - 'vendor/effectcraft/Cargo.toml'
       - 'vendor/effectcraft/Cargo.lock'
       - 'vendor/effectcraft/crates/ui-egui/**'
@@ -20,6 +22,8 @@ on:
     paths:
       - 'vendor/effectcraft/crates/nova-shaders/**'
       - 'vendor/effectcraft/crates/effects/**'
+      - 'vendor/effectcraft/crates/gpu/**'
+      - 'vendor/effectcraft/docs/plugins.md'
       - 'vendor/effectcraft/Cargo.toml'
       - 'vendor/effectcraft/Cargo.lock'
       - 'vendor/effectcraft/crates/ui-egui/**'
@@ -687,6 +691,12 @@ jobs:
       - name: Test GLSL to WGSL translation
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-nova-shaders --lib
+      - name: Test optional GPU plug-in API and parameter binding
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects plugin::gpu_api_tests --lib
+      - name: Compile dynamic WGSL plug-in dispatch
+        working-directory: vendor/effectcraft
+        run: cargo check -p effectcraft-gpu
       - name: Test clean-room 3D City renderer and camera controls
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-effects city_sdf::tests --lib
