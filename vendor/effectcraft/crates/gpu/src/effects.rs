@@ -943,4 +943,44 @@ mod api_v2_bundle_binding_tests {
         assert_eq!(bindings.uniforms[0].fields[0].name, "effect_params");
         assert_eq!(bindings.uniforms[0].fields[0].components, 4);
     }
+
+    #[test]
+    fn reflects_wgsl_struct_uniform_field_offsets_for_packed_parameters() {
+        let source = r#"
+            struct EffectParams {
+                intensity: f32,
+                center: vec2<f32>,
+                tint: vec4<f32>,
+            };
+            @group(0) @binding(0) var inputImg: texture_2d<f32>;
+            @group(0) @binding(1) var inputImg_sampler: sampler;
+            @group(0) @binding(2) var<uniform> effect_params: EffectParams;
+            @fragment fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+                return textureSample(inputImg, inputImg_sampler, uv) * effect_params.tint * effect_params.intensity;
+            }
+        "#;
+        let bindings = bundle_shader_bindings(source).expect("structured uniform bindings");
+        assert_eq!(bindings.uniforms.len(), 1);
+        assert_eq!(bindings.uniforms[0].size, 32);
+        let fields = &bindings.uniforms[0].fields;
+        assert_eq!(fields.iter().map(|field| (field.name.as_str(), field.offset, field.components)).collect::<Vec<_>>(), vec![
+            ("intensity", 0, 1),
+            ("center", 8, 2),
+            ("tint", 16, 4),
+        ]);
+    }
+
+    #[test]
+    fn rejects_multiple_sampled_textures_until_auxiliary_inputs_are_wired() {
+        let source = r#"
+            @group(0) @binding(0) var inputImg: texture_2d<f32>;
+            @group(0) @binding(1) var inputImg_sampler: sampler;
+            @group(0) @binding(2) var lookupImg: texture_2d<f32>;
+            @group(0) @binding(3) var lookupImg_sampler: sampler;
+            @fragment fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+                return textureSample(inputImg, inputImg_sampler, uv) + textureSample(lookupImg, lookupImg_sampler, uv);
+            }
+        "#;
+        assert!(bundle_shader_bindings(source).is_none());
+    }
 }
