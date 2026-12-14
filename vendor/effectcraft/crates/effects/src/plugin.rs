@@ -14,9 +14,12 @@
 //! The contract (stable within an API version):
 //! * pixels are premultiplied RGBA `f32` (0–1, may exceed 1 in 32 bpc projects), row-major,
 //!   in the layer's buffer, which may be scaled (preview resolution) and padded;
-//! * parameters are flattened to `f64`s in declaration order: slider / angle / checkbox (0 or 1)
-//!   / popup (0-based index) take one value, point two (**frame pixels**, already mapped to the
-//!   buffer), colour four (RGBA 0–1);
+//! * numeric parameters are flattened to `f64`s in declaration order: slider / angle / mask
+//!   / hidden / checkbox (0 or 1) / popup (0-based index) take one value, point two (**frame
+//!   pixels**, already mapped to the buffer), XYZ three, and colour four (RGBA 0–1);
+//! * text, file, layer and gradient parameters keep their native project `Value` and are
+//!   available through `PluginParams::value` / `typed_values`; WASM modules receive them through
+//!   the optional `ec_render_v2` JSON payload rather than the numeric buffer;
 //! * `time` is layer time in seconds; `scale` is the buffer's pixels per layer pixel (scale
 //!   pixel distances like blur radii by it);
 //! * rendering must be deterministic (same inputs, same output) and may run on several threads
