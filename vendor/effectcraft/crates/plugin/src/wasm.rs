@@ -185,7 +185,23 @@ impl EffectPlugin for WasmPlugin {
 
     fn render(&self, frame: &mut PluginFrame, params: &PluginParams, time: f64) -> Result<(), String> {
         let n = frame.pixels.len();
-        let (params_bytes, total) = transfer_size(frame.width, frame.height, n, params.flat.len())?;
+        let typed_values = params.typed_values();
+        let typed_json = if typed_values.is_empty() {
+            Vec::new()
+        } else {
+            serde_json::to_vec(&typed_values).map_err(|e| format!("serializing structured plug-in parameters: {e}"))?
+        };
+        let (params_bytes, base_total) = transfer_size(frame.width, frame.height, n, params.flat.len())?;
+        let pixel_bytes = n.checked_mul(16).ok_or_else(|| "plug-in pixel buffer size overflow".to_string())?;
+        let pixel_end = params_bytes.checked_add(pixel_bytes).ok_or_else(|| "plug-in pixel buffer offset overflow".to_string())?;
+        let total = base_total.checked_add(typed_json.len()).ok_or_else(|| "plug-in v2 transfer buffer size overflow".to_string())?;
+        if total > MAX_MEMORY || total > i32::MAX as usize {
+            return Err(format!("plug-in frame transfer exceeds the {} MiB safety limit", MAX_MEMORY / (1024 * 1024)));
+        }
+        if !typed_json.is_empty() && typed_json.len() > i32::MAX as usize {
+            return Err("structured plug-in parameter JSON exceeds the 32-bit ABI limit".into());
+        }
+
         let mut inst = self.take()?;
         inst.store.set_fuel(FUEL_BASE + FUEL_PER_PIXEL * n as u64).map_err(err)?;
         let base = inst.alloc.call(&mut inst.store, total as i32).map_err(err)? as u32 as usize;
@@ -195,7 +211,7 @@ impl EffectPlugin for WasmPlugin {
         if base > i32::MAX as usize || end > i32::MAX as usize {
             return Err("ec_alloc returned a buffer outside the 32-bit plug-in address range".into());
         }
-        // Parameters, then pixels (little-endian, as WebAssembly memory is).
+        // Parameters, pixels, then the optional UTF-8 structured-value JSON object.
         let mut buf: Vec<u8> = Vec::with_capacity(total);
         for v in params.flat {
             buf.extend_from_slice(&v.to_le_bytes());
@@ -205,16 +221,25 @@ impl EffectPlugin for WasmPlugin {
                 buf.extend_from_slice(&c.to_le_bytes());
             }
         }
+        buf.extend_from_slice(&typed_json);
         inst.memory.write(&mut inst.store, base, &buf).map_err(|e| format!("ec_alloc returned a buffer out of bounds: {e}"))?;
         let px_ptr = (base + params_bytes) as i32;
-        let r = inst
-            .render
-            .call(&mut inst.store, (px_ptr, frame.width as i32, frame.height as i32, base as i32, params.flat.len() as i32, time, frame.scale))
-            .map_err(|e| format!("ec_render trapped: {e}"));
+        let typed_ptr = (base + pixel_end) as i32;
+        let r = if typed_json.is_empty() {
+            inst.render
+                .call(&mut inst.store, (px_ptr, frame.width as i32, frame.height as i32, base as i32, params.flat.len() as i32, time, frame.scale))
+                .map_err(|e| format!("ec_render trapped: {e}"))
+        } else if let Some(render_v2) = inst.render_v2.as_ref() {
+            render_v2
+                .call(&mut inst.store, (px_ptr, frame.width as i32, frame.height as i32, base as i32, params.flat.len() as i32, typed_ptr, typed_json.len() as i32, time, frame.scale))
+                .map_err(|e| format!("ec_render_v2 trapped: {e}"))
+        } else {
+            Err("structured plug-in values require ec_render_v2".into())
+        };
         let r = match r {
             Ok(0) => {
-                inst.memory.read(&inst.store, base + params_bytes, &mut buf[params_bytes..]).map_err(err)?;
-                for (px, b) in frame.pixels.iter_mut().zip(buf[params_bytes..].as_chunks::<16>().0.iter()) {
+                inst.memory.read(&inst.store, base + params_bytes, &mut buf[params_bytes..pixel_end]).map_err(err)?;
+                for (px, b) in frame.pixels.iter_mut().zip(buf[params_bytes..pixel_end].as_chunks::<16>().0.iter()) {
                     for (c, v) in px.iter_mut().zip(b.as_chunks::<4>().0.iter()) {
                         *c = f32::from_le_bytes([v[0], v[1], v[2], v[3]]);
                     }
