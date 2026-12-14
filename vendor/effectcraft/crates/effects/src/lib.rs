@@ -472,6 +472,13 @@ pub trait EffectHost: Sync {
     /// `frames` stereo sample frames (interleaved L R …) of layer `id`'s audio starting at comp
     /// time `start` seconds, at `rate` Hz. `None` when the layer has no audio.
     fn audio(&self, id: u64, start: f64, frames: usize, rate: u32) -> Option<Vec<f32>>;
+    /// Audio for a window whose start is expressed in this effect's layer-time domain.
+    /// Hosts must map that time through the owning layer's stretch/offset before reading the
+    /// referenced audio layer. The default is unavailable rather than guessing that layer time
+    /// equals composition time.
+    fn audio_at_layer_time(&self, _id: u64, _layer_time: f64, _frames: usize, _rate: u32) -> Option<Vec<f32>> {
+        None
+    }
     /// Visible layer-time interval in seconds (start, end), accounting for trim and stretch.
     /// Hosts that cannot provide a reliable interval leave this unavailable.
     fn layer_time_range(&self) -> Option<(f64, f64)> {
