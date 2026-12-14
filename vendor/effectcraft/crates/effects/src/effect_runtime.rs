@@ -21,6 +21,8 @@ pub struct RuntimeCapabilities {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PreparedEffect {
+    /// Original validated manifest retained for native property instantiation and renderer metadata.
+    pub manifest: Arc<EffectBundleManifest>,
     pub id: String,
     pub name: String,
     pub category: String,
@@ -180,6 +182,7 @@ impl PreparedEffect {
         };
 
         Ok(Self {
+            manifest: Arc::new(manifest.clone()),
             id: manifest.id.clone(),
             name: manifest.name.clone(),
             category: manifest.category.clone(),
