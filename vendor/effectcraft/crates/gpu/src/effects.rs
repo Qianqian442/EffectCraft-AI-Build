@@ -314,9 +314,14 @@ pub(crate) fn run_bundle(
 ) -> Option<GBuf> {
     // Content and pass-buffer textures are the first supported sources. History, backdrop,
     // layer, audio, state and external asset textures need host-owned resources and fail closed.
-    if effect.textures.iter().any(|texture|
-        !matches!(texture.source.as_str(), "content" | "buffer") || texture.asset.is_some()
-    ) {
+    if effect.textures.iter().any(|texture| {
+        let source = if texture.id == "inputImg" && texture.source.is_empty() {
+            "content"
+        } else {
+            texture.source.as_str()
+        };
+        !matches!(source, "content" | "buffer") || texture.asset.is_some()
+    }) {
         log::debug!("API-v2 effect {} declares texture sources not yet available in the layer compositor", effect.id);
         return None;
     }
@@ -357,7 +362,13 @@ pub(crate) fn run_bundle(
             let mut inputs = Vec::with_capacity(bindings.textures.len());
             for texture in &bindings.textures {
                 let declared = effect.textures.iter().find(|input| input.id == texture.name);
-                let source = declared.map(|input| input.source.as_str()).or_else(|| {
+                let source = declared.map(|input| {
+                    if input.id == "inputImg" && input.source.is_empty() {
+                        "content"
+                    } else {
+                        input.source.as_str()
+                    }
+                }).or_else(|| {
                     if texture.name == "inputImg" { Some("content") } else { None }
                 })?;
                 let view = match source {
