@@ -6,6 +6,11 @@ on:
       - 'vendor/effectcraft/crates/effects/src/effect_bundle.rs'
       - 'vendor/effectcraft/crates/effects/src/effect_runtime.rs'
       - 'vendor/effectcraft/crates/effects/src/lib.rs'
+      - 'vendor/effectcraft/crates/gpu/src/effect_bundle_shader.rs'
+      - 'vendor/effectcraft/crates/gpu/src/lib.rs'
+      - 'vendor/effectcraft/crates/gpu/Cargo.toml'
+      - 'vendor/effectcraft/Cargo.toml'
+      - 'vendor/effectcraft/Cargo.lock'
       - '.github/scripts/import_nova_effect_bundle.py.gz.b64'
       - '.github/scripts/test_import_nova_effect_bundle.py'
       - 'docs/nova-effect-bundle-api-v2.md'
@@ -52,3 +57,12 @@ jobs:
         run: |
           cargo test --manifest-path vendor/effectcraft/crates/effects/Cargo.toml --lib effect_bundle::tests
           cargo test --manifest-path vendor/effectcraft/crates/effects/Cargo.toml --lib effect_runtime::tests
+
+  gpu-shader-compiler:
+    name: Compile and test GLSL to WGSL bridge
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test GPU shader compiler bridge
+        run: cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_shader::tests
