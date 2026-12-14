@@ -114,6 +114,16 @@ impl EffectHost for FxHost<'_, '_, '_> {
         self.r.footage.audio(item, f, st, frames, rate)
     }
 
+    fn audio_at_layer_time(&self, id: u64, layer_time: f64, frames: usize, rate: u32) -> Option<Vec<f32>> {
+        if !layer_time.is_finite() || frames == 0 || rate == 0 {
+            return None;
+        }
+        // EffectCtx::time is layer time. Convert it through the running layer's time map first;
+        // audio() then maps composition time into the referenced footage layer's own time.
+        let comp_time = self.layer.comp_time(Tick::from_seconds_f64(layer_time)).seconds();
+        self.audio(id, comp_time, frames, rate)
+    }
+
     fn self_at(&self, layer_time: f64, effects: usize) -> Option<Buf> {
         if self.r.depth > MAX_FX_DEPTH || self.layer.switches.adjustment {
             return None;
