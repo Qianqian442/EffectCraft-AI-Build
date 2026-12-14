@@ -42,6 +42,7 @@ pub fn compile_glsl_to_wgsl(source: &str, stage: GlslStage) -> Result<String, St
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     #[test]
     fn translates_a_valid_fragment_shader() {
         let source = r#"#version 450
