@@ -22,9 +22,10 @@
 //! * rendering must be deterministic (same inputs, same output) and may run on several threads
 //!   at once.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock, RwLock};
 
-use effectcraft_keyframe::Value;
+use effectcraft_keyframe::{Gradient, ShapePath, Value};
 use effectcraft_project::ParamUi;
 use serde::{Deserialize, Serialize};
 
@@ -77,6 +78,37 @@ pub enum PluginParamKind {
         #[serde(default)]
         default: f64,
     },
+    /// A UTF-8 text field.
+    Text {
+        #[serde(default)]
+        default: String,
+    },
+    /// A file path selected by the host file picker.
+    File {
+        #[serde(default)]
+        default: String,
+        filters: Vec<String>,
+    },
+    /// Optional reference to another layer in the active composition.
+    Layer {
+        #[serde(default)]
+        default: Option<u64>,
+    },
+    /// A native multi-stop RGBA colour/opacity gradient.
+    Gradient {
+        #[serde(default)]
+        default: Gradient,
+    },
+    /// Mask selector (0 = none, 1-based mask index).
+    Mask {
+        #[serde(default)]
+        default: f64,
+    },
+    /// Internal scalar which is stored but not shown in Effect Controls.
+    Hidden {
+        #[serde(default)]
+        default: f64,
+    },
     Checkbox {
         #[serde(default)]
         default: bool,
@@ -125,11 +157,26 @@ impl PluginParamKind {
     /// How many `f64`s the parameter flattens to.
     pub fn width(&self) -> usize {
         match self {
+            PluginParamKind::Text { .. }
+            | PluginParamKind::File { .. }
+            | PluginParamKind::Layer { .. }
+            | PluginParamKind::Gradient { .. } => 0,
             PluginParamKind::Point { .. } => 2,
             PluginParamKind::Point3 { .. } => 3,
             PluginParamKind::Color { .. } => 4,
             _ => 1,
         }
+    }
+
+    /// Whether this value needs the optional structured WASM render ABI.
+    pub fn requires_structured_abi(&self) -> bool {
+        matches!(
+            self,
+            PluginParamKind::Text { .. }
+                | PluginParamKind::File { .. }
+                | PluginParamKind::Layer { .. }
+                | PluginParamKind::Gradient { .. }
+        )
     }
 }
 
