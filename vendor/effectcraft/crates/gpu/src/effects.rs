@@ -202,6 +202,10 @@ fn bundle_builtin_value(
     let height = output_size[1].max(1) as f64;
     match name {
         "acTime" | "time" | "u_time" | "iTime" | "compTime" | "u_compTime" => Some(vec![ctx.time]),
+        "acProgress" => {
+            let (start, end) = ctx.env.host?.layer_time_range()?;
+            Some(vec![((ctx.time - start) / (end - start)).clamp(0.0, 1.0)])
+        }
         "acResolution" | "acScreenSize" => Some(vec![width, height]),
         "acTexelSize" => Some(vec![1.0 / width, 1.0 / height]),
         "acAspect" => Some(vec![width / height]),
