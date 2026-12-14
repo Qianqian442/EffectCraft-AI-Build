@@ -4,7 +4,7 @@ name: Validate Nova shader runtime, native effects and covers
 
 on:
   push:
-    branches: [ae/nova-effects-audit]
+    branches: [ae/nova-effects-audit, ae/plugin-api-wasm-gpu-20261214]
     paths:
       - 'vendor/effectcraft/crates/nova-shaders/**'
       - 'vendor/effectcraft/crates/effects/**'
