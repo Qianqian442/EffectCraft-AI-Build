@@ -49,8 +49,29 @@ pub fn create_effect_bind_group_layout(
     texture_slots: &[EffectTextureSlot],
     uniform_slot: Option<EffectUniformSlot>,
 ) -> Result<wgpu::BindGroupLayout, String> {
-    validate_texture_slots(texture_slots, uniform_slot)?;
-    let mut entries = Vec::with_capacity(texture_slots.len() * 2 + if uniform_slot.is_some() { 1 } else { 0 });
+    let uniforms: Vec<_> = uniform_slot.into_iter().collect();
+    create_effect_bind_group_layout_with_uniforms(device, texture_slots, &uniforms)
+}
+
+/// Create a fragment-visible bind-group layout with multiple explicit uniform buffers.
+pub fn create_effect_bind_group_layout_with_uniforms(
+    device: &wgpu::Device,
+    texture_slots: &[EffectTextureSlot],
+    uniform_slots: &[EffectUniformSlot],
+) -> Result<wgpu::BindGroupLayout, String> {
+    validate_texture_slots(texture_slots, None)?;
+    let mut used = HashSet::new();
+    for slot in uniform_slots {
+        if !used.insert(slot.binding) {
+            return Err(format!("duplicate effect uniform binding {}", slot.binding));
+        }
+    }
+    for slot in texture_slots {
+        if !used.insert(slot.texture_binding) || !used.insert(slot.sampler_binding) {
+            return Err("duplicate effect binding index".to_owned());
+        }
+    }
+    let mut entries = Vec::with_capacity(texture_slots.len() * 2 + uniform_slots.len());
     for slot in texture_slots {
         entries.push(wgpu::BindGroupLayoutEntry {
             binding: slot.texture_binding,
@@ -69,7 +90,7 @@ pub fn create_effect_bind_group_layout(
             count: None,
         });
     }
-    if let Some(slot) = uniform_slot {
+    for slot in uniform_slots {
         entries.push(wgpu::BindGroupLayoutEntry {
             binding: slot.binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -262,14 +283,23 @@ pub fn create_effect_bind_group(
     textures: &[EffectTextureInput<'_>],
     uniform: Option<(u32, &wgpu::Buffer)>,
 ) -> Result<wgpu::BindGroup, String> {
+    let uniforms: Vec<_> = uniform.into_iter().collect();
+    create_effect_bind_group_with_uniforms(device, label, layout, textures, &uniforms)
+}
+
+/// Create a bind group containing explicit texture/sampler pairs and any number of uniform buffers.
+pub fn create_effect_bind_group_with_uniforms(
+    device: &wgpu::Device,
+    label: &str,
+    layout: &wgpu::BindGroupLayout,
+    textures: &[EffectTextureInput<'_>],
+    uniforms: &[(u32, &wgpu::Buffer)],
+) -> Result<wgpu::BindGroup, String> {
     let mut used = HashSet::new();
-    let mut entries = Vec::with_capacity(textures.len() * 2 + if uniform.is_some() { 1 } else { 0 });
+    let mut entries = Vec::with_capacity(textures.len() * 2 + uniforms.len());
     for input in textures {
-        if input.texture_binding == input.sampler_binding {
-            return Err(format!("texture and sampler use the same binding {}", input.texture_binding));
-        }
         if !used.insert(input.texture_binding) || !used.insert(input.sampler_binding) {
-            return Err("duplicate effect bind-group resource binding".to_owned());
+            return Err("duplicate effect texture/sampler resource binding".to_owned());
         }
         entries.push(wgpu::BindGroupEntry {
             binding: input.texture_binding,
@@ -280,12 +310,12 @@ pub fn create_effect_bind_group(
             resource: wgpu::BindingResource::Sampler(input.sampler),
         });
     }
-    if let Some((binding, buffer)) = uniform {
-        if !used.insert(binding) {
+    for (binding, buffer) in uniforms {
+        if !used.insert(*binding) {
             return Err(format!("duplicate effect bind-group resource binding {binding}"));
         }
         entries.push(wgpu::BindGroupEntry {
-            binding,
+            binding: *binding,
             resource: buffer.as_entire_binding(),
         });
     }
@@ -295,17 +325,6 @@ pub fn create_effect_bind_group(
         layout,
         entries: &entries,
     }))
-}
-
-/// One explicitly prepared draw. Bind groups are indexed exactly as in the WGSL @group values.
-pub struct EffectPassDraw<'a> {
-    pub group_id: &'a str,
-    pub id: &'a str,
-    pub output_target: Option<&'a str>,
-    pub pipeline: &'a wgpu::RenderPipeline,
-    pub bind_groups: &'a [(u32, &'a wgpu::BindGroup)],
-    pub output: &'a wgpu::TextureView,
-    pub clear: Option<wgpu::Color>,
 }
 
 /// Validate that executable draws exactly match the planner's pass order and IDs.
