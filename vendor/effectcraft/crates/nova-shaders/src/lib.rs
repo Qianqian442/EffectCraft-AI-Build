@@ -132,7 +132,7 @@ pub fn fragment_glsl_to_wgsl(source: &str) -> Result<String, ShaderImportError> 
             source,
         )
         .map_err(|errors| {
-            let details = errors.errors.iter().map(|e| format!("{e:?}")).collect::<Vec<_>>().join("\n");
+            let details = errors.errors.errors.iter().map(|e| format!("{e:?}")).collect::<Vec<_>>().join("\n");
             ShaderImportError::Parse(details)
         })?;
 
