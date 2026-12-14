@@ -201,6 +201,31 @@ fn bundle_param_components(
     ctx.params.get(&parameter.id).map(|value| value.components())
 }
 
+fn encode_bundle_uniform_value(kind: naga::ScalarKind, value: f64) -> Option<[u8; 4]> {
+    if !value.is_finite() {
+        return None;
+    }
+    match kind {
+        naga::ScalarKind::Float => {
+            let encoded = value as f32;
+            encoded.is_finite().then(|| encoded.to_ne_bytes())
+        }
+        naga::ScalarKind::Sint => {
+            if value.fract() != 0.0 || value < i32::MIN as f64 || value > i32::MAX as f64 {
+                return None;
+            }
+            Some((value as i32).to_ne_bytes())
+        }
+        naga::ScalarKind::Uint => {
+            if value.fract() != 0.0 || value < 0.0 || value > u32::MAX as f64 {
+                return None;
+            }
+            Some((value as u32).to_ne_bytes())
+        }
+        _ => None,
+    }
+}
+
 fn create_bundle_uniform_buffers(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
@@ -219,12 +244,7 @@ fn create_bundle_uniform_buffers(
                 let offset = field.offset.checked_add(index.checked_mul(4)?)?;
                 let end = offset.checked_add(4)?;
                 if end > bytes.len() { return None; }
-                let encoded = match field.kind {
-                    naga::ScalarKind::Float => (*value as f32).to_ne_bytes(),
-                    naga::ScalarKind::Sint => (*value as i32).to_ne_bytes(),
-                    naga::ScalarKind::Uint => (*value as u32).to_ne_bytes(),
-                    _ => return None,
-                };
+                let encoded = encode_bundle_uniform_value(field.kind, *value)?;
                 bytes[offset..end].copy_from_slice(&encoded);
             }
         }
@@ -919,7 +939,34 @@ mod glsl_texture_binding_translation_tests {
 
 #[cfg(test)]
 mod api_v2_bundle_binding_tests {
-    use super::bundle_shader_bindings;
+    use super::{bundle_shader_bindings, encode_bundle_uniform_value};
+
+    #[test]
+    fn rejects_non_finite_and_out_of_range_uniform_values() {
+        assert!(encode_bundle_uniform_value(naga::ScalarKind::Float, f64::NAN).is_none());
+        assert!(encode_bundle_uniform_value(naga::ScalarKind::Float, f64::INFINITY).is_none());
+        assert!(encode_bundle_uniform_value(naga::ScalarKind::Float, f32::MAX as f64 * 2.0).is_none());
+        assert!(encode_bundle_uniform_value(naga::ScalarKind::Sint, 1.5).is_none());
+        assert!(encode_bundle_uniform_value(naga::ScalarKind::Sint, i32::MAX as f64 + 1.0).is_none());
+        assert!(encode_bundle_uniform_value(naga::ScalarKind::Uint, -1.0).is_none());
+        assert!(encode_bundle_uniform_value(naga::ScalarKind::Uint, u32::MAX as f64 + 1.0).is_none());
+    }
+
+    #[test]
+    fn encodes_valid_float_and_integer_uniform_values() {
+        assert_eq!(
+            encode_bundle_uniform_value(naga::ScalarKind::Float, 1.25),
+            Some(1.25f32.to_ne_bytes())
+        );
+        assert_eq!(
+            encode_bundle_uniform_value(naga::ScalarKind::Sint, -7),
+            Some((-7i32).to_ne_bytes())
+        );
+        assert_eq!(
+            encode_bundle_uniform_value(naga::ScalarKind::Uint, 7),
+            Some(7u32.to_ne_bytes())
+        );
+    }
 
     #[test]
     fn accepts_one_explicit_sampled_image_and_sampler() {
