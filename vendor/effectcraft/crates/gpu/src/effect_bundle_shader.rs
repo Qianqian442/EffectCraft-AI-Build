@@ -141,14 +141,19 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
             } else {
                 normalized.push(line.to_owned());
             }
-        } else if trimmed == "uniform vec2 acScreenNorm;" {
-            // Alight Motion's normalized screen coordinate is a per-fragment varying, not a
-            // constant uniform. The fullscreen effect vertex shader supplies it at location 0.
-            normalized.push(format!(
-                "layout(location = {}) in vec2 acScreenNorm;",
-                next_input_location
-            ));
-            next_input_location += 1;
+        } else if let Some(declaration) = trimmed.strip_prefix("uniform vec2") {
+            let name = declaration.split(';').next().unwrap_or_default().trim();
+            if name == "acScreenNorm" {
+                // Alight Motion's normalized screen coordinate is a per-fragment varying, not a
+                // constant uniform. The fullscreen effect vertex shader supplies it at location 0.
+                normalized.push(format!(
+                    "layout(location = {}) in vec2 acScreenNorm;",
+                    next_input_location
+                ));
+                next_input_location += 1;
+            } else {
+                normalized.push(line.to_owned());
+            }
         } else if let Some(declaration) = trimmed.strip_prefix("uniform sampler2D ") {
             let name = declaration.strip_suffix(';').unwrap_or_default().trim();
             if !name.is_empty()
