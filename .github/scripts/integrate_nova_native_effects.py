@@ -319,7 +319,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
         'name: "3D 点云（高斯泼溅）"',
         'category: "三维"',
         "fn point_cloud_3d(",
-        "let radiance = vec![[0.0f32; 3]; width * height]",
+        "let mut radiance = vec![[0.0f32; 3]; width * height]",
         "tone_mapped",
     )
     missing_point = [token for token in point_required if token not in point_text]
