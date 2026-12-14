@@ -64,6 +64,13 @@ NovaVision's v0.756.0 release notes publicly name the effects below. This table 
 
 The native EffectCraft catalogue also includes related Blur, Distort, Generate, Simulation, Stylize, Color Correction and Transition entries. These native entries are available to the EffectCraft engine dependency used by the Android launcher, but each still requires final APK and on-device preview/export verification.
 
+## PR #106 batch verification snapshot
+
+- Native crosswalk: 1,997 source catalogue rows were compared by normalized name against the 308-entry Ae native catalogue. CI found 133 exact-name candidates, 210 similar-name candidates, and 1,654 without a strong name match. These are review candidates only; name similarity does not establish parameter or pixel parity.
+- Per-effect ledger: GitHub Actions run [49358010849](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/49358010849) passed and uploaded `nova-per-effect-metadata-review-ledger` (artifact ID `16794360778`).
+- Clean-room batch: GitHub Actions run [49357530150](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/49357530150) passed native render regression tests for all 25 modules, compiled all 25 API-v1 WASM modules, verified manifest IDs and exports, and uploaded the WASM bundle (artifact ID `16794485380`). Seven modules are the independent NE-style compatibility batch.
+- The 1,997 archive entries remain metadata-only and are not imported. The source archive has unresolved redistribution provenance, asset references and runtime compatibility gates.
+
 ## Validation gates
 
 A module is only marked **WASM-validated** after:
