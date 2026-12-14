@@ -187,6 +187,18 @@ mod prepared_effect_tests {
         let error = compile_prepared_effect(&effect).expect_err("invalid pass must fail");
         assert!(error.contains("effect nova.test.chain pass first"));
     }
+
+    #[test]
+    fn native_3d_stage_is_never_compiled_as_a_glsl_placeholder() {
+        let mut effect = prepared("void main() {}");
+        effect.renderer = PreparedRenderer::NativeStage {
+            stage: "bccshatter".to_owned(),
+            handler: "bccshatter".to_owned(),
+        };
+        let error = compile_prepared_effect(&effect)
+            .expect_err("native 3D stages must use their registered native renderer");
+        assert!(error.contains("does not use the GLSL renderer"));
+    }
 }
 
 
