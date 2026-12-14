@@ -490,6 +490,7 @@ mod gpu_texture_handoff_tests {
                 }
             };
 
+            let validation_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
             let format = wgpu::TextureFormat::Rgba8Unorm;
             let plan = GroupExecutionPlan {
                 group_id: "texture_handoff".into(),
@@ -575,7 +576,7 @@ mod gpu_texture_handoff_tests {
                 timeout: Some(std::time::Duration::from_secs(5)),
             });
             assert!(
-                pollster::block_on(device.pop_error_scope()).is_none(),
+                pollster::block_on(validation_scope.pop()).is_none(),
                 "wgpu reported a validation error in the real multi-pass handoff"
             );
         });
