@@ -77,6 +77,118 @@ impl GBuf {
     }
 }
 
+/// Discover the single sampled input supported by the first API-v2 runtime slice.
+/// Parameter uniforms and auxiliary textures are deliberately rejected until their typed
+/// manifest-to-WGSL packing is available; they are never silently bound to dummy values.
+fn bundle_input_bindings(wgsl: &str) -> Option<(u32, u32)> {
+    let module = naga::front::wgsl::parse_str(wgsl).ok()?;
+    let mut texture = None;
+    let mut sampler = None;
+    for (_, global) in module.global_variables.iter() {
+        let Some(binding) = global.binding else { continue };
+        if binding.group != 0 { return None; }
+        match &module.types[global.ty].inner {
+            naga::TypeInner::Image {
+                dim: naga::ImageDimension::D2,
+                arrayed: false,
+                class: naga::ImageClass::Sampled { kind: naga::ScalarKind::Float, multi: false },
+            } => {
+                if texture.replace(binding.binding).is_some() { return None; }
+            }
+            naga::TypeInner::Sampler { comparison: false } => {
+                if sampler.replace(binding.binding).is_some() { return None; }
+            }
+            _ => return None,
+        }
+    }
+    Some((texture?, sampler?))
+}
+
+/// Execute one prepared API-v2 GLSL effect on a resident layer buffer.
+/// This first real renderer slice supports ordered groups/passes that sample the preceding
+/// image through one GLSL sampler2D input. Effects declaring extra uniforms or textures fail
+/// closed until their manifest bindings are implemented.
+pub(crate) fn run_bundle(
+    e: &mut Enc<'_>,
+    effect: &effectcraft_effects::effect_runtime::PreparedEffect,
+    _ctx: &EffectCtx<'_>,
+    mut current: GBuf,
+    levels: Option<f32>,
+) -> Option<GBuf> {
+    if !e.g.device.features().contains(wgpu::Features::FLOAT32_FILTERABLE) {
+        log::debug!("API-v2 bundle renderer requires FLOAT32_FILTERABLE for its source texture");
+        return None;
+    }
+    let compiled = crate::effect_bundle_shader::compile_prepared_effect(effect).ok()?;
+    if compiled.is_empty() { return None; }
+    for group in &compiled {
+        let plans = crate::effect_bundle_plan::plan_effect_passes(
+            std::slice::from_ref(group), current.img.width, current.img.height,
+        ).ok()?;
+        let plan = plans.first()?;
+        let targets = crate::effect_bundle_executor::allocate_effect_group_targets(
+            &e.g.device, plan, crate::context::FORMAT,
+        ).ok()?;
+        let source_view = current.img.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let sampler = crate::effect_bundle_executor::create_effect_sampler(
+            &e.g.device, wgpu::FilterMode::Linear,
+        );
+        let mut pipelines = Vec::with_capacity(group.passes.len());
+        let mut bind_groups = Vec::with_capacity(group.passes.len());
+        for (index, pass) in group.passes.iter().enumerate() {
+            let (texture_binding, sampler_binding) = bundle_input_bindings(&pass.wgsl)?;
+            let slots = [crate::effect_bundle_executor::EffectTextureSlot {
+                texture_binding, sampler_binding,
+            }];
+            let layout = crate::effect_bundle_executor::create_effect_bind_group_layout(
+                &e.g.device, &slots, None,
+            ).ok()?;
+            let input_view = if index == 0 { &source_view } else { &targets[index - 1].view };
+            let input = [crate::effect_bundle_executor::EffectTextureInput {
+                texture_binding, sampler_binding, view: input_view, sampler: &sampler,
+            }];
+            let bind_group = crate::effect_bundle_executor::create_effect_bind_group(
+                &e.g.device, &format!("{}:{} input", effect.id, pass.id), &layout, &input, None,
+            ).ok()?;
+            let pipeline = crate::effect_bundle_executor::create_effect_render_pipeline(
+                &e.g.device, &format!("{}:{} pipeline", effect.id, pass.id),
+                &pass.wgsl, &[&layout], crate::context::FORMAT,
+            );
+            bind_groups.push(bind_group);
+            pipelines.push(pipeline);
+        }
+        let binding_refs: Vec<Vec<(u32, &wgpu::BindGroup)>> =
+            bind_groups.iter().map(|group| vec![(0, group)]).collect();
+        let draws: Vec<crate::effect_bundle_executor::EffectPassDraw<'_>> =
+            group.passes.iter().enumerate().map(|(index, pass)| {
+                let scheduled = &plan.passes[index];
+                crate::effect_bundle_executor::EffectPassDraw {
+                    group_id: &group.id,
+                    id: &pass.id,
+                    output_target: scheduled.output_target.as_deref(),
+                    pipeline: &pipelines[index],
+                    bind_groups: &binding_refs[index],
+                    output: &targets[index].view,
+                    clear: Some(wgpu::Color::TRANSPARENT),
+                }
+            }).collect();
+        crate::effect_bundle_executor::execute_planned_effect_group(
+            &e.g.device, &e.g.queue, plan, &draws,
+        ).ok()?;
+        let final_target = targets.into_iter().last()?;
+        let output_scale = group.passes.last()?.scale as f64;
+        current = GBuf {
+            img: GpuImage::new(final_target.texture, final_target.width, final_target.height),
+            offset: current.offset,
+            scale: current.scale * output_scale,
+        };
+        if let Some(levels) = levels {
+            current.img = ops::quantize(e, &current.img, levels);
+        }
+    }
+    Some(current)
+}
+
 /// Run a chain of GPU effects (one upload, one readback), quantising after each when `levels`
 /// is set. `None` when anything cannot run here.
 pub(crate) fn run_chain(e: &mut Enc, chain: &[FxStep], buf: &Buf, levels: Option<f32>) -> Option<Buf> {
