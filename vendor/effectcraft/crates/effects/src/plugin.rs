@@ -383,7 +383,10 @@ pub struct PluginFrame<'a> {
 /// Parameter values for one render, flattened (see the module docs) with typed accessors.
 pub struct PluginParams<'a> {
     pub manifest: &'a PluginManifest,
+    /// Numeric values flattened in manifest order for the v1 CPU/GPU ABI.
     pub flat: &'a [f64],
+    /// Full evaluated project values. Structured values are available through value()/typed_values().
+    pub values: &'a crate::Params,
 }
 
 impl PluginParams<'_> {
@@ -415,6 +418,42 @@ impl PluginParams<'_> {
     }
     pub fn color(&self, id: &str) -> [f64; 4] {
         self.slot(id).map(|s| [s[0], s[1], s[2], s[3]]).unwrap_or([1.0; 4])
+    }
+
+    /// Get the complete evaluated value for any declared parameter.
+    pub fn value(&self, id: &str) -> Option<&Value> {
+        if !self.manifest.params.iter().any(|p| p.id == id) {
+            return None;
+        }
+        self.values.get(id)
+    }
+
+    /// Convenience accessors for structured controls.
+    pub fn string(&self, id: &str) -> Option<&str> {
+        match self.value(id)? {
+            Value::Str(value) => Some(value),
+            _ => None,
+        }
+    }
+    pub fn layer(&self, id: &str) -> Option<Option<u64>> {
+        match self.value(id)? {
+            Value::Layer(value) => Some(*value),
+            _ => None,
+        }
+    }
+    pub fn gradient(&self, id: &str) -> Option<&Gradient> {
+        match self.value(id)? {
+            Value::Gradient(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    /// Structured values, keyed by stable parameter id, for the optional WASM render v2 ABI.
+    pub fn typed_values(&self) -> BTreeMap<String, Value> {
+        self.manifest.params.iter()
+            .filter(|p| p.kind.requires_structured_abi())
+            .filter_map(|p| self.values.get(&p.id).map(|value| (p.id.clone(), value.clone())))
+            .collect()
     }
 }
 
