@@ -249,13 +249,13 @@ fn validate_planned_pass_order(plan: &GroupExecutionPlan, draws: &[EffectPassDra
         ));
     }
     for (scheduled, draw) in plan.passes.iter().zip(draws) {
-        if draw.group_id != plan.group_id {
+        if draw.group_id != plan.group_id.as_str() {
             return Err(format!(
                 "expected group {} but received group {} for pass {}",
                 plan.group_id, draw.group_id, draw.id
             ));
         }
-        if scheduled.pass_id != draw.id {
+        if scheduled.pass_id.as_str() != draw.id {
             return Err(format!(
                 "effect group {} expected pass {} but received {}",
                 plan.group_id, scheduled.pass_id, draw.id
