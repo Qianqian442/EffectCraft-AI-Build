@@ -76,6 +76,12 @@ impl PreparedEffect {
         manifest.validate()?;
 
         for required in &manifest.capabilities {
+            // JavaScript VM availability is checked with the controller below so callers
+            // receive the actionable sandbox-specific error instead of a generic capability
+            // failure before controller validation can run.
+            if *required == EffectCapability::JavascriptVm {
+                continue;
+            }
             if !capabilities.features.contains(required) {
                 return Err(format!(
                     "effect {} requires unavailable runtime capability {:?}",
