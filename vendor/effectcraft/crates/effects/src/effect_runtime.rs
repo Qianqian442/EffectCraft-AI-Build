@@ -263,7 +263,7 @@ mod tests {
     fn javascript_controller_requires_a_sandbox_vm_and_resolved_source() {
         let mut value = serde_json::to_value(glsl_manifest()).expect("serialize test manifest");
         value["runtime"]["controller"] = json!({
-            "kind": "javascript",
+            "kind": "java_script",
             "entry": "scripts/controller.js",
             "api": "nova_v1"
         });
