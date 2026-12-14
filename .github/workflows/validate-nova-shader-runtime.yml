@@ -72,7 +72,25 @@ jobs:
           assert len(manifest["covers"]) == 233
           PY
           mkdir -p "$TMP/engine/crates/effects/src"
-          printf 'mod noise3;\nfn register(v: &mut Vec<EffectSpec>) {\n        v.extend(noise3::specs());\n}\n' > "$TMP/engine/crates/effects/src/lib.rs"
+          cat > "$TMP/engine/crates/effects/src/lib.rs" <<'RS'
+          mod noise3;
+          mod sdf3d;
+          fn register(v: &mut Vec<EffectSpec>) {
+                  v.extend(noise3::specs());
+                  v.extend(sdf3d::specs());
+          }
+          pub const GPU_EFFECTS: &[&str] = &[
+              "com.alightcreative.effects.city_sdf",
+          ];
+          pub const READS_COMP_SCENE: &[&str] = &[
+              "ec.sim.carddance",
+          ];
+          pub const CATEGORIES: &[&str] = &[
+              "Utility",
+          ];
+          pub const TIME_DEPENDENT: &[&str] = &[];
+          RS
+          cp vendor/effectcraft/crates/effects/src/sdf3d.rs "$TMP/engine/crates/effects/src/sdf3d.rs"
           cp vendor/effectcraft/crates/effects/src/sim2.rs "$TMP/engine/crates/effects/src/sim2.rs"
           mkdir -p "$TMP/engine/crates/ui-egui/assets/nova-effect-covers"
           cp -R "$TMP/covers/." "$TMP/engine/crates/ui-egui/assets/nova-effect-covers/"
