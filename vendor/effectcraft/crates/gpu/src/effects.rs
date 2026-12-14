@@ -252,7 +252,7 @@ fn bundle_builtin_value(
         "acLayerCenter" => Some(vec![
             ctx.layer_size[0] * 0.5,
             ctx.layer_size[1] * 0.5,
-        ])
+        ]),
         "acResolution" | "acScreenSize" => Some(vec![width, height]),
         "acTexelSize" => Some(vec![1.0 / width, 1.0 / height]),
         "acAspect" => Some(vec![width / height]),
