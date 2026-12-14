@@ -1262,8 +1262,9 @@ mod glsl_texture_binding_translation_tests {
 #[cfg(test)]
 mod api_v2_bundle_binding_tests {
     use super::{
-        audio_spectrum_image, bundle_shader_bindings, encode_bundle_uniform_value,
-        layer_to_screen_components, parse_audio_spectrum_texture_source, parse_layer_texture_source,
+        audio_spectrum_image, bundle_builtin_uniform_supported, bundle_shader_bindings,
+        encode_bundle_uniform_value, layer_to_screen_components,
+        parse_audio_spectrum_texture_source, parse_layer_texture_source,
     };
 
     #[test]
@@ -1473,6 +1474,25 @@ mod api_v2_bundle_binding_tests {
             .expect("vector field");
         assert_eq!(offset.offset, 64);
         assert_eq!(offset.matrix, None);
+    }
+
+    #[test]
+    fn recognizes_alight_motion_host_uniforms_for_batch_preflight() {
+        assert!(bundle_builtin_uniform_supported("acLayerToScreen"));
+        assert!(bundle_builtin_uniform_supported("acLayerSize"));
+        assert!(bundle_builtin_uniform_supported("acLayerCenter"));
+        assert!(bundle_builtin_uniform_supported("acScreenSize"));
+        assert!(!bundle_builtin_uniform_supported("unknownMatrix"));
+    }
+
+    #[test]
+    fn preserves_projective_terms_in_layer_to_screen_matrix() {
+        let packed = layer_to_screen_components([
+            [1.0, 0.0, 10.0],
+            [0.0, 1.0, 20.0],
+            [0.001, 0.002, 1.0],
+        ]);
+        assert_eq!(&packed[12..16], &[0.001, 0.002, 0.0, 1.0]);
     }
 
     #[test]
