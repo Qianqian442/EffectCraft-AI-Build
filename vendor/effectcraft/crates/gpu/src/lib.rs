@@ -60,6 +60,7 @@ mod context;
 pub mod deferred;
 mod effects;
 pub mod effect_bundle_shader;
+pub mod effect_bundle_plan;
 mod fx_color;
 mod fx_depth;
 mod fx_distort;
