@@ -324,11 +324,35 @@ pub(crate) fn run_bundle(
         } else {
             texture.source.as_str()
         };
-        !matches!(source, "content" | "buffer") || texture.asset.is_some()
+        !matches!(source, "content" | "buffer" | "backdrop" | "history") || texture.asset.is_some()
     }) {
         log::debug!("API-v2 effect {} declares texture sources not yet available in the layer compositor", effect.id);
         return None;
     }
+
+    // Resolve host-owned inputs once per effect invocation and keep their GPU images alive
+    // through every pass that samples them. Backdrop is the renderer's input to this effect
+    // stack (the comp-below image on adjustment layers); history is the previous layer-time
+    // frame with effects evaluated only up to this effect, matching EffectHost::self_at.
+    let mut host_images = std::collections::HashMap::<String, GpuImage>::new();
+    for texture in &effect.textures {
+        let image = match texture.source.as_str() {
+            "backdrop" => ctx.env.host.and_then(|host| host.original())
+                .and_then(|buf| e.g.upload_image(&buf.img)),
+            "history" => ctx.env.host
+                .and_then(|host| host.self_at(ctx.time - 1.0 / ctx.fps(), ctx.env.effect_index))
+                .and_then(|buf| e.g.upload_image(&buf.img)),
+            _ => None,
+        };
+        if matches!(texture.source.as_str(), "backdrop" | "history") {
+            host_images.insert(texture.id.clone(), image?);
+        }
+    }
+    let host_views: std::collections::HashMap<String, wgpu::TextureView> = host_images
+        .iter()
+        .map(|(id, image)| (id.clone(), image.texture.create_view(&wgpu::TextureViewDescriptor::default())))
+        .collect();
+
     let filterable = e.g.device.features().contains(wgpu::Features::FLOAT32_FILTERABLE);
     let compiled = crate::effect_bundle_shader::compile_prepared_effect(effect).ok()?;
     if compiled.is_empty() { return None; }
@@ -384,6 +408,7 @@ pub(crate) fn run_bundle(
                         if target_index >= index { return None; }
                         &targets.get(target_index)?.view
                     }
+                    "backdrop" | "history" => host_views.get(&texture.name)?,
                     _ => return None,
                 };
                 inputs.push(crate::effect_bundle_executor::EffectTextureInput {
