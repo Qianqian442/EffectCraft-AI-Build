@@ -120,23 +120,32 @@ pub struct PluginParam {
 
 /// Optional GPU compute extension version. CPU plug-ins remain API v1 compatible.
 pub const PLUGIN_GPU_API_VERSION: u32 = 1;
-/// Bound source size so a malformed plug-in cannot inject an unbounded shader module.
+/// Bound source size and pass count so a malformed plug-in cannot inject unbounded GPU work.
 pub const MAX_PLUGIN_GPU_SHADER_BYTES: usize = 256 * 1024;
+pub const MAX_PLUGIN_GPU_PASSES: usize = 16;
+
+/// One compute pass in a plug-in's GPU program. All pass entry points are declared in the
+/// program's shared WGSL module and use the same fixed resource layout.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PluginGpuPass {
+    pub entry: String,
+}
 
 /// A WGSL compute implementation for a plug-in effect.
 ///
-/// The source is appended to EffectCraft's shared GPU kernel prelude. It must define
-/// `entry` with a 16×16 workgroup and write every output pixel. The fixed bindings are:
-/// `P` (EffectCraft's uniform block), `src` and `aux` (read-only RGBA32F textures),
+/// The source is appended to EffectCraft's shared GPU kernel prelude. Every pass entry point
+/// must use a 16×16 workgroup and write every output pixel. Each pass can read `src` (the
+/// original effect input) and `aux` (the preceding pass output; a transparent image on pass 0).
+/// The fixed bindings are `P` (uniform block), `src` and `aux` (read-only RGBA32F textures),
 /// `out` (write-only RGBA32F storage texture), and `data` (read-only f32 storage buffer).
 /// Flattened parameters are available as `data[0..]` in manifest declaration order.
-/// `P.u[0].xy` contains width/height, `P.u[0].z` is this GPU API version, and
+/// `P.u[0]` contains width, height, GPU API version and zero-based pass index.
 /// `P.f[0]` contains (layer_time_seconds, buffer_scale, width, height).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PluginGpuProgram {
     pub api: u32,
-    pub entry: String,
     pub wgsl: String,
+    pub passes: Vec<PluginGpuPass>,
 }
 
 impl PluginGpuProgram {
@@ -144,11 +153,16 @@ impl PluginGpuProgram {
         if self.api != PLUGIN_GPU_API_VERSION {
             return Err(format!("GPU plug-in API {} is unsupported (this build implements {})", self.api, PLUGIN_GPU_API_VERSION));
         }
-        if self.entry.is_empty() || !self.entry.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-            return Err("GPU plug-in entry point must contain only ASCII letters, digits or underscores".into());
-        }
         if self.wgsl.trim().is_empty() || self.wgsl.len() > MAX_PLUGIN_GPU_SHADER_BYTES {
             return Err(format!("GPU plug-in WGSL must be non-empty and at most {MAX_PLUGIN_GPU_SHADER_BYTES} bytes"));
+        }
+        if self.passes.is_empty() || self.passes.len() > MAX_PLUGIN_GPU_PASSES {
+            return Err(format!("GPU plug-in must declare between 1 and {MAX_PLUGIN_GPU_PASSES} passes"));
+        }
+        for pass in &self.passes {
+            if pass.entry.is_empty() || !pass.entry.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                return Err("GPU plug-in pass entry point must contain only ASCII letters, digits or underscores".into());
+            }
         }
         Ok(())
     }
@@ -428,8 +442,8 @@ mod gpu_api_tests {
     fn gpu_program_checks_api_entry_and_source_budget() {
         let valid = PluginGpuProgram {
             api: PLUGIN_GPU_API_VERSION,
-            entry: "plugin_main".into(),
             wgsl: "@compute @workgroup_size(16, 16) fn plugin_main() {}".into(),
+            passes: vec![PluginGpuPass { entry: "plugin_main".into() }],
         };
         assert!(valid.validate().is_ok());
 
@@ -438,7 +452,15 @@ mod gpu_api_tests {
         assert!(bad.validate().is_err());
 
         let mut bad = valid.clone();
-        bad.entry = "not valid".into();
+        bad.passes[0].entry = "not valid".into();
+        assert!(bad.validate().is_err());
+
+        let mut bad = valid.clone();
+        bad.passes.clear();
+        assert!(bad.validate().is_err());
+
+        let mut bad = valid.clone();
+        bad.passes.resize(MAX_PLUGIN_GPU_PASSES + 1, PluginGpuPass { entry: "plugin_main".into() });
         assert!(bad.validate().is_err());
 
         let mut bad = valid;
