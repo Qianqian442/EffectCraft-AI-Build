@@ -607,8 +607,9 @@ mod gpu_texture_handoff_tests {
             "#;
             let producer = create_effect_render_pipeline(&device, "producer", producer_source, &[], format);
             let texture_slots = [EffectTextureSlot { texture_binding: 0, sampler_binding: 1 }];
-            let consumer_layout = create_effect_bind_group_layout(&device, &texture_slots, None)
-                .expect("consumer texture layout");
+            let consumer_layout = create_effect_bind_group_layout_with_options(
+                &device, &texture_slots, &[], false,
+            ).expect("nearest-only consumer texture layout");
             let consumer = create_effect_render_pipeline(
                 &device, "consumer", consumer_source, &[&consumer_layout], format
             );
