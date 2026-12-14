@@ -19,6 +19,27 @@ pub struct EffectUniformSlot {
     pub binding: u32,
 }
 
+fn validate_texture_slots(
+    texture_slots: &[EffectTextureSlot],
+    uniform_slot: Option<EffectUniformSlot>,
+) -> Result<(), String> {
+    let mut used = HashSet::new();
+    for slot in texture_slots {
+        if slot.texture_binding == slot.sampler_binding {
+            return Err(format!("texture and sampler use the same binding {}", slot.texture_binding));
+        }
+        if !used.insert(slot.texture_binding) || !used.insert(slot.sampler_binding) {
+            return Err("duplicate effect binding index".to_owned());
+        }
+    }
+    if let Some(slot) = uniform_slot {
+        if !used.insert(slot.binding) {
+            return Err(format!("duplicate effect binding {}", slot.binding));
+        }
+    }
+    Ok(())
+}
+
 /// Create a fragment-visible bind-group layout for explicit sampled textures and an optional
 /// uniform buffer. Texture/sampler pairs use filterable float 2D textures and filtering samplers.
 pub fn create_effect_bind_group_layout(
@@ -26,18 +47,9 @@ pub fn create_effect_bind_group_layout(
     texture_slots: &[EffectTextureSlot],
     uniform_slot: Option<EffectUniformSlot>,
 ) -> Result<wgpu::BindGroupLayout, String> {
-    let mut used = HashSet::new();
+    validate_texture_slots(texture_slots, uniform_slot)?;
     let mut entries = Vec::with_capacity(texture_slots.len() * 2 + usize::from(uniform_slot.is_some()));
     for slot in texture_slots {
-        if slot.texture_binding == slot.sampler_binding {
-            return Err(format!("texture and sampler use the same binding {}", slot.texture_binding));
-        }
-        if !used.insert(slot.texture_binding) {
-            return Err(format!("duplicate effect binding {}", slot.texture_binding));
-        }
-        if !used.insert(slot.sampler_binding) {
-            return Err(format!("duplicate effect binding {}", slot.sampler_binding));
-        }
         entries.push(wgpu::BindGroupLayoutEntry {
             binding: slot.texture_binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -188,7 +200,6 @@ pub fn execute_effect_pass_chain(
         label: Some("Nova multi-pass effect encoder"),
     });
     for pass in passes {
-        let _validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
         {
             let attachments = [Some(wgpu::RenderPassColorAttachment {
                 view: pass.output,
@@ -225,14 +236,21 @@ mod tests {
     #[test]
     fn rejects_texture_sampler_binding_collision() {
         let slots = [EffectTextureSlot { texture_binding: 0, sampler_binding: 0 }];
-        // Layout creation needs a device; this invariant is also checked by the public
-        // bind-group builder. Keep the pure contract test here for stable CI coverage.
-        assert_eq!(slots[0].texture_binding, slots[0].sampler_binding);
+        assert!(validate_texture_slots(&slots, None).unwrap_err().contains("same binding"));
     }
 
     #[test]
-    fn binding_slot_contract_has_distinct_texture_and_sampler_indices() {
-        let slot = EffectTextureSlot { texture_binding: 2, sampler_binding: 3 };
-        assert_ne!(slot.texture_binding, slot.sampler_binding);
+    fn rejects_duplicate_bindings_across_inputs_and_uniforms() {
+        let slots = [
+            EffectTextureSlot { texture_binding: 0, sampler_binding: 1 },
+            EffectTextureSlot { texture_binding: 2, sampler_binding: 3 },
+        ];
+        assert!(validate_texture_slots(&slots, Some(EffectUniformSlot { binding: 3 })).is_err());
+    }
+
+    #[test]
+    fn accepts_explicit_non_overlapping_texture_and_uniform_slots() {
+        let slots = [EffectTextureSlot { texture_binding: 0, sampler_binding: 1 }];
+        assert!(validate_texture_slots(&slots, Some(EffectUniformSlot { binding: 2 })).is_ok());
     }
 }
