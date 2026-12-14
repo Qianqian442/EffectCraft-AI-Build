@@ -8,6 +8,7 @@ on:
       - 'vendor/effectcraft/crates/effects/src/lib.rs'
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_shader.rs'
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_plan.rs'
+      - 'vendor/effectcraft/crates/gpu/src/effect_bundle_executor.rs'
       - 'vendor/effectcraft/crates/gpu/src/lib.rs'
       - 'vendor/effectcraft/crates/gpu/Cargo.toml'
       - 'vendor/effectcraft/Cargo.toml'
@@ -71,6 +72,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Test GPU shader compiler bridge
-        run: cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_shader
+      - name: Test GPU effect compiler, planner and executor
+        run: |
+          cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_shader
           cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_plan
+          cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_executor
