@@ -186,15 +186,15 @@ fn edit(base: &str, from: &str, to: &str) -> String {
 /// Add the optional GPU manifest and exports to the ordinary CPU test module.
 fn gpu_module(id: &str, gpu_manifest: &str, exports: &str) -> String {
     let base = gain_module(id, "");
-    let escaped = gpu_manifest.replace('\\\\', "\\\\\\\\").replace('"', "\\\\\"");
+    let escaped = gpu_manifest.replace('\\', "\\\\").replace('"', "\\\"");
     let with_gpu_data = base.replacen(
         "  (data (i32.const 16)",
-        &format!("  (data (i32.const 2048) \"{escaped}\")\\n  (data (i32.const 16)"),
+        &format!("  (data (i32.const 2048) \"{escaped}\")\n  (data (i32.const 16)"),
         1,
     );
     with_gpu_data.replacen(
         "  (func (export \"ec_alloc\")",
-        &format!("{exports}\\n  (func (export \"ec_alloc\")"),
+        &format!("{exports}\n  (func (export \"ec_alloc\")"),
         1,
     )
 }
@@ -203,7 +203,7 @@ fn gpu_module(id: &str, gpu_manifest: &str, exports: &str) -> String {
 fn wasm_plugin_loads_optional_gpu_manifest_and_duplicate_keeps_it() {
     let gpu_manifest = r#"{"api":1,"wgsl":"@compute @workgroup_size(16, 16) fn first_pass() {}","passes":[{"entry":"first_pass"}]}"#;
     let exports = format!(
-        "  (func (export \"ec_gpu_manifest_ptr\") (result i32) i32.const 2048)\\n  (func (export \"ec_gpu_manifest_len\") (result i32) i32.const {})",
+        "  (func (export \"ec_gpu_manifest_ptr\") (result i32) i32.const 2048)\n  (func (export \"ec_gpu_manifest_len\") (result i32) i32.const {})",
         gpu_manifest.len()
     );
     let module = gpu_module("org.test.gpu-extension", gpu_manifest, &exports);
@@ -247,7 +247,7 @@ fn wasm_gpu_manifest_exports_must_be_a_valid_pair() {
         "org.test.gpu-wrong-signature",
         gpu_manifest,
         &format!(
-            "  (func (export \"ec_gpu_manifest_ptr\") (result f64) f64.const 2048)\\n  (func (export \"ec_gpu_manifest_len\") (result i32) i32.const {})",
+            "  (func (export \"ec_gpu_manifest_ptr\") (result f64) f64.const 2048)\n  (func (export \"ec_gpu_manifest_len\") (result i32) i32.const {})",
             gpu_manifest.len()
         ),
     );
@@ -259,7 +259,7 @@ fn wasm_gpu_manifest_exports_must_be_a_valid_pair() {
 fn wasm_gpu_manifest_is_validated_before_registration() {
     let invalid_manifest = r#"{"api":1,"wgsl":"","passes":[]}"#;
     let exports = format!(
-        "  (func (export \"ec_gpu_manifest_ptr\") (result i32) i32.const 2048)\\n  (func (export \"ec_gpu_manifest_len\") (result i32) i32.const {})",
+        "  (func (export \"ec_gpu_manifest_ptr\") (result i32) i32.const 2048)\n  (func (export \"ec_gpu_manifest_len\") (result i32) i32.const {})",
         invalid_manifest.len()
     );
     let module = gpu_module("org.test.gpu-invalid-manifest", invalid_manifest, &exports);
