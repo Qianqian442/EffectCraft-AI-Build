@@ -62,3 +62,51 @@ mod tests {
             .contains("empty"));
     }
 }
+
+
+/// A shader pass compiled from an API-v2 prepared effect. Pass order and render-target
+/// metadata are retained for the render host; this function does not submit GPU commands.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CompiledEffectPass {
+    pub id: String,
+    pub target: Option<String>,
+    pub scale: f32,
+    pub wgsl: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CompiledEffectGroup {
+    pub id: String,
+    pub passes: Vec<CompiledEffectPass>,
+}
+
+/// Compile every GLSL fragment pass in a prepared API-v2 effect. Failing any pass rejects the
+/// whole effect, so the caller cannot accidentally render a partially compiled multi-pass chain.
+pub fn compile_prepared_effect(
+    effect: &effectcraft_effects::effect_runtime::PreparedEffect,
+) -> Result<Vec<CompiledEffectGroup>, String> {
+    let effectcraft_effects::effect_runtime::PreparedRenderer::Glsl { groups, .. } = &effect.renderer
+    else {
+        return Err(format!("effect {} does not use the GLSL renderer", effect.id));
+    };
+
+    let mut compiled_groups = Vec::with_capacity(groups.len());
+    for group in groups {
+        let mut compiled_passes = Vec::with_capacity(group.passes.len());
+        for pass in &group.passes {
+            let wgsl = compile_glsl_to_wgsl(&pass.source, GlslStage::Fragment)
+                .map_err(|error| format!("effect {} pass {}: {error}", effect.id, pass.id))?;
+            compiled_passes.push(CompiledEffectPass {
+                id: pass.id.clone(),
+                target: pass.target.clone(),
+                scale: pass.scale,
+                wgsl,
+            });
+        }
+        compiled_groups.push(CompiledEffectGroup {
+            id: group.id.clone(),
+            passes: compiled_passes,
+        });
+    }
+    Ok(compiled_groups)
+}
