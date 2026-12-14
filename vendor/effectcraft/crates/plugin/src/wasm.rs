@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use wasmi::{Config, Engine, Instance, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder, TypedFunc, WasmParams, WasmResults};
 
-use crate::{EffectPlugin, PLUGIN_API_VERSION, PluginFrame, PluginManifest, PluginParams};
+use crate::{EffectPlugin, PLUGIN_API_VERSION, PluginFrame, PluginGpuProgram, PluginManifest, PluginParams};
 
 /// Instruction budget per frame: a fixed allowance plus some per pixel. Generous for per-pixel
 /// work, but a runaway loop stops instead of hanging the render.
@@ -75,9 +75,38 @@ fn instantiate(engine: &Engine, module: &Module) -> Result<Inst, String> {
     Ok(Inst { store, instance, memory, alloc, render })
 }
 
+/// Read the optional, static GPU program description. Existing v1 modules without these
+/// exports remain CPU-only and keep their original ABI.
+fn optional_gpu_program(inst: &mut Inst) -> Result<Option<PluginGpuProgram>, String> {
+    let ptr_fn = inst.func::<(), i32>("ec_gpu_manifest_ptr").ok();
+    let len_fn = inst.func::<(), i32>("ec_gpu_manifest_len").ok();
+    match (ptr_fn, len_fn) {
+        (None, None) => Ok(None),
+        (Some(_), None) | (None, Some(_)) => {
+            Err("GPU plug-ins must export both ec_gpu_manifest_ptr and ec_gpu_manifest_len".into())
+        }
+        (Some(ptr_fn), Some(len_fn)) => {
+            let ptr = ptr_fn.call(&mut inst.store, ()).map_err(err)?;
+            let len = len_fn.call(&mut inst.store, ()).map_err(err)?;
+            if ptr < 0 || !(0..=MAX_MANIFEST).contains(&len) {
+                return Err("invalid GPU manifest pointer or length".into());
+            }
+            let mut text = vec![0u8; len as usize];
+            inst.memory
+                .read(&inst.store, ptr as usize, &mut text)
+                .map_err(|e| format!("GPU manifest out of bounds: {e}"))?;
+            let program: PluginGpuProgram =
+                serde_json::from_slice(&text).map_err(|e| format!("bad GPU manifest JSON: {e}"))?;
+            program.validate()?;
+            Ok(Some(program))
+        }
+    }
+}
+
 /// A loaded WebAssembly effect plug-in.
 pub struct WasmPlugin {
     manifest: PluginManifest,
+    gpu: Option<PluginGpuProgram>,
     source: String,
     engine: Engine,
     module: Module,
@@ -109,7 +138,8 @@ impl WasmPlugin {
         inst.memory.read(&inst.store, ptr as u32 as usize, &mut text).map_err(|e| format!("manifest out of bounds: {e}"))?;
         let manifest: PluginManifest = serde_json::from_slice(&text).map_err(|e| format!("bad manifest JSON: {e}"))?;
         manifest.validate()?;
-        Ok(WasmPlugin { manifest, source: source.to_string(), engine, module, pool: Mutex::new(vec![inst]) })
+        let gpu = optional_gpu_program(&mut inst)?;
+        Ok(WasmPlugin { manifest, gpu, source: source.to_string(), engine, module, pool: Mutex::new(vec![inst]) })
     }
 
     fn take(&self) -> Result<Inst, String> {
@@ -133,6 +163,10 @@ impl EffectPlugin for WasmPlugin {
 
     fn source(&self) -> String {
         self.source.clone()
+    }
+
+    fn gpu_program(&self) -> Option<&PluginGpuProgram> {
+        self.gpu.as_ref()
     }
 
     fn render(&self, frame: &mut PluginFrame, params: &PluginParams, time: f64) -> Result<(), String> {
