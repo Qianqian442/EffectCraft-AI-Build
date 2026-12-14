@@ -14,6 +14,7 @@ on:
     branches: [main]
     paths:
       - 'vendor/effectcraft/crates/effects/src/effect_bundle.rs'
+      - 'vendor/effectcraft/crates/effects/src/effect_runtime.rs'
       - 'vendor/effectcraft/crates/effects/src/lib.rs'
       - '.github/scripts/import_nova_effect_bundle.py.gz.b64'
       - '.github/scripts/test_import_nova_effect_bundle.py'
@@ -48,5 +49,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Test effect bundle manifest API
-        run: cargo test --manifest-path vendor/effectcraft/crates/effects/Cargo.toml --lib effect_bundle::tests
+        run: |
+          cargo test --manifest-path vendor/effectcraft/crates/effects/Cargo.toml --lib effect_bundle::tests
           cargo test --manifest-path vendor/effectcraft/crates/effects/Cargo.toml --lib effect_runtime::tests
