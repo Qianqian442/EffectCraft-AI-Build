@@ -332,30 +332,64 @@ fn parse_audio_spectrum_texture_source(source: &str) -> Option<u64> {
 
 /// Build a two-row, linear-magnitude spectrum texture (left channel on row 0, right on row 1).
 /// The input is 512 interleaved stereo frames at 22.05 kHz. A Hann window limits spectral leakage;
-/// the output's red channel is normalized magnitude and alpha is one.
+/// the radix-2 FFT keeps per-frame work O(N log N), and the red channel stores normalized magnitude.
 fn audio_spectrum_image(samples: &[f32]) -> Option<effectcraft_raster::Image> {
     const FFT_SIZE: usize = 512;
     const BINS: usize = FFT_SIZE / 2;
     if samples.len() < FFT_SIZE.checked_mul(2)? || samples[..FFT_SIZE * 2].iter().any(|v| !v.is_finite()) {
         return None;
     }
-    let mut image = effectcraft_raster::Image::new(BINS as u32, 2);
-    let window_sum: f32 = (0..FFT_SIZE)
+
+    let window: Vec<f32> = (0..FFT_SIZE)
         .map(|n| 0.5 - 0.5 * (std::f32::consts::TAU * n as f32 / (FFT_SIZE - 1) as f32).cos())
-        .sum();
+        .collect();
+    let window_sum: f32 = window.iter().sum();
     if !window_sum.is_finite() || window_sum <= 0.0 { return None; }
+
+    let mut image = effectcraft_raster::Image::new(BINS as u32, 2);
     for channel in 0..2 {
-        for bin in 0..BINS {
-            let mut real = 0.0f32;
-            let mut imaginary = 0.0f32;
-            for n in 0..FFT_SIZE {
-                let window = 0.5 - 0.5 * (std::f32::consts::TAU * n as f32 / (FFT_SIZE - 1) as f32).cos();
-                let sample = samples[n * 2 + channel] * window;
-                let angle = std::f32::consts::TAU * bin as f32 * n as f32 / FFT_SIZE as f32;
-                real += sample * angle.cos();
-                imaginary -= sample * angle.sin();
+        let mut values: Vec<[f32; 2]> = (0..FFT_SIZE)
+            .map(|n| [samples[n * 2 + channel] * window[n], 0.0])
+            .collect();
+
+        // In-place bit-reversal permutation for the iterative radix-2 FFT.
+        let mut reversed = 0usize;
+        for index in 1..FFT_SIZE {
+            let mut bit = FFT_SIZE >> 1;
+            while reversed & bit != 0 {
+                reversed ^= bit;
+                bit >>= 1;
             }
-            let magnitude = ((real * real + imaginary * imaginary).sqrt() * 2.0 / window_sum).clamp(0.0, 1.0);
+            reversed ^= bit;
+            if index < reversed {
+                values.swap(index, reversed);
+            }
+        }
+
+        let mut span = 2usize;
+        while span <= FFT_SIZE {
+            let angle = -std::f32::consts::TAU / span as f32;
+            let root = (angle.cos(), angle.sin());
+            for start in (0..FFT_SIZE).step_by(span) {
+                let (mut wr, mut wi) = (1.0f32, 0.0f32);
+                for offset in 0..span / 2 {
+                    let even = values[start + offset];
+                    let odd = values[start + offset + span / 2];
+                    let vr = odd[0] * wr - odd[1] * wi;
+                    let vi = odd[0] * wi + odd[1] * wr;
+                    values[start + offset] = [even[0] + vr, even[1] + vi];
+                    values[start + offset + span / 2] = [even[0] - vr, even[1] - vi];
+                    (wr, wi) = (wr * root.0 - wi * root.1, wr * root.1 + wi * root.0);
+                }
+            }
+            span *= 2;
+        }
+
+        for bin in 0..BINS {
+            let value = values[bin];
+            let one_sided_scale = if bin == 0 { 1.0 } else { 2.0 };
+            let magnitude = ((value[0] * value[0] + value[1] * value[1]).sqrt()
+                * one_sided_scale / window_sum).clamp(0.0, 1.0);
             image.data[channel * BINS + bin] = [magnitude, magnitude, magnitude, 1.0];
         }
     }
