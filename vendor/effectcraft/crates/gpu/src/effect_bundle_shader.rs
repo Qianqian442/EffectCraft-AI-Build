@@ -42,8 +42,6 @@ pub fn compile_glsl_to_wgsl(source: &str, stage: GlslStage) -> Result<String, St
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn translates_a_valid_fragment_shader() {
         let source = r#"#version 450
@@ -208,7 +206,7 @@ pub async fn render_procedural_fragment_pass(
         }
     "#;
 
-    device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let validation_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("Nova procedural fullscreen vertex"),
         source: wgpu::ShaderSource::Wgsl(VERTEX.into()),
@@ -241,7 +239,7 @@ pub async fn render_procedural_fragment_pass(
             compilation_options: Default::default(),
             targets: &targets,
         }),
-        multiview: None,
+        multiview_mask: None,
         cache: None,
     });
 
@@ -266,6 +264,7 @@ pub async fn render_procedural_fragment_pass(
             label: Some("Nova procedural effect pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &view,
+                depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
@@ -275,12 +274,13 @@ pub async fn render_procedural_fragment_pass(
             depth_stencil_attachment: None,
             timestamp_writes: None,
             occlusion_query_set: None,
+            multiview_mask: None,
         });
         render.set_pipeline(&pipeline);
         render.draw(0..3, 0..1);
     }
     queue.submit([encoder.finish()]);
-    if let Some(error) = device.pop_error_scope().await {
+    if let Some(error) = validation_scope.pop().await {
         return Err(format!(
             "effect pass {} could not execute (shader bindings may require an unsupported input contract): {error}",
             pass.id
