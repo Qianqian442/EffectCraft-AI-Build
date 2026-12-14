@@ -111,6 +111,7 @@ fn highlighted(p: &egui::Painter, pos: egui::Pos2, name: &str, query: &str, t: &
 #[derive(Clone)]
 enum Apply {
     Effect(String),
+    Bundle(String),
     /// A text, built-in (Transitions…) or user file animation preset.
     Preset(PresetRef),
 }
@@ -897,7 +898,8 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         return;
     }
     let (cmd, params) = match &apply {
-        Apply::Effect(id) => ("effect.apply", json!({"effect": id})),\n        Apply::Bundle(id) => ("effect.bundle.apply", json!({"effect": id})),
+        Apply::Effect(id) => ("effect.apply", json!({"effect": id})),
+        Apply::Bundle(id) => ("effect.bundle.apply", json!({"effect": id})),
         Apply::Preset(preset) => preset.command(),
     };
     match app.session.execute(cmd, params) {
