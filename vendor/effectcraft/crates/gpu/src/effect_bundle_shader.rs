@@ -137,6 +137,9 @@ mod prepared_effect_tests {
                 source_url: None,
                 notices: Vec::new(),
             },
+            capabilities: Vec::new(),
+            hints: Vec::new(),
+            review_flags: Vec::new(),
             renderer: PreparedRenderer::Glsl {
                 dialect: effectcraft_effects::effect_bundle::ShaderDialect::GlslEs300,
                 groups: vec![PreparedShaderGroup {
