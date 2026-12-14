@@ -199,6 +199,59 @@ impl PreparedEffect {
     }
 }
 
+
+/// Process-wide registry of API-v2 bundles that have passed manifest, asset and capability checks.
+/// Registration is atomic: a catalog is either fully prepared and published, or not published.
+static BUNDLE_REGISTRY: std::sync::OnceLock<std::sync::RwLock<BTreeMap<String, Arc<PreparedEffect>>>> =
+    std::sync::OnceLock::new();
+
+fn bundle_registry() -> &'static std::sync::RwLock<BTreeMap<String, Arc<PreparedEffect>>> {
+    BUNDLE_REGISTRY.get_or_init(|| std::sync::RwLock::new(BTreeMap::new()))
+}
+
+/// Prepare and atomically publish every effect in a catalog.
+///
+/// The caller must supply the actual host capabilities and resolved asset text. Missing GPU,
+/// JS-VM or native-stage capabilities fail closed; this function never registers a placeholder.
+pub fn register_catalog(
+    catalog: &crate::effect_bundle::EffectBundleCatalog,
+    assets: &BTreeMap<String, Arc<str>>,
+    capabilities: &RuntimeCapabilities,
+) -> Result<Vec<String>, String> {
+    catalog.validate()?;
+    let mut prepared = BTreeMap::new();
+    for manifest in &catalog.effects {
+        let effect = PreparedEffect::prepare(manifest, assets, capabilities)?;
+        prepared.insert(effect.id.clone(), Arc::new(effect));
+    }
+
+    let mut registry = bundle_registry()
+        .write()
+        .map_err(|_| "API-v2 effect registry lock is poisoned".to_string())?;
+    if let Some(id) = prepared.keys().find(|id| registry.contains_key(*id)) {
+        return Err(format!("API-v2 effect {id} is already registered"));
+    }
+    let ids = prepared.keys().cloned().collect::<Vec<_>>();
+    registry.extend(prepared);
+    Ok(ids)
+}
+
+/// Snapshot of the registered API-v2 effects, sorted by stable id.
+pub fn registered_effects() -> Result<Vec<Arc<PreparedEffect>>, String> {
+    let registry = bundle_registry()
+        .read()
+        .map_err(|_| "API-v2 effect registry lock is poisoned".to_string())?;
+    Ok(registry.values().cloned().collect())
+}
+
+/// Look up a prepared API-v2 effect by its stable id.
+pub fn find_registered(id: &str) -> Result<Option<Arc<PreparedEffect>>, String> {
+    let registry = bundle_registry()
+        .read()
+        .map_err(|_| "API-v2 effect registry lock is poisoned".to_string())?;
+    Ok(registry.get(id).cloned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
