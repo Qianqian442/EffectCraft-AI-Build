@@ -175,6 +175,59 @@ pub fn create_effect_render_target(
     }))
 }
 
+/// An allocated target for one scheduled pass. Keeping the texture alongside its view
+/// guarantees the resource remains alive while later passes sample it.
+pub struct EffectRenderTarget {
+    pub id: String,
+    pub width: u32,
+    pub height: u32,
+    pub texture: wgpu::Texture,
+    pub view: wgpu::TextureView,
+}
+
+/// Allocate every intermediate and final target for a planned group in pass order.
+/// Intermediate target IDs come from the manifest; the final output gets a group-scoped ID.
+pub fn allocate_effect_group_targets(
+    device: &wgpu::Device,
+    plan: &GroupExecutionPlan,
+    format: wgpu::TextureFormat,
+) -> Result<Vec<EffectRenderTarget>, String> {
+    let mut targets = Vec::with_capacity(plan.passes.len());
+    for scheduled in &plan.passes {
+        let id = scheduled.output_target.clone().unwrap_or_else(|| format!("{}::final", plan.group_id));
+        let texture = create_effect_render_target(
+            device,
+            &format!("Nova effect {} target {}", plan.group_id, id),
+            scheduled.output_size.width,
+            scheduled.output_size.height,
+            format,
+        )?;
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        targets.push(EffectRenderTarget {
+            id,
+            width: scheduled.output_size.width,
+            height: scheduled.output_size.height,
+            texture,
+            view,
+        });
+    }
+    Ok(targets)
+}
+
+/// Create a sampler suitable for the filterable texture binding layout.
+pub fn create_effect_sampler(device: &wgpu::Device, filter: wgpu::FilterMode) -> wgpu::Sampler {
+    device.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some("Nova effect texture sampler"),
+        address_mode_u: wgpu::AddressMode::ClampToEdge,
+        address_mode_v: wgpu::AddressMode::ClampToEdge,
+        address_mode_w: wgpu::AddressMode::ClampToEdge,
+        mag_filter: filter,
+        min_filter: filter,
+        mipmap_filter: filter,
+        ..Default::default()
+    })
+}
+
 /// A concrete texture input. Bindings are explicit and may point to a prior pass's output view.
 #[derive(Clone, Copy)]
 pub struct EffectTextureInput<'a> {
