@@ -8,6 +8,7 @@ on:
     paths:
       - 'vendor/effectcraft/crates/nova-shaders/**'
       - 'vendor/effectcraft/crates/effects/**'
+      - 'vendor/effectcraft/crates/plugin/**'
       - 'vendor/effectcraft/crates/gpu/**'
       - 'vendor/effectcraft/docs/plugins.md'
       - 'vendor/effectcraft/Cargo.toml'
@@ -696,6 +697,10 @@ jobs:
       - name: Test optional GPU plug-in API and parameter binding
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-effects plugin::gpu_api_tests --lib
+
+      - name: Test backward-compatible WASM loader and optional GPU manifest exports
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-plugin --features wasm --lib --locked
       - name: Compile dynamic WGSL plug-in dispatch
         working-directory: vendor/effectcraft
         run: cargo check -p effectcraft-gpu
