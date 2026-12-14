@@ -1043,7 +1043,8 @@ mod api_v2_bundle_binding_tests {
             }
         "#;
         let bindings = bundle_shader_bindings(source).expect("sampled input bindings");
-        assert_eq!((bindings.texture, bindings.sampler), (0, 1));
+        assert_eq!(bindings.textures.len(), 1);
+        assert_eq!((bindings.textures[0].texture, bindings.textures[0].sampler), (0, 1));
     }
 
     #[test]
