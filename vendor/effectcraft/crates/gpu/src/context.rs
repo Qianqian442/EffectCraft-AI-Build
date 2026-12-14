@@ -1480,6 +1480,7 @@ impl GpuContext {
             pipelines,
             unavailable,
             effect_pipelines,
+            plugin_effect_pipelines: Default::default(),
             display_bgl: self.display_bgl.clone(),
             display: self.display.clone(),
             display_mip: self.display_mip.clone(),
