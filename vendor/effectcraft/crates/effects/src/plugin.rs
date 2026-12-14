@@ -586,4 +586,65 @@ mod gpu_api_tests {
         };
         assert_eq!(flatten_with_geometry(&manifest, &ctx, [4.0, 8.0], 2.0), vec![4.5, 9.5]);
     }
+
+    #[test]
+    fn typed_xyz_and_scalar_controls_keep_their_ui_types() {
+        let manifest = PluginManifest {
+            api: PLUGIN_API_VERSION,
+            id: "org.example.typed-controls".into(),
+            name: "Typed controls".into(),
+            category: "Stylize".into(),
+            version: String::new(),
+            author: String::new(),
+            description: String::new(),
+            params: vec![
+                PluginParam { id: "amount".into(), name: "Amount".into(), kind: PluginParamKind::Number { default: 2.0 } },
+                PluginParam { id: "opacity".into(), name: "Opacity".into(), kind: PluginParamKind::Percent { default: 50.0 } },
+                PluginParam { id: "radius".into(), name: "Radius".into(), kind: PluginParamKind::Pixels { default: 8.0 } },
+                PluginParam { id: "position".into(), name: "Position".into(), kind: PluginParamKind::Point3 { default: [0.0, 0.0, 0.0] } },
+            ],
+        };
+        assert!(manifest.validate().is_ok());
+        assert_eq!(manifest.flat_len(), 6);
+        assert!(matches!(param_spec(&manifest.params[0]).ui, ParamUi::Number));
+        assert!(matches!(param_spec(&manifest.params[1]).ui, ParamUi::Percent));
+        assert!(matches!(param_spec(&manifest.params[2]).ui, ParamUi::Pixels));
+        assert!(matches!(param_spec(&manifest.params[3]).ui, ParamUi::Point3));
+
+        let mut values = crate::Params::default();
+        values.values.insert("amount".into(), Value::Scalar(1.25));
+        values.values.insert("opacity".into(), Value::Scalar(72.0));
+        values.values.insert("radius".into(), Value::Scalar(14.0));
+        values.values.insert("position".into(), Value::Vec3([1.0, 2.0, 3.0]));
+        let ctx = EffectCtx {
+            params: &values,
+            time: 0.0,
+            layer_size: [100.0, 100.0],
+            seed: 1,
+            adjustment: false,
+            env: Default::default(),
+        };
+        assert_eq!(flatten_with_geometry(&manifest, &ctx, [0.0, 0.0], 1.0), vec![1.25, 72.0, 14.0, 1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn manifest_rejects_non_finite_xyz_defaults() {
+        let mut manifest = PluginManifest {
+            api: PLUGIN_API_VERSION,
+            id: "org.example.bad-xyz".into(),
+            name: "Bad XYZ".into(),
+            category: "Stylize".into(),
+            version: String::new(),
+            author: String::new(),
+            description: String::new(),
+            params: vec![PluginParam {
+                id: "position".into(),
+                name: "Position".into(),
+                kind: PluginParamKind::Point3 { default: [0.0, f64::NAN, 1.0] },
+            }],
+        };
+        assert!(manifest.validate().is_err());
+        manifest.params[0].kind = PluginParamKind::Point3 { default: [0.0, 0.0, 1.0] };
+        assert!(manifest.validate().is_ok());
+    }
 }
