@@ -749,28 +749,22 @@ async function archiveDownload(request, env, uploadId) {
     "SELECT original_name, expected_size, expected_sha256, total_chunks, expires_at FROM temporary_effect_archives WHERE upload_id = ?"
   ).bind(uploadId).first();
   if (!archive || Date.parse(archive.expires_at) <= Date.now()) return fail(404, "临时归档不存在或已过期");
-  const result = await env.DB.prepare(
-    "SELECT chunk_index, payload FROM temporary_effect_archive_chunks WHERE upload_id = ? ORDER BY chunk_index"
-  ).bind(uploadId).all();
-  const rows = result.results || [];
-  if (rows.length !== Number(archive.total_chunks)) return fail(409, "归档分块不完整", { received_chunks: rows.length, expected_chunks: Number(archive.total_chunks) });
-  const output = new Uint8Array(Number(archive.expected_size));
-  let offset = 0;
-  for (let i = 0; i < rows.length; i++) {
-    if (Number(rows[i].chunk_index) !== i) return fail(409, "归档分块序号不连续");
-    const chunk = rows[i].payload instanceof Uint8Array ? rows[i].payload : new Uint8Array(rows[i].payload);
-    output.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  if (offset !== Number(archive.expected_size)) return fail(409, "归档文件大小不匹配", { actual_size: offset });
-  const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", output)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  if (digest !== archive.expected_sha256) return fail(409, "归档 SHA-256 校验失败");
-  return new Response(output, { status: 200, headers: {
-    "content-type": "application/zip",
-    "content-length": String(output.byteLength),
-    "content-disposition": "attachment; filename*=UTF-8''" + encodeURIComponent(archive.original_name),
+  const url = new URL(request.url);
+  const index = Number(url.searchParams.get("chunk_index"));
+  if (!Number.isSafeInteger(index) || index < 0 || index >= Number(archive.total_chunks)) return fail(422, "分块序号无效");
+  const row = await env.DB.prepare(
+    "SELECT payload FROM temporary_effect_archive_chunks WHERE upload_id = ? AND chunk_index = ?"
+  ).bind(uploadId, index).first();
+  if (!row) return fail(404, "归档分块不存在", { chunk_index: index });
+  const bytes = row.payload instanceof Uint8Array ? row.payload : new Uint8Array(row.payload);
+  return new Response(bytes, { status: 200, headers: {
+    "content-type": "application/octet-stream",
+    "content-length": String(bytes.byteLength),
     "cache-control": "no-store",
-    "x-archive-sha256": digest
+    "x-archive-chunk-index": String(index),
+    "x-archive-total-chunks": String(archive.total_chunks),
+    "x-archive-expected-size": String(archive.expected_size),
+    "x-archive-expected-sha256": String(archive.expected_sha256)
   }});
 }
 
