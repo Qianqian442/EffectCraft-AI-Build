@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import tomllib
 from pathlib import Path
 
@@ -360,6 +361,11 @@ def main() -> None:
     # and the Android Effect browser reads this native catalogue.
     packages=capcraft/"src/crates/concat-effects/packages"
     packages.mkdir(parents=True,exist_ok=True)
+    # Remove only stale generated packages from the invalid three-part ID
+    # namespace; current native IDs use the required author.name form.
+    for stale in packages.glob("capcraft.purzos.*"):
+        if stale.is_dir():
+            shutil.rmtree(stale)
     for order,effect in enumerate(EFFECTS, start=900):
         folder=packages/("purzos."+effect["slug"])
         folder.mkdir(parents=True,exist_ok=True)
