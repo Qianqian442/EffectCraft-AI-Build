@@ -846,6 +846,10 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         let rows: Vec<(String, String, String)> = loaded.ok()
             .and_then(|value| value.get("effects").and_then(serde_json::Value::as_array).cloned())
             .unwrap_or_default().into_iter().filter_map(|value| {
+                if value.get("renderer").and_then(|renderer| renderer.get("kind"))
+                    .and_then(serde_json::Value::as_str) != Some("glsl") {
+                    return None;
+                }
                 Some((
                     value.get("id")?.as_str()?.to_string(),
                     value.get("name")?.as_str()?.to_string(),
