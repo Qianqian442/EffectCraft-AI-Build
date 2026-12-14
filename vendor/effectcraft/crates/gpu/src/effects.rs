@@ -305,6 +305,22 @@ fn create_bundle_uniform_buffers(
     Some(buffers)
 }
 
+/// Parse an explicit layer texture reference. The numeric ID is the stable project layer ID;
+/// `layer:` reads source pixels, while `layer_masks:` reads the layer with masks and effects.
+fn parse_layer_texture_source(source: &str) -> Option<(u64, bool)> {
+    let (id, masks_and_effects) = if let Some(id) = source.strip_prefix("layer_masks:") {
+        (id, true)
+    } else if let Some(id) = source.strip_prefix("layer:") {
+        (id, false)
+    } else {
+        return None;
+    };
+    if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    id.parse::<u64>().ok().map(|id| (id, masks_and_effects))
+}
+
 /// Execute one prepared API-v2 GLSL effect on a resident layer buffer.
 /// This renderer slice supports ordered groups/passes with content and prior-pass buffer textures,
 /// plus scalar/vector uniforms mapped to manifest parameter IDs/source tags and known SDK built-ins.
@@ -324,7 +340,8 @@ pub(crate) fn run_bundle(
         } else {
             texture.source.as_str()
         };
-        !matches!(source, "content" | "buffer" | "backdrop" | "history") || texture.asset.is_some()
+        !(matches!(source, "content" | "buffer" | "backdrop" | "history")
+            || parse_layer_texture_source(source).is_some()) || texture.asset.is_some()
     }) {
         log::debug!("API-v2 effect {} declares texture sources not yet available in the layer compositor", effect.id);
         return None;
@@ -342,9 +359,15 @@ pub(crate) fn run_bundle(
             "history" => ctx.env.host
                 .and_then(|host| host.self_at(ctx.time - 1.0 / ctx.fps(), ctx.env.effect_index))
                 .and_then(|buf| e.g.upload_image(&buf.img)),
-            _ => None,
+            source => parse_layer_texture_source(source)
+                .and_then(|(layer_id, masks_and_effects)| ctx.env.host
+                    .and_then(|host| host.layer(layer_id, masks_and_effects))
+                    .and_then(|pixels| e.g.upload_image(&pixels.buf.img))),
+
         };
-        if matches!(texture.source.as_str(), "backdrop" | "history") {
+        if matches!(texture.source.as_str(), "backdrop" | "history")
+            || parse_layer_texture_source(&texture.source).is_some()
+        {
             host_images.insert(texture.id.clone(), image?);
         }
     }
@@ -409,6 +432,7 @@ pub(crate) fn run_bundle(
                         &targets.get(target_index)?.view
                     }
                     "backdrop" | "history" => host_views.get(&texture.name)?,
+                    source if parse_layer_texture_source(source).is_some() => host_views.get(&texture.name)?,
                     _ => return None,
                 };
                 inputs.push(crate::effect_bundle_executor::EffectTextureInput {
@@ -1071,6 +1095,18 @@ mod api_v2_bundle_binding_tests {
             encode_bundle_uniform_value(naga::ScalarKind::Uint, 7.0),
             Some(7u32.to_ne_bytes())
         );
+    }
+
+    #[test]
+    fn parses_explicit_layer_texture_sources_without_accepting_malformed_ids() {
+        assert_eq!(parse_layer_texture_source("layer:42"), Some((42, false)));
+        assert_eq!(parse_layer_texture_source("layer_masks:9001"), Some((9001, true)));
+        assert_eq!(parse_layer_texture_source("layer:0"), Some((0, false)));
+        assert_eq!(parse_layer_texture_source("layer:"), None);
+        assert_eq!(parse_layer_texture_source("layer:abc"), None);
+        assert_eq!(parse_layer_texture_source("layer:-1"), None);
+        assert_eq!(parse_layer_texture_source("layer_masks:12x"), None);
+        assert_eq!(parse_layer_texture_source("audio:42"), None);
     }
 
     #[test]
