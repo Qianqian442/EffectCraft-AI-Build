@@ -681,7 +681,7 @@ mod gpu_texture_handoff_tests {
             });
             mapped_rx.recv().expect("readback mapping callback").expect("GPU output maps for reading");
             {
-                let pixels = readback.slice(..).get_mapped_range();
+                let pixels = readback.slice(..).get_mapped_range().expect("GPU output readback range is available");
                 let actual = &pixels[0..4];
                 let expected = [64u8, 128u8, 191u8, 255u8];
                 for (channel, (actual, expected)) in actual.iter().zip(expected).enumerate() {
