@@ -1120,7 +1120,10 @@ mod glsl_texture_binding_translation_tests {
 
 #[cfg(test)]
 mod api_v2_bundle_binding_tests {
-    use super::{bundle_shader_bindings, encode_bundle_uniform_value, parse_layer_texture_source};
+    use super::{
+        audio_spectrum_image, bundle_shader_bindings, encode_bundle_uniform_value,
+        parse_audio_spectrum_texture_source, parse_layer_texture_source,
+    };
 
     #[test]
     fn rejects_non_finite_and_out_of_range_uniform_values() {
