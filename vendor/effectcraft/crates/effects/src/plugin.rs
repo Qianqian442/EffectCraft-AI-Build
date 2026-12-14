@@ -511,6 +511,12 @@ fn param_spec(p: &PluginParam) -> ParamSpec {
         PluginParamKind::Number { default } => (Value::Scalar(*default), ParamUi::Number),
         PluginParamKind::Percent { default } => (Value::Scalar(*default), ParamUi::Percent),
         PluginParamKind::Pixels { default } => (Value::Scalar(*default), ParamUi::Pixels),
+        PluginParamKind::Text { default } => (Value::Str(default.clone()), ParamUi::Text),
+        PluginParamKind::File { default, filters } => (Value::Str(default.clone()), ParamUi::File { filters: filters.clone() }),
+        PluginParamKind::Layer { default } => (Value::Layer(*default), ParamUi::Layer),
+        PluginParamKind::Gradient { default } => (Value::Gradient(default.clone()), ParamUi::Gradient),
+        PluginParamKind::Mask { default } => (Value::Scalar(*default), ParamUi::Mask),
+        PluginParamKind::Hidden { default } => (Value::Scalar(*default), ParamUi::Hidden),
         PluginParamKind::Checkbox { default } => (Value::Bool(*default), ParamUi::Checkbox),
         PluginParamKind::Popup { options, default } => (Value::Enum(*default), ParamUi::Popup { options: options.clone() }),
         PluginParamKind::Point { default } => (Value::Vec2(*default), ParamUi::Point),
@@ -528,6 +534,9 @@ pub fn register_plugin(plugin: Arc<dyn EffectPlugin>) -> Result<&'static EffectS
     m.validate()?;
     if let Some(program) = plugin.gpu_program() {
         program.validate()?;
+        if m.params.iter().any(|p| p.kind.requires_structured_abi()) {
+            return Err(format!("plug-in {}: structured parameters require the CPU/WASM render v2 path and cannot use the numeric-only GPU ABI", m.id));
+        }
     }
     let has_gpu = plugin.gpu_program().is_some();
     let mut specs = plugin_specs().write().map_err(|_| "plug-in registry poisoned".to_string())?;
@@ -619,6 +628,10 @@ pub fn flatten_with_geometry(m: &PluginManifest, ctx: &EffectCtx, offset: [f64; 
                 let c = v.map(Value::as_color).unwrap_or([1.0; 4]);
                 out.extend(c.iter().map(|x| *x as f64));
             }
+            PluginParamKind::Text { .. }
+            | PluginParamKind::File { .. }
+            | PluginParamKind::Layer { .. }
+            | PluginParamKind::Gradient { .. } => {}
             PluginParamKind::Checkbox { .. } => out.push(if v.map(Value::as_bool).unwrap_or(false) { 1.0 } else { 0.0 }),
             PluginParamKind::Popup { .. } => out.push(v.map(Value::as_enum).unwrap_or(0) as f64),
             _ => out.push(v.map(Value::as_f64).unwrap_or(0.0)),
@@ -631,7 +644,7 @@ fn run_slot(slot: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let Some(plugin) = SLOTS[slot].get() else { return buf };
     let m = plugin.manifest();
     let flat = flatten(m, ctx, &buf);
-    let params = PluginParams { manifest: m, flat: &flat };
+    let params = PluginParams { manifest: m, flat: &flat, values: ctx.params };
     let (width, height) = (buf.img.width, buf.img.height);
     let before = buf.img.data.clone();
     let mut frame = PluginFrame { width, height, pixels: &mut buf.img.data, scale: buf.scale };
