@@ -18,6 +18,7 @@ on:
       - 'vendor/effectcraft/crates/ui-egui/Cargo.toml'
       - 'vendor/effectcraft/crates/gpu/Cargo.toml'
       - 'vendor/effectcraft/crates/render/src/accel.rs'
+      - 'vendor/effectcraft/crates/render/src/fx_host.rs'
       - 'vendor/effectcraft/crates/render/src/pipeline.rs'
       - 'vendor/effectcraft/crates/render/Cargo.toml'
       - 'vendor/effectcraft/Cargo.toml'
