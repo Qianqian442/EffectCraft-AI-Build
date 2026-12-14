@@ -87,11 +87,19 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Check GPU API v2 renderer integration
         run: cargo check --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib
-      - name: Test GPU effect compiler, planner and executor
+      - name: Install Mesa software Vulkan adapter for required GPU integration test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libvulkan1 mesa-vulkan-drivers
+      - name: Test GPU effect compiler and planner
         run: |
           cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_shader
           cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_plan
-          cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_executor
+      - name: Require real software-GPU multi-pass texture handoff
+        env:
+          EFFECTCRAFT_REQUIRE_GPU: "1"
+          WGPU_BACKEND: vulkan
+        run: cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_executor
 
   ui-gpu-host:
     name: Compile the live UI GPU host bridge
