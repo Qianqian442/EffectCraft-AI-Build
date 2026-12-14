@@ -218,6 +218,15 @@ fn bundle_shader_bindings(wgsl: &str) -> Option<BundleShaderBindings> {
     Some(BundleShaderBindings { textures, uniforms })
 }
 
+fn layer_to_screen_components(matrix: [[f64; 3]; 3]) -> Vec<f64> {
+    vec![
+        matrix[0][0], matrix[0][1], 0.0, matrix[0][2],
+        matrix[1][0], matrix[1][1], 0.0, matrix[1][2],
+        0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 1.0,
+    ]
+}
+
 fn bundle_builtin_value(
     name: &str,
     ctx: &EffectCtx<'_>,
@@ -234,15 +243,10 @@ fn bundle_builtin_value(
             Some(vec![((ctx.time - start) / (end - start)).clamp(0.0, 1.0)])
         }
         "acLayerToScreen" => {
-            let m = ctx.env.host?.layer_to_screen()?;
+            let matrix = ctx.env.host?.layer_to_screen()?;
             // WGSL matrix storage is column-major. The GLSL source multiplies row vectors,
             // so pack the row-major layer-to-comp matrix as columns of its transpose.
-            Some(vec![
-                m[0][0], m[0][1], 0.0, m[0][2],
-                m[1][0], m[1][1], 0.0, m[1][2],
-                0.0, 0.0, 1.0, 0.0,
-                0.0, 0.0, 0.0, 1.0,
-            ])
+            Some(layer_to_screen_components(matrix))
         }
         "acResolution" | "acScreenSize" => Some(vec![width, height]),
         "acTexelSize" => Some(vec![1.0 / width, 1.0 / height]),
@@ -1210,7 +1214,7 @@ mod glsl_texture_binding_translation_tests {
 mod api_v2_bundle_binding_tests {
     use super::{
         audio_spectrum_image, bundle_shader_bindings, encode_bundle_uniform_value,
-        parse_audio_spectrum_texture_source, parse_layer_texture_source,
+        layer_to_screen_components, parse_audio_spectrum_texture_source, parse_layer_texture_source,
     };
 
     #[test]
@@ -1391,6 +1395,50 @@ mod api_v2_bundle_binding_tests {
         let mut samples = vec![0.0f32; 1024];
         samples[17] = f32::NAN;
         assert!(audio_spectrum_image(&samples).is_none());
+    }
+
+    #[test]
+    fn reflects_mat4_uniform_fields_with_wgsl_column_stride() {
+        let source = r#"
+            struct EffectParams {
+                acLayerToScreen: mat4x4<f32>,
+                offset: vec2<f32>,
+            }
+            @group(0) @binding(0) var inputImg: texture_2d<f32>;
+            @group(0) @binding(1) var inputImg_sampler: sampler;
+            @group(0) @binding(2) var<uniform> effect_params: EffectParams;
+            @fragment fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+                let p = vec4<f32>(uv, 0.0, 1.0) * effect_params.acLayerToScreen;
+                return textureSample(inputImg, inputImg_sampler, p.xy + effect_params.offset);
+            }
+        "#;
+        let bindings = bundle_shader_bindings(source).expect("mat4 uniforms are supported");
+        assert_eq!(bindings.uniforms.len(), 1);
+        assert_eq!(bindings.uniforms[0].size, 80);
+        let matrix = bindings.uniforms[0].fields.iter()
+            .find(|field| field.name == "acLayerToScreen")
+            .expect("matrix field");
+        assert_eq!(matrix.matrix, Some((4, 4, 16)));
+        let offset = bindings.uniforms[0].fields.iter()
+            .find(|field| field.name == "offset")
+            .expect("vector field");
+        assert_eq!(offset.offset, 64);
+        assert_eq!(offset.matrix, None);
+    }
+
+    #[test]
+    fn packs_layer_to_screen_for_row_vector_glsl_multiplication() {
+        let packed = layer_to_screen_components([
+            [2.0, 0.0, 10.0],
+            [0.0, 3.0, 20.0],
+            [0.0, 0.0, 1.0],
+        ]);
+        assert_eq!(packed, vec![
+            2.0, 0.0, 0.0, 10.0,
+            0.0, 3.0, 0.0, 20.0,
+            0.0, 0.0, 1.0, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        ]);
     }
 
 }
