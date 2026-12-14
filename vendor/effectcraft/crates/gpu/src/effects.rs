@@ -1035,11 +1035,11 @@ mod api_v2_bundle_binding_tests {
             Some(1.25f32.to_ne_bytes())
         );
         assert_eq!(
-            encode_bundle_uniform_value(naga::ScalarKind::Sint, -7),
+            encode_bundle_uniform_value(naga::ScalarKind::Sint, -7.0),
             Some((-7i32).to_ne_bytes())
         );
         assert_eq!(
-            encode_bundle_uniform_value(naga::ScalarKind::Uint, 7),
+            encode_bundle_uniform_value(naga::ScalarKind::Uint, 7.0),
             Some(7u32.to_ne_bytes())
         );
     }
