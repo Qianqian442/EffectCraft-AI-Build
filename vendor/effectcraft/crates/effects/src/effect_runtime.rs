@@ -291,6 +291,40 @@ mod tests {
     }
 
     #[test]
+    fn catalog_registration_is_atomic_and_exposes_only_prepared_effects() {
+        let manifest = glsl_manifest();
+        let catalog = crate::effect_bundle::EffectBundleCatalog {
+            api: crate::effect_bundle::EFFECT_BUNDLE_API_VERSION,
+            source_archive: "runtime-test-fixture".to_string(),
+            effects: vec![manifest.clone()],
+        };
+        let assets = BTreeMap::from([
+            ("shaders/city.frag".to_string(), Arc::<str>::from("void main() {}")),
+            ("shaders/compose.frag".to_string(), Arc::<str>::from("void main() {}")),
+        ]);
+        let capabilities = RuntimeCapabilities {
+            features: HashSet::from([EffectCapability::Gles30, EffectCapability::MultiPass]),
+            native_handlers: HashSet::new(),
+        };
+        let ids = register_catalog(&catalog, &assets, &capabilities)
+            .expect("valid catalog registers");
+        assert_eq!(ids, vec!["nova.test.city"]);
+        assert!(find_registered("nova.test.city").expect("registry readable").is_some());
+
+        let duplicate = register_catalog(&catalog, &assets, &capabilities)
+            .expect_err("duplicate IDs cannot overwrite an existing registration");
+        assert!(duplicate.contains("already registered"));
+
+        let mut invalid = catalog;
+        invalid.effects[0].id = "nova.test.unprepared".to_string();
+        let missing_assets = BTreeMap::new();
+        let error = register_catalog(&invalid, &missing_assets, &capabilities)
+            .expect_err("missing executable assets must fail before publication");
+        assert!(error.contains("missing shader asset"));
+        assert!(find_registered("nova.test.unprepared").expect("registry readable").is_none());
+    }
+
+    #[test]
     fn resolves_ordered_shader_passes_without_claiming_to_compile_them() {
         let manifest = glsl_manifest();
         let assets = BTreeMap::from([
