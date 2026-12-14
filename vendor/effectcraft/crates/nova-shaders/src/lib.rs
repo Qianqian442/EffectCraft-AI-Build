@@ -182,6 +182,7 @@ pub fn normalize_archive_fragment_glsl(
     }
 
     drop(add_uniform);
+    drop(has_uniform);
     body = rewrite_archive_texture_inputs(&body, &texture_inputs);
 
     if !body.contains("fragColor") {
@@ -490,6 +491,7 @@ mod catalog_tests {
           <slider id="strength" default="1" min="0" max="3"/></params>
           <shader><![CDATA[
             precision highp float;
+            uniform sampler2D inputImg;
             void main() {
               vec4 src = texture2D(inputImg, acScreenNorm);
               fragColor = vec4(src.rgb * strength + glowColor.rgb, src.a);
@@ -502,6 +504,7 @@ mod catalog_tests {
         assert!(normalized.contains("uniform texture2D inputImg_texture"));
         assert!(normalized.contains("uniform sampler inputImg_sampler"));
         assert!(normalized.contains("sampler2D(inputImg_texture, inputImg_sampler)"));
+        assert!(!normalized.contains("uniform sampler2D inputImg"));
         assert!(normalized.contains("uniform vec4 glowColor"));
         assert!(normalized.contains("uniform float strength"));
         assert!(normalized.contains("layout(location = 0) out vec4 fragColor"));
