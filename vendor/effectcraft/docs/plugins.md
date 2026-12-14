@@ -210,11 +210,14 @@ Every plug-in describes itself with a JSON manifest:
 * `category`: one of the Effects & Presets categories (`Blur & Sharpen`, `Stylize`, …) or a new
   one, which appears after the built-in categories.
 * Parameter types: `slider` (`default`, `min`, `max`, optional `sliderMin`, `sliderMax`,
-  `decimals`), `angle` (`default` degrees), `checkbox` (`default` bool), `popup` (`options`,
-  `default` index), `point` (`default` as fractions of the layer size, `[0.5, 0.5]` = centre),
+  `decimals`), `number` (`default` scalar), `percent` (`default` scalar shown as a percentage),
+  `pixels` (`default` scalar shown in pixels), `angle` (`default` degrees), `checkbox`
+  (`default` bool), `popup` (`options`, `default` index), `point` (`default` as fractions of the
+  layer size, `[0.5, 0.5]` = centre), `xyz` (`default` as `[x, y, z]` in layer/world units), and
   `color` (`default` RGBA 0–1). Parameter ids are letters, digits and `_`, unique; at most 256
-  parameters; a slider needs `min ≤ default ≤ max` (and `sliderMin ≤ sliderMax`); the manifest
-  is at most 1 MiB.
+  parameters; defaults must be finite; colors must be RGBA 0–1; a slider needs
+  `min ≤ default ≤ max` and `min ≤ sliderMin ≤ sliderMax ≤ max`; popup lists have 1–256
+  non-empty options. Flattened GPU/CPU numeric parameters remain little-endian `f64`s.
 
 ### WebAssembly ABI (v1)
 
@@ -232,6 +235,34 @@ For each frame the host calls `ec_alloc` once for a buffer holding the parameter
 little-endian `f64`s) followed by the pixels (`width × height × 4` little-endian `f32`s), fills it,
 calls `ec_render`, and reads the pixels back. Each call gets a fuel budget proportional to the
 frame size; a module that loops forever stops with an error instead of hanging the app.
+
+#### Optional multi-pass GPU extension
+
+A WASM module may additionally export `ec_gpu_manifest_ptr() -> i32` and
+`ec_gpu_manifest_len() -> i32`. The two exports are an all-or-nothing pair. They point to a
+UTF-8 JSON `PluginGpuProgram`:
+
+```json
+{
+  "api": 1,
+  "wgsl": "@compute @workgroup_size(16, 16) fn first_pass() { /* ... */ }",
+  "passes": [
+    { "entry": "first_pass" },
+    { "entry": "second_pass" }
+  ]
+}
+```
+
+The optional program is validated at load time (GPU API version, WGSL source size, pass count and
+entry-point names). The host's existing GPU renderer compiles and dispatches the declared WGSL
+passes, passing the original layer input as `src` and the preceding pass output as `aux`.
+The ordinary `ec_render` implementation remains required as the CPU fallback/reference route.
+Older API-v1 modules that omit both GPU exports continue to load unchanged.
+
+This extension is **WGSL compute**, not a direct GLSL ES loader. Archive GLSL shaders still need
+the Android GLES3 shader runner or a tested GLSL-to-WGSL port; effects that depend on texture
+history, multiple external layers, JavaScript, 3D geometry, particles or optical flow need their
+own host adapters and must stay disabled until those adapters are present.
 
 #### Example
 
