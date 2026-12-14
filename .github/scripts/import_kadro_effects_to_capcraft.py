@@ -388,7 +388,8 @@ def main() -> None:
     for order, record in enumerate(records, start=900):
         definition = json.loads(record.read_text(encoding="utf-8"))
         manifest, shader = make_package(record.stem, definition, order)
-        folder = package_root / record.stem
+        package_id = 'kadro.' + record.stem.removeprefix('kadro-')
+        folder = package_root / package_id
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
         (folder / "effect.wgsl").write_text(shader, encoding="utf-8")
