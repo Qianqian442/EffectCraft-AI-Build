@@ -329,6 +329,18 @@ impl EffectcraftApp {
         ).map_err(|error| error.to_string())
     }
 
+    /// Compile one API-v2 effect on demand. This validates every pass before a renderer
+    /// attempts to allocate targets or bind textures; the returned groups are not yet a draw.
+    pub fn compile_effect_bundle(
+        &self,
+        effect_id: &str,
+    ) -> Result<Vec<effectcraft_gpu::effect_bundle_shader::CompiledEffectGroup>, String> {
+        let effect = effectcraft_engine::effects::effect_runtime::find_registered(effect_id)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| format!("API-v2 effect {effect_id} is not registered"))?;
+        effectcraft_gpu::effect_bundle_shader::compile_prepared_effect(&effect)
+    }
+
     /// Whether the live viewer compositor can accept effect-bundle GPU work.
     pub fn effect_bundle_gpu_ready(&self) -> bool {
         self.gpu.is_some()
