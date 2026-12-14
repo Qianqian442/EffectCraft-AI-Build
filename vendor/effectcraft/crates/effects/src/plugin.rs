@@ -28,7 +28,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock, RwLock};
 
-use effectcraft_keyframe::{Gradient, ShapePath, Value};
+use effectcraft_keyframe::{Gradient, Value};
 use effectcraft_project::ParamUi;
 use serde::{Deserialize, Serialize};
 
