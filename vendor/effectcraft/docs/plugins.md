@@ -305,7 +305,7 @@ through `src` and the preceding pass output through `aux`. The shared prelude pr
 Minimal example:
 
 ```rust
-use effectcraft_effects::plugin::{PluginGpuProgram, PLUGIN_GPU_API_VERSION};
+use effectcraft_effects::plugin::{PluginGpuPass, PluginGpuProgram, PLUGIN_GPU_API_VERSION};
 
 static GPU: std::sync::LazyLock<PluginGpuProgram> = std::sync::LazyLock::new(|| PluginGpuProgram {
     api: PLUGIN_GPU_API_VERSION,
