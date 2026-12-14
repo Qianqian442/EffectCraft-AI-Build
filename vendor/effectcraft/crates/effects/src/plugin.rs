@@ -328,6 +328,36 @@ impl PluginManifest {
                 {
                     return Err(format!("plug-in `{}`: colour `{}` must use finite RGBA values in 0..1", self.id, p.id));
                 }
+                PluginParamKind::Text { default } if default.len() > 65_536 => {
+                    return Err(format!("plug-in {}: text {} exceeds 64 KiB", self.id, p.id));
+                }
+                PluginParamKind::File { default, filters }
+                    if default.len() > 65_536
+                        || filters.len() > 32
+                        || filters.iter().any(|f| f.is_empty() || f.len() > 64 || !f.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '*' | '?' | '_' | '+' | '-'))) =>
+                {
+                    return Err(format!("plug-in {}: file {} has an invalid default path or file filter list", self.id, p.id));
+                }
+                PluginParamKind::Gradient { default } => {
+                    let colors_ok = !default.colors.is_empty()
+                        && default.colors.len() <= 256
+                        && default.colors.iter().all(|(at, rgba)| {
+                            at.is_finite()
+                                && (0.0..=1.0).contains(at)
+                                && rgba.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v))
+                        })
+                        && default.colors.windows(2).all(|w| w[0].0 <= w[1].0);
+                    let opacities_ok = !default.opacities.is_empty()
+                        && default.opacities.len() <= 256
+                        && default.opacities.iter().all(|(at, alpha)| {
+                            at.is_finite() && (0.0..=1.0).contains(at)
+                                && alpha.is_finite() && (0.0..=1.0).contains(alpha)
+                        })
+                        && default.opacities.windows(2).all(|w| w[0].0 <= w[1].0);
+                    if !colors_ok || !opacities_ok {
+                        return Err(format!("plug-in {}: gradient {} needs ordered finite colour and opacity stops in 0..1", self.id, p.id));
+                    }
+                }
                 _ => {}
             }
         }
