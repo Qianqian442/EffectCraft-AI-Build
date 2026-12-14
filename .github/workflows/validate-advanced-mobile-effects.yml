@@ -1,4 +1,5 @@
 name: Validate Ae advanced mobile effects
+# Re-run the complete batch after fixing the tilt-shift renderer compile error.
 on:
   push:
     branches: [main, Qianqian442-patch-1]
