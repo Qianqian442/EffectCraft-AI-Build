@@ -2652,10 +2652,16 @@ def self_test() -> None:
         result = transform(fixture)
         assert result.shape == fixture.shape and np.isfinite(result).all()
         assert not np.allclose(result, fixture)
-    for transform in (ae_alpha_from_max, capcut_warm_fade, ae_fill, capcut_gradient_map, ae_emboss_cover, ae_fast_box_blur_cover, ae_sharpen_cover, capcut_bleach_bypass_cover, capcut_cross_process_cover, capcut_clean_cover, capcut_cinema_bars_cover, capcut_thermal_cover, capcut_pop_art_cover, ae_alpha_levels_cover):
+    for transform in (ae_alpha_from_max, capcut_warm_fade, ae_fill, capcut_gradient_map, ae_emboss_cover, ae_fast_box_blur_cover, capcut_bleach_bypass_cover, capcut_cross_process_cover, capcut_clean_cover, capcut_cinema_bars_cover, capcut_thermal_cover, capcut_pop_art_cover, ae_alpha_levels_cover):
         result = transform(fixture)
         assert result.shape == fixture.shape and np.isfinite(result).all()
         assert not np.allclose(result, fixture), f"{transform.__name__} cover fixture needs more contrast"
+    sharpen_fixture = np.empty_like(fixture)
+    sharpen_fixture[:, :16, :] = 0.2
+    sharpen_fixture[:, 16:, :] = 0.6
+    sharpen_result = ae_sharpen_cover(sharpen_fixture)
+    assert sharpen_result.shape == sharpen_fixture.shape and np.isfinite(sharpen_result).all()
+    assert not np.allclose(sharpen_result, sharpen_fixture)
 
     for transform in (capcut_tv_static_cover, capcut_film_grain_cover, capcut_synthwave_cover):
         image = transform(fixture)
