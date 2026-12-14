@@ -231,6 +231,13 @@ pub(crate) fn run_bundle(
     mut current: GBuf,
     levels: Option<f32>,
 ) -> Option<GBuf> {
+    if !effect.textures.is_empty() {
+        log::debug!(
+            "API-v2 effect {} declares auxiliary textures that are not yet wired to the live layer renderer",
+            effect.id
+        );
+        return None;
+    }
     if !e.g.device.features().contains(wgpu::Features::FLOAT32_FILTERABLE) {
         log::debug!("API-v2 bundle renderer requires FLOAT32_FILTERABLE for its source texture");
         return None;
