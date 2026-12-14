@@ -180,19 +180,32 @@ fn bundle_builtin_value(name: &str, ctx: &EffectCtx<'_>) -> Option<Vec<f64>> {
     }
 }
 
+fn bundle_param_components(
+    effect: &effectcraft_effects::effect_runtime::PreparedEffect,
+    ctx: &EffectCtx<'_>,
+    name: &str,
+) -> Option<Vec<f64>> {
+    if let Some(value) = ctx.params.get(name) {
+        return Some(value.components());
+    }
+    let parameter = effect.params.iter().find(|parameter|
+        parameter.id == name || parameter.source_tag == name
+    )?;
+    ctx.params.get(&parameter.id).map(|value| value.components())
+}
+
 fn create_bundle_uniform_buffers(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     uniforms: &[BundleUniform],
+    effect: &effectcraft_effects::effect_runtime::PreparedEffect,
     ctx: &EffectCtx<'_>,
-    effect_id: &str,
 ) -> Option<Vec<(u32, wgpu::Buffer)>> {
     let mut buffers = Vec::with_capacity(uniforms.len());
     for uniform in uniforms {
         let mut bytes = vec![0u8; uniform.size.max(16)];
         for field in &uniform.fields {
-            let values = ctx.params.get(&field.name)
-                .map(|value| value.components())
+            let values = bundle_param_components(effect, ctx, &field.name)
                 .or_else(|| bundle_builtin_value(&field.name, ctx))?;
             if values.len() != field.components { return None; }
             for (index, value) in values.iter().enumerate() {
@@ -209,7 +222,7 @@ fn create_bundle_uniform_buffers(
             }
         }
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(&format!("{effect_id} API-v2 uniforms")),
+            label: Some(&format!("{} API-v2 uniforms", effect.id)),
             size: bytes.len() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
@@ -279,7 +292,7 @@ pub(crate) fn run_bundle(
                 sampler: &sampler,
             }];
             let uniform_buffers = create_bundle_uniform_buffers(
-                &e.g.device, &e.g.queue, &bindings.uniforms, ctx, &effect.id,
+                &e.g.device, &e.g.queue, &bindings.uniforms, effect, ctx,
             )?;
             let uniform_refs: Vec<_> = uniform_buffers.iter().map(|(binding, buffer)| (*binding, buffer)).collect();
             let bind_group = crate::effect_bundle_executor::create_effect_bind_group_with_uniforms(
