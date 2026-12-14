@@ -2551,10 +2551,16 @@ def self_test() -> None:
         rendered = transform(fixture)
         assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
         assert not np.allclose(rendered, fixture)
-    for transform in (low_poly_cover, um_oil_paint_cover, bayer_dither_cover, halftone_plus_cover, cartoon_outline_cover, pixel_sort_glitch_cover, vhs_scanline_cover, starfield_cover):
+    for transform in (low_poly_cover, um_oil_paint_cover, bayer_dither_cover, halftone_plus_cover, pixel_sort_glitch_cover, vhs_scanline_cover, starfield_cover):
         rendered = transform(fixture)
         assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
         assert not np.allclose(rendered, fixture)
+    edge_fixture = fixture.copy()
+    edge_fixture[:, :16, :] = 0.0
+    edge_fixture[:, 16:, :] = 1.0
+    cartoon = cartoon_outline_cover(edge_fixture)
+    assert cartoon.shape == edge_fixture.shape and np.isfinite(cartoon).all()
+    assert not np.allclose(cartoon, edge_fixture)
     bcc_cover=bcc_image_shatter_cover(fixture)
     assert bcc_cover.shape==fixture.shape and np.isfinite(bcc_cover).all()
     assert not np.allclose(bcc_cover,fixture)
