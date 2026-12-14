@@ -4,7 +4,7 @@
 
 This change adds a versioned metadata contract beside the existing EffectCraft plug-in API v1. API v1 and its 256 WASM render slots remain unchanged. V2 describes an effect independently from the renderer that must execute it, so importing a catalog cannot silently turn a JavaScript controller, GLSL shader, or native geometry stage into a fake CPU shader.
 
-The Rust model lives at `vendor/effectcraft/crates/effects/src/effect_bundle.rs`. The archive adapter lives at `.github/scripts/import_nova_effect_bundle.py`.
+The Rust model lives at `vendor/effectcraft/crates/effects/src/effect_bundle.rs`. The archive adapter source is stored as `.github/scripts/import_nova_effect_bundle.py.gz.b64`; the validation workflow restores the readable Python file before testing. To restore it locally, run `base64 --decode .github/scripts/import_nova_effect_bundle.py.gz.b64 | gzip --decompress > .github/scripts/import_nova_effect_bundle.py`.
 
 ## Runtime model
 
