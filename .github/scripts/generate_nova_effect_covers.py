@@ -2321,6 +2321,23 @@ def render_covers(raw: bytes, output: Path) -> dict:
         "covers": {},
         "policy": "Each image is rendered from the private dog reference photo using the matching native effect algorithm; no archive thumbnails or placeholders.",
     }
+    city_sdf_params = {
+        "time": 0.0, "camX": 13.0, "camY": 3.3, "camZ": -3.5,
+        "yawDeg": 0.0, "pitchDeg": 0.0, "autoRotate": False, "rotateSpeed": 30.0,
+        "placeLayer": 1, "objPosX": 0.0, "objPosY": 0.02, "objPosZ": 0.0,
+        "objYaw": 0.0, "objPitch": 0.0, "objRoll": 0.0,
+        "objWidth": 0.64, "objHeight": 0.36, "objScale": 1.0, "objOpacity": 1.0,
+        "buildingHeight": 1.0, "buildingDensity": 0.78, "nightLights": 85.0, "quality": 1,
+    }
+    sdf_common_params = {
+        "positionX": 0.0, "positionY": 100.0, "positionZ": 600.0,
+        "rotateX": 0.0, "rotateY": 0.0, "rotateZ": 0.0, "scale": 1.0,
+        "shadingType": 1, "lightIntensity": 1.0, "shine": 0.8, "spec": 30.0,
+        "ambient": 0.1, "lightColor": "#FFFFFFFF", "lightDir": [75.0, -75.0],
+        "lightDepth": 100.0, "mirror": False, "texStretch": False,
+        "texRepeatX": 1.0, "texRepeatY": 1.0, "texAngle": 0.0,
+        "texCrop": 1.0, "texTwirl": 0.0, "texOffset": [0.0, 0.0], "MAX_ITER": 60.0,
+    }
     for effect_id, (filename, pixels) in outputs.items():
         path = output / filename
         image = Image.fromarray(np.round(np.clip(pixels, 0.0, 1.0) * 255.0).astype(np.uint8), "RGB")
@@ -2521,6 +2538,144 @@ def render_covers(raw: bytes, output: Path) -> dict:
                     "xyRatio": 5.0, "opacity": 100.0, "seed": 0.0,
                     "mixWithOriginal": 0.0,
                 },
+                "com.alightcreative.effects.city_sdf": {**city_sdf_params},
+                "nova-city-3d": {**city_sdf_params},
+                "com.alightcreative.effects.3d_point_cloud": {
+                    "strength": 0.0, "density": 40.0, "partSize": 0.025,
+                    "depthFreq": 1.5, "intensity": 0.4, "posX": 0.0, "posY": 0.0,
+                    "posZ": 0.0, "rotX": 0.0, "rotY": 0.0, "rotZ": 0.0,
+                },
+                "nova.effect.voxpattern": {
+                    "patternType": 1, "spacing": 500.0, "elementScale": 10.0,
+                    "depth": 3000.0, "color": "#FFFFFFFF", "opacity": 100.0,
+                    "depthFade": 500.0, "crossWidth": 0.0,
+                    "rotationX": 0.0, "rotationY": 0.0, "rotationZ": 0.0,
+                    "uniformScale": True, "scaleX": 100.0, "scaleY": 100.0, "scaleZ": 100.0,
+                    "offsetXY": [0.5, 0.5], "offsetZ": 0.0, "seed": 0.0,
+                    "randomPosition": 0.0, "randomScale": 0.0, "randomRotation": 0.0,
+                    "randomVisibility": 0.0, "randomColor": 0.0, "randomOpacity": 0.0,
+                    "phase": 0.0, "cameraView": True,
+                },
+                "nova.effect.voxelsorter": {
+                    "depthSource": 0, "invertDepth": False, "gridSize": 128.0,
+                    "depthAmplitude": 150.0, "fillMode": 0, "voxelSize": 100.0,
+                    "bevel": True, "depthFalloff": 0.0, "saturation": 15.0,
+                    "positionX": 0.0, "positionY": 0.0, "positionZ": 0.0,
+                    "rotationX": 0.0, "rotationY": 0.0, "rotationZ": 0.0, "blend": 100.0,
+                },
+                "ec.sim.carddance": {"rowsColumns": 0, "rows": 10.0, "columns": 10.0},
+                "nova.effect.crystallize": {
+                    "cellSize": 30.0, "irregularity": 1.0, "edgeWidth": 0.0, "edgeColor": "#FF000000",
+                },
+                "nova.effect.dotmatrix": {
+                    "ledSize": 14.0, "gap": 0.25, "rgbSubpixels": True, "roundLeds": True,
+                    "glowF": 0.3, "panelColor": "#FF07080C",
+                },
+                "nova.effect.crt": {
+                    "scanlines": 240.0, "scanDepth": 0.35, "curvature": 0.12,
+                    "bleed": 1.5, "flicker": 0.04, "vignette": 0.35,
+                },
+                "nova.effect.ascii-art": {
+                    "cellSize": 10.0, "levels": 5.0, "inkColor": "#FFFF00FF",
+                    "bgColor": "#FF001100", "useImageColor": 0.0,
+                },
+                "nova.effect.pointillism": {
+                    "dotSize": 10.0, "radius": 0.75, "softness": 0.15,
+                    "paperColor": "#FFF5F0E0", "paperAlpha": 1.0,
+                },
+                "nova.effect.hexagons": {
+                    "cellSize": 40.0, "rotation": 0.0, "edgeWidth": 0.05, "edgeColor": "#FF000000",
+                },
+                "nova.effect.hologram": {
+                    "hologramColor": "#FF66DEFF", "scanlineDensity": 200.0,
+                    "scanlineStrength": 0.6, "flickerStrength": 0.15,
+                    "interferenceSpeed": 0.4, "edgeStrength": 2.0, "darken": 0.7, "seed": 0.0,
+                },
+                "nova.effect.neon-outline": {
+                    "tubeColor": "#FFFF54DE", "edgeStrength": 2.0, "haloRadius": 8.0,
+                    "haloStrength": 1.5, "darken": 0.7,
+                },
+                "nova.effect.cross-hatch": {
+                    "paperColor": "#FFF5F0E0", "inkColor": "#FF1A1A1A",
+                    "density": 50.0, "thickness": 0.7, "strength": 1.0,
+                },
+                "nova.effect.oil-paint": {"radius": 4.0, "strength": 1.0},
+                "nova.effect.glitch": {
+                    "amount": 0.5, "blockCount": 24.0, "density": 0.35, "rate": 12.0, "separation": 1.0,
+                },
+                "nova.effect.pixelate": {"size": 24.0, "mode": 0, "gap": 0.0},
+                "nova.effect.posterize": {"levels": 6.0, "perChannel": True},
+                "nova.effect.bccpinart3d": {
+                    "density": 60.0, "pinSize": 0.7, "heightKick": 0.3,
+                    "bgColor": "#FF101010", "pinTint": "#FFFFFFFF",
+                },
+                "nova.effect.ultramotion.hyperspace_3d": {"speed": 2.0, "density": 200.0, "intensity": 1.3},
+                "nova.effect.ultramotion.rotate_3d": {"angleY": 0.5, "perspective": 0.3},
+                "nova.effect.ultramotion.low_poly_triangulate": {"scale": 30.0},
+                "nova.effect.ultramotion.oil_painting": {"radius": 4.0},
+                "nova.effect.ultramotion.bayerdither": {"levels": 4.0, "scale": 2.0, "strength": 1.0},
+                "nova.effect.ultramotion.halftoneplus": {
+                    "size": 6.0, "angle": 30.0, "softness": 0.15,
+                    "dotColor": "#FF000000", "bgColor": "#FFFFFFFF",
+                },
+                "nova.effect.ultramotion.cartoon_outline": {
+                    "thickness": 1.0, "threshold": 0.2, "color": "#FF000000",
+                },
+                "nova.effect.ultramotion.pixel_sort_glitch": {"threshold": 0.6, "comprimento": 0.08, "axis": 0},
+                "nova.effect.ultramotion.vhsscanline": {
+                    "lineDensity": 240.0, "lineStrength": 0.3, "rollSpeed": 0.5, "chroma": 0.004,
+                },
+                "nova.effect.ultramotion.starfield": {
+                    "density": 140.0, "speed": 0.05, "intensity": 0.9, "onDark": True,
+                },
+                "com.alightcreative.effects.star_tunnel_camera": {
+                    "camX": 0.0, "camY": 0.0, "camZ": 0.0, "rotX": 0.0, "rotY": 0.0, "rotZ": 0.0,
+                    "zSpeed": 1.0, "autoBlur": True, "blurFactor": 0.25, "rotBlurSpeed": 0.0,
+                    "manualTrail": 0.008, "brightness": 2.5, "particleSize": 0.015,
+                    "particleCount": 0, "colorA": "#FFFFFFFF", "colorB": "#FFCC0000",
+                    "alpha": 1.0, "sysRotX": 0.0, "sysRotY": 0.0, "sysRotZ": 0.0,
+                    "sysRotSpeedX": 0.0, "sysRotSpeedY": 0.0, "sysRotSpeedZ": 0.0,
+                },
+                "nova.effect.ultramotion.ordereddither": {"levels": 5.0, "scale": 2.0, "strength": 1.0},
+                "nova.effect.ultramotion.pixelsortvert": {"threshold": 0.6, "comprimento": 0.08, "axis": 1},
+                "nova.effect.ultramotion.holomatrix_ii": {
+                    "cellWidth": 10.0, "cellHeight": 16.0, "speed": 1.0, "glow": 1.4,
+                    "scanline": 0.4, "tint": "#FF1AF2D9", "darken": 0.65,
+                },
+                "nova.effect.ultramotion.dead_pixel": {
+                    "density": 0.08, "blockSize": 2.0, "seed": 13.0,
+                    "deadColor": "#FF000000", "softness": 0.1,
+                },
+                "nova.effect.ultramotion.synthwave": {
+                    "horizon": 0.62, "gridDensity": 26.0, "sunSize": 0.4, "glow": 1.6,
+                    "speed": 0.8, "amount": 0.8, "topColor": "#FF0F0333",
+                    "bottomColor": "#FF330766", "neonColor": "#FF00D9FF", "sunColor": "#FFFF1F8C",
+                },
+                "nova.effect.ultramotion.galaxy": {
+                    "arms": 3.0, "swirl": 4.0, "speed": 0.15, "blend": 0.7, "color": "#FFFF8745",
+                },
+                "nova.effect.ultramotion.neon_grid": {
+                    "density": 20.0, "speed": 0.5, "thick": 0.02, "color": "#FFFFFF00",
+                },
+                "nova.effect.ultramotion.neonedges": {
+                    "sens": 4.0, "thickness": 1.0, "inner": "#FFFFFFFF",
+                    "outer": "#FFFF2999", "dark": True,
+                },
+                "com.alightcreative.effects.box": {**sdf_common_params, "width": 1.0, "height": 3.0, "depth": 1.0, "smooth": 0.0},
+                "com.alightcreative.effects.octahedron": {**sdf_common_params, "sizeShape": 3.0, "height": 1.0, "smooth": 0.0},
+                "com.alightcreative.effects.torus": {**sdf_common_params, "radius": 2.0, "thickness": 1.0},
+                "com.alightcreative.effects.cylinder": {**sdf_common_params, "radius": 1.0, "height": 3.0, "smooth": 0.0},
+                "com.alightcreative.effects.hexprism": {**sdf_common_params, "radius": 1.5, "height": 3.0, "smooth": 0.0},
+                "com.alightcreative.effects.triprism": {**sdf_common_params, "radius": 1.5, "height": 3.0},
+                "com.alightcreative.effects.hollowbox": {**sdf_common_params, "width": 1.0, "height": 3.0, "depth": 1.0, "smooth": 0.0, "wallThickness": 0.15},
+                "com.alightcreative.effects.ellipsoid": {**sdf_common_params, "radius": 2.0, "squeeze": 1.0, "flatten": 1.0},
+                "com.alightcreative.effects.starpoly": {**sdf_common_params, "sizeShape": 2.0, "height": 1.0, "pointCount": 5.0, "pointLength": 0.8, "smooth": 0.0},
+                "com.alightcreative.effects.pyramid": {**sdf_common_params, "sizeShape": 3.0, "height": 1.0, "smooth": 0.0},
+                "com.alightcreative.effects.plus": {**sdf_common_params, "sizeShape": 1.0, "ratio": 0.5, "smooth": 0.1},
+                "com.alightcreative.effects.starprism": {**sdf_common_params, "sizeShape": 2.0, "thickness": 0.5, "pointCount": 5.0},
+                "com.alightcreative.effects.ring": {**sdf_common_params, "radius": 1.0, "height": 0.5, "smooth": 0.0, "thickness": 0.1},
+                "com.alightcreative.effects.heart": {**sdf_common_params, "sizeShape": 2.5, "shape": 1.0},
+                "com.alightcreative.effects.heart2": {**sdf_common_params, "sizeShape": 2.5, "shape": 1.0},
 
             }[effect_id],
         }
