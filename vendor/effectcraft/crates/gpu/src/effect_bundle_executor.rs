@@ -59,6 +59,16 @@ pub fn create_effect_bind_group_layout_with_uniforms(
     texture_slots: &[EffectTextureSlot],
     uniform_slots: &[EffectUniformSlot],
 ) -> Result<wgpu::BindGroupLayout, String> {
+    create_effect_bind_group_layout_with_options(device, texture_slots, uniform_slots, true)
+}
+
+/// Create a layout for filterable or nearest-only float textures, plus typed uniform buffers.
+pub fn create_effect_bind_group_layout_with_options(
+    device: &wgpu::Device,
+    texture_slots: &[EffectTextureSlot],
+    uniform_slots: &[EffectUniformSlot],
+    filterable: bool,
+) -> Result<wgpu::BindGroupLayout, String> {
     validate_texture_slots(texture_slots, None)?;
     let mut used = HashSet::new();
     for slot in uniform_slots {
@@ -77,7 +87,7 @@ pub fn create_effect_bind_group_layout_with_uniforms(
             binding: slot.texture_binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
             ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                sample_type: wgpu::TextureSampleType::Float { filterable },
                 view_dimension: wgpu::TextureViewDimension::D2,
                 multisampled: false,
             },
@@ -86,7 +96,7 @@ pub fn create_effect_bind_group_layout_with_uniforms(
         entries.push(wgpu::BindGroupLayoutEntry {
             binding: slot.sampler_binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
-            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+            ty: wgpu::BindingType::Sampler(if filterable { wgpu::SamplerBindingType::Filtering } else { wgpu::SamplerBindingType::NonFiltering }),
             count: None,
         });
     }
