@@ -382,14 +382,14 @@ def main() -> None:
         # use black shadow defaults and become white when every stop is maxed.
         max_expect = "[1.0, 1.0, 1.0, 1.0]" if effect["slug"] in {"gradient-map", "duotone"} else "[0.0, 0.0, 0.0, 1.0]"
         fixture = (
-            '[[probe]]\\nname = "默认值"\\nat = "default"\\n'
-            'input = [0.0, 0.0, 0.0, 1.0]\\nexpect = [0.0, 0.0, 0.0, 1.0]\\n\\n'
-            '[[probe]]\\nname = "全部参数最小值"\\nat = "min"\\n'
-            'input = [0.0, 0.0, 0.0, 1.0]\\nexpect = [0.0, 0.0, 0.0, 1.0]\\n\\n'
-            '[[probe]]\\nname = "全部参数最大值"\\nat = "max"\\n'
-            f'input = [0.0, 0.0, 0.0, 1.0]\\nexpect = {max_expect}\\n\\n'
-            '[[probe]]\\nname = "零混合强度保持原图"\\nparams = { blend = 0.0 }\\n'
-            'input = [0.2, 0.3, 0.4, 1.0]\\nexpect = [0.2, 0.3, 0.4, 1.0]\\n'
+            '[[probe]]\nname = "默认值"\nat = "default"\n'
+            'input = [0.0, 0.0, 0.0, 1.0]\nexpect = [0.0, 0.0, 0.0, 1.0]\n\n'
+            '[[probe]]\nname = "全部参数最小值"\nat = "min"\n'
+            'input = [0.0, 0.0, 0.0, 1.0]\nexpect = [0.0, 0.0, 0.0, 1.0]\n\n'
+            '[[probe]]\nname = "全部参数最大值"\nat = "max"\n'
+            f'input = [0.0, 0.0, 0.0, 1.0]\nexpect = {max_expect}\n\n'
+            '[[probe]]\nname = "零混合强度保持原图"\nparams = { blend = 0.0 }\n'
+            'input = [0.2, 0.3, 0.4, 1.0]\nexpect = [0.2, 0.3, 0.4, 1.0]\n'
         )
         (folder/"fixtures.toml").write_text(fixture,encoding="utf-8")
         parsed=tomllib.loads(manifest)
