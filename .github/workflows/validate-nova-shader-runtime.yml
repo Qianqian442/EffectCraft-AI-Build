@@ -10,6 +10,7 @@ on:
       - 'vendor/effectcraft/crates/effects/**'
       - 'vendor/effectcraft/crates/plugin/**'
       - 'vendor/effectcraft/crates/gpu/**'
+      - 'vendor/effectcraft/crates/plugin/**'
       - 'vendor/effectcraft/docs/plugins.md'
       - 'vendor/effectcraft/Cargo.toml'
       - 'vendor/effectcraft/Cargo.lock'
@@ -653,56 +654,56 @@ jobs:
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-wiggle.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-slit-scan.json"
           grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-butterfly.json"
-          grep -Fq 'nova.effect.capcut.fade.in' crates/effects/src/nova_native.rs
-          grep -Fq 'nova.effect.capcut.fade.out' crates/effects/src/nova_native.rs
-          grep -Fq 'nova.effect.capcut.strobe' crates/effects/src/nova_native.rs
-          grep -Fq 'nova.effect.capcut.rolling.shutter' crates/effects/src/nova_native.rs
-          grep -Fq 'nova.effect.capcut.heat.haze' crates/effects/src/nova_native.rs
-          grep -Fq 'nova.effect.capcut.wiggle' crates/effects/src/nova_native.rs
-          grep -Fq 'nova.effect.capcut.slit-scan' crates/effects/src/nova_native.rs
-          grep -Fq 'nova.effect.capcut.butterfly' crates/effects/src/nova_native.rs
-          grep -Fq 'nova.effect.ae.brightnesscontrast' crates/effects/src/nova_native.rs
-          grep -Fq 'nova.effect.aetint' crates/effects/src/nova_native.rs
-          grep -Fq 'nova.effect.vegasblackandwhite' crates/effects/src/nova_native.rs
-          grep -Fq 'nova.effect.vegasbrightnesscontrast' crates/effects/src/nova_native.rs
-          grep -Fq 'nova.effect.ae.brightnesscontrast' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.aetint' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.vegasblackandwhite' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.vegasbrightnesscontrast' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.capcut.tv.static' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.capcut.film.grain' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.capcut.mosaic' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.capcut.synthwave' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.capcut.shaking' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.capcut.ripple' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.capcut.shadow.play' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.capcut.tunnel.vision' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.blurr.color_key' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.reduceinterlace' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ultramotion.height_displace' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ultramotion.gradient_flow' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ultramotion.luminance_fog' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.blurr.color_ramp' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.capcut.light-leak' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.capcut.pinch' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.capcut.vortex' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.blurr.flash' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.capcut.pulse.wave' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.capcut.hex.pixelate' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.checkerboard' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.circle' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.ellipse' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.coloremboss' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.colorrange' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.cornerpin' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.extract' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.innerouterkey' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.iriswipe' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.leavecolor' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.median' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.noisehls' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.radialwipe' crates/ui-egui/src/panels/effects_presets.rs
-          grep -Fq 'nova.effect.ae.ramp' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.fade.in' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.fade.out' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.strobe' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.rolling.shutter' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.heat.haze' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.wiggle' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.slit-scan' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.butterfly' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.brightnesscontrast' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.aetint' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.vegasblackandwhite' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.vegasbrightnesscontrast' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.brightnesscontrast' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.aetint' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.vegasblackandwhite' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.vegasbrightnesscontrast' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.capcut.tv.static' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.capcut.film.grain' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.capcut.mosaic' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.capcut.synthwave' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.capcut.shaking' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.capcut.ripple' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.capcut.shadow.play' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.capcut.tunnel.vision' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.blurr.color_key' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.reduceinterlace' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ultramotion.height_displace' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ultramotion.gradient_flow' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ultramotion.luminance_fog' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.blurr.color_ramp' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.capcut.light-leak' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.capcut.pinch' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.capcut.vortex' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.blurr.flash' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.capcut.pulse.wave' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.capcut.hex.pixelate' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.checkerboard' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.circle' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.ellipse' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.coloremboss' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.colorrange' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.cornerpin' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.extract' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.innerouterkey' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.iriswipe' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.leavecolor' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.median' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.noisehls' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.radialwipe' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
+          grep -Fq 'nova.effect.ae.ramp' "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
       - name: Test GLSL to WGSL translation
         working-directory: vendor/effectcraft
         run: cargo test -p effectcraft-nova-shaders --lib
@@ -778,6 +779,6 @@ jobs:
             nova.effect.capcut.cross.process nova.effect.capcut.clean nova.effect.capcut.cinema.bars \
             nova.effect.capcut.thermal nova.effect.capcut.duotone.pinkteal nova.effect.capcut.duotone.redcyan \
             nova.effect.capcut.pop.art nova.effect.ae.alphalevels; do
-            grep -Fq "$effect_id" crates/ui-egui/src/panels/effects_presets.rs
+            grep -Fq "$effect_id" "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs"
           done
           cargo check -p effectcraft-ui-egui --lib
