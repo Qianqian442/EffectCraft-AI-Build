@@ -38,7 +38,7 @@ fn rewrite_combined_sampler_calls(source: &str, sampler_names: &[String]) -> Str
                 index += 1;
             }
             let function = &source[token_start..index];
-            if function.starts_with("texture") || function.starts_with("texelFetch") {
+            if function.starts_with("texture") || function.starts_with("texelFetch") || function.starts_with("textureSize") {
                 let mut open = index;
                 while open < bytes.len() && bytes[open].is_ascii_whitespace() {
                     open += 1;
