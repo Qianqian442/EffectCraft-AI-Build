@@ -28,7 +28,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock, RwLock};
 
-use effectcraft_keyframe::{Gradient, Value};
+use effectcraft_keyframe::{Gradient, ShapePath, Value};
 use effectcraft_project::ParamUi;
 use serde::{Deserialize, Serialize};
 
@@ -103,6 +103,11 @@ pub enum PluginParamKind {
         #[serde(default)]
         default: Gradient,
     },
+    /// Native vector path (vertices and Bezier tangents in layer coordinates).
+    Path {
+        #[serde(default)]
+        default: ShapePath,
+    },
     /// Mask selector (0 = none, 1-based mask index).
     Mask {
         #[serde(default)]
@@ -164,7 +169,8 @@ impl PluginParamKind {
             PluginParamKind::Text { .. }
             | PluginParamKind::File { .. }
             | PluginParamKind::Layer { .. }
-            | PluginParamKind::Gradient { .. } => 0,
+            | PluginParamKind::Gradient { .. }
+            | PluginParamKind::Path { .. } => 0,
             PluginParamKind::Point { .. } => 2,
             PluginParamKind::Point3 { .. } => 3,
             PluginParamKind::Color { .. } => 4,
@@ -180,6 +186,7 @@ impl PluginParamKind {
                 | PluginParamKind::File { .. }
                 | PluginParamKind::Layer { .. }
                 | PluginParamKind::Gradient { .. }
+                | PluginParamKind::Path { .. }
         )
     }
 }
@@ -341,6 +348,23 @@ impl PluginManifest {
                 {
                     return Err(format!("plug-in {}: file {} has an invalid default path or file filter list", self.id, p.id));
                 }
+                PluginParamKind::Path { default } => {
+                    let n = default.vertices.len();
+                    let paths_ok = n <= 16_384
+                        && (default.in_tangents.is_empty() || default.in_tangents.len() == n)
+                        && (default.out_tangents.is_empty() || default.out_tangents.len() == n)
+                        && default.vertices.iter().chain(default.in_tangents.iter()).chain(default.out_tangents.iter())
+                            .all(|p| p.iter().all(|v| v.is_finite() && v.abs() <= 1.0e7))
+                        && default.feather.len() <= 16_384
+                        && default.feather.iter().all(|p| {
+                            p.segment < n.max(1) && p.t.is_finite() && (0.0..=1.0).contains(&p.t)
+                                && p.radius.is_finite() && p.radius.abs() <= 1.0e7
+                                && p.tension.is_finite() && (0.0..=1.0).contains(&p.tension)
+                        });
+                    if !paths_ok {
+                        return Err(format!("plug-in {}: path {} has invalid vertex/tangent/feather data", self.id, p.id));
+                    }
+                }
                 PluginParamKind::Gradient { default } => {
                     let colors_ok = !default.colors.is_empty()
                         && default.colors.len() <= 256
@@ -450,6 +474,12 @@ impl PluginParams<'_> {
             _ => None,
         }
     }
+    pub fn path(&self, id: &str) -> Option<&ShapePath> {
+        match self.value(id)? {
+            Value::Path(value) => Some(value),
+            _ => None,
+        }
+    }
 
     /// Structured values, keyed by stable parameter id, for the optional WASM render v2 ABI.
     pub fn typed_values(&self) -> BTreeMap<String, Value> {
@@ -521,6 +551,7 @@ fn param_spec(p: &PluginParam) -> ParamSpec {
         PluginParamKind::File { default, filters } => (Value::Str(default.clone()), ParamUi::File { filters: filters.clone() }),
         PluginParamKind::Layer { default } => (Value::Layer(*default), ParamUi::Layer),
         PluginParamKind::Gradient { default } => (Value::Gradient(default.clone()), ParamUi::Gradient),
+        PluginParamKind::Path { default } => (Value::Path(default.clone()), ParamUi::Path),
         PluginParamKind::Mask { default } => (Value::Scalar(*default), ParamUi::Mask),
         PluginParamKind::Hidden { default } => (Value::Scalar(*default), ParamUi::Hidden),
         PluginParamKind::Checkbox { default } => (Value::Bool(*default), ParamUi::Checkbox),
@@ -637,7 +668,8 @@ pub fn flatten_with_geometry(m: &PluginManifest, ctx: &EffectCtx, offset: [f64; 
             PluginParamKind::Text { .. }
             | PluginParamKind::File { .. }
             | PluginParamKind::Layer { .. }
-            | PluginParamKind::Gradient { .. } => {}
+            | PluginParamKind::Gradient { .. }
+            | PluginParamKind::Path { .. } => {}
             PluginParamKind::Checkbox { .. } => out.push(if v.map(Value::as_bool).unwrap_or(false) { 1.0 } else { 0.0 }),
             PluginParamKind::Popup { .. } => out.push(v.map(Value::as_enum).unwrap_or(0) as f64),
             _ => out.push(v.map(Value::as_f64).unwrap_or(0.0)),
