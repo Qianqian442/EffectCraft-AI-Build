@@ -26,6 +26,8 @@ The supplied Nova archive converts into 1,997 effect manifests: 1,862 GLSL rende
 
 These are catalog/import counts, not a claim that all effects already render in the Ae editor. The schema and importer are the first integration layer; actual shader compilation, controller sandboxing, and native stage execution remain runtime work.
 
+A static source-signature scan of the supplied ZIP (not a compiler result) found 665 shaders declaring the Alight Motion `acLayerToScreen` mat4 built-in, 1,879 shader files referencing `acScreenNorm`, and 193 files using the `.texture` sampler wrapper (447 occurrences). These counts explain why matrix, coordinate-varying, and sampler-wrapper compatibility must be validated before declaring the AM subset batch-ready.
+
 ## Important routing examples
 
 - **3D City** is cataloged as a GLSL image effect using its ray-marched fragment shader. Its `acLayerToScreen` matrix uniform and Alight Motion `.texture` sampler wrapper are now supported by the shader bridge, but its `envTex` cubemap is an external image asset and remains blocked until binary texture assets are decoded, uploaded, and bound by the GPU host.
