@@ -234,9 +234,9 @@ fn create_bundle_uniform_buffers(
 }
 
 /// Execute one prepared API-v2 GLSL effect on a resident layer buffer.
-/// This first real renderer slice supports ordered groups/passes that sample the preceding
-/// image through one GLSL sampler2D input. Effects declaring extra uniforms or textures fail
-/// closed until their manifest bindings are implemented.
+/// This renderer slice supports ordered groups/passes with one sampled image input plus
+/// scalar/vector uniforms mapped to manifest parameter IDs or source tags. Additional textures,
+/// matrices, storage resources, and unknown uniforms fail closed until their bindings are added.
 pub(crate) fn run_bundle(
     e: &mut Enc<'_>,
     effect: &effectcraft_effects::effect_runtime::PreparedEffect,
