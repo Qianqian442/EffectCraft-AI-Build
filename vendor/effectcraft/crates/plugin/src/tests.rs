@@ -184,6 +184,45 @@ fn edit(base: &str, from: &str, to: &str) -> String {
 }
 
 /// Add the optional GPU manifest and exports to the ordinary CPU test module.
+fn structured_module(manifest: &str) -> String {
+    let base = module_with(manifest, "");
+    let render_v2 = r#"  (func (export "ec_render_v2")
+    (param $px i32) (param $w i32) (param $h i32) (param $params i32) (param $np i32)
+    (param $typed i32) (param $typed_len i32) (param $t f64) (param $scale f64)
+    (result i32)
+    local.get $typed_len
+    i32.eqz
+    if
+      i32.const 77
+      return
+    end
+    local.get $typed
+    i32.load8_u
+    i32.const 123
+    i32.ne
+    if
+      i32.const 78
+      return
+    end
+    i32.const 0)"#;
+    base.replacen(
+        "  (func (export \"ec_alloc\")",
+        &format!("{render_v2}\n  (func (export \"ec_alloc\")"),
+        1,
+    )
+}
+
+fn structured_manifest(id: &str) -> String {
+    format!(
+        r#"{{"api":1,"id":"{id}","name":"Structured {id}","category":"Test Plug-ins","params":[
+          {{"id":"title","name":"Title","type":"text","default":"Hello"}},
+          {{"id":"lut","name":"LUT","type":"file","default":"warm.cube","filters":["cube","3dl"]}},
+          {{"id":"source","name":"Source","type":"layer","default":null}},
+          {{"id":"ramp","name":"Ramp","type":"gradient","default":{{"colors":[[0.0,[1.0,1.0,1.0,1.0]],[1.0,[0.0,0.0,0.0,1.0]]],"opacities":[[0.0,1.0],[1.0,1.0]]}}}}
+        ]}}"#
+    )
+}
+
 fn gpu_module(id: &str, gpu_manifest: &str, exports: &str) -> String {
     let base = gain_module(id, "");
     let escaped = gpu_manifest.replace('\\', "\\\\").replace('"', "\\\"");
@@ -223,6 +262,41 @@ fn wasm_plugin_loads_optional_gpu_manifest_and_duplicate_keeps_it() {
         duplicate_plugin.gpu_program().map(|p| p.passes.len()),
         Some(1)
     );
+}
+
+#[test]
+fn wasm_render_v2_receives_typed_text_file_layer_and_gradient_values() {
+    let manifest = structured_manifest("org.test.structured-v2");
+    let module = structured_module(&manifest);
+    let spec = load_wasm(module.as_bytes(), "structured-v2.wat").unwrap();
+
+    let mut next = 1;
+    let group = effectcraft_effects::instantiate(spec, &mut Ids(&mut next), spec.name, [4.0, 2.0]);
+    let mut values = effectcraft_effects::flatten_params(&group, &mut |p| p.value.clone());
+    values.values.insert("title".into(), effectcraft_keyframe::Value::Str("Ae plugin".into()));
+    values.values.insert("lut".into(), effectcraft_keyframe::Value::Str("cinematic.cube".into()));
+    values.values.insert("source".into(), effectcraft_keyframe::Value::Layer(Some(77)));
+    values.values.insert("ramp".into(), effectcraft_keyframe::Value::Gradient(effectcraft_keyframe::Gradient::default()));
+
+    let ctx = EffectCtx {
+        params: &values,
+        time: 0.0,
+        layer_size: [4.0, 2.0],
+        seed: 1,
+        adjustment: false,
+        env: EffectEnv::default(),
+    };
+    let original = [0.8, 0.6, 0.2, 1.0];
+    let buf = Buf { img: Image::filled(4, 2, original), offset: [0.0; 2], scale: 1.0 };
+    let rendered = (spec.render)(&ctx, buf).img;
+    assert_eq!(rendered.get(0, 0), original);
+}
+
+#[test]
+fn wasm_structured_manifest_requires_render_v2_export() {
+    let module = module_with(&structured_manifest("org.test.structured-no-v2"), "");
+    assert!(load_err(load_wasm(module.as_bytes(), "structured-no-v2.wat"))
+        .contains("ec_render_v2"));
 }
 
 #[test]
