@@ -189,8 +189,14 @@ fn bundle_param_components(
     if let Some(value) = ctx.params.get(name) {
         return Some(value.components());
     }
+    let normalized = name.strip_prefix("u_")
+        .or_else(|| name.strip_prefix("i_"))
+        .or_else(|| name.strip_prefix("param_"))
+        .unwrap_or(name);
     let parameter = effect.params.iter().find(|parameter|
         parameter.id == name || parameter.source_tag == name
+            || parameter.id.eq_ignore_ascii_case(normalized)
+            || parameter.source_tag.eq_ignore_ascii_case(normalized)
     )?;
     ctx.params.get(&parameter.id).map(|value| value.components())
 }
