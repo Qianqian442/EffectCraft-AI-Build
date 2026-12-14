@@ -11,6 +11,7 @@ on:
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_executor.rs'
       - 'vendor/effectcraft/crates/gpu/src/lib.rs'
       - 'vendor/effectcraft/crates/engine/src/cmd/effect.rs'
+      - 'vendor/effectcraft/crates/ui-egui/src/panels/effects_presets.rs'
       - 'vendor/effectcraft/crates/ui-egui/src/app/gpu.rs'
       - 'vendor/effectcraft/crates/ui-egui/Cargo.toml'
       - 'vendor/effectcraft/crates/gpu/Cargo.toml'
@@ -93,3 +94,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Check UI crate and shared-compositor effect host entry point
         run: cargo check --manifest-path vendor/effectcraft/crates/ui-egui/Cargo.toml --lib
+  engine-bundle-commands:
+    name: Compile API-v2 catalog and apply commands
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check engine command integration
+        run: cargo check --manifest-path vendor/effectcraft/crates/engine/Cargo.toml --lib
