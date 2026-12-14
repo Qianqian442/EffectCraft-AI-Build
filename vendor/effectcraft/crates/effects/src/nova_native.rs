@@ -3,7 +3,7 @@
 use effectcraft_keyframe::Value;
 use effectcraft_project::ParamUi;
 
-use crate::{Buf, EffectCtx, EffectSpec, Params, col, num, p, slider};
+use crate::{Buf, EffectCtx, EffectSpec, Params, col, num, p, popup, slider};
 
 fn vignette(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let center = ctx.params.v2("center");
@@ -237,10 +237,10 @@ fn ae_tint(ctx: &EffectCtx, mut buf: Buf) -> Buf {
 
 
 fn vegas_black_white(ctx: &EffectCtx, mut buf: Buf) -> Buf {
-    let blend = ctx.params.f("blend").clamp(0.0, 1.0) as f32;
+    let blend = ctx.params.f("blend").clamp(0.0, 1.0);
     for px in &mut buf.img.data {
         let gray = (px[0] + px[1] + px[2]) / 3.0;
-        for c in 0..3 { px[c] += (gray - px[c]) * blend; }
+        for c in 0..3 { px[c] += (gray - px[c]) * blend as f32; }
     }
     buf
 }
@@ -1046,7 +1046,7 @@ fn ae_minimum(ctx:&EffectCtx,buf:Buf)->Buf{ae_morphology(ctx,buf,false)}
 fn ae_tint_highlights_shadows(ctx:&EffectCtx,mut buf:Buf)->Buf{
  let shadow=ctx.params.color("shadowColor");let highlight=ctx.params.color("highlightColor");let balance=ctx.params.f("balance");let softness=ctx.params.f("softness").max(0.001);let preserve=ctx.params.f("preserveLuminance")>0.5;let amount=ctx.params.f("amountToTint").clamp(0.0,1.0) as f32;
  for p in &mut buf.img.data{let src=[p[0],p[1],p[2]];let l=src[0] as f64*0.299+src[1] as f64*0.587+src[2] as f64*0.114;let t=((l-(balance-softness))/(2.0*softness)).clamp(0.0,1.0);let t=t*t*(3.0-2.0*t);
-  let mut out=[0.0f32;3];for c in 0..3{out[c]=(shadow[c]*(1.0-t)+highlight[c]*t) as f32;}
+  let mut out=[0.0f32;3];for c in 0..3{out[c]=(shadow[c] as f64*(1.0-t)+highlight[c] as f64*t) as f32;}
   if preserve{let lo=out[0] as f64*0.299+out[1] as f64*0.587+out[2] as f64*0.114;let delta=(l-lo) as f32;for c in 0..3{out[c]=(out[c]+delta).clamp(0.0,1.0);}}
   for c in 0..3{p[c]=src[c]+(out[c]-src[c])*amount;}
  }buf
@@ -1162,7 +1162,7 @@ fn capcut_slit_scan(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     if w==0||h==0{return buf;} let src=buf.img.data.clone();
     for y in 0..h {for x in 0..w {
         let phase=if vertical {(y as f64/h as f64*frequency*std::f64::consts::TAU).sin()}else{(x as f64/w as f64*frequency*std::f64::consts::TAU).sin()};
-        let (sx,sy)=if vertical {(x as f64+phase*amount*w as f64).round() as isize,y as isize}else{x as isize,(y as f64+phase*amount*h as f64).round() as isize};
+        let (sx,sy)=if vertical {((x as f64+phase*amount*w as f64).round() as isize,y as isize)}else{(x as isize,(y as f64+phase*amount*h as f64).round() as isize)};
         let sx=sx.clamp(0,w as isize-1) as usize; let sy=sy.clamp(0,h as isize-1) as usize;
         buf.img.data[y*w+x]=src[sy*w+sx];
     }} buf
@@ -1199,7 +1199,7 @@ fn ae_fast_box_blur(ctx: &EffectCtx, mut buf: Buf) -> Buf {
     if w==0||h==0{return buf;}
     let src=buf.img.data.clone(); let r=(ctx.params.f("blurRadius").clamp(0.0,40.0)*buf.scale.max(0.01)).round() as isize; let repeat=ctx.params.f("repeatEdge")>=0.5;
     for y in 0..h { for x in 0..w {
-        let mut sum=[0.0_f32;4]; let mut n=0.0;
+        let mut sum=[0.0_f32;4]; let mut n=0.0_f32;
         for oy in -2_isize..=2 { for ox in -2_isize..=2 {
             let sx=x as isize+ox*r/2; let sy=y as isize+oy*r/2;
             if !repeat&&(sx<0||sy<0||sx>=w as isize||sy>=h as isize){continue;}
@@ -1279,7 +1279,7 @@ fn capcut_clarity(ctx:&EffectCtx,mut buf:Buf)->Buf {
     let src=buf.img.data.clone();let radius=(ctx.params.f("radius").clamp(1.0,10.0)*buf.scale.max(0.01)).round() as isize;
     let amount=ctx.params.f("amount").clamp(0.0,2.0) as f32;
     for y in 0..h{for x in 0..w{
-        let mut blur=[0.0_f32;3];let mut n=0.0;
+        let mut blur=[0.0_f32;3];let mut n=0.0_f32;
         for oy in -2_isize..=2{for ox in -2_isize..=2{
             let sx=(x as isize+ox*radius/2).clamp(0,w as isize-1) as usize;
             let sy=(y as isize+oy*radius/2).clamp(0,h as isize-1) as usize;
@@ -1302,11 +1302,11 @@ fn capcut_dusk(ctx:&EffectCtx,mut buf:Buf)->Buf {
 }
 fn capcut_dreamy(ctx:&EffectCtx,mut buf:Buf)->Buf {
     let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
-    let src=buf.img.data.clone();let softness=ctx.params.f("softness").clamp(0.0,1.0) as f32;
+    let src=buf.img.data.clone();let softness=ctx.params.f("softness").clamp(0.0,1.0);
     let glow=ctx.params.f("glow").clamp(0.0,1.0) as f32;
-    let radius=(softness*6.0*buf.scale.max(0.01)).round() as isize;
+    let radius=((softness as f64)*6.0*buf.scale.max(0.01)).round() as isize;
     for y in 0..h{for x in 0..w{
-        let mut blur=[0.0_f32;3];let mut n=0.0;
+        let mut blur=[0.0_f32;3];let mut n=0.0_f32;
         for oy in -2_isize..=2{for ox in -2_isize..=2{
             let sx=(x as isize+ox*radius/2).clamp(0,w as isize-1) as usize;
             let sy=(y as isize+oy*radius/2).clamp(0,h as isize-1) as usize;
@@ -1316,7 +1316,7 @@ fn capcut_dreamy(ctx:&EffectCtx,mut buf:Buf)->Buf {
         let lum=blur[0]*0.299+blur[1]*0.587+blur[2]*0.114;
         let threshold=((lum-0.4)/0.6).clamp(0.0,1.0);let glow_amt=threshold*glow*1.5;
         let p=src[y*w+x];
-        for c in 0..3{let g=blur[c]*[1.0,0.75,0.9][c]*glow_amt;buf.img.data[y*w+x][c]=(p[c]*(1.0-softness*0.6)+blur[c]*softness*0.6+g).clamp(0.0,1.0);}
+        for c in 0..3{let g=blur[c]*[1.0,0.75,0.9][c]*glow_amt;buf.img.data[y*w+x][c]=(p[c]*(1.0-(softness as f32)*0.6)+blur[c]*(softness as f32)*0.6+g).clamp(0.0,1.0);}
     }}buf
 }
 fn capcut_digital_noise(ctx:&EffectCtx,mut buf:Buf)->Buf {
@@ -1355,7 +1355,7 @@ fn capcut_arcade(ctx:&EffectCtx,mut buf:Buf)->Buf{
 fn capcut_barcode(ctx:&EffectCtx,mut buf:Buf)->Buf{
  let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
  let src=buf.img.data.clone();let rows=ctx.params.f("rows").clamp(20.0,300.0);let rate=ctx.params.f("rate").clamp(0.0,30.0);let strength=ctx.params.f("strength").clamp(0.0,1.5) as f32;let tick=(ctx.time*rate).floor();
- for y in 0..h{let row=(y as f64/h as f64*rows).floor();let hash=((row*12.9898+tick*78.233).sin()*43758.5453).rem_euclid(1.0);let shift=((hash-0.5)*0.02*strength*w as f64).round() as isize;let gate=(((hash-0.4)/0.02).clamp(0.0,1.0) as f32)*strength*0.3;for x in 0..w{let sx=(x as isize+shift).rem_euclid(w as isize) as usize;let p=src[y*w+sx];for c in 0..3{buf.img.data[y*w+x][c]=p[c]*(1.0-gate)+(1.0-p[c])*gate;}}}buf
+ for y in 0..h{let row=(y as f64/h as f64*rows).floor();let hash=((row*12.9898+tick*78.233).sin()*43758.5453).rem_euclid(1.0);let shift=((hash-0.5)*0.02*(strength as f64)*w as f64).round() as isize;let gate=(((hash-0.4)/0.02).clamp(0.0,1.0) as f32)*strength*0.3;for x in 0..w{let sx=(x as isize+shift).rem_euclid(w as isize) as usize;let p=src[y*w+sx];for c in 0..3{buf.img.data[y*w+x][c]=p[c]*(1.0-gate)+(1.0-p[c])*gate;}}}buf
 }
 fn capcut_bloom(ctx:&EffectCtx,mut buf:Buf)->Buf{
  let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
@@ -1514,8 +1514,8 @@ fn bcc_scanline(ctx:&EffectCtx,mut buf:Buf)->Buf{
 }
 fn bcc_weave(ctx:&EffectCtx,mut buf:Buf)->Buf{
  let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
- let src=buf.img.data.clone();let density=ctx.params.f("density").clamp(4.0,200.0);let depth=ctx.params.f("depth").clamp(0.0,1.0) as f32;let gap=ctx.params.f("gap").clamp(0.0,0.4);let color=ctx.params.color("gapColor");let aspect=ctx.layer_size[0]/ctx.layer_size[1].max(1.0);
- for y in 0..h{for x in 0..w{let u=x as f64/w as f64;let v=y as f64/h as f64;let px=u*density*aspect;let py=v*density;let cx=px.floor();let cy=py.floor();let fx=px.fract();let fy=py.fract();let vertical=(cx+cy).rem_euclid(2.0)<1.0;let g=gap*0.5;let inside=if vertical{fx>g&&fx<1.0-g}else{fy>g&&fy<1.0-g};let i=y*w+x;if !inside{for c in 0..3{buf.img.data[i][c]=color[c];}buf.img.data[i][3]=1.0;}else{let shade=if vertical{1.0-(fx-0.5).abs()*2.0*depth}else{1.0-(fy-0.5).abs()*2.0*depth};for c in 0..3{buf.img.data[i][c]=src[i][c]*shade;}}}}buf
+ let src=buf.img.data.clone();let density=ctx.params.f("density").clamp(4.0,200.0);let depth=ctx.params.f("depth").clamp(0.0,1.0);let gap=ctx.params.f("gap").clamp(0.0,0.4);let color=ctx.params.color("gapColor");let aspect=ctx.layer_size[0]/ctx.layer_size[1].max(1.0);
+ for y in 0..h{for x in 0..w{let u=x as f64/w as f64;let v=y as f64/h as f64;let px=u*density*aspect;let py=v*density;let cx=px.floor();let cy=py.floor();let fx=px.fract();let fy=py.fract();let vertical=(cx+cy).rem_euclid(2.0)<1.0;let g=gap*0.5;let inside=if vertical{fx>g&&fx<1.0-g}else{fy>g&&fy<1.0-g};let i=y*w+x;if !inside{for c in 0..3{buf.img.data[i][c]=color[c];}buf.img.data[i][3]=1.0;}else{let shade=if vertical{1.0-(fx-0.5).abs()*2.0*depth}else{1.0-(fy-0.5).abs()*2.0*depth};for c in 0..3{buf.img.data[i][c]=src[i][c]*shade as f32;}}}}buf
 }
 fn bcc_radial_blur(ctx:&EffectCtx,mut buf:Buf)->Buf{
  let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
@@ -1624,7 +1624,7 @@ fn nv_led(ctx:&EffectCtx,mut buf:Buf)->Buf{
 }
 fn nv_hexagon(ctx:&EffectCtx,mut buf:Buf)->Buf{
  let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}
- let src=buf.img.data.clone();let edge=ctx.params.f("_edge").clamp(0.0,2.0) as f32;let scale=ctx.params.f("_scale").clamp(0.0,5.0);let blend=ctx.params.f("_blend").clamp(0.0,1.0) as f32;let color=ctx.params.color("_edge_color");
+ let src=buf.img.data.clone();let edge=ctx.params.f("_edge").clamp(0.0,2.0);let scale=ctx.params.f("_scale").clamp(0.0,5.0);let blend=ctx.params.f("_blend").clamp(0.0,1.0) as f32;let color=ctx.params.color("_edge_color");
  let cell=(scale*12.0+1.0);
  for y in 0..h{for x in 0..w{let px=x as f64/cell;let py=y as f64/cell;let row=py.floor();let shift=if (row as i64).rem_euclid(2)==0{0.0}else{0.5};let cx=(px-shift).round()+shift;let cy=py.round();let dx=(px-cx).abs();let dy=(py-cy).abs();let d=dx.max(dy*0.866+dx*0.5);let mask=(1.0-(d-0.35).abs()*edge*2.0).clamp(0.0,1.0) as f32;let i=y*w+x;for c in 0..3{let v=src[i][c]*(1.0-mask*0.5)+color[c]*mask*0.5;buf.img.data[i][c]=src[i][c]*(1.0-blend)+v*blend;}}}buf
 }
@@ -1676,7 +1676,7 @@ fn capcut_hex_pixelate(ctx:&EffectCtx,mut buf:Buf)->Buf{let w=buf.img.width as u
 fn nova_range(v:f64,lo:f64,hi:f64,soft:f64)->f64{let s=soft.max(1e-5);nova_smoothstep(lo-s,lo+s,v)*(1.0-nova_smoothstep(hi-s,hi+s,v))}
 fn nova_hsl(rgb:[f32;3])->[f64;3]{let r=rgb[0] as f64;let g=rgb[1] as f64;let b=rgb[2] as f64;let mx=r.max(g).max(b);let mn=r.min(g).min(b);let d=mx-mn;let l=(mx+mn)*0.5;if d<1e-6{return[0.0,0.0,l];}let s=if l<0.5{d/(mx+mn).max(1e-6)}else{d/(2.0-mx-mn).max(1e-6)};let mut h=if mx==r{(g-b)/d+if g<b{6.0}else{0.0}}else if mx==g{(b-r)/d+2.0}else{(r-g)/d+4.0};h/=6.0;[h,s,l]}
 fn nova_hue(p:f64,q:f64,mut t:f64)->f64{if t<0.0{t+=1.0;}if t>1.0{t-=1.0;}if t<1.0/6.0{p+(q-p)*6.0*t}else if t<0.5{q}else if t<2.0/3.0{p+(q-p)*(2.0/3.0-t)*6.0}else{p}}
-fn nova_hsl_rgb(hsl:[f64;3])->[f32;3]{let[h,s,l]=hsl;if s<1e-6{return[l as f32;l as f32,l as f32];}let q=if l<0.5{l*(1.0+s)}else{l+s-l*s};let p=2.0*l-q;[nova_hue(p,q,h+1.0/3.0)as f32,nova_hue(p,q,h)as f32,nova_hue(p,q,h-1.0/3.0)as f32]}
+fn nova_hsl_rgb(hsl:[f64;3])->[f32;3]{let[h,s,l]=hsl;if s<1e-6{return [l as f32; 3];}let q=if l<0.5{l*(1.0+s)}else{l+s-l*s};let p=2.0*l-q;[nova_hue(p,q,h+1.0/3.0)as f32,nova_hue(p,q,h)as f32,nova_hue(p,q,h-1.0/3.0)as f32]}
 fn ae_checkerboard(ctx:&EffectCtx,mut buf:Buf)->Buf{let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let a=ctx.params.v2("anchor");let sx=ctx.params.f("sizeX").max(1.0);let sy=ctx.params.f("sizeY").max(1.0);let c1=ctx.params.color("color1");let c2=ctx.params.color("color2");let feather=ctx.params.f("feather");let opacity=ctx.params.f("opacity").clamp(0.0,1.0)as f32;for y in 0..h{for x in 0..w{let px=x as f64+0.5-a[0]*w as f64;let py=y as f64+0.5-a[1]*h as f64;let cx=(px/sx).floor();let cy=(py/sy).floor();let parity=(cx+cy).rem_euclid(2.0);let fx=(px/sx).fract();let fy=(py/sy).fract();let edge=(fx.min(1.0-fx)*sx).min(fy.min(1.0-fy)*sy);let m=if feather>0.001{nova_smoothstep(0.0,feather,edge)as f32}else{1.0};let(i1,i2)=if parity<1.0{(c1,c2)}else{(c2,c1)};let i=y*w+x;for k in 0..3{let col=i2[k]+(i1[k]-i2[k])*m;buf.img.data[i][k]+=(col-buf.img.data[i][k])*opacity;}}}buf}
 fn ae_circle(ctx:&EffectCtx,mut buf:Buf)->Buf{let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let color=ctx.params.color("circleColor");let r=ctx.params.f("radius").max(1.0);let thick=ctx.params.f("thickness");let f=ctx.params.f("feather").max(0.0);let cx=ctx.params.f("centerX");let cy=ctx.params.f("centerY");let mode=ctx.params.f("blendMode").round()as i32;for y in 0..h{for x in 0..w{let d=(((x as f64+0.5)/w as f64-cx).powi(2)*((w as f64).powi(2))+(((y as f64+0.5)/h as f64-cy).powi(2))*((h as f64).powi(2))).sqrt();let outer=if f>0.0{1.0-nova_smoothstep(r-f,r+f,d)}else if d<=r{1.0}else{0.0};let inner=if f>0.0{1.0-nova_smoothstep((r-thick).max(0.0)-f,(r-thick).max(0.0)+f,d)}else if d<=(r-thick).max(0.0){1.0}else{0.0};let m=(if thick<0.5{outer}else{outer-inner}).clamp(0.0,1.0)as f32;let i=y*w+x;let src=buf.img.data[i];if mode==0{buf.img.data[i]=[color[0],color[1],color[2],m];}else{for k in 0..3{buf.img.data[i][k]=if mode==2{color[k]*(1.0-src[3])+src[k]*src[3]}else{src[k]*(1.0-m)+color[k]*m};}buf.img.data[i][3]=src[3].max(m);}}}buf}
 fn ae_ellipse(ctx:&EffectCtx,mut buf:Buf)->Buf{let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let color=ctx.params.color("ellipseColor");let rx=ctx.params.f("radiusX").max(1.0);let ry=ctx.params.f("radiusY").max(1.0);let t=ctx.params.f("thickness");let f=ctx.params.f("feather").max(0.0)/rx.min(ry);let cx=ctx.params.f("centerX");let cy=ctx.params.f("centerY");for y in 0..h{for x in 0..w{let dx=((x as f64+0.5)/w as f64-cx)*w as f64/rx;let dy=((y as f64+0.5)/h as f64-cy)*h as f64/ry;let d=(dx*dx+dy*dy).sqrt();let outer=if f>0.0{1.0-nova_smoothstep(1.0-f,1.0+f,d)}else if d<=1.0{1.0}else{0.0};let inner=if f>0.0{1.0-nova_smoothstep(1.0-t/rx.min(ry)-f,1.0-t/rx.min(ry)+f,d)}else if d<=1.0-t/rx.min(ry){1.0}else{0.0};let m=(if t<0.5{outer}else{outer-inner}).clamp(0.0,1.0)as f32;let i=y*w+x;let src=buf.img.data[i];for k in 0..3{buf.img.data[i][k]=src[k]*(1.0-m)+color[k]*m;}buf.img.data[i][3]=src[3].max(m);}}buf}
@@ -1686,7 +1686,7 @@ fn ae_corner_pin(ctx:&EffectCtx,mut buf:Buf)->Buf{let w=buf.img.width as usize;l
 fn ae_extract(ctx:&EffectCtx,mut buf:Buf)->Buf{let ch=ctx.params.f("channel").round()as usize;let bp=ctx.params.f("blackPoint");let wp=ctx.params.f("whitePoint");let bs=ctx.params.f("blackSoftness").max(0.0001);let ws=ctx.params.f("whiteSoftness").max(0.0001);let inv=ctx.params.f("invert")>=0.5;for p in &mut buf.img.data{let v=match ch{1=>p[0]as f64,2=>p[1]as f64,3=>p[2]as f64,4=>p[3]as f64,_=>p[0]as f64*0.299+p[1]as f64*0.587+p[2]as f64*0.114};let mut a=nova_smoothstep(bp,bp+bs,v)*(1.0-nova_smoothstep(wp-ws,wp,v));if inv{a=1.0-a;}p[3]*=a as f32;}buf}
 fn ae_inner_outer_key(ctx:&EffectCtx,mut buf:Buf)->Buf{let fg=ctx.params.color("foregroundColor");let bg=ctx.params.color("backgroundColor");let clean=ctx.params.f("cleanup");let edge=ctx.params.f("edgeThin");for p in &mut buf.img.data{let df=((p[0]-fg[0]).powi(2)+(p[1]-fg[1]).powi(2)+(p[2]-fg[2]).powi(2)).sqrt()as f64;let db=((p[0]-bg[0]).powi(2)+(p[1]-bg[1]).powi(2)+(p[2]-bg[2]).powi(2)).sqrt()as f64;let a=(db/(db+df).max(1e-5)+clean*0.3).clamp(0.0,1.0);let gamma=if edge>=0.0{1.0+edge*2.0}else{1.0/(1.0-edge*2.0)};p[3]*=a.powf(gamma)as f32;}buf}
 fn ae_iris_wipe(ctx:&EffectCtx,mut buf:Buf)->Buf{let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let n=ctx.params.f("irisPoints").clamp(3.0,32.0);let sector=std::f64::consts::TAU/n;let comp=ctx.params.f("completion").clamp(0.0,1.0);let cx=ctx.params.f("centerX");let cy=ctx.params.f("centerY");let radius=ctx.params.f("outerRadius");let feather=ctx.params.f("feather").max(0.0);for y in 0..h{for x in 0..w{let rx=((x as f64+0.5)/w as f64-cx)*(ctx.layer_size[0]/ctx.layer_size[1].max(1e-6));let ry=(y as f64+0.5)/h as f64-cy;let d=rx.hypot(ry);let theta=ry.atan2(rx).rem_euclid(std::f64::consts::TAU);let tm=theta.rem_euclid(sector);let rb=radius*(std::f64::consts::PI/n).cos()/(tm-sector*0.5).cos().max(0.0001);let r=rb*comp;let a=if feather>0.0{1.0-nova_smoothstep(r-feather,r+feather,d)}else if d<=r{1.0}else{0.0};buf.img.data[y*w+x][3]*=(1.0-a)as f32;}}buf}
-fn ae_leave_color(ctx:&EffectCtx,mut buf:Buf)->Buf{let color=ctx.params.color("colorToLeave");let amount=ctx.params.f("amountToDecolor").clamp(0.0,1.0)as f32;let tol=ctx.params.f("tolerance");let soft=ctx.params.f("softness").max(0.001);let use_hsl=ctx.params.f("match")>=0.5;let target=nova_hsl([color[0],color[1],color[2]]);for p in &mut buf.img.data{let d=if use_hsl{let h=nova_hsl([p[0],p[1],p[2]]);let dh=(h[0]-target[0]).abs().min(1.0-(h[0]-target[0]).abs());(dh*dh+(h[1]-target[1]).powi(2)+(h[2]-target[2]).powi(2)).sqrt()}else{((p[0]-color[0]).powi(2)+(p[1]-color[1]).powi(2)+(p[2]-color[2]).powi(2)).sqrt()as f64};let grey=p[0]*0.299+p[1]*0.587+p[2]*0.114;let m=(1.0-nova_smoothstep(tol,tol+soft,d))*amount;for k in 0..3{p[k]=p[k]*(1.0-m as f32)+grey*m as f32;}}buf}
+fn ae_leave_color(ctx:&EffectCtx,mut buf:Buf)->Buf{let color=ctx.params.color("colorToLeave");let amount=ctx.params.f("amountToDecolor").clamp(0.0,1.0)as f32;let tol=ctx.params.f("tolerance");let soft=ctx.params.f("softness").max(0.001);let use_hsl=ctx.params.f("match")>=0.5;let target=nova_hsl([color[0],color[1],color[2]]);for p in &mut buf.img.data{let d=if use_hsl{let h=nova_hsl([p[0],p[1],p[2]]);let dh=(h[0]-target[0]).abs().min(1.0-(h[0]-target[0]).abs());(dh*dh+(h[1]-target[1]).powi(2)+(h[2]-target[2]).powi(2)).sqrt()}else{((p[0]-color[0]).powi(2)+(p[1]-color[1]).powi(2)+(p[2]-color[2]).powi(2)).sqrt()as f64};let grey=p[0]*0.299+p[1]*0.587+p[2]*0.114;let m=(1.0-nova_smoothstep(tol,tol+soft,d))as f32*amount;for k in 0..3{p[k]=p[k]*(1.0-m)+grey*m;}}buf}
 fn ae_median(ctx:&EffectCtx,mut buf:Buf)->Buf{let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let src=buf.img.data.clone();let r=ctx.params.f("radius").round().clamp(1.0,2.0)as isize;for y in 0..h{for x in 0..w{let mut ch:[Vec<f32>;3]=[Vec::with_capacity(((r*2+1)*(r*2+1))as usize),Vec::with_capacity(((r*2+1)*(r*2+1))as usize),Vec::with_capacity(((r*2+1)*(r*2+1))as usize)];for dy in -r..=r{for dx in -r..=r{let sx=(x as isize+dx).clamp(0,w as isize-1)as usize;let sy=(y as isize+dy).clamp(0,h as isize-1)as usize;for c in 0..3{ch[c].push(src[sy*w+sx][c]);}}}let i=y*w+x;for c in 0..3{ch[c].sort_by(|a,b|a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));buf.img.data[i][c]=ch[c][ch[c].len()/2];}}}buf}
 fn ae_noise_hls(ctx:&EffectCtx,mut buf:Buf)->Buf{let hue=ctx.params.f("noiseHue");let light=ctx.params.f("noiseLightness");let sat=ctx.params.f("noiseSaturation");let size=ctx.params.f("grainSize").max(0.5);let phase=ctx.params.f("noisePhase")*std::f64::consts::PI/180.0;let w=buf.img.width as usize;if w==0{return buf;}for(i,p)in buf.img.data.iter_mut().enumerate(){let x=((i%w)as f64/size).floor();let y=((i/w)as f64/size).floor();let r=nova_hash2(x+phase,y-phase)*2.0-1.0;let mut h=nova_hsl([p[0],p[1],p[2]]);h[0]=(h[0]+r*hue).rem_euclid(1.0);h[1]=(h[1]+r*sat).clamp(0.0,1.0);h[2]=(h[2]+r*light).clamp(0.0,1.0);let c=nova_hsl_rgb(h);for k in 0..3{p[k]=c[k];}}buf}
 fn ae_radial_wipe(ctx:&EffectCtx,mut buf:Buf)->Buf{let w=buf.img.width as usize;let h=buf.img.height as usize;if w==0||h==0{return buf;}let comp=ctx.params.f("completion").clamp(0.0,1.0);let start=ctx.params.f("startAngle").to_radians()-std::f64::consts::FRAC_PI_2;let mode=ctx.params.f("wipe").round()as i32;let feather=ctx.params.f("feather").to_radians();let cx=ctx.params.f("centerX");let cy=ctx.params.f("centerY");for y in 0..h{for x in 0..w{let rx=((x as f64+0.5)/w as f64-cx)*(ctx.layer_size[0]/ctx.layer_size[1].max(1e-6));let ry=(y as f64+0.5)/h as f64-cy;let a=(ry.atan2(rx)-start).rem_euclid(std::f64::consts::TAU);let inv=std::f64::consts::TAU-a;let d=if mode==1{inv}else if mode==2{a.min(inv)}else{a};let cutoff=comp*if mode==2{std::f64::consts::PI}else{std::f64::consts::TAU};let reveal=if feather>0.0{1.0-nova_smoothstep(cutoff-feather,cutoff+feather,d)}else if d<=cutoff{1.0}else{0.0};buf.img.data[y*w+x][3]*=(1.0-reveal)as f32;}}buf}
@@ -1808,9 +1808,9 @@ fn ultramotion_galaxy(ctx: &EffectCtx, mut buf: Buf) -> Buf {
             let strength = core + arms_mask;
             let i = y * w + x;
             for c in 0..3 {
-                let glow = color[c] * color[3] * strength + core * 0.6;
-                buf.img.data[i][c] = source[i][c] * (1.0 - blend)
-                    + (source[i][c] + glow as f32) * blend;
+                let glow = color[c] as f64 * color[3] as f64 * strength + core * 0.6;
+                buf.img.data[i][c] = source[i][c] * (1.0 - blend as f32)
+                    + (source[i][c] + glow as f32) * blend as f32;
             }
             buf.img.data[i][3] = source[i][3];
         }
@@ -2340,7 +2340,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         render: ae_venetian_blinds, gpu: false, float: true,
     }, EffectSpec {
         id: "nova.effect.ae.solidcomposite", name: "纯色合成（AE）", category: "色彩校正",
-        params: vec![p("solidColor","合成颜色",col([1.0,0.31,0.31,1.0]),ParamUi::Color),p("sourceOpacity","原图混合强度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),p("blend","混合模式（0=正常，1=正片叠底，2=滤色，3=相加，4=叠加）",num(0.0),slider(0.0,4.0,0.0,4.0,0))],
+        params: vec![p("solidColor","合成颜色",Value::Color([1.0,0.31,0.31,1.0]),ParamUi::Color),p("sourceOpacity","原图混合强度",num(1.0),slider(0.0,1.0,0.0,1.0,2)),p("blend","混合模式（0=正常，1=正片叠底，2=滤色，3=相加，4=叠加）",num(0.0),slider(0.0,4.0,0.0,4.0,0))],
         render: ae_solid_composite, gpu: false, float: true,
     }, EffectSpec {
         id:"nova.effect.ae.maximum",name:"最大值（AE）",category:"风格化",
@@ -2352,7 +2352,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         render:ae_minimum,gpu:false,float:true,
     }, EffectSpec {
         id:"nova.effect.ae.tinthlsh",name:"高光与阴影着色（AE）",category:"色彩校正",
-        params:vec![p("shadowColor","阴影颜色",col([0.10,0.18,0.36,1.0]),ParamUi::Color),p("highlightColor","高光颜色",col([0.96,0.91,0.75,1.0]),ParamUi::Color),p("balance","明暗平衡",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("softness","过渡柔和度",num(0.1),slider(0.001,0.5,0.001,0.5,3)),p("preserveLuminance","保留亮度",num(0.0),slider(0.0,1.0,0.0,1.0,0)),p("amountToTint","着色强度",num(1.0),slider(0.0,1.0,0.0,1.0,2))],
+        params:vec![p("shadowColor","阴影颜色",Value::Color([0.10,0.18,0.36,1.0]),ParamUi::Color),p("highlightColor","高光颜色",Value::Color([0.96,0.91,0.75,1.0]),ParamUi::Color),p("balance","明暗平衡",num(0.5),slider(0.0,1.0,0.0,1.0,2)),p("softness","过渡柔和度",num(0.1),slider(0.001,0.5,0.001,0.5,3)),p("preserveLuminance","保留亮度",num(0.0),slider(0.0,1.0,0.0,1.0,0)),p("amountToTint","着色强度",num(1.0),slider(0.0,1.0,0.0,1.0,2))],
         render:ae_tint_highlights_shadows,gpu:false,float:true,
     }, EffectSpec {
         id: "nova.effect.ae.mirror",
@@ -2429,7 +2429,7 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
         render:capcut_pop,gpu:false,float:true,
     }, EffectSpec {
         id:"nova.effect.capcut.flash",name:"闪光脉冲（CapCut）",category:"节奏效果",
-        params:vec![p("rate","闪光频率",num(2.0),slider(0.2,10.0,0.2,10.0,2)),p("strength","强度",num(0.6),slider(0.0,1.0,0.0,1.0,2)),p("color","闪光颜色",col([1.0,1.0,1.0,1.0]),ParamUi::Color)],
+        params:vec![p("rate","闪光频率",num(2.0),slider(0.2,10.0,0.2,10.0,2)),p("strength","强度",num(0.6),slider(0.0,1.0,0.0,1.0,2)),p("color","闪光颜色",Value::Color([1.0,1.0,1.0,1.0]),ParamUi::Color)],
         render:capcut_flash,gpu:false,float:true,
     },
     EffectSpec { id:"nova.effect.capcut.fade.in", name:"淡入（CapCut）", category:"转场",
@@ -2810,6 +2810,166 @@ pub(crate) fn specs() -> Vec<EffectSpec> {
             ],render:ultramotion_neon_edges,gpu:false,float:true,
         },
     ]
+}
+
+// CapCut image-stage effects adapted to the native CPU renderer.
+fn capcut_wave(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let src = buf.img.data.clone();
+    let amount = ctx.params.f("amount").clamp(0.0, 0.1);
+    let frequency = ctx.params.f("frequency").clamp(1.0, 50.0);
+    let speed = ctx.params.f("speed");
+    for y in 0..h {
+        let v = (y as f64 + 0.5) / h as f64;
+        let phase = v * frequency * std::f64::consts::TAU + ctx.time * speed;
+        let dx = phase.sin() * amount;
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            buf.img.data[y*w+x] = nova_sample(&src, w, h, u + dx, v);
+        }
+    }
+    buf
+}
+
+fn capcut_scan_lines(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let density = ctx.params.f("density").clamp(40.0, 900.0);
+    let intensity = ctx.params.f("intensity").clamp(0.0, 1.0) as f32;
+    let thickness = ctx.params.f("thickness").clamp(0.05, 0.95);
+    for (i, p) in buf.img.data.iter_mut().enumerate() {
+        let y = (i / w) as f64;
+        let phase = (y / h as f64 * density).fract();
+        let line = 1.0 - nova_smoothstep(thickness, (thickness + 0.08).min(1.0), phase);
+        let shade = (1.0 - intensity * line as f32 * 0.75).clamp(0.0, 1.0);
+        for c in 0..3 { p[c] *= shade; }
+    }
+    buf
+}
+
+fn capcut_chromatic(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let src = buf.img.data.clone();
+    let amount = ctx.params.f("amount").clamp(0.0, 0.08);
+    for y in 0..h {
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            let v = (y as f64 + 0.5) / h as f64;
+            let left = nova_sample(&src, w, h, u - amount, v);
+            let right = nova_sample(&src, w, h, u + amount, v);
+            let i = y*w+x;
+            buf.img.data[i][0] = right[0];
+            buf.img.data[i][2] = left[2];
+        }
+    }
+    buf
+}
+
+fn capcut_bulge(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let src = buf.img.data.clone();
+    let cx = ctx.params.f("centerX").clamp(0.0, 1.0);
+    let cy = ctx.params.f("centerY").clamp(0.0, 1.0);
+    let radius = ctx.params.f("radius").clamp(0.05, 1.0);
+    let strength = ctx.params.f("strength").clamp(-1.0, 1.0);
+    let aspect = (ctx.layer_size[0] / ctx.layer_size[1].max(1.0e-6)).max(1.0e-6);
+    for y in 0..h {
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            let v = (y as f64 + 0.5) / h as f64;
+            let dx = (u - cx) * aspect;
+            let dy = v - cy;
+            let d = (dx*dx + dy*dy).sqrt();
+            let t = (1.0 - d / radius).clamp(0.0, 1.0);
+            let factor = 1.0 + strength * t * t;
+            let su = cx + dx * factor / aspect;
+            let sv = cy + dy * factor;
+            buf.img.data[y*w+x] = nova_sample(&src, w, h, su, sv);
+        }
+    }
+    buf
+}
+
+fn capcut_zigzag(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let src = buf.img.data.clone();
+    let amount = ctx.params.f("amount").clamp(0.0, 0.08);
+    let frequency = ctx.params.f("frequency").clamp(1.0, 60.0);
+    let speed = ctx.params.f("speed");
+    for y in 0..h {
+        let v = (y as f64 + 0.5) / h as f64;
+        let q = (v * frequency + ctx.time * speed).fract();
+        let triangle = 1.0 - 4.0 * (q - 0.5).abs();
+        let dx = triangle * amount;
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            buf.img.data[y*w+x] = nova_sample(&src, w, h, u + dx, v);
+        }
+    }
+    buf
+}
+
+fn capcut_zoom(ctx: &EffectCtx, mut buf: Buf, zoom_in: bool) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let src = buf.img.data.clone();
+    let focus = ctx.params.v2("focus");
+    let speed = ctx.params.f("speed").clamp(0.0, 0.3);
+    let direction = if zoom_in { 1.0 } else { -1.0 };
+    let zoom = (1.0 + direction * speed * ctx.time.max(0.0)).clamp(0.1, 8.0);
+    for y in 0..h {
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            let v = (y as f64 + 0.5) / h as f64;
+            let su = focus[0] + (u - focus[0]) / zoom;
+            let sv = focus[1] + (v - focus[1]) / zoom;
+            buf.img.data[y*w+x] = nova_sample(&src, w, h, su, sv);
+        }
+    }
+    buf
+}
+
+fn capcut_pop(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let w = buf.img.width as usize;
+    let h = buf.img.height as usize;
+    if w == 0 || h == 0 { return buf; }
+    let src = buf.img.data.clone();
+    let rate = ctx.params.f("rate").clamp(0.2, 10.0);
+    let amount = ctx.params.f("amount").clamp(0.0, 0.5);
+    let pulse = (0.5 - 0.5 * (ctx.time * rate * std::f64::consts::TAU).cos()).powi(2);
+    let zoom = 1.0 + amount * pulse;
+    for y in 0..h {
+        for x in 0..w {
+            let u = (x as f64 + 0.5) / w as f64;
+            let v = (y as f64 + 0.5) / h as f64;
+            buf.img.data[y*w+x] = nova_sample(
+                &src, w, h, 0.5 + (u - 0.5) / zoom, 0.5 + (v - 0.5) / zoom
+            );
+        }
+    }
+    buf
+}
+
+fn capcut_flash(ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let rate = ctx.params.f("rate").clamp(0.2, 10.0);
+    let strength = ctx.params.f("strength").clamp(0.0, 1.0) as f32;
+    let color = ctx.params.color("color");
+    let pulse = (0.5 + 0.5 * (ctx.time * rate * std::f64::consts::TAU).sin()).max(0.0) as f32;
+    let mix = strength * pulse;
+    for p in &mut buf.img.data {
+        for c in 0..3 { p[c] = p[c] * (1.0 - mix) + color[c] * mix; }
+    }
+    buf
 }
 
 #[cfg(test)]

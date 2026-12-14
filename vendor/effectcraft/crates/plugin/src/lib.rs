@@ -11,6 +11,15 @@
 //! | `ec_manifest_ptr`, `ec_manifest_len` | `() -> i32` | a UTF-8 JSON [`PluginManifest`] in memory |
 //! | `ec_alloc` | `(bytes: i32) -> i32` | a buffer of at least `bytes` bytes, 8-byte aligned; it may reuse the previous one |
 //! | `ec_render` | `(pixels: i32, width: i32, height: i32, params: i32, nparams: i32, time: f64, scale: f64) -> i32` | process the pixels in place; 0 = ok |
+//! | `ec_render_v2` | `(pixels: i32, width: i32, height: i32, params: i32, nparams: i32, typed_json: i32, typed_json_len: i32, time: f64, scale: f64) -> i32` | optional structured-value render entry point |
+//! | `ec_gpu_manifest_ptr`, `ec_gpu_manifest_len` | `() -> i32` | optional pair: UTF-8 JSON `PluginGpuProgram` for the host's multi-pass GPU path |
+//!
+//! `ec_render_v2` is required only when the manifest declares text, file, layer or gradient
+//! parameters; its final pointer/length arguments address the tagged project-value JSON object
+//! placed after the numeric parameters and pixel buffer. Numeric-only modules continue using
+//! `ec_render` unchanged. The optional GPU exports must be provided together. Existing CPU-only
+//! API-v1 modules omit the extensions and remain valid. A GPU manifest is static metadata; the
+//! host compiles and dispatches its WGSL passes, while `ec_render` remains the CPU fallback/reference path.
 //!
 //! For each render the host asks `ec_alloc` for one buffer holding the parameters (`nparams`
 //! little-endian `f64`s) followed by the pixels (`width × height × 4` little-endian `f32`s,
@@ -25,7 +34,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 use effectcraft_effects::EffectSpec;
-pub use effectcraft_effects::plugin::{EffectPlugin, PLUGIN_API_VERSION, PluginFrame, PluginManifest, PluginParams, register_plugin};
+pub use effectcraft_effects::plugin::{EffectPlugin, PLUGIN_API_VERSION, PLUGIN_GPU_API_VERSION, PluginFrame, PluginGpuPass, PluginGpuProgram, PluginManifest, PluginParams, register_plugin};
 
 #[cfg(feature = "wasm")]
 mod wasm;
@@ -53,6 +62,10 @@ impl EffectPlugin for ReidentifiedPlugin {
 
     fn render(&self, frame: &mut PluginFrame, params: &PluginParams, time: f64) -> Result<(), String> {
         self.inner.render(frame, params, time)
+    }
+
+    fn gpu_program(&self) -> Option<&effectcraft_effects::plugin::PluginGpuProgram> {
+        self.inner.gpu_program()
     }
 }
 
@@ -107,6 +120,8 @@ pub fn loader(bytes: &[u8], source: &str) -> Result<serde_json::Value, String> {
         "version": m.as_ref().map(|m| m.version.clone()).unwrap_or_default(),
         "api": PLUGIN_API_VERSION,
         "params": spec.params.len(),
+        "gpu": m.as_ref().and_then(|_| effectcraft_effects::plugin::plugin(spec.id)).is_some_and(|p| p.gpu_program().is_some()),
+        "gpu_passes": effectcraft_effects::plugin::plugin(spec.id).and_then(|p| p.gpu_program().map(|g| g.passes.len())),
     }))
 }
 

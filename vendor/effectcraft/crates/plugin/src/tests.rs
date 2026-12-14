@@ -183,6 +183,182 @@ fn edit(base: &str, from: &str, to: &str) -> String {
     base.replace(from, to)
 }
 
+/// Add the optional GPU manifest and exports to the ordinary CPU test module.
+fn structured_module(manifest: &str) -> String {
+    let base = module_with(manifest, "");
+    let render_v2 = r#"  (func (export "ec_render_v2")
+    (param $px i32) (param $w i32) (param $h i32) (param $params i32) (param $np i32)
+    (param $typed i32) (param $typed_len i32) (param $t f64) (param $scale f64)
+    (result i32)
+    local.get $typed_len
+    i32.eqz
+    if
+      i32.const 77
+      return
+    end
+    local.get $typed_len
+    i32.const 64
+    i32.lt_u
+    if
+      i32.const 79
+      return
+    end
+    local.get $typed
+    i32.load8_u
+    i32.const 123
+    i32.ne
+    if
+      i32.const 78
+      return
+    end
+    ;; BTreeMap key order starts with "lut"; verify the actual selected filename,
+    ;; not only a non-empty JSON object.
+    local.get $typed
+    i32.load8_u offset=23
+    i32.const 99
+    i32.ne
+    if
+      i32.const 80
+      return
+    end
+    i32.const 0)"#;
+    base.replacen(
+        "  (func (export \"ec_alloc\")",
+        &format!("{render_v2}\n  (func (export \"ec_alloc\")"),
+        1,
+    )
+}
+
+fn structured_manifest(id: &str) -> String {
+    format!(
+        r#"{{"api":1,"id":"{id}","name":"Structured {id}","category":"Test Plug-ins","params":[
+          {{"id":"title","name":"Title","type":"text","default":"Hello"}},
+          {{"id":"lut","name":"LUT","type":"file","default":"warm.cube","filters":["cube","3dl"]}},
+          {{"id":"source","name":"Source","type":"layer","default":null}},
+          {{"id":"ramp","name":"Ramp","type":"gradient","default":{{"colors":[[0.0,[1.0,1.0,1.0,1.0]],[1.0,[0.0,0.0,0.0,1.0]]],"opacities":[[0.0,1.0],[1.0,1.0]]}}}},
+          {{"id":"path","name":"Path","type":"path","default":{{"vertices":[[0.0,0.0],[1.0,1.0]],"in_tangents":[],"out_tangents":[],"closed":true}}}}
+        ]}}"#
+    )
+}
+
+fn gpu_module(id: &str, gpu_manifest: &str, exports: &str) -> String {
+    let base = gain_module(id, "");
+    let escaped = gpu_manifest.replace('\\', "\\\\").replace('"', "\\\"");
+    let with_gpu_data = base.replacen(
+        "  (data (i32.const 16)",
+        &format!("  (data (i32.const 2048) \"{escaped}\")\n  (data (i32.const 16)"),
+        1,
+    );
+    with_gpu_data.replacen(
+        "  (func (export \"ec_alloc\")",
+        &format!("{exports}\n  (func (export \"ec_alloc\")"),
+        1,
+    )
+}
+
+#[test]
+fn wasm_plugin_loads_optional_gpu_manifest_and_duplicate_keeps_it() {
+    let gpu_manifest = r#"{"api":1,"wgsl":"@compute @workgroup_size(16, 16) fn first_pass() {}","passes":[{"entry":"first_pass"}]}"#;
+    let exports = format!(
+        "  (func (export \"ec_gpu_manifest_ptr\") (result i32) i32.const 2048)\n  (func (export \"ec_gpu_manifest_len\") (result i32) i32.const {})",
+        gpu_manifest.len()
+    );
+    let module = gpu_module("org.test.gpu-extension", gpu_manifest, &exports);
+
+    let spec = load_wasm(module.as_bytes(), "gpu-extension.wat").unwrap();
+    let plugin = effectcraft_effects::plugin::plugin(spec.id).unwrap();
+    let program = plugin.gpu_program().expect("GPU program must be exposed to the host");
+    assert_eq!(program.api, 1);
+    assert_eq!(program.passes.len(), 1);
+    assert_eq!(program.passes[0].entry, "first_pass");
+
+    // Duplicate IDs still register as a separate effect, and must retain the GPU extension.
+    let duplicate = load_wasm(module.as_bytes(), "gpu-extension-copy.wat").unwrap();
+    assert_eq!(duplicate.id, "org.test.gpu-extension.imported2");
+    let duplicate_plugin = effectcraft_effects::plugin::plugin(duplicate.id).unwrap();
+    assert_eq!(
+        duplicate_plugin.gpu_program().map(|p| p.passes.len()),
+        Some(1)
+    );
+}
+
+#[test]
+fn wasm_render_v2_receives_typed_text_file_layer_and_gradient_values() {
+    let manifest = structured_manifest("org.test.structured-v2");
+    let module = structured_module(&manifest);
+    let spec = load_wasm(module.as_bytes(), "structured-v2.wat").unwrap();
+
+    let mut next = 1;
+    let group = effectcraft_effects::instantiate(spec, &mut Ids(&mut next), spec.name, [4.0, 2.0]);
+    let mut values = effectcraft_effects::flatten_params(&group, &mut |p| p.value.clone());
+    values.values.insert("title".into(), effectcraft_keyframe::Value::Str("Ae plugin".into()));
+    values.values.insert("lut".into(), effectcraft_keyframe::Value::Str("cinematic.cube".into()));
+    values.values.insert("source".into(), effectcraft_keyframe::Value::Layer(Some(77)));
+    values.values.insert("ramp".into(), effectcraft_keyframe::Value::Gradient(effectcraft_keyframe::Gradient::default()));
+
+    let ctx = EffectCtx {
+        params: &values,
+        time: 0.0,
+        layer_size: [4.0, 2.0],
+        seed: 1,
+        adjustment: false,
+        env: EffectEnv::default(),
+    };
+    let original = [0.8, 0.6, 0.2, 1.0];
+    let buf = Buf { img: Image::filled(4, 2, original), offset: [0.0; 2], scale: 1.0 };
+    let rendered = (spec.render)(&ctx, buf).img;
+    assert_eq!(rendered.get(0, 0), original);
+}
+
+#[test]
+fn wasm_structured_manifest_requires_render_v2_export() {
+    let module = module_with(&structured_manifest("org.test.structured-no-v2"), "");
+    assert!(load_err(load_wasm(module.as_bytes(), "structured-no-v2.wat"))
+        .contains("ec_render_v2"));
+}
+
+#[test]
+fn wasm_gpu_manifest_exports_must_be_a_valid_pair() {
+    let gpu_manifest = r#"{"api":1,"wgsl":"@compute @workgroup_size(16, 16) fn first_pass() {}","passes":[{"entry":"first_pass"}]}"#;
+    let ptr_only = gpu_module(
+        "org.test.gpu-ptr-only",
+        gpu_manifest,
+        "  (func (export \"ec_gpu_manifest_ptr\") (result i32) i32.const 2048)",
+    );
+    assert!(load_err(load_wasm(ptr_only.as_bytes(), "ptr-only.wat")).contains("both"));
+
+    let len_only = gpu_module(
+        "org.test.gpu-len-only",
+        gpu_manifest,
+        "  (func (export \"ec_gpu_manifest_len\") (result i32) i32.const 1)",
+    );
+    assert!(load_err(load_wasm(len_only.as_bytes(), "len-only.wat")).contains("both"));
+
+    // Existing exports with incompatible signatures must not be silently treated as absent.
+    let wrong_signature = gpu_module(
+        "org.test.gpu-wrong-signature",
+        gpu_manifest,
+        &format!(
+            "  (func (export \"ec_gpu_manifest_ptr\") (result f64) f64.const 2048)\n  (func (export \"ec_gpu_manifest_len\") (result i32) i32.const {})",
+            gpu_manifest.len()
+        ),
+    );
+    assert!(load_err(load_wasm(wrong_signature.as_bytes(), "wrong-signature.wat"))
+        .contains("ec_gpu_manifest_ptr"));
+}
+
+#[test]
+fn wasm_gpu_manifest_is_validated_before_registration() {
+    let invalid_manifest = r#"{"api":1,"wgsl":"","passes":[]}"#;
+    let exports = format!(
+        "  (func (export \"ec_gpu_manifest_ptr\") (result i32) i32.const 2048)\n  (func (export \"ec_gpu_manifest_len\") (result i32) i32.const {})",
+        invalid_manifest.len()
+    );
+    let module = gpu_module("org.test.gpu-invalid-manifest", invalid_manifest, &exports);
+    assert!(load_err(load_wasm(module.as_bytes(), "invalid-gpu-manifest.wat"))
+        .contains("WGSL"));
+}
+
 #[test]
 fn abi_violations_fail_to_load_with_reasons() {
     let base = gain_module("org.test.abi", "");

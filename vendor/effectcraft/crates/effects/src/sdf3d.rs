@@ -115,7 +115,7 @@ fn sd_capped_cylinder(p:V3,h:f64,r:f64)->f64 {
     let d=[(p[0]*p[0]+p[2]*p[2]).sqrt()-h,p[1].abs()-r];
     d[0].max(d[1]).min(0.0)+d[0].max(0.0).hypot(d[1].max(0.0))
 }
-fn sd_hex_prism(mut p:V3,h:V3)->f64 {
+fn sd_hex_prism(mut p:V3,h:[f64;2])->f64 {
     const K:[f64;3]=[-0.8660254,0.5,0.57735];
     p=vabs(p);
     let d=K[0]*p[0]+K[1]*p[1];
@@ -124,7 +124,7 @@ fn sd_hex_prism(mut p:V3,h:V3)->f64 {
     let y=p[2]-h[1];
     x.max(y).min(0.0)+x.max(0.0).hypot(y.max(0.0))
 }
-fn sd_tri_prism(p:V3,h:V3)->f64 {
+fn sd_tri_prism(p:V3,h:[f64;2])->f64 {
     let q=vabs(p);
     (q[2]-h[1]).max((q[0]*0.866025+p[1]*0.5).max(-p[1])-h[0]*0.5)
 }

@@ -400,16 +400,6 @@ fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
 
 
 
-        #[cfg(nova_capcut_bleach_bypass_cover)]
-        #[cfg(nova_capcut_cross_process_cover)]
-        #[cfg(nova_capcut_clean_cover)]
-        #[cfg(nova_capcut_cinema_bars_cover)]
-        #[cfg(nova_capcut_thermal_cover)]
-        #[cfg(nova_capcut_duotone_pinkteal_cover)]
-        #[cfg(nova_capcut_duotone_redcyan_cover)]
-        #[cfg(nova_capcut_pop_art_cover)]
-        #[cfg(nova_ae_alpha_levels_cover)]
-
         _ => None,
     }
 }
