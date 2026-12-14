@@ -301,8 +301,8 @@ impl PluginManifest {
                     if !finite(&[*default, *min, *max, lo, hi])
                         || min > max
                         || lo > hi
-                        || lo < min
-                        || hi > max
+                        || lo < *min
+                        || hi > *max
                         || default < min
                         || default > max
                         || *decimals > 8
