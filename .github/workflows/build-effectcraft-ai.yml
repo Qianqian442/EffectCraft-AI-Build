@@ -887,6 +887,32 @@ jobs:
         with:
           path: build-assets
 
+      - name: Add versioned effect bundle API v2 to Android EffectCraft source
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          SOURCE_MODULE="build-assets/vendor/effectcraft/crates/effects/src/effect_bundle.rs"
+          test -s "$SOURCE_MODULE"
+          install -m 0644 "$SOURCE_MODULE" "$EFFECTCRAFT_DIR/crates/effects/src/effect_bundle.rs"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          lib = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/effects/src/lib.rs"
+          source = lib.read_text(encoding="utf-8")
+          declaration = "pub mod effect_bundle;"
+          if declaration not in source:
+              anchor = "pub mod plugin;\n"
+              if source.count(anchor) != 1:
+                  raise SystemExit("Cannot safely locate EffectCraft effects plug-in module declaration.")
+              source = source.replace(anchor, anchor + declaration + "\n", 1)
+              lib.write_text(source, encoding="utf-8")
+          print("Added Effect Bundle API v2 beside API v1; existing plug-in ABI remains unchanged.")
+          PY
+          grep -Fq 'pub mod effect_bundle;' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
+          test -s "$EFFECTCRAFT_DIR/crates/effects/src/effect_bundle.rs"
+
       - name: Expand the actual Android EffectCraft runtime to 256 effect plug-ins
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
