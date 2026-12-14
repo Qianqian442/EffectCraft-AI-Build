@@ -174,3 +174,117 @@ mod prepared_effect_tests {
         assert!(error.contains("effect nova.test.chain pass first"));
     }
 }
+
+
+/// Execute a self-contained fragment pass on the supplied wgpu device.
+///
+/// This first execution path deliberately supports only procedural shaders with no external
+/// texture, sampler, or uniform bindings. Such resources need an explicit API-v2 binding
+/// contract before they can be safely connected; this function fails closed when the shader
+/// requires a bind group. The returned texture is an RGBA8 render target owned by the caller.
+pub async fn render_procedural_fragment_pass(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    pass: &CompiledEffectPass,
+    width: u32,
+    height: u32,
+) -> Result<wgpu::Texture, String> {
+    if width == 0 || height == 0 {
+        return Err("effect render target dimensions must be non-zero".to_owned());
+    }
+    if pass.wgsl.trim().is_empty() {
+        return Err(format!("effect pass {} has empty WGSL", pass.id));
+    }
+
+    const VERTEX: &str = r#"
+        @vertex
+        fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
+            var positions = array<vec2<f32>, 3>(
+                vec2<f32>(-1.0, -1.0),
+                vec2<f32>( 3.0, -1.0),
+                vec2<f32>(-1.0,  3.0)
+            );
+            return vec4<f32>(positions[index], 0.0, 1.0);
+        }
+    "#;
+
+    device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("Nova procedural fullscreen vertex"),
+        source: wgpu::ShaderSource::Wgsl(VERTEX.into()),
+    });
+    let fragment = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some("Nova effect fragment"),
+        source: wgpu::ShaderSource::Wgsl(pass.wgsl.clone().into()),
+    });
+    let target_format = wgpu::TextureFormat::Rgba8Unorm;
+    let targets = [Some(wgpu::ColorTargetState {
+        format: target_format,
+        blend: None,
+        write_mask: wgpu::ColorWrites::ALL,
+    })];
+    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("Nova procedural effect pipeline"),
+        layout: None,
+        vertex: wgpu::VertexState {
+            module: &vertex,
+            entry_point: Some("vs_main"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        primitive: Default::default(),
+        depth_stencil: None,
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState {
+            module: &fragment,
+            entry_point: Some("main"),
+            compilation_options: Default::default(),
+            targets: &targets,
+        }),
+        multiview: None,
+        cache: None,
+    });
+
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("Nova procedural effect output"),
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: target_format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&Default::default());
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("Nova procedural effect encoder"),
+    });
+    {
+        let mut render = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("Nova procedural effect pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &view,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+        });
+        render.set_pipeline(&pipeline);
+        render.draw(0..3, 0..1);
+    }
+    queue.submit([encoder.finish()]);
+    if let Some(error) = device.pop_error_scope().await {
+        return Err(format!(
+            "effect pass {} could not execute (shader bindings may require an unsupported input contract): {error}",
+            pass.id
+        ));
+    }
+    Ok(texture)
+}
