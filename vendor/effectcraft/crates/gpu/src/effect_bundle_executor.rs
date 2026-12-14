@@ -341,14 +341,28 @@ fn validate_planned_pass_order(plan: &GroupExecutionPlan, draws: &[EffectPassDra
 
 /// Execute one planner-produced group. This closes the handoff between metadata scheduling and
 /// GPU submission: a caller cannot accidentally submit a differently ordered or partial group.
+pub fn encode_planned_effect_group(
+    encoder: &mut wgpu::CommandEncoder,
+    plan: &GroupExecutionPlan,
+    draws: &[EffectPassDraw<'_>],
+) -> Result<(), String> {
+    validate_planned_pass_order(plan, draws)?;
+    encode_effect_pass_chain(encoder, draws)
+}
+
+/// Submit one planner-produced group using a dedicated command encoder.
 pub fn execute_planned_effect_group(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     plan: &GroupExecutionPlan,
     draws: &[EffectPassDraw<'_>],
 ) -> Result<(), String> {
-    validate_planned_pass_order(plan, draws)?;
-    execute_effect_pass_chain(device, queue, draws)
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("Nova multi-pass effect encoder"),
+    });
+    encode_planned_effect_group(&mut encoder, plan, draws)?;
+    queue.submit([encoder.finish()]);
+    Ok(())
 }
 
 /// Encode and submit an ordered full-screen-triangle pass chain.
@@ -359,6 +373,21 @@ pub fn execute_planned_effect_group(
 pub fn execute_effect_pass_chain(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
+    passes: &[EffectPassDraw<'_>],
+) -> Result<(), String> {
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("Nova multi-pass effect encoder"),
+    });
+    encode_effect_pass_chain(&mut encoder, passes)?;
+    queue.submit([encoder.finish()]);
+    Ok(())
+}
+
+/// Encode an ordered chain into the caller's command encoder. This keeps bundle draws ordered
+/// with the surrounding compositor's compute/copy work instead of submitting a racing queue
+/// operation from inside a frame.
+pub fn encode_effect_pass_chain(
+    encoder: &mut wgpu::CommandEncoder,
     passes: &[EffectPassDraw<'_>],
 ) -> Result<(), String> {
     if passes.is_empty() {
@@ -380,9 +409,6 @@ pub fn execute_effect_pass_chain(
         }
     }
 
-    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-        label: Some("Nova multi-pass effect encoder"),
-    });
     for pass in passes {
         {
             let attachments = [Some(wgpu::RenderPassColorAttachment {
@@ -409,7 +435,6 @@ pub fn execute_effect_pass_chain(
             render.draw(0..3, 0..1);
         }
     }
-    queue.submit([encoder.finish()]);
     Ok(())
 }
 
