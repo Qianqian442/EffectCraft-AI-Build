@@ -273,6 +273,13 @@ fn warning(s: &mut Session, p: &Value) -> Result<Value> {
     let comp = s.project.comp(cid).ok_or(EngineError::NoComp)?;
     let layer = comp.layer(lid).ok_or(EngineError::NoComp)?;
     let g = layer.effects().and_then(|fx| fx.groups().find(|g| g.uid == uid)).ok_or_else(|| bad(cmd, "no such effect"))?;
+    if effectcraft_effects::effect_runtime::find_registered(&g.match_id)
+        .map_err(EngineError::Other)?.is_some() {
+        return Ok(json!({
+            "effect": uid,
+            "warning": "API-v2 效果已创建参数实例，但当前编辑器渲染管线尚未执行该效果；预览保持原画面。"
+        }));
+    }
     let t = super::time_p(s, p, Some(comp));
     let ctx = effectcraft_render::EvalCtx {
         project: &s.project,
