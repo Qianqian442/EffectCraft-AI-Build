@@ -6,6 +6,8 @@
 //! the later pass's bind group from the earlier pass's target view; no resource is guessed by name.
 use std::collections::HashSet;
 
+use crate::effect_bundle_plan::GroupExecutionPlan;
+
 /// One sampled 2D input in a bind group. Binding numbers must match the WGSL shader exactly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EffectTextureSlot {
@@ -48,7 +50,7 @@ pub fn create_effect_bind_group_layout(
     uniform_slot: Option<EffectUniformSlot>,
 ) -> Result<wgpu::BindGroupLayout, String> {
     validate_texture_slots(texture_slots, uniform_slot)?;
-    let mut entries = Vec::with_capacity(texture_slots.len() * 2 + usize::from(uniform_slot.is_some()));
+    let mut entries = Vec::with_capacity(texture_slots.len() * 2 + if uniform_slot.is_some() { 1 } else { 0 });
     for slot in texture_slots {
         entries.push(wgpu::BindGroupLayoutEntry {
             binding: slot.texture_binding,
@@ -193,7 +195,7 @@ pub fn create_effect_bind_group(
     uniform: Option<(u32, &wgpu::Buffer)>,
 ) -> Result<wgpu::BindGroup, String> {
     let mut used = HashSet::new();
-    let mut entries = Vec::with_capacity(textures.len() * 2 + usize::from(uniform.is_some()));
+    let mut entries = Vec::with_capacity(textures.len() * 2 + if uniform.is_some() { 1 } else { 0 });
     for input in textures {
         if input.texture_binding == input.sampler_binding {
             return Err(format!("texture and sampler use the same binding {}", input.texture_binding));
@@ -234,6 +236,37 @@ pub struct EffectPassDraw<'a> {
     pub bind_groups: &'a [(u32, &'a wgpu::BindGroup)],
     pub output: &'a wgpu::TextureView,
     pub clear: Option<wgpu::Color>,
+}
+
+/// Validate that executable draws exactly match the planner's pass order and IDs.
+fn validate_planned_pass_order(plan: &GroupExecutionPlan, draws: &[EffectPassDraw<'_>]) -> Result<(), String> {
+    if plan.passes.len() != draws.len() {
+        return Err(format!(
+            "effect group {} planned {} passes but received {} executable draws",
+            plan.group_id, plan.passes.len(), draws.len()
+        ));
+    }
+    for (scheduled, draw) in plan.passes.iter().zip(draws) {
+        if scheduled.pass_id != draw.id {
+            return Err(format!(
+                "effect group {} expected pass {} but received {}",
+                plan.group_id, scheduled.pass_id, draw.id
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Execute one planner-produced group. This closes the handoff between metadata scheduling and
+/// GPU submission: a caller cannot accidentally submit a differently ordered or partial group.
+pub fn execute_planned_effect_group(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    plan: &GroupExecutionPlan,
+    draws: &[EffectPassDraw<'_>],
+) -> Result<(), String> {
+    validate_planned_pass_order(plan, draws)?;
+    execute_effect_pass_chain(device, queue, draws)
 }
 
 /// Encode and submit an ordered full-screen-triangle pass chain.
@@ -321,5 +354,27 @@ mod tests {
     fn accepts_explicit_non_overlapping_texture_and_uniform_slots() {
         let slots = [EffectTextureSlot { texture_binding: 0, sampler_binding: 1 }];
         assert!(validate_texture_slots(&slots, Some(EffectUniformSlot { binding: 2 })).is_ok());
+    }
+
+    #[test]
+    fn rejects_missing_or_reordered_planned_draws() {
+        let plan = GroupExecutionPlan {
+            group_id: "blur".into(),
+            passes: vec![
+                crate::effect_bundle_plan::ScheduledPass {
+                    group_id: "blur".into(), pass_id: "downsample".into(),
+                    output_target: Some("half".into()),
+                    output_size: crate::effect_bundle_plan::PassTargetSize { width: 10, height: 10 },
+                    is_final_output: false,
+                },
+                crate::effect_bundle_plan::ScheduledPass {
+                    group_id: "blur".into(), pass_id: "finish".into(),
+                    output_target: None,
+                    output_size: crate::effect_bundle_plan::PassTargetSize { width: 20, height: 20 },
+                    is_final_output: true,
+                },
+            ],
+        };
+        assert!(validate_planned_pass_order(&plan, &[]).unwrap_err().contains("planned 2 passes"));
     }
 }
