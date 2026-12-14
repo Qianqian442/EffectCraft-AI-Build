@@ -426,6 +426,23 @@ impl Accelerator for Gpu {
         effects::run_chain(&mut Enc::lent(&self.ctx), chain, buf, levels)
     }
 
+    fn bundle_effect(
+        &self,
+        effect: &effectcraft_effects::effect_runtime::PreparedEffect,
+        ctx: &effectcraft_effects::EffectCtx<'_>,
+        buf: &Buf,
+        levels: Option<f32>,
+    ) -> Option<Buf> {
+        self.ctx.check_health().ok()?;
+        let mut encoder = Enc::new(&self.ctx);
+        let input = self.ctx.upload_image(&buf.img)?;
+        let current = effects::GBuf { img: input, offset: buf.offset, scale: buf.scale };
+        let output = effects::run_bundle(&mut encoder, effect, ctx, current, levels)?;
+        let image = encoder.download(&output.img)?;
+        self.ctx.check_health().ok()?;
+        Some(Buf { img: image, offset: output.offset, scale: output.scale })
+    }
+
     fn raster_3d(&self, scene: &effectcraft_render::three_d::adv::Scene) -> Option<effectcraft_render::three_d::adv::Target> {
         self.ctx.check_health().ok()?;
         adv3d::render(&self.ctx, scene)
