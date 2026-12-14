@@ -232,28 +232,35 @@ fn apply_plugin(e: &mut Enc, id: &str, ctx: &EffectCtx, b: GBuf) -> Option<GBuf>
     params.u[0] = [b.img.width, b.img.height, program.api, 0];
     params.f[0] = [ctx.time as f32, b.scale as f32, b.img.width as f32, b.img.height as f32];
 
-    // Every pass sees the original input as `src` and the preceding pass output as `aux`.
-    // Intermediate images stay GPU-resident; no CPU readback is needed between passes.
-    let original = b.img.clone();
-    let mut previous: Option<GpuImage> = None;
+    // Two ping-pong images are enough for the bounded pass chain. Every pass sees the
+    // original input as `src` and the preceding pass output as `aux`; no CPU readback or
+    // unbounded intermediate-image growth is needed.
+    let mut scratch: [Option<GpuImage>; 2] = [None, None];
+    let mut previous_index: Option<usize> = None;
     for (pass_index, pass) in program.passes.iter().enumerate() {
         params.u[0][3] = pass_index as u32;
-        let out = e.scratch(b.img.width, b.img.height);
+        let output_index = previous_index.map_or(0, |index| 1 - index);
+        if scratch[output_index].is_none() {
+            scratch[output_index] = Some(e.scratch(b.img.width, b.img.height));
+        }
+        let out = scratch[output_index].as_ref()?;
+        let aux = previous_index.and_then(|index| scratch[index].as_ref());
         if !e.dispatch_plugin(
             id,
             &program.wgsl,
             &pass.entry,
             &params,
             &values,
-            &original,
-            previous.as_ref(),
-            &out,
+            &b.img,
+            aux,
+            out,
         ) {
             return None;
         }
-        previous = Some(out);
+        previous_index = Some(output_index);
     }
-    Some(GBuf { img: previous?, ..b })
+    let final_index = previous_index?;
+    Some(GBuf { img: scratch[final_index].take()?, ..b })
 }
 
 fn apply(e: &mut Enc, id: &str, ctx: &EffectCtx, b: GBuf) -> Option<GBuf> {
