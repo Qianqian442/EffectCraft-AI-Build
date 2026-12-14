@@ -32,6 +32,11 @@ pub struct PreparedEffect {
     pub thumbnail: Option<String>,
     pub presets: Vec<EffectPreset>,
     pub license: EffectLicense,
+    /// Host requirements retained after preparation for execution-time validation.
+    pub capabilities: Vec<EffectCapability>,
+    /// Source hints and legal/security review flags remain visible to the editor/host.
+    pub hints: Vec<String>,
+    pub review_flags: Vec<String>,
     pub renderer: PreparedRenderer,
     pub controller: PreparedController,
 }
@@ -185,6 +190,9 @@ impl PreparedEffect {
             thumbnail: manifest.thumbnail.clone(),
             presets: manifest.presets.clone(),
             license: manifest.license.clone(),
+            capabilities: manifest.capabilities.clone(),
+            hints: manifest.hints.clone(),
+            review_flags: manifest.review_flags.clone(),
             renderer,
             controller,
         })
@@ -219,6 +227,8 @@ mod tests {
                 "controller": {"kind": "none"}
             },
             "capabilities": ["gles30", "multi_pass"],
+            "hints": ["requires a live frame"],
+            "review_flags": ["third_party_algorithm_rights_review"],
             "assets": [
                 {"path": "shaders/city.frag", "kind": "fragment_shader"},
                 {"path": "shaders/compose.frag", "kind": "fragment_shader"}
@@ -245,6 +255,9 @@ mod tests {
         assert!(prepared.params.is_empty());
         assert!(prepared.textures.is_empty());
         assert!(prepared.license.spdx == "MIT");
+        assert_eq!(prepared.capabilities, vec![EffectCapability::Gles30, EffectCapability::MultiPass]);
+        assert_eq!(prepared.hints, vec!["requires a live frame"]);
+        assert_eq!(prepared.review_flags, vec!["third_party_algorithm_rights_review"]);
         let PreparedRenderer::Glsl { groups, .. } = prepared.renderer else {
             panic!("GLSL manifest must prepare as GLSL");
         };
