@@ -416,13 +416,6 @@ def main() -> None:
         )
         (folder / "fixtures.toml").write_text(fixture, encoding="utf-8")
 
-        (folder / "effect.wgsl").write_text(shader, encoding="utf-8")
-        fixture = (
-            '[[probe]]\\nname = "透明像素默认值"\\nat = "default"\\ninput = [0.0, 0.0, 0.0, 0.0]\\nexpect = [0.0, 0.0, 0.0, 0.0]\\n\\n'
-            '[[probe]]\\nname = "透明像素最小参数"\\nat = "min"\\ninput = [0.0, 0.0, 0.0, 0.0]\\nexpect = [0.0, 0.0, 0.0, 0.0]\\n\\n'
-            '[[probe]]\\nname = "透明像素最大参数"\\nat = "max"\\ninput = [0.0, 0.0, 0.0, 0.0]\\nexpect = [0.0, 0.0, 0.0, 0.0]\\n'
-        )
-        (folder / "fixtures.toml").write_text(fixture, encoding="utf-8")
     cap_licence = capcraft / "LICENSE"
     if not cap_licence.is_file():
         raise SystemExit("CapCraft licence file is missing")
