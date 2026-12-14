@@ -133,9 +133,9 @@ fn uniform_shape(
         return None;
     };
     let columns = match columns {
-        naga::MatrixSize::Bi => 2,
-        naga::MatrixSize::Tri => 3,
-        naga::MatrixSize::Quad => 4,
+        naga::VectorSize::Bi => 2,
+        naga::VectorSize::Tri => 3,
+        naga::VectorSize::Quad => 4,
     };
     let rows = match rows {
         naga::VectorSize::Bi => 2,
