@@ -79,7 +79,7 @@ with zipfile.ZipFile(ARCHIVE) as archive:
         if not xml_path and effect_id:
             xml_path = by_stem.get(effect_id.lower())
         root = parsed.get(xml_path) if xml_path else None
-        if not root:
+        if root is None:
             missing_xml += 1
         xml_text = archive.read(xml_path).decode("utf-8", "replace").lower() if xml_path else ""
         provenance_hits = [marker for marker in PROVENANCE_MARKERS if marker in xml_text[:20000]]
