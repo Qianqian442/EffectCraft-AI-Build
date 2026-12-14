@@ -1,6 +1,6 @@
 //! Explicit texture/sampler binding and ordered render-pass submission for API-v2 effects.
 //!
-//! The caller owns source/target texture allocation and pipeline creation. This module provides
+//! The caller owns source texture selection and target lifetime. This module provides
 //! a typed texture+sampler bind-group contract and records every pass in order into one command
 //! encoder, then submits once. Intermediate outputs become later inputs when the caller builds
 //! the later pass's bind group from the earlier pass's target view; no resource is guessed by name.
@@ -231,7 +231,9 @@ pub fn create_effect_bind_group(
 
 /// One explicitly prepared draw. Bind groups are indexed exactly as in the WGSL @group values.
 pub struct EffectPassDraw<'a> {
+    pub group_id: &'a str,
     pub id: &'a str,
+    pub output_target: Option<&'a str>,
     pub pipeline: &'a wgpu::RenderPipeline,
     pub bind_groups: &'a [(u32, &'a wgpu::BindGroup)],
     pub output: &'a wgpu::TextureView,
@@ -247,10 +249,22 @@ fn validate_planned_pass_order(plan: &GroupExecutionPlan, draws: &[EffectPassDra
         ));
     }
     for (scheduled, draw) in plan.passes.iter().zip(draws) {
+        if draw.group_id != plan.group_id {
+            return Err(format!(
+                "expected group {} but received group {} for pass {}",
+                plan.group_id, draw.group_id, draw.id
+            ));
+        }
         if scheduled.pass_id != draw.id {
             return Err(format!(
                 "effect group {} expected pass {} but received {}",
                 plan.group_id, scheduled.pass_id, draw.id
+            ));
+        }
+        if scheduled.output_target.as_deref() != draw.output_target {
+            return Err(format!(
+                "effect group {} pass {} target mismatch: planned {:?}, received {:?}",
+                plan.group_id, draw.id, scheduled.output_target, draw.output_target
             ));
         }
     }
