@@ -196,12 +196,29 @@ fn structured_module(manifest: &str) -> String {
       i32.const 77
       return
     end
+    local.get $typed_len
+    i32.const 64
+    i32.lt_u
+    if
+      i32.const 79
+      return
+    end
     local.get $typed
     i32.load8_u
     i32.const 123
     i32.ne
     if
       i32.const 78
+      return
+    end
+    ;; BTreeMap key order starts with "lut"; verify the actual selected filename,
+    ;; not only a non-empty JSON object.
+    local.get $typed
+    i32.load8_u offset=23
+    i32.const 99
+    i32.ne
+    if
+      i32.const 80
       return
     end
     i32.const 0)"#;
