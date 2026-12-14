@@ -334,6 +334,23 @@ impl EffectBundleManifest {
                 require_asset(&self.id, asset, &self.assets, &[EffectAssetKind::Texture])?;
             }
 
+            // Layer references are stable numeric IDs, never display labels or array
+            // indices. Reject malformed references here instead of deferring ambiguity
+            // until the compositor tries to resolve the host input.
+            if let Some(layer_id) = texture.source.strip_prefix("layer_masks:")
+                .or_else(|| texture.source.strip_prefix("layer:"))
+            {
+                if layer_id.is_empty()
+                    || !layer_id.bytes().all(|byte| byte.is_ascii_digit())
+                    || layer_id.parse::<u64>().is_err()
+                {
+                    return Err(format!(
+                        "effect {} texture {} has an invalid layer source {}",
+                        self.id, texture.id, texture.source
+                    ));
+                }
+            }
+
             // Host-owned inputs are capability-gated at import time as well as at render
             // time. This prevents a bundle from silently requesting compositor data that
             // its manifest did not declare, even if the current device later rejects it.
@@ -624,6 +641,13 @@ mod tests {
         manifest.textures[0].source = "layer:42".to_string();
         assert!(manifest.validate().is_err());
         manifest.capabilities.push(EffectCapability::MultiLayerInput);
+        assert!(manifest.validate().is_ok());
+
+        for malformed in ["layer:", "layer:abc", "layer:-1", "layer_masks:12x", "layer:18446744073709551616"] {
+            manifest.textures[0].source = malformed.to_string();
+            assert!(manifest.validate().is_err(), "accepted malformed source {malformed}");
+        }
+        manifest.textures[0].source = "layer_masks:9001".to_string();
         assert!(manifest.validate().is_ok());
 
         manifest.textures[0].asset = Some("textures/input.png".to_string());
