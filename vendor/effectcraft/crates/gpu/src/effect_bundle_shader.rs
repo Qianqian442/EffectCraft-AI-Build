@@ -187,6 +187,41 @@ mod prepared_effect_tests {
 }
 
 
+/// Detect resource bindings in translated WGSL. The standalone renderer has no input
+/// textures, samplers, or uniform bind groups, so reject such passes before creating a
+/// pipeline instead of relying on a later wgpu validation failure.
+fn has_external_bindings(wgsl_source: &str) -> Result<bool, String> {
+    let module = naga::front::wgsl::parse_str(wgsl_source)
+        .map_err(|error| format!("WGSL binding inspection failed: {error}"))?;
+    Ok(module.global_variables.iter().any(|(_, variable)| variable.binding.is_some()))
+}
+
+#[cfg(test)]
+mod binding_contract_tests {
+    use super::has_external_bindings;
+
+    #[test]
+    fn detects_texture_bindings_that_need_a_host_bind_group() {
+        let source = r#"
+            @group(0) @binding(0) var source_texture: texture_2d<f32>;
+            @fragment fn main() -> @location(0) vec4<f32> {
+                return textureLoad(source_texture, vec2<i32>(0, 0), 0);
+            }
+        "#;
+        assert!(has_external_bindings(source).expect("valid WGSL should parse"));
+    }
+
+    #[test]
+    fn accepts_a_procedural_shader_without_external_bindings() {
+        let source = r#"
+            @fragment fn main() -> @location(0) vec4<f32> {
+                return vec4<f32>(0.2, 0.4, 0.6, 1.0);
+            }
+        "#;
+        assert!(!has_external_bindings(source).expect("valid WGSL should parse"));
+    }
+}
+
 /// Execute a self-contained fragment pass on the supplied wgpu device.
 ///
 /// This first execution path deliberately supports only procedural shaders with no external
@@ -205,6 +240,12 @@ pub async fn render_procedural_fragment_pass(
     }
     if pass.wgsl.trim().is_empty() {
         return Err(format!("effect pass {} has empty WGSL", pass.id));
+    }
+    if has_external_bindings(&pass.wgsl)? {
+        return Err(format!(
+            "effect pass {} requires texture, sampler, or uniform bindings not supported by the procedural renderer",
+            pass.id
+        ));
     }
 
     const VERTEX: &str = r#"
