@@ -214,19 +214,57 @@ def main() -> None:
     required_version = f'const BUILTIN_EFFECTS_VERSION: &str = "{BUILTIN_VERSION}";'
     if required_version not in builder:
         fail(f"Android 内置效果安装版本必须为 {BUILTIN_VERSION}")
-    entries = "".join(
-        f'            ("ec_gpuimage_{slug}.wasm", include_bytes!("../../../assets/gpuimage-compat/ec_gpuimage_{slug}.wasm")),\n'
-        for slug in MODULES
-    )
     if MARKER not in builder:
-        if builder.count(ANCHOR) != 1:
-            fail("无法唯一定位 Android 内置 WASM 模块数组，拒绝盲目修改")
-        builder = builder.replace(ANCHOR, entries + ANCHOR, 1)
-        builder = builder.replace(
-            "let bundled_modules: &[(&str, &[u8])] = &[",
-            f"// {MARKER}\nlet bundled_modules: &[(&str, &[u8])] = &[",
-            1,
+        # Accept both the fixed-size production array and the slice declaration used by CI
+        # fixtures. Locate the declaration structurally; indentation and the current array
+        # length must not make a safe source edit fail.
+        declarations = list(re.finditer(
+            r'(?m)^(?P<indent>[ \\t]*)let\\s+bundled_modules:[^\\n]*=\\s*&?\\[\\s*\\n',
+            builder,
+        ))
+        if len(declarations) != 1:
+            fail(f"应恰好找到一个 bundled_modules 数组，实际找到 {len(declarations)} 个；拒绝盲目修改")
+        declaration = declarations[0]
+        line_end = builder.find("\\n", declaration.start())
+        if line_end < 0:
+            fail("bundled_modules 声明行不完整")
+        declaration_line = builder[declaration.start():line_end]
+        size_match = re.search(r';\\s*(\\d+)\\s*\\]\\s*=\\s*&?\\[\\s*
+    print(f"已编译并登记 {len(records)} 个 GPUImage 兼容滤镜。")
+    print("许可：Apache-2.0；实现：独立 Rust/WASM 渲染器；清单及 NOTICE 已写入效果资源目录。")
+
+
+if __name__ == "__main__":
+    main()
+, declaration_line)
+        if size_match:
+            current_count = int(size_match.group(1))
+            declaration_line = (
+                declaration_line[:size_match.start(1)]
+                + str(current_count + len(MODULES))
+                + declaration_line[size_match.end(1):]
+            )
+            builder = builder[:declaration.start()] + declaration_line + builder[line_end:]
+            declarations = list(re.finditer(
+                r'(?m)^(?P<indent>[ \\t]*)let\\s+bundled_modules:[^\\n]*=\\s*&?\\[\\s*\\n',
+                builder,
+            ))
+            if len(declarations) != 1:
+                fail("更新 bundled_modules 固定数组长度后无法重新定位声明")
+            declaration = declarations[0]
+
+        body = builder[declaration.end():]
+        first_entry = re.search(r'(?m)^(?P<indent>[ \\t]*)\\(', body)
+        entry_indent = first_entry.group("indent") if first_entry else declaration.group("indent") + "    "
+        entries = "".join(
+            f'{entry_indent}("ec_gpuimage_{slug}.wasm", include_bytes!("../../../assets/gpuimage-compat/ec_gpuimage_{slug}.wasm")),\\n'
+            for slug in MODULES
         )
+        builder = builder[:declaration.end()] + entries + builder[declaration.end():]
+        # Put the marker directly above the declaration so a second invocation can verify
+        # completeness instead of inserting a duplicate module set.
+        marker_line = f'{declaration.group("indent")}// {MARKER}\\n'
+        builder = builder[:declaration.start()] + marker_line + builder[declaration.start():]
         builder_path.write_text(builder, encoding="utf-8")
     else:
         missing = [
