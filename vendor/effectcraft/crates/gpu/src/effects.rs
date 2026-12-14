@@ -951,7 +951,7 @@ mod api_v2_bundle_binding_tests {
                 intensity: f32,
                 center: vec2<f32>,
                 tint: vec4<f32>,
-            };
+            }
             @group(0) @binding(0) var inputImg: texture_2d<f32>;
             @group(0) @binding(1) var inputImg_sampler: sampler;
             @group(0) @binding(2) var<uniform> effect_params: EffectParams;
