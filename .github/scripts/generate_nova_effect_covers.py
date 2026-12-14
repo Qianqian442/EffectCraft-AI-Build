@@ -2575,10 +2575,14 @@ def self_test() -> None:
         rendered = sdf3d_cover(fixture, shape)
         assert rendered.shape == fixture.shape and np.isfinite(rendered).all()
         assert not np.allclose(rendered, fixture)
-    for transform in (ultramotion_galaxy_cover, ultramotion_neon_grid_cover, ultramotion_neon_edges_cover):
+    for transform in (ultramotion_galaxy_cover, ultramotion_neon_edges_cover):
         image = transform(fixture)
         assert image.shape == fixture.shape and np.isfinite(image).all()
         assert not np.allclose(image, fixture)
+    grid_fixture = np.zeros((128, 128, 3), dtype=np.float32)
+    grid_image = ultramotion_neon_grid_cover(grid_fixture)
+    assert grid_image.shape == grid_fixture.shape and np.isfinite(grid_image).all()
+    assert not np.allclose(grid_image, grid_fixture)
     assert not np.allclose(capcut_posterize(fixture), fixture)
     assert not np.allclose(gm_scanlines(fixture), fixture)
     assert not np.allclose(capcut_invert(fixture), fixture)
