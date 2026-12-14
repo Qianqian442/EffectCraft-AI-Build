@@ -668,9 +668,9 @@ impl<'a> Renderer<'a> {
                         .iter()
                         .zip(&params)
                         .zip(&hosts)
-                        .map(|(((i, g, runtime), params), host)| {
-                            let StackEffect::Builtin(spec) = runtime else { unreachable!("filtered built-in run") };
-                            FxStep {
+                        .filter_map(|(((i, g, runtime), params), host)| {
+                            let StackEffect::Builtin(spec) = runtime else { return None };
+                            Some(FxStep {
                                 spec,
                                 ctx: EffectCtx {
                                     params,
@@ -680,16 +680,20 @@ impl<'a> Renderer<'a> {
                                     adjustment,
                                     env: EffectEnv { host: Some(host), effect_index: *i, ..env },
                                 },
-                            }
+                            })
                         })
                         .collect();
+                    if steps.len() != run.len() {
+                        k += 1;
+                        continue;
+                    }
                     let t0 = web_time::Instant::now();
                     if target.gpu(&steps) {
                         if let Some(v) = timing.as_deref_mut() {
                             let ms = t0.elapsed().as_secs_f64() * 1e3 / run.len() as f64;
-                            v.extend(run.iter().map(|(_, _, runtime)| {
-                                let StackEffect::Builtin(spec) = runtime else { unreachable!("filtered built-in run") };
-                                (format!("{} (gpu)", spec.id), ms)
+                            v.extend(run.iter().filter_map(|(_, _, runtime)| {
+                                let StackEffect::Builtin(spec) = runtime else { return None };
+                                Some((format!("{} (gpu)", spec.id), ms))
                             }));
                         }
                         k += run.len();
