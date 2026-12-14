@@ -791,4 +791,23 @@ mod tests {
         };
         assert!(manifest.validate().is_ok());
     }
+    #[test]
+    fn requires_audio_spectrum_capability_and_valid_layer_id() {
+        let mut manifest = valid_manifest();
+        manifest.textures.push(EffectTextureInput {
+            id: "audio_input".to_string(),
+            source: "audio_spectrum:42".to_string(),
+            asset: None,
+            scale: None,
+            downsample: None,
+        });
+        assert!(manifest.validate().is_err());
+        manifest.capabilities.push(EffectCapability::AudioSpectrum);
+        assert!(manifest.validate().is_ok());
+        for malformed in ["audio_spectrum:", "audio_spectrum:abc", "audio_spectrum:-1", "audio_spectrum:18446744073709551616"] {
+            manifest.textures[0].source = malformed.to_string();
+            assert!(manifest.validate().is_err(), "accepted malformed source {malformed}");
+        }
+    }
+
 }
