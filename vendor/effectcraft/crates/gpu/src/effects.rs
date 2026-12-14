@@ -285,6 +285,16 @@ impl effectcraft_render::FxTarget for GpuFx<'_, '_> {
         true
     }
 
+    fn bundle(&mut self, effect: &effectcraft_effects::effect_runtime::PreparedEffect, ctx: &EffectCtx<'_>) -> bool {
+        let Some(current) = self.b.as_ref().map(|b| GBuf {
+            img: b.img.clone(), offset: b.offset, scale: b.scale,
+        }) else { return false };
+        match run_bundle(self.e, effect, ctx, current, self.levels) {
+            Some(output) => { self.b = Some(output); true }
+            None => false,
+        }
+    }
+
     fn cpu(&mut self, f: &mut dyn FnMut(Buf) -> Buf) {
         let Some(b) = self.b.take() else { return };
         let Some(img) = self.e.download(&b.img) else { return };
