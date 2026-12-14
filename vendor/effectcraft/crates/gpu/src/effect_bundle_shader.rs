@@ -122,6 +122,20 @@ mod prepared_effect_tests {
 
     fn prepared(source: &str) -> PreparedEffect {
         PreparedEffect {
+            manifest: Arc::new(serde_json::from_value(serde_json::json!({
+                "api": 2,
+                "id": "nova.test.chain",
+                "name": "测试多通道",
+                "category": "测试",
+                "runtime": {
+                    "renderer": {
+                        "kind": "glsl",
+                        "dialect": "glsl_es300",
+                        "groups": [{"id":"main","passes":[{"id":"first","source":"shader.frag"}]}]
+                    }
+                },
+                "license": {"spdx":"MIT","origin":"test"}
+            })).expect("API-v2 manifest fixture")),
             id: "nova.test.chain".to_owned(),
             name: "测试多通道".to_owned(),
             category: "测试".to_owned(),
