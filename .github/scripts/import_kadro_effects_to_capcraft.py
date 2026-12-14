@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 
 KADRO_COMMIT = "4074a1e84d81f3b0c1b0b8d97376ad12bdcac31a"
@@ -373,6 +374,12 @@ def main() -> None:
     assets = am / "shared/assets/effects"
     package_root = capcraft / "src/crates/concat-effects/packages"
     package_root.mkdir(parents=True, exist_ok=True)
+    # Remove obsolete generated packages from the former three-part namespace.
+    # CapCraft accepts only author.name IDs; leaving these stale folders in its
+    # built-in package tree makes the whole catalogue fail before tests run.
+    for stale in package_root.glob("capcraft.kadro.*"):
+        if stale.is_dir():
+            shutil.rmtree(stale)
     records = sorted(assets.glob("kadro-*.json"))
     if len(records) != 26:
         raise SystemExit(f"AM canonical Kadro inventory not ready: expected 26 definitions, found {len(records)}")
