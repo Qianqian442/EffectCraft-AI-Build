@@ -191,10 +191,24 @@ fn bundle_shader_bindings(wgsl: &str) -> Option<BundleShaderBindings> {
     Some(BundleShaderBindings { textures, uniforms })
 }
 
-fn bundle_builtin_value(name: &str, ctx: &EffectCtx<'_>) -> Option<Vec<f64>> {
+fn bundle_builtin_value(
+    name: &str,
+    ctx: &EffectCtx<'_>,
+    pass_index: usize,
+    output_size: [u32; 2],
+    pixel_scale: f64,
+) -> Option<Vec<f64>> {
+    let width = output_size[0].max(1) as f64;
+    let height = output_size[1].max(1) as f64;
     match name {
-        "time" | "u_time" | "iTime" | "compTime" | "u_compTime" => Some(vec![ctx.time]),
-        "iResolution" => Some(vec![ctx.layer_size[0], ctx.layer_size[1], 1.0]),
+        "acTime" | "time" | "u_time" | "iTime" | "compTime" | "u_compTime" => Some(vec![ctx.time]),
+        "acResolution" | "acScreenSize" => Some(vec![width, height]),
+        "acTexelSize" => Some(vec![1.0 / width, 1.0 / height]),
+        "acAspect" => Some(vec![width / height]),
+        "acEscalaDePixel" => Some(vec![pixel_scale]),
+        "acPass" => Some(vec![pass_index as f64]),
+        "acRascunho" => Some(vec![1.0]),
+        "iResolution" => Some(vec![width, height, 1.0]),
         "resolution" | "u_resolution" | "layerSize" | "u_layerSize" => {
             Some(ctx.layer_size.to_vec())
         },
@@ -256,13 +270,16 @@ fn create_bundle_uniform_buffers(
     uniforms: &[BundleUniform],
     effect: &effectcraft_effects::effect_runtime::PreparedEffect,
     ctx: &EffectCtx<'_>,
+    pass_index: usize,
+    output_size: [u32; 2],
+    pixel_scale: f64,
 ) -> Option<Vec<(u32, wgpu::Buffer)>> {
     let mut buffers = Vec::with_capacity(uniforms.len());
     for uniform in uniforms {
         let mut bytes = vec![0u8; uniform.size.max(16)];
         for field in &uniform.fields {
             let values = bundle_param_components(effect, ctx, &field.name)
-                .or_else(|| bundle_builtin_value(&field.name, ctx))?;
+                .or_else(|| bundle_builtin_value(&field.name, ctx, pass_index, output_size, pixel_scale))?;
             if values.len() != field.components { return None; }
             for (index, value) in values.iter().enumerate() {
                 let offset = field.offset.checked_add(index.checked_mul(4)?)?;
