@@ -116,7 +116,7 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
 fn bundle_load(_: &mut Session, p: &Value) -> Result<Value> {
     let catalog_path = str_p(p, "catalog").ok_or_else(|| bad("effect.bundle.load", "missing catalog path"))?;
     let assets_dir = str_p(p, "assets_dir").ok_or_else(|| bad("effect.bundle.load", "missing assets_dir"))?;
-    if !b_p(p, "gpu_ready") {
+    if b_p(p, "gpu_ready") != Some(true) {
         return Err(EngineError::Other("API-v2 GLSL loading requires an initialized GPU host".into()));
     }
     let bytes = std::fs::read(catalog_path).map_err(|e| EngineError::Other(format!("cannot read catalog: {e}")))?;
