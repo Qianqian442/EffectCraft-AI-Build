@@ -736,3 +736,33 @@ fn pointwise(e: &mut Enc, id: &str, ctx: &EffectCtx, b: GBuf) -> Option<GBuf> {
     e.pixels("pointwise", &p, &b.img, None, &out, None);
     Some(GBuf { img: out, ..b })
 }
+
+#[cfg(test)]
+mod api_v2_bundle_binding_tests {
+    use super::bundle_input_bindings;
+
+    #[test]
+    fn accepts_one_explicit_sampled_image_and_sampler() {
+        let source = r#"
+            @group(0) @binding(0) var inputImg: texture_2d<f32>;
+            @group(0) @binding(1) var inputImg_sampler: sampler;
+            @fragment fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+                return textureSample(inputImg, inputImg_sampler, uv);
+            }
+        "#;
+        assert_eq!(bundle_input_bindings(source), Some((0, 1)));
+    }
+
+    #[test]
+    fn rejects_parameter_uniforms_until_typed_uniform_packing_exists() {
+        let source = r#"
+            @group(0) @binding(0) var inputImg: texture_2d<f32>;
+            @group(0) @binding(1) var inputImg_sampler: sampler;
+            @group(0) @binding(2) var<uniform> effect_params: vec4<f32>;
+            @fragment fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+                return textureSample(inputImg, inputImg_sampler, uv) * effect_params;
+            }
+        "#;
+        assert_eq!(bundle_input_bindings(source), None);
+    }
+}
