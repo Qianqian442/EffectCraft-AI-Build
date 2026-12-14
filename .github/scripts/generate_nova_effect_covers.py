@@ -2636,7 +2636,7 @@ def self_test() -> None:
                                   np.full((128, 128), 0.6, dtype=np.float32)), axis=-1)
     assert not np.allclose(capcut_chromatic(chromatic_fixture), chromatic_fixture)
     assert not np.allclose(capcut_bulge(fixture), fixture)
-    assert not np.allclose(capcut_zigzag(fixture), fixture)
+    assert not np.allclose(capcut_zigzag(pixel_fixture), pixel_fixture)
     assert not np.allclose(capcut_zoom(fixture, True), fixture)
     assert not np.allclose(capcut_zoom(fixture, False), fixture)
     assert not np.allclose(capcut_pop(fixture), fixture)
