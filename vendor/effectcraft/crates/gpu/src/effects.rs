@@ -1127,7 +1127,7 @@ mod api_v2_bundle_binding_tests {
     }
 
     #[test]
-    fn rejects_multiple_sampled_textures_until_auxiliary_inputs_are_wired() {
+    fn reflects_multiple_named_texture_sampler_pairs_for_runtime_binding() {
         let source = r#"
             @group(0) @binding(0) var inputImg: texture_2d<f32>;
             @group(0) @binding(1) var inputImg_sampler: sampler;
@@ -1137,6 +1137,14 @@ mod api_v2_bundle_binding_tests {
                 return textureSample(inputImg, inputImg_sampler, uv) + textureSample(lookupImg, lookupImg_sampler, uv);
             }
         "#;
-        assert!(bundle_shader_bindings(source).is_none());
+        let bindings = bundle_shader_bindings(source)
+            .expect("multiple named texture inputs must be reflected");
+        assert_eq!(bindings.textures.len(), 2);
+        assert!(bindings.textures.iter().any(|binding|
+            binding.name == "inputImg" && binding.texture == 0 && binding.sampler == 1
+        ));
+        assert!(bindings.textures.iter().any(|binding|
+            binding.name == "lookupImg" && binding.texture == 2 && binding.sampler == 3
+        ));
     }
 }
