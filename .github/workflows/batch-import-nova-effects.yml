@@ -1,0 +1,73 @@
+name: Batch import Nova effect archive
+
+on:
+  workflow_dispatch:
+    inputs:
+      archive_url:
+        description: HTTPS URL to the Nova effect ZIP archive
+        required: true
+        type: string
+      expected_effects:
+        description: Expected number of effect manifests
+        required: true
+        default: "1997"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  import:
+    name: Generate API-v2 effect catalog
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Restore archive importer
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 --decode .github/scripts/import_nova_effect_bundle.py.gz.b64 | gzip --decompress > .github/scripts/import_nova_effect_bundle.py
+          python -m py_compile .github/scripts/import_nova_effect_bundle.py
+      - name: Download and validate archive
+        env:
+          ARCHIVE_URL: ${{ inputs.archive_url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from urllib.parse import urlparse
+          url = os.environ["ARCHIVE_URL"].strip()
+          parsed = urlparse(url)
+          if parsed.scheme != "https" or not parsed.netloc:
+              raise SystemExit("archive_url must be a valid HTTPS URL")
+          PY
+          curl --fail --location --silent --show-error --retry 3 --connect-timeout 20 --max-time 600 "$ARCHIVE_URL" -o /tmp/nova-effects.zip
+          python - <<'PY'
+          import zipfile
+          path = "/tmp/nova-effects.zip"
+          with zipfile.ZipFile(path) as archive:
+              bad = archive.testzip()
+              if bad:
+                  raise SystemExit(f"corrupt ZIP member: {bad}")
+              xml_count = sum(name.startswith("effects_xml/") and name.endswith(".xml") for name in archive.namelist())
+              print(f"ZIP integrity OK; XML files: {xml_count}")
+          PY
+      - name: Batch import all effect manifests
+        run: |
+          python .github/scripts/run_nova_effect_batch.py \
+            --archive /tmp/nova-effects.zip \
+            --output-dir /tmp/nova-effect-output \
+            --expected-effects "${{ inputs.expected_effects }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-effect-batch-import
+          path: |
+            /tmp/nova-effect-output/effect-bundle-catalog.json
+            /tmp/nova-effect-output/effect-bundle-import-report.json
+          if-no-files-found: error
+          retention-days: 30
