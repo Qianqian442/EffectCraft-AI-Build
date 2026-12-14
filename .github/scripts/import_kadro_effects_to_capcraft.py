@@ -402,12 +402,20 @@ def main() -> None:
         # Preserve fully transparent pixels exactly, and pin that invariant
         # at default/min/max parameter values on the real GPU shader path.
         shader = re.sub(
-            r"(fn effect\\([^)]*\\)\\s*->\\s*vec4<f32>\\s*\\{)",
-            r"\\1\\n    let source_pixel = sample(uv);\\n    if (source_pixel.a <= 0.0) { return source_pixel; }",
+            r"(fn effect\([^)]*\)\s*->\s*vec4<f32>\s*\{)",
+            r"\1\n    let source_pixel = sample(uv);\n    if (source_pixel.a <= 0.0) { return source_pixel; }",
             shader,
             count=1,
         )
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
+        (folder / "effect.wgsl").write_text(shader, encoding="utf-8")
+        fixture = (
+            '[[probe]]\nname = "透明像素默认值"\nat = "default"\ninput = [0.0, 0.0, 0.0, 0.0]\nexpect = [0.0, 0.0, 0.0, 0.0]\n\n'
+            '[[probe]]\nname = "透明像素最小参数"\nat = "min"\ninput = [0.0, 0.0, 0.0, 0.0]\nexpect = [0.0, 0.0, 0.0, 0.0]\n\n'
+            '[[probe]]\nname = "透明像素最大参数"\nat = "max"\ninput = [0.0, 0.0, 0.0, 0.0]\nexpect = [0.0, 0.0, 0.0, 0.0]\n'
+        )
+        (folder / "fixtures.toml").write_text(fixture, encoding="utf-8")
+
         (folder / "effect.wgsl").write_text(shader, encoding="utf-8")
         fixture = (
             '[[probe]]\\nname = "透明像素默认值"\\nat = "default"\\ninput = [0.0, 0.0, 0.0, 0.0]\\nexpect = [0.0, 0.0, 0.0, 0.0]\\n\\n'
