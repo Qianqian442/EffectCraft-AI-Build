@@ -16,6 +16,7 @@ const MAX_MEMORY: usize = 1 << 30;
 const MAX_MANIFEST: i32 = 1 << 20;
 
 type RenderFn = TypedFunc<(i32, i32, i32, i32, i32, f64, f64), i32>;
+type RenderV2Fn = TypedFunc<(i32, i32, i32, i32, i32, i32, i32, f64, f64), i32>;
 
 /// One instantiated module (renders running on several threads each take their own).
 struct Inst {
@@ -24,6 +25,7 @@ struct Inst {
     memory: Memory,
     alloc: TypedFunc<i32, i32>,
     render: RenderFn,
+    render_v2: Option<RenderV2Fn>,
 }
 
 impl Inst {
@@ -72,7 +74,12 @@ fn instantiate(engine: &Engine, module: &Module) -> Result<Inst, String> {
     let memory = instance.get_memory(&store, "memory").ok_or("the module exports no `memory`")?;
     let alloc = instance.get_typed_func::<i32, i32>(&store, "ec_alloc").map_err(|_| missing("ec_alloc"))?;
     let render = instance.get_typed_func::<(i32, i32, i32, i32, i32, f64, f64), i32>(&store, "ec_render").map_err(|_| missing("ec_render"))?;
-    Ok(Inst { store, instance, memory, alloc, render })
+    let render_v2 = if instance.get_export(&store, "ec_render_v2").is_some() {
+        Some(instance.get_typed_func::<(i32, i32, i32, i32, i32, i32, i32, f64, f64), i32>(&store, "ec_render_v2").map_err(|_| missing("ec_render_v2"))?)
+    } else {
+        None
+    };
+    Ok(Inst { store, instance, memory, alloc, render, render_v2 })
 }
 
 /// Read the optional, static GPU program description. Existing v1 modules without these
@@ -142,6 +149,9 @@ impl WasmPlugin {
         inst.memory.read(&inst.store, ptr as u32 as usize, &mut text).map_err(|e| format!("manifest out of bounds: {e}"))?;
         let manifest: PluginManifest = serde_json::from_slice(&text).map_err(|e| format!("bad manifest JSON: {e}"))?;
         manifest.validate()?;
+        if manifest.params.iter().any(|p| p.kind.requires_structured_abi()) && inst.render_v2.is_none() {
+            return Err("plug-ins with text, file, layer or gradient parameters must export ec_render_v2".into());
+        }
         let gpu = optional_gpu_program(&mut inst)?;
         Ok(WasmPlugin { manifest, gpu, source: source.to_string(), engine, module, pool: Mutex::new(vec![inst]) })
     }
