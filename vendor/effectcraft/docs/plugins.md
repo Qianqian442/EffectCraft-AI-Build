@@ -306,7 +306,7 @@ Minimal example:
 ```rust
 use effectcraft_effects::plugin::{PluginGpuProgram, PLUGIN_GPU_API_VERSION};
 
-static GPU: PluginGpuProgram = PluginGpuProgram {
+static GPU: std::sync::LazyLock<PluginGpuProgram> = std::sync::LazyLock::new(|| PluginGpuProgram {
     api: PLUGIN_GPU_API_VERSION,
     entry: "example_negative".into(),
     wgsl: r#"
@@ -321,10 +321,10 @@ fn example_negative(@builtin(global_invocation_id) gid: vec3<u32>) {
     textureStore(out, p, vec4<f32>(vec3<f32>(pixel.a) - pixel.rgb, pixel.a));
 }
 "#.into(),
-};
+});
 
 // In the EffectPlugin implementation:
-// fn gpu_program(&self) -> Option<&PluginGpuProgram> { Some(&GPU) }
+// fn gpu_program(&self) -> Option<&PluginGpuProgram> { Some(&*GPU) }
 ```
 
 The example shows the contract only; a production plug-in should also provide a CPU
