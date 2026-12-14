@@ -223,7 +223,7 @@ fn layer_to_screen_components(matrix: [[f64; 3]; 3]) -> Vec<f64> {
         matrix[0][0], matrix[0][1], 0.0, matrix[0][2],
         matrix[1][0], matrix[1][1], 0.0, matrix[1][2],
         0.0, 0.0, 1.0, 0.0,
-        0.0, 0.0, 0.0, 1.0,
+        matrix[2][0], matrix[2][1], 0.0, matrix[2][2],
     ]
 }
 
