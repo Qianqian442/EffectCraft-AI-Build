@@ -304,7 +304,7 @@ fn create_bundle_uniform_buffers(
 /// Execute one prepared API-v2 GLSL effect on a resident layer buffer.
 /// This renderer slice supports ordered groups/passes with content and prior-pass buffer textures,
 /// plus scalar/vector uniforms mapped to manifest parameter IDs/source tags and known SDK built-ins.
-//// Auxiliary history/backdrop/layer/audio/state sources, matrices and storage resources fail closed.
+/// Auxiliary history/backdrop/layer/audio/state sources, matrices and storage resources fail closed.
 pub(crate) fn run_bundle(
     e: &mut Enc<'_>,
     effect: &effectcraft_effects::effect_runtime::PreparedEffect,
