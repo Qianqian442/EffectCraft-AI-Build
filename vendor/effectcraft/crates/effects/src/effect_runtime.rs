@@ -1,0 +1,288 @@
+//! Runtime preparation for versioned effect bundles.
+//!
+//! This module resolves a validated manifest into an explicit execution handoff.
+//! It deliberately does not pretend to compile GLSL, execute JavaScript, or render
+//! native geometry: those operations belong to the GPU/VM/native-stage hosts.
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
+
+use crate::effect_bundle::{
+    EffectBundleManifest, EffectCapability, EffectController, EffectRenderer, ShaderDialect,
+};
+
+#[derive(Clone, Debug, Default)]
+pub struct RuntimeCapabilities {
+    /// Capabilities actually exposed by the current renderer/device.
+    pub features: HashSet<EffectCapability>,
+    /// Native stage handlers registered by the host (e.g. a real 3D renderer).
+    pub native_handlers: HashSet<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PreparedEffect {
+    pub id: String,
+    pub name: String,
+    pub stage: String,
+    pub renderer: PreparedRenderer,
+    pub controller: PreparedController,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PreparedRenderer {
+    Glsl {
+        dialect: ShaderDialect,
+        groups: Vec<PreparedShaderGroup>,
+    },
+    NativeStage {
+        stage: String,
+        handler: String,
+    },
+    ControllerOnly,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PreparedShaderGroup {
+    pub id: String,
+    pub passes: Vec<PreparedShaderPass>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PreparedShaderPass {
+    pub id: String,
+    pub target: Option<String>,
+    pub scale: f32,
+    /// Resolved source text. The GPU host must still compile it for its backend.
+    pub source: Arc<str>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PreparedController {
+    None,
+    /// Source is resolved but MUST only be executed by an explicitly sandboxed VM.
+    JavaScript {
+        api: String,
+        source: Arc<str>,
+    },
+}
+
+impl PreparedEffect {
+    /// Validate metadata, check host capabilities, and resolve every executable asset.
+    /// No source is evaluated and no GPU/native work is performed by this function.
+    pub fn prepare(
+        manifest: &EffectBundleManifest,
+        assets: &BTreeMap<String, Arc<str>>,
+        capabilities: &RuntimeCapabilities,
+    ) -> Result<Self, String> {
+        manifest.validate()?;
+
+        for required in &manifest.capabilities {
+            if !capabilities.features.contains(required) {
+                return Err(format!(
+                    "effect {} requires unavailable runtime capability {:?}",
+                    manifest.id, required
+                ));
+            }
+        }
+
+        let renderer = match &manifest.runtime.renderer {
+            EffectRenderer::Glsl { dialect, groups, .. } => {
+                let mut prepared_groups = Vec::with_capacity(groups.len());
+                for group in groups {
+                    let mut passes = Vec::with_capacity(group.passes.len());
+                    for pass in &group.passes {
+                        let source = assets.get(&pass.source).ok_or_else(|| {
+                            format!(
+                                "effect {} is missing shader asset {}",
+                                manifest.id, pass.source
+                            )
+                        })?;
+                        if source.trim().is_empty() {
+                            return Err(format!(
+                                "effect {} shader asset {} is empty",
+                                manifest.id, pass.source
+                            ));
+                        }
+                        passes.push(PreparedShaderPass {
+                            id: pass.id.clone(),
+                            target: pass.target.clone(),
+                            scale: pass.scale,
+                            source: Arc::clone(source),
+                        });
+                    }
+                    prepared_groups.push(PreparedShaderGroup {
+                        id: group.id.clone(),
+                        passes,
+                    });
+                }
+                PreparedRenderer::Glsl {
+                    dialect: *dialect,
+                    groups: prepared_groups,
+                }
+            }
+            EffectRenderer::NativeStage { stage, handler } => {
+                if !capabilities.native_handlers.contains(handler) {
+                    return Err(format!(
+                        "effect {} requires unregistered native handler {}",
+                        manifest.id, handler
+                    ));
+                }
+                PreparedRenderer::NativeStage {
+                    stage: stage.clone(),
+                    handler: handler.clone(),
+                }
+            }
+            EffectRenderer::ControllerOnly => PreparedRenderer::ControllerOnly,
+        };
+
+        let controller = match &manifest.runtime.controller {
+            EffectController::None => PreparedController::None,
+            EffectController::JavaScript { entry, api } => {
+                if !capabilities.features.contains(&EffectCapability::JavascriptVm) {
+                    return Err(format!(
+                        "effect {} requires a sandboxed JavaScript VM",
+                        manifest.id
+                    ));
+                }
+                let source = assets.get(entry).ok_or_else(|| {
+                    format!("effect {} is missing JavaScript asset {}", manifest.id, entry)
+                })?;
+                if source.trim().is_empty() {
+                    return Err(format!(
+                        "effect {} JavaScript asset {} is empty",
+                        manifest.id, entry
+                    ));
+                }
+                PreparedController::JavaScript {
+                    api: api.clone(),
+                    source: Arc::clone(source),
+                }
+            }
+        };
+
+        Ok(Self {
+            id: manifest.id.clone(),
+            name: manifest.name.clone(),
+            stage: manifest.stage.clone(),
+            renderer,
+            controller,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn glsl_manifest() -> EffectBundleManifest {
+        serde_json::from_value(json!({
+            "api": 2,
+            "id": "nova.test.city",
+            "name": "测试城市",
+            "category": "3d",
+            "stage": "image",
+            "runtime": {
+                "renderer": {
+                    "kind": "glsl",
+                    "dialect": "glsl_es_300",
+                    "compatibility": ["native"],
+                    "groups": [{
+                        "id": "raymarch",
+                        "passes": [
+                            {"id": "trace", "source": "shaders/city.frag", "target": "scene", "scale": 0.5},
+                            {"id": "composite", "source": "shaders/compose.frag", "scale": 1.0}
+                        ]
+                    }]
+                },
+                "controller": {"kind": "none"}
+            },
+            "capabilities": ["gles30", "multi_pass"],
+            "assets": [
+                {"path": "shaders/city.frag", "kind": "fragment_shader"},
+                {"path": "shaders/compose.frag", "kind": "fragment_shader"}
+            ],
+            "license": {"spdx": "MIT", "origin": "runtime test"}
+        })).expect("test manifest is valid JSON")
+    }
+
+    #[test]
+    fn resolves_ordered_shader_passes_without_claiming_to_compile_them() {
+        let manifest = glsl_manifest();
+        let assets = BTreeMap::from([
+            ("shaders/city.frag".to_string(), Arc::<str>::from("void main() {}")),
+            ("shaders/compose.frag".to_string(), Arc::<str>::from("void main() {}")),
+        ]);
+        let capabilities = RuntimeCapabilities {
+            features: HashSet::from([EffectCapability::Gles30, EffectCapability::MultiPass]),
+            native_handlers: HashSet::new(),
+        };
+        let prepared = PreparedEffect::prepare(&manifest, &assets, &capabilities)
+            .expect("all declared assets and capabilities are available");
+        let PreparedRenderer::Glsl { groups, .. } = prepared.renderer else {
+            panic!("GLSL manifest must prepare as GLSL");
+        };
+        assert_eq!(groups[0].passes.len(), 2);
+        assert_eq!(groups[0].passes[0].id, "trace");
+        assert_eq!(groups[0].passes[0].target.as_deref(), Some("scene"));
+        assert_eq!(groups[0].passes[1].id, "composite");
+    }
+
+    #[test]
+    fn refuses_missing_gpu_capability_instead_of_silently_falling_back() {
+        let manifest = glsl_manifest();
+        let assets = BTreeMap::from([
+            ("shaders/city.frag".to_string(), Arc::<str>::from("void main() {}")),
+            ("shaders/compose.frag".to_string(), Arc::<str>::from("void main() {}")),
+        ]);
+        let error = PreparedEffect::prepare(&manifest, &assets, &RuntimeCapabilities::default())
+            .expect_err("missing capabilities must be explicit");
+        assert!(error.contains("unavailable runtime capability"));
+    }
+
+    #[test]
+    fn refuses_unregistered_native_3d_handlers() {
+        let mut value = serde_json::to_value(glsl_manifest()).expect("serialize test manifest");
+        value["stage"] = json!("bccshatter");
+        value["runtime"]["renderer"] = json!({
+            "kind": "native_stage",
+            "stage": "bccshatter",
+            "handler": "bccshatter"
+        });
+        value["capabilities"] = json!(["scene3d"]);
+        let manifest: EffectBundleManifest = serde_json::from_value(value).expect("native manifest");
+        let capabilities = RuntimeCapabilities {
+            features: HashSet::from([EffectCapability::Scene3d]),
+            native_handlers: HashSet::new(),
+        };
+        let error = PreparedEffect::prepare(&manifest, &BTreeMap::new(), &capabilities)
+            .expect_err("a native stage must not become a fake shader");
+        assert!(error.contains("unregistered native handler"));
+    }
+
+    #[test]
+    fn javascript_controller_requires_a_sandbox_vm_and_resolved_source() {
+        let mut value = serde_json::to_value(glsl_manifest()).expect("serialize test manifest");
+        value["runtime"]["controller"] = json!({
+            "kind": "javascript",
+            "entry": "scripts/controller.js",
+            "api": "nova_v1"
+        });
+        value["assets"].as_array_mut().expect("asset array").push(json!({
+            "path": "scripts/controller.js",
+            "kind": "javascript"
+        }));
+        let manifest: EffectBundleManifest = serde_json::from_value(value).expect("JS manifest");
+        let assets = BTreeMap::from([
+            ("shaders/city.frag".to_string(), Arc::<str>::from("void main() {}")),
+            ("shaders/compose.frag".to_string(), Arc::<str>::from("void main() {}")),
+            ("scripts/controller.js".to_string(), Arc::<str>::from("/* inert test source */")),
+        ]);
+        let capabilities = RuntimeCapabilities {
+            features: HashSet::from([EffectCapability::Gles30, EffectCapability::MultiPass]),
+            native_handlers: HashSet::new(),
+        };
+        let error = PreparedEffect::prepare(&manifest, &assets, &capabilities)
+            .expect_err("JS must not execute without a sandbox");
+        assert!(error.contains("sandboxed JavaScript VM"));
+    }
+}
