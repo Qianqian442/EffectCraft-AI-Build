@@ -170,9 +170,10 @@ fn bundle_shader_bindings(wgsl: &str) -> Option<BundleShaderBindings> {
 fn bundle_builtin_value(name: &str, ctx: &EffectCtx<'_>) -> Option<Vec<f64>> {
     match name {
         "time" | "u_time" | "iTime" | "compTime" | "u_compTime" => Some(vec![ctx.time]),
-        "resolution" | "u_resolution" | "iResolution" | "layerSize" | "u_layerSize" => {
+        "iResolution" => Some(vec![ctx.layer_size[0], ctx.layer_size[1], 1.0]),
+        "resolution" | "u_resolution" | "layerSize" | "u_layerSize" => {
             Some(ctx.layer_size.to_vec())
-        }
+        },
         "width" | "u_width" => Some(vec![ctx.layer_size[0]]),
         "height" | "u_height" => Some(vec![ctx.layer_size[1]]),
         "seed" | "u_seed" => Some(vec![ctx.seed as f64]),
