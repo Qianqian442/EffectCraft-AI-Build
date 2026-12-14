@@ -77,13 +77,51 @@ impl GBuf {
     }
 }
 
-/// Discover the single sampled input supported by the first API-v2 runtime slice.
-/// Parameter uniforms and auxiliary textures are deliberately rejected until their typed
-/// manifest-to-WGSL packing is available; they are never silently bound to dummy values.
-fn bundle_input_bindings(wgsl: &str) -> Option<(u32, u32)> {
+/// A scalar/vector field in a translated GLSL uniform buffer.
+#[derive(Clone)]
+struct BundleUniformField {
+    name: String,
+    offset: usize,
+    components: usize,
+    kind: naga::ScalarKind,
+}
+
+/// One WGSL uniform resource and the manifest parameter fields packed into it.
+#[derive(Clone)]
+struct BundleUniform {
+    binding: u32,
+    size: usize,
+    fields: Vec<BundleUniformField>,
+}
+
+struct BundleShaderBindings {
+    texture: u32,
+    sampler: u32,
+    uniforms: Vec<BundleUniform>,
+}
+
+fn scalar_components(inner: &naga::TypeInner) -> Option<(usize, naga::ScalarKind, u8)> {
+    match inner {
+        naga::TypeInner::Scalar(scalar) => Some((1, scalar.kind, scalar.width)),
+        naga::TypeInner::Vector { size, scalar } => {
+            let count = match size {
+                naga::VectorSize::Bi => 2,
+                naga::VectorSize::Tri => 3,
+                naga::VectorSize::Quad => 4,
+            };
+            Some((count, scalar.kind, scalar.width))
+        }
+        _ => None,
+    }
+}
+
+/// Reflect one source texture, its sampler, and scalar/vector uniforms from translated WGSL.
+/// Unknown resource kinds fail closed rather than receiving a fabricated binding.
+fn bundle_shader_bindings(wgsl: &str) -> Option<BundleShaderBindings> {
     let module = naga::front::wgsl::parse_str(wgsl).ok()?;
     let mut texture = None;
     let mut sampler = None;
+    let mut uniforms = Vec::new();
     for (_, global) in module.global_variables.iter() {
         let Some(binding) = global.binding else { continue };
         if binding.group != 0 { return None; }
@@ -98,10 +136,88 @@ fn bundle_input_bindings(wgsl: &str) -> Option<(u32, u32)> {
             naga::TypeInner::Sampler { comparison: false } => {
                 if sampler.replace(binding.binding).is_some() { return None; }
             }
+            inner if global.space == naga::AddressSpace::Uniform => {
+                let mut fields = Vec::new();
+                let size = match inner {
+                    naga::TypeInner::Struct { members, span } => {
+                        for member in members {
+                            let name = member.name.clone()?;
+                            let (components, kind, width) = scalar_components(&module.types[member.ty].inner)?;
+                            if width != 4 { return None; }
+                            fields.push(BundleUniformField {
+                                name, offset: member.offset as usize, components, kind,
+                            });
+                        }
+                        *span as usize
+                    }
+                    _ => {
+                        let name = global.name.clone()?;
+                        let (components, kind, width) = scalar_components(inner)?;
+                        if width != 4 { return None; }
+                        fields.push(BundleUniformField { name, offset: 0, components, kind });
+                        16
+                    }
+                };
+                if fields.is_empty() || size == 0 { return None; }
+                uniforms.push(BundleUniform { binding: binding.binding, size, fields });
+            }
             _ => return None,
         }
     }
-    Some((texture?, sampler?))
+    Some(BundleShaderBindings { texture: texture?, sampler: sampler?, uniforms })
+}
+
+fn bundle_builtin_value(name: &str, ctx: &EffectCtx<'_>) -> Option<Vec<f64>> {
+    match name {
+        "time" | "u_time" | "iTime" | "compTime" | "u_compTime" => Some(vec![ctx.time]),
+        "resolution" | "u_resolution" | "iResolution" | "layerSize" | "u_layerSize" => {
+            Some(ctx.layer_size.to_vec())
+        }
+        "width" | "u_width" => Some(vec![ctx.layer_size[0]]),
+        "height" | "u_height" => Some(vec![ctx.layer_size[1]]),
+        "seed" | "u_seed" => Some(vec![ctx.seed as f64]),
+        _ => None,
+    }
+}
+
+fn create_bundle_uniform_buffers(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    uniforms: &[BundleUniform],
+    ctx: &EffectCtx<'_>,
+    effect_id: &str,
+) -> Option<Vec<(u32, wgpu::Buffer)>> {
+    let mut buffers = Vec::with_capacity(uniforms.len());
+    for uniform in uniforms {
+        let mut bytes = vec![0u8; uniform.size.max(16)];
+        for field in &uniform.fields {
+            let values = ctx.params.get(&field.name)
+                .map(effectcraft_keyframe::Value::components)
+                .or_else(|| bundle_builtin_value(&field.name, ctx))?;
+            if values.len() != field.components { return None; }
+            for (index, value) in values.iter().enumerate() {
+                let offset = field.offset.checked_add(index.checked_mul(4)?)?;
+                let end = offset.checked_add(4)?;
+                if end > bytes.len() { return None; }
+                let encoded = match field.kind {
+                    naga::ScalarKind::Float => (*value as f32).to_ne_bytes(),
+                    naga::ScalarKind::Sint => (*value as i32).to_ne_bytes(),
+                    naga::ScalarKind::Uint => (*value as u32).to_ne_bytes(),
+                    _ => return None,
+                };
+                bytes[offset..end].copy_from_slice(&encoded);
+            }
+        }
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(&format!("{effect_id} API-v2 uniforms")),
+            size: bytes.len() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        queue.write_buffer(&buffer, 0, &bytes);
+        buffers.push((uniform.binding, buffer));
+    }
+    Some(buffers)
 }
 
 /// Execute one prepared API-v2 GLSL effect on a resident layer buffer.
@@ -111,7 +227,7 @@ fn bundle_input_bindings(wgsl: &str) -> Option<(u32, u32)> {
 pub(crate) fn run_bundle(
     e: &mut Enc<'_>,
     effect: &effectcraft_effects::effect_runtime::PreparedEffect,
-    _ctx: &EffectCtx<'_>,
+    ctx: &EffectCtx<'_>,
     mut current: GBuf,
     levels: Option<f32>,
 ) -> Option<GBuf> {
@@ -135,21 +251,35 @@ pub(crate) fn run_bundle(
         );
         let mut pipelines = Vec::with_capacity(group.passes.len());
         let mut bind_groups = Vec::with_capacity(group.passes.len());
+        let mut uniform_buffers_per_pass = Vec::with_capacity(group.passes.len());
         for (index, pass) in group.passes.iter().enumerate() {
-            let (texture_binding, sampler_binding) = bundle_input_bindings(&pass.wgsl)?;
+            let bindings = bundle_shader_bindings(&pass.wgsl)?;
             let slots = [crate::effect_bundle_executor::EffectTextureSlot {
-                texture_binding, sampler_binding,
+                texture_binding: bindings.texture,
+                sampler_binding: bindings.sampler,
             }];
-            let layout = crate::effect_bundle_executor::create_effect_bind_group_layout(
-                &e.g.device, &slots, None,
+            let uniform_slots: Vec<_> = bindings.uniforms.iter().map(|uniform|
+                crate::effect_bundle_executor::EffectUniformSlot { binding: uniform.binding }
+            ).collect();
+            let layout = crate::effect_bundle_executor::create_effect_bind_group_layout_with_uniforms(
+                &e.g.device, &slots, &uniform_slots,
             ).ok()?;
             let input_view = if index == 0 { &source_view } else { &targets[index - 1].view };
             let input = [crate::effect_bundle_executor::EffectTextureInput {
-                texture_binding, sampler_binding, view: input_view, sampler: &sampler,
+                texture_binding: bindings.texture,
+                sampler_binding: bindings.sampler,
+                view: input_view,
+                sampler: &sampler,
             }];
-            let bind_group = crate::effect_bundle_executor::create_effect_bind_group(
-                &e.g.device, &format!("{}:{} input", effect.id, pass.id), &layout, &input, None,
+            let uniform_buffers = create_bundle_uniform_buffers(
+                &e.g.device, &e.g.queue, &bindings.uniforms, ctx, &effect.id,
+            )?;
+            let uniform_refs: Vec<_> = uniform_buffers.iter().map(|(binding, buffer)| (*binding, buffer)).collect();
+            let bind_group = crate::effect_bundle_executor::create_effect_bind_group_with_uniforms(
+                &e.g.device, &format!("{}:{} input", effect.id, pass.id),
+                &layout, &input, &uniform_refs,
             ).ok()?;
+            uniform_buffers_per_pass.push(uniform_buffers);
             let pipeline = crate::effect_bundle_executor::create_effect_render_pipeline(
                 &e.g.device, &format!("{}:{} pipeline", effect.id, pass.id),
                 &pass.wgsl, &[&layout], crate::context::FORMAT,
