@@ -363,6 +363,46 @@ fn effect_row(
     }
 }
 
+/// API-v2 GLSL effect row. It is separate from the legacy EffectSpec registry so an
+/// unrenderable bundle can never masquerade as a built-in effect.
+fn bundle_effect_row(
+    app: &mut EffectcraftApp,
+    ui: &mut egui::Ui,
+    lp: &egui::Painter,
+    list: Rect,
+    y: &mut f32,
+    nav: &mut Nav,
+    id_text: &str,
+    name: &str,
+    category: &str,
+    query: &str,
+    apply: &mut Option<Apply>,
+) {
+    let t = app.tokens;
+    let r = Rect::from_min_size(pos2(list.min.x, *y), vec2(list.width(), ROW_H));
+    let id = egui::Id::unique(("fxbundle", id_text));
+    let tab = nav.tab_stop(id);
+    let selected = nav.push(id, *y, 2, None, Some(Apply::Bundle(id_text.to_string())));
+    *y += ROW_H;
+    if r.max.y < list.min.y || r.min.y > list.max.y { return; }
+    let touch_device = ui.input(|i| i.has_touch_screen());
+    let sense = if touch_device { Sense::click() } else if tab { Sense::click_and_drag() } else { Sense::CLICK | Sense::DRAG };
+    let resp = ui.interact(r.intersect(list), id, sense);
+    if selected { lp.rect_filled(r, 0.0, t.row_selected); }
+    else if resp.hovered() { lp.rect_filled(r, 0.0, t.hover); }
+    icons::paint(lp, Rect::from_center_size(pos2(r.min.x + 44.0, r.center().y), vec2(12.0, 12.0)), Icon::Fx, t.accent);
+    highlighted(lp, pos2(r.min.x + 56.0, r.center().y), name, query, &t);
+    lp.text(pos2(r.max.x - 8.0, r.center().y), Align2::RIGHT_CENTER, category, Tokens::ui(9.0), t.text_faint);
+    app.auto.add(&format!("effects.bundle.{id_text}"), r, name);
+    a11y::tree_item(&resp, name, selected, 2, None);
+    row_focus(app, ui, lp, &resp, r, id);
+    if resp.clicked() {
+        if touch_device { *apply = Some(Apply::Bundle(id_text.to_string())); }
+        else { nav_click(ui.ctx(), app, id); }
+    }
+    if resp.double_clicked() { *apply = Some(Apply::Bundle(id_text.to_string())); }
+}
+
 /// A preset row: double-click applies to the selected layers; drag it onto a layer to apply it there.
 #[allow(clippy::too_many_arguments)]
 fn preset_row(
@@ -792,6 +832,25 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
             }
         }
     }
+    // Prepared API-v2 bundles are loaded by the host and queried through the engine command.
+    // Only effects that passed asset and capability checks appear here.
+    let bundle_value = app.session.execute("effect.bundle.list", json!({"filter": query}));
+    let mut bundles: Vec<(String, String, String)> = bundle_value.ok()
+        .and_then(|value| value.get("effects").and_then(serde_json::Value::as_array).cloned())
+        .unwrap_or_default().into_iter().filter_map(|value| {
+            Some((
+                value.get("id")?.as_str()?.to_string(),
+                value.get("name")?.as_str()?.to_string(),
+                value.get("category").and_then(serde_json::Value::as_str).unwrap_or("Nova").to_string(),
+            ))
+        }).collect();
+    bundles.sort_by_key(|(_, name, _)| name.to_lowercase());
+    if !bundles.is_empty() && folder_row(app, ui, &lp, list, &mut y, &mut nav,
+        "api-v2-bundles", "Nova 效果库", 1, 0.0, searching, None) {
+        for (id, name, category) in bundles {
+            bundle_effect_row(app, ui, &lp, list, &mut y, &mut nav, &id, &name, &category, &query, &mut apply);
+        }
+    }
     if y == list.min.y - scroll.offset && searching {
         lp.text(pos2(list.center().x, list.min.y + 24.0), Align2::CENTER_CENTER, tr("No matching effects or presets"), Tokens::ui(12.0), t.text_faint);
     }
@@ -819,13 +878,13 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
         return;
     }
     let (cmd, params) = match &apply {
-        Apply::Effect(id) => ("effect.apply", json!({"effect": id})),
+        Apply::Effect(id) => ("effect.apply", json!({"effect": id})),\n        Apply::Bundle(id) => ("effect.bundle.apply", json!({"effect": id})),
         Apply::Preset(preset) => preset.command(),
     };
     match app.session.execute(cmd, params) {
         Err(e) => app.ui.status = e.to_string(),
         Ok(applied) => {
-            if let Apply::Effect(id) = &apply {
+            if let Apply::Effect(id) | Apply::Bundle(id) = &apply {
                 push_recent(&mut app.ui.effects_recent, id);
                 app.show_panel(crate::dock::PanelKind::EffectControls);
                 app.ui.focused = crate::dock::PanelKind::EffectsPresets;
