@@ -10,7 +10,6 @@ on:
       - 'vendor/effectcraft/crates/effects/**'
       - 'vendor/effectcraft/crates/plugin/**'
       - 'vendor/effectcraft/crates/gpu/**'
-      - 'vendor/effectcraft/crates/plugin/**'
       - 'vendor/effectcraft/docs/plugins.md'
       - 'vendor/effectcraft/Cargo.toml'
       - 'vendor/effectcraft/Cargo.lock'
@@ -24,6 +23,7 @@ on:
     paths:
       - 'vendor/effectcraft/crates/nova-shaders/**'
       - 'vendor/effectcraft/crates/effects/**'
+      - 'vendor/effectcraft/crates/plugin/**'
       - 'vendor/effectcraft/crates/gpu/**'
       - 'vendor/effectcraft/docs/plugins.md'
       - 'vendor/effectcraft/Cargo.toml'
