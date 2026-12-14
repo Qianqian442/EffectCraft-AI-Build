@@ -116,10 +116,12 @@ pub fn create_effect_render_pipeline(
         label: Some(label),
         source: wgpu::ShaderSource::Wgsl(fragment_wgsl.into()),
     });
+    let layout_entries: Vec<Option<&wgpu::BindGroupLayout>> =
+        bind_group_layouts.iter().copied().map(Some).collect();
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some(label),
-        bind_group_layouts,
-        push_constant_ranges: &[],
+        bind_group_layouts: &layout_entries,
+        immediate_size: 0,
     });
     let targets = [Some(wgpu::ColorTargetState {
         format: target_format,
@@ -223,7 +225,10 @@ pub fn create_effect_sampler(device: &wgpu::Device, filter: wgpu::FilterMode) ->
         address_mode_w: wgpu::AddressMode::ClampToEdge,
         mag_filter: filter,
         min_filter: filter,
-        mipmap_filter: filter,
+        mipmap_filter: match filter {
+            wgpu::FilterMode::Nearest => wgpu::MipmapFilterMode::Nearest,
+            wgpu::FilterMode::Linear => wgpu::MipmapFilterMode::Linear,
+        },
         ..Default::default()
     })
 }
