@@ -213,11 +213,16 @@ Every plug-in describes itself with a JSON manifest:
   `decimals`), `number` (`default` scalar), `percent` (`default` scalar shown as a percentage),
   `pixels` (`default` scalar shown in pixels), `angle` (`default` degrees), `checkbox`
   (`default` bool), `popup` (`options`, `default` index), `point` (`default` as fractions of the
-  layer size, `[0.5, 0.5]` = centre), `xyz` (`default` as `[x, y, z]` in layer/world units), and
-  `color` (`default` RGBA 0–1). Parameter ids are letters, digits and `_`, unique; at most 256
-  parameters; defaults must be finite; colors must be RGBA 0–1; a slider needs
-  `min ≤ default ≤ max` and `min ≤ sliderMin ≤ sliderMax ≤ max`; popup lists have 1–256
-  non-empty options. Flattened GPU/CPU numeric parameters remain little-endian `f64`s.
+  layer size, `[0.5, 0.5]` = centre), `xyz` (`default` as `[x, y, z]` in layer/world units),
+  `color` (`default` RGBA 0–1), `text` (UTF-8 `default`), `file` (path `default`, optional
+  extension `filters`), `layer` (nullable layer-id `default`), `gradient` (native colour and
+  opacity stops), `mask` (0 = none, 1-based mask index), and `hidden` (stored scalar not shown in
+  Effect Controls). Text/file/layer/gradient values use the optional structured-value render
+  extension; numeric controls, mask and hidden values remain flattened little-endian `f64`s.
+  Parameter ids are letters, digits and `_`, unique; at most 256 parameters; defaults must be
+  finite; colours are RGBA 0–1; gradient stops must be finite, ordered and in 0–1; file filters
+  are limited to 32 simple extension patterns; sliders require `min ≤ default ≤ max` and
+  `min ≤ sliderMin ≤ sliderMax ≤ max`; popup lists have 1–256 non-empty options.
 
 ### WebAssembly ABI (v1)
 
@@ -235,6 +240,23 @@ For each frame the host calls `ec_alloc` once for a buffer holding the parameter
 little-endian `f64`s) followed by the pixels (`width × height × 4` little-endian `f32`s), fills it,
 calls `ec_render`, and reads the pixels back. Each call gets a fuel budget proportional to the
 frame size; a module that loops forever stops with an error instead of hanging the app.
+
+#### Optional structured-value render extension
+
+A module whose manifest contains `text`, `file`, `layer` or `gradient` parameters must
+additionally export:
+
+| export | signature | |
+|---|---|---|
+| `ec_render_v2` | `(pixels: i32, width: i32, height: i32, params: i32, nparams: i32, typed_json: i32, typed_json_len: i32, time: f64, scale: f64) -> i32` | render the pixels in place; return 0 on success |
+
+The host allocates one shared buffer containing the ordinary numeric `f64` parameters, then
+the premultiplied RGBA `f32` pixel data, then a UTF-8 JSON object. The last two arguments point
+to that JSON object. It is a map keyed by the manifest's stable parameter ids; each value uses
+the existing tagged project `Value` serialization (`t` / `v`), so strings, nullable layer
+references and gradient stops retain their full native structure. A structured manifest without
+`ec_render_v2` is rejected at load time. Numeric-only modules continue using `ec_render`
+unchanged, and may optionally export `ec_render_v2` for future use.
 
 #### Optional multi-pass GPU extension
 
@@ -257,6 +279,8 @@ The optional program is validated at load time (GPU API version, WGSL source siz
 entry-point names). The host's existing GPU renderer compiles and dispatches the declared WGSL
 passes, passing the original layer input as `src` and the preceding pass output as `aux`.
 The ordinary `ec_render` implementation remains required as the CPU fallback/reference route.
+GPU manifests use the numeric-only parameter buffer; a plug-in that needs structured text, file,
+layer or gradient values must use the CPU/WASM `ec_render_v2` route instead.
 Older API-v1 modules that omit both GPU exports continue to load unchanged.
 
 This extension is **WGSL compute**, not a direct GLSL ES loader. Archive GLSL shaders still need
