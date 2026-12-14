@@ -1779,3 +1779,90 @@ mod tests {
         assert!(!find("ec.distort.twirl").unwrap().skips_cover());
     }
 }
+
+
+#[cfg(test)]
+mod effect_bundle_property_bridge_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn api_v2_parameters_become_native_animatable_editor_properties() {
+        let manifest: effect_bundle::EffectBundleManifest = serde_json::from_value(json!({
+            "api": 2,
+            "id": "nova.test.parameter-bridge",
+            "name": "参数桥接测试",
+            "category": "测试",
+            "stage": "image",
+            "runtime": {
+                "renderer": { "kind": "controller_only" },
+                "controller": { "kind": "none" }
+            },
+            "params": [
+                {
+                    "id": "radius",
+                    "label": "半径",
+                    "source_tag": "slider",
+                    "kind": "float",
+                    "default": 12.5,
+                    "min": 0.0,
+                    "max": 100.0,
+                    "step": 0.1
+                },
+                {
+                    "id": "mode",
+                    "label": "模式",
+                    "source_tag": "choice",
+                    "kind": "choice",
+                    "default": "soft",
+                    "choices": [
+                        {"label": "柔和", "value": "soft"},
+                        {"label": "锐利", "value": "sharp"}
+                    ]
+                },
+                {
+                    "id": "center",
+                    "label": "中心",
+                    "source_tag": "point",
+                    "kind": "point2",
+                    "default": [0.25, 0.75],
+                    "group": "位置"
+                },
+                {
+                    "id": "tint",
+                    "label": "颜色",
+                    "source_tag": "color",
+                    "kind": "color_rgba",
+                    "default": [1.0, 0.5, 0.25, 1.0]
+                }
+            ],
+            "license": {"spdx": "MIT", "origin": "unit-test"}
+        })).expect("valid API-v2 test manifest");
+
+        let mut next_id = 1;
+        let group = instantiate_bundle(&manifest, &mut Ids(&mut next_id), "参数桥接测试")
+            .expect("manifest parameters should map into editor properties");
+
+        assert!(matches!(group.kind, GroupKind::Effect { ref effect } if effect == &manifest.id));
+        let radius = group.children.iter().find_map(|node| node.as_prop()).expect("radius property");
+        assert_eq!(radius.match_id, "radius");
+        assert_eq!(radius.value, effectcraft_keyframe::Value::Scalar(12.5));
+        assert!(matches!(radius.ui, ParamUi::Slider { .. }));
+
+        let mode = group.children.iter().filter_map(|node| node.as_prop()).find(|prop| prop.match_id == "mode")
+            .expect("choice property");
+        assert_eq!(mode.value, effectcraft_keyframe::Value::Enum(0));
+        assert!(matches!(mode.ui, ParamUi::Popup { .. }));
+        assert!(mode.hold_only);
+
+        let position = group.sub("位置").expect("grouped parameter section");
+        let center = position.children.iter().find_map(|node| node.as_prop()).expect("center property");
+        assert_eq!(center.value, effectcraft_keyframe::Value::Vec2([0.25, 0.75]));
+        assert!(matches!(center.ui, ParamUi::Point));
+
+        let tint = group.children.iter().filter_map(|node| node.as_prop()).find(|prop| prop.match_id == "tint")
+            .expect("color property");
+        assert_eq!(tint.value, effectcraft_keyframe::Value::Color([1.0, 0.5, 0.25, 1.0]));
+        assert!(matches!(tint.ui, ParamUi::Color));
+    }
+}
