@@ -178,7 +178,55 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
         }
     }
 
-    rewrite_combined_sampler_calls(&normalized.join("\n"), &sampler_names)
+    let normalized = rewrite_get_tex_size_calls(&normalized.join("\n"));
+    rewrite_combined_sampler_calls(&normalized, &sampler_names)
+}
+
+fn rewrite_get_tex_size_calls(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut output = String::with_capacity(source.len());
+    let mut cursor = 0usize;
+    let mut index = 0usize;
+
+    while index < bytes.len() {
+        if source[index..].starts_with("getTexSize")
+            && (index == 0 || !(bytes[index - 1].is_ascii_alphanumeric() || bytes[index - 1] == b'_'))
+        {
+            let mut open = index + "getTexSize".len();
+            while open < bytes.len() && bytes[open].is_ascii_whitespace() {
+                open += 1;
+            }
+            if open < bytes.len() && bytes[open] == b'(' {
+                let mut close = open + 1;
+                let mut depth = 1usize;
+                while close < bytes.len() && depth > 0 {
+                    match bytes[close] {
+                        b'(' => depth += 1,
+                        b')' => depth -= 1,
+                        _ => {}
+                    }
+                    close += 1;
+                }
+                if depth == 0 {
+                    let argument = source[open + 1..close - 1].trim();
+                    let replacement = if let Some(texture_name) = argument.strip_suffix(".size") {
+                        format!("vec2(textureSize({}, 0))", texture_name.trim())
+                    } else {
+                        argument.to_owned()
+                    };
+                    output.push_str(&source[cursor..index]);
+                    output.push_str(&replacement);
+                    cursor = close;
+                    index = close;
+                    continue;
+                }
+            }
+        }
+        index += 1;
+    }
+
+    output.push_str(&source[cursor..]);
+    output
 }
 
 /// Parse GLSL, validate its IR, and translate it to WGSL for the wgpu backend.
@@ -254,6 +302,26 @@ mod tests {
         let normalized = normalize_glsl_es300_for_naga(wrapped_sampler);
         assert!(normalized.contains("texture(sampler2D(envTex_texture, envTex_sampler), uv)"));
         assert!(compile_glsl_to_wgsl(wrapped_sampler, GlslStage::Fragment).is_ok());
+    }
+
+    #[test]
+    fn rewrites_texture_size_fields_and_passthrough_screen_size() {
+        let source = r#"#version 300 es
+            precision highp float;
+            uniform sampler2D ds1;
+            uniform vec2 acScreenSize;
+            in vec2 uv;
+            out vec4 fragColor;
+            void main() {
+                vec2 px = 1.0 / getTexSize(ds1.size);
+                vec2 screen = getTexSize(acScreenSize);
+                fragColor = texture(ds1, uv + px / max(screen, vec2(1.0)));
+            }
+        "#;
+        let normalized = normalize_glsl_es300_for_naga(source);
+        assert!(normalized.contains("vec2(textureSize(sampler2D(ds1_texture, ds1_sampler), 0))"));
+        assert!(normalized.contains("vec2 screen = acScreenSize;"));
+        assert!(compile_glsl_to_wgsl(source, GlslStage::Fragment).is_ok());
     }
 
     #[test]
