@@ -259,7 +259,7 @@ fn bundle_builtin_value(
         "acEscalaDePixel" => Some(vec![pixel_scale]),
         "acPass" => Some(vec![pass_index as f64]),
         "acRascunho" => Some(vec![1.0]),
-        "iResolution" => Some(vec![width, height, 1.0]),
+        "iResolution" => Some(vec![width, height]),
         "resolution" | "u_resolution" | "layerSize" | "u_layerSize" => {
             Some(ctx.layer_size.to_vec())
         },
