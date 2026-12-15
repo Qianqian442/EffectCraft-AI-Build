@@ -93,7 +93,7 @@ The corrected comparison excludes `texture` nodes before comparing parameter cou
 
 ## First executable archive subset (Ae main layout)
 
-The Android GLES adapter now has 607 source-approved archive effects: 583 single-pass definitions plus 24 reviewed two-pass definitions. The single-pass subset is limited to one inputImg content texture and typed controls. The two-pass subset is limited to one content texture, one full-resolution intermediate buffer, one output target in Pass 0, and a final Pass 1 that samples that intermediate texture. The importer pins the 22 source IDs and rejects multi-target passes, buffer margins/scales, extra textures, unsupported host state, unknown controls and undeclared globals. These 22 are selected from the 267 multipass image GLSL entries; the rest remain blocked.
+The Android GLES adapter now has 607 source-approved archive effects: 583 single-pass definitions plus 24 reviewed two-pass definitions. The single-pass subset is limited to one inputImg content texture and typed controls. The two-pass subset is limited to one content texture, one full-resolution intermediate buffer, one output target in Pass 0, and a final Pass 1 that samples that intermediate texture. The importer pins the 24 source IDs and rejects multi-target passes, buffer margins/scales, extra textures, unsupported host state, unknown controls and undeclared globals. These 24 are selected from the 267 multipass image GLSL entries; the rest remain blocked.
 
 | Effect | Stable source ID |
 |---|---|
@@ -111,7 +111,7 @@ The Android GLES adapter now has 607 source-approved archive effects: 583 single
 | Brightness & Contrast (AE) | nova.effect.ae.brightnesscontrast |
 | Black & White (AE) | nova.effect.aeblackandwhite |
 
-This is a renderer registration batch, not yet physical-device pixel acceptance. GitHub Actions run [49544317547](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/49544317547) compiled all 607 generated fragment shaders with glslangValidator and passed the Android ARM64 effect-crate type-check. The 1,386 remaining archive entries stay discoverable but blocked from Apply until their texture, pass, host-uniform and parameter contracts receive dedicated adapters. AM and CapCraft remain catalogue-only for this batch until their own native shader renderers are connected. The previously mentioned 197 reusable effects have not been reconciled by stable ID against this archive, so they are not double-counted or claimed as reused.
+This is a renderer registration batch, not yet physical-device pixel acceptance. GitHub Actions run [49545960222](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/49545960222) compiled all 607 generated fragment shaders with glslangValidator and passed the Android ARM64 effect-crate type-check. The 1,384 remaining archive entries stay discoverable but blocked from Apply until their texture, pass, host-uniform and parameter contracts receive dedicated adapters. AM and CapCraft remain catalogue-only for this batch until their own native shader renderers are connected. The previously mentioned 197 reusable effects have not been reconciled by stable ID against this archive, so they are not double-counted or claimed as reused.
 
 ### Reviewed two-pass batch (Ae main layout)
 
@@ -139,7 +139,6 @@ This is a renderer registration batch, not yet physical-device pixel acceptance.
 | Classic Glow (Ultra Motion) | `nova.effect.ultramotion.glowclassic` |
 | Film Halation (Ultra Motion) | `nova.effect.ultramotion.halation` |
 | Unsharp Mask (VEGAS) | `nova.effect.vegasunsharpmask` |
-
 | Chromatic Glow (Ultra Motion) | `nova.effect.ultramotion.chromaticglow` |
 | Edge Blur (Ultra Motion) | `nova.effect.ultramotion.edgeblur` |
 
