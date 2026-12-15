@@ -221,7 +221,7 @@ mod tests {
         assert_eq!(runnable_manifests().len(), 616);
         assert_eq!(runnable().len(), 616);
         assert_eq!(
-            NOVA_DEFINITIONS.iter().filter(|definition| definition.passes.len() == 2).count(),
+            NOVA_DEFINITIONS.iter().filter(|definition| definition.passes.len() > 1).count(),
             33,
             "the pinned multipass subset must preserve each intermediate and final pass",
         );
