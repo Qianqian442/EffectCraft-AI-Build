@@ -155,7 +155,21 @@ jobs:
           grep -Fq 'ui.radio_value(choice, route.id.clone(), label)' effectcraft/crates/ui-egui/src/plugin_migration.rs
           grep -Fq '强制兼容 / 暴力移植子方案（全部展示）' effectcraft/crates/ui-egui/src/plugin_migration.rs
           grep -Fq '该选择目前记录为优先路线，不代表已执行转译或已安装。' effectcraft/crates/ui-egui/src/plugin_migration.rs
-          grep -Fq 'AI plug-in ZIP import and model downloads are intentionally handled only in the in-app 模型管理 screen.' .github/scripts/add_plugin_import_button.py
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path.cwd().parent / ".github/scripts/add_plugin_import_button.py"
+          if not script.is_file():
+              script = Path(".github/scripts/add_plugin_import_button.py")
+          source = script.read_text(encoding="utf-8")
+          assert "AI plug-in ZIP import and model downloads are intentionally handled only by the in-app 模型管理 screen." in source
+          manager = Path("android-ai-plugin/app/src/main/java/com/artcraft/effectcraft/aiassistant/PluginManagerActivity.kt")
+          if not manager.is_file():
+              manager = Path.cwd().parent / "android-ai-plugin/app/src/main/java/com/artcraft/effectcraft/aiassistant/PluginManagerActivity.kt"
+          ui = manager.read_text(encoding="utf-8")
+          assert 'text = "导入 AI 插件包 ZIP"' in ui
+          assert 'text = "直接下载 DeepSeek 本地模型（约 1.02 GB）"' in ui
+          print("Verified the dedicated in-app AI model manager owns ZIP import and model download.")
+          PY
           # AI plugin/model package import and model download belong to the dedicated model manager.
           grep -Fq '导入 AI 插件包 ZIP' android-ai-plugin/app/src/main/java/com/artcraft/effectcraft/aiassistant/PluginManagerActivity.kt
           grep -Fq '直接下载 DeepSeek 本地模型' android-ai-plugin/app/src/main/java/com/artcraft/effectcraft/aiassistant/PluginManagerActivity.kt
