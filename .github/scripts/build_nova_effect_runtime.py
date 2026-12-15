@@ -227,6 +227,8 @@ def main() -> int:
     shader_dir = out / "nova-shaders"
     shader_dir.mkdir(parents=True, exist_ok=True)
     generated: list[str] = []
+    supported_ids: set[str] = set()
+    catalog_only_manifests: list[str] = []
     skipped: dict[str, int] = {}
     reused_catalog = 0
 
@@ -439,6 +441,7 @@ def main() -> int:
                         (rust_slice_strings(targets), rust_f32(scale), rust_slice_strings(skip_zero),
                          rust_slice_strings(skip_equal), rust_slice_strings(skip_different))
                     )
+                supported_ids.add(manifest["id"])
                 generated.append(
                     "NovaDefinition { manifest_json: %s, "
                     "shader: include_str!(concat!(env!(\"OUT_DIR\"), \"/nova-shaders/%s\")), "
@@ -452,6 +455,65 @@ def main() -> int:
             if reason:
                 skipped[reason] = skipped.get(reason, 0) + 1
 
+    # Keep every archive item discoverable in all Effects & Presets layouts.
+    # Effects with a validated image shader use the real GLES plugin above. Other stages,
+    # JS effects and effects requiring host-owned inputs are added as visibly catalog-only
+    # entries; the UI blocks applying them instead of silently rendering a pass-through.
+    for item in catalog:
+        effect_id = item.get("id", "")
+        if effect_id in supported_ids or not effect_id or effect_id.startswith("ec.") or not re.fullmatch(r"[A-Za-z0-9._-]+", effect_id):
+            continue
+        xml_root = None
+        try:
+            xml_name = item.get("file")
+            if xml_name:
+                xml_root = ET.fromstring(archive.read("effects_xml/" + xml_name))
+        except (KeyError, ET.ParseError, UnicodeDecodeError):
+            xml_root = None
+
+        params = []
+        params_node = xml_root.find("params") if xml_root is not None else None
+        if params_node is not None:
+            seen_params = set()
+            for node in list(params_node):
+                if node.tag.lower() not in KNOWN_PARAM_TAGS:
+                    continue
+                try:
+                    parsed, _ = parse_param(node, "float")
+                except (ValueError, KeyError, TypeError):
+                    continue
+                for param in parsed:
+                    if param["id"] in seen_params:
+                        continue
+                    seen_params.add(param["id"])
+                    params.append(param)
+                    if len(params) >= 256:
+                        break
+                if len(params) >= 256:
+                    break
+
+        metadata = {
+            "api": 1,
+            "id": effect_id,
+            "name": item.get("name_en") or item.get("name") or effect_id,
+            "category": CATEGORY_ZH.get(item.get("category", ""), "其他效果"),
+            "version": "bundled",
+            "author": "Nova Effect SDK archive",
+            "description": item.get("desc_en") or item.get("desc") or "This archive effect needs a dedicated runtime stage.",
+            "params": params,
+        }
+        try:
+            # Mirror the plugin API's structural constraints before generating a manifest.
+            if not metadata["name"].strip() or not metadata["category"].strip():
+                continue
+            if len({p["id"] for p in params}) != len(params):
+                continue
+            catalog_only_manifests.append(
+                rust_raw(json.dumps(metadata, ensure_ascii=False, separators=(",", ":")))
+            )
+        except (KeyError, ValueError, TypeError):
+            continue
+
     source_lines = [
         "// Generated from Nova效果库-完整提取.zip; do not edit by hand.",
         "pub(super) static NOVA_DEFINITIONS: &[NovaDefinition] = &[",
@@ -459,11 +521,21 @@ def main() -> int:
         "];",
         "",
     ]
+    catalog_lines = [
+        "// Catalog-only metadata: these effects are discoverable but blocked from apply until their native stage exists.",
+        "pub(super) static NOVA_CATALOG_ONLY_MANIFESTS: &[&str] = &[",
+        *[line + "," for line in catalog_only_manifests],
+        "];",
+        "",
+    ]
+    (out / "nova_catalog_only_generated.rs").write_text("\\n".join(catalog_lines), encoding="utf-8")
     (out / "nova_effects_generated.rs").write_text("\n".join(source_lines), encoding="utf-8")
     report = {
         "archive": archive_path.name,
         "catalog_entries": len(catalog),
         "runtime_glsl_image_effects": len(generated),
+        "catalog_only_effects": len(catalog_only_manifests),
+        "discoverable_effect_entries": len(generated) + len(catalog_only_manifests),
         "skipped": dict(sorted(skipped.items())),
     }
     (out / "nova-import-report.json").write_text(
