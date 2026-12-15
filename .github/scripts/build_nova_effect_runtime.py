@@ -229,7 +229,7 @@ def main() -> int:
                         raise ValueError("unsupported texture scale")
                     textures.append((ident, source, texture_scale))
                 if not any(name == "inputImg" and source == "content"
-                           for name, source in textures):
+                           for name, source, _ in textures):
                     raise ValueError("no content input texture")
 
                 source = shader_source(archive, xml_name)
