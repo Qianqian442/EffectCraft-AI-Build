@@ -1672,6 +1672,13 @@ jobs:
         run: |
           python3 -m py_compile build-assets/.github/scripts/add_plugin_migration_progress.py
           python3 build-assets/.github/scripts/add_plugin_migration_progress.py
+          FRONTEND_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/menus/frontend.rs"
+          MIGRATION_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/plugin_migration.rs"
+          grep -Fq 'EFFECTCRAFT_ANDROID_AE_PLUGIN_MIGRATION_PROGRESS_V3' "$FRONTEND_RS"
+          grep -Fq 'intercept_if_native(app, path)' "$FRONTEND_RS"
+          grep -Fq 'MigrationMode::AggressivePort' "$MIGRATION_RS"
+          grep -Fq '"aex"' "$MIGRATION_RS"
+          echo 'Verified unified native-plugin interception and advanced migration default.'
 
       - name: Integrate Android ARM64 Wine/Proton, Box64 BOX32 and FEXCore runtime
         env:
