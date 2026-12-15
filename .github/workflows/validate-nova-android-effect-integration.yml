@@ -116,7 +116,7 @@ jobs:
           assert set(expected_runnable).issubset(set(report['runnable_source_ids'])), report
           assert len(report['runnable_multipass_source_ids']) == 33, report
           assert set(report['runnable_multipass_source_ids']) == set(expected_two_pass), report
-          assert report['catalog_only_effects'] == 1384, report
+          assert report['catalog_only_effects'] == 1375, report
           assert report['discoverable_effect_entries'] == 1991, report
           assert report['excluded_controller_effects'] == 6, report
           assert len(report['excluded_controller_ids']) == 6, report
@@ -130,7 +130,7 @@ jobs:
           assert 'nova_render_0' in runtime_generated
           assert 'nova_render_615' in runtime_generated
           shader_files = sorted(Path('/tmp/nova-effect-import/nova-runnable-shaders').glob('*.frag'))
-          assert len(shader_files) == 607, len(shader_files)
+          assert len(shader_files) == 616, len(shader_files)
           shared = json.loads(Path('/tmp/nova-effect-import/nova-effects-catalog.json').read_text())
           assert len(shared['entries']) == 1991, report
           assert len(shared.get('excluded_nonvisual_controllers', [])) == 6, report
