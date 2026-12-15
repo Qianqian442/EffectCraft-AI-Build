@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""Import the supplied Nova archive into AbsentMotion's shared effect browser.
+
+This is a catalogue bridge only: shaders are not labelled runnable until the
+AM SkSL backend has a validated translation. Existing effects win on ID/name.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import re
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path
+
+CATEGORY_NAMES = {
+    "stylize": "风格化", "procedural": "程序化", "key": "抠像与键控",
+    "color": "颜色校正", "generate": "生成", "generative": "生成",
+    "blur": "模糊与锐化", "distort": "扭曲与变形", "distortion": "失真",
+    "warp": "变形", "transition": "转场", "matte": "遮罩",
+    "3d": "三维", "text": "文字", "noise": "噪点与颗粒",
+    "motion": "运动", "lighting": "光照", "light": "光照",
+    "expressao": "表达式控制", "time": "时间", "utility": "工具",
+    "opacity": "不透明度", "repeat": "重复", "custom": "自定义",
+    "looks": "调色风格", "drawing": "绘画与边缘", "video": "视频",
+    "capcut": "剪映兼容", "nodevideo": "NodeVideo兼容", "cc": "CC效果",
+    "other": "其他",
+}
+KNOWN = {"slider", "spinner", "selector", "switch", "point", "color", "xyz", "orient", "hue-disc", "float", "checkbox"}
+PARAM_LABELS = {
+    "amount": "强度", "intensity": "强度", "opacity": "不透明度", "blend": "混合",
+    "radius": "半径", "size": "大小", "scale": "缩放", "angle": "角度",
+    "rotation": "旋转", "speed": "速度", "time": "时间", "progress": "进度",
+    "threshold": "阈值", "blur": "模糊", "brightness": "亮度", "contrast": "对比度",
+    "saturation": "饱和度", "hue": "色相", "strength": "强度", "width": "宽度",
+    "height": "高度", "center": "中心", "position": "位置", "color": "颜色",
+    "tint": "着色", "seed": "随机种子", "quality": "质量", "iterations": "迭代次数",
+}
+
+def norm(value: str) -> str:
+    return "".join(ch.lower() for ch in value if ch.isalnum())
+
+def slug(value: str) -> str:
+    value = re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_")
+    return value or "other"
+
+def number(value: str | None, fallback: float) -> float:
+    if value is None or value.strip() == "":
+        return fallback
+    result = float(value.strip().replace(",", "."))
+    if not math.isfinite(result):
+        raise ValueError("non-finite parameter value")
+    return result
+
+def color_value(value: str | None) -> str:
+    raw = (value or "#FFFFFF").strip().lower().lstrip("#")
+    if len(raw) == 6:
+        return "#ff" + raw
+    if len(raw) == 8:  # XML is #AARRGGBB; AM UI uses an eight-digit colour token.
+        a, r, g, b = raw[:2], raw[2:4], raw[4:6], raw[6:8]
+        return f"#{r}{g}{b}{a}"
+    return "#ffffffff"
+
+def param_label(node: ET.Element, ident: str) -> str:
+    return PARAM_LABELS.get(norm(ident), node.get("label-en") or node.get("label") or ident)
+
+def selector_options(node: ET.Element) -> list[str]:
+    raw = node.get("options")
+    if raw:
+        return [v.strip() for v in raw.split("|") if v.strip()]
+    return [child.get("label-en") or child.get("label") or child.get("value", "")
+            for child in list(node) if child.tag.lower() in ("choice", "option")]
+
+def parse_params(root: ET.Element) -> tuple[list[dict], bool]:
+    parent = root.find("params")
+    if parent is None:
+        return [], False
+    result: list[dict] = []
+    unsupported = False
+    seen: set[str] = set()
+
+    def add(ident: str, label: str, kind: str, default, **fields):
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) or ident in seen:
+            raise ValueError("invalid or duplicate parameter ID: " + ident)
+        seen.add(ident)
+        result.append({"id": ident, "label": label, "type": kind, "default": default, **fields})
+
+    for node in list(parent):
+        tag = node.tag.lower()
+        ident = node.get("id", "")
+        if tag in ("texture", "section", "tip"):
+            continue
+        if tag not in KNOWN:
+            unsupported = True
+            continue
+        if not ident:
+            unsupported = True
+            continue
+        label = param_label(node, ident)
+        if tag in ("slider", "spinner", "float"):
+            default = number(node.get("default", node.get("value")), 0.0)
+            low = number(node.get("min"), min(default - 100.0, 0.0))
+            high = number(node.get("max"), max(default + 100.0, 100.0))
+            if low >= high:
+                raise ValueError("invalid parameter range: " + ident)
+            step = abs(number(node.get("step"), 0.01)) or 0.01
+            add(ident, label, "float", min(max(default, low), high), min=low, max=high,
+                step=step, pixels=node.get("unit") == "px", unit=node.get("unit", ""))
+        elif tag in ("switch", "checkbox"):
+            default = node.get("default", "false").strip().lower() in ("true", "1", "yes")
+            add(ident, label, "switch", default)
+        elif tag == "selector":
+            options = selector_options(node)
+            if not options:
+                unsupported = True
+                continue
+            raw = node.get("default", "0")
+            try:
+                default = int(raw)
+            except ValueError:
+                default = next((i for i, option in enumerate(options) if option == raw), 0)
+            add(ident, label, "choice", min(max(default, 0), len(options) - 1), options=options)
+        elif tag == "point":
+            add(ident, label, "point",
+                [number(node.get("defaultX"), 0.5), number(node.get("defaultY"), 0.5)],
+                min=number(node.get("min"), -10000.0), max=number(node.get("max"), 10000.0),
+                pixels=node.get("unit") == "px")
+        elif tag == "color":
+            add(ident, label, "color", color_value(node.get("default", node.get("color"))))
+        elif tag == "hue-disc":
+            add(ident, label, "angle", number(node.get("default"), 0.0), min=0.0, max=360.0, step=1.0)
+        elif tag in ("xyz", "orient"):
+            try:
+                values = [float(v.strip()) for v in node.get("default", "0,0,0").split(",")]
+                values += [0.0] * (3 - len(values))
+            except Exception:
+                values = [0.0, 0.0, 0.0]
+            low, high = (-180.0, 180.0) if tag == "orient" else (-10000.0, 10000.0)
+            for axis, value in zip(("x", "y", "z"), values[:3]):
+                add(f"{ident}_{axis}", f"{label} {axis.upper()}", "float",
+                    min(max(value, low), high), min=low, max=high, step=0.1)
+    if len(result) > 256:
+        return result[:256], True
+    return result, unsupported
+
+def existing_names(effects_dir: Path, keys: list[str]) -> tuple[set[str], set[str]]:
+    names, ids = set(), set(keys)
+    for key in keys:
+        try:
+            item = json.loads((effects_dir / f"{key}.json").read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        for value in (item.get("name", ""), item.get("id", ""), *item.get("aliases", [])):
+            candidate = norm(str(value))
+            if candidate:
+                names.add(candidate)
+    return ids, names
+
+def patch_category_source(path: Path, category_names: dict[str, str]) -> None:
+    source = path.read_text(encoding="utf-8")
+    marker = "// NOVA_SHARED_EFFECT_CATALOG_V1"
+    if marker in source:
+        return
+    start = source.index("val Categories = linkedMapOf(")
+    end = source.index("\n\n        fun read", start)
+    block = source[start:end]
+    rows = "\n".join(f'            put({json.dumps(key)}, {json.dumps(value, ensure_ascii=False)})'
+                     for key, value in sorted(category_names.items()))
+    block += f".apply {{\n            {marker}\n{rows}\n        }}"
+    path.write_text(source[:start] + block + source[end:], encoding="utf-8")
+
+def patch_definition_source(path: Path) -> None:
+    source = path.read_text(encoding="utf-8")
+    if "NOVA_CATALOG_PENDING_STATUS_V1" in source:
+        return
+    old = '''            val native = json.optBoolean("native")
+            val sksl = json.optString("sksl").takeIf { it.isNotBlank() }
+            require(native || sksl != null) { "$key: no shader" }'''
+    new = '''            val native = json.optBoolean("native")
+            val sksl = json.optString("sksl").takeIf { it.isNotBlank() }
+            // NOVA_CATALOG_PENDING_STATUS_V1: metadata can be browsed without claiming a render backend.
+            val status = json.optString("status").ifBlank { "ok" }
+            require(native || sksl != null || status != "ok") { "$key: no shader" }'''
+    if old not in source:
+        raise SystemExit("EffectDefinition shader validation anchor changed")
+    source = source.replace(old, new, 1)
+    old2 = '''                parsed, if (native) null else sksl, native, since = json.optString("since").takeIf { it.isNotBlank() },'''
+    new2 = '''                parsed, if (native) null else sksl, native, status = status, since = json.optString("since").takeIf { it.isNotBlank() },'''
+    if old2 not in source:
+        raise SystemExit("EffectDefinition constructor anchor changed")
+    path.write_text(source.replace(old2, new2, 1), encoding="utf-8")
+
+def patch_browser_source(path: Path) -> None:
+    source = path.read_text(encoding="utf-8")
+    if "NOVA_PENDING_EFFECT_BADGE_V1" in source:
+        return
+    old = '''            Thumbnail(catalog, preset?.let(effect::thumbnail) ?: effect.thumbnail, Modifier.size((width - 7).dp).clip(RoundedCornerShape(5.dp)))
+            if (effect.isAdded) {'''
+    new = '''            Thumbnail(catalog, preset?.let(effect::thumbnail) ?: effect.thumbnail, Modifier.size((width - 7).dp).clip(RoundedCornerShape(5.dp)))
+            // NOVA_PENDING_EFFECT_BADGE_V1
+            if (!effect.available) Text("待接入", Modifier.align(Alignment.TopEnd).padding(3.dp)
+                .clip(RoundedCornerShape(3.dp)).background(Am.Field.copy(alpha = 0.92f))
+                .padding(horizontal = 4.dp, vertical = 2.dp), color = Am.OnDark, fontSize = 8.sp, maxLines = 1)
+            if (effect.isAdded) {'''
+    if old not in source:
+        raise SystemExit("AM EffectTile anchor changed")
+    path.write_text(source.replace(old, new, 1), encoding="utf-8")
+
+def main() -> int:
+    archive = Path(os.environ.get("NOVA_ARCHIVE", "vendor/nova-effects-source/Nova效果库-完整提取.zip")).resolve()
+    root = Path(os.environ.get("ABSENTMOTION_DIR", "")).resolve()
+    effects = root / "shared/assets/effects"
+    index_path = effects / "index.json"
+    if not archive.is_file() or not index_path.is_file():
+        raise SystemExit(f"Archive or AbsentMotion EffectCatalog missing: {archive} / {index_path}")
+    index = json.loads(index_path.read_text(encoding="utf-8"))
+    old_ids, old_names = existing_names(effects, index)
+    new_defs, reused, seen_names, categories = [], [], set(), {}
+    with zipfile.ZipFile(archive) as source:
+        items = json.loads(source.read("effects_catalog.json"))
+        for item in items:
+            source_id = item.get("id", "")
+            name_en = item.get("name_en") or item.get("name") or source_id
+            original_name = item.get("name") or name_en
+            candidate_names = {norm(name_en), norm(original_name), norm(source_id)} - {""}
+            if candidate_names & old_names or slug(source_id.split(".")[-1]) in old_ids or candidate_names & seen_names:
+                reused.append(source_id)
+                continue
+            raw_category = (item.get("category") or "other").strip()
+            category = "nova_" + slug(raw_category)
+            categories[category] = "Nova · " + CATEGORY_NAMES.get(raw_category.lower(), CATEGORY_NAMES["other"])
+            try:
+                xml = ET.fromstring(source.read("effects_xml/" + item["file"])) if item.get("file") else ET.Element("effect")
+                params, unsupported = parse_params(xml)
+            except Exception:
+                params, unsupported = [], True
+            key = "nova_" + slug(source_id.replace(".", "_"))
+            if key in old_ids or any(existing == key for existing, _ in new_defs):
+                key += "_" + hashlib.sha1(source_id.encode()).hexdigest()[:8]
+            tags = [v.strip() for v in (item.get("tags") or "").split(",") if v.strip()]
+            aliases = list(dict.fromkeys([original_name, name_en, source_id, *tags]))[:40]
+            description = (f"Nova 效果库 · {item.get('desc_en') or item.get('desc') or ''} "
+                           "AM 原生 SkSL 后端尚未完成验证；此条目已收录，暂不可应用。").strip()
+            new_defs.append((key, {
+                "id": key, "name": f"Nova · {name_en}", "category": category,
+                "description": description, "params": params, "status": "pending",
+                "aliases": aliases, "novaSourceId": source_id,
+                "novaSourceCategory": raw_category, "novaSourceStage": item.get("stage", ""),
+                "novaImplementation": item.get("impl", ""),
+            }))
+            seen_names.update(candidate_names)
+
+    patch_category_source(root / "shared/kotlin/app/absentmotion/effects/EffectCatalog.kt", categories)
+    patch_definition_source(root / "shared/kotlin/app/absentmotion/effects/EffectDefinition.kt")
+    patch_browser_source(root / "shared/kotlin/app/absentmotion/ui/editor/effects/EffectBrowser.kt")
+
+    zh_path = effects / "i18n/zh-CN.json"
+    zh = json.loads(zh_path.read_text(encoding="utf-8"))
+    zh.setdefault("categories", {}).update(categories)
+    zh_path.write_text(json.dumps(zh, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+    new_keys = {key for key, _ in new_defs}
+    for stale in effects.glob("nova_*.json"):
+        if stale.stem not in new_keys:
+            stale.unlink()
+    for key, definition in new_defs:
+        (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+    merged = list(dict.fromkeys(index + [key for key, _ in new_defs]))
+    index_path.write_text(json.dumps(merged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    report = {
+        "archive_entries": len(items), "new_entries": len(new_defs),
+        "reused_existing_entries": len(reused), "new_categories": len(categories),
+        "pending_not_runnable_in_am_yet": len(new_defs), "total_am_catalog": len(merged),
+    }
+    (root / "NOVA-EFFECTS-IMPORT-REPORT.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())
