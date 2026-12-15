@@ -425,10 +425,8 @@ impl GlesState {
         let input_texture = self.create_input_texture(width, height, &straight, &mut temp)?;
         let mut buffers: HashMap<&'static str, GLuint> = HashMap::new();
         for texture in definition.textures {
-            if let TextureSource::Buffer = texture.source {
-                let _ = texture.scale;
-                buffers.entry(texture.name).or_insert(input_texture);
-            }
+            let _ = texture.scale;
+            buffers.entry(texture.name).or_insert(input_texture);
         }
 
         let mut final_output: Option<(GLuint, GLuint)> = None;
@@ -738,8 +736,8 @@ impl GlesState {
                         let point = params.point(id);
                         glUniform2f(
                             location,
-                            (point[0] as f32 / width.max(1.0)),
-                            (point[1] as f32 / height.max(1.0)),
+                            point[0] as f32 / width.max(1.0),
+                            point[1] as f32 / height.max(1.0),
                         );
                     } else {
                         glUniform2f(location, 0.0, 0.0);
