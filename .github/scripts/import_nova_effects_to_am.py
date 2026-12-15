@@ -347,10 +347,18 @@ def main() -> int:
         ))
 
         key = str(item.get("key") or ("nova_" + slug(source_id.replace(".", "_")))).replace("-", "_")
-        if key.casefold() in old_key_variants or any(existing == key for existing, _ in new_defs):
-            # Keep stable source ID distinct from an old local file key.
+        # Never overwrite an existing JSON definition, including an unindexed legacy
+        # definition or a Nova-tagged file found by the pre-import scan. Resolve every
+        # filename collision deterministically from the immutable source ID.
+        base_key = key
+        if key.casefold() in old_key_variants or (effects / f"{key}.json").exists() or any(existing == key for existing, _ in new_defs) or key in reused_legacy:
             import hashlib
-            key += "_" + hashlib.sha1(source_id.encode("utf-8")).hexdigest()[:8]
+            digest = hashlib.sha1(source_id.encode("utf-8")).hexdigest()[:10]
+            key = f"{base_key}_{digest}"
+            collision = 1
+            while key.casefold() in old_key_variants or (effects / f"{key}.json").exists() or any(existing == key for existing, _ in new_defs) or key in reused_legacy:
+                collision += 1
+                key = f"{base_key}_{digest}_{collision}"
 
         params = convert_shared_params(item.get("params", []))
         aliases = list(dict.fromkeys([source_name, source_id]))[:40]
@@ -387,7 +395,14 @@ def main() -> int:
 
     # Keep previously imported items on idempotent runs; never delete existing Nova IDs.
     for key, definition in new_defs:
-        (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        target = effects / f"{key}.json"
+        if target.exists():
+            existing = json.loads(target.read_text(encoding="utf-8"))
+            if not isinstance(existing, dict) or norm(str(existing.get("novaSourceId", ""))) != norm(str(definition.get("novaSourceId", ""))):
+                raise SystemExit(f"Refusing to overwrite an existing effect definition: {target}")
+            # A matching source identity is already represented; preserve its native definition.
+            continue
+        target.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
     # Re-scan after writing definitions. Some archives contain Nova-tagged legacy
     # JSON files that are not in index.json; the pre-import snapshot can miss files
