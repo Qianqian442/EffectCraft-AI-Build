@@ -126,7 +126,7 @@ jobs:
               "comparisons": comparisons
           }
           Path("nova-native-schema-comparison.json").write_text(
-              json.dumps(result, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+              json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
           )
           print("Nova/native parameter comparisons:", len(comparisons))
           print("Direct aliases approved:", result["direct_alias_approved_count"])
