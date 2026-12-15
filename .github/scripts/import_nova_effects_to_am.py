@@ -302,6 +302,10 @@ def main() -> int:
 
     index = json.loads(index_path.read_text(encoding="utf-8"))
     old_ids, old_names, old_aliases, already_imported, existing_nova_keys = existing_names(effects, index)
+    # The importer normalizes '-' to '_' in generated filenames. Compare against
+    # both forms of every existing key so a legacy hyphenated JSON file cannot be
+    # overwritten by a newly generated underscore key on the first pass.
+    old_key_variants = {variant.casefold() for key in old_ids for variant in (key, key.replace("-", "_"))}
     seen_source_ids = set(already_imported)
     new_defs, seen_names, categories = [], set(), {}
     reused_legacy: dict[str, dict] = {}
@@ -336,7 +340,7 @@ def main() -> int:
         ))
 
         key = str(item.get("key") or ("nova_" + slug(source_id.replace(".", "_")))).replace("-", "_")
-        if key in old_ids or any(existing == key for existing, _ in new_defs):
+        if key.casefold() in old_key_variants or any(existing == key for existing, _ in new_defs):
             # Keep stable source ID distinct from an old local file key.
             import hashlib
             key += "_" + hashlib.sha1(source_id.encode("utf-8")).hexdigest()[:8]
