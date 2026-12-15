@@ -268,10 +268,8 @@ def main() -> int:
     zh.setdefault("categories", {}).update(categories)
     zh_path.write_text(json.dumps(zh, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
-    new_keys = {key for key, _ in new_defs}
-    for stale in effects.glob("nova_*.json"):
-        if stale.stem not in new_keys:
-            stale.unlink()
+    # Do not delete previously imported Nova metadata on an idempotent second run.
+    # A source ID already present in index.json is intentionally reused as-is.
     for key, definition in new_defs:
         (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 

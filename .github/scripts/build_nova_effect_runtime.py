@@ -241,7 +241,7 @@ def main() -> int:
                 skipped[reason] = skipped.get(reason, 0) + 1
 
     (out / "nova_effects_generated.rs").write_text(
-        "// No source shader payload is embedded.\\npub(super) static NOVA_DEFINITIONS: &[NovaDefinition] = &[];\\n",
+        "// No source shader payload is embedded.\npub(super) static NOVA_DEFINITIONS: &[NovaDefinition] = &[];\n",
         encoding="utf-8"
     )
     catalog_lines = [
@@ -251,10 +251,10 @@ def main() -> int:
         "];",
         "",
     ]
-    (out / "nova_catalog_only_generated.rs").write_text("\\n".join(catalog_lines), encoding="utf-8")
+    (out / "nova_catalog_only_generated.rs").write_text("\n".join(catalog_lines), encoding="utf-8")
     (out / "nova-effects-catalog.json").write_text(
         json.dumps({"version": 1, "source": "Nova effects archive metadata", "entries": shared_entries},
-                   ensure_ascii=False, indent=2) + "\\n",
+                   ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     report = {
