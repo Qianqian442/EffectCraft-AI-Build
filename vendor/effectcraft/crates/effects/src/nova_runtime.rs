@@ -1,27 +1,160 @@
-//! Metadata-only Nova entries for the Android Effects & Presets browser.
-//!
-//! The supplied archive has unresolved per-file redistribution provenance. This module imports
-//! only effect IDs, display names, categories and parameter metadata. It deliberately does not
-//! embed or execute any supplied GLSL, JavaScript, texture, preview, or binary payload.
+//! Nova effect runtime and metadata-only discovery catalogue for Android.
 use std::sync::OnceLock;
 
-use crate::plugin::{self, PluginManifest};
+use crate::{
+    Buf, EffectCtx, EffectSpec, RenderFn,
+    plugin::{self, PluginFrame, PluginManifest, PluginParams},
+};
 
+#[cfg(target_os = "android")]
+mod gles;
+
+#[derive(Clone, Copy)]
+enum TextureSource {
+    Buffer,
+}
+
+#[derive(Clone, Copy)]
+enum UniformKind {
+    Float,
+    Int,
+    Bool,
+    Vec2,
+    Vec3,
+    Vec4,
+    Mat4,
+    Sampler2D,
+}
+
+struct PassSpec {
+    scale: f32,
+    targets: &'static [&'static str],
+    skip_if_zero: &'static [&'static str],
+    skip_if_equal: &'static [&'static str],
+    skip_if_different: &'static [&'static str],
+}
+
+struct TextureSpec {
+    name: &'static str,
+    source: TextureSource,
+    scale: f32,
+}
+
+struct UniformBinding {
+    name: &'static str,
+    kind: UniformKind,
+    texture_source: Option<TextureSource>,
+    params: &'static [&'static str],
+}
+
+struct NovaDefinition {
+    shader: &'static str,
+    passes: &'static [PassSpec],
+    textures: &'static [TextureSpec],
+    uniforms: &'static [UniformBinding],
+}
+
+include!(concat!(env!("OUT_DIR"), "/nova_effects_generated.rs"));
 include!(concat!(env!("OUT_DIR"), "/nova_catalog_only_generated.rs"));
 
-fn catalog_only_render(_ctx: &crate::EffectCtx, buf: crate::Buf) -> crate::Buf {
-    // Metadata-only rows are blocked from Apply/drag by is_catalog_only().
-    // This pass-through is only a defensive fallback for older project files.
+fn leak(value: String) -> &'static str {
+    Box::leak(value.into_boxed_str())
+}
+
+fn runnable_manifests() -> &'static Vec<PluginManifest> {
+    static MANIFESTS: OnceLock<Vec<PluginManifest>> = OnceLock::new();
+    MANIFESTS.get_or_init(|| {
+        let mut manifests = Vec::with_capacity(NOVA_RUNNABLE_MANIFESTS.len());
+        for raw in NOVA_RUNNABLE_MANIFESTS {
+            match serde_json::from_str::<PluginManifest>(raw) {
+                Ok(manifest) => {
+                    if let Err(error) = manifest.validate() {
+                        log::warn!("Nova runnable manifest {} failed validation: {error}", manifest.id);
+                    } else {
+                        manifests.push(manifest);
+                    }
+                }
+                Err(error) => log::warn!("Nova runnable manifest could not be decoded: {error}"),
+            }
+        }
+        manifests
+    })
+}
+
+/// Native GLES-backed Nova effects. Each definition has a dedicated render trampoline.
+pub(super) fn runnable() -> &'static [EffectSpec] {
+    static SPECS: OnceLock<Vec<EffectSpec>> = OnceLock::new();
+    SPECS.get_or_init(|| {
+        let manifests = runnable_manifests();
+        let existing_ids: std::collections::HashSet<String> = crate::registry()
+            .iter()
+            .map(|spec| spec.id.to_string())
+            .chain(plugin::plugins().iter().map(|spec| spec.id.to_string()))
+            .collect();
+        let mut specs = Vec::with_capacity(manifests.len());
+        for (index, manifest) in manifests.iter().enumerate() {
+            if index >= NOVA_DEFINITIONS.len() || index >= NOVA_RENDERERS.len() {
+                log::warn!("Nova runnable definition/trampoline count mismatch at index {index}");
+                continue;
+            }
+            if existing_ids.contains(&manifest.id) {
+                continue;
+            }
+            specs.push(EffectSpec {
+                id: leak(manifest.id.clone()),
+                name: leak(manifest.name.clone()),
+                category: leak(manifest.category.clone()),
+                params: manifest.params.iter().map(plugin::param_spec).collect(),
+                render: NOVA_RENDERERS[index],
+                gpu: true,
+                float: false,
+            });
+        }
+        specs.sort_by(|a, b| a.category.cmp(b.category).then(a.name.cmp(b.name)));
+        log::info!("Nova GLES runtime: {} native shader effects wired", specs.len());
+        specs
+    }).as_slice()
+}
+
+fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
+    let (Some(definition), Some(manifest)) =
+        (NOVA_DEFINITIONS.get(index), runnable_manifests().get(index))
+    else {
+        log::warn!("Nova render trampoline index {index} is out of range");
+        return buf;
+    };
+    let flat = plugin::flatten(manifest, ctx, &buf);
+    let params = PluginParams { manifest, flat: &flat };
+    let original = buf.img.data.clone();
+    let width = buf.img.width;
+    let height = buf.img.height;
+    let result = {
+        let mut frame = PluginFrame {
+            width,
+            height,
+            pixels: &mut buf.img.data,
+            scale: buf.scale,
+        };
+        gles::render(definition, &mut frame, &params, ctx.time)
+    };
+    if let Err(error) = result {
+        buf.img.data = original;
+        log::warn!("Nova GLES effect {} failed: {error}", manifest.id);
+    }
     buf
 }
 
-/// Return Nova metadata rows once. Existing native IDs win; same display names do not collide,
-/// because the catalog may legitimately contain distinct implementations sharing a name.
-pub(super) fn catalog_only() -> Vec<&'static crate::EffectSpec> {
-    static SPECS: OnceLock<Vec<&'static crate::EffectSpec>> = OnceLock::new();
+fn catalog_only_render(_ctx: &EffectCtx, buf: Buf) -> Buf {
+    // Metadata-only rows remain blocked from Apply/drag by is_catalog_only().
+    buf
+}
+
+/// Return Nova metadata rows which do not yet have a validated native renderer.
+pub(super) fn catalog_only() -> &'static [EffectSpec] {
+    static SPECS: OnceLock<Vec<EffectSpec>> = OnceLock::new();
     SPECS.get_or_init(|| {
-        let existing_ids: std::collections::HashSet<String> =
-            crate::registry().iter().map(|spec| spec.id.to_string()).collect();
+        let runnable_ids: std::collections::HashSet<&str> =
+            runnable().iter().map(|spec| spec.id).collect();
         let mut specs = Vec::new();
         let mut invalid = 0usize;
 
@@ -39,35 +172,38 @@ pub(super) fn catalog_only() -> Vec<&'static crate::EffectSpec> {
                 log::warn!("Nova catalogue metadata {} failed validation: {error}", manifest.id);
                 continue;
             }
-            if existing_ids.contains(&manifest.id) {
+            if runnable_ids.contains(manifest.id.as_str()) {
                 continue;
             }
 
-            let id = manifest.id.clone();
-            let spec: &'static crate::EffectSpec = Box::leak(Box::new(crate::EffectSpec {
-                id: Box::leak(id.into_boxed_str()),
-                name: Box::leak(manifest.name.clone().into_boxed_str()),
-                category: Box::leak(manifest.category.clone().into_boxed_str()),
+            specs.push(EffectSpec {
+                id: leak(manifest.id.clone()),
+                name: leak(manifest.name.clone()),
+                category: leak(manifest.category.clone()),
                 params: manifest.params.iter().map(plugin::param_spec).collect(),
                 render: catalog_only_render,
                 gpu: false,
-                float: true,
-            }));
-            specs.push(spec);
+                float: false,
+            });
         }
 
         if invalid > 0 {
             log::warn!("Nova catalogue skipped {invalid} invalid metadata entries");
         }
         specs.sort_by(|a, b| a.category.cmp(b.category).then(a.name.cmp(b.name)));
-        log::info!("Nova metadata catalogue: {} discoverable, apply disabled pending licensed renderers", specs.len());
+        log::info!(
+            "Nova metadata catalogue: {} discoverable, apply disabled pending renderers",
+            specs.len()
+        );
         specs
-    }).clone()
+    }).as_slice()
 }
 
 pub(super) fn is_catalog_only(id: &str) -> bool {
     catalog_only().iter().any(|spec| spec.id == id)
 }
 
-/// No executable Nova shaders are bundled. Retain the hook used by the shared registry.
-pub(super) fn register_bundled() {}
+pub(super) fn register_bundled() {
+    let _ = runnable();
+    let _ = catalog_only();
+}
