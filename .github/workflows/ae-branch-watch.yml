@@ -1,0 +1,63 @@
+name: Ae Branch Watch
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: ae-branch-watch
+  cancel-in-progress: true
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Inspect current Ae development branch
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const branch = "Qianqian442-patch-1";
+            const ref = await github.rest.repos.getBranch({ owner, repo, branch });
+            const head = ref.data.commit.sha;
+            const runs = await github.rest.actions.listWorkflowRunsForRepo({
+              owner, repo, branch, per_page: 100
+            });
+            const relevant = runs.data.workflow_runs.filter(run => {
+              const name = (run.name || "").toLowerCase();
+              const file = (run.path || "").toLowerCase();
+              return /nova|effect|am-|capcraft|desktop-plugin|android|apk/.test(name + " " + file);
+            }).slice(0, 30);
+            const active = relevant.filter(r => r.status !== "completed");
+            const failed = relevant.filter(r => r.status === "completed" && r.conclusion !== "success");
+            const recent = relevant.slice(0, 15);
+            const lines = [
+              "# Ae branch watch",
+              "",
+              "- Branch: `" + branch + "`",
+              "- HEAD: `" + head + "`",
+              "- Checked: " + new Date().toISOString(),
+              "- Relevant workflow runs inspected: " + relevant.length,
+              "- Active: " + active.length,
+              "- Completed non-success: " + failed.length,
+              "",
+              "## Latest relevant runs"
+            ];
+            for (const run of recent) {
+              lines.push("- [" + run.name + "](" + run.html_url + ") — " +
+                run.status + (run.conclusion ? " / " + run.conclusion : "") +
+                " — " + run.head_sha.slice(0, 8));
+            }
+            if (relevant.length === 0) lines.push("- No matching workflow runs found.");
+            lines.push("", "> Read-only monitoring only. This workflow does not modify source code, rerun jobs, or claim that effects are executable.");
+            await core.summary.addRaw(lines.join("\n")).write();
+            core.setOutput("branch_head", head);
+            core.setOutput("active_runs", String(active.length));
+            core.setOutput("failed_runs", String(failed.length));
