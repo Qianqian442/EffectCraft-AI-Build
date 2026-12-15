@@ -24,7 +24,7 @@ concurrency:
 jobs:
   metadata-ledger:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - name: Check out uploaded archive and metadata-only builder
         uses: actions/checkout@v4
@@ -33,6 +33,62 @@ jobs:
           set -euo pipefail
           python3 -m py_compile tools/build_nova_metadata_ledger.py
           python3 tools/build_nova_metadata_ledger.py
+      - name: Install stable Rust for native parameter schema introspection
+        uses: dtolnay/rust-toolchain@stable
+      - name: Dump the real EffectCraft native parameter schemas
+        working-directory: vendor/effectcraft
+        run: |
+          set -euo pipefail
+          mkdir -p crates/effects/tests
+          cat > crates/effects/tests/nova_reuse_schema.rs <<'RUST'
+          use effectcraft_effects::registry;
+          #[test]
+          fn dump_native_parameter_schema_for_nova_candidates() {
+              let ids = [
+                  "ec.utility.applylut",
+                  "ec.channel.arithmetic",
+                  "ec.generate.beam",
+                  "ec.blur.channel",
+                  "ec.generate.ellipse",
+                  "ec.color.huesaturation",
+                  "ec.transition.iriswipe",
+                  "ec.noise.median",
+                  "ec.noise.noisehls",
+                  "ec.channel.removecolormatting",
+                  "ec.sim.shatter",
+                  "ec.matte.simplechoker",
+                  "ec.channel.solidcomposite",
+                  "ec.key.spill",
+                  "ec.stylize.posterize",
+                  "ec.channel.invert",
+                  "ec.key.unmult",
+              ];
+              let mut rows = Vec::new();
+              for id in ids {
+                  let spec = registry().iter().find(|item| item.id == id)
+                      .unwrap_or_else(|| panic!("native effect missing from registry: {id}"));
+                  let params: Vec<_> = spec.params.iter().map(|p| serde_json::json!({
+                      "id": p.id,
+                      "name": p.name,
+                      "default_debug": format!("{:?}", p.default),
+                      "ui_debug": format!("{:?}", p.ui)
+                  })).collect();
+                  rows.push(serde_json::json!({
+                      "effect_id": spec.id,
+                      "effect_name": spec.name,
+                      "category": spec.category,
+                      "parameter_count": spec.params.len(),
+                      "parameters": params
+                  }));
+              }
+              assert_eq!(rows.len(), 17);
+              let output = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                  .join("../../nova-native-parameter-schema.json");
+              std::fs::write(output, serde_json::to_vec_pretty(&rows).expect("serialize schemas"))
+                  .expect("write native parameter schemas");
+          }
+          RUST
+          cargo test -p effectcraft-effects --test nova_reuse_schema -- --nocapture
       - name: Validate ledger invariants
         run: |
           python3 - <<'PY'
@@ -48,6 +104,10 @@ jobs:
           assert report["native_catalog_effects"] >= 250
           assert all("native_match_status" in row and "native_match_candidates" in row for row in report["records"])
           reuse = json.loads(Path("nova-native-reuse-candidates.json").read_text(encoding="utf-8"))
+          native = json.loads(Path("vendor/effectcraft/nova-native-parameter-schema.json").read_text(encoding="utf-8"))
+          assert len(native) == 17 and len({row["effect_id"] for row in native}) == 17
+          assert all(len(row["parameters"]) == row["parameter_count"] for row in native)
+          assert all(len(row["nova_parameter_schema"]) == row["parameter_elements"] for row in reuse["candidates"])
           assert reuse["status"] == "CANDIDATE_SHORTLIST_ONLY_NOT_IMPORTED"
           assert reuse["candidate_count"] == len(reuse["candidates"])
           assert reuse["candidate_count"] == report["native_reuse_candidate_count"]
@@ -65,5 +125,6 @@ jobs:
           path: |
             nova-effect-review-ledger.json
             nova-native-reuse-candidates.json
+            vendor/effectcraft/nova-native-parameter-schema.json
           if-no-files-found: error
           retention-days: 30
