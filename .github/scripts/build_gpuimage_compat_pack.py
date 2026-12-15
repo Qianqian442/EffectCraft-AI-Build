@@ -214,14 +214,45 @@ def main() -> None:
     required_version = f'const BUILTIN_EFFECTS_VERSION: &str = "{BUILTIN_VERSION}";'
     if required_version not in builder:
         fail(f"Android 内置效果安装版本必须为 {BUILTIN_VERSION}")
-    entries = "".join(
-        f'            ("ec_gpuimage_{slug}.wasm", include_bytes!("../../../assets/gpuimage-compat/ec_gpuimage_{slug}.wasm")),\n'
-        for slug in MODULES
-    )
     if MARKER not in builder:
-        if builder.count(ANCHOR) != 1:
-            fail("无法唯一定位 Android 内置 WASM 模块数组，拒绝盲目修改")
-        builder = builder.replace(ANCHOR, entries + ANCHOR, 1)
+        # Match the sapphire anchor independent of the indentation imposed by
+        # YAML block scalars or the surrounding Rust build script formatting.
+        anchor_pattern = re.compile(
+            r'(?m)^(?P<indent>[ \\t]*)\\("ec_sapphire_textureflux\\.wasm", '
+            r'include_bytes!\\("\\\.\\./\\.\\./\\.\\./assets/sapphire-compat/'
+            r'ec_sapphire_textureflux\\.wasm"\\)\\),[ \\t]*        builder = builder.replace(
+            "let bundled_modules: &[(&str, &[u8])] = &[",
+            f"// {MARKER}\nlet bundled_modules: &[(&str, &[u8])] = &[",
+            1,
+        )
+        builder_path.write_text(builder, encoding="utf-8")
+    else:
+        missing = [
+            f'include_bytes!("../../../assets/gpuimage-compat/ec_gpuimage_{slug}.wasm")'
+            for slug in MODULES
+            if f'include_bytes!("../../../assets/gpuimage-compat/ec_gpuimage_{slug}.wasm")' not in builder
+        ]
+        if missing:
+            fail("GPUImage 插件包标记存在但内置模块引用不完整：" + "; ".join(missing))
+
+    print(f"已编译并登记 {len(records)} 个 GPUImage 兼容滤镜。")
+    print("许可：Apache-2.0；实现：独立 Rust/WASM 渲染器；清单及 NOTICE 已写入效果资源目录。")
+
+
+if __name__ == "__main__":
+    main()
+
+        )
+        anchors = list(anchor_pattern.finditer(builder))
+        if len(anchors) != 1:
+            fail(f"无法唯一定位 Android 内置 WASM 模块数组，找到 {len(anchors)} 个 sapphire 锚点")
+        anchor = anchors[0]
+        indent = anchor.group("indent")
+        entries = "".join(
+            f'{indent}("ec_gpuimage_{slug}.wasm", include_bytes!("../../../assets/gpuimage-compat/ec_gpuimage_{slug}.wasm")),\\n'
+            for slug in MODULES
+        )
+        builder = builder[:anchor.start()] + entries + builder[anchor.start():]
         builder = builder.replace(
             "let bundled_modules: &[(&str, &[u8])] = &[",
             f"// {MARKER}\nlet bundled_modules: &[(&str, &[u8])] = &[",
