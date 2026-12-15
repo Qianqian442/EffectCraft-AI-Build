@@ -700,7 +700,13 @@ pub fn find(id: &str) -> Option<&'static EffectSpec> {
         .or_else(|| plugin::plugins().into_iter().find(|s| s.id == id))
         .or_else(|| {
             #[cfg(target_os = "android")]
-            { nova_runtime::catalog_only().into_iter().find(|s| s.id == id) }
+            { nova_runtime::runnable().iter().find(|s| s.id == id) }
+            #[cfg(not(target_os = "android"))]
+            { None }
+        })
+        .or_else(|| {
+            #[cfg(target_os = "android")]
+            { nova_runtime::catalog_only().iter().find(|s| s.id == id) }
             #[cfg(not(target_os = "android"))]
             { None }
         })
@@ -715,7 +721,9 @@ pub fn all() -> Vec<&'static EffectSpec> {
     let mut v: Vec<&'static EffectSpec> = registry().iter().collect();
     v.extend(plugins);
     #[cfg(target_os = "android")]
-    v.extend(nova_runtime::catalog_only());
+    v.extend(nova_runtime::runnable().iter());
+    #[cfg(target_os = "android")]
+    v.extend(nova_runtime::catalog_only().iter());
     v.sort_by(|a, b| a.category.cmp(b.category).then(a.name.cmp(b.name)));
     v
 }
@@ -724,6 +732,8 @@ pub fn all() -> Vec<&'static EffectSpec> {
 pub fn categories() -> Vec<&'static str> {
     let mut v: Vec<&'static str> = CATEGORIES.to_vec();
     let mut extra: Vec<&'static str> = plugin::plugins().iter().map(|s| s.category).filter(|c| !CATEGORIES.contains(c)).collect();
+    #[cfg(target_os = "android")]
+    extra.extend(nova_runtime::runnable().iter().map(|s| s.category).filter(|c| !CATEGORIES.contains(c)));
     #[cfg(target_os = "android")]
     extra.extend(nova_runtime::catalog_only().iter().map(|s| s.category).filter(|c| !CATEGORIES.contains(c)));
     extra.sort_unstable();
