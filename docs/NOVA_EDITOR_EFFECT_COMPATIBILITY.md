@@ -64,11 +64,11 @@ NovaVision's v0.756.0 release notes publicly name the effects below. This table 
 
 The native EffectCraft catalogue also includes related Blur, Distort, Generate, Simulation, Stylize, Color Correction and Transition entries. These native entries are available to the EffectCraft engine dependency used by the Android launcher, but each still requires final APK and on-device preview/export verification.
 
-## Native EffectCraft reuse candidate batch
+## Native EffectCraft name-match review batch
 
-The metadata ledger now emits a second machine-readable file, `nova-native-reuse-candidates.json`. Its conservative first pass only includes rows whose normalized names match exactly, whose XML parameter-element count equals the native catalogue's parameter count, whose XML has no unresolved asset reference, and which contain no detected decompilation/provenance marker. No source effect payload is copied or executed.
+The metadata ledger emits `nova-native-reuse-candidates.json`, containing a 17-row exact-name review set plus a separate direct-reuse candidate list. The earlier 17-row prefilter counted each source `texture` input as if it were an editable parameter. That was not a valid parity test: a source texture is the effect input, not a control the user can edit.
 
-The first pass identifies **17 candidate mappings** to effects already present in EffectCraft's 308-effect native engine. These are reuse candidates, not 17 newly imported effects and not yet confirmed aliases. Each still requires parameter-ID/order/type/unit, default/range, keyframe, representative-frame render, and Android preview/export checks before an importer may automatically redirect to the native effect.
+The corrected comparison excludes `texture` nodes before comparing parameter counts. All 17 exact-name rows then have a native parameter-count mismatch; **zero direct aliases are approved**. The rows below remain review leads only. They must not be routed to these native effects as-is. A future compatibility adapter must explicitly map IDs, types, ranges, units, defaults, options, keyframes and render behavior, or the effect needs a separate clean-room implementation. No Nova source payload is copied or executed.
 
 | Nova catalogue ID | Existing native EffectCraft ID |
 |---|---|
