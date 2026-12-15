@@ -223,6 +223,8 @@ def find_legacy_name_matches(effects_dir: Path, keys: list[str], source_name: st
             item = json.loads((effects_dir / f"{key}.json").read_text(encoding="utf-8"))
         except Exception:
             continue
+        if not isinstance(item, dict):
+            continue
         if item.get("novaSourceId"):
             continue
         candidates = {norm(str(item.get("name", ""))), norm(str(item.get("id", "")))}
