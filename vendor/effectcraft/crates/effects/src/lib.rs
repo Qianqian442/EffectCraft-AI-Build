@@ -51,6 +51,8 @@ pub mod paint;
 mod perspective;
 mod perspective2;
 pub mod plugin;
+#[cfg(target_os = "android")]
+mod nova_runtime;
 pub mod psim;
 pub mod puppet;
 pub mod roto;
@@ -692,12 +694,16 @@ pub fn registry() -> &'static [EffectSpec] {
 
 /// A built-in effect or a registered plug-in by id.
 pub fn find(id: &str) -> Option<&'static EffectSpec> {
+    #[cfg(target_os = "android")]
+    nova_runtime::register_bundled();
     registry().iter().find(|s| s.id == id).or_else(|| plugin::plugins().into_iter().find(|s| s.id == id))
 }
 
 /// Every effect: the built-ins ([`registry`]) and the registered plug-ins
 /// ([`plugin::register_plugin`]), sorted by category then name.
 pub fn all() -> Vec<&'static EffectSpec> {
+    #[cfg(target_os = "android")]
+    nova_runtime::register_bundled();
     let plugins = plugin::plugins();
     let mut v: Vec<&'static EffectSpec> = registry().iter().collect();
     if !plugins.is_empty() {
