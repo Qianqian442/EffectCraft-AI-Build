@@ -172,8 +172,10 @@ jobs:
           assert all("native_match_status" in row and "native_match_candidates" in row for row in report["records"])
           assert reuse["status"] == "SCHEMA_PREFILTER_COMPLETED_NO_DIRECT_ALIASES"
           assert reuse["metadata_review_count"] == len(reuse["metadata_reviews"])
-          assert reuse["candidate_count"] == len(reuse["candidates"]) == 0
-          assert report["native_reuse_candidate_count"] == 0
+          assert reuse["candidate_count"] == len(reuse["candidates"])
+          assert report["native_reuse_candidate_count"] == reuse["candidate_count"]
+          assert all(row.get("imported") is False and row.get("source_payload_copied") is False for row in reuse["candidates"])
+          assert all(row.get("status") == "CANDIDATE_REQUIRES_PARAMETER_SCHEMA_AND_RENDER_PARITY" for row in reuse["candidates"])
           assert report["native_name_review_count"] == reuse["metadata_review_count"]
           assert 0 < len(native) <= 17 and len({row["effect_id"] for row in native}) == len(native)
           assert len(comparison["comparisons"]) == reuse["metadata_review_count"]
