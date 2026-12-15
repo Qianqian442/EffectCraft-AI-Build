@@ -216,14 +216,14 @@ mod tests {
 
     #[test]
     fn alpha_from_max_is_registered_as_a_runnable_gles_effect() {
-        assert_eq!(NOVA_DEFINITIONS.len(), 607);
-        assert_eq!(NOVA_RENDERERS.len(), 607);
-        assert_eq!(runnable_manifests().len(), 607);
-        assert_eq!(runnable().len(), 607);
+        assert_eq!(NOVA_DEFINITIONS.len(), 616);
+        assert_eq!(NOVA_RENDERERS.len(), 616);
+        assert_eq!(runnable_manifests().len(), 616);
+        assert_eq!(runnable().len(), 616);
         assert_eq!(
             NOVA_DEFINITIONS.iter().filter(|definition| definition.passes.len() == 2).count(),
-            24,
-            "the pinned two-pass subset must preserve both intermediate and final passes",
+            33,
+            "the pinned multipass subset must preserve each intermediate and final pass",
         );
         for expected in [
             "Alpha from Max Color",
