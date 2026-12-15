@@ -137,6 +137,7 @@ on:
       - '.github/scripts/import_kadro_effects_to_capcraft.py'
       - '.github/scripts/import_nova_effects_to_capcraft.py'
       - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/scripts/import_nova_effects_to_am.py'
       - '.github/workflows/validate-nova-capcraft-catalog.yml'
       - '.github/workflows/validate-kadro-capcraft-import.yml'
       - '.github/workflows/validate-kadro-effect-import.yml'
