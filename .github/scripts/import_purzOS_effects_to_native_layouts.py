@@ -370,27 +370,25 @@ def main() -> None:
         shader="struct Params { "+", ".join(f"{p[0]}: f32" for p in cap_params)+" }\n"+wgsl.strip()+"\n"
         (folder/"effect.toml").write_text(manifest,encoding="utf-8")
         (folder/"effect.wgsl").write_text(shader,encoding="utf-8")
-        fixture='''[[probe]]
-name = "默认状态零混合保持原图"
-at = "default"
-params = { blend = 0.0 }
-input = [0.2, 0.3, 0.4, 1.0]
-expect = [0.2, 0.3, 0.4, 1.0]
-
-[[probe]]
-name = "最小参数零混合保持原图"
-at = "min"
-params = { blend = 0.0 }
-input = [0.2, 0.3, 0.4, 1.0]
-expect = [0.2, 0.3, 0.4, 1.0]
-
-[[probe]]
-name = "最大参数零混合保持原图"
-at = "max"
-params = { blend = 0.0 }
-input = [0.2, 0.3, 0.4, 1.0]
-expect = [0.2, 0.3, 0.4, 1.0]
-'''
+        # The catalogue contract requires one unmodified (empty params map)
+        # probe for each complete parameter state. Keep the probes useful by
+        # feeding opaque black: every port preserves black except the two
+        # colour-mapping effects, whose expected colours are explicit below.
+        default_black = [0.0, 0.0, 0.0, 1.0]
+        expected = {
+            "gradient-map": ([0.08, 0.04, 0.20, 1.0], default_black, [0.08, 0.04, 0.20, 1.0]),
+            "duotone": ([0.08, 0.04, 0.22, 1.0], default_black, [0.08, 0.04, 0.22, 1.0]),
+        }.get(effect["slug"], (default_black, default_black, default_black))
+        fixture_parts = []
+        for state, colour in zip(("default", "min", "max"), expected):
+            fixture_parts.append(
+                '[[probe]]\\n'
+                + f'name = "{state} parameter state"\\n'
+                + f'at = "{state}"\\n'
+                + 'input = [0.0, 0.0, 0.0, 1.0]\\n'
+                + 'expect = [' + ", ".join(str(value) for value in colour) + ']\\n'
+            )
+        fixture = "\\n".join(fixture_parts)
         (folder/"fixtures.toml").write_text(fixture,encoding="utf-8")
         parsed=tomllib.loads(manifest)
         assert parsed["effect"]["id"]=="capcraft.purzos-"+effect["slug"]
