@@ -610,12 +610,20 @@ def main() -> int:
                             f"expected {expected_contract!r}, got {actual_contract!r}"
                         )
                     if is_multipass_runtime:
+                        input_texture_nodes = [
+                            node for node in texture_nodes
+                            if node.get("id") == "inputImg" and node.get("src") == "content"
+                        ]
+                        buffer_texture_nodes = [
+                            node for node in texture_nodes
+                            if node.get("id") != "inputImg" and node.get("src") == "buffer"
+                        ]
                         if (
-                            len(texture_nodes) != 2
-                            or len([node for node in texture_nodes if node.get("id") == "inputImg" and node.get("src") == "content"]) != 1
-                            or len([node for node in texture_nodes if node.get("id") != "inputImg" and node.get("src") == "buffer"]) != 1
+                            len(texture_nodes) < 2
+                            or len(input_texture_nodes) != 1
+                            or len(buffer_texture_nodes) != len(texture_nodes) - 1
                         ):
-                            raise ValueError(f"{effect_id}: reviewed two-pass texture contract changed")
+                            raise ValueError(f"{effect_id}: reviewed multipass buffer-texture contract changed")
                     elif len(texture_nodes) != 1 or texture_nodes[0].get("id") != "inputImg" or texture_nodes[0].get("src") != "content":
                         raise ValueError(f"{effect_id}: only inputImg sourced from content is supported in this single-pass batch")
                     if [p["id"] for p in params] != [entry.split(":", 1)[1] for entry in expected_contract]:
