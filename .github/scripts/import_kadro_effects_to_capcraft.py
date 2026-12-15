@@ -331,7 +331,7 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
         raise ValueError(f"No native WGSL port exists for {key} ({source_id})")
     name, category, description, wgsl = PACKS[source_id]
     suffix = key.removeprefix("kadro-")
-    effect_id = "capcraft.kadro." + suffix
+    effect_id = "capcraft.kadro-" + suffix
     legacy_id = "kadro." + suffix
     # Derive the WGSL parameter contract from the actual shader. Double Vision
     # has a speed uniform in the pinned upstream source; older AM snapshots may
@@ -414,7 +414,7 @@ def main() -> None:
         manifest, shader = make_package(record.stem, definition, order)
         # Built-in IDs are owned by CapCraft's namespace. Preserve both source spellings
         # as aliases so existing AM/Kadro project links still resolve.
-        package_id = "capcraft.kadro." + record.stem.removeprefix("kadro-")
+        package_id = "capcraft.kadro-" + record.stem.removeprefix("kadro-")
         folder = package_root / package_id
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
