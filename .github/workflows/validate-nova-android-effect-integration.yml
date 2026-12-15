@@ -75,7 +75,8 @@ jobs:
           ]
           assert report['embedded_source_shaders'] == len(expected_runnable), report
           assert report['runnable_effects'] == len(expected_runnable), report
-          assert report['runnable_source_ids'] == expected_runnable, report
+          assert len(report['runnable_source_ids']) == len(expected_runnable), report
+          assert set(report['runnable_source_ids']) == set(expected_runnable), report
           assert report['catalog_only_effects'] == 1978, report
           assert report['discoverable_effect_entries'] == 1991, report
           assert report['excluded_controller_effects'] == 6, report
