@@ -927,8 +927,8 @@ jobs:
           python3 build-assets/.github/scripts/wire_native_layout_ui.py
           grep -Fq 'AE_NATIVE_LAYOUT_UI_WIRING_V1' "$EFFECTCRAFT_DIR/crates/ui-egui/src/hooks.rs"
           grep -Fq 'native_layout_buttons' "$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
-          grep -Fq 'open_native_layout: Some' artcraft/lib/launcher_generator.py
-          grep -Fq 'poll_native_layout_result: Some' artcraft/lib/launcher_generator.py
+          grep -Fq 'open_native_layout: Some' artcraft/lib/build-common.sh
+          grep -Fq 'poll_native_layout_result: Some' artcraft/lib/build-common.sh
           echo "EffectCraft UI now issues native AM/CapCraft Activity requests and consumes returned layout requests."
 
       - name: Download Box64 BOX32 Android ARM64 runtime
