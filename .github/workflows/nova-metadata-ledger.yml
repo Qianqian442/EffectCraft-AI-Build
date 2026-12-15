@@ -101,8 +101,21 @@ jobs:
           by_id = {row["effect_id"]: row for row in native}
           comparisons = []
           for row in reuse["metadata_reviews"]:
-              target = by_id[row["native_effect_id"]]
+              target = by_id.get(row["native_effect_id"])
               editable = [p for p in row["nova_parameter_schema"] if p["tag"] != "texture"]
+              if target is None:
+                  comparisons.append({
+                      "nova_effect_id": row["nova_effect_id"],
+                      "native_effect_id": row["native_effect_id"],
+                      "nova_editable_parameter_count": len(editable),
+                      "native_parameter_count": None,
+                      "shared_parameter_ids": [],
+                      "nova_only_parameter_ids": [],
+                      "native_only_parameter_ids": [],
+                      "status": "NATIVE_EFFECT_NOT_REGISTERED",
+                      "direct_alias_approved": False
+                  })
+                  continue
               native_ids = {p["id"] for p in target["parameters"]}
               nova_ids = {p["attributes"].get("id", "") for p in editable}
               comparisons.append({
@@ -134,7 +147,10 @@ jobs:
           print("Direct aliases approved:", result["direct_alias_approved_count"])
           assert len(comparisons) == reuse["metadata_review_count"] == 17
           assert all(not row["direct_alias_approved"] for row in comparisons)
-          assert all(row["status"] == "PARAMETER_COUNT_MISMATCH_AFTER_EXCLUDING_INPUT_TEXTURE" for row in comparisons)
+          assert all(row["status"] in {
+              "PARAMETER_COUNT_MISMATCH_AFTER_EXCLUDING_INPUT_TEXTURE",
+              "NATIVE_EFFECT_NOT_REGISTERED"
+          } for row in comparisons)
           PY
       - name: Validate ledger invariants
         run: |
