@@ -1676,9 +1676,9 @@ jobs:
           MIGRATION_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/plugin_migration.rs"
           grep -Fq 'EFFECTCRAFT_ANDROID_AE_PLUGIN_MIGRATION_PROGRESS_V3' "$FRONTEND_RS"
           grep -Fq 'intercept_if_native(app, path)' "$FRONTEND_RS"
-          grep -Fq 'MigrationMode::AggressivePort' "$MIGRATION_RS"
+          grep -Fq 'mode: MigrationMode::AutoBest' "$MIGRATION_RS"
           grep -Fq '"aex"' "$MIGRATION_RS"
-          echo 'Verified unified native-plugin interception and advanced migration default.'
+          echo 'Verified unified native-plugin interception and automatic best-route default.'
 
       - name: Integrate Android ARM64 Wine/Proton, Box64 BOX32 and FEXCore runtime
         env:
