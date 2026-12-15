@@ -7,9 +7,7 @@ on:
     paths:
       - '.github/scripts/import_nova_effects_to_am.py'
       - '.github/scripts/build_nova_effect_runtime.py'
-      - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/workflows/validate-nova-am-catalog.yml'
-      - '.github/workflows/build-effectcraft-ai.yml'
       - '.github/workflows/build-effectcraft-ai.yml'
       - 'vendor/nova-effects-source/**'
   pull_request:
@@ -17,7 +15,9 @@ on:
       - main
     paths:
       - '.github/scripts/import_nova_effects_to_am.py'
+      - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/workflows/validate-nova-am-catalog.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
       - 'vendor/nova-effects-source/**'
 
 permissions:
