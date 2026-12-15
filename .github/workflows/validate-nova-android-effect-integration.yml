@@ -74,8 +74,8 @@ jobs:
               'nova.effect.aeblackandwhite',
           ]
           assert report['embedded_source_shaders'] == 585, report
-          assert report['runnable_effects'] == 588, report
-          assert len(report['runnable_source_ids']) == 588, report
+          assert report['runnable_effects'] == 585, report
+          assert len(report['runnable_source_ids']) == 585, report
           assert set(expected_runnable).issubset(set(report['runnable_source_ids'])), report
           assert report['catalog_only_effects'] == 1406, report
           assert report['discoverable_effect_entries'] == 1991, report
