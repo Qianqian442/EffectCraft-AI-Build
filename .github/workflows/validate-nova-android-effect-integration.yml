@@ -1,0 +1,65 @@
+name: Validate Nova Android effect integration
+
+on:
+  push:
+    branches:
+      - Qianqian442-patch-1
+    paths:
+      - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/workflows/validate-nova-android-effect-integration.yml'
+      - 'vendor/nova-effects-source/**'
+      - 'vendor/effectcraft/crates/effects/**'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/workflows/validate-nova-android-effect-integration.yml'
+      - 'vendor/nova-effects-source/**'
+      - 'vendor/effectcraft/crates/effects/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-android-effect-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  import-and-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out source archive and importer
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Compile the importer
+        run: python -m py_compile .github/scripts/build_nova_effect_runtime.py
+
+      - name: Import the bundled GLSL effect catalog
+        run: |
+          rm -rf /tmp/nova-effect-import
+          mkdir -p /tmp/nova-effect-import
+          python .github/scripts/build_nova_effect_runtime.py \
+            'vendor/nova-effects-source/Nova效果库-完整提取.zip' \
+            /tmp/nova-effect-import
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path('/tmp/nova-effect-import/nova-import-report.json').read_text())
+          assert report['catalog_entries'] == 1997, report
+          assert report['runtime_glsl_image_effects'] >= 1000, report
+          assert Path('/tmp/nova-effect-import/nova_effects_generated.rs').is_file()
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Install Android Rust target
+        run: rustup target add aarch64-linux-android
+
+      - name: Type-check the Android effect crate
+        run: cargo check --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-effects --target aarch64-linux-android --locked
