@@ -379,7 +379,13 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
             "animate = true",
         ])
     lines.extend(["", "[wgsl]", 'entry = "effect.wgsl"', 'space = "display"', ""])
-    return "\n".join(lines), wgsl.strip() + "\n"
+    # CapCraft's shader compiler reads the WGSL Params struct directly; TOML
+    # declarations alone do not create uniform fields. Emit the exact typed
+    # contract from the manifest so every params.<key> accessor is valid.
+    params_fields = ", ".join(f"{parameter['id']}: f32" for parameter in definition["params"])
+    params_struct = f"struct Params {{ {params_fields} }}\\n" if params_fields else "struct Params { _unused: f32 }\\n"
+    shader_source = params_struct + wgsl.strip() + "\\n"
+    return "\\n".join(lines), shader_source
 
 def main() -> None:
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
