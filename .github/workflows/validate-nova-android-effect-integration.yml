@@ -95,17 +95,19 @@ jobs:
               'nova.effect.ultramotion.fakehdr',
               'nova.effect.ultramotion.glowclassic',
               'nova.effect.ultramotion.halation',
+              'nova.effect.ultramotion.chromaticglow',
+              'nova.effect.ultramotion.edgeblur',
               'nova.effect.vegasunsharpmask',
           ]
-          assert report['embedded_source_shaders'] == 605, report
+          assert report['embedded_source_shaders'] == 607, report
           assert report['runnable_effects'] == 605, report
           assert report['runnable_single_pass_effects'] == 583, report
-          assert report['runnable_multipass_effects'] == 22, report
+          assert report['runnable_multipass_effects'] == 24, report
           assert len(report['runnable_source_ids']) == 605, report
           assert set(expected_runnable).issubset(set(report['runnable_source_ids'])), report
           assert len(report['runnable_multipass_source_ids']) == 22, report
           assert set(report['runnable_multipass_source_ids']) == set(expected_two_pass), report
-          assert report['catalog_only_effects'] == 1386, report
+          assert report['catalog_only_effects'] == 1384, report
           assert report['discoverable_effect_entries'] == 1991, report
           assert report['excluded_controller_effects'] == 6, report
           assert len(report['excluded_controller_ids']) == 6, report
@@ -117,16 +119,16 @@ jobs:
           assert 'NOVA_RUNNABLE_MANIFESTS' in runtime_generated
           assert 'NOVA_DEFINITIONS' in runtime_generated
           assert 'nova_render_0' in runtime_generated
-          assert 'nova_render_604' in runtime_generated
+          assert 'nova_render_606' in runtime_generated
           shader_files = sorted(Path('/tmp/nova-effect-import/nova-runnable-shaders').glob('*.frag'))
-          assert len(shader_files) == 605, len(shader_files)
+          assert len(shader_files) == 607, len(shader_files)
           shared = json.loads(Path('/tmp/nova-effect-import/nova-effects-catalog.json').read_text())
           assert len(shared['entries']) == 1991, report
           assert len(shared.get('excluded_nonvisual_controllers', [])) == 6, report
           assert len({item['id'] for item in shared['entries']}) == len(shared['entries'])
           assert all(item['status'] == 'pending' for item in shared['entries'])
           print('Android shared Nova metadata catalogue contains 1,991 visual effects; six controls are excluded.')
-          print(f"Generated {len(shader_files)} single-/two-pass GLES shaders (583 single-pass + 22 two-pass) for GLES3 validation.")
+          print(f"Generated {len(shader_files)} single-/two-pass GLES shaders (583 single-pass + 24 two-pass) for GLES3 validation.")
           print(json.dumps(report, ensure_ascii=False, indent=2))
           PY
           set -euo pipefail
