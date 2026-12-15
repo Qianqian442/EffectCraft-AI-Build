@@ -760,7 +760,8 @@ def main() -> int:
         raise SystemExit(
             "Nova source count changed: expected 1,997 catalogue rows = "
             "1,991 visual effects + six non-visual expression controls; "
-            f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}"
+            f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}; "
+            f"runtime={len(runnable_manifests)}, multipass={runnable_multipass_source_ids!r}, skipped={skipped!r}"
         )
     if len(runnable_manifests) != 607 or len(runnable_multipass_source_ids) != 24:
         raise SystemExit(
