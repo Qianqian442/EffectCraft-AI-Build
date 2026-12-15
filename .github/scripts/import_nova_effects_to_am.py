@@ -231,21 +231,11 @@ def main() -> int:
             source_id = item.get("id", "")
             name_en = item.get("name_en") or item.get("name") or source_id
             original_name = item.get("name") or name_en
-            candidate_names = {norm(name_en), norm(original_name)} - {""}
+            # Stable source IDs are the only safe cross-run deduplication key.
+            # Same names, tags, or short ID suffixes can be distinct effects/stages.
             if source_id in already_imported:
                 continue
-            if slug(source_id.split(".")[-1]) in old_ids:
-                reused_by_id.append(source_id)
-                continue
-            if candidate_names & old_names:
-                reused_by_name.append(source_id)
-                continue
-            if candidate_names & old_aliases:
-                reused_by_alias.append(source_id)
-                continue
-            if candidate_names & seen_names:
-                reused_by_alias.append(source_id)
-                continue
+            candidate_names = {norm(name_en), norm(original_name)} - {""}
             raw_category = (item.get("category") or "other").strip()
             category = "nova_" + slug(raw_category)
             categories[category] = "Nova · " + CATEGORY_NAMES.get(raw_category.lower(), CATEGORY_NAMES["other"])
@@ -259,10 +249,9 @@ def main() -> int:
                 key += "_" + hashlib.sha1(source_id.encode()).hexdigest()[:8]
             tags = [v.strip() for v in (item.get("tags") or "").split(",") if v.strip()]
             aliases = list(dict.fromkeys([original_name, name_en, source_id, *tags]))[:40]
-            description = (f"Nova 效果库 · {item.get('desc_en') or item.get('desc') or ''} "
-                           "AM 原生 SkSL 后端尚未完成验证；此条目已收录，暂不可应用。").strip()
+            description = "已收录到统一效果目录。原始渲染代码未随应用分发；需独立授权的原生渲染实现并通过验证后才能应用。"
             new_defs.append((key, {
-                "id": key, "name": f"Nova · {name_en}", "category": category,
+                "id": key, "name": f"Nova · {name_en} ({source_id.split('.')[-1]})", "category": category,
                 "description": description, "params": params, "status": "pending",
                 "aliases": aliases, "novaSourceId": source_id,
                 "novaSourceCategory": raw_category, "novaSourceStage": item.get("stage", ""),
@@ -291,9 +280,9 @@ def main() -> int:
     report = {
         "archive_entries": len(items), "new_entries": len(new_defs),
         "already_imported_from_nova": len(already_imported),
-        "reused_by_stable_id": len(reused_by_id),
-        "reused_by_display_name": len(reused_by_name),
-        "reused_by_curated_alias": len(reused_by_alias),
+        "reused_by_stable_id": 0,
+        "reused_by_display_name": 0,
+        "reused_by_curated_alias": 0,
         "total_nova_entries": len(already_imported) + len(new_defs),
         "new_categories": len(categories),
         "pending_not_runnable_in_am_yet": len(already_imported) + len(new_defs),
