@@ -64,6 +64,32 @@ NovaVision's v0.756.0 release notes publicly name the effects below. This table 
 
 The native EffectCraft catalogue also includes related Blur, Distort, Generate, Simulation, Stylize, Color Correction and Transition entries. These native entries are available to the EffectCraft engine dependency used by the Android launcher, but each still requires final APK and on-device preview/export verification.
 
+## Native EffectCraft reuse candidate batch
+
+The metadata ledger now emits a second machine-readable file, `nova-native-reuse-candidates.json`. Its conservative first pass only includes rows whose normalized names match exactly, whose XML parameter-element count equals the native catalogue's parameter count, whose XML has no unresolved asset reference, and which contain no detected decompilation/provenance marker. No source effect payload is copied or executed.
+
+The first pass identifies **17 candidate mappings** to effects already present in EffectCraft's 308-effect native engine. These are reuse candidates, not 17 newly imported effects and not yet confirmed aliases. Each still requires parameter-ID/order/type/unit, default/range, keyframe, representative-frame render, and Android preview/export checks before an importer may automatically redirect to the native effect.
+
+| Nova catalogue ID | Existing native EffectCraft ID |
+|---|---|
+| `nova.effect.aeapplycolorlut` | `ec.utility.applylut` |
+| `nova.effect.ae.arithmetic` | `ec.channel.arithmetic` |
+| `nova.effect.ae.beam` | `ec.generate.beam` |
+| `nova.effect.ae.channelblur` | `ec.blur.channel` |
+| `nova.effect.ae.ellipse` | `ec.generate.ellipse` |
+| `nova.effect.aehuesat` | `ec.color.huesaturation` |
+| `nova.effect.ae.iriswipe` | `ec.transition.iriswipe` |
+| `nova.effect.ae.median` | `ec.noise.median` |
+| `nova.effect.ae.noisehls` | `ec.noise.noisehls` |
+| `nova.effect.ae.removecolormatting` | `ec.channel.removecolormatting` |
+| `nova.effect.ae-shatter` | `ec.sim.shatter` |
+| `nova.effect.ae.simplechoker` | `ec.matte.simplechoker` |
+| `nova.effect.ae.solidcomposite` | `ec.channel.solidcomposite` |
+| `nova.effect.ae.spillsuppressor` | `ec.key.spill` |
+| `gm.custom.posterize` | `ec.stylize.posterize` |
+| `nova.effect.invert` | `ec.channel.invert` |
+| `nova.effect.unmult` | `ec.key.unmult` |
+
 ## PR #106 batch verification snapshot
 
 - Native crosswalk: 1,997 source catalogue rows were compared by normalized name against the 308-entry Ae native catalogue. CI found 133 exact-name candidates, 210 similar-name candidates, and 1,654 without a strong name match. These are review candidates only; name similarity does not establish parameter or pixel parity.
