@@ -9,6 +9,8 @@ on:
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/workflows/validate-nova-am-catalog.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
       - 'vendor/nova-effects-source/**'
   pull_request:
     branches:
@@ -32,6 +34,8 @@ jobs:
     steps:
       - name: Check out importer and source archive
         uses: actions/checkout@v4
+      - name: Parse the complete Android build workflow
+        run: ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/build-effectcraft-ai.yml"); puts "Build workflow YAML parses successfully."'
       - name: Check out pinned native AM source
         uses: actions/checkout@v4
         with:
