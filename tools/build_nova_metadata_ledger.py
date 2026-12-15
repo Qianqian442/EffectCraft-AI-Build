@@ -19,6 +19,7 @@ from pathlib import Path
 
 ARCHIVE = Path(sys.argv[1] if len(sys.argv) > 1 else "vendor/nova-effects-source/Nova效果库-完整提取.zip")
 OUT = Path(sys.argv[2] if len(sys.argv) > 2 else "nova-effect-review-ledger.json")
+NATIVE_REUSE_OUT = OUT.with_name("nova-native-reuse-candidates.json")
 PARAM_TAGS = {"slider", "color", "point", "switch", "selector", "xyz", "angle", "vector", "texture", "input", "parameter"}
 PROVENANCE_MARKERS = ("decompiled", "apktool", "data.unity3d", "reverse engineered", "extracted from")
 SAFE_RUNTIME_ALIASES = {"content", "buffer", "layer", "spectrum", "waveform", "transparent", "input", "source"}
@@ -186,6 +187,67 @@ with zipfile.ZipFile(ARCHIVE) as archive:
             "imported": False
         })
 
+    # Reuse only independently licensed native EffectCraft implementations.
+    # This shortlist is not an automatic import: equal names/counts do not prove
+    # parameter order, defaults, units, keyframe behavior, or render parity.
+    native_reuse_candidates = []
+    for record in records:
+        candidates = record["native_match_candidates"]
+        best = candidates[0] if candidates else {}
+        eligible = (
+            record["native_match_status"] == "EXACT_NAME_REQUIRES_BEHAVIOUR_PARITY_CHECK"
+            and best.get("score") == 1.0
+            and record["review_status"] == "HOLD_LICENSE_AND_RUNTIME_REVIEW"
+            and not record["provenance_markers"]
+            and not record["unresolved_asset_references"]
+            and record["parameter_elements"] == best.get("native_parameter_count")
+        )
+        record["native_reuse_candidate"] = eligible
+        record["native_reuse_candidate_status"] = (
+            "CANDIDATE_REQUIRES_PARAMETER_SCHEMA_AND_RENDER_PARITY"
+            if eligible else "NOT_APPROVED_FOR_NATIVE_REUSE"
+        )
+        if eligible:
+            native_reuse_candidates.append({
+                "nova_effect_id": record["id"],
+                "nova_display_name": record["name"],
+                "nova_category": record["category"],
+                "native_effect_id": best["id"],
+                "native_display_name": best["name"],
+                "parameter_elements": record["parameter_elements"],
+                "native_parameter_count": best["native_parameter_count"],
+                "name_score": best["score"],
+                "status": "CANDIDATE_REQUIRES_PARAMETER_SCHEMA_AND_RENDER_PARITY",
+                "next_checks": [
+                    "parameter IDs, order, types and units",
+                    "default values and min/max ranges",
+                    "keyframe and expression behavior",
+                    "representative input-frame render comparison",
+                    "Android preview/export parity"
+                ],
+                "source_payload_copied": False,
+                "imported": False
+            })
+
+    native_reuse_report = {
+        "schema_version": 1,
+        "source_archive_sha256": sha256_file(ARCHIVE),
+        "native_reuse_candidate_count": len(native_reuse_candidates),
+        "native_reuse_candidate_status": "CANDIDATE_SHORTLIST_ONLY_NOT_IMPORTED",
+        "native_catalog_effects": len(native_effects),
+        "status": "CANDIDATE_SHORTLIST_ONLY_NOT_IMPORTED",
+        "candidate_rule": (
+            "Exact normalized name, identical parameter-element count, no unresolved "
+            "asset references, no provenance marker, and conservative metadata hold state."
+        ),
+        "candidate_count": len(native_reuse_candidates),
+        "candidates": native_reuse_candidates,
+        "notice": (
+            "This shortlist does not prove parameter schema, defaults, visual parity, "
+            "redistribution rights for source payloads, or Android runtime verification."
+        )
+    }
+
     ids = [r["id"] for r in records if r["id"]]
     report = {
         "schema_version": 1,
@@ -204,7 +266,7 @@ with zipfile.ZipFile(ARCHIVE) as archive:
         "review_status_counts": dict(Counter(r["review_status"] for r in records)),
         "native_match_status_counts": dict(Counter(r["native_match_status"] for r in records)),
         "native_catalog_effects": len(native_effects),
-        "integration_status": "METADATA_ONLY_NOT_IMPORTED",
+        "integration_status", "native_reuse_candidate_count": "METADATA_ONLY_NOT_IMPORTED",
         "payload_extracted": False,
         "payload_executed": False,
         "records": records,
@@ -212,6 +274,7 @@ with zipfile.ZipFile(ARCHIVE) as archive:
     }
 
 OUT.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+NATIVE_REUSE_OUT.write_text(json.dumps(native_reuse_report, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
 print(json.dumps({k: report[k] for k in (
     "archive_sha256", "catalog_records", "unique_ids", "xml_mapped_records",
     "xml_unmapped_records", "provenance_flagged_records", "review_status_counts",
