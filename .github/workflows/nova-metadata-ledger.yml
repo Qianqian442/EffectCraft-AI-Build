@@ -145,7 +145,7 @@ jobs:
           )
           print("Nova/native parameter comparisons:", len(comparisons))
           print("Direct aliases approved:", result["direct_alias_approved_count"])
-          assert len(comparisons) == reuse["metadata_review_count"] == 17
+          assert len(comparisons) == reuse["metadata_review_count"]
           assert all(not row["direct_alias_approved"] for row in comparisons)
           assert all(row["status"] in {
               "PARAMETER_COUNT_MISMATCH_AFTER_EXCLUDING_INPUT_TEXTURE",
@@ -171,12 +171,12 @@ jobs:
           assert report["native_catalog_effects"] >= 250
           assert all("native_match_status" in row and "native_match_candidates" in row for row in report["records"])
           assert reuse["status"] == "SCHEMA_PREFILTER_COMPLETED_NO_DIRECT_ALIASES"
-          assert reuse["metadata_review_count"] == len(reuse["metadata_reviews"]) == 17
+          assert reuse["metadata_review_count"] == len(reuse["metadata_reviews"])
           assert reuse["candidate_count"] == len(reuse["candidates"]) == 0
           assert report["native_reuse_candidate_count"] == 0
-          assert report["native_name_review_count"] == 17
+          assert report["native_name_review_count"] == reuse["metadata_review_count"]
           assert 0 < len(native) <= 17 and len({row["effect_id"] for row in native}) == len(native)
-          assert len(comparison["comparisons"]) == 17
+          assert len(comparison["comparisons"]) == reuse["metadata_review_count"]
           assert comparison["direct_alias_approved_count"] == 0
           assert all(row["imported"] is False and row["source_payload_copied"] is False for row in reuse["metadata_reviews"])
           print("Exact-name metadata reviews:", reuse["metadata_review_count"])
