@@ -84,7 +84,10 @@ fn native_layout_buttons(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::
     path.write_text(s, encoding="utf-8")
 
 def patch_generator(builder: Path) -> None:
-    path = builder / "lib/launcher_generator.py"
+    # ArtCraft Android v0.5.0 no longer has lib/launcher_generator.py. The
+    # EffectCraft launcher is generated from the effectcraft SAF recipe embedded
+    # in lib/build-common.sh, so wire the hooks into that real generator instead.
+    path = builder / "lib/build-common.sh"
     s = path.read_text(encoding="utf-8")
     if MARKER in s:
         return
@@ -107,7 +110,7 @@ def main() -> None:
     patch_hooks(effectcraft)
     patch_header(effectcraft)
     patch_generator(builder)
-    for path in (effectcraft / "crates/ui-egui/src/hooks.rs", effectcraft / "crates/ui-egui/src/header.rs", builder / "lib/launcher_generator.py"):
+    for path in (effectcraft / "crates/ui-egui/src/hooks.rs", effectcraft / "crates/ui-egui/src/header.rs", builder / "lib/build-common.sh"):
         if MARKER not in path.read_text(encoding="utf-8"):
             raise SystemExit(f"Native layout UI marker missing from {path}")
     print("Native AM/CapCraft layout requests are wired from the EffectCraft toolbar to the Android JNI bridge.")
