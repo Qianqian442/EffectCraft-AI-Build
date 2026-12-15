@@ -38,6 +38,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Parse the main Android build workflow
+        run: ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/build-effectcraft-ai.yml"); puts "Main Android workflow YAML parses successfully."'
+
       - name: Generate the shared 1,991-effect metadata catalogue
         run: |
           set -euo pipefail
