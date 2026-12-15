@@ -54,7 +54,12 @@ jobs:
           report = json.loads(Path('/tmp/nova-effect-import/nova-import-report.json').read_text())
           assert report['catalog_entries'] == 1997, report
           assert report['runtime_glsl_image_effects'] >= 1000, report
+          assert report['discoverable_effect_entries'] >= 1991, report
+          assert report['runtime_glsl_image_effects'] + report['catalog_only_effects'] == report['discoverable_effect_entries'], report
           assert Path('/tmp/nova-effect-import/nova_effects_generated.rs').is_file()
+          assert Path('/tmp/nova-effect-import/nova_catalog_only_generated.rs').is_file()
+          generated = Path('/tmp/nova-effect-import/nova_catalog_only_generated.rs').read_text(encoding='utf-8')
+          assert 'NOVA_CATALOG_ONLY_MANIFESTS' in generated
           print(json.dumps(report, ensure_ascii=False, indent=2))
           PY
 
