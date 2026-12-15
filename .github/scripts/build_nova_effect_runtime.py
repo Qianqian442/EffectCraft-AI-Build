@@ -54,6 +54,9 @@ def rust_raw(value: str) -> str:
 def norm(value: str) -> str:
     return "".join(ch.lower() for ch in value if ch.isalnum())
 
+def slug(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-") or "other"
+
 def number(value: str | None, fallback: float) -> float:
     if value is None or value.strip() == "":
         return fallback
@@ -153,8 +156,10 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
 
     catalog_only_manifests: list[str] = []
+    shared_entries: list[dict] = []
     skipped: dict[str, int] = {}
     seen_ids: set[str] = set()
+    seen_keys: set[str] = set()
 
     with zipfile.ZipFile(archive_path) as archive:
         catalog = json.loads(archive.read("effects_catalog.json"))
@@ -195,14 +200,21 @@ def main() -> int:
 
                 source_name = item.get("name_en") or item.get("name") or effect_id
                 raw_category = (item.get("category") or "other").strip().lower()
+                category_label = "Nova · " + CATEGORY_ZH.get(raw_category, "其他效果")
+                key = "nova-" + slug(effect_id)
+                if key in seen_keys:
+                    import hashlib
+                    key += "-" + hashlib.sha1(effect_id.encode("utf-8")).hexdigest()[:8]
+                seen_keys.add(key)
+                display_name = f"Nova · {source_name} ({effect_id.split('.')[-1]})"
                 manifest = {
                     "api": 1,
-                    "id": effect_id,
-                    "name": f"Nova · {source_name} ({effect_id.split('.')[-1]})",
-                    "category": CATEGORY_ZH.get(raw_category, "其他效果"),
+                    "id": "nova." + key[5:],
+                    "name": display_name,
+                    "category": category_label,
                     "version": "catalogue",
                     "author": "Nova effect catalogue metadata",
-                    "description": item.get("desc_en") or item.get("desc") or "需要单独渲染后端验证的效果。",
+                    "description": "已收录到统一目录；渲染后端尚待单独授权实现与验证。",
                     "params": params,
                 }
                 if len({p["id"] for p in params}) != len(params):
@@ -210,6 +222,20 @@ def main() -> int:
                 catalog_only_manifests.append(
                     rust_raw(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")))
                 )
+                shared_entries.append({
+                    "id": manifest["id"],
+                    "key": key,
+                    "source_id": effect_id,
+                    "source_name": source_name,
+                    "name": display_name,
+                    "category_id": "nova_" + slug(raw_category),
+                    "category_label": category_label,
+                    "capcraft_category": category_label,
+                    "source_stage": item.get("stage", ""),
+                    "source_implementation": item.get("impl", ""),
+                    "params": params,
+                    "status": "pending",
+                })
             except (KeyError, ValueError, TypeError) as error:
                 reason = str(error)
                 skipped[reason] = skipped.get(reason, 0) + 1
@@ -226,6 +252,11 @@ def main() -> int:
         "",
     ]
     (out / "nova_catalog_only_generated.rs").write_text("\\n".join(catalog_lines), encoding="utf-8")
+    (out / "nova-effects-catalog.json").write_text(
+        json.dumps({"version": 1, "source": "Nova effects archive metadata", "entries": shared_entries},
+                   ensure_ascii=False, indent=2) + "\\n",
+        encoding="utf-8",
+    )
     report = {
         "archive": archive_path.name,
         "catalog_entries": len(catalog),
