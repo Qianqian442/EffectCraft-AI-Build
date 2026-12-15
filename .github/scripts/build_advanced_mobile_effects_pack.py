@@ -156,12 +156,33 @@ def main() -> None:
     if MARKER not in build_text:
         if build_text.count(ANCHOR) != 1:
             raise SystemExit("无法唯一定位内置效果数组，拒绝盲目修改构建脚本")
-        build_text = build_text.replace(ANCHOR, entries + ANCHOR, 1)
-        build_text = build_text.replace(
+
+        # The original Android startup patch declares a fixed-size array. Later
+        # licensed-pack integration widens it to a slice. Accept both forms and
+        # always normalize to a slice before adding the 25-module batch.
+        declarations = (
             'let bundled_modules: &[(&str, &[u8])] = &[',
-            f'// {MARKER}\nlet bundled_modules: &[(&str, &[u8])] = &[',
+            'let bundled_modules: [(&str, &[u8]); 13] = [',
+        )
+        found = [item for item in declarations if item in build_text]
+        if len(found) != 1:
+            raise SystemExit(
+                "无法唯一识别 Android 内置 WASM 模块表声明；拒绝把效果追加到未知结构。"
+            )
+        declaration = found[0]
+        if declaration != declarations[0]:
+            build_text = build_text.replace(declaration, declarations[0], 1)
+
+        build_text = build_text.replace(ANCHOR, entries + ANCHOR, 1)
+        if build_text.count(declarations[0]) != 1:
+            raise SystemExit("内置 WASM 模块表规范化失败，未写入高级效果注册标记。")
+        build_text = build_text.replace(
+            declarations[0],
+            f'// {MARKER}\n{declarations[0]}',
             1,
         )
+        if MARKER not in build_text:
+            raise SystemExit("高级效果注册标记写入失败。")
         builder.write_text(build_text, encoding="utf-8")
     else:
         missing = [f'include_bytes!("../../../assets/advanced-mobile-compat/ec_advanced_{name}.wasm")'
