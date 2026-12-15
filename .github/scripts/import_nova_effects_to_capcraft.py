@@ -25,6 +25,9 @@ REPORT_NAME = "NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json"
 
 def patch_picker(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
+    # Once the complete patch is written, do not revisit any repeated UI anchors.
+    if MARKER in source:
+        return
     if MARKER not in source:
         anchor = """private object PackageCache {
     private val map = HashMap<String, List<PackageInfo>>()"""
