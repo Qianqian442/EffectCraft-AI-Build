@@ -56,7 +56,7 @@ jobs:
           index = json.loads((effects / 'index.json').read_text())
           nova = [key for key in index if key.startswith('nova_')]
           assert len(nova) == report['total_nova_entries'], (len(nova), report)
-          assert len(nova) == 1991, report
+          assert len(nova) == 1997, report
           categories = json.loads((effects / 'i18n/zh-CN.json').read_text())['categories']
           assert all(json.loads((effects / f'{key}.json').read_text())['category'] in categories for key in nova)
           pending = [key for key in nova if json.loads((effects / f'{key}.json').read_text()).get('status') == 'pending']
