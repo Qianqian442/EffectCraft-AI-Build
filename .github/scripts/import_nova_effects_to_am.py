@@ -318,7 +318,10 @@ def main() -> int:
             continue
 
         source_name = str(item.get("source_name") or source_id)
-        legacy_matches = find_legacy_name_matches(effects, index, source_name, source_id)
+        legacy_matches = find_legacy_name_matches(
+            effects, sorted(set(index) | {path.stem for path in effects.glob("*.json")}),
+            source_name, source_id
+        )
         if len(legacy_matches) == 1:
             legacy_key = legacy_matches[0]
             legacy_path = effects / f"{legacy_key}.json"
