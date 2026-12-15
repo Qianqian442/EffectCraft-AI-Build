@@ -61,23 +61,23 @@ jobs:
           python3 .github/scripts/import_kadro_effects_to_am.py
           python3 .github/scripts/import_kadro_effects_to_capcraft.py
           python3 .github/scripts/import_kadro_effects_to_capcraft.py
-          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.kadro.*' | wc -l)" -eq 26
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.kadro-*' | wc -l)" -eq 26
           test -s capcraft-source/LICENSE-KADRO-MIT.txt
           test -s capcraft-source/KADRO-EFFECTS-NOTICE.txt
           python3 - <<'PY'
           import json, tomllib
           from pathlib import Path
           root = Path("capcraft-source/src/crates/concat-effects/packages")
-          entries = sorted(root.glob("capcraft.kadro.*/effect.toml"))
+          entries = sorted(root.glob("capcraft.kadro-*/effect.toml"))
           assert len(entries) == 26, len(entries)
           for manifest_path in entries:
               data = tomllib.loads(manifest_path.read_text())
               effect = data["effect"]
               shader_path = manifest_path.parent / data["wgsl"]["entry"]
               shader = shader_path.read_text()
-              assert effect["id"].startswith("capcraft.kadro.")
+              assert effect["id"].startswith("capcraft.kadro-")
               assert effect["id"] == manifest_path.parent.name, (manifest_path, effect["id"])
-              suffix = manifest_path.parent.name.removeprefix("capcraft.kadro.")
+              suffix = manifest_path.parent.name.removeprefix("capcraft.kadro-")
               aliases = effect.get("aliases", [])
               assert f"kadro.{suffix}" in aliases
               assert any(alias.startswith("fx.") for alias in aliases)
@@ -96,7 +96,7 @@ jobs:
           import json
           from pathlib import Path
           root = Path("src/crates/concat-effects/packages")
-          entries = sorted(root.glob("capcraft.kadro.*/effect.toml"))
+          entries = sorted(root.glob("capcraft.kadro-*/effect.toml"))
           assert len(entries) == 26, len(entries)
           for manifest in entries:
               folder = manifest.parent
@@ -133,7 +133,7 @@ jobs:
           end = source.index("\n}", start)
           section = source[start:end]
           old_line = '    for package in concat_effects::Catalogue::builtin().packages() {'
-          new_line = '    for package in concat_effects::Catalogue::builtin().packages().filter(|package| package.id().starts_with("capcraft.kadro.")) {'
+          new_line = '    for package in concat_effects::Catalogue::builtin().packages().filter(|package| package.id().starts_with("capcraft.kadro-")) {'
           if section.count(old_line) != 1:
               raise SystemExit("Could not uniquely isolate every_package_probe_holds()")
           section = section.replace(old_line, new_line)
