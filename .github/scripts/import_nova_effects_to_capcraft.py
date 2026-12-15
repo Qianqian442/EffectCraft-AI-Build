@@ -112,11 +112,12 @@ private fun rememberNovaEffectCards(): List<NovaEffectCard> {
     elif new_shown not in source:
         raise SystemExit("CapCraft effect filtering anchor changed")
 
-    source = source.replace(
-        "ChoiceGrid(shown.size + none, Modifier.weight(1f)) { i ->",
-        "ChoiceGrid(shown.size + novaShown.size + none, Modifier.weight(1f)) { i ->",
-        1,
-    )
+    old_grid = "ChoiceGrid(shown.size + none, Modifier.weight(1f)) { i ->"
+    new_grid = "ChoiceGrid(shown.size + novaShown.size + none, Modifier.weight(1f)) { i ->"
+    if new_grid not in source:
+        if old_grid not in source:
+            raise SystemExit("CapCraft ChoiceGrid size anchor changed")
+        source = source.replace(old_grid, new_grid, 1)
 
     old_tile_branch = '''            } else {
                 val p = shown[i - none]
