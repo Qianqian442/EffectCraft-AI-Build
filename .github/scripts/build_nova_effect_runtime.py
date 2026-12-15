@@ -240,6 +240,16 @@ def main() -> int:
                 if len(uniform_types) != len(uniforms):
                     raise ValueError("duplicate uniform declarations")
 
+                passes_node = xml_root.find("passes")
+                pass_nodes = list(passes_node.findall("pass")) if passes_node is not None else [None]
+                pass_condition_ids = set()
+                for pass_node in pass_nodes:
+                    if pass_node is not None:
+                        for attribute in ("skipIfZero", "skipIfEqual", "skipIfDifferent"):
+                            pass_condition_ids.update(
+                                part.strip() for part in pass_node.get(attribute, "").split(",")
+                                if part.strip()
+                            )
                 plugin_params = []
                 param_sources = {}
                 for ident, node in control_nodes.items():
@@ -250,7 +260,7 @@ def main() -> int:
                         if ident in uniform_types:
                             raise ValueError("unsupported control: " + tag)
                         continue
-                    if ident not in uniform_types:
+                    if ident not in uniform_types and ident not in pass_condition_ids:
                         continue
                     parsed, source_ids = parse_param(node, uniform_types[ident])
                     plugin_params.extend(parsed)
@@ -282,8 +292,6 @@ def main() -> int:
                 if output_name != "fragColor":
                     raise ValueError("unexpected fragment output name")
 
-                passes_node = xml_root.find("passes")
-                pass_nodes = list(passes_node.findall("pass")) if passes_node is not None else [None]
                 if not pass_nodes:
                     pass_nodes = [None]
                 buffer_ids = {name for name, source_kind, _ in textures if source_kind == "buffer"}
@@ -316,11 +324,11 @@ def main() -> int:
                 manifest = {
                     "api": 1,
                     "id": item.get("id", ""),
-                    "name": item.get("name-en") or item.get("name") or item.get("id"),
+                    "name": item.get("name_en") or item.get("name") or item.get("id"),
                     "category": CATEGORY_ZH.get(item.get("category", ""), "其他"),
                     "version": "bundled",
                     "author": "Nova Effect SDK archive",
-                    "description": item.get("desc-en") or item.get("desc") or "",
+                    "description": item.get("desc_en") or item.get("desc") or "",
                     "params": plugin_params,
                 }
                 # The engine validates all manifests once again on registration.
