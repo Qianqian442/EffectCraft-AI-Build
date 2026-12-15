@@ -104,6 +104,15 @@ RUNNABLE_MULTIPASS_SOURCE_IDS = frozenset({
     "nova.effect.ultramotion.halation",
     "nova.effect.ultramotion.chromaticglow",
     "nova.effect.ultramotion.edgeblur",
+    "nova.effect.aeradialblur",
+    "nova.effect.bccpyramidblur",
+    "nova.effect.bccultraglow",
+    "nova.effect.dropshadow",
+    "nova.effect.glow",
+    "nova.effect.sglow",
+    "nova.effect.sultraglow",
+    "nova.effect.szglow",
+    "nova.effect.ultramotion.hexagonblur",
     "nova.effect.vegasunsharpmask",
 })
 
@@ -210,7 +219,7 @@ def is_auto_gles_multipass_candidate(
         effect_id not in RUNNABLE_MULTIPASS_SOURCE_IDS
         or source_stage != "image"
         or source_impl != "glsl"
-        or pass_count != 2
+        or pass_count < 2
         or not shader_source
         or xml_root is None
         or xml_root.get("catalog", "true").strip().lower() == "false"
@@ -224,12 +233,12 @@ def is_auto_gles_multipass_candidate(
         node for node in nodes
         if node.tag.lower() not in ("texture", "section", "tip")
     ]
-    if len(textures) != 2:
+    if len(textures) < 2:
         return False
 
     texture_ids = [node.get("id", "") for node in textures]
     if (
-        len(set(texture_ids)) != 2
+        len(set(texture_ids)) != len(texture_ids)
         or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in texture_ids)
     ):
         return False
@@ -237,7 +246,7 @@ def is_auto_gles_multipass_candidate(
     buffer_nodes = [node for node in textures if node.get("id") != "inputImg"]
     if len(input_nodes) != 1 or input_nodes[0].get("src") != "content":
         return False
-    if len(buffer_nodes) != 1 or buffer_nodes[0].get("src") != "buffer":
+    if not buffer_nodes or any(node.get("src") != "buffer" for node in buffer_nodes):
         return False
     # Current FBO executor is full-resolution and has no margin/array/cubemap allocator.
     for node in textures:
@@ -246,15 +255,28 @@ def is_auto_gles_multipass_candidate(
 
     passes_node = xml_root.find("passes")
     pass_nodes = list(passes_node) if passes_node is not None else []
-    if len(pass_nodes) != 2:
+    if len(pass_nodes) < 2 or len(pass_nodes) != pass_count:
         return False
     allowed_pass_attrs = {"target", "skipIfZero", "skipIfEqual", "skipIfDifferent"}
     if any(set(node.attrib) - allowed_pass_attrs for node in pass_nodes):
         return False
-    target = (pass_nodes[0].get("target") or "").strip()
-    if not target or "," in target or target != buffer_nodes[0].get("id"):
-        return False
-    if (pass_nodes[1].get("target") or "").strip():
+    buffer_ids = {node.get("id") for node in buffer_nodes}
+    pass_targets = []
+    for index, pass_node in enumerate(pass_nodes):
+        targets = [
+            value.strip() for value in (pass_node.get("target") or "").split(",")
+            if value.strip()
+        ]
+        if len(targets) > 1:
+            return False
+        target = targets[0] if targets else ""
+        if index == len(pass_nodes) - 1:
+            if target:
+                return False
+        elif target not in buffer_ids:
+            return False
+        pass_targets.append(target)
+    if set(pass_targets[:-1]) != buffer_ids:
         return False
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
         return False
@@ -288,14 +310,14 @@ def is_auto_gles_multipass_candidate(
     # GLSL permits sampler parameters on helper functions; those are not
     # additional textures. All actual texture() calls must resolve to one of
     # the declared textures or one of these explicitly declared sampler inputs.
-    sampler_parameter_names = set(re.findall(
+    sampler_parameter_names = re.findall(
         r"(?:\(|,)\s*(?:in\s+)?sampler2D\s+([A-Za-z_]\w*)\s*(?=[,)])",
         shader_source,
-    ))
+    )
     sampler_type_count = len(re.findall(r"\bsampler2D\b", shader_source))
     if sampler_type_count != len(sampler_parameter_names):
         return False
-    allowed_sampler_names = set(texture_ids) | sampler_parameter_names
+    allowed_sampler_names = set(texture_ids) | set(sampler_parameter_names)
     if not sampler_calls or sampler_calls - allowed_sampler_names:
         return False
     for sampler_name in texture_ids:
@@ -682,8 +704,8 @@ def main() -> int:
                             f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, scale: 1.0 }}'
                             for node in texture_nodes
                         ]
-                        if len(runnable_multipass_source_ids) >= 24:
-                            raise ValueError("two-pass runnable effect count exceeded the reviewed 22-ID batch")
+                        if len(runnable_multipass_source_ids) >= 33:
+                            raise ValueError("multipass runnable effect count exceeded the reviewed 33-ID buffer-chain batch")
                         runnable_multipass_source_ids.append(effect_id)
                     else:
                         pass_source = "    passes: &[PassSpec { scale: 1.0, targets: &[], skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[] }],\n"
@@ -763,10 +785,10 @@ def main() -> int:
             f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}; "
             f"runtime={len(runnable_manifests)}, multipass={runnable_multipass_source_ids!r}, skipped={skipped!r}"
         )
-    if len(runnable_manifests) != 607 or len(runnable_multipass_source_ids) != 24:
+    if len(runnable_manifests) != 616 or len(runnable_multipass_source_ids) != 33:
         raise SystemExit(
-            "Nova GLES runtime batch changed: expected 583 single-pass + 24 reviewed two-pass effects; "
-            f"got total={len(runnable_manifests)}, two_pass={len(runnable_multipass_source_ids)}"
+            "Nova GLES runtime batch changed: expected 583 single-pass + 33 reviewed multipass effects; "
+            f"got total={len(runnable_manifests)}, multipass={len(runnable_multipass_source_ids)}"
         )
     (out / "nova-effects-catalog.json").write_text(
         json.dumps({
