@@ -211,7 +211,7 @@ def main() -> int:
                 xml_root = ET.fromstring(archive.read("effects_xml/" + xml_name))
                 params_node = xml_root.find("params")
                 control_nodes = {
-                    node.get("id"): node for node in list(params_node or [])
+                    node.get("id"): node for node in (list(params_node) if params_node is not None else [])
                     if node.get("id")
                 }
                 texture_nodes = xml_root.findall(".//texture")
@@ -224,7 +224,10 @@ def main() -> int:
                         raise ValueError("invalid texture identifier")
                     if source not in ("content", "buffer"):
                         raise ValueError("unsupported texture source: " + source)
-                    textures.append((ident, source))
+                    texture_scale = float(texture.get("scale", "1"))
+                    if not math.isfinite(texture_scale) or texture_scale <= 0.0 or texture_scale > 1.0:
+                        raise ValueError("unsupported texture scale")
+                    textures.append((ident, source, texture_scale))
                 if not any(name == "inputImg" and source == "content"
                            for name, source in textures):
                     raise ValueError("no content input texture")
@@ -253,7 +256,7 @@ def main() -> int:
                     plugin_params.extend(parsed)
                     param_sources[ident] = source_ids
 
-                texture_map = dict(textures)
+                texture_map = {name: (source_kind, scale) for name, source_kind, scale in textures}
                 uniform_defs = []
                 for uniform_type, ident in uniforms:
                     if ident == "acScreenNorm":
@@ -264,7 +267,7 @@ def main() -> int:
                     if uniform_type == "sampler2D":
                         if ident not in texture_map:
                             raise ValueError("sampler has no declared texture input: " + ident)
-                        uniform_defs.append((ident, uniform_type, [texture_map[ident][1]]))
+                        uniform_defs.append((ident, uniform_type, [texture_map[ident][0]]))
                         continue
                     if ident not in param_sources:
                         raise ValueError("unmapped uniform: " + ident)
@@ -283,7 +286,8 @@ def main() -> int:
                 pass_nodes = list(passes_node.findall("pass")) if passes_node is not None else [None]
                 if not pass_nodes:
                     pass_nodes = [None]
-                buffer_ids = {name for name, source_kind in textures if source_kind == "buffer"}
+                buffer_ids = {name for name, source_kind, _ in textures if source_kind == "buffer"}
+                plugin_param_ids = {param["id"] for param in plugin_params}
                 pass_defs = []
                 for pass_node in pass_nodes:
                     target_text = pass_node.get("target", "") if pass_node is not None else ""
@@ -292,12 +296,22 @@ def main() -> int:
                         raise ValueError("pass writes to an undeclared buffer")
                     if len(targets) > 4:
                         raise ValueError("too many pass targets")
-                    scale = float(pass_node.get("scale", "1")) if pass_node is not None else 1.0
+                    declared_scales = {texture_map[name][1] for name in targets}
+                    if len(declared_scales) > 1:
+                        raise ValueError("a multi-target pass has mixed buffer scales")
+                    default_scale = next(iter(declared_scales), 1.0)
+                    scale = float(pass_node.get("scale", str(default_scale))) if pass_node is not None else 1.0
                     if not math.isfinite(scale) or scale <= 0.0 or scale > 1.0:
                         raise ValueError("unsupported pass scale")
                     if not targets and pass_node is not pass_nodes[-1]:
                         raise ValueError("non-final pass writes to output")
-                    pass_defs.append((targets, scale))
+                    conditions = {}
+                    for attribute in ("skipIfZero", "skipIfEqual", "skipIfDifferent"):
+                        values = [part.strip() for part in (pass_node.get(attribute, "") if pass_node is not None else "").split(",") if part.strip()]
+                        if any(value not in plugin_param_ids for value in values):
+                            raise ValueError("pass condition references an unknown parameter")
+                        conditions[attribute] = values
+                    pass_defs.append((targets, scale, conditions["skipIfZero"], conditions["skipIfEqual"], conditions["skipIfDifferent"]))
 
                 manifest = {
                     "api": 1,
@@ -343,16 +357,17 @@ def main() -> int:
                             (rust_str(name), kind_map[uniform_type], rust_slice_strings(source_ids))
                         )
                 texture_lines = []
-                for name, source_kind in textures:
+                for name, source_kind, texture_scale in textures:
                     texture_lines.append(
-                        "TextureBinding { name: %s, source: TextureSource::%s }" %
-                        (rust_str(name), "Content" if source_kind == "content" else "Buffer")
+                        "TextureBinding { name: %s, source: TextureSource::%s, scale: %.8g }" %
+                        (rust_str(name), "Content" if source_kind == "content" else "Buffer", texture_scale)
                     )
                 pass_lines = []
-                for targets, scale in pass_defs:
+                for targets, scale, skip_zero, skip_equal, skip_different in pass_defs:
                     pass_lines.append(
-                        "PassSpec { targets: %s, scale: %.8g }" %
-                        (rust_slice_strings(targets), scale)
+                        "PassSpec { targets: %s, scale: %.8g, skip_if_zero: %s, skip_if_equal: %s, skip_if_different: %s }" %
+                        (rust_slice_strings(targets), scale, rust_slice_strings(skip_zero),
+                         rust_slice_strings(skip_equal), rust_slice_strings(skip_different))
                     )
                 generated.append(
                     "NovaDefinition { manifest_json: %s, "
