@@ -208,6 +208,25 @@ def existing_names(effects_dir: Path, keys: list[str]) -> tuple[set[str], set[st
                 aliases.add(candidate)
     return ids, primary, aliases, nova_source_ids
 
+def find_legacy_name_matches(effects_dir: Path, keys: list[str], source_name: str, source_id: str) -> list[str]:
+    """Return exact normalized name/alias matches, excluding prior Nova imports."""
+    wanted = {norm(source_name), norm(source_id)} - {""}
+    matches: list[str] = []
+    for key in keys:
+        try:
+            item = json.loads((effects_dir / f"{key}.json").read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if item.get("novaSourceId"):
+            continue
+        candidates = {norm(str(item.get("name", ""))), norm(str(item.get("id", "")))}
+        candidates.update(norm(str(value)) for value in item.get("aliases", []))
+        candidates.discard("")
+        if wanted & candidates:
+            matches.append(key)
+    return matches
+
+
 def patch_category_source(path: Path, category_names: dict[str, str]) -> None:
     source = path.read_text(encoding="utf-8")
     marker = "// NOVA_SHARED_EFFECT_CATALOG_V1"
@@ -274,6 +293,7 @@ def main() -> int:
     index = json.loads(index_path.read_text(encoding="utf-8"))
     old_ids, old_names, old_aliases, already_imported = existing_names(effects, index)
     new_defs, seen_names, categories = [], set(), {}
+    reused_legacy: dict[str, dict] = {}
 
     for item in items:
         source_id = str(item.get("source_id", ""))
@@ -283,6 +303,19 @@ def main() -> int:
             continue
 
         source_name = str(item.get("source_name") or source_id)
+        legacy_matches = find_legacy_name_matches(effects, index, source_name, source_id)
+        if len(legacy_matches) == 1:
+            legacy_key = legacy_matches[0]
+            legacy_path = effects / f"{legacy_key}.json"
+            legacy_definition = json.loads(legacy_path.read_text(encoding="utf-8"))
+            legacy_definition["novaSourceId"] = source_id
+            legacy_definition["novaCatalogId"] = str(item.get("id", ""))
+            legacy_definition["novaSourceName"] = source_name
+            legacy_definition["novaSourceCategory"] = str(item.get("source_category") or "other")
+            legacy_definition["novaReuse"] = "exact-name-or-alias"
+            reused_legacy[legacy_key] = legacy_definition
+            already_imported.add(source_id)
+            continue
         display_name = str(item.get("name") or source_name)
         raw_category = str(item.get("source_category") or "other")
         category = str(item.get("category_id") or ("nova_" + slug(raw_category)))
@@ -323,6 +356,10 @@ def main() -> int:
     zh.setdefault("categories", {}).update(categories)
     zh_path.write_text(json.dumps(zh, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
+    # Reuse exact legacy matches in place; preserve their native renderer and parameter schema.
+    for key, definition in reused_legacy.items():
+        (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
     # Keep previously imported items on idempotent runs; never delete existing Nova IDs.
     for key, definition in new_defs:
         (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -334,7 +371,9 @@ def main() -> int:
     report = {
         "source_catalog_entries": len(items),
         "new_entries": len(new_defs),
-        "already_imported_from_nova": len(already_imported),
+        "reused_legacy_entries": len(reused_legacy),
+        "reused_legacy_ids": sorted(reused_legacy),
+        "already_imported_from_nova": len(already_imported) - len(reused_legacy),
         "total_nova_entries": total_imported,
         "new_categories": len(categories),
         "pending_not_runnable_in_am_yet": total_imported,
