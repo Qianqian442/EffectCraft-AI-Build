@@ -267,9 +267,10 @@ def main() -> int:
                 if len({p["id"] for p in params}) != len(params):
                     raise ValueError("duplicate parameter id")
 
-                manifest["description"] = "GLES3 单 Pass 执行器已接入；仍需设备像素验收。"
                 manifest_json = json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
                 if effect_id in RUNNABLE_SOURCE_IDS:
+                    manifest["description"] = "GLES3 单 Pass 执行器已接入；仍需设备像素验收。"
+                    manifest_json = json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
                     if execution_class != "glsl_image_single_pass_candidates" or not shader_source:
                         raise ValueError(f"{effect_id}: runnable entry is not a single-pass image GLSL effect")
                     if [p["id"] for p in params] != ["preserveRGB", "invertColors"]:
