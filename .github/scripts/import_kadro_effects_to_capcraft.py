@@ -408,10 +408,17 @@ def main() -> None:
     for order, record in enumerate(records, start=900):
         definition = json.loads(record.read_text(encoding="utf-8"))
         manifest, shader = make_package(record.stem, definition, order)
-        folder = package_root / record.stem
+        # CapCraft validates that each package directory is named exactly after
+        # the immutable ID declared in [effect]. The previous hyphenated source
+        # filename (kadro-doublevision) did not match its dotted package ID
+        # (kadro.doublevision), so the catalogue rejected every generated pack.
+        package_id = "kadro." + record.stem.removeprefix("kadro-")
+        folder = package_root / package_id
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
         (folder / "effect.wgsl").write_text(shader, encoding="utf-8")
+        if folder.name != package_id:
+            raise SystemExit(f"CapCraft package folder does not match manifest ID: {folder} != {package_id}")
     cap_licence = capcraft / "LICENSE"
     if not cap_licence.is_file():
         raise SystemExit("CapCraft licence file is missing")
