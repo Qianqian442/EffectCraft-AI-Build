@@ -60,6 +60,10 @@ jobs:
           assert Path('/tmp/nova-effect-import/nova_catalog_only_generated.rs').is_file()
           generated = Path('/tmp/nova-effect-import/nova_catalog_only_generated.rs').read_text(encoding='utf-8')
           assert 'NOVA_CATALOG_ONLY_MANIFESTS' in generated
+          shared = json.loads(Path('/tmp/nova-effect-import/nova-effects-catalog.json').read_text())
+          assert len(shared['entries']) == report['catalog_entries'], report
+          assert len({item['id'] for item in shared['entries']}) == len(shared['entries'])
+          assert all(item['status'] == 'pending' for item in shared['entries'])
           print(json.dumps(report, ensure_ascii=False, indent=2))
           PY
 
