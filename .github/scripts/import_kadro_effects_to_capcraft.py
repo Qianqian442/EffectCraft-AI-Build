@@ -333,6 +333,8 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
     suffix = key.removeprefix("kadro-")
     effect_id = "capcraft.kadro-" + suffix
     legacy_id = "kadro." + suffix
+    # CapCraft requires aliases to use the same lowercase ID grammar as package IDs.
+    source_alias = source_id.lower()
     # Derive the WGSL parameter contract from the actual shader. Double Vision
     # has a speed uniform in the pinned upstream source; older AM snapshots may
     # omit that control, so restore it whenever the shader requires it.
@@ -358,7 +360,7 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
         "format = 2", "",
         "[effect]",
         f"id = {toml_quote(effect_id)}",
-        f"aliases = [{toml_quote(legacy_id)}, {toml_quote(source_id)}]",
+        f"aliases = [{toml_quote(legacy_id)}, {toml_quote(source_alias)}]",
         f"name = {toml_quote(name)}",
         "version = 1",
         'kind = "effect"',
