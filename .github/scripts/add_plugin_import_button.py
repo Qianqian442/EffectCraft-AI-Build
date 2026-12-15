@@ -48,15 +48,15 @@ def main() -> None:
         "    let x = brand_and_home(app, ui, &p, x, cy);\n"
         "    let x = tool_slots(app, ui, &p, x, cy);"
     )
-    if source.count(call_anchor) != 1:
-        raise SystemExit("Could not uniquely locate the EffectCraft toolbar layout; refusing to patch.")
-
-    call_replacement = (
-        "    let x = brand_and_home(app, ui, &p, x, cy);\n"
-        "    let x = plugin_import_button(app, ui, x, cy);\n"
-        "    let x = tool_slots(app, ui, &p, x, cy);"
-    )
-    source = source.replace(call_anchor, call_replacement, 1)
+    if source.count(call_anchor) == 1:
+        call_replacement = (
+            "    let x = brand_and_home(app, ui, &p, x, cy);\\n"
+            "    let x = plugin_import_button(app, ui, x, cy);\\n"
+            "    let x = tool_slots(app, ui, &p, x, cy);"
+        )
+        source = source.replace(call_anchor, call_replacement, 1)
+    elif "plugin_import_button(app, ui, x, cy);" not in source:
+        raise SystemExit("Could not locate the EffectCraft toolbar layout or existing plug-in import entry.")
 
     function_anchor = "/// The tool slots (with group separators after camera tools and pan-behind); returns the x after them.\n"
     if source.count(function_anchor) != 1:
