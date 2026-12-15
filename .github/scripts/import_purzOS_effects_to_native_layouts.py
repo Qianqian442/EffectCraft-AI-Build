@@ -382,13 +382,13 @@ def main() -> None:
         fixture_parts = []
         for state, colour in zip(("default", "min", "max"), expected):
             fixture_parts.append(
-                '[[probe]]\\n'
-                + f'name = "{state} parameter state"\\n'
-                + f'at = "{state}"\\n'
-                + 'input = [0.0, 0.0, 0.0, 1.0]\\n'
-                + 'expect = [' + ", ".join(str(value) for value in colour) + ']\\n'
+                '[[probe]]\n'
+                + f'name = "{state} parameter state"\n'
+                + f'at = "{state}"\n'
+                + 'input = [0.0, 0.0, 0.0, 1.0]\n'
+                + 'expect = [' + ", ".join(str(value) for value in colour) + ']\n'
             )
-        fixture = "\\n".join(fixture_parts)
+        fixture = "\n".join(fixture_parts)
         (folder/"fixtures.toml").write_text(fixture,encoding="utf-8")
         parsed=tomllib.loads(manifest)
         assert parsed["effect"]["id"]=="capcraft.purzos-"+effect["slug"]
