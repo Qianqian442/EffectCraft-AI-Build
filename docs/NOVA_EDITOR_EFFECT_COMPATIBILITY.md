@@ -111,7 +111,7 @@ The Android GLES adapter now has 616 source-approved archive effects: 583 single
 | Brightness & Contrast (AE) | nova.effect.ae.brightnesscontrast |
 | Black & White (AE) | nova.effect.aeblackandwhite |
 
-This is a renderer registration batch, not yet physical-device pixel acceptance. GitHub Actions run [49548267727](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/49548267727) passed all 616 generated GLSL fragment shader validations and the Android ARM64 effect-crate type-check. The 1,375 remaining archive entries stay discoverable but blocked from Apply until their texture, pass, host-uniform and parameter contracts receive dedicated adapters. AM and CapCraft remain catalogue-only for this batch until their own native shader renderers are connected. The previously mentioned 197 reusable effects have not been reconciled by stable ID against this archive, so they are not double-counted or claimed as reused.
+This is a renderer registration batch, not yet physical-device pixel acceptance. GitHub Actions run [49548870899](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/49548870899) passed all 616 generated GLSL fragment shader validations and the Android ARM64 effect-crate type-check. The 1,375 remaining archive entries stay discoverable but blocked from Apply until their texture, pass, host-uniform and parameter contracts receive dedicated adapters. AM and CapCraft remain catalogue-only for this batch until their own native shader renderers are connected. The previously mentioned 197 reusable effects have not been reconciled by stable ID against this archive, so they are not double-counted or claimed as reused.
 
 ### Reviewed multipass buffer-chain batch (Ae main layout)
 
