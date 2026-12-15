@@ -145,6 +145,49 @@ def parse_params(root: ET.Element) -> tuple[list[dict], bool]:
         return result[:256], True
     return result, unsupported
 
+def convert_shared_params(source_params: list[dict]) -> list[dict]:
+    """Map the canonical plug-in parameter definitions to AM's UI metadata schema."""
+    converted: list[dict] = []
+    used: set[str] = set()
+
+    def add(ident: str, label: str, kind: str, default, **fields):
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) or ident in used:
+            return
+        used.add(ident)
+        converted.append({"id": ident, "label": label, "type": kind, "default": default, **fields})
+
+    for source in source_params:
+        ident = str(source.get("id", ""))
+        label = str(source.get("name") or PARAM_LABELS.get(norm(ident), ident))
+        kind = str(source.get("type", ""))
+        default = source.get("default", 0)
+        if kind == "slider":
+            decimals = int(source.get("decimals", 2))
+            add(ident, label, "float", float(default),
+                min=float(source.get("min", 0.0)), max=float(source.get("max", 100.0)),
+                step=10.0 ** (-max(0, min(5, decimals))), pixels=False, unit="")
+        elif kind == "checkbox":
+            add(ident, label, "switch", bool(default))
+        elif kind == "popup":
+            options = [str(option) for option in source.get("options", [])]
+            if options:
+                add(ident, label, "choice", int(default), options=options)
+        elif kind == "point":
+            point = list(default) if isinstance(default, (list, tuple)) else [0.5, 0.5]
+            if len(point) >= 2:
+                add(ident, label, "point", [float(point[0]), float(point[1])],
+                    min=-10000.0, max=10000.0, pixels=False)
+        elif kind == "color":
+            rgba = list(default) if isinstance(default, (list, tuple)) else [1.0, 1.0, 1.0, 1.0]
+            rgba = (rgba + [1.0] * 4)[:4]
+            channels = [max(0, min(255, int(round(float(value) * 255)))) for value in rgba]
+            add(ident, label, "color", "#{:02x}{:02x}{:02x}{:02x}".format(
+                channels[0], channels[1], channels[2], channels[3]))
+        elif kind == "angle":
+            add(ident, label, "angle", float(default), min=0.0, max=360.0, step=1.0)
+    return converted
+
+
 def existing_names(effects_dir: Path, keys: list[str]) -> tuple[set[str], set[str], set[str], set[str]]:
     primary, aliases, nova_source_ids = set(), set(), set()
     ids = set(keys)
@@ -216,48 +259,60 @@ def patch_browser_source(path: Path) -> None:
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
 def main() -> int:
-    archive = Path(os.environ.get("NOVA_ARCHIVE", "vendor/nova-effects-source/Nova效果库-完整提取.zip")).resolve()
     root = Path(os.environ.get("ABSENTMOTION_DIR", "")).resolve()
+    shared_path = Path(os.environ.get("NOVA_CATALOG_JSON", "")).resolve()
     effects = root / "shared/assets/effects"
     index_path = effects / "index.json"
-    if not archive.is_file() or not index_path.is_file():
-        raise SystemExit(f"Archive or AbsentMotion EffectCatalog missing: {archive} / {index_path}")
+    if not shared_path.is_file() or not index_path.is_file():
+        raise SystemExit(f"Shared Nova metadata catalogue or AbsentMotion EffectCatalog missing: {shared_path} / {index_path}")
+
+    shared = json.loads(shared_path.read_text(encoding="utf-8"))
+    items = shared.get("entries", [])
+    if not isinstance(items, list):
+        raise SystemExit("Shared Nova catalogue has no entries array")
+
     index = json.loads(index_path.read_text(encoding="utf-8"))
     old_ids, old_names, old_aliases, already_imported = existing_names(effects, index)
-    new_defs, reused_by_id, reused_by_name, reused_by_alias, seen_names, categories = [], [], [], [], set(), {}
-    with zipfile.ZipFile(archive) as source:
-        items = json.loads(source.read("effects_catalog.json"))
-        for item in items:
-            source_id = item.get("id", "")
-            name_en = item.get("name_en") or item.get("name") or source_id
-            original_name = item.get("name") or name_en
-            # Stable source IDs are the only safe cross-run deduplication key.
-            # Same names, tags, or short ID suffixes can be distinct effects/stages.
-            if source_id in already_imported:
-                continue
-            candidate_names = {norm(name_en), norm(original_name)} - {""}
-            raw_category = (item.get("category") or "other").strip()
-            category = "nova_" + slug(raw_category)
-            categories[category] = "Nova · " + CATEGORY_NAMES.get(raw_category.lower(), CATEGORY_NAMES["other"])
-            try:
-                xml = ET.fromstring(source.read("effects_xml/" + item["file"])) if item.get("file") else ET.Element("effect")
-                params, unsupported = parse_params(xml)
-            except Exception:
-                params, unsupported = [], True
-            key = "nova_" + slug(source_id.replace(".", "_"))
-            if key in old_ids or any(existing == key for existing, _ in new_defs):
-                key += "_" + hashlib.sha1(source_id.encode()).hexdigest()[:8]
-            tags = [v.strip() for v in (item.get("tags") or "").split(",") if v.strip()]
-            aliases = list(dict.fromkeys([original_name, name_en, source_id, *tags]))[:40]
-            description = "已收录到统一效果目录。原始渲染代码未随应用分发；需独立授权的原生渲染实现并通过验证后才能应用。"
-            new_defs.append((key, {
-                "id": key, "name": f"Nova · {name_en} ({source_id.split('.')[-1]})", "category": category,
-                "description": description, "params": params, "status": "pending",
-                "aliases": aliases, "novaSourceId": source_id,
-                "novaSourceCategory": raw_category, "novaSourceStage": item.get("stage", ""),
-                "novaImplementation": item.get("impl", ""),
-            }))
-            seen_names.update(candidate_names)
+    new_defs, seen_names, categories = [], set(), {}
+
+    for item in items:
+        source_id = str(item.get("source_id", ""))
+        if not source_id:
+            continue
+        if source_id in already_imported:
+            continue
+
+        source_name = str(item.get("source_name") or source_id)
+        display_name = str(item.get("name") or source_name)
+        raw_category = str(item.get("source_category") or "other")
+        category = str(item.get("category_id") or ("nova_" + slug(raw_category)))
+        categories[category] = str(item.get("category_label") or (
+            "Nova · " + CATEGORY_NAMES.get(raw_category.lower(), CATEGORY_NAMES["other"])
+        ))
+
+        key = str(item.get("key") or ("nova_" + slug(source_id.replace(".", "_")))).replace("-", "_")
+        if key in old_ids or any(existing == key for existing, _ in new_defs):
+            # Keep stable source ID distinct from an old local file key.
+            import hashlib
+            key += "_" + hashlib.sha1(source_id.encode("utf-8")).hexdigest()[:8]
+
+        params = convert_shared_params(item.get("params", []))
+        aliases = list(dict.fromkeys([source_name, source_id]))[:40]
+        description = "已收录到统一效果目录。此条目目前仅供浏览；渲染后端需单独授权实现并验证后才能应用。"
+        new_defs.append((key, {
+            "id": key,
+            "name": display_name,
+            "category": category,
+            "description": description,
+            "params": params,
+            "status": "pending",
+            "aliases": aliases,
+            "novaSourceId": source_id,
+            "novaCatalogId": str(item.get("id", "")),
+            "novaSourceCategory": raw_category,
+            "novaSourceStage": item.get("source_stage", ""),
+            "novaImplementation": item.get("source_implementation", ""),
+        }))
 
     patch_category_source(root / "shared/kotlin/app/absentmotion/effects/EffectCatalog.kt", categories)
     patch_definition_source(root / "shared/kotlin/app/absentmotion/effects/EffectDefinition.kt")
@@ -268,23 +323,23 @@ def main() -> int:
     zh.setdefault("categories", {}).update(categories)
     zh_path.write_text(json.dumps(zh, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
-    # Do not delete previously imported Nova metadata on an idempotent second run.
-    # A source ID already present in index.json is intentionally reused as-is.
+    # Keep previously imported items on idempotent runs; never delete existing Nova IDs.
     for key, definition in new_defs:
         (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
     merged = list(dict.fromkeys(index + [key for key, _ in new_defs]))
     index_path.write_text(json.dumps(merged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+    total_imported = len(already_imported) + len(new_defs)
     report = {
-        "archive_entries": len(items), "new_entries": len(new_defs),
+        "source_catalog_entries": len(items),
+        "new_entries": len(new_defs),
         "already_imported_from_nova": len(already_imported),
-        "reused_by_stable_id": 0,
-        "reused_by_display_name": 0,
-        "reused_by_curated_alias": 0,
-        "total_nova_entries": len(already_imported) + len(new_defs),
+        "total_nova_entries": total_imported,
         "new_categories": len(categories),
-        "pending_not_runnable_in_am_yet": len(already_imported) + len(new_defs),
+        "pending_not_runnable_in_am_yet": total_imported,
         "total_am_catalog": len(merged),
+        "shared_catalog_file": shared_path.name,
     }
     (root / "NOVA-EFFECTS-IMPORT-REPORT.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

@@ -230,6 +230,7 @@ def main() -> int:
                     "name": display_name,
                     "category_id": "nova_" + slug(raw_category),
                     "category_label": category_label,
+                    "source_category": raw_category,
                     "capcraft_category": category_label,
                     "source_stage": item.get("stage", ""),
                     "source_implementation": item.get("impl", ""),

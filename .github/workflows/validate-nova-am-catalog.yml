@@ -36,10 +36,17 @@ jobs:
           repository: Comett1225/AbsentMotion
           ref: 5eac10104630ba40706b825e6ff6878e0e804a61
           path: absentmotion
-      - name: Import Nova entries into AM catalogue
+      - name: Generate the shared Nova metadata catalogue
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/build_nova_effect_runtime.py
+          python3 .github/scripts/build_nova_effect_runtime.py \
+            'vendor/nova-effects-source/Nova效果库-完整提取.zip' \
+            "$RUNNER_TEMP/nova-catalog"
+      - name: Import the shared catalogue into AM
         env:
           ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
-          NOVA_ARCHIVE: ${{ github.workspace }}/vendor/nova-effects-source/Nova效果库-完整提取.zip
+          NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
         run: |
           set -euo pipefail
           python3 -m py_compile .github/scripts/import_nova_effects_to_am.py
