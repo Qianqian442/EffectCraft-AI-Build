@@ -32,8 +32,78 @@ CATEGORY_ZH = {
     "capcut": "剪映兼容", "nodevideo": "NodeVideo兼容", "cc": "CC效果",
     "transform": "变换", "other": "其他效果",
 }
-# First Nova GLSL effect with an explicit, reviewed runtime binding contract.
-RUNNABLE_SOURCE_IDS = {"nova.effect.ae.alphafrommax"}
+# Source IDs with an explicitly reviewed single-texture / single-pass GLES contract.
+# IDs and control types are pinned so archive changes cannot silently change uniform bindings.
+RUNNABLE_PARAM_CONTRACTS = {
+    "nova.effect.ae.alphafrommax": (
+        "slider:preserveRGB", "slider:invertColors",
+    ),
+    "nova.effect.ae.alphaadd": (),
+    "nova.effect.ae.alphalevels": (
+        "slider:inputBlack", "slider:inputWhite", "slider:gamma",
+        "slider:outputBlack", "slider:outputWhite",
+    ),
+    "nova.effect.ae.exposure": (
+        "slider:exposureStops", "slider:offset", "slider:gammaCorr",
+    ),
+    "nova.effect.ae.extract": (
+        "slider:channel", "slider:blackPoint", "slider:whitePoint",
+        "slider:blackSoftness", "slider:whiteSoftness", "slider:invert",
+    ),
+    "nova.effect.ae.posterize": ("slider:level",),
+    "nova.effect.ae.emboss": (
+        "slider:direction", "slider:relief", "slider:contrast",
+        "slider:blendWithOriginal",
+    ),
+    "nova.effect.ae.noisealpha": (
+        "slider:noiseType", "slider:amount", "slider:randomSeed",
+    ),
+    "nova.effect.ae.noisehls": (
+        "slider:noiseHue", "slider:noiseLightness", "slider:noiseSaturation",
+        "slider:grainSize", "slider:noisePhase",
+    ),
+    "nova.effect.ae.mosaic": (
+        "slider:horizontalBlocks", "slider:verticalBlocks", "slider:sharpColors",
+    ),
+    "nova.effect.ae.colorbalancehls": (
+        "slider:hue", "slider:lightness", "slider:saturation",
+    ),
+    "nova.effect.ae.brightnesscontrast": (
+        "slider:brightness", "slider:contrast", "slider:legacy",
+    ),
+    "nova.effect.aeblackandwhite": (
+        "slider:reds", "slider:yellows", "slider:greens", "slider:cyans",
+        "slider:blues", "slider:magentas", "switch:tint", "color:tintColor",
+    ),
+}
+RUNNABLE_SOURCE_IDS = frozenset(RUNNABLE_PARAM_CONTRACTS)
+
+# Control types map to the actual GLSL type and the GLES uniform setter.
+GLSL_CONTROL_UNIFORMS = {
+    "slider": ("float", "Float"),
+    "spinner": ("float", "Float"),
+    "float": ("float", "Float"),
+    "switch": ("bool", "Bool"),
+    "selector": ("int", "Int"),
+    "color": ("vec4", "Vec4"),
+    "point": ("vec2", "Vec2"),
+    "hue-disc": ("float", "Float"),
+}
+
+GLSL_HOST_UNIFORMS = {
+    "acScreenSize": ("vec2", "Vec2"),
+    "acResolution": ("vec2", "Vec2"),
+    "iResolution": ("vec2", "Vec2"),
+    "acTexelSize": ("vec2", "Vec2"),
+    "acTime": ("float", "Float"),
+    "acAspect": ("float", "Float"),
+    "acEscalaDePixel": ("float", "Float"),
+    "acPass": ("int", "Int"),
+    "acRascunho": ("int", "Int"),
+    "acLayerSize": ("vec2", "Vec2"),
+    "acLayerCenter": ("vec2", "Vec2"),
+    "acLayerToScreen": ("mat4", "Mat4"),
+}
 
 PARAM_LABELS = {
     "amount": "强度", "intensity": "强度", "opacity": "不透明度",
@@ -269,23 +339,81 @@ def main() -> int:
 
                 manifest_json = json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
                 if effect_id in RUNNABLE_SOURCE_IDS:
-                    manifest["description"] = "GLES3 单 Pass 执行器已接入；仍需设备像素验收。"
-                    manifest_json = json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
                     if execution_class != "glsl_image_single_pass_candidates" or not shader_source:
                         raise ValueError(f"{effect_id}: runnable entry is not a single-pass image GLSL effect")
-                    if [p["id"] for p in params] != ["preserveRGB", "invertColors"]:
-                        raise ValueError(f"{effect_id}: parameter contract changed; refusing unsafe binding")
-                    shader = (
-                        "#version 300 es\n"
-                        "precision highp float;\n"
-                        "precision highp int;\n"
-                        "in vec2 acScreenNorm;\n"
-                        "out vec4 fragColor;\n"
-                        "uniform sampler2D inputImg;\n"
-                        "uniform float preserveRGB;\n"
-                        "uniform float invertColors;\n"
-                        + shader_source + "\n"
+
+                    param_node = xml_root.find("params") if xml_root is not None else None
+                    param_nodes = list(param_node) if param_node is not None else []
+                    texture_nodes = [node for node in param_nodes if node.tag.lower() == "texture"]
+                    control_nodes = [
+                        node for node in param_nodes
+                        if node.tag.lower() not in ("texture", "section", "tip")
+                    ]
+                    actual_contract = tuple(
+                        f"{node.tag.lower()}:{node.get('id', '')}" for node in control_nodes
                     )
+                    expected_contract = RUNNABLE_PARAM_CONTRACTS[effect_id]
+                    if actual_contract != expected_contract:
+                        raise ValueError(
+                            f"{effect_id}: parameter contract changed; "
+                            f"expected {expected_contract!r}, got {actual_contract!r}"
+                        )
+                    if len(texture_nodes) != 1 or texture_nodes[0].get("id") != "inputImg" or texture_nodes[0].get("src") != "content":
+                        raise ValueError(f"{effect_id}: only inputImg sourced from content is supported in this batch")
+                    if [p["id"] for p in params] != [entry.split(":", 1)[1] for entry in expected_contract]:
+                        raise ValueError(f"{effect_id}: parsed UI parameter list does not match the reviewed contract")
+
+                    declarations = []
+                    uniform_rows = [
+                        'UniformBinding { name: "inputImg", kind: UniformKind::Sampler2D, texture_source: Some(TextureSource::Buffer), params: &[] }'
+                    ]
+                    for node in control_nodes:
+                        control_type = node.tag.lower()
+                        glsl_type, rust_kind = GLSL_CONTROL_UNIFORMS[control_type]
+                        ident = node.get("id")
+                        declarations.append(f"uniform {glsl_type} {ident};")
+                        uniform_rows.append(
+                            f'UniformBinding {{ name: "{ident}", kind: UniformKind::{rust_kind}, texture_source: None, params: &["{ident}"] }}'
+                        )
+
+                    host_names = [
+                        name for name in GLSL_HOST_UNIFORMS
+                        if re.search(rf"\b{re.escape(name)}\b", shader_source)
+                    ]
+                    unknown_host_uniforms = sorted(
+                        set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
+                        - set(GLSL_HOST_UNIFORMS)
+                        - {"acScreenNorm"}
+                    )
+                    if unknown_host_uniforms:
+                        raise ValueError(
+                            f"{effect_id}: unsupported host uniforms {unknown_host_uniforms!r}"
+                        )
+                    for name in host_names:
+                        glsl_type, rust_kind = GLSL_HOST_UNIFORMS[name]
+                        declarations.append(f"uniform {glsl_type} {name};")
+                        uniform_rows.append(
+                            f'UniformBinding {{ name: "{name}", kind: UniformKind::{rust_kind}, texture_source: None, params: &[] }}'
+                        )
+
+                    manifest["description"] = "GLES3 单 Pass 执行入口已接入；CI 着色器检查通过后仍需设备像素验收。"
+                    manifest_json = json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
+                    shader = "\n".join([
+                        "#version 300 es",
+                        "precision highp float;",
+                        "precision highp int;",
+                        "precision highp sampler2D;",
+                        "in vec2 acScreenNorm;",
+                        "out vec4 fragColor;",
+                        "uniform sampler2D inputImg;",
+                        *declarations,
+                        shader_source,
+                        "",
+                    ])
+                    shader_dir = out / "nova-runnable-shaders"
+                    shader_dir.mkdir(parents=True, exist_ok=True)
+                    (shader_dir / (slug(effect_id) + ".frag")).write_text(shader, encoding="utf-8")
+
                     runnable_manifests.append(rust_raw(manifest_json))
                     runnable_definitions.append(
                         "NovaDefinition {\n"
@@ -293,11 +421,9 @@ def main() -> int:
                         "    passes: &[PassSpec { scale: 1.0, targets: &[], skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[] }],\n"
                         "    textures: &[TextureSpec { name: \"inputImg\", source: TextureSource::Buffer, scale: 1.0 }],\n"
                         "    uniforms: &[\n"
-                        "        UniformBinding { name: \"inputImg\", kind: UniformKind::Sampler2D, texture_source: Some(TextureSource::Buffer), params: &[] },\n"
-                        "        UniformBinding { name: \"preserveRGB\", kind: UniformKind::Float, texture_source: None, params: &[\"preserveRGB\"] },\n"
-                        "        UniformBinding { name: \"invertColors\", kind: UniformKind::Float, texture_source: None, params: &[\"invertColors\"] },\n"
-                        "    ],\n"
-                        "}"
+                        + "".join(f"        {row},\n" for row in uniform_rows)
+                        + "    ],\n"
+                        + "}"
                     )
                     runnable_source_ids.append(effect_id)
                     render_index = len(runnable_source_ids) - 1
@@ -399,6 +525,7 @@ def main() -> int:
         "excluded_controller_effects": len(excluded_controllers),
         "excluded_controller_ids": [item["id"] for item in excluded_controllers],
         "embedded_source_shaders": len(runnable_manifests),
+        "runnable_shader_files": len(runnable_manifests),
         "execution_groups": dict(sorted(execution_groups.items())),
         "skipped": dict(sorted(skipped.items())),
     }
