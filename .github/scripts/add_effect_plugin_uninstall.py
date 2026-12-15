@@ -200,8 +200,29 @@ fn plugins_unload(s: &mut Session, p: &Value) -> Result<Value> {
 def patch_engine(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     if MARKER in source:
+        # Repair partial earlier integrations: a marker alone does not prove that
+        # the built-in deletion guard constant was actually inserted.
+        if "BUILTIN_EFFECT_MODULES" not in source:
+            list_anchor = "/// " + chr(96) + "effect.plugins.list" + chr(96) + ": the registered plug-in effects (WebAssembly or Rust).\\n"
+            builtin = """// EFFECTCRAFT_PLUGIN_UNINSTALL_BUILTIN_GUARD_V1
+const BUILTIN_EFFECT_MODULES: &[&str] = &[
+    "ec_sapphire_glow.wasm", "ec_sapphire_aura.wasm", "ec_sapphire_lensflare.wasm",
+    "ec_sapphire_blur.wasm", "ec_sapphire_distort.wasm", "ec_sapphire_stylize.wasm",
+    "ec_sapphire_glint.wasm", "ec_sapphire_rays.wasm", "ec_sapphire_halftone.wasm",
+    "ec_sapphire_pixelsort.wasm", "ec_rsmb_motion_blur.wasm", "ec_looks_studio.wasm",
+    "ec_sapphire_textureflux.wasm", "craft_glow.wasm", "craft_chromatic.wasm",
+    "craft_camera_shake.wasm", "craft_displacer.wasm", "craft_halftone_dither.wasm",
+    "craft_vhs_glitch.wasm", "craft_pixel_sort.wasm", "craft_anamorphic_flare.wasm",
+    "craft_motion_blur_curves.wasm", "craft_reveal.wasm",
+];
+
+"""
+            if list_anchor not in source:
+                raise SystemExit("plug-in list insertion anchor missing while repairing built-in module guard")
+            source = source.replace(list_anchor, builtin + list_anchor, 1)
+            path.write_text(source, encoding="utf-8")
         return
-    list_anchor = "/// " + chr(96) + "effect.plugins.list" + chr(96) + ": the registered plug-in effects (WebAssembly or Rust).\n"
+    list_anchor = "/// " + chr(96) + "effect.plugins.list" + chr(96) + ": the registered plug-in effects (WebAssembly or Rust).\\n"
     source = replace_once(source, list_anchor, EFFECT_HELPERS + list_anchor, "plug-in uninstall helpers")
     old_list = '''        .map(|spec| {
             let p = plugin::plugin(spec.id);
