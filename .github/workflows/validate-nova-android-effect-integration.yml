@@ -62,4 +62,4 @@ jobs:
         run: rustup target add aarch64-linux-android
 
       - name: Type-check the Android effect crate
-        run: cargo check --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-effects --target aarch64-linux-android --locked
+        run: cargo check --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-effects --target aarch64-linux-android

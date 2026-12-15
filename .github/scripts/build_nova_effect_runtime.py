@@ -266,13 +266,38 @@ def main() -> int:
                     plugin_params.extend(parsed)
                     param_sources[ident] = source_ids
 
+                # Effects that use acProgress outside its declaration need an animatable
+                # 0..1 control; the host plugin ABI has layer time but no clip-duration value.
+                progress_body = re.sub(
+                    r"^\\s*uniform\\s+float\\s+acProgress\\s*;",
+                    "",
+                    source,
+                    count=1,
+                    flags=re.MULTILINE,
+                )
+                if re.search(r"\\bacProgress\\b", progress_body) and "acProgress" not in param_sources:
+                    plugin_params.append({
+                        "id": "acProgress",
+                        "name": "进度",
+                        "type": "slider",
+                        "default": 0.0,
+                        "min": 0.0,
+                        "max": 1.0,
+                        "decimals": 3,
+                    })
+                    param_sources["acProgress"] = ["acProgress"]
+
                 texture_map = {name: (source_kind, scale) for name, source_kind, scale in textures}
                 uniform_defs = []
                 for uniform_type, ident in uniforms:
                     if ident == "acScreenNorm":
                         continue
                     if ident in BUILTINS:
-                        uniform_defs.append((ident, uniform_type, []))
+                        uniform_defs.append((
+                            ident,
+                            uniform_type,
+                            param_sources.get(ident, []) if ident == "acProgress" else [],
+                        ))
                         continue
                     if uniform_type == "sampler2D":
                         if ident not in texture_map:

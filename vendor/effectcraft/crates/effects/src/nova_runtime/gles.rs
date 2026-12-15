@@ -685,7 +685,10 @@ impl GlesState {
                     "acResolution" | "iResolution" => glUniform2f(location, out_width, out_height),
                     "acTexelSize" => glUniform2f(location, 1.0 / out_width, 1.0 / out_height),
                     "acTime" => glUniform1f(location, time as f32),
-                    "acProgress" => glUniform1f(location, 0.0),
+                    "acProgress" => {
+                        let progress = binding.params.first().map(|id| params.f(id)).unwrap_or(0.0);
+                        glUniform1f(location, progress as f32);
+                    },
                     "acAspect" => glUniform1f(location, width / height.max(1.0)),
                     "acEscalaDePixel" => glUniform1f(location, scale as f32),
                     "acPass" => glUniform1i(location, pass_index),
