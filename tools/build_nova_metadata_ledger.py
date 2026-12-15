@@ -186,6 +186,7 @@ with zipfile.ZipFile(ARCHIVE) as archive:
         else:
             native_match_status = "NO_STRONG_NATIVE_NAME_MATCH"
 
+        editable_parameter_count = sum(1 for descriptor in parameter_schema if descriptor["tag"] != "texture")
         records.append({
             "id": effect_id,
             "name": name,
@@ -193,6 +194,7 @@ with zipfile.ZipFile(ARCHIVE) as archive:
             "implementation_hint": norm(item.get("impl") or item.get("implementation")),
             "xml_path": xml_path,
             "parameter_elements": parameter_count,
+            "editable_parameter_elements": editable_parameter_count,
             "parameter_schema": parameter_schema,
             "stage_hints": dict(stages),
             "unresolved_asset_references": references,
@@ -208,6 +210,7 @@ with zipfile.ZipFile(ARCHIVE) as archive:
     # This shortlist is not an automatic import: equal names/counts do not prove
     # parameter order, defaults, units, keyframe behavior, or render parity.
     native_reuse_candidates = []
+    native_name_review_candidates = []
     for record in records:
         candidates = record["native_match_candidates"]
         best = candidates[0] if candidates else {}
@@ -217,12 +220,40 @@ with zipfile.ZipFile(ARCHIVE) as archive:
             and record["review_status"] == "HOLD_LICENSE_AND_RUNTIME_REVIEW"
             and not record["provenance_markers"]
             and not record["unresolved_asset_references"]
-            and record["parameter_elements"] == best.get("native_parameter_count")
+            and record["editable_parameter_elements"] == best.get("native_parameter_count")
         )
+        if (
+            record["native_match_status"] == "EXACT_NAME_REQUIRES_BEHAVIOUR_PARITY_CHECK"
+            and best.get("score") == 1.0
+            and record["review_status"] == "HOLD_LICENSE_AND_RUNTIME_REVIEW"
+            and not record["provenance_markers"]
+            and not record["unresolved_asset_references"]
+        ):
+            native_name_review_candidates.append({
+                "nova_effect_id": record["id"],
+                "nova_display_name": record["name"],
+                "native_effect_id": best["id"],
+                "native_display_name": best["name"],
+                "xml_parameter_elements_including_input_texture": record["parameter_elements"],
+                "nova_editable_parameter_count": record["editable_parameter_elements"],
+                "native_parameter_count": best["native_parameter_count"],
+                "nova_parameter_schema": record["parameter_schema"],
+                "status": (
+                    "PARAMETER_COUNT_MISMATCH_AFTER_EXCLUDING_INPUT_TEXTURE"
+                    if record["editable_parameter_elements"] != best.get("native_parameter_count")
+                    else "REQUIRES_PARAMETER_SCHEMA_AND_RENDER_PARITY"
+                ),
+                "imported": False,
+                "source_payload_copied": False
+            })
         record["native_reuse_candidate"] = eligible
         record["native_reuse_candidate_status"] = (
             "CANDIDATE_REQUIRES_PARAMETER_SCHEMA_AND_RENDER_PARITY"
-            if eligible else "NOT_APPROVED_FOR_NATIVE_REUSE"
+            if eligible else (
+                "PARAMETER_COUNT_MISMATCH_AFTER_EXCLUDING_INPUT_TEXTURE"
+                if best and record["editable_parameter_elements"] != best.get("native_parameter_count")
+                else "NOT_APPROVED_FOR_NATIVE_REUSE"
+            )
         )
         if eligible:
             native_reuse_candidates.append({
@@ -251,11 +282,13 @@ with zipfile.ZipFile(ARCHIVE) as archive:
         "schema_version": 1,
         "source_archive_sha256": sha256_file(ARCHIVE),
         "native_catalog_effects": len(native_effects),
-        "status": "CANDIDATE_SHORTLIST_ONLY_NOT_IMPORTED",
+        "status": "SCHEMA_PREFILTER_COMPLETED_NO_DIRECT_ALIASES",
         "candidate_rule": (
-            "Exact normalized name, identical parameter-element count, no unresolved "
-            "asset references, no provenance marker, and conservative metadata hold state."
+            "Direct reuse requires exact normalized name, no provenance or unresolved assets, "
+            "and an equal count of editable controls after excluding the input texture."
         ),
+        "metadata_review_count": len(native_name_review_candidates),
+        "metadata_reviews": native_name_review_candidates,
         "candidate_count": len(native_reuse_candidates),
         "candidates": native_reuse_candidates,
         "notice": (
@@ -283,7 +316,8 @@ with zipfile.ZipFile(ARCHIVE) as archive:
         "native_match_status_counts": dict(Counter(r["native_match_status"] for r in records)),
         "native_catalog_effects": len(native_effects),
         "native_reuse_candidate_count": len(native_reuse_candidates),
-        "native_reuse_candidate_status": "CANDIDATE_SHORTLIST_ONLY_NOT_IMPORTED",
+        "native_name_review_count": len(native_name_review_candidates),
+        "native_reuse_candidate_status": "SCHEMA_PREFILTER_COMPLETED_NO_DIRECT_ALIASES",
         "integration_status": "METADATA_ONLY_NOT_IMPORTED",
         "payload_extracted": False,
         "payload_executed": False,
@@ -296,5 +330,5 @@ NATIVE_REUSE_OUT.write_text(json.dumps(native_reuse_report, ensure_ascii=False, 
 print(json.dumps({k: report[k] for k in (
     "archive_sha256", "catalog_records", "unique_ids", "xml_mapped_records",
     "xml_unmapped_records", "provenance_flagged_records", "review_status_counts",
-    "integration_status", "native_reuse_candidate_count"
+    "integration_status", "native_reuse_candidate_count", "native_name_review_count"
 )}, ensure_ascii=False, indent=2))
