@@ -215,7 +215,7 @@ pub(crate) fn intercept_if_native(app: &mut EffectcraftApp, path: &str) -> bool 
     app.plugin_import = Some(ImportState::Confirm {
         path: import_path.0,
         native_count: import_path.1,
-        mode: MigrationMode::AutoBest,
+        mode: MigrationMode::AggressivePort,
     });
     true
 }
