@@ -86,3 +86,104 @@ jobs:
           path: ${{ runner.temp }}/effectcraft/assets/advanced-mobile-compat/
           if-no-files-found: error
           retention-days: 14
+
+  validate-real-android-launcher:
+    name: Integrate 25 effects into the real Android launcher source
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - name: Check out Ae integration scripts
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust with WebAssembly target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Check out the pinned ArtCraft Android builder
+        uses: actions/checkout@v4
+        with:
+          repository: MostafaXS1/artcraft-android
+          ref: v0.5.0
+          path: artcraft
+
+      - name: Check out the pinned EffectCraft Android engine
+        uses: actions/checkout@v4
+        with:
+          repository: storytold/effectcraft
+          ref: v0.21.1
+          path: artcraft/source/effectcraft
+
+      - name: Generate the original CC0 assets required by the Android startup patch
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/build_free_materials_pack.py
+          test -s "$EFFECTCRAFT_DIR/assets/free-materials/manifest.json"
+          test -s "$EFFECTCRAFT_DIR/assets/free-materials/LICENSE.txt"
+
+      - name: Build the compatibility bundles used by the Android startup module table
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/build_sapphire_compat_pack.py
+          python3 .github/scripts/build_rsmb_compat.py
+          python3 .github/scripts/build_looks_compat_pack.py
+          test -s "$EFFECTCRAFT_DIR/assets/sapphire-compat/ec_sapphire_textureflux.wasm"
+          test -s "$EFFECTCRAFT_DIR/assets/rsmb-compat/ec_rsmb_motion_blur.wasm"
+          test -s "$EFFECTCRAFT_DIR/assets/looks-compat/ec_looks_studio.wasm"
+
+      - name: Restore the real Android built-in effect installer
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/restore_android_plugins.py
+          python3 .github/scripts/restore_android_plugins.py
+          grep -Fq 'EFFECTCRAFT_ANDROID_BUILTIN_EFFECTS_V1' artcraft/lib/build-common.sh
+          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";' artcraft/lib/build-common.sh
+
+      - name: Compile and register all 25 modules into the real Android launcher
+        env:
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/build_advanced_mobile_effects_pack.py
+          python3 .github/scripts/build_advanced_mobile_effects_pack.py
+          LAUNCHER='artcraft/lib/build-common.sh'
+          ASSETS="$EFFECTCRAFT_DIR/assets/advanced-mobile-compat"
+          test -s "$ASSETS/bundle.json"
+          python3 - "$ASSETS/bundle.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          bundle = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          effects = bundle.get("effects", [])
+          assert len(effects) == 25, f"expected 25 modules, got {len(effects)}"
+          assert len({item["id"] for item in effects}) == 25
+          assert all(item.get("api") == 1 and item.get("bytes", 0) >= 1024 for item in effects)
+          print("Real launcher bundle manifest contains 25 unique API-v1 effects.")
+          PY
+          grep -Fq 'EFFECTCRAFT_ANDROID_ADVANCED_MOBILE_EFFECTS_V1' "$LAUNCHER"
+          for MODULE in vignette chromatic kaleidoscope grain pixelate edge scanlines glitch cube3d sphere3d cylinder3d particles ne_deep_glow ne_radial_rays ne_linear_streaks ne_magic_sharp ne_gradient_ramp ne_camera_shake ne_ripple gpuimage_adaptive_threshold gpuimage_lbp gpuimage_polka_dot gpuimage_perlin gpuimage_threshold_sketch gpuimage_tilt_shift; do
+            test -s "$ASSETS/ec_advanced_${MODULE}.wasm"
+            grep -Fq "../../../assets/advanced-mobile-compat/ec_advanced_${MODULE}.wasm" "$LAUNCHER" || {
+              echo "Advanced module is absent from the real Android launcher source: ${MODULE}" >&2
+              exit 1
+            }
+          done
+          echo "All 25 modules are compiled, registered in the actual Android builder source, and included by its launcher generator."
+
+      - name: Upload real Android launcher source-integration evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ae-25-Effects-Real-Android-Launcher-Integration
+          path: |
+            artcraft/lib/build-common.sh
+            artcraft/source/effectcraft/assets/advanced-mobile-compat/bundle.json
+            artcraft/source/effectcraft/assets/advanced-mobile-compat/*.wasm
+          if-no-files-found: error
+          retention-days: 14
