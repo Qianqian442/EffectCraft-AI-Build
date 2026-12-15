@@ -215,12 +215,19 @@ def main() -> None:
     if required_version not in builder:
         fail(f"Android 内置效果安装版本必须为 {BUILTIN_VERSION}")
     if MARKER not in builder:
-        # Match the sapphire anchor independent of the indentation imposed by
-        # YAML block scalars or the surrounding Rust build script formatting.
-        anchor_pattern = re.compile(
-            r'(?m)^(?P<indent>[ \\t]*)\\("ec_sapphire_textureflux\\.wasm", '
-            r'include_bytes!\\("\\\.\\./\\.\\./\\.\\./assets/sapphire-compat/'
-            r'ec_sapphire_textureflux\\.wasm"\\)\\),[ \\t]*        builder = builder.replace(
+        # Locate the pinned Sapphire module by its content, not YAML indentation.
+        anchor_line = '("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),'
+        matching_lines = [line for line in builder.splitlines(keepends=True) if line.strip() == anchor_line]
+        if len(matching_lines) != 1:
+            fail("无法唯一定位 Android 内置 WASM 模块数组，找到 " + str(len(matching_lines)) + " 个 sapphire 锚点")
+        anchor = matching_lines[0]
+        indent = anchor[:len(anchor) - len(anchor.lstrip())]
+        entries = "".join(
+            f'{indent}("ec_gpuimage_{slug}.wasm", include_bytes!("../../../assets/gpuimage-compat/ec_gpuimage_{slug}.wasm")),\n'
+            for slug in MODULES
+        )
+        builder = builder.replace(anchor, entries + anchor, 1)
+        builder = builder.replace(
             "let bundled_modules: &[(&str, &[u8])] = &[",
             f"// {MARKER}\nlet bundled_modules: &[(&str, &[u8])] = &[",
             1,
