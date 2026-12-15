@@ -388,7 +388,7 @@ def main() -> int:
     # Keep every previously Nova-linked definition in the browser index, including
     # legacy files that were already tagged but were not present in the old index.
     # This prevents a second import from re-discovering those definitions as orphans.
-    merged = list(dict.fromkeys(index + existing_nova_keys + [key for key, _ in new_defs]))
+    merged = list(dict.fromkeys(index + existing_nova_keys + list(reused_legacy) + [key for key, _ in new_defs]))
     index_path.write_text(json.dumps(merged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
     total_imported = len(already_imported) + len(new_defs)
