@@ -314,9 +314,10 @@ def capcraft_manifest(effect: dict, order: int) -> str:
         "",
     ]
     for key,label,lo,hi,default,step in effect["params"]:
+        cap_key = "glow_strength" if key == "intensity" and slug == "bloom" else key
         lines += [
             "[[param]]",
-            f"key = {quote(key)}",
+            f"key = {quote(cap_key)}",
             f"label = {quote(label)}",
             'type = "float"',
             f"min = {toml_number(lo)}",
@@ -364,7 +365,9 @@ def main() -> None:
         folder=packages/("purzos."+effect["slug"])
         folder.mkdir(parents=True,exist_ok=True)
         manifest=capcraft_manifest(effect,order)
-        shader="struct Params { "+", ".join(f"{p[0]}: f32" for p in effect["params"])+" }\n"+effect["wgsl"].strip()+"\n"
+        cap_params = [("glow_strength" if p[0] == "intensity" and effect["slug"] == "bloom" else p[0], *p[1:]) for p in effect["params"]]
+        wgsl = effect["wgsl"].replace("params.intensity", "params.glow_strength") if effect["slug"] == "bloom" else effect["wgsl"]
+        shader="struct Params { "+", ".join(f"{p[0]}: f32" for p in cap_params)+" }\n"+wgsl.strip()+"\n"
         (folder/"effect.toml").write_text(manifest,encoding="utf-8")
         (folder/"effect.wgsl").write_text(shader,encoding="utf-8")
         fixture='''[[probe]]
