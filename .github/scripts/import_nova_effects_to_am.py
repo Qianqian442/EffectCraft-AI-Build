@@ -223,8 +223,8 @@ def main() -> int:
     if not archive.is_file() or not index_path.is_file():
         raise SystemExit(f"Archive or AbsentMotion EffectCatalog missing: {archive} / {index_path}")
     index = json.loads(index_path.read_text(encoding="utf-8"))
-    old_ids, old_names = existing_names(effects, index)
-    new_defs, reused, seen_names, categories = [], [], set(), {}
+    old_ids, old_names, old_aliases, already_imported = existing_names(effects, index)
+    new_defs, reused_by_id, reused_by_name, reused_by_alias, seen_names, categories = [], [], [], [], set(), {}
     with zipfile.ZipFile(archive) as source:
         items = json.loads(source.read("effects_catalog.json"))
         for item in items:
