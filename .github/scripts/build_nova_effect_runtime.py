@@ -105,6 +105,44 @@ GLSL_HOST_UNIFORMS = {
     "acLayerToScreen": ("mat4", "Mat4"),
 }
 
+def is_auto_gles_candidate(
+    source_stage: str,
+    source_impl: str,
+    pass_count: int,
+    xml_root: ET.Element | None,
+    shader_source: str,
+) -> bool:
+    """Conservative structural gate for one-input, one-pass GLES3 image shaders."""
+    if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
+        return False
+    params_node = xml_root.find("params") if xml_root is not None else None
+    nodes = list(params_node) if params_node is not None else []
+    textures = [node for node in nodes if node.tag.lower() == "texture"]
+    controls = [
+        node for node in nodes
+        if node.tag.lower() not in ("texture", "section", "tip")
+    ]
+    if len(textures) != 1 or textures[0].get("id") != "inputImg" or textures[0].get("src") != "content":
+        return False
+    if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
+        return False
+    ids = [node.get("id") for node in controls]
+    if any(not ident or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in ids):
+        return False
+    if len(set(ids)) != len(ids):
+        return False
+    # This runtime generates the host and parameter uniform declarations itself.
+    if re.search(r"\buniform\b", shader_source):
+        return False
+    host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
+    if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
+        return False
+    sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
+    if sampler_names - {"inputImg"}:
+        return False
+    return True
+
+
 PARAM_LABELS = {
     "amount": "强度", "intensity": "强度", "opacity": "不透明度",
     "blend": "混合", "radius": "半径", "size": "大小", "scale": "缩放",
@@ -338,7 +376,12 @@ def main() -> int:
                     raise ValueError("duplicate parameter id")
 
                 manifest_json = json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
-                if effect_id in RUNNABLE_SOURCE_IDS:
+                if (
+                    effect_id in RUNNABLE_SOURCE_IDS
+                    or is_auto_gles_candidate(
+                        source_stage, source_impl, pass_count, xml_root, shader_source
+                    )
+                ):
                     if execution_class != "glsl_image_single_pass_candidates" or not shader_source:
                         raise ValueError(f"{effect_id}: runnable entry is not a single-pass image GLSL effect")
 
@@ -352,8 +395,8 @@ def main() -> int:
                     actual_contract = tuple(
                         f"{node.tag.lower()}:{node.get('id', '')}" for node in control_nodes
                     )
-                    expected_contract = RUNNABLE_PARAM_CONTRACTS[effect_id]
-                    if actual_contract != expected_contract:
+                    expected_contract = RUNNABLE_PARAM_CONTRACTS.get(effect_id)
+                    if expected_contract is not None and actual_contract != expected_contract:
                         raise ValueError(
                             f"{effect_id}: parameter contract changed; "
                             f"expected {expected_contract!r}, got {actual_contract!r}"
@@ -482,6 +525,11 @@ def main() -> int:
             "Nova source count changed: expected 1,997 catalogue rows = "
             "1,991 visual effects + six non-visual expression controls; "
             f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}"
+        )
+    if len(runnable_manifests) != 602:
+        raise SystemExit(
+            "Nova safe single-pass GLES subset changed: expected 602 structurally eligible effects; "
+            f"got {len(runnable_manifests)}"
         )
     (out / "nova-effects-catalog.json").write_text(
         json.dumps({
