@@ -292,6 +292,7 @@ def main() -> int:
 
     index = json.loads(index_path.read_text(encoding="utf-8"))
     old_ids, old_names, old_aliases, already_imported = existing_names(effects, index)
+    seen_source_ids = set(already_imported)
     new_defs, seen_names, categories = [], set(), {}
     reused_legacy: dict[str, dict] = {}
 
@@ -299,7 +300,7 @@ def main() -> int:
         source_id = str(item.get("source_id", ""))
         if not source_id:
             continue
-        if source_id in already_imported:
+        if source_id in seen_source_ids:
             continue
 
         source_name = str(item.get("source_name") or source_id)
@@ -315,6 +316,7 @@ def main() -> int:
             legacy_definition["novaReuse"] = "exact-name-or-alias"
             reused_legacy[legacy_key] = legacy_definition
             already_imported.add(source_id)
+            seen_source_ids.add(source_id)
             continue
         display_name = str(item.get("name") or source_name)
         raw_category = str(item.get("source_category") or "other")
@@ -347,7 +349,7 @@ def main() -> int:
             "novaImplementation": item.get("source_implementation", ""),
         }))
         # Prevent duplicate source IDs within the same catalogue pass.
-        already_imported.add(source_id)
+        seen_source_ids.add(source_id)
 
     patch_category_source(root / "shared/kotlin/app/absentmotion/effects/EffectCatalog.kt", categories)
     patch_definition_source(root / "shared/kotlin/app/absentmotion/effects/EffectDefinition.kt")
