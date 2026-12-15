@@ -147,6 +147,16 @@ def is_auto_gles_candidate(
     sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
     if sampler_names - {"inputImg"}:
         return False
+    # Reject source globals that are not declared in the shader or XML controls.
+    declared_private = set(re.findall(
+        r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler2D)\s+(_[A-Za-z]\w*)",
+        shader_source,
+    ))
+    macro_private = set(re.findall(r"^\s*#define\s+(_[A-Za-z]\w*)", shader_source, re.MULTILINE))
+    parameter_ids = {node.get("id") for node in controls}
+    unknown_private = set(re.findall(r"\b_[A-Za-z]\w*\b", shader_source)) - declared_private - macro_private - parameter_ids
+    if unknown_private:
+        return False
     return True
 
 
@@ -533,9 +543,9 @@ def main() -> int:
             "1,991 visual effects + six non-visual expression controls; "
             f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}"
         )
-    if len(runnable_manifests) != 588:
+    if len(runnable_manifests) != 585:
         raise SystemExit(
-            "Nova safe single-pass GLES subset changed: expected 588 structurally eligible effects; "
+            "Nova safe single-pass GLES subset changed: expected 585 structurally eligible effects; "
             f"got {len(runnable_manifests)}"
         )
     (out / "nova-effects-catalog.json").write_text(
