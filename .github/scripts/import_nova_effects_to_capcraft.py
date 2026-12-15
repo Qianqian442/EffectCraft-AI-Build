@@ -235,7 +235,10 @@ def main() -> int:
             "name": name,
             "category": category,
             "source_id": source_id,
-            "aliases": list(dict.fromkeys(str(x) for x in item.get("aliases", []) if x))[:40],
+            "aliases": list(dict.fromkeys(
+                [str(x) for x in item.get("aliases", []) if x] +
+                [str(item.get("source_name") or ""), source_id]
+            ))[:40],
             "parameter_count": len(item.get("params", [])),
             "implementation": str(item.get("source_implementation") or ""),
             "status": "pending",
