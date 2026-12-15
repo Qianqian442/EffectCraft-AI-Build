@@ -203,7 +203,7 @@ def patch_engine(path: Path) -> None:
         # Repair partial earlier integrations: a marker alone does not prove that
         # the built-in deletion guard constant was actually inserted.
         if "BUILTIN_EFFECT_MODULES" not in source:
-            list_anchor = "/// " + chr(96) + "effect.plugins.list" + chr(96) + ": the registered plug-in effects (WebAssembly or Rust).\\n"
+            list_anchor = "/// " + chr(96) + "effect.plugins.list" + chr(96) + ": the registered plug-in effects (WebAssembly or Rust).\n"
             builtin = """// EFFECTCRAFT_PLUGIN_UNINSTALL_BUILTIN_GUARD_V1
 const BUILTIN_EFFECT_MODULES: &[&str] = &[
     "ec_sapphire_glow.wasm", "ec_sapphire_aura.wasm", "ec_sapphire_lensflare.wasm",
@@ -222,7 +222,7 @@ const BUILTIN_EFFECT_MODULES: &[&str] = &[
             source = source.replace(list_anchor, builtin + list_anchor, 1)
             path.write_text(source, encoding="utf-8")
         return
-    list_anchor = "/// " + chr(96) + "effect.plugins.list" + chr(96) + ": the registered plug-in effects (WebAssembly or Rust).\\n"
+    list_anchor = "/// " + chr(96) + "effect.plugins.list" + chr(96) + ": the registered plug-in effects (WebAssembly or Rust).\n"
     source = replace_once(source, list_anchor, EFFECT_HELPERS + list_anchor, "plug-in uninstall helpers")
     old_list = '''        .map(|spec| {
             let p = plugin::plugin(spec.id);
