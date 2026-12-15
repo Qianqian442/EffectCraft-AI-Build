@@ -131,7 +131,10 @@ def is_auto_gles_candidate(
     if len(set(ids)) != len(ids):
         return False
     # This runtime generates the host and parameter uniform declarations itself.
+    # Extension/version directives would be placed after generated precision declarations.
     if re.search(r"\buniform\b", shader_source):
+        return False
+    if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
         return False
     host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
@@ -525,9 +528,9 @@ def main() -> int:
             "1,991 visual effects + six non-visual expression controls; "
             f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}"
         )
-    if len(runnable_manifests) != 601:
+    if len(runnable_manifests) != 599:
         raise SystemExit(
-            "Nova safe single-pass GLES subset changed: expected 601 structurally eligible effects; "
+            "Nova safe single-pass GLES subset changed: expected 599 structurally eligible effects; "
             f"got {len(runnable_manifests)}"
         )
     (out / "nova-effects-catalog.json").write_text(
