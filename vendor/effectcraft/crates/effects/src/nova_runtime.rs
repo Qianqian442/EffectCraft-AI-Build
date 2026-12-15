@@ -128,7 +128,7 @@ pub(super) fn catalog_only() -> Vec<&'static crate::EffectSpec> {
             if existing_ids.contains(&id) || existing_names.contains(&normalized) {
                 continue;
             }
-            let spec = Box::leak(Box::new(crate::EffectSpec {
+            let spec: &'static crate::EffectSpec = Box::leak(Box::new(crate::EffectSpec {
                 id: Box::leak(id.clone().into_boxed_str()),
                 name: Box::leak(manifest.name.clone().into_boxed_str()),
                 category: Box::leak(manifest.category.clone().into_boxed_str()),
