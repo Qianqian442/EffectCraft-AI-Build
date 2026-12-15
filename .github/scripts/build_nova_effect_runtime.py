@@ -162,6 +162,9 @@ def is_auto_gles_candidate(
     unknown_private = set(re.findall(r"\b_[A-Za-z]\w*\b", shader_source)) - declared_private - macro_private - parameter_ids
     if unknown_private:
         return False
+    # Some NodeVideo snippets depend on host-injected Unity matrix globals.
+    if re.search(r"\bhlslcc_mtx[A-Za-z0-9_]*\b", shader_source):
+        return False
     return True
 
 
@@ -548,9 +551,9 @@ def main() -> int:
             "1,991 visual effects + six non-visual expression controls; "
             f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}"
         )
-    if len(runnable_manifests) != 584:
+    if len(runnable_manifests) != 583:
         raise SystemExit(
-            "Nova safe single-pass GLES subset changed: expected 584 structurally eligible effects; "
+            "Nova safe single-pass GLES subset changed: expected 583 structurally eligible effects; "
             f"got {len(runnable_manifests)}"
         )
     (out / "nova-effects-catalog.json").write_text(
