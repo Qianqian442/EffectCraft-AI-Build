@@ -50,8 +50,8 @@ def main() -> None:
     )
     if source.count(call_anchor) == 1:
         call_replacement = (
-            "    let x = brand_and_home(app, ui, &p, x, cy);\\n"
-            "    let x = plugin_import_button(app, ui, x, cy);\\n"
+            "    let x = brand_and_home(app, ui, &p, x, cy);\n"
+            "    let x = plugin_import_button(app, ui, x, cy);\n"
             "    let x = tool_slots(app, ui, &p, x, cy);"
         )
         source = source.replace(call_anchor, call_replacement, 1)
