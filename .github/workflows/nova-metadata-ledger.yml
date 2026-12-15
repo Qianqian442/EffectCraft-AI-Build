@@ -7,6 +7,11 @@ on:
       - 'tools/build_nova_metadata_ledger.py'
       - 'vendor/nova-effects-source/Nova效果库-完整提取.zip'
       - '.github/workflows/nova-metadata-ledger.yml'
+  pull_request:
+    paths:
+      - 'tools/build_nova_metadata_ledger.py'
+      - 'vendor/nova-effects-source/Nova效果库-完整提取.zip'
+      - '.github/workflows/nova-metadata-ledger.yml'
   workflow_dispatch:
 
 permissions:
@@ -42,6 +47,14 @@ jobs:
           assert report["unique_ids"] == len({row["id"] for row in report["records"] if row["id"]})
           assert report["native_catalog_effects"] >= 250
           assert all("native_match_status" in row and "native_match_candidates" in row for row in report["records"])
+          reuse = json.loads(Path("nova-native-reuse-candidates.json").read_text(encoding="utf-8"))
+          assert reuse["status"] == "CANDIDATE_SHORTLIST_ONLY_NOT_IMPORTED"
+          assert reuse["candidate_count"] == len(reuse["candidates"])
+          assert reuse["candidate_count"] == report["native_reuse_candidate_count"]
+          assert all(row["imported"] is False and row["source_payload_copied"] is False for row in reuse["candidates"])
+          assert all(row["status"] == "CANDIDATE_REQUIRES_PARAMETER_SCHEMA_AND_RENDER_PARITY" for row in reuse["candidates"])
+          assert all(row["native_effect_id"].startswith("ec.") for row in reuse["candidates"])
+          print("Native reuse candidate shortlist:", reuse["candidate_count"])
           print("Native name-crosswalk triage:", report["native_match_status_counts"])
           print("Per-effect metadata ledger validated; no archive payload was extracted or executed.")
           PY
@@ -49,6 +62,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nova-per-effect-metadata-review-ledger
-          path: nova-effect-review-ledger.json
+          path: |
+            nova-effect-review-ledger.json
+            nova-native-reuse-candidates.json
           if-no-files-found: error
           retention-days: 30
