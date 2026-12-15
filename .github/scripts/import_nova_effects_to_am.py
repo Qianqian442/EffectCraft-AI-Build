@@ -302,6 +302,28 @@ def main() -> int:
 
     index = json.loads(index_path.read_text(encoding="utf-8"))
     old_ids, old_names, old_aliases, already_imported, existing_nova_keys = existing_names(effects, index)
+    # Keep an audit trail for source-ID collisions and any previously Nova-tagged
+    # definitions that disappear during this import pass.
+    initial_nova_source_ids = set(already_imported)
+    source_id_occurrences: dict[str, list[str]] = {}
+    for catalog_item in items:
+        raw_id = str(catalog_item.get("source_id", "")).strip()
+        if raw_id:
+            source_id_occurrences.setdefault(norm(raw_id), []).append(raw_id)
+    source_identity_collision_groups = {
+        identity: sorted(set(values))
+        for identity, values in sorted(source_id_occurrences.items())
+        if len(set(values)) > 1
+    }
+    duplicate_source_id_counts = {
+        raw_id: count
+        for raw_id, count in sorted(
+            (value, values.count(value))
+            for values in source_id_occurrences.values()
+            for value in set(values)
+        )
+        if count > 1
+    }
     # The importer normalizes '-' to '_' in generated filenames. Compare against
     # both forms of every existing key so a legacy hyphenated JSON file cannot be
     # overwritten by a newly generated underscore key on the first pass.
@@ -408,7 +430,8 @@ def main() -> int:
     # JSON files that are not in index.json; the pre-import snapshot can miss files
     # whose Nova metadata is attached during this pass. The post-write scan is the
     # authoritative set for an idempotent second import.
-    _, _, _, _, linked_nova_keys = existing_names(effects, index)
+    _, _, _, linked_nova_source_ids, linked_nova_keys = existing_names(effects, index)
+    missing_initial_nova_source_ids = sorted(initial_nova_source_ids - linked_nova_source_ids)
     merged = list(dict.fromkeys(
         index + existing_nova_keys + linked_nova_keys + list(reused_legacy)
         + [key for key, _ in new_defs]
@@ -418,6 +441,10 @@ def main() -> int:
     total_imported = len(already_imported) + len(new_defs)
     report = {
         "source_catalog_entries": len(items),
+        "unique_normalized_source_ids": len(source_id_occurrences),
+        "source_identity_collision_groups": source_identity_collision_groups,
+        "duplicate_source_id_counts": duplicate_source_id_counts,
+        "previously_imported_ids_missing_after_write": missing_initial_nova_source_ids,
         "new_entries": len(new_defs),
         "reused_legacy_entries": len(reused_legacy),
         "reused_legacy_ids": sorted(reused_legacy),
