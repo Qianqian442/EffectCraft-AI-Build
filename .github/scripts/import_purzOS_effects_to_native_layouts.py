@@ -362,7 +362,7 @@ def main() -> None:
     packages=capcraft/"src/crates/concat-effects/packages"
     packages.mkdir(parents=True,exist_ok=True)
     for order,effect in enumerate(EFFECTS, start=900):
-        folder=packages/("purzos."+effect["slug"])
+        folder=packages/("capcraft.purzos-"+effect["slug"])
         folder.mkdir(parents=True,exist_ok=True)
         manifest=capcraft_manifest(effect,order)
         cap_params = [("glow_strength" if p[0] == "intensity" and effect["slug"] == "bloom" else p[0], *p[1:]) for p in effect["params"]]
