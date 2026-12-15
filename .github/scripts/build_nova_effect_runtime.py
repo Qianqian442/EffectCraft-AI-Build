@@ -241,7 +241,7 @@ def main() -> int:
                     reason = "non_image_or_non_glsl"
                     raise ValueError(reason)
                 xml_name = item.get("file")
-                xml_root = ET.fromstring(metadata_archive.read("effects_xml/" + xml_name))
+                xml_root = ET.fromstring(archive.read("effects_xml/" + xml_name))
                 params_node = xml_root.find("params")
                 control_nodes = {
                     node.get("id"): node for node in (list(params_node) if params_node is not None else [])
