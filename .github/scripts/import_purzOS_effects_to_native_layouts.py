@@ -303,7 +303,7 @@ def capcraft_manifest(effect: dict, order: int) -> str:
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {quote('capcraft.purzos.' + slug)}",
+        f"id = {quote('capcraft.purzos-' + slug)}",
         f"name = {quote(effect['name'])}",
         "version = 1",
         'kind = "effect"',
@@ -393,7 +393,7 @@ expect = [0.2, 0.3, 0.4, 1.0]
 '''
         (folder/"fixtures.toml").write_text(fixture,encoding="utf-8")
         parsed=tomllib.loads(manifest)
-        assert parsed["effect"]["id"]=="capcraft.purzos."+effect["slug"]
+        assert parsed["effect"]["id"]=="capcraft.purzos-"+effect["slug"]
         assert parsed["wgsl"]["entry"]=="effect.wgsl"
         assert all(("glow_strength" if p[0] == "intensity" and effect["slug"] == "bloom" else p[0]) in shader.split("fn effect")[0] for p in effect["params"])
     (capcraft/"LICENSE-PURZOS-MIT.txt").write_text(license_text,encoding="utf-8")
