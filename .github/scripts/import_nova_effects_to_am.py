@@ -200,6 +200,8 @@ def existing_names(effects_dir: Path, keys: list[str]) -> tuple[set[str], set[st
             item = json.loads((effects_dir / f"{key}.json").read_text(encoding="utf-8"))
         except Exception:
             continue
+        if not isinstance(item, dict):
+            continue
         if item.get("novaSourceId"):
             nova_source_ids.add(str(item["novaSourceId"]))
         for value in (item.get("name", ""), item.get("id", "")):
