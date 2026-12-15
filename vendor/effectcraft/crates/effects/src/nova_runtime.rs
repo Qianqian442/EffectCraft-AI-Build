@@ -52,6 +52,7 @@ pub(super) struct NovaDefinition {
 }
 
 include!(concat!(env!("OUT_DIR"), "/nova_effects_generated.rs"));
+include!(concat!(env!("OUT_DIR"), "/nova_catalog_only_generated.rs"));
 
 struct NovaGlslPlugin {
     manifest: PluginManifest,
@@ -83,6 +84,74 @@ fn normalize_name(value: &str) -> String {
         .flat_map(char::to_lowercase)
         .filter(|character| character.is_alphanumeric())
         .collect()
+}
+
+fn catalog_only_render(_ctx: &crate::EffectCtx, buf: crate::Buf) -> crate::Buf {
+    // The UI blocks applying catalog-only entries. Imported projects also remain safe:
+    // an entry without a compatible renderer never alters pixels or crashes the editor.
+    buf
+}
+
+pub(super) fn catalog_only() -> Vec<&'static crate::EffectSpec> {
+    static SPECS: OnceLock<Vec<&'static crate::EffectSpec>> = OnceLock::new();
+    SPECS.get_or_init(|| {
+        let mut existing_ids = HashSet::new();
+        let mut existing_names = HashSet::new();
+        for spec in crate::registry() {
+            existing_ids.insert(spec.id.to_string());
+            existing_names.insert(normalize_name(spec.name));
+        }
+        for spec in plugin::plugins() {
+            existing_ids.insert(spec.id.to_string());
+            existing_names.insert(normalize_name(spec.name));
+        }
+
+        let mut specs = Vec::new();
+        let mut invalid = 0usize;
+        for manifest_json in NOVA_CATALOG_ONLY_MANIFESTS {
+            let manifest = match serde_json::from_str::<PluginManifest>(manifest_json) {
+                Ok(value) => value,
+                Err(error) => {
+                    invalid += 1;
+                    log::warn!("Nova catalog metadata could not be decoded: {error}");
+                    continue;
+                }
+            };
+            if let Err(error) = manifest.validate() {
+                invalid += 1;
+                log::warn!("Nova catalog metadata {} failed validation: {error}", manifest.id);
+                continue;
+            }
+
+            let id = manifest.id.clone();
+            let normalized = normalize_name(&manifest.name);
+            if existing_ids.contains(&id) || existing_names.contains(&normalized) {
+                continue;
+            }
+            let spec = Box::leak(Box::new(crate::EffectSpec {
+                id: Box::leak(id.clone().into_boxed_str()),
+                name: Box::leak(manifest.name.clone().into_boxed_str()),
+                category: Box::leak(manifest.category.clone().into_boxed_str()),
+                params: manifest.params.iter().map(plugin::param_spec).collect(),
+                render: catalog_only_render,
+                gpu: false,
+                float: true,
+            }));
+            existing_ids.insert(id);
+            existing_names.insert(normalized);
+            specs.push(spec);
+        }
+        if invalid > 0 {
+            log::warn!("Nova catalog-only registry skipped {invalid} invalid metadata entries");
+        }
+        specs.sort_by(|a, b| a.category.cmp(b.category).then(a.name.cmp(b.name)));
+        log::info!("Nova catalog-only registry: {} metadata entries available to all workspaces", specs.len());
+        specs
+    }).clone()
+}
+
+pub(super) fn is_catalog_only(id: &str) -> bool {
+    catalog_only().iter().any(|spec| spec.id == id)
 }
 
 /// Register embedded definitions exactly once. An existing effect with the same stable ID or
