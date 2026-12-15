@@ -370,7 +370,7 @@ def main() -> int:
             "novaImplementation": item.get("source_implementation", ""),
         }))
         # Prevent duplicate source IDs within the same catalogue pass.
-        seen_source_ids.add(source_id)
+        seen_source_ids.add(source_identity)
 
     patch_category_source(root / "shared/kotlin/app/absentmotion/effects/EffectCatalog.kt", categories)
     patch_definition_source(root / "shared/kotlin/app/absentmotion/effects/EffectDefinition.kt")
