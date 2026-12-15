@@ -342,6 +342,7 @@ fn am_effect_card(
     let preview = Rect::from_min_size(rect.min, vec2(rect.width(), rect.height() - 27.0));
     am_effect_preview(p, preview, spec);
     let name = crate::i18n::effects::name(spec.id, spec.name);
+    let catalog_only = effectcraft_engine::effects::is_catalog_only(spec.id);
     p.with_clip_rect(rect).text(
         pos2(rect.center().x, preview.max.y + 13.0),
         Align2::CENTER_CENTER,
@@ -351,8 +352,21 @@ fn am_effect_card(
     );
     let response = ui.interact(rect, Id::new(("am-effect-card", spec.id)), Sense::click());
     app.auto.add(&format!("am.effects.item.{}", spec.id), rect, spec.name);
+    if catalog_only {
+        p.text(
+            pos2(rect.max.x - 7.0, rect.min.y + 7.0),
+            Align2::RIGHT_TOP,
+            "待接入",
+            Tokens::ui(8.0),
+            Color32::from_rgb(255, 202, 132),
+        );
+    }
     if response.clicked() {
-        ui.ctx().data_mut(|d| d.insert_temp(Id::new(AM_EFFECT_DETAIL_ID), spec.id.to_string()));
+        if catalog_only {
+            app.ui.status = "该效果已进入 AM 分类目录，但需要的专用渲染阶段尚未接入，暂不可应用。".into();
+        } else {
+            ui.ctx().data_mut(|d| d.insert_temp(Id::new(AM_EFFECT_DETAIL_ID), spec.id.to_string()));
+        }
     }
 }
 

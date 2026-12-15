@@ -291,7 +291,14 @@ fn effect_row(
     let id = egui::Id::unique((auto_prefix, e.id));
     let star_id = egui::Id::unique((auto_prefix, e.id, "star"));
     let tab = nav.tab_stop(id);
-    let selected = nav.push(id, *y, level, None, Some(Apply::Effect(e.id.to_string())));
+    let catalog_only = effectcraft_engine::effects::is_catalog_only(e.id);
+    let selected = nav.push(
+        id,
+        *y,
+        level,
+        None,
+        (!catalog_only).then(|| Apply::Effect(e.id.to_string())),
+    );
     if let Some(row) = nav.rows.last_mut() {
         row.star = Some(star_id);
     }
@@ -321,6 +328,15 @@ fn effect_row(
     // registry's English name, which is what scripts and the control channel address (#821).
     let shown = crate::i18n::effects::name(e.id, e.name);
     highlighted(lp, pos2(r.min.x + 56.0 + indent, r.center().y), &shown, query, &t);
+    if catalog_only {
+        lp.text(
+            pos2(r.max.x - 42.0, r.center().y),
+            Align2::RIGHT_CENTER,
+            "待接入",
+            Tokens::ui(8.5),
+            Color32::from_rgb(220, 166, 96),
+        );
+    }
     if e.float {
         lp.text(pos2(r.max.x - 10.0, r.center().y), Align2::RIGHT_CENTER, "32", Tokens::ui(9.5), t.text_faint);
     }
@@ -349,16 +365,23 @@ fn effect_row(
         return;
     }
     if resp.clicked() {
-        if touch_device {
+        if catalog_only {
+            app.ui.status = "此效果已收录到统一目录，但它需要的专用渲染阶段尚未接入，当前不能应用。".into();
+            nav_click(&ctx, app, id);
+        } else if touch_device {
             *apply = Some(Apply::Effect(e.id.to_string()));
         } else {
             nav_click(&ctx, app, id);
         }
     }
     if resp.double_clicked() {
-        *apply = Some(Apply::Effect(e.id.to_string()));
+        if catalog_only {
+            app.ui.status = "此效果目前仅可浏览，专用渲染阶段尚未接入。".into();
+        } else {
+            *apply = Some(Apply::Effect(e.id.to_string()));
+        }
     }
-    if resp.drag_started() {
+    if resp.drag_started() && !catalog_only {
         egui::DragAndDrop::set_payload(&ctx, DragPayload::Effect(e.id.to_string()));
     }
 }
