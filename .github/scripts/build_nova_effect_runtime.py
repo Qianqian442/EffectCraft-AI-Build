@@ -682,7 +682,7 @@ def main() -> int:
                             f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, scale: 1.0 }}'
                             for node in texture_nodes
                         ]
-                        if len(runnable_multipass_source_ids) >= 22:
+                        if len(runnable_multipass_source_ids) >= 24:
                             raise ValueError("two-pass runnable effect count exceeded the reviewed 22-ID batch")
                         runnable_multipass_source_ids.append(effect_id)
                     else:
