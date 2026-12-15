@@ -136,6 +136,9 @@ def is_auto_gles_candidate(
         return False
     if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
         return False
+    # 3D mesh vertex attributes are not present in the 2D fullscreen-quad path.
+    if re.search(r"\bvs_(?:COLOR\d+|TEXCOORD[1-9]\d*)\b", shader_source):
+        return False
     host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return False
@@ -528,9 +531,9 @@ def main() -> int:
             "1,991 visual effects + six non-visual expression controls; "
             f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}"
         )
-    if len(runnable_manifests) != 599:
+    if len(runnable_manifests) != 592:
         raise SystemExit(
-            "Nova safe single-pass GLES subset changed: expected 599 structurally eligible effects; "
+            "Nova safe single-pass GLES subset changed: expected 592 structurally eligible effects; "
             f"got {len(runnable_manifests)}"
         )
     (out / "nova-effects-catalog.json").write_text(
