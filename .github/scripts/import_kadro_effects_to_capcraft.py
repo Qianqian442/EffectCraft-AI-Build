@@ -330,6 +330,9 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
     if source_id not in PACKS:
         raise ValueError(f"No native WGSL port exists for {key} ({source_id})")
     name, category, description, wgsl = PACKS[source_id]
+    suffix = key.removeprefix("kadro-")
+    effect_id = "capcraft.kadro." + suffix
+    legacy_id = "kadro." + suffix
     # Derive the WGSL parameter contract from the actual shader. Double Vision
     # has a speed uniform in the pinned upstream source; older AM snapshots may
     # omit that control, so restore it whenever the shader requires it.
@@ -354,7 +357,8 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {toml_quote('kadro.' + key.removeprefix('kadro-'))}",
+        f"id = {toml_quote(effect_id)}",
+        f"aliases = [{toml_quote(legacy_id)}, {toml_quote(source_id)}]",
         f"name = {toml_quote(name)}",
         "version = 1",
         'kind = "effect"',
@@ -408,11 +412,9 @@ def main() -> None:
     for order, record in enumerate(records, start=900):
         definition = json.loads(record.read_text(encoding="utf-8"))
         manifest, shader = make_package(record.stem, definition, order)
-        # CapCraft validates that each package directory is named exactly after
-        # the immutable ID declared in [effect]. The previous hyphenated source
-        # filename (kadro-doublevision) did not match its dotted package ID
-        # (kadro.doublevision), so the catalogue rejected every generated pack.
-        package_id = "kadro." + record.stem.removeprefix("kadro-")
+        # Built-in IDs are owned by CapCraft's namespace. Preserve both source spellings
+        # as aliases so existing AM/Kadro project links still resolve.
+        package_id = "capcraft.kadro." + record.stem.removeprefix("kadro-")
         folder = package_root / package_id
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
