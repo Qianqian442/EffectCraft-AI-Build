@@ -103,7 +103,11 @@ The supplied archive contains 1,997 unique catalogue rows. Six entries in the `e
 
 The build generator produces one shared metadata JSON consumed by all three layout paths. The Ae/EffectCraft Android catalogue exposes the 1,991 metadata-only rows through its native catalogue hook and blocks application via `is_catalog_only`. The AM importer indexes 1,991 cards, writes Chinese category labels and marks each entry pending. The CapCraft importer now emits `android/app/src/main/assets/effects/nova-effects-catalog.json`, extends its native effects browser categories/search, and displays a visible “待接入” card; tapping that card only reports that the renderer is not ready. It does not create fake `concat-effects/packages/nova-*` WGSL packages.
 
-This is a shared three-layout **discovery catalogue**, not a 1,991-effect executable renderer. Ae and AM have metadata catalogue hooks; CapCraft has a metadata sidecar and browser overlay. All 1,991 entries remain non-applicable until their own native SkSL/WGSL/API-v1 implementation is licensed, ported and validated. The archive's redistribution provenance, referenced assets (including cubemaps and thumbnails), multi-pass contracts, JavaScript controller API and special native stages remain separate gates; a metadata count must never be reported as a render-success count.
+This is a shared three-layout **discovery catalogue**, not a 1,991-effect executable renderer. Ae and AM have metadata catalogue hooks; CapCraft has a metadata sidecar and browser overlay. All 1,991 entries remain non-applicable until their own native SkSL/WGSL/API-v1 implementation is licensed, ported and validated.
+
+- CapCraft browser import validation passed in GitHub Actions run [49523298580](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/49523298580): 1,991 unique visual rows, 29 categories, pending-only cards, no fabricated WGSL packages, and idempotent second import.
+- The CapCraft validation also parsed the main Android build workflow YAML successfully. The main APK workflow itself has not yet produced a verifiable successful build; its latest run is still reported as failed without a retrievable job list.
+- The archive's redistribution provenance, referenced assets (including cubemaps and thumbnails), multi-pass contracts, JavaScript controller API and special native stages remain separate gates; a metadata count must never be reported as a render-success count.
 
 ## Validation gates
 
