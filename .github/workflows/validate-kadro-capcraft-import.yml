@@ -75,17 +75,132 @@ jobs:
               effect = data["effect"]
               shader_path = manifest_path.parent / data["wgsl"]["entry"]
               shader = shader_path.read_text()
-              assert effect["id"].startswith("kadro.")
+              assert effect["id"].startswith("capcraft.kadro.")
               assert effect["id"] == manifest_path.parent.name, (manifest_path, effect["id"])
+              suffix = manifest_path.parent.name.removeprefix("capcraft.kadro.")
+              aliases = effect.get("aliases", [])
+              assert f"kadro.{suffix}" in aliases
+              assert any(alias.startswith("fx.") for alias in aliases)
               assert effect["kind"] == "effect"
               assert len(data["param"]) <= 8
               assert "fn effect(uv: vec2<f32>) -> vec4<f32>" in shader
               for param in data["param"]:
                   assert param["key"] in shader, (manifest_path, param["key"])
-          print("Validated 26 CapCraft package manifests and WGSL effect entry points.")
+          print("Validated 26 CapCraft package manifests, aliases and WGSL effect entry points.")
           PY
-      - name: Naga-compile every built-in CapCraft effect package
+      - name: Prepare temporary GPU calibration probes
+        working-directory: capcraft-source
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("src/crates/concat-effects/packages")
+          entries = sorted(root.glob("capcraft.kadro.*/effect.toml"))
+          assert len(entries) == 26, len(entries)
+          for manifest in entries:
+              folder = manifest.parent
+              probes = []
+              for label, at in (("default", None), ("min", "min"), ("max", "max")):
+                  probe = {
+                      "name": f"calibration-{label}",
+                      "input": [0.6, 0.35, 0.25, 1.0],
+                      "expect": [99.0, 99.0, 99.0, 99.0],
+                      "tolerance": 0.000001,
+                  }
+                  if at:
+                      probe["at"] = at
+                  probes.append(probe)
+              import json
+              (folder / "fixtures.toml").write_text(
+                  "\\n".join(
+                      "[[probe]]\\n"
+                      + f"name = {json.dumps(p['name'])}\\n"
+                      + (f"at = {json.dumps(p['at'])}\\n" if "at" in p else "")
+                      + "input = [0.6, 0.35, 0.25, 1.0]\\n"
+                      + "expect = [99.0, 99.0, 99.0, 99.0]\\n"
+                      + "tolerance = 0.000001\\n"
+                      for p in probes
+                  ),
+                  encoding="utf-8",
+              )
+          print("Prepared 78 temporary sentinel probes (three for each of 26 shaders).")
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("src/crates/concat-render/src/gpu/tests.rs")
+          source = path.read_text(encoding="utf-8")
+          old = (
+              "fn every_package_probe_holds() {\\n"
+              "    let Some(mut gpu) = heavy_gpu() else { return };\\n"
+              "    let mut failures = Vec::new();\\n"
+              "    let mut probed = 0;\\n"
+              "    for package in concat_effects::Catalogue::builtin().packages() {"
+          )
+          new = old.replace(
+              "for package in concat_effects::Catalogue::builtin().packages() {",
+              "for package in concat_effects::Catalogue::builtin().packages().filter(|package| package.id().starts_with(\\"capcraft.kadro.\\")) {"
+          )
+          if source.count(old) != 1:
+              raise SystemExit("Could not uniquely isolate every_package_probe_holds()")
+          path.write_text(source.replace(old, new), encoding="utf-8")
+          print("Scoped the upstream GPU probe runner to the 26 new Kadro packages.")
+          PY
+      - name: Install Mesa software Vulkan adapter
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libvulkan1 vulkan-tools
+      - name: Compile CapCraft manifests and calibrate all 26 shaders on Vulkan
         working-directory: capcraft-source/src
         env:
           CARGO_BUILD_JOBS: '2'
-        run: cargo test -p concat-effects --lib
+        run: |
+          set -euo pipefail
+          cargo test -p concat-effects --lib
+          ICD="$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name '*lvp*.json' -print -quit)"
+          test -n "$ICD"
+          set +e
+          VK_ICD_FILENAMES="$ICD" CONCAT_REQUIRE_GPU=1 cargo test -p concat-render --lib every_package_probe_holds -- --nocapture 2>&1 | tee "$RUNNER_TEMP/kadro-probe-calibration.log"
+          test_status=${PIPESTATUS[0]}
+          set -e
+          python3 - "$RUNNER_TEMP/kadro-probe-calibration.log" <<'PY'
+          import json, math, re, sys
+          from pathlib import Path
+          log = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          log = re.sub(r"\\x1b\\[[0-9;]*m", "", log)
+          pattern = re.compile(
+              r"(capcraft\\.kadro\\.[A-Za-z0-9_.-]+): calibration-(default|min|max)\\s+"
+              r"expected \\[[^\\]\\n]+\\]\\s+rendered \\[([^\\]\\n]+)\\]"
+          )
+          records = {}
+          for effect_id, at, raw in pattern.findall(log):
+              values = [float(part.strip()) for part in raw.split(",")]
+              if len(values) != 4 or not all(math.isfinite(value) for value in values):
+                  raise SystemExit(f"Invalid GPU result for {effect_id}/{at}: {raw}")
+              key = (effect_id, at)
+              if key in records:
+                  raise SystemExit(f"Duplicate GPU result: {key}")
+              records[key] = values
+          effect_ids = sorted({effect_id for effect_id, _ in records})
+          expected = {(effect_id, at) for effect_id in effect_ids for at in ("default", "min", "max")}
+          missing = sorted(expected - set(records))
+          if len(effect_ids) != 26 or len(records) != 78 or missing:
+              raise SystemExit(
+                  f"Expected 78 finite GPU samples for 26 effects; got {len(records)} samples / "
+                  f"{len(effect_ids)} effects; missing={missing}"
+              )
+          output = {
+              effect_id: {at: records[(effect_id, at)] for at in ("default", "min", "max")}
+              for effect_id in effect_ids
+          }
+          Path("kadro-probe-calibration.json").write_text(
+              json.dumps(output, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+          )
+          print("KADRO_PROBE_CALIBRATION_JSON=" + json.dumps(output, separators=(",", ":")))
+          print("Captured 78 finite GPU-rendered reference colours for the 26 Kadro shaders.")
+          PY
+          test "$test_status" -ne 0
+      - name: Upload calibrated CapCraft GPU reference colours
+        uses: actions/upload-artifact@v4
+        with:
+          name: kadro-capcraft-gpu-probe-calibration
+          path: capcraft-source/src/kadro-probe-calibration.json
