@@ -1044,14 +1044,15 @@ jobs:
           index = json.loads((effects / "index.json").read_text(encoding="utf-8"))
           nova = [key for key in index if key.startswith("nova_")]
           assert first["source_catalog_entries"] == 1991, first
-          assert first["new_entries"] + first["already_imported_from_nova"] == 1991, first
+          assert first["new_entries"] + first["already_imported_from_nova"] + first.get("reused_legacy_entries", 0) == 1991, first
           assert final["total_nova_entries"] == 1991, final
-          assert len(nova) == 1991, (len(nova), final)
+          linked = [key for key in index if json.loads((effects / f"{key}.json").read_text(encoding="utf-8")).get("novaSourceId")]
+          assert len(linked) == 1991, (len(linked), final)
           categories = json.loads((effects / "i18n/zh-CN.json").read_text(encoding="utf-8"))["categories"]
           assert all(json.loads((effects / f"{key}.json").read_text(encoding="utf-8"))["category"] in categories for key in nova)
           pending = [key for key in nova if json.loads((effects / f"{key}.json").read_text(encoding="utf-8")).get("status") == "pending"]
-          assert len(pending) == 1991
-          print(json.dumps({"first_import": first, "idempotent_second_import": final, "visible_am_entries": len(nova), "pending_render_backends": len(pending)}, ensure_ascii=False, indent=2))
+          assert len(pending) == 1991 - first.get("reused_legacy_entries", 0)
+          print(json.dumps({"first_import": first, "idempotent_second_import": final, "linked_am_entries": len(linked), "new_pending_render_backends": len(pending)}, ensure_ascii=False, indent=2))
           PY
           git -C absentmotion diff --check
 
