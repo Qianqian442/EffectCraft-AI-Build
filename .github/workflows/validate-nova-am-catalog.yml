@@ -1,0 +1,67 @@
+name: Validate Nova effects in native AM browser
+
+on:
+  push:
+    branches:
+      - Qianqian442-patch-1
+    paths:
+      - '.github/scripts/import_nova_effects_to_am.py'
+      - '.github/workflows/validate-nova-am-catalog.yml'
+      - 'vendor/nova-effects-source/**'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/scripts/import_nova_effects_to_am.py'
+      - '.github/workflows/validate-nova-am-catalog.yml'
+      - 'vendor/nova-effects-source/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-am-catalog-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  import-and-check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out importer and source archive
+        uses: actions/checkout@v4
+      - name: Check out pinned native AM source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+      - name: Import Nova entries into AM catalogue
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          NOVA_ARCHIVE: ${{ github.workspace }}/vendor/nova-effects-source/Nova效果库-完整提取.zip
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_nova_effects_to_am.py
+          python3 .github/scripts/import_nova_effects_to_am.py
+          cp absentmotion/shared/assets/effects/index.json "$RUNNER_TEMP/nova-index-before.json"
+          python3 .github/scripts/import_nova_effects_to_am.py
+          cmp "$RUNNER_TEMP/nova-index-before.json" absentmotion/shared/assets/effects/index.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path('absentmotion')
+          effects = root / 'shared/assets/effects'
+          report = json.loads((root / 'NOVA-EFFECTS-IMPORT-REPORT.json').read_text())
+          index = json.loads((effects / 'index.json').read_text())
+          nova = [key for key in index if key.startswith('nova_')]
+          assert len(nova) == report['new_entries'], (len(nova), report)
+          assert len(nova) == 1991, report
+          categories = json.loads((effects / 'i18n/zh-CN.json').read_text())['categories']
+          assert all(json.loads((effects / f'{key}.json').read_text())['category'] in categories for key in nova)
+          pending = [key for key in nova if json.loads((effects / f'{key}.json').read_text()).get('status') == 'pending']
+          assert len(pending) == len(nova)
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          print('AM browser catalogue verified: 1,991 new entries, native categories and non-applicable pending status.')
+          PY
+          git -C absentmotion diff --check
