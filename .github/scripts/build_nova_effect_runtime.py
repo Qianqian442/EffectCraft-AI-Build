@@ -27,8 +27,10 @@ BUILTINS = {
     "acLayerCenter", "iResolution",
 }
 UNIFORM_RE = re.compile(
-    r"^\s*uniform\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*(?:\[[^\]]+\])?\s*;",
-    re.MULTILINE,
+    r"\buniform\s+(?:(?:lowp|mediump|highp)\s+)?([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*(?:\[[^\]]+\])?\s*;"
+)
+UNIFORM_ARRAY_RE = re.compile(
+    r"\buniform\s+(?:(?:lowp|mediump|highp)\s+)?[A-Za-z_]\w*\s+[A-Za-z_]\w*\s*\[[^\]]+\]\s*;"
 )
 OUTPUT_RE = re.compile(
     r"^\s*(?:layout\s*\(\s*location\s*=\s*(\d+)\s*\)\s*)?"
@@ -233,7 +235,11 @@ def main() -> int:
                     raise ValueError("no content input texture")
 
                 source = shader_source(archive, xml_name)
-                uniforms = UNIFORM_RE.findall(source)
+                shader_metadata = re.sub(r"/\*.*?\*/", "", source, flags=re.DOTALL)
+                shader_metadata = re.sub(r"//[^\n]*", "", shader_metadata)
+                if UNIFORM_ARRAY_RE.search(shader_metadata):
+                    raise ValueError("uniform arrays are not supported by the runtime")
+                uniforms = UNIFORM_RE.findall(shader_metadata)
                 if not uniforms:
                     raise ValueError("shader has no uniform declarations")
                 uniform_types = {name: typ for typ, name in uniforms}
