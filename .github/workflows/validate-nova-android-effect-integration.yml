@@ -100,12 +100,12 @@ jobs:
               'nova.effect.vegasunsharpmask',
           ]
           assert report['embedded_source_shaders'] == 607, report
-          assert report['runnable_effects'] == 605, report
+          assert report['runnable_effects'] == 607, report
           assert report['runnable_single_pass_effects'] == 583, report
           assert report['runnable_multipass_effects'] == 24, report
-          assert len(report['runnable_source_ids']) == 605, report
+          assert len(report['runnable_source_ids']) == 607, report
           assert set(expected_runnable).issubset(set(report['runnable_source_ids'])), report
-          assert len(report['runnable_multipass_source_ids']) == 22, report
+          assert len(report['runnable_multipass_source_ids']) == 24, report
           assert set(report['runnable_multipass_source_ids']) == set(expected_two_pass), report
           assert report['catalog_only_effects'] == 1384, report
           assert report['discoverable_effect_entries'] == 1991, report
