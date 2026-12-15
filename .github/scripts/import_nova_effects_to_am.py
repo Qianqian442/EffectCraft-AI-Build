@@ -331,7 +331,16 @@ def main() -> int:
     # Source archives and older native definitions have used equivalent IDs
     # with different punctuation/casing. Compare canonical IDs for idempotence,
     # while preserving the original source_id verbatim in imported metadata.
-    seen_source_ids = {norm(str(value)) for value in already_imported}
+    # Keep distinct source IDs distinct even when punctuation-stripping normalization collides.
+    # For older imported definitions, allow a normalized match only when the current catalogue
+    # has exactly one source ID in that normalized group; ambiguous groups require exact IDs.
+    source_ids_by_norm: dict[str, set[str]] = {}
+    for catalog_item in items:
+        raw = str(catalog_item.get("source_id", "")).strip()
+        if raw:
+            source_ids_by_norm.setdefault(norm(raw), set()).add(raw.casefold())
+    seen_source_ids_exact = {str(value).strip().casefold() for value in already_imported}
+    seen_source_ids_norm = {norm(str(value)) for value in already_imported}
     new_defs, seen_names, categories = [], set(), {}
     reused_legacy: dict[str, dict] = {}
 
@@ -339,8 +348,13 @@ def main() -> int:
         source_id = str(item.get("source_id", "")).strip()
         if not source_id:
             continue
-        source_identity = norm(source_id)
-        if source_identity in seen_source_ids:
+        source_identity = source_id.casefold()
+        source_norm = norm(source_id)
+        legacy_normalized_match = (
+            len(source_ids_by_norm.get(source_norm, set())) == 1
+            and source_norm in seen_source_ids_norm
+        )
+        if source_identity in seen_source_ids_exact or legacy_normalized_match:
             continue
 
         source_name = str(item.get("source_name") or source_id)
@@ -359,7 +373,8 @@ def main() -> int:
             legacy_definition["novaReuse"] = "exact-name-or-alias"
             reused_legacy[legacy_key] = legacy_definition
             already_imported.add(source_id)
-            seen_source_ids.add(source_identity)
+            seen_source_ids_exact.add(source_identity)
+            seen_source_ids_norm.add(source_norm)
             continue
         display_name = str(item.get("name") or source_name)
         raw_category = str(item.get("source_category") or "other")
@@ -400,7 +415,8 @@ def main() -> int:
             "novaImplementation": item.get("source_implementation", ""),
         }))
         # Prevent duplicate source IDs within the same catalogue pass.
-        seen_source_ids.add(source_identity)
+        seen_source_ids_exact.add(source_identity)
+        seen_source_ids_norm.add(source_norm)
 
     patch_category_source(root / "shared/kotlin/app/absentmotion/effects/EffectCatalog.kt", categories)
     patch_definition_source(root / "shared/kotlin/app/absentmotion/effects/EffectDefinition.kt")
@@ -420,7 +436,7 @@ def main() -> int:
         target = effects / f"{key}.json"
         if target.exists():
             existing = json.loads(target.read_text(encoding="utf-8"))
-            if not isinstance(existing, dict) or norm(str(existing.get("novaSourceId", ""))) != norm(str(definition.get("novaSourceId", ""))):
+            if not isinstance(existing, dict) or str(existing.get("novaSourceId", "")).strip().casefold() != str(definition.get("novaSourceId", "")).strip().casefold():
                 raise SystemExit(f"Refusing to overwrite an existing effect definition: {target}")
             # A matching source identity is already represented; preserve its native definition.
             continue
@@ -441,6 +457,7 @@ def main() -> int:
     total_imported = len(already_imported) + len(new_defs)
     report = {
         "source_catalog_entries": len(items),
+        "unique_source_ids": len({value.casefold() for values in source_id_occurrences.values() for value in values}),
         "unique_normalized_source_ids": len(source_id_occurrences),
         "source_identity_collision_groups": source_identity_collision_groups,
         "duplicate_source_id_counts": duplicate_source_id_counts,
