@@ -145,18 +145,25 @@ def parse_params(root: ET.Element) -> tuple[list[dict], bool]:
         return result[:256], True
     return result, unsupported
 
-def existing_names(effects_dir: Path, keys: list[str]) -> tuple[set[str], set[str]]:
-    names, ids = set(), set(keys)
+def existing_names(effects_dir: Path, keys: list[str]) -> tuple[set[str], set[str], set[str], set[str]]:
+    primary, aliases, nova_source_ids = set(), set(), set()
+    ids = set(keys)
     for key in keys:
         try:
             item = json.loads((effects_dir / f"{key}.json").read_text(encoding="utf-8"))
         except Exception:
             continue
-        for value in (item.get("name", ""), item.get("id", ""), *item.get("aliases", [])):
+        if item.get("novaSourceId"):
+            nova_source_ids.add(str(item["novaSourceId"]))
+        for value in (item.get("name", ""), item.get("id", "")):
             candidate = norm(str(value))
             if candidate:
-                names.add(candidate)
-    return ids, names
+                primary.add(candidate)
+        for value in item.get("aliases", []):
+            candidate = norm(str(value))
+            if candidate:
+                aliases.add(candidate)
+    return ids, primary, aliases, nova_source_ids
 
 def patch_category_source(path: Path, category_names: dict[str, str]) -> None:
     source = path.read_text(encoding="utf-8")
@@ -224,9 +231,20 @@ def main() -> int:
             source_id = item.get("id", "")
             name_en = item.get("name_en") or item.get("name") or source_id
             original_name = item.get("name") or name_en
-            candidate_names = {norm(name_en), norm(original_name), norm(source_id)} - {""}
-            if candidate_names & old_names or slug(source_id.split(".")[-1]) in old_ids or candidate_names & seen_names:
-                reused.append(source_id)
+            candidate_names = {norm(name_en), norm(original_name)} - {""}
+            if source_id in already_imported:
+                continue
+            if slug(source_id.split(".")[-1]) in old_ids:
+                reused_by_id.append(source_id)
+                continue
+            if candidate_names & old_names:
+                reused_by_name.append(source_id)
+                continue
+            if candidate_names & old_aliases:
+                reused_by_alias.append(source_id)
+                continue
+            if candidate_names & seen_names:
+                reused_by_alias.append(source_id)
                 continue
             raw_category = (item.get("category") or "other").strip()
             category = "nova_" + slug(raw_category)
@@ -272,8 +290,14 @@ def main() -> int:
     index_path.write_text(json.dumps(merged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     report = {
         "archive_entries": len(items), "new_entries": len(new_defs),
-        "reused_existing_entries": len(reused), "new_categories": len(categories),
-        "pending_not_runnable_in_am_yet": len(new_defs), "total_am_catalog": len(merged),
+        "already_imported_from_nova": len(already_imported),
+        "reused_by_stable_id": len(reused_by_id),
+        "reused_by_display_name": len(reused_by_name),
+        "reused_by_curated_alias": len(reused_by_alias),
+        "total_nova_entries": len(already_imported) + len(new_defs),
+        "new_categories": len(categories),
+        "pending_not_runnable_in_am_yet": len(already_imported) + len(new_defs),
+        "total_am_catalog": len(merged),
     }
     (root / "NOVA-EFFECTS-IMPORT-REPORT.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
