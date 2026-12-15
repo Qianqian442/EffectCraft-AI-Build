@@ -167,7 +167,7 @@ def main() -> int:
         for item in catalog:
             effect_id = item.get("id", "")
             source_category = (item.get("category") or "").strip().lower()
-            # Six expression helpers are controls, not image effects: they explicitly draw nothing.
+            # The six expressao helpers are parameter/expression controls whose descriptions explicitly say they draw nothing.
             if source_category == "expressao":
                 excluded_controllers.append({
                     "id": effect_id,
