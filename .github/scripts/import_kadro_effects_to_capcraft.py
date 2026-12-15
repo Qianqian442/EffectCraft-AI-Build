@@ -338,7 +338,7 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
             "min": 0.0, "max": 10.0, "default": 3.0, "step": 0.1
         })
     declared = {p["id"] for p in definition["params"]}
-    referenced = set(re.findall(r"params\\.([A-Za-z_][A-Za-z0-9_]*)", wgsl))
+    referenced = set(re.findall(r"params\.([A-Za-z_][A-Za-z0-9_]*)", wgsl))
     missing = sorted(referenced - declared)
     if missing:
         raise ValueError(f"{key}: WGSL references undeclared parameters: {missing}")
