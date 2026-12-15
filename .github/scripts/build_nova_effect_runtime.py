@@ -460,7 +460,7 @@ def main() -> int:
     # JS effects and effects requiring host-owned inputs are added as visibly catalog-only
     # entries; the UI blocks applying them instead of silently rendering a pass-through.
     with zipfile.ZipFile(archive_path) as metadata_archive:
-    for item in catalog:
+        for item in catalog:
             effect_id = item.get("id", "")
             if effect_id in supported_ids or not effect_id or effect_id.startswith("ec.") or not re.fullmatch(r"[A-Za-z0-9._-]+", effect_id):
                 continue
@@ -468,7 +468,7 @@ def main() -> int:
             try:
                 xml_name = item.get("file")
                 if xml_name:
-                    xml_root = ET.fromstring(archive.read("effects_xml/" + xml_name))
+                    xml_root = ET.fromstring(metadata_archive.read("effects_xml/" + xml_name))
             except (KeyError, ET.ParseError, UnicodeDecodeError):
                 xml_root = None
     
