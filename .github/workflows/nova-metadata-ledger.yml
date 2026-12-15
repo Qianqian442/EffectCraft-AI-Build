@@ -149,6 +149,7 @@ jobs:
           assert all(not row["direct_alias_approved"] for row in comparisons)
           assert all(row["status"] in {
               "PARAMETER_COUNT_MISMATCH_AFTER_EXCLUDING_INPUT_TEXTURE",
+              "REQUIRES_PARAMETER_ID_TYPE_DEFAULT_RANGE_AND_RENDER_PARITY",
               "NATIVE_EFFECT_NOT_REGISTERED"
           } for row in comparisons)
           PY
