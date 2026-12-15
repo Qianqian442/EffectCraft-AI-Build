@@ -141,8 +141,9 @@ jobs:
           grep -Fq 'saf_open_plugin_paths' artcraft/lib/build-common.sh
           python3 .github/scripts/add_home_lan_account_gate.py
           # The dedicated advanced desktop plug-in migration entry must be visible in Ae.
-          grep -Fq '电脑插件高级移植（自动比较完整度 + 强制兼容）' effectcraft/crates/ui-egui/src/header.rs
-          grep -Fq '未实测的路线不会标记为成功' effectcraft/crates/ui-egui/src/header.rs
+          # The migration UI is rendered from plugin_migration.rs, not the toolbar header.
+          grep -Fq 'Windows x86/x64 兼容运行环境' effectcraft/crates/ui-egui/src/plugin_migration.rs
+          grep -Fq '逐个测试导入包中的全部 AEX 插件' effectcraft/crates/ui-egui/src/plugin_migration.rs
           ! grep -Fq '导入 DeepSeek 本地模型包（ZIP）' effectcraft/crates/ui-egui/src/header.rs
           ! grep -Fq 'import_ai' effectcraft/crates/ui-egui/src/header.rs
           grep -Fq '结果页会展示检测到的每个插件的全部适用路线' effectcraft/crates/ui-egui/src/plugin_migration.rs
