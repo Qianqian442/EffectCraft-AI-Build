@@ -43,8 +43,12 @@ def patch_header(root: Path) -> None:
         Err(error) => { app.ui.status = error; None }
     });
     if let Some(layout) = returned {
-        if let Some(open) = app.hooks.open_native_layout.as_ref() {
-            if let Err(error) = open(&layout) { app.ui.status = error; }
+        // Returning to Ae means the parent Activity is already the requested layout.
+        // Re-launching Ae through the AM/CapCraft-only JNI method would report a false error.
+        if layout != "Ae" {
+            if let Some(open) = app.hooks.open_native_layout.as_ref() {
+                if let Err(error) = open(&layout) { app.ui.status = error; }
+            }
         }
     }
 """,
