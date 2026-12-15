@@ -53,15 +53,21 @@ jobs:
           from pathlib import Path
           report = json.loads(Path('/tmp/nova-effect-import/nova-import-report.json').read_text())
           assert report['catalog_entries'] == 1997, report
-          assert report['embedded_source_shaders'] == 0, report
-          assert report['catalog_only_effects'] == 1991, report
+          assert report['embedded_source_shaders'] == 1, report
+          assert report['runnable_effects'] == 1, report
+          assert report['runnable_source_ids'] == ['nova.effect.ae.alphafrommax'], report
+          assert report['catalog_only_effects'] == 1990, report
           assert report['discoverable_effect_entries'] == 1991, report
           assert report['excluded_controller_effects'] == 6, report
           assert len(report['excluded_controller_ids']) == 6, report
           assert Path('/tmp/nova-effect-import/nova_effects_generated.rs').is_file()
           assert Path('/tmp/nova-effect-import/nova_catalog_only_generated.rs').is_file()
           generated = Path('/tmp/nova-effect-import/nova_catalog_only_generated.rs').read_text(encoding='utf-8')
+          runtime_generated = Path('/tmp/nova-effect-import/nova_effects_generated.rs').read_text(encoding='utf-8')
           assert 'NOVA_CATALOG_ONLY_MANIFESTS' in generated
+          assert 'NOVA_RUNNABLE_MANIFESTS' in runtime_generated
+          assert 'NOVA_DEFINITIONS' in runtime_generated
+          assert 'nova_render_0' in runtime_generated
           shared = json.loads(Path('/tmp/nova-effect-import/nova-effects-catalog.json').read_text())
           assert len(shared['entries']) == 1991, report
           assert len(shared.get('excluded_nonvisual_controllers', [])) == 6, report
