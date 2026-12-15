@@ -6,7 +6,7 @@ on:
       - '.github/workflows/validate-purzOS-native-layout-import.yml'
       - '.github/workflows/build-effectcraft-ai.yml'
   push:
-    branches: [main]
+    branches: [main, Qianqian442-patch-1]
     paths:
       - '.github/scripts/import_purzOS_effects_to_native_layouts.py'
       - '.github/workflows/validate-purzOS-native-layout-import.yml'
