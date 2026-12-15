@@ -188,8 +188,9 @@ def convert_shared_params(source_params: list[dict]) -> list[dict]:
     return converted
 
 
-def existing_names(effects_dir: Path, keys: list[str]) -> tuple[set[str], set[str], set[str], set[str]]:
+def existing_names(effects_dir: Path, keys: list[str]) -> tuple[set[str], set[str], set[str], set[str], list[str]]:
     primary, aliases, nova_source_ids = set(), set(), set()
+    nova_definition_keys: list[str] = []
     # Include every existing JSON filename, not just indexed keys. Otherwise
     # a newly imported slug can overwrite an unindexed legacy definition and
     # make its Nova source ID disappear on the next idempotency pass.
@@ -204,6 +205,7 @@ def existing_names(effects_dir: Path, keys: list[str]) -> tuple[set[str], set[st
             continue
         if item.get("novaSourceId"):
             nova_source_ids.add(str(item["novaSourceId"]))
+            nova_definition_keys.append(key)
         for value in (item.get("name", ""), item.get("id", "")):
             candidate = norm(str(value))
             if candidate:
@@ -212,7 +214,7 @@ def existing_names(effects_dir: Path, keys: list[str]) -> tuple[set[str], set[st
             candidate = norm(str(value))
             if candidate:
                 aliases.add(candidate)
-    return ids, primary, aliases, nova_source_ids
+    return ids, primary, aliases, nova_source_ids, sorted(set(nova_definition_keys))
 
 def find_legacy_name_matches(effects_dir: Path, keys: list[str], source_name: str, source_id: str) -> list[str]:
     """Return exact normalized name/alias matches, excluding prior Nova imports."""
@@ -299,7 +301,7 @@ def main() -> int:
         raise SystemExit("Shared Nova catalogue has no entries array")
 
     index = json.loads(index_path.read_text(encoding="utf-8"))
-    old_ids, old_names, old_aliases, already_imported = existing_names(effects, index)
+    old_ids, old_names, old_aliases, already_imported, existing_nova_keys = existing_names(effects, index)
     seen_source_ids = set(already_imported)
     new_defs, seen_names, categories = [], set(), {}
     reused_legacy: dict[str, dict] = {}
@@ -376,7 +378,10 @@ def main() -> int:
     for key, definition in new_defs:
         (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
-    merged = list(dict.fromkeys(index + [key for key, _ in new_defs]))
+    # Keep every previously Nova-linked definition in the browser index, including
+    # legacy files that were already tagged but were not present in the old index.
+    # This prevents a second import from re-discovering those definitions as orphans.
+    merged = list(dict.fromkeys(index + existing_nova_keys + [key for key, _ in new_defs]))
     index_path.write_text(json.dumps(merged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
     total_imported = len(already_imported) + len(new_defs)
