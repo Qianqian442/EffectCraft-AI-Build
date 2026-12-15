@@ -198,7 +198,7 @@ def main() -> int:
                 manifest = {
                     "api": 1,
                     "id": effect_id,
-                    "name": f"Nova · {source_name}",
+                    "name": f"Nova · {source_name} ({effect_id.split('.')[-1]})",
                     "category": CATEGORY_ZH.get(raw_category, "其他效果"),
                     "version": "catalogue",
                     "author": "Nova effect catalogue metadata",
