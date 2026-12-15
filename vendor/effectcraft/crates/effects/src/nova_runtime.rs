@@ -216,24 +216,23 @@ mod tests {
 
     #[test]
     fn alpha_from_max_is_registered_as_a_runnable_gles_effect() {
-        assert_eq!(NOVA_DEFINITIONS.len(), 583);
-        assert_eq!(NOVA_RENDERERS.len(), 583);
-        assert_eq!(runnable_manifests().len(), 583);
-        assert_eq!(runnable().len(), 583);
+        assert_eq!(NOVA_DEFINITIONS.len(), 605);
+        assert_eq!(NOVA_RENDERERS.len(), 605);
+        assert_eq!(runnable_manifests().len(), 605);
+        assert_eq!(runnable().len(), 605);
+        assert_eq!(
+            NOVA_DEFINITIONS.iter().filter(|definition| definition.passes.len() == 2).count(),
+            22,
+            "the pinned two-pass subset must preserve both intermediate and final passes",
+        );
         for expected in [
             "Alpha from Max Color",
             "Alpha Add",
-            "Alpha Levels",
-            "Exposure (AE)",
-            "Extract",
-            "Posterize (AE)",
-            "Emboss (AE)",
-            "Noise Alpha",
-            "Noise HLS",
-            "Mosaic",
-            "Color Balance (HLS)",
-            "Brightness & Contrast (AE)",
-            "Black & White (AE)",
+            "Gaussian Blur",
+            "Box Blur (Blurrr)",
+            "Deep Bloom (Ultra Motion)",
+            "Classic Glow (Ultra Motion)",
+            "Unsharp Mask (VEGAS)",
         ] {
             assert!(runnable().iter().any(|spec| spec.name.contains(expected)), "missing runnable effect: {expected}");
         }
