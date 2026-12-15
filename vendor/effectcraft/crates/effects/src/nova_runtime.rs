@@ -216,10 +216,26 @@ mod tests {
 
     #[test]
     fn alpha_from_max_is_registered_as_a_runnable_gles_effect() {
-        assert_eq!(NOVA_DEFINITIONS.len(), 1);
-        assert_eq!(NOVA_RENDERERS.len(), 1);
-        assert_eq!(runnable_manifests().len(), 1);
-        assert_eq!(runnable().len(), 1);
-        assert!(runnable().iter().any(|spec| spec.name.contains("Alpha from Max Color")));
+        assert_eq!(NOVA_DEFINITIONS.len(), 13);
+        assert_eq!(NOVA_RENDERERS.len(), 13);
+        assert_eq!(runnable_manifests().len(), 13);
+        assert_eq!(runnable().len(), 13);
+        for expected in [
+            "Alpha from Max Color",
+            "Alpha Add",
+            "Alpha Levels",
+            "Exposure (AE)",
+            "Extract",
+            "Posterize (AE)",
+            "Emboss (AE)",
+            "Noise Alpha",
+            "Noise HLS",
+            "Mosaic",
+            "Color Balance (HLS)",
+            "Brightness & Contrast (AE)",
+            "Black & White (AE)",
+        ] {
+            assert!(runnable().iter().any(|spec| spec.name.contains(expected)), "missing runnable effect: {expected}");
+        }
     }
 }
