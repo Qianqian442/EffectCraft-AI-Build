@@ -11,7 +11,7 @@ name: Build Ae Android APK with shared compatibility validation
 
 on:
   push:
-    branches: [main]
+    branches: [main, Qianqian442-patch-1]
     paths:
       - '.github/workflows/build-effectcraft-ai.yml'
       - '.github/workflows/validate-desktop-plugin-adapter.yml'
@@ -2635,6 +2635,26 @@ jobs:
             test -s "source/effectcraft/assets/advanced-mobile-compat/ec_advanced_${MODULE}.wasm"
             grep -Fq "../../../assets/advanced-mobile-compat/ec_advanced_${MODULE}.wasm" "$LAUNCHER_SRC" || {
               echo "Additional GPUImage-family effect is not embedded in the Android launcher: ${MODULE}" >&2
+              exit 1
+            }
+          done
+          ADVANCED_DIR="source/effectcraft/assets/advanced-mobile-compat"
+          test -s "$ADVANCED_DIR/bundle.json"
+          python3 - "$ADVANCED_DIR/bundle.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          bundle = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          effects = bundle.get("effects", [])
+          assert len(effects) == 25, f"expected 25 advanced modules, found {len(effects)}"
+          ids = [effect["id"] for effect in effects]
+          assert len(set(ids)) == 25, "advanced bundle has duplicate effect IDs"
+          assert all(effect.get("api") == 1 and effect.get("bytes", 0) >= 1024 for effect in effects)
+          print("Validated the complete 25-module advanced effect bundle.")
+          PY
+          for MODULE in vignette chromatic kaleidoscope grain pixelate edge scanlines glitch cube3d sphere3d cylinder3d particles ne_deep_glow ne_radial_rays ne_linear_streaks ne_magic_sharp ne_gradient_ramp ne_camera_shake ne_ripple gpuimage_adaptive_threshold gpuimage_lbp gpuimage_polka_dot gpuimage_perlin gpuimage_threshold_sketch gpuimage_tilt_shift; do
+            test -s "$ADVANCED_DIR/ec_advanced_${MODULE}.wasm"
+            grep -Fq "../../../assets/advanced-mobile-compat/ec_advanced_${MODULE}.wasm" "$LAUNCHER_SRC" || {
+              echo "Advanced effect is not embedded in the Android launcher: ${MODULE}" >&2
               exit 1
             }
           done
