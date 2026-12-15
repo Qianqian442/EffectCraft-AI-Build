@@ -990,6 +990,66 @@ jobs:
           ref: ${{ github.sha }}
           path: workflow-source
 
+      - name: Generate the shared Nova effects catalogue
+        shell: bash
+        run: |
+          set -euo pipefail
+          NOVA_OUT="$RUNNER_TEMP/nova-catalog"
+          python3 -m py_compile workflow-source/.github/scripts/build_nova_effect_runtime.py
+          python3 workflow-source/.github/scripts/build_nova_effect_runtime.py \
+            workflow-source/vendor/nova-effects-source/Nova效果库-完整提取.zip \
+            "$NOVA_OUT"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "nova-catalog"
+          report = json.loads((root / "nova-import-report.json").read_text(encoding="utf-8"))
+          shared = json.loads((root / "nova-effects-catalog.json").read_text(encoding="utf-8"))
+          entries = shared.get("entries", [])
+          ids = [row.get("source_id") for row in entries]
+          assert report["catalog_entries"] == 1997, report
+          assert report["discoverable_effect_entries"] == 1997, report
+          assert report["skipped"] == {}, report
+          assert len(entries) == 1997 and len(set(ids)) == 1997, report
+          assert all(row.get("status") == "pending" for row in entries)
+          print("Shared Nova catalogue verified: 1,997 unique source IDs and category/parameter metadata.")
+          PY
+
+      - name: Import the Nova batch into the native AM effects browser
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_am.py
+          python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
+          cp absentmotion/NOVA-EFFECTS-IMPORT-REPORT.json "$RUNNER_TEMP/nova-first-import-report.json"
+          cp absentmotion/shared/assets/effects/index.json "$RUNNER_TEMP/nova-index-after-first-import.json"
+          python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
+          cmp "$RUNNER_TEMP/nova-index-after-first-import.json" absentmotion/shared/assets/effects/index.json
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path("absentmotion")
+          effects = root / "shared/assets/effects"
+          shared = json.loads((Path(os.environ["RUNNER_TEMP"]) / "nova-catalog/nova-effects-catalog.json").read_text(encoding="utf-8"))
+          first = json.loads((Path(os.environ["RUNNER_TEMP"]) / "nova-first-import-report.json").read_text(encoding="utf-8"))
+          final = json.loads((root / "NOVA-EFFECTS-IMPORT-REPORT.json").read_text(encoding="utf-8"))
+          index = json.loads((effects / "index.json").read_text(encoding="utf-8"))
+          nova = [key for key in index if key.startswith("nova_")]
+          assert first["archive_entries"] == 1997, first
+          assert first["new_entries"] + first["already_imported_from_nova"] == 1997, first
+          assert final["total_nova_entries"] == 1997, final
+          assert len(nova) == 1997, (len(nova), final)
+          categories = json.loads((effects / "i18n/zh-CN.json").read_text(encoding="utf-8"))["categories"]
+          assert all(json.loads((effects / f"{key}.json").read_text(encoding="utf-8"))["category"] in categories for key in nova)
+          pending = [key for key in nova if json.loads((effects / f"{key}.json").read_text(encoding="utf-8")).get("status") == "pending"]
+          assert len(pending) == 1997
+          print(json.dumps({"first_import": first, "idempotent_second_import": final, "visible_am_entries": len(nova), "pending_render_backends": len(pending)}, ensure_ascii=False, indent=2))
+          PY
+          git -C absentmotion diff --check
+
       - name: Check out pinned Kadro MIT shader effects
         uses: actions/checkout@v4
         with:
