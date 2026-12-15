@@ -79,10 +79,10 @@ private fun rememberNovaEffectCards(): List<NovaEffectCard> {
         listOf("All") + (all.map { it.category } + novaEffects.map { it.category }).distinct()
     }
     var category by remember { mutableIntStateOf(0) }'''
-    if old_categories in source:
+    if new_categories not in source:
+        if old_categories not in source:
+            raise SystemExit("CapCraft effect category anchor changed")
         source = source.replace(old_categories, new_categories, 1)
-    elif new_categories not in source:
-        raise SystemExit("CapCraft effect category anchor changed")
 
     old_shown = '''    val shown = when {
         query.isNotBlank() -> all.filter { it.name.contains(query.trim(), ignoreCase = true) }
@@ -107,10 +107,10 @@ private fun rememberNovaEffectCards(): List<NovaEffectCard> {
         category == 0 -> novaEffects
         else -> novaEffects.filter { it.category == categories.getOrNull(category) }
     }'''
-    if old_shown in source:
+    if new_shown not in source:
+        if old_shown not in source:
+            raise SystemExit("CapCraft effect filtering anchor changed")
         source = source.replace(old_shown, new_shown, 1)
-    elif new_shown not in source:
-        raise SystemExit("CapCraft effect filtering anchor changed")
 
     old_grid = "ChoiceGrid(shown.size + none, Modifier.weight(1f)) { i ->"
     new_grid = "ChoiceGrid(shown.size + novaShown.size + none, Modifier.weight(1f)) { i ->"
@@ -196,10 +196,10 @@ private fun rememberNovaEffectCards(): List<NovaEffectCard> {
                     }
                 }
             }'''
-    if old_tile_branch in source:
+    if new_tile_branch not in source:
+        if old_tile_branch not in source:
+            raise SystemExit("CapCraft effect tile insertion anchor changed")
         source = source.replace(old_tile_branch, new_tile_branch, 1)
-    elif new_tile_branch not in source:
-        raise SystemExit("CapCraft effect tile insertion anchor changed")
 
     path.write_text(source, encoding="utf-8")
 
