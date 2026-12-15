@@ -358,9 +358,16 @@ def main() -> int:
             continue
 
         source_name = str(item.get("source_name") or source_id)
+        # A legacy definition can be reused for only one Nova source ID.
+        # The files are written after the loop, so the on-disk NovaSourceId is not
+        # updated yet; without this reservation, multiple same-name entries can
+        # all claim one legacy file and the last assignment silently wins.
+        available_legacy_keys = sorted(
+            (set(index) | {path.stem for path in effects.glob("*.json")})
+            - set(reused_legacy)
+        )
         legacy_matches = find_legacy_name_matches(
-            effects, sorted(set(index) | {path.stem for path in effects.glob("*.json")}),
-            source_name, source_id
+            effects, available_legacy_keys, source_name, source_id
         )
         if len(legacy_matches) == 1:
             legacy_key = legacy_matches[0]
