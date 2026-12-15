@@ -334,6 +334,13 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
     # has a speed uniform in the pinned upstream source; older AM snapshots may
     # omit that control, so restore it whenever the shader requires it.
     referenced = set(re.findall(r"params\.([A-Za-z_][A-Za-z0-9_]*)", wgsl))
+    # CapCraft's typed parameter struct is limited to eight fields. Retain only
+    # controls actually consumed by this WGSL package before restoring any
+    # missing shader controls; unused legacy AM controls must not crowd them out.
+    definition["params"] = [
+        parameter for parameter in definition["params"]
+        if parameter.get("id") in referenced
+    ]
     declared = {p["id"] for p in definition["params"]}
     if "speed" in referenced and "speed" not in declared:
         definition["params"].append({
