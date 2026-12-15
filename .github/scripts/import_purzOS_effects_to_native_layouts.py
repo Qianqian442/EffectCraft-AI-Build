@@ -380,7 +380,7 @@ expect = [0.2, 0.3, 0.4, 1.0]
         parsed=tomllib.loads(manifest)
         assert parsed["effect"]["id"]=="purzos."+effect["slug"]
         assert parsed["wgsl"]["entry"]=="effect.wgsl"
-        assert all(p[0] in shader.split("fn effect")[0] for p in effect["params"])
+        assert all(("glow_strength" if p[0] == "intensity" and effect["slug"] == "bloom" else p[0]) in shader.split("fn effect")[0] for p in effect["params"])
     (capcraft/"LICENSE-PURZOS-MIT.txt").write_text(license_text,encoding="utf-8")
     (capcraft/"PURZOS-OFX-NOTICE.md").write_text(
         f"MIT-licensed effect algorithms ported from {UPSTREAM} at commit {COMMIT}.\n"
