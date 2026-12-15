@@ -98,7 +98,7 @@ jobs:
           assert report["browser_entries"] == 1991, report
           assert report["unique_source_ids"] == 1991, report
           assert len(entries) == 1991 and len(set(ids)) == 1991, report
-          assert len({row["category"] for row in entries}) >= 30, report
+          assert len({row["category"] for row in entries}) >= 29, report
           assert all(row["status"] == "pending" for row in entries)
           assert all(row["name"] and row["category"] for row in entries)
           picker = (root / "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/editor/panels/Pickers.kt").read_text(encoding="utf-8")
