@@ -102,6 +102,8 @@ RUNNABLE_MULTIPASS_SOURCE_IDS = frozenset({
     "nova.effect.ultramotion.fakehdr",
     "nova.effect.ultramotion.glowclassic",
     "nova.effect.ultramotion.halation",
+    "nova.effect.ultramotion.chromaticglow",
+    "nova.effect.ultramotion.edgeblur",
     "nova.effect.vegasunsharpmask",
 })
 
@@ -283,9 +285,18 @@ def is_auto_gles_multipass_candidate(
         r"\b(?:texture|textureLod|textureGrad|textureGather|texelFetch|textureSize)\s*\(\s*([A-Za-z_]\w*)\s*,",
         shader_source,
     ))
-    if not sampler_calls or sampler_calls - set(texture_ids):
+    # GLSL permits sampler parameters on helper functions; those are not
+    # additional textures. All actual texture() calls must resolve to one of
+    # the declared textures or one of these explicitly declared sampler inputs.
+    sampler_parameter_names = set(re.findall(
+        r"(?:\(|,)\s*(?:in\s+)?sampler2D\s+([A-Za-z_]\w*)\s*(?=[,)])",
+        shader_source,
+    ))
+    sampler_type_count = len(re.findall(r"\bsampler2D\b", shader_source))
+    if sampler_type_count != len(sampler_parameter_names):
         return False
-    if re.search(r"\bsampler2D\s+[A-Za-z_]\w*", shader_source):
+    allowed_sampler_names = set(texture_ids) | sampler_parameter_names
+    if not sampler_calls or sampler_calls - allowed_sampler_names:
         return False
     for sampler_name in texture_ids:
         for call in re.finditer(
@@ -751,9 +762,9 @@ def main() -> int:
             "1,991 visual effects + six non-visual expression controls; "
             f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}"
         )
-    if len(runnable_manifests) != 605 or len(runnable_multipass_source_ids) != 22:
+    if len(runnable_manifests) != 607 or len(runnable_multipass_source_ids) != 24:
         raise SystemExit(
-            "Nova GLES runtime batch changed: expected 583 single-pass + 22 reviewed two-pass effects; "
+            "Nova GLES runtime batch changed: expected 583 single-pass + 24 reviewed two-pass effects; "
             f"got total={len(runnable_manifests)}, two_pass={len(runnable_multipass_source_ids)}"
         )
     (out / "nova-effects-catalog.json").write_text(
