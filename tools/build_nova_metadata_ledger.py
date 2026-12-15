@@ -232,8 +232,6 @@ with zipfile.ZipFile(ARCHIVE) as archive:
     native_reuse_report = {
         "schema_version": 1,
         "source_archive_sha256": sha256_file(ARCHIVE),
-        "native_reuse_candidate_count": len(native_reuse_candidates),
-        "native_reuse_candidate_status": "CANDIDATE_SHORTLIST_ONLY_NOT_IMPORTED",
         "native_catalog_effects": len(native_effects),
         "status": "CANDIDATE_SHORTLIST_ONLY_NOT_IMPORTED",
         "candidate_rule": (
@@ -266,7 +264,9 @@ with zipfile.ZipFile(ARCHIVE) as archive:
         "review_status_counts": dict(Counter(r["review_status"] for r in records)),
         "native_match_status_counts": dict(Counter(r["native_match_status"] for r in records)),
         "native_catalog_effects": len(native_effects),
-        "integration_status", "native_reuse_candidate_count": "METADATA_ONLY_NOT_IMPORTED",
+        "native_reuse_candidate_count": len(native_reuse_candidates),
+        "native_reuse_candidate_status": "CANDIDATE_SHORTLIST_ONLY_NOT_IMPORTED",
+        "integration_status": "METADATA_ONLY_NOT_IMPORTED",
         "payload_extracted": False,
         "payload_executed": False,
         "records": records,
@@ -278,5 +278,5 @@ NATIVE_REUSE_OUT.write_text(json.dumps(native_reuse_report, ensure_ascii=False, 
 print(json.dumps({k: report[k] for k in (
     "archive_sha256", "catalog_records", "unique_ids", "xml_mapped_records",
     "xml_unmapped_records", "provenance_flagged_records", "review_status_counts",
-    "integration_status"
+    "integration_status", "native_reuse_candidate_count"
 )}, ensure_ascii=False, indent=2))
