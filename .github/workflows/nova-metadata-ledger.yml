@@ -89,32 +89,79 @@ jobs:
           }
           RUST
           cargo test -p effectcraft-effects --test nova_reuse_schema -- --nocapture
+      - name: Compare Nova metadata with native parameter schemas
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          reuse = json.loads(Path("nova-native-reuse-candidates.json").read_text(encoding="utf-8"))
+          native = json.loads(Path("vendor/effectcraft/nova-native-parameter-schema.json").read_text(encoding="utf-8"))
+          by_id = {row["effect_id"]: row for row in native}
+          comparisons = []
+          for row in reuse["metadata_reviews"]:
+              target = by_id[row["native_effect_id"]]
+              editable = [p for p in row["nova_parameter_schema"] if p["tag"] != "texture"]
+              native_ids = {p["id"] for p in target["parameters"]}
+              nova_ids = {p["attributes"].get("id", "") for p in editable}
+              comparisons.append({
+                  "nova_effect_id": row["nova_effect_id"],
+                  "native_effect_id": row["native_effect_id"],
+                  "nova_editable_parameter_count": len(editable),
+                  "native_parameter_count": len(target["parameters"]),
+                  "shared_parameter_ids": sorted(x for x in nova_ids & native_ids if x),
+                  "nova_only_parameter_ids": sorted(x for x in nova_ids - native_ids if x),
+                  "native_only_parameter_ids": sorted(x for x in native_ids - nova_ids),
+                  "status": (
+                      "PARAMETER_COUNT_MISMATCH_AFTER_EXCLUDING_INPUT_TEXTURE"
+                      if len(editable) != len(target["parameters"])
+                      else "REQUIRES_PARAMETER_ID_TYPE_DEFAULT_RANGE_AND_RENDER_PARITY"
+                  ),
+                  "direct_alias_approved": False
+              })
+          result = {
+              "schema_version": 1,
+              "status": "COMPARISON_ONLY_NO_DIRECT_ALIASES",
+              "review_count": len(comparisons),
+              "direct_alias_approved_count": sum(row["direct_alias_approved"] for row in comparisons),
+              "comparisons": comparisons
+          }
+          Path("nova-native-schema-comparison.json").write_text(
+              json.dumps(result, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+          )
+          print("Nova/native parameter comparisons:", len(comparisons))
+          print("Direct aliases approved:", result["direct_alias_approved_count"])
+          assert len(comparisons) == reuse["metadata_review_count"] == 17
+          assert all(not row["direct_alias_approved"] for row in comparisons)
+          assert all(row["status"] == "PARAMETER_COUNT_MISMATCH_AFTER_EXCLUDING_INPUT_TEXTURE" for row in comparisons)
+          PY
       - name: Validate ledger invariants
         run: |
           python3 - <<'PY'
           import json
           from pathlib import Path
           report = json.loads(Path("nova-effect-review-ledger.json").read_text(encoding="utf-8"))
-          assert report["catalog_records"] == len(report["records"])
+          reuse = json.loads(Path("nova-native-reuse-candidates.json").read_text(encoding="utf-8"))
+          comparison = json.loads(Path("nova-native-schema-comparison.json").read_text(encoding="utf-8"))
+          native = json.loads(Path("vendor/effectcraft/nova-native-parameter-schema.json").read_text(encoding="utf-8"))
+          assert report["catalog_records"] == len(report["records"]) == 1997
           assert report["integration_status"] == "METADATA_ONLY_NOT_IMPORTED"
           assert report["payload_extracted"] is False
           assert report["payload_executed"] is False
           assert all(row["imported"] is False for row in report["records"])
-          assert report["unique_ids"] == len({row["id"] for row in report["records"] if row["id"]})
+          assert report["unique_ids"] == len({row["id"] for row in report["records"] if row["id"]}) == 1997
           assert report["native_catalog_effects"] >= 250
           assert all("native_match_status" in row and "native_match_candidates" in row for row in report["records"])
-          reuse = json.loads(Path("nova-native-reuse-candidates.json").read_text(encoding="utf-8"))
-          native = json.loads(Path("vendor/effectcraft/nova-native-parameter-schema.json").read_text(encoding="utf-8"))
+          assert reuse["status"] == "SCHEMA_PREFILTER_COMPLETED_NO_DIRECT_ALIASES"
+          assert reuse["metadata_review_count"] == len(reuse["metadata_reviews"]) == 17
+          assert reuse["candidate_count"] == len(reuse["candidates"]) == 0
+          assert report["native_reuse_candidate_count"] == 0
+          assert report["native_name_review_count"] == 17
           assert len(native) == 17 and len({row["effect_id"] for row in native}) == 17
-          assert all(len(row["parameters"]) == row["parameter_count"] for row in native)
-          assert all(len(row["nova_parameter_schema"]) == row["parameter_elements"] for row in reuse["candidates"])
-          assert reuse["status"] == "CANDIDATE_SHORTLIST_ONLY_NOT_IMPORTED"
-          assert reuse["candidate_count"] == len(reuse["candidates"])
-          assert reuse["candidate_count"] == report["native_reuse_candidate_count"]
-          assert all(row["imported"] is False and row["source_payload_copied"] is False for row in reuse["candidates"])
-          assert all(row["status"] == "CANDIDATE_REQUIRES_PARAMETER_SCHEMA_AND_RENDER_PARITY" for row in reuse["candidates"])
-          assert all(row["native_effect_id"].startswith("ec.") for row in reuse["candidates"])
-          print("Native reuse candidate shortlist:", reuse["candidate_count"])
+          assert len(comparison["comparisons"]) == 17
+          assert comparison["direct_alias_approved_count"] == 0
+          assert all(row["imported"] is False and row["source_payload_copied"] is False for row in reuse["metadata_reviews"])
+          print("Exact-name metadata reviews:", reuse["metadata_review_count"])
+          print("Schema-compatible direct aliases:", reuse["candidate_count"])
           print("Native name-crosswalk triage:", report["native_match_status_counts"])
           print("Per-effect metadata ledger validated; no archive payload was extracted or executed.")
           PY
@@ -125,6 +172,7 @@ jobs:
           path: |
             nova-effect-review-ledger.json
             nova-native-reuse-candidates.json
+            nova-native-schema-comparison.json
             vendor/effectcraft/nova-native-parameter-schema.json
           if-no-files-found: error
           retention-days: 30
