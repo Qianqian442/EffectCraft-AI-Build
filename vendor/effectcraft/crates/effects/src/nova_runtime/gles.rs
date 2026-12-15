@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Per-thread Android EGL/GLES3 executor for the Nova GLSL SDK.
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};

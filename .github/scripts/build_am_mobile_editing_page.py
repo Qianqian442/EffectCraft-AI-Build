@@ -384,9 +384,9 @@ fn am_effect_grid(
     count
 }
 
-// EFFECTCRAFT_AM_EXPANDED_EFFECT_BROWSER_CATEGORIES_V1
-// Extra browser groups are virtual views over real registered effects. They never
-// fabricate EffectSpecs, change plug-in manifests, or rewrite renderer resources.
+// EFFECTCRAFT_AM_EXPANDED_EFFECT_BROWSER_CATEGORIES_V2
+// This browser consumes the shared engine registry, so all Ae/AM layout entries are identical.
+// These groupings are discoverable category views over registered effect metadata, not placeholders.
 const AM_EXTRA_EFFECT_CATEGORIES: &[(&str, &[&str])] = &[
     ("扩展分类:光效与镜头", &["glow", "bloom", "flare", "lens", "light", "leak", "halo", "光效", "辉光", "镜头"]),
     ("扩展分类:胶片与电影质感", &["film", "grain", "noise", "scratch", "burn", "halftone", "cinema", "胶片", "颗粒", "划痕"]),

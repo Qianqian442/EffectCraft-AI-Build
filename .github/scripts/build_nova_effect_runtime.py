@@ -95,6 +95,12 @@ def parse_options(node: ET.Element) -> list[str]:
 def rust_str(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
+def rust_f32(value: float) -> str:
+    rendered = format(float(value), ".8g")
+    if "." not in rendered and "e" not in rendered.lower():
+        rendered += ".0"
+    return rendered
+
 def parse_param(node: ET.Element, uniform_type: str):
     tag = node.tag.lower()
     ident = node.get("id")
@@ -400,14 +406,14 @@ def main() -> int:
                 texture_lines = []
                 for name, source_kind, texture_scale in textures:
                     texture_lines.append(
-                        "TextureBinding { name: %s, source: TextureSource::%s, scale: %.8g }" %
-                        (rust_str(name), "Content" if source_kind == "content" else "Buffer", texture_scale)
+                        "TextureBinding { name: %s, source: TextureSource::%s, scale: %s }" %
+                        (rust_str(name), "Content" if source_kind == "content" else "Buffer", rust_f32(texture_scale))
                     )
                 pass_lines = []
                 for targets, scale, skip_zero, skip_equal, skip_different in pass_defs:
                     pass_lines.append(
-                        "PassSpec { targets: %s, scale: %.8g, skip_if_zero: %s, skip_if_equal: %s, skip_if_different: %s }" %
-                        (rust_slice_strings(targets), scale, rust_slice_strings(skip_zero),
+                        "PassSpec { targets: %s, scale: %s, skip_if_zero: %s, skip_if_equal: %s, skip_if_different: %s }" %
+                        (rust_slice_strings(targets), rust_f32(scale), rust_slice_strings(skip_zero),
                          rust_slice_strings(skip_equal), rust_slice_strings(skip_different))
                     )
                 generated.append(
