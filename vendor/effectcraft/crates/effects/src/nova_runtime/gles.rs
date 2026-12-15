@@ -425,8 +425,11 @@ impl GlesState {
         let input_texture = self.create_input_texture(width, height, &straight, &mut temp)?;
         let mut buffers: HashMap<&'static str, GLuint> = HashMap::new();
         for texture in definition.textures {
+            let resolved = match texture.source {
+                TextureSource::Buffer => input_texture,
+            };
             let _ = texture.scale;
-            buffers.entry(texture.name).or_insert(input_texture);
+            buffers.entry(texture.name).or_insert(resolved);
         }
 
         let mut final_output: Option<(GLuint, GLuint)> = None;
