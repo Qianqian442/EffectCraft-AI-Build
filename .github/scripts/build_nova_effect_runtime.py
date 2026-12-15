@@ -395,8 +395,8 @@ def main() -> int:
                     actual_contract = tuple(
                         f"{node.tag.lower()}:{node.get('id', '')}" for node in control_nodes
                     )
-                    expected_contract = RUNNABLE_PARAM_CONTRACTS.get(effect_id)
-                    if expected_contract is not None and actual_contract != expected_contract:
+                    expected_contract = RUNNABLE_PARAM_CONTRACTS.get(effect_id, actual_contract)
+                    if actual_contract != expected_contract:
                         raise ValueError(
                             f"{effect_id}: parameter contract changed; "
                             f"expected {expected_contract!r}, got {actual_contract!r}"
