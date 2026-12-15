@@ -123,6 +123,7 @@ jobs:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/effectcraft
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
         run: |
+          set -x
           python3 .github/scripts/add_plugin_import_button.py
           python3 .github/scripts/add_zip_plugin_support.py
           python3 .github/scripts/add_desktop_plugin_package_support.py
