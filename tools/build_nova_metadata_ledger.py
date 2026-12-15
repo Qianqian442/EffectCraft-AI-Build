@@ -131,6 +131,7 @@ with zipfile.ZipFile(ARCHIVE) as archive:
             provenance_count += 1
 
         parameter_count = 0
+        parameter_schema = []
         stages = Counter()
         references = []
         if root is not None:
@@ -138,6 +139,21 @@ with zipfile.ZipFile(ARCHIVE) as archive:
                 tag = local_tag(node.tag)
                 if tag in PARAM_TAGS:
                     parameter_count += 1
+                    descriptor = {
+                        "tag": tag,
+                        "attributes": {norm(k): norm(v) for k, v in node.attrib.items()},
+                        "children": [
+                            {
+                                "tag": local_tag(child.tag),
+                                "attributes": {norm(k): norm(v) for k, v in child.attrib.items()},
+                                "text": norm(child.text)
+                            }
+                            for child in list(node)
+                        ]
+                    }
+                    if norm(node.text):
+                        descriptor["text"] = norm(node.text)
+                    parameter_schema.append(descriptor)
                 if tag in {"stage", "pass"}:
                     stages[norm(node.attrib.get("type") or node.attrib.get("name") or tag)] += 1
                 for attr in ("file", "path", "thumb", "src"):
@@ -177,6 +193,7 @@ with zipfile.ZipFile(ARCHIVE) as archive:
             "implementation_hint": norm(item.get("impl") or item.get("implementation")),
             "xml_path": xml_path,
             "parameter_elements": parameter_count,
+            "parameter_schema": parameter_schema,
             "stage_hints": dict(stages),
             "unresolved_asset_references": references,
             "provenance_markers": provenance_hits,
@@ -215,6 +232,7 @@ with zipfile.ZipFile(ARCHIVE) as archive:
                 "native_effect_id": best["id"],
                 "native_display_name": best["name"],
                 "parameter_elements": record["parameter_elements"],
+                "nova_parameter_schema": record["parameter_schema"],
                 "native_parameter_count": best["native_parameter_count"],
                 "name_score": best["score"],
                 "status": "CANDIDATE_REQUIRES_PARAMETER_SCHEMA_AND_RENDER_PARITY",
