@@ -190,11 +190,11 @@ def convert_shared_params(source_params: list[dict]) -> list[dict]:
 
 def existing_names(effects_dir: Path, keys: list[str]) -> tuple[set[str], set[str], set[str], set[str]]:
     primary, aliases, nova_source_ids = set(), set(), set()
-    ids = set(keys)
-    # Some legacy Nova definitions may exist on disk before their key was added
-    # to index.json. Scan every top-level definition for source IDs so reruns
-    # remain idempotent even when the browser index was previously incomplete.
-    definition_keys = sorted(ids | {path.stem for path in effects_dir.glob("*.json")})
+    # Include every existing JSON filename, not just indexed keys. Otherwise
+    # a newly imported slug can overwrite an unindexed legacy definition and
+    # make its Nova source ID disappear on the next idempotency pass.
+    definition_keys = sorted(set(keys) | {path.stem for path in effects_dir.glob("*.json")})
+    ids = set(definition_keys)
     for key in definition_keys:
         try:
             item = json.loads((effects_dir / f"{key}.json").read_text(encoding="utf-8"))
