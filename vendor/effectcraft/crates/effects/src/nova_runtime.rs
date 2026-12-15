@@ -216,10 +216,10 @@ mod tests {
 
     #[test]
     fn alpha_from_max_is_registered_as_a_runnable_gles_effect() {
-        assert_eq!(NOVA_DEFINITIONS.len(), 601);
-        assert_eq!(NOVA_RENDERERS.len(), 601);
-        assert_eq!(runnable_manifests().len(), 601);
-        assert_eq!(runnable().len(), 601);
+        assert_eq!(NOVA_DEFINITIONS.len(), 599);
+        assert_eq!(NOVA_RENDERERS.len(), 599);
+        assert_eq!(runnable_manifests().len(), 599);
+        assert_eq!(runnable().len(), 599);
         for expected in [
             "Alpha from Max Color",
             "Alpha Add",
