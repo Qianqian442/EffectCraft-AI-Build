@@ -147,6 +147,11 @@ def is_auto_gles_candidate(
     sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
     if sampler_names - {"inputImg"}:
         return False
+    # This runtime binds a sampler2D, not sampler2DArray/cube textures.
+    for call in re.finditer(r"\btexture\s*\(\s*inputImg\s*,([^;]+?)\)", shader_source):
+        coordinate = call.group(1)
+        if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", coordinate):
+            return False
     # Reject source globals that are not declared in the shader or XML controls.
     declared_private = set(re.findall(
         r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler2D)\s+(_[A-Za-z]\w*)",
@@ -543,9 +548,9 @@ def main() -> int:
             "1,991 visual effects + six non-visual expression controls; "
             f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}"
         )
-    if len(runnable_manifests) != 585:
+    if len(runnable_manifests) != 584:
         raise SystemExit(
-            "Nova safe single-pass GLES subset changed: expected 585 structurally eligible effects; "
+            "Nova safe single-pass GLES subset changed: expected 584 structurally eligible effects; "
             f"got {len(runnable_manifests)}"
         )
     (out / "nova-effects-catalog.json").write_text(
