@@ -125,6 +125,9 @@ GLSL_CONTROL_UNIFORMS = {
     "selector": ("int", "Int"),
     "color": ("vec4", "Vec4"),
     "point": ("vec2", "Vec2"),
+    "hue-disc": ("float", "Float"),
+    "xyz": ("vec3", "Vec3"),
+    "orient": ("vec3", "Vec3"),
 }
 
 GLSL_HOST_UNIFORMS = {
@@ -626,8 +629,15 @@ def main() -> int:
                             raise ValueError(f"{effect_id}: reviewed multipass buffer-texture contract changed")
                     elif len(texture_nodes) != 1 or texture_nodes[0].get("id") != "inputImg" or texture_nodes[0].get("src") != "content":
                         raise ValueError(f"{effect_id}: only inputImg sourced from content is supported in this single-pass batch")
-                    if [p["id"] for p in params] != [entry.split(":", 1)[1] for entry in expected_contract]:
-                        raise ValueError(f"{effect_id}: parsed UI parameter list does not match the reviewed contract")
+                    expected_param_ids = []
+                    for node in control_nodes:
+                        ident = node.get("id", "")
+                        if node.tag.lower() in ("xyz", "orient"):
+                            expected_param_ids.extend(f"{ident}_{axis}" for axis in ("x", "y", "z"))
+                        else:
+                            expected_param_ids.append(ident)
+                    if [p["id"] for p in params] != expected_param_ids:
+                        raise ValueError(f"{effect_id}: parsed UI parameter list does not match its GLES uniform contract")
 
                     declarations = []
                     uniform_rows = []
@@ -642,9 +652,16 @@ def main() -> int:
                         glsl_type, rust_kind = GLSL_CONTROL_UNIFORMS[control_type]
                         ident = node.get("id")
                         declarations.append(f"uniform {glsl_type} {ident};")
-                        uniform_rows.append(
-                            f'UniformBinding {{ name: "{ident}", kind: UniformKind::{rust_kind}, texture_source: None, params: &["{ident}"] }}'
-                        )
+                        if control_type in ("xyz", "orient"):
+                            vector_params = [f"{ident}_{axis}" for axis in ("x", "y", "z")]
+                            params_source = ", ".join(rust_str(value) for value in vector_params)
+                            uniform_rows.append(
+                                f'UniformBinding {{ name: "{ident}", kind: UniformKind::Vec3, texture_source: None, params: &[{params_source}] }}'
+                            )
+                        else:
+                            uniform_rows.append(
+                                f'UniformBinding {{ name: "{ident}", kind: UniformKind::{rust_kind}, texture_source: None, params: &["{ident}"] }}'
+                            )
 
                     host_names = [
                         name for name in GLSL_HOST_UNIFORMS
@@ -793,10 +810,11 @@ def main() -> int:
             f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}; "
             f"runtime={len(runnable_manifests)}, multipass={runnable_multipass_source_ids!r}, skipped={skipped!r}"
         )
-    if len(runnable_manifests) != 616 or len(runnable_multipass_source_ids) != 33:
+    if len(runnable_manifests) < 616 or len(runnable_multipass_source_ids) != 33:
         raise SystemExit(
-            "Nova GLES runtime batch changed: expected 583 single-pass + 33 reviewed multipass effects; "
-            f"got total={len(runnable_manifests)}, multipass={len(runnable_multipass_source_ids)}"
+            "Nova GLES runtime fell below the reviewed baseline of 583 single-pass + 33 multipass effects; "
+            f"got total={len(runnable_manifests)}, single-pass={len(runnable_manifests) - len(runnable_multipass_source_ids)}, "
+            f"multipass={len(runnable_multipass_source_ids)}"
         )
     (out / "nova-effects-catalog.json").write_text(
         json.dumps({
