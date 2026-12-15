@@ -158,6 +158,8 @@ def main() -> int:
     catalog_only_manifests: list[str] = []
     shared_entries: list[dict] = []
     excluded_controllers: list[dict] = []
+    execution_plan: list[dict] = []
+    execution_groups: dict[str, int] = {}
     skipped: dict[str, int] = {}
     seen_ids: set[str] = set()
     seen_keys: set[str] = set()
@@ -184,9 +186,15 @@ def main() -> int:
                 params = []
                 seen_params = set()
                 xml_name = item.get("file")
+                xml_root = None
+                shader_source = ""
+                pass_count = 0
                 if xml_name:
                     try:
                         xml_root = ET.fromstring(archive.read("effects_xml/" + xml_name))
+                        shader_source = (xml_root.findtext("shader") or "").strip()
+                        passes_node = xml_root.find("passes")
+                        pass_count = len(list(passes_node)) if passes_node is not None else 0
                         params_node = xml_root.find("params")
                         for node in list(params_node) if params_node is not None else []:
                             if node.tag.lower() not in KNOWN_PARAM_TAGS:
@@ -209,7 +217,30 @@ def main() -> int:
 
                 source_name = item.get("name_en") or item.get("name") or effect_id
                 raw_category = (item.get("category") or "other").strip().lower()
+                source_stage = (item.get("stage") or "image").strip().lower()
+                source_impl = (item.get("impl") or "none").strip().lower()
                 category_label = "Nova · " + CATEGORY_ZH.get(raw_category, "其他效果")
+                if source_impl == "glsl" and source_stage == "image" and pass_count <= 1 and shader_source:
+                    execution_class = "glsl_image_single_pass_candidates"
+                elif source_impl == "glsl" and source_stage == "image" and pass_count > 1 and shader_source:
+                    execution_class = "glsl_image_multipass"
+                elif source_impl == "glsl":
+                    execution_class = "glsl_special_stage"
+                elif source_impl == "js":
+                    execution_class = "javascript_runtime_needed"
+                else:
+                    execution_class = "no_implementation"
+                execution_groups[execution_class] = execution_groups.get(execution_class, 0) + 1
+                execution_plan.append({
+                    "source_id": effect_id,
+                    "name": source_name,
+                    "stage": source_stage,
+                    "implementation": source_impl,
+                    "pass_count": pass_count,
+                    "has_shader": bool(shader_source),
+                    "parameter_count": len(params),
+                    "execution_class": execution_class,
+                })
                 key = "nova-" + slug(effect_id)
                 if key in seen_keys:
                     import hashlib
@@ -241,8 +272,10 @@ def main() -> int:
                     "category_label": category_label,
                     "source_category": raw_category,
                     "capcraft_category": category_label,
-                    "source_stage": item.get("stage", ""),
-                    "source_implementation": item.get("impl", ""),
+                    "source_stage": source_stage,
+                    "source_implementation": source_impl,
+                    "pass_count": pass_count,
+                    "execution_class": execution_class,
                     "params": params,
                     "status": "pending",
                 })
@@ -277,6 +310,29 @@ def main() -> int:
         }, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
+    expected_groups = {
+        "glsl_image_single_pass_candidates": 1412,
+        "glsl_image_multipass": 267,
+        "glsl_special_stage": 196,
+        "javascript_runtime_needed": 103,
+        "no_implementation": 13,
+    }
+    if execution_groups != expected_groups:
+        raise SystemExit(f"Nova execution-class totals changed: {execution_groups!r}")
+    (out / "nova-effect-execution-plan.json").write_text(
+        json.dumps({
+            "version": 1,
+            "total_visual_effects": len(execution_plan),
+            "groups": dict(sorted(execution_groups.items())),
+            "effects": execution_plan,
+            "notes": [
+                "single-pass image GLSL rows are candidates only; they still require shader/uniform validation and pixel tests",
+                "multi-pass rows require pass-target/FBO/texture binding validation",
+                "special stages, JS controllers, and missing implementations need dedicated runtime adapters",
+            ],
+        }, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
     report = {
         "archive": archive_path.name,
         "catalog_entries": len(catalog),
@@ -285,6 +341,7 @@ def main() -> int:
         "excluded_controller_effects": len(excluded_controllers),
         "excluded_controller_ids": [item["id"] for item in excluded_controllers],
         "embedded_source_shaders": 0,
+        "execution_groups": dict(sorted(execution_groups.items())),
         "skipped": dict(sorted(skipped.items())),
     }
     (out / "nova-import-report.json").write_text(
