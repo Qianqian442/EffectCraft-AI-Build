@@ -15,6 +15,7 @@ enum TextureSource {
 }
 
 #[derive(Clone, Copy)]
+#[allow(dead_code)]
 enum UniformKind {
     Float,
     Int,
@@ -47,7 +48,7 @@ struct UniformBinding {
     params: &'static [&'static str],
 }
 
-struct NovaDefinition {
+pub(super) struct NovaDefinition {
     shader: &'static str,
     passes: &'static [PassSpec],
     textures: &'static [TextureSpec],
@@ -206,4 +207,19 @@ pub(super) fn is_catalog_only(id: &str) -> bool {
 pub(super) fn register_bundled() {
     let _ = runnable();
     let _ = catalog_only();
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alpha_from_max_is_registered_as_a_runnable_gles_effect() {
+        assert_eq!(NOVA_DEFINITIONS.len(), 1);
+        assert_eq!(NOVA_RENDERERS.len(), 1);
+        assert_eq!(runnable_manifests().len(), 1);
+        assert_eq!(runnable().len(), 1);
+        assert!(runnable().iter().any(|spec| spec.name.contains("Alpha from Max Color")));
+    }
 }
