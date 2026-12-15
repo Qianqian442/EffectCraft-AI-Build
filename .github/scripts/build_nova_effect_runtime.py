@@ -269,13 +269,13 @@ def main() -> int:
                 # Effects that use acProgress outside its declaration need an animatable
                 # 0..1 control; the host plugin ABI has layer time but no clip-duration value.
                 progress_body = re.sub(
-                    r"^\\s*uniform\\s+float\\s+acProgress\\s*;",
+                    r"^\s*uniform\s+float\s+acProgress\s*;",
                     "",
                     source,
                     count=1,
                     flags=re.MULTILINE,
                 )
-                if re.search(r"\\bacProgress\\b", progress_body) and "acProgress" not in param_sources:
+                if re.search(r"\bacProgress\b", progress_body) and "acProgress" not in param_sources:
                     plugin_params.append({
                         "id": "acProgress",
                         "name": "进度",
