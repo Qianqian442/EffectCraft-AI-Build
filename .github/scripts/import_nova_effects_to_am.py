@@ -306,15 +306,19 @@ def main() -> int:
     # both forms of every existing key so a legacy hyphenated JSON file cannot be
     # overwritten by a newly generated underscore key on the first pass.
     old_key_variants = {variant.casefold() for key in old_ids for variant in (key, key.replace("-", "_"))}
-    seen_source_ids = set(already_imported)
+    # Source archives and older native definitions have used equivalent IDs
+    # with different punctuation/casing. Compare canonical IDs for idempotence,
+    # while preserving the original source_id verbatim in imported metadata.
+    seen_source_ids = {norm(str(value)) for value in already_imported}
     new_defs, seen_names, categories = [], set(), {}
     reused_legacy: dict[str, dict] = {}
 
     for item in items:
-        source_id = str(item.get("source_id", ""))
+        source_id = str(item.get("source_id", "")).strip()
         if not source_id:
             continue
-        if source_id in seen_source_ids:
+        source_identity = norm(source_id)
+        if source_identity in seen_source_ids:
             continue
 
         source_name = str(item.get("source_name") or source_id)
@@ -333,7 +337,7 @@ def main() -> int:
             legacy_definition["novaReuse"] = "exact-name-or-alias"
             reused_legacy[legacy_key] = legacy_definition
             already_imported.add(source_id)
-            seen_source_ids.add(source_id)
+            seen_source_ids.add(source_identity)
             continue
         display_name = str(item.get("name") or source_name)
         raw_category = str(item.get("source_category") or "other")
