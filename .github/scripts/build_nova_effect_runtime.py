@@ -262,7 +262,7 @@ def main() -> int:
                         continue
                     if ident not in uniform_types and ident not in pass_condition_ids:
                         continue
-                    parsed, source_ids = parse_param(node, uniform_types[ident])
+                    parsed, source_ids = parse_param(node, uniform_types.get(ident, "float"))
                     plugin_params.extend(parsed)
                     param_sources[ident] = source_ids
 
@@ -320,6 +320,8 @@ def main() -> int:
                             raise ValueError("pass condition references an unknown parameter")
                         conditions[attribute] = values
                     pass_defs.append((targets, scale, conditions["skipIfZero"], conditions["skipIfEqual"], conditions["skipIfDifferent"]))
+                if pass_defs and pass_defs[-1][0]:
+                    raise ValueError("the final render pass must write to the output")
 
                 manifest = {
                     "api": 1,
