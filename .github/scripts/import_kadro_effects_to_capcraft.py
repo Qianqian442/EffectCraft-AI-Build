@@ -330,6 +330,18 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
     if source_id not in PACKS:
         raise ValueError(f"No native WGSL port exists for {key} ({source_id})")
     name, category, description, wgsl = PACKS[source_id]
+    # The pinned Kadro built-in source defines Double Vision with a speed
+    # control. Restore it explicitly if an older AM catalogue snapshot omitted it.
+    if source_id == "fx.doubleVision" and not any(p.get("id") == "speed" for p in definition["params"]):
+        definition["params"].append({
+            "id": "speed", "label": "速度", "type": "float",
+            "min": 0.0, "max": 10.0, "default": 3.0, "step": 0.1
+        })
+    declared = {p["id"] for p in definition["params"]}
+    referenced = set(re.findall(r"params\\.([A-Za-z_][A-Za-z0-9_]*)", wgsl))
+    missing = sorted(referenced - declared)
+    if missing:
+        raise ValueError(f"{key}: WGSL references undeclared parameters: {missing}")
     lines = [
         "format = 2", "",
         "[effect]",
