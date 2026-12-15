@@ -166,7 +166,7 @@ jobs:
           log = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
           log = re.sub(r"\x1b\[[0-9;]*m", "", log)
           pattern = re.compile(
-              r"(capcraft\.kadro\.[A-Za-z0-9_.-]+): calibration-(default|min|max)\s+"
+              r"(capcraft\.kadro-[A-Za-z0-9_.-]+): calibration-(default|min|max)\s+"
               r"expected \[[^\]\n]+\]\s+rendered \[([^\]\n]+)\]"
           )
           records = {}
