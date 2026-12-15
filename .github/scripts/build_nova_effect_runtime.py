@@ -157,6 +157,7 @@ def main() -> int:
 
     catalog_only_manifests: list[str] = []
     shared_entries: list[dict] = []
+    excluded_controllers: list[dict] = []
     skipped: dict[str, int] = {}
     seen_ids: set[str] = set()
     seen_keys: set[str] = set()
@@ -165,6 +166,14 @@ def main() -> int:
         catalog = json.loads(archive.read("effects_catalog.json"))
         for item in catalog:
             effect_id = item.get("id", "")
+            source_category = (item.get("category") or "").strip().lower()
+            # Six expression helpers are controls, not image effects: they explicitly draw nothing.
+            if source_category == "expressao":
+                excluded_controllers.append({
+                    "id": effect_id,
+                    "name": item.get("name_en") or item.get("name") or effect_id,
+                })
+                continue
             try:
                 if not effect_id or effect_id.startswith("ec.") or not re.fullmatch(r"[A-Za-z0-9._-]+", effect_id):
                     raise ValueError("invalid or reserved effect id")
@@ -253,9 +262,19 @@ def main() -> int:
         "",
     ]
     (out / "nova_catalog_only_generated.rs").write_text("\n".join(catalog_lines), encoding="utf-8")
+    if len(catalog) != 1997 or len(shared_entries) != 1991 or len(excluded_controllers) != 6:
+        raise SystemExit(
+            "Nova source count changed: expected 1,997 catalogue rows = "
+            "1,991 visual effects + six non-visual expression controls; "
+            f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}"
+        )
     (out / "nova-effects-catalog.json").write_text(
-        json.dumps({"version": 1, "source": "Nova effects archive metadata", "entries": shared_entries},
-                   ensure_ascii=False, indent=2) + "\n",
+        json.dumps({
+            "version": 1,
+            "source": "Nova effects archive metadata",
+            "entries": shared_entries,
+            "excluded_nonvisual_controllers": excluded_controllers,
+        }, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     report = {
@@ -263,6 +282,8 @@ def main() -> int:
         "catalog_entries": len(catalog),
         "catalog_only_effects": len(catalog_only_manifests),
         "discoverable_effect_entries": len(catalog_only_manifests),
+        "excluded_controller_effects": len(excluded_controllers),
+        "excluded_controller_ids": [item["id"] for item in excluded_controllers],
         "embedded_source_shaders": 0,
         "skipped": dict(sorted(skipped.items())),
     }
