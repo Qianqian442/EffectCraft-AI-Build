@@ -114,6 +114,8 @@ def is_auto_gles_candidate(
     """Conservative structural gate for one-input, one-pass GLES3 image shaders."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return False
+    if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
+        return False
     params_node = xml_root.find("params") if xml_root is not None else None
     nodes = list(params_node) if params_node is not None else []
     textures = [node for node in nodes if node.tag.lower() == "texture"]
@@ -531,9 +533,9 @@ def main() -> int:
             "1,991 visual effects + six non-visual expression controls; "
             f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}"
         )
-    if len(runnable_manifests) != 592:
+    if len(runnable_manifests) != 588:
         raise SystemExit(
-            "Nova safe single-pass GLES subset changed: expected 592 structurally eligible effects; "
+            "Nova safe single-pass GLES subset changed: expected 588 structurally eligible effects; "
             f"got {len(runnable_manifests)}"
         )
     (out / "nova-effects-catalog.json").write_text(
