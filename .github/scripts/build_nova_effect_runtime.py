@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build a metadata-only Nova effect catalogue for Android.
+"""Build the shared Nova catalogue and the explicitly allowlisted Android GLES runtime batch.
 
-No shader, JavaScript, texture, preview, or source asset is copied into the
-APK. Effects remain browseable and blocked from application until a separately
-licensed/native renderer has been implemented and validated.
+Only source IDs with a reviewed parameter/texture contract are emitted as native
+runnable definitions. Every other row remains discoverable metadata and blocked
+from application; JavaScript, multipass and special-stage effects need adapters.
 """
 from __future__ import annotations
 
