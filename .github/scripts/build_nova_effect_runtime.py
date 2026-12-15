@@ -87,7 +87,6 @@ GLSL_CONTROL_UNIFORMS = {
     "selector": ("int", "Int"),
     "color": ("vec4", "Vec4"),
     "point": ("vec2", "Vec2"),
-    "hue-disc": ("float", "Float"),
 }
 
 GLSL_HOST_UNIFORMS = {
@@ -526,9 +525,9 @@ def main() -> int:
             "1,991 visual effects + six non-visual expression controls; "
             f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}"
         )
-    if len(runnable_manifests) != 602:
+    if len(runnable_manifests) != 601:
         raise SystemExit(
-            "Nova safe single-pass GLES subset changed: expected 602 structurally eligible effects; "
+            "Nova safe single-pass GLES subset changed: expected 601 structurally eligible effects; "
             f"got {len(runnable_manifests)}"
         )
     (out / "nova-effects-catalog.json").write_text(
