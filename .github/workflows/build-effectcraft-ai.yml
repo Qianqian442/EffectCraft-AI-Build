@@ -135,6 +135,9 @@ on:
       - '.github/workflows/validate-gpuimage-capcraft-catalog.yml'
       - '.github/workflows/validate-gpuimage-am-catalog.yml'
       - '.github/scripts/import_kadro_effects_to_capcraft.py'
+      - '.github/scripts/import_nova_effects_to_capcraft.py'
+      - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/workflows/validate-nova-capcraft-catalog.yml'
       - '.github/workflows/validate-kadro-capcraft-import.yml'
       - '.github/workflows/validate-kadro-effect-import.yml'
       - '.github/scripts/pin_android_signing_certificate.py'
@@ -1126,6 +1129,33 @@ jobs:
           test -s capcraft-source/LICENSE
           git -C capcraft-source diff --check
           echo "CapCraft native Home patch applied and idempotency checked; host routing and APK embedding remain separate integration work."
+
+      - name: Import shared 1,991 Nova visual-effect cards into CapCraft browser
+        env:
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_capcraft.py
+          python3 workflow-source/.github/scripts/import_nova_effects_to_capcraft.py
+          cp capcraft-source/NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json "$RUNNER_TEMP/nova-capcraft-import-first.json"
+          cp capcraft-source/src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json "$RUNNER_TEMP/nova-capcraft-assets-first.json"
+          python3 workflow-source/.github/scripts/import_nova_effects_to_capcraft.py
+          cmp "$RUNNER_TEMP/nova-capcraft-assets-first.json" capcraft-source/src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("capcraft-source")
+          report = json.loads((root / "NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json").read_text())
+          first = json.loads(Path(__import__("os").environ["RUNNER_TEMP"] + "/nova-capcraft-import-first.json").read_text())
+          asset = json.loads((root / "src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json").read_text())
+          assert first["browser_entries"] == 1991, first
+          assert report["browser_entries"] == 1991, report
+          assert report["executable_wgsl_packages_created"] == 0, report
+          assert len(asset["entries"]) == 1991
+          print(json.dumps({"first_import": first, "idempotent_import": report}, ensure_ascii=False, indent=2))
+          PY
+          git -C capcraft-source diff --check
 
       - name: Import licensed Kadro effects into CapCraft native WGSL package catalogue
         env:
