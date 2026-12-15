@@ -22,7 +22,7 @@ The current branch adds additional public-source effect packs. The counts below 
 | Source pack | Pinned source / licence | Ae main layout | AM layout | CapCraft layout |
 |---|---|---|---|---|
 | Kadro built-ins | [kadro-studio/kadro](https://github.com/kadro-studio/kadro), MIT, commit `4074a1e84d81f3b0c1b0b8d97376ad12bdcac31a` | Not yet ported as a dedicated Ae pack | 26 JSON/SkSL entries generated and indexed; metadata validation passed, SkSL compile/device rendering pending | 26 TOML/WGSL packages generated; Naga/Cargo validation pending |
-| Nova archive visual catalogue | User-supplied `Nova效果库-完整提取.zip`; 1,991 visual metadata rows (six non-visual expression controls excluded) | 13 reviewed single-pass GLES definitions + 1,978 catalogue-only rows; APK/device pixel acceptance pending | 1,991 indexed cards and source categories; renderer pending | 1,991 shared metadata cards/search categories; renderer pending, no WGSL packages fabricated |
+| Nova archive visual catalogue | User-supplied `Nova效果库-完整提取.zip`; 1,991 visual metadata rows (six non-visual expression controls excluded) | 602 structurally gated single-pass GLES definitions + 1,389 catalogue-only rows; APK/device pixel acceptance pending | 1,991 indexed cards and source categories; renderer pending | 1,991 shared metadata cards/search categories; renderer pending, no WGSL packages fabricated |
 | GPUImage-compatible filters | [wasabeef/android-gpuimage](https://github.com/wasabeef/android-gpuimage), Apache-2.0, commit `ceea576ec931c2968431ad46f1fb2e6d68a542e2` | 44 clean-room Rust/WASM modules plus six GPUImage-family renderers in the advanced pack; compile validation pending | 34 visible compatibility cards mapped to native AM effects plus eight independent SkSL entries; compile validation pending | 44 native WGSL packages plus eight additional native GPUImage-family packages; Naga validation pending |
 | purzOS OFX selections | [purzbeats/purzos-ofx](https://github.com/purzbeats/purzos-ofx), MIT, commit `a7adb40f5be5c5c26afdfed08de3b5ce6ec4990c` | 12 clean-room Rust/WASM mobile ports from a 64-effect source inventory; compile validation pending | 12 native SkSL entries generated and indexed; shader validation pending | 12 native WGSL packages generated; Naga validation pending |
 | CraftPlugins | [qwertyonek/craft-plugins](https://github.com/qwertyonek/craft-plugins), MIT, commit `c50a4b51e58dbfac3aa0a9cfd945d023aeb011e6` | 10 API-v1 WASM modules in the Android plug-in bundle | Not yet ported | Not yet ported |
@@ -93,7 +93,7 @@ The corrected comparison excludes `texture` nodes before comparing parameter cou
 
 ## First executable archive subset (Ae main layout)
 
-The Android GLES adapter now has a strictly allowlisted first batch of 13 archive effects. Each definition is limited to one inputImg content texture, a single image pass, and a pinned parameter type/order contract. The build generator emits the GLSL ES 3.00 source, typed uniforms, render trampoline and manifest from the supplied archive; it rejects changed parameter contracts, extra textures, multi-pass effects and unknown host uniforms.
+The Android GLES adapter now has a first validated structural batch of 602 archive effects. Each definition is limited to one inputImg content texture, a single image pass, and a pinned parameter type/order contract. The build generator emits the GLSL ES 3.00 source, typed uniforms, render trampoline and manifest from the supplied archive; it rejects changed parameter contracts, extra textures, multi-pass effects and unknown host uniforms.
 
 | Effect | Stable source ID |
 |---|---|
@@ -111,7 +111,7 @@ The Android GLES adapter now has a strictly allowlisted first batch of 13 archiv
 | Brightness & Contrast (AE) | nova.effect.ae.brightnesscontrast |
 | Black & White (AE) | nova.effect.aeblackandwhite |
 
-This is a renderer registration batch, not yet physical-device pixel acceptance. CI compiles each generated fragment shader with a GLSL ES validator and type-checks the Android ARM64 effects crate. The 1,978 remaining archive entries stay discoverable but blocked from Apply until their texture, pass, host-uniform and parameter contracts receive dedicated adapters. AM and CapCraft remain catalogue-only for this batch until their own native shader renderers are connected. The previously mentioned 197 reusable effects have not been reconciled by stable ID against this archive, so they are not double-counted or claimed as reused.
+This is a renderer registration batch, not yet physical-device pixel acceptance. GitHub Actions compiles all 602 generated fragment shaders with glslangValidator and type-checks the Android ARM64 effects crate. The 1,389 remaining archive entries stay discoverable but blocked from Apply until their texture, pass, host-uniform and parameter contracts receive dedicated adapters. AM and CapCraft remain catalogue-only for this batch until their own native shader renderers are connected. The previously mentioned 197 reusable effects have not been reconciled by stable ID against this archive, so they are not double-counted or claimed as reused.
 
 ## PR #106 batch verification snapshot
 
