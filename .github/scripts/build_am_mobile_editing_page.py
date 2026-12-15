@@ -342,7 +342,10 @@ fn am_effect_card(
     let preview = Rect::from_min_size(rect.min, vec2(rect.width(), rect.height() - 27.0));
     am_effect_preview(p, preview, spec);
     let name = crate::i18n::effects::name(spec.id, spec.name);
+    #[cfg(target_os = "android")]
     let catalog_only = effectcraft_engine::effects::is_catalog_only(spec.id);
+    #[cfg(not(target_os = "android"))]
+    let catalog_only = false;
     p.with_clip_rect(rect).text(
         pos2(rect.center().x, preview.max.y + 13.0),
         Align2::CENTER_CENTER,
