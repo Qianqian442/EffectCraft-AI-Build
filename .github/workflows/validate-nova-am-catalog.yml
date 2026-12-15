@@ -69,16 +69,17 @@ jobs:
           report = json.loads((root / 'NOVA-EFFECTS-IMPORT-REPORT.json').read_text())
           first = json.loads((Path(__import__('os').environ['RUNNER_TEMP']) / 'nova-first-import-report.json').read_text())
           index = json.loads((effects / 'index.json').read_text())
-          nova = [key for key in index if key.startswith('nova_')]
+          linked = [key for key in index if json.loads((effects / f'{key}.json').read_text()).get('novaSourceId')]
           assert first['source_catalog_entries'] == 1991, first
-          assert first['new_entries'] + first['already_imported_from_nova'] == 1991, first
-          assert len(nova) == report['total_nova_entries'], (len(nova), report)
-          assert len(nova) == 1991, report
+          assert first['new_entries'] + first['already_imported_from_nova'] + first.get('reused_legacy_entries', 0) == 1991, first
+          assert report['new_entries'] == 0, report
+          assert report['total_nova_entries'] == 1991, report
+          assert len(linked) == 1991, (len(linked), report)
           categories = json.loads((effects / 'i18n/zh-CN.json').read_text())['categories']
-          assert all(json.loads((effects / f'{key}.json').read_text())['category'] in categories for key in nova)
-          pending = [key for key in nova if json.loads((effects / f'{key}.json').read_text()).get('status') == 'pending']
-          assert len(pending) == 1991
-          print(json.dumps({"first_import": first, "idempotent_second_import": report}, ensure_ascii=False, indent=2))
+          assert all(json.loads((effects / f'{key}.json').read_text())['category'] in categories for key in linked)
+          pending = [key for key in linked if json.loads((effects / f'{key}.json').read_text()).get('status') == 'pending']
+          assert len(pending) == 1991 - first.get('reused_legacy_entries', 0)
+          print(json.dumps({"first_import": first, "idempotent_second_import": report, "linked_entries": len(linked), "pending_new_entries": len(pending)}, ensure_ascii=False, indent=2))
           print('AM browser catalogue verified: 1,991 visual effects, six non-visual expression controls excluded.')
           PY
           git -C absentmotion diff --check
