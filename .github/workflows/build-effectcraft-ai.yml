@@ -1488,7 +1488,22 @@ jobs:
           PY
           mkdir -p "$EFFECTCRAFT_DIR/assets"
           cp "$GITHUB_WORKSPACE/build-assets/assets/ae-avatar.png" "$EFFECTCRAFT_DIR/assets/ae-avatar.png"
-          python3 /tmp/patch_effectcraft_ai.py
+          python3 - <<'PY'
+          import os
+          import subprocess
+          from pathlib import Path
+          header = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/ui-egui/src/header.rs"
+          source = header.read_text(encoding="utf-8")
+          # The earlier step has already installed the sole real Export handler.
+          # Skip the legacy AI patcher when that handler is present: it searches for
+          # a pre-responsive-header anchor that no longer exists.
+          export_handlers = source.count("if export_response.clicked()")
+          render_queue_action = "app.show_panel(crate::dock::PanelKind::RenderQueue);" in source
+          if export_handlers == 1 and render_queue_action:
+              print("Verified the single existing Export handler; skipped obsolete legacy header insertion.")
+          else:
+              subprocess.run(["python3", "/tmp/patch_effectcraft_ai.py"], check=True)
+          PY
           python3 - <<'PY'
           import os
           from pathlib import Path
