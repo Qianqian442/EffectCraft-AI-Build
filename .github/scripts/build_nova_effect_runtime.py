@@ -375,6 +375,10 @@ def is_auto_gles_candidate(
     shader_source = normalize_gles_shader_source(shader_source)
     if shader_source is None:
         return False
+    # The fullscreen GLES adapter does not provide the source engine's vertex-stage
+    # initialization helpers. Do not silently compile these as fragment-only effects.
+    if re.search(r"\\bvertShaderInit\\s*\\(", _mask_glsl_comments(shader_source)):
+        return False
     # Keep true read-only stage varyings out of the fullscreen fragment path.
     # Writable legacy globals are normalized away by normalize_gles_shader_source.
     original_code = _mask_glsl_comments(original_shader_source)
@@ -454,8 +458,11 @@ def auto_gles_candidate_rejection_reason(
     """Explain why a single-pass image GLSL candidate is not in the GLES runtime."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return "not_single_pass_image_glsl"
-    if normalize_gles_shader_source(shader_source) is None:
+    normalized_shader = normalize_gles_shader_source(shader_source)
+    if normalized_shader is None:
         return "unsupported_legacy_shader_wrapper"
+    if re.search(r"\\bvertShaderInit\\s*\\(", _mask_glsl_comments(normalized_shader)):
+        return "unsupported_vertex_stage_helper"
     if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
         return "missing_or_disabled_xml_catalog"
     params_node = xml_root.find("params")
