@@ -136,7 +136,7 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
             pixels: &mut buf.img.data,
             scale: buf.scale,
         };
-        gles::render(definition, &mut frame, &params, ctx.time)
+        gles::render(definition, &mut frame, &params, ctx.time, ctx.fps())
     };
     if let Err(error) = result {
         buf.img.data = original;
