@@ -72,7 +72,17 @@ jobs:
           assert "uniform float novaSmooth;" in stage_normalized, stage_normalized
           assert "smooth in vec2 uv;" in stage_normalized, stage_normalized
           assert "float x = novaSmooth;" in stage_normalized, stage_normalized
-          print("Legacy content texture size, sampling, and reserved identifier normalization passed.")
+          vertex_stage_source = """
+          varying mat4 invOrient;
+          void main() {
+              vertShaderInit();
+              gl_Position = vec4(0.0);
+          }
+          """
+          assert module.is_vertex_stage_shader_source(vertex_stage_source)
+          fragment_source = "void main() { fragColor = vec4(1.0); }"
+          assert not module.is_vertex_stage_shader_source(fragment_source)
+          print("Legacy texture normalization, reserved identifiers, and vertex-stage detection passed.")
           PY
 
       - name: Import the bundled GLSL effect catalog
@@ -160,6 +170,8 @@ jobs:
           assert f"nova_render_{report['runnable_effects'] - 1}" in runtime_generated
           shader_files = sorted(Path('/tmp/nova-effect-import/nova-runnable-shaders').glob('*.frag'))
           assert len(shader_files) == report['runnable_effects'], (len(shader_files), report['runnable_effects'])
+          assert not any('com-alightcreative-effects-box' in path.name for path in shader_files), shader_files
+          assert report['single_pass_rejection_counts'].get('vertex_stage_shader_source', 0) >= 1, report
           shared = json.loads(Path('/tmp/nova-effect-import/nova-effects-catalog.json').read_text())
           assert len(shared['entries']) == 1991, report
           assert len(shared.get('excluded_nonvisual_controllers', [])) == 6, report
