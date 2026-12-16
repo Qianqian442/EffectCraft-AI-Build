@@ -344,6 +344,8 @@ def normalize_gles_shader_source(shader_source: str) -> str | None:
     # identifiers while preserving all call sites and local-variable references.
     normalized = re.sub(r"\bsample\b", "sampleValue", normalized)
     normalized = re.sub(r"\bactive\b", "activeValue", normalized)
+    # flat is a GLES interpolation qualifier; preserve `flat in` but alias legacy locals.
+    normalized = re.sub(r"\bflat\b(?!\s+in\b)", "flatValue", normalized)
     normalized = re.sub(r"\bfilter\b", "filterValue", normalized)
     # centroid is a GLES interpolation qualifier and cannot be used as a local identifier.
     # Preserve the legal `centroid in` interface qualifier, but rename variable uses.
