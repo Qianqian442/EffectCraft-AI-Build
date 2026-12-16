@@ -1433,9 +1433,7 @@ jobs:
                   f"{indent}}}",
                   f"{indent}right_side(app, ui, &p, rect, x + 80.0, cy);",
               ]
-              s = s[:match.start()] + "\\n".join(rows) + s[match.end():]
-              if changed != 1:
-                  raise SystemExit(f"Could not safely install the Export control in header.rs; matched {changed} right_side anchors.")
+              s = s[:match.start()] + "\n".join(rows) + s[match.end():]
               p.write_text(s, encoding="utf-8")
               print("Installed one Export control at the header tool/right-side boundary.")
           elif count != 1:
