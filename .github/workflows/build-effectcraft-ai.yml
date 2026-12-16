@@ -1498,140 +1498,15 @@ jobs:
           path.write_text(source.replace(old, new, 1), encoding="utf-8")
           print("Adapted the AI patch to the responsive Android toolbar while preserving the existing Export action.")
           PY
-          mkdir -p "$EFFECTCRAFT_DIR/assets"
-          cp "$GITHUB_WORKSPACE/build-assets/assets/ae-avatar.png" "$EFFECTCRAFT_DIR/assets/ae-avatar.png"
-          python3 - <<'PY'
-          import os
-          import subprocess
-          from pathlib import Path
-          header = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/ui-egui/src/header.rs"
-          source = header.read_text(encoding="utf-8")
-          # The earlier step has already installed the sole real Export handler.
-          # Skip the legacy AI patcher when that handler is present: it searches for
-          # a pre-responsive-header anchor that no longer exists.
-          export_handlers = source.count("if export_response.clicked()")
-          render_queue_action = "app.show_panel(crate::dock::PanelKind::RenderQueue);" in source
-          if export_handlers == 1 and render_queue_action:
-              print("Verified the single existing Export handler; skipped obsolete legacy header insertion.")
-          else:
-              subprocess.run(["python3", "/tmp/patch_effectcraft_ai.py"], check=True)
-          PY
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-          p = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/ui-egui/src/ai_assistant.rs"
-          s = p.read_text()
-          import re
-          new = 'const DEFAULT_CHAT_MODEL: &str = "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B";'
-          pattern = r'const DEFAULT_CHAT_MODEL: &str = "[^"]+";'
-          updated, count = re.subn(pattern, new, s, count=1)
-          if count == 1:
-              p.write_text(updated)
-          elif 'deepseek-ai/DeepSeek-R1-0528-Qwen3-8B' in s:
-              print("DeepSeek chat model is already configured by the source integration.")
-          else:
-              raise SystemExit("No recognized default chat model declaration; preserving source rather than guessing.")
-          print("Configured DeepSeek 8B chat and DeepSeek-OCR image recognition.")
-          PY
-
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-          p = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/ui-egui/src/ai_assistant.rs"
-          s = p.read_text()
-          old = "if let Some(name) = &state.image_name {"
-          new = "if let Some(name) = state.image_name.clone() {"
-          count = s.count(old)
-          if count != 1:
-              raise SystemExit(f"Expected exactly one image-name borrow site, found {count}")
-          p.write_text(s.replace(old, new, 1))
-          print("Fixed AI image attachment borrow conflict.")
-          PY
-
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-          p = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/ui-egui/src/ai_assistant.rs"
-          s = p.read_text()
-          avatar_const = "const MAX_IMAGE_BYTES: u64 = 7 * 1024 * 1024;"
-          if "const AVATAR_PNG:" not in s:
-              if avatar_const not in s:
-                  raise SystemExit("Could not find the AI assistant constants")
-              s = s.replace(
-                  avatar_const,
-                  avatar_const + '\nconst AVATAR_PNG: &[u8] = include_bytes!(\"../../../assets/ae-avatar.png\");',
-                  1,
-              )
-
-          state_field = "    notice: String,\n}"
-          if "avatar_texture: Option<egui::TextureHandle>" not in s:
-              if state_field not in s:
-                  raise SystemExit("Could not find the AI assistant State fields")
-              s = s.replace(
-                  state_field,
-                  "    notice: String,\n    avatar_texture: Option<egui::TextureHandle>,\n}",
-                  1,
-              )
-          state_default = "            notice: String::new(),\n        }"
-          if "avatar_texture: None" not in s:
-              if state_default not in s:
-                  raise SystemExit("Could not find the AI assistant default state")
-              s = s.replace(
-                  state_default,
-                  "            notice: String::new(),\n            avatar_texture: None,\n        }",
-                  1,
-              )
-
-          old_show = "\n".join([
-              "    let ctx = root.ctx().clone();",
-              "    let state = &mut app.ai_assistant;",
-              "    poll_result(state, &ctx);",
-          ]) + "\n"
-          new_show = "\n".join([
-              "    let ctx = root.ctx().clone();",
-              "    let state = &mut app.ai_assistant;",
-              "    let avatar = state.avatar_texture.get_or_insert_with(|| {",
-              "        let decoded = image::load_from_memory(AVATAR_PNG)",
-              "            .expect(\"embedded Ae avatar PNG must decode\")",
-              "            .to_rgba8();",
-              "        let size = [decoded.width() as usize, decoded.height() as usize];",
-              "        ctx.load_texture(",
-              "            \"effectcraft-ai-avatar\",",
-              "            egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw()),",
-              "            egui::TextureOptions::LINEAR,",
-              "        )",
-              "    }).clone();",
-              "    poll_result(state, &ctx);",
-          ]) + "\n"
-          if old_show not in s:
-              raise SystemExit("Could not find AI assistant show() initialization block")
-          s = s.replace(old_show, new_show, 1)
-
-          old_button = "\n".join([
-              "            let button = egui::Button::new(egui::RichText::new(\"AI\").strong().color(Color32::WHITE))",
-              "                .fill(Color32::from_rgb(50, 105, 210))",
-              "                .stroke(egui::Stroke::new(1.0, Color32::from_rgb(125, 175, 255)))",
-              "                .corner_radius(24.0);",
-              "            if ui.add_sized(vec2(48.0, 48.0), button).clicked() {",
-              "                state.open = !state.open;",
-              "            }",
-          ]) + "\n"
-          new_button = "\n".join([
-              "            let avatar_button = egui::Image::new(&avatar)",
-              "                .fit_to_exact_size(vec2(48.0, 48.0))",
-              "                .corner_radius(24)",
-              "                .sense(Sense::click());",
-              "            if ui.add(avatar_button).clicked() {",
-              "                state.open = !state.open;",
-              "            }",
-          ]) + "\n"
-          if old_button not in s:
-              raise SystemExit("Could not find floating AI bubble button block")
-          s = s.replace(old_button, new_button, 1)
-
-          p.write_text(s)
-          print("Embedded the supplied Ae avatar in the draggable AI bubble.")
-          PY
+          # The pinned v0.21.1 assistant bridge already supplies its own draggable
+          # avatar and plugin-state fields. Do not apply legacy mutations that expect
+          # DEFAULT_CHAT_MODEL/image_name/AVATAR_PNG fields from a different source
+          # revision; the following single-APK integration owns model selection.
+          AI_ASSISTANT_SRC="$EFFECTCRAFT_DIR/crates/ui-egui/src/ai_assistant.rs"
+          test -s "$AI_ASSISTANT_SRC"
+          grep -Fq "pub(crate) fn show" "$AI_ASSISTANT_SRC"
+          grep -Fq "let button = egui::Image::new(&avatar)" "$AI_ASSISTANT_SRC"
+          echo "Kept the pinned assistant bridge's existing avatar UI; deferred model configuration to the single-APK integration."
 
       - name: Integrate DeepSeek inference into the main APK and import model-only ZIP packages
         env:
