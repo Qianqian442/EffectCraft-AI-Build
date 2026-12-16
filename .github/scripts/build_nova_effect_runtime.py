@@ -193,7 +193,9 @@ def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | N
         or "inputImg" not in ids
         or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in ids)
         or any(node.get("src") != "content" for node in textures)
-        or any(set(node.attrib) - {"id", "src"} for node in textures)
+        # Preserve the original single-input path's legacy attribute handling.
+        # Extra attributes are rejected only for the newly added multi-alias path.
+        or (len(textures) > 1 and any(set(node.attrib) - {"id", "src"} for node in textures))
     ):
         return None
     return ids
