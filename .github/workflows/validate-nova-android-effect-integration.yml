@@ -45,7 +45,6 @@ jobs:
           # and make apt-get update fail before Ubuntu's glslang-tools is installed.
           sudo find /etc/apt/sources.list.d -maxdepth 1 -type f -iname '*microsoft*' -print -delete
           sudo find /etc/apt/sources.list.d -maxdepth 1 -type f -iname '*azure*' -print -delete
-          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f -iname '*azure*' -print -delete
           sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y glslang-tools
 
@@ -58,6 +57,27 @@ jobs:
         run: |
           rm -rf /tmp/nova-effect-import
           mkdir -p /tmp/nova-effect-import
+          python - <<'PY'
+          import zipfile
+          from pathlib import Path
+          archive = Path('vendor/nova-effects-source/Nova效果库-完整提取.zip')
+          with zipfile.ZipFile(archive) as zf:
+              hits = []
+              for name in zf.namelist():
+                  if name.endswith(('.xml', '.glsl', '.frag', '.vert', '.txt')):
+                      try:
+                          source = zf.read(name).decode('utf-8')
+                      except (UnicodeDecodeError, KeyError):
+                          continue
+                      if 'gmLum' in source:
+                          hits.append((name, source))
+              print('gmLum archive references:', len(hits))
+              for name, source in hits:
+                  print('-----', name, '-----')
+                  for number, line in enumerate(source.splitlines(), 1):
+                      if 'gmLum' in line or 'float gm' in line or 'vec3 gm' in line:
+                          print(f'{number}: {line[:500]}')
+          PY
           python .github/scripts/build_nova_effect_runtime.py \
             'vendor/nova-effects-source/Nova效果库-完整提取.zip' \
             /tmp/nova-effect-import
