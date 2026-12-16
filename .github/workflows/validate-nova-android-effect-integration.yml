@@ -67,6 +67,11 @@ jobs:
           assert "texture(inputImg, uv)" in normalized, normalized
           assert "novaSample(uv)" in normalized, normalized
           assert "textureSize(otherTexture, 0)" not in normalized
+          stage_source = "uniform float smooth;\\nsmooth in vec2 uv;\\nfloat x = smooth;"
+          stage_normalized = module.normalize_gles_reserved_identifiers(stage_source)
+          assert "uniform float novaSmooth;" in stage_normalized, stage_normalized
+          assert "smooth in vec2 uv;" in stage_normalized, stage_normalized
+          assert "float x = novaSmooth;" in stage_normalized, stage_normalized
           print("Legacy content texture size, sampling, and reserved identifier normalization passed.")
           PY
 
