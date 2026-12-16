@@ -1,0 +1,30 @@
+name: Debug validate Ae build workflow YAML
+on:
+  push:
+    branches:
+      - Qianqian442-patch-1
+    paths:
+      - '.github/workflows/debug-validate-build-yaml.yml'
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse the actual APK workflow
+        shell: bash
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 - <<'PY'
+          from pathlib import Path
+          import yaml
+          path = Path(".github/workflows/build-effectcraft-ai.yml")
+          source = path.read_text(encoding="utf-8")
+          try:
+              document = yaml.safe_load(source)
+          except yaml.YAMLError as error:
+              print(f"YAML parse error in {path}: {error}")
+              raise
+          print(f"Parsed {path}; top-level keys: {list(document.keys())}")
+          assert "jobs" in document and document["jobs"], "Workflow jobs are missing"
+          print(f"Workflow has {len(document['jobs'])} top-level jobs.")
+          PY
