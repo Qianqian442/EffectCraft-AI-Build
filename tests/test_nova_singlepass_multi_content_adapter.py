@@ -80,6 +80,13 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         qualifier = "centroid in vec2 stageCoord; void main() { fragColor = vec4(stageCoord, 0.0, 1.0); }"
         self.assertIn("centroid in vec2 stageCoord", runtime.normalize_gles_shader_source(qualifier))
 
+    def test_renames_reserved_flat_local_and_preserves_interpolation_qualifier(self):
+        source = "vec3 flat = vec3(1.0); color *= flat; flat in vec2 uv;\n"
+        normalized = runtime.normalize_gles_shader_source(source)
+        self.assertIn("vec3 flatValue", normalized)
+        self.assertIn("color *= flatValue", normalized)
+        self.assertIn("flat in vec2 uv", normalized)
+
     def test_renames_reserved_filter_identifier_without_changing_references(self):
         source = (
             "void main() { vec3 filter = vec3(1.0); "
