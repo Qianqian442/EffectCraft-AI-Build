@@ -150,6 +150,29 @@ jobs:
             fi
           done
 
+      - name: Preserve full per-effect runtime triage report
+        run: |
+          set -euo pipefail
+          cp /tmp/nova-effect-import/nova-import-report.json nova-android-effect-runtime-triage.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("nova-android-effect-runtime-triage.json").read_text())
+          print("Runnable effects:", report["runnable_effects"])
+          print("Single-pass:", report["runnable_single_pass_effects"])
+          print("Multipass:", report["runnable_multipass_effects"])
+          print("Catalog-only:", report["catalog_only_effects"])
+          print("Execution groups:", report.get("execution_groups", {}))
+          print("Single-pass rejection counts:", report.get("single_pass_rejection_counts", {}))
+          PY
+      - name: Upload full per-effect runtime triage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-android-effect-runtime-triage
+          path: nova-android-effect-runtime-triage.json
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Install Android Rust target
         run: rustup target add aarch64-linux-android
 
