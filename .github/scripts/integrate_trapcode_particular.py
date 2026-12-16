@@ -66,10 +66,11 @@ def main() -> None:
     gpu_fx_sim = gpu_fx_sim_path.read_text(encoding="utf-8")
     if "EFFECTCRAFT_TRAPCODE_PARTICULAR_SPHERE_LIT_GPU_FALLBACK_V1" not in gpu_fx_sim:
         if "Shape::SphereLit { .. } => return None," not in gpu_fx_sim:
+            if "Shape::SphereLit" in gpu_fx_sim:
+                raise SystemExit("GPU sprite has an unrecognized SphereLit implementation; refusing to duplicate the match arm")
             if "            Shape::Sphere => (2.0, 0.0, 0.0)," not in gpu_fx_sim:
                 raise SystemExit("GPU sprite Shape::Sphere match anchor changed; cannot add safe SphereLit CPU fallback")
             gpu_fx_sim = gpu_fx_sim.replace("            Shape::Sphere => (2.0, 0.0, 0.0),", """            Shape::Sphere => (2.0, 0.0, 0.0),
-            // EFFECTCRAFT_TRAPCODE_PARTICULAR_SPHERE_LIT_GPU_FALLBACK_V1
             // Preserve the per-effect light rig through the shared CPU sprite shader.
             Shape::SphereLit { .. } => return None,""", 1)
         gpu_fx_sim = gpu_fx_sim.replace(
