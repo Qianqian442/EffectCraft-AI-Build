@@ -34,6 +34,25 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
             "}"
         )
 
+    def test_normalizes_legacy_sampler_wrapper_and_fragment_output(self):
+        source = (
+            "void main() { vec4 c = texture2DCv(inputImg.texture, acScreenNorm); "
+            "gl_FragColor = c; }"
+        )
+        normalized = runtime.normalize_gles_shader_source(source)
+        self.assertIsNotNone(normalized)
+        self.assertIn("texture(inputImg, acScreenNorm)", normalized)
+        self.assertIn("fragColor = c", normalized)
+        self.assertNotIn("texture2DCv", normalized)
+        self.assertNotIn("gl_FragColor", normalized)
+
+    def test_rejects_unknown_texture_wrapper(self):
+        self.assertIsNone(
+            runtime.normalize_gles_shader_source(
+                "void main() { fragColor = texture2DCv(inputImg, acScreenNorm); }"
+            )
+        )
+
     def test_accepts_src_type_content_alias_without_src_attribute(self):
         xml = ET.fromstring(
             '<effect><params><texture id="customInput" srcType="content" label="Image"/>'
