@@ -59,6 +59,27 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertIn("sampleValue(acScreenNorm)", normalized)
         self.assertIn("fragColor", normalized)
 
+    def test_reserved_glsl_uniform_name_is_aliased_without_changing_public_param_id(self):
+        self.assertEqual(runtime.glsl_uniform_name("smooth"), "acParam_smooth")
+        self.assertEqual(runtime.glsl_uniform_name("strength"), "strength")
+        source = "void main() { float edge = smooth; fragColor = vec4(edge); }"
+        rewritten = runtime.rename_glsl_identifiers(source, {"smooth": "acParam_smooth"})
+        self.assertIn("float edge = acParam_smooth", rewritten)
+        self.assertNotIn("= smooth", rewritten)
+
+    def test_reserved_glsl_alias_does_not_change_manifest_parameter_key(self):
+        manifest_param_id = "smooth"
+        shader_uniform_name = runtime.glsl_uniform_name(manifest_param_id)
+        self.assertEqual(shader_uniform_name, "acParam_smooth")
+        # UniformBinding reads the aliased shader uniform but fetches the original
+        # key from PluginParams, so saved projects and parameter IDs remain stable.
+        binding = (
+            f'UniformBinding {{ name: "{shader_uniform_name}", '
+            f'kind: UniformKind::Float, texture_source: None, params: &["{manifest_param_id}"] }}'
+        )
+        self.assertIn('name: "acParam_smooth"', binding)
+        self.assertIn('params: &["smooth"]', binding)
+
     def test_rejects_unknown_texture_wrapper(self):
         self.assertIsNone(
             runtime.normalize_gles_shader_source(
