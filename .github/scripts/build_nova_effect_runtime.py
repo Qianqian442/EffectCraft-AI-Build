@@ -142,7 +142,7 @@ GLSL_RESERVED_IDENTIFIERS = frozenset({
     "noperspective", "patch", "sample", "break", "continue", "do",
     "for", "while", "switch", "case", "default", "if", "else",
     "subroutine", "in", "out", "inout", "float", "double", "int",
-    "void", "bool", "true", "false", "invariant", "precise", "length",
+    "void", "bool", "true", "false", "invariant", "precise", "length", "active",
 })
 
 
