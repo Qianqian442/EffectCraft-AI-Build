@@ -913,7 +913,7 @@ jobs:
           from pathlib import Path
 
           icon = Path(sys.argv[1]).read_bytes()
-          if len(icon) < 24 or icon[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or icon[12:16] != b"IHDR":
+          if len(icon) < 24 or icon[:8] != b"\x89PNG\r\n\x1a\n" or icon[12:16] != b"IHDR":
               raise SystemExit("Ae app icon is not a valid PNG file")
           width, height = struct.unpack(">II", icon[16:24])
           if width < 1 or height < 1:
