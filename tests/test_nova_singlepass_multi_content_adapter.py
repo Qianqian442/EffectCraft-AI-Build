@@ -59,6 +59,17 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertIn("sampleValue(acScreenNorm)", normalized)
         self.assertIn("fragColor", normalized)
 
+    def test_normalizes_writable_legacy_varying_global_for_gles3(self):
+        source = (
+            "varying mat4 invOrient; "
+            "void main() { invOrient = mat4(1.0); fragColor = vec4(1.0); }"
+        )
+        normalized = runtime.normalize_gles_shader_source(source)
+        self.assertIsNotNone(normalized)
+        self.assertIn("mat4 invOrient;", normalized)
+        self.assertNotIn("varying mat4", normalized)
+        self.assertIn("invOrient = mat4(1.0)", normalized)
+
     def test_rejects_varying_vertex_interface(self):
         xml = ET.fromstring(
             '<effect><params><texture id="inputImg" src="content"/></params></effect>'
