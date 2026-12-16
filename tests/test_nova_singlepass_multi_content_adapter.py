@@ -80,6 +80,20 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertNotIn("varying mat4", normalized)
         self.assertIn("invOrient = mat4(1.0)", normalized)
 
+    def test_rejects_unavailable_vertex_stage_initializer(self):
+        xml = ET.fromstring(
+            '<effect><params><texture id="inputImg" src="content"/></params></effect>'
+        )
+        shader = (
+            "void main() { vertShaderInit(); "
+            "fragColor = texture(inputImg, acScreenNorm); }"
+        )
+        self.assertFalse(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
+        self.assertEqual(
+            runtime.auto_gles_candidate_rejection_reason("image", "glsl", 0, xml, shader),
+            "unsupported_vertex_stage_helper",
+        )
+
     def test_rejects_varying_vertex_interface(self):
         xml = ET.fromstring(
             '<effect><params><texture id="inputImg" src="content"/></params></effect>'
