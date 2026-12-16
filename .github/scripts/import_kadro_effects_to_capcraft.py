@@ -413,7 +413,7 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str, str]
             "tolerance = 0.004",
             "",
         ])
-    fixtures_source = "\\n".join(fixture_lines) + "\\n"
+    fixtures_source = "\n".join(fixture_lines) + "\n"
     return "\n".join(lines), shader_source, fixtures_source
 
 def main() -> None:
@@ -425,6 +425,9 @@ def main() -> None:
     records = sorted(assets.glob("kadro-*.json"))
     if len(records) != 26:
         raise SystemExit(f"AM canonical Kadro inventory not ready: expected 26 definitions, found {len(records)}")
+    expected_package_ids = {"capcraft.kadro-" + record.stem.removeprefix("kadro-") for record in records}
+    if set(GPU_PROBE_EXPECTED) != expected_package_ids:
+        raise SystemExit("GPU regression sample inventory does not match the 26 canonical Kadro packages")
     notice_lines = [
         "Kadro shader effects ported to CapCraft WGSL.",
         "Source: https://github.com/kadro-studio/kadro",
