@@ -270,5 +270,16 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         )
 
 
+    def test_strips_c_style_void_unused_variable_statement(self):
+        shader = (
+            "void main() { float timeB = 1.0; (void)timeB; "
+            "fragColor = vec4(timeB); }"
+        )
+        rewritten = runtime.normalize_gles_shader_source(shader)
+        self.assertIsNotNone(rewritten)
+        self.assertNotIn("(void)timeB", rewritten)
+        self.assertIn("float timeB = 1.0", rewritten)
+        self.assertIn("fragColor = vec4(timeB)", rewritten)
+
 if __name__ == "__main__":
     unittest.main()
