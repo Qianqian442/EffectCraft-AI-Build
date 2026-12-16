@@ -134,6 +134,12 @@ def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
         "vec2(textureSize(inputImg, 0))",
         shader_source,
     )
+    # Some legacy effects read the wrapped sampler dimensions directly.
+    shader_source = re.sub(
+        r"\binputImg\s*\.\s*size\b",
+        "vec2(textureSize(inputImg, 0))",
+        shader_source,
+    )
     shader_source = re.sub(r"\bsample\b", "novaSample", shader_source)
     # `smooth` is a reserved interpolation qualifier in GLSL ES.
     # Rename only the exact identifier, leaving smoothstep() untouched.
