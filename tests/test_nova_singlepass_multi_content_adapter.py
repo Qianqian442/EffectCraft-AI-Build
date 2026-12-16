@@ -59,6 +59,16 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertIn("sampleValue(acScreenNorm)", normalized)
         self.assertIn("fragColor", normalized)
 
+    def test_renames_custom_inverse_helper_without_changing_calls(self):
+        source = (
+            "mat4 inverse(mat4 m) { return m; } "
+            "void main() { mat4 result = inverse(mat4(1.0)); fragColor = vec4(1.0); }"
+        )
+        normalized = runtime.normalize_gles_shader_source(source)
+        self.assertIn("mat4 inverseMatrix(mat4 m)", normalized)
+        self.assertIn("inverseMatrix(mat4(1.0))", normalized)
+        self.assertNotIn("inverse(", normalized)
+
     def test_normalizes_writable_legacy_varying_global_for_gles3(self):
         source = (
             "varying mat4 invOrient; "
