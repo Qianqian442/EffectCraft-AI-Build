@@ -312,6 +312,11 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
 """),
 }
 
+# Actual Mesa Vulkan GPU outputs captured from the 26 imported WGSL shaders.
+# Every package has default/min/max probes for the same fixed RGBA input.
+GPU_PROBE_EXPECTED = json.loads(r'''{"capcraft.kadro-doublevision":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-emboss":{"default":[0.18945313,0.18945313,0.18945313,1],"min":[0.18945313,0.18945313,0.18945313,1],"max":[0.18945313,0.18945313,0.18945313,1]},"capcraft.kadro-fisheye":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-flicker":{"default":[0.52685547,0.30737305,0.21960449,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.4814453,0.28076172,0.20056152,1]},"capcraft.kadro-glitch":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-glow":{"default":[1.6269531,0.48120117,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-grain":{"default":[0.5136719,0.2878418,0.19934082,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.40820313,0.21386719,0.14038086,1]},"capcraft.kadro-halftone":{"default":[1,1,1,1],"min":[0,0,0,1],"max":[1,1,1,1]},"capcraft.kadro-invert":{"default":[0.018966675,0.08282471,0.13842773,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.018966675,0.08282471,0.13842773,1]},"capcraft.kadro-kaleidoscope":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-mirror":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-motionblur":{"default":[0.5996094,0.34985352,0.24987793,1],"min":[0.5996094,0.34985352,0.24987793,1],"max":[0.5996094,0.34985352,0.24987793,1]},"capcraft.kadro-oldfilm":{"default":[0.56884766,0.35424805,0.2220459,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.55859375,0.3557129,0.21325684,1]},"capcraft.kadro-pixelate":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-posterize":{"default":[1,0.50097656,0.18945313,1],"min":[1,1,1,1],"max":[0.58496094,0.37768555,0.2211914,1]},"capcraft.kadro-prism":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-rainbow":{"default":[0.40722656,0.49829102,0.2697754,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.30200195,0.6147461,0.28344727,1]},"capcraft.kadro-rgbsplit":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-shake":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-sketch":{"default":[0.8256836,0.6928711,0.62890625,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.9995117,0.9995117,0.9995117,1]},"capcraft.kadro-swirl":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-threshold":{"default":[1,1,1,1],"min":[1,1,1,1],"max":[0.0030708313,0.0030708313,0.0030708313,1]},"capcraft.kadro-tiltshift":{"default":[0.65625,0.33740234,0.21813965,1],"min":[0.5996094,0.35009766,0.25,1],"max":[0.65625,0.33740234,0.21813965,1]},"capcraft.kadro-vhs":{"default":[0.3659668,0.22851563,0.17150879,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.28759766,0.18493652,0.14172363,1]},"capcraft.kadro-wave":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-zoomblur":{"default":[0.5996094,0.34985352,0.24987793,1],"min":[0.5996094,0.34985352,0.24987793,1],"max":[0.5996094,0.34985352,0.24987793,1]}}''')
+GPU_PROBE_INPUT = [0.6, 0.35, 0.25, 1.0]
+
 PARAM_RU_TO_ZH = {
     "Сила":"强度","Смещение":"偏移","Угол":"角度","Скорость":"速度",
     "Размер":"尺寸","Порог":"阈值","Радиус":"半径","Режим":"模式",
@@ -325,7 +330,7 @@ PARAM_RU_TO_ZH = {
 def toml_quote(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
-def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
+def make_package(key: str, definition: dict, order: int) -> tuple[str, str, str]:
     source_id = next((a for a in definition["aliases"] if a.startswith("fx.")), None)
     if source_id not in PACKS:
         raise ValueError(f"No native WGSL port exists for {key} ({source_id})")
@@ -391,7 +396,25 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
     params_fields = ", ".join(f"{parameter['id']}: f32" for parameter in definition["params"])
     params_struct = f"struct Params {{ {params_fields} }}\n" if params_fields else "struct Params { _unused: f32 }\n"
     shader_source = params_struct + wgsl.strip() + "\n"
-    return "\n".join(lines), shader_source
+    samples = GPU_PROBE_EXPECTED.get(effect_id)
+    if samples is None:
+        raise ValueError(f"{effect_id}: no GPU-calibrated regression samples")
+    fixture_lines = []
+    for label in ("default", "min", "max"):
+        rgba = samples[label]
+        if len(rgba) != 4 or not all(math.isfinite(float(channel)) for channel in rgba):
+            raise ValueError(f"{effect_id}: invalid {label} GPU reference sample")
+        fixture_lines.extend([
+            "[[probe]]",
+            f"name = {toml_quote('gpu-' + label)}",
+            *([f"at = {toml_quote(label)}"] if label != "default" else []),
+            "input = [" + ", ".join(f"{value:.9g}" for value in GPU_PROBE_INPUT) + "]",
+            "expect = [" + ", ".join(f"{float(value):.9g}" for value in rgba) + "]",
+            "tolerance = 0.004",
+            "",
+        ])
+    fixtures_source = "\\n".join(fixture_lines) + "\\n"
+    return "\n".join(lines), shader_source, fixtures_source
 
 def main() -> None:
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
@@ -413,7 +436,7 @@ def main() -> None:
     ]
     for order, record in enumerate(records, start=900):
         definition = json.loads(record.read_text(encoding="utf-8"))
-        manifest, shader = make_package(record.stem, definition, order)
+        manifest, shader, fixtures = make_package(record.stem, definition, order)
         # Built-in IDs are owned by CapCraft's namespace. Preserve both source spellings
         # as aliases so existing AM/Kadro project links still resolve.
         package_id = "capcraft.kadro-" + record.stem.removeprefix("kadro-")
@@ -421,6 +444,7 @@ def main() -> None:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
         (folder / "effect.wgsl").write_text(shader, encoding="utf-8")
+        (folder / "fixtures.toml").write_text(fixtures, encoding="utf-8")
         if folder.name != package_id:
             raise SystemExit(f"CapCraft package folder does not match manifest ID: {folder} != {package_id}")
     cap_licence = capcraft / "LICENSE"
