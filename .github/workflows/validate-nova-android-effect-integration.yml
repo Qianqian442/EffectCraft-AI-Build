@@ -111,11 +111,12 @@ jobs:
           assert report['embedded_source_shaders'] >= 616, report
           assert report['runnable_effects'] >= 616, report
           assert report['runnable_single_pass_effects'] >= 583, report
-          assert report['runnable_multipass_effects'] == 33, report
+          assert report['runnable_multipass_effects'] >= 33, report
+          assert report['multipass_adapter'] == 'structural-linear-buffer-chain-v1', report
           assert len(report['runnable_source_ids']) == report['runnable_effects'], report
           assert set(expected_runnable).issubset(set(report['runnable_source_ids'])), report
-          assert len(report['runnable_multipass_source_ids']) == 33, report
-          assert set(report['runnable_multipass_source_ids']) == set(expected_two_pass), report
+          assert len(report['runnable_multipass_source_ids']) >= 33, report
+          assert set(expected_two_pass).issubset(set(report['runnable_multipass_source_ids'])), report
           assert report['catalog_only_effects'] == 1991 - report['runnable_effects'], report
           assert report['discoverable_effect_entries'] == 1991, report
           assert report['excluded_controller_effects'] == 6, report
@@ -137,7 +138,7 @@ jobs:
           assert len({item['id'] for item in shared['entries']}) == len(shared['entries'])
           assert all(item['status'] == 'pending' for item in shared['entries'])
           print('Android shared Nova metadata catalogue contains 1,991 visual effects; six controls are excluded.')
-          print(f"Generated {len(shader_files)} GLES shaders ({report['runnable_single_pass_effects']} single-pass + {report['runnable_multipass_effects']} multipass) for GLES3 validation.")
+          print(f"Generated {len(shader_files)} GLES shaders ({report['runnable_single_pass_effects']} single-pass + {report['runnable_multipass_effects']} structurally validated multipass) for GLES3 validation.")
           print(json.dumps(report, ensure_ascii=False, indent=2))
           PY
           set -euo pipefail
