@@ -1409,7 +1409,7 @@ jobs:
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: |
-                    # Add one Export action inside right_side(); later scripts turn this same handler into the setup dialog.
+          # Add one Export action inside right_side(); later scripts turn this same handler into the setup dialog.
           python3 - <<'PY'
           import os
           from pathlib import Path
