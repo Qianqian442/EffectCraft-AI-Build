@@ -190,17 +190,25 @@ def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | N
     ids = [node.get("id", "") for node in textures]
     if (
         len(set(ids)) != len(ids)
-        or "inputImg" not in ids
         or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in ids)
-        or any(
-            node.get("src", node.get("srcType")) != "content"
-            for node in textures
-        )
-        # srcType="content" is the archive's legacy spelling for the same current-frame input.
-        # Extra attributes remain rejected on multi-alias inputs unless they are the source-type alias.
-        or (len(textures) > 1 and any(set(node.attrib) - {"id", "src", "srcType"} for node in textures))
     ):
         return None
+
+    for node in textures:
+        source = node.get("src")
+        source_type = node.get("srcType")
+        if source is not None and source_type is not None and source != source_type:
+            return None
+        effective_source = source if source is not None else source_type
+        if effective_source != "content":
+            return None
+        # The legacy one-texture path already accepted extra XML attributes.
+        # For new multi-sampler and srcType-only paths, only UI labels are ignored.
+        extra = set(node.attrib) - {"id", "src", "srcType", "label"}
+        if len(textures) > 1 and extra:
+            return None
+        if source is None and extra:
+            return None
     return ids
 
 
