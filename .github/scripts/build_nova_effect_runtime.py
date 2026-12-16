@@ -327,8 +327,10 @@ def normalize_gles_shader_source(shader_source: str) -> str | None:
         return f"{match.group('indent')}{match.group('type')} {identifier};"
 
     normalized = varying_pattern.sub(normalize_varying, normalized)
-    # sample is reserved in GLSL ES 3.00; rename only the standalone token.
+    # sample and filter are reserved in GLSL ES 3.00; rename standalone
+    # identifiers while preserving all call sites and local-variable references.
     normalized = re.sub(r"\bsample\b", "sampleValue", normalized)
+    normalized = re.sub(r"\bfilter\b", "filterValue", normalized)
     return normalized
 
 
