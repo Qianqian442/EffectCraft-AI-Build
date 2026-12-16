@@ -43,7 +43,8 @@ jobs:
         run: |
           # A third-party Microsoft apt source on some hosted images can return 403
           # and make apt-get update fail before Ubuntu's glslang-tools is installed.
-          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f \\( -iname '*microsoft*' -o -iname '*azure*' \\) -print -delete
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f -iname '*microsoft*' -print -delete
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f -iname '*azure*' -print -delete
           sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y glslang-tools
 
