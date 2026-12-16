@@ -143,7 +143,11 @@ jobs:
           set -euo pipefail
           for shader in /tmp/nova-effect-import/nova-runnable-shaders/*.frag; do
             echo "Validating GLES3 shader: $(basename "$shader")"
-            glslangValidator -S frag "$shader"
+            if ! glslangValidator -S frag "$shader"; then
+              echo "----- failing generated shader source: $(basename "$shader") -----"
+              nl -ba "$shader" | sed -n '1,180p'
+              exit 1
+            fi
           done
 
       - name: Install Android Rust target
