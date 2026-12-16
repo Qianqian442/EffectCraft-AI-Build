@@ -331,6 +331,22 @@ def normalize_gles_shader_source(shader_source: str) -> str | None:
     # identifiers while preserving all call sites and local-variable references.
     normalized = re.sub(r"\bsample\b", "sampleValue", normalized)
     normalized = re.sub(r"\bfilter\b", "filterValue", normalized)
+    # saturate is common in legacy shader dialects but is not a GLSL ES builtin.
+    # Supply type-correct overloads only when the source has calls but no helper.
+    masked = _mask_glsl_comments(normalized)
+    if re.search(r"\bsaturate\s*\(", masked) and not re.search(
+        r"\b(?:float|vec[234])\s+saturate\s*\(", masked
+    ):
+        helpers = (
+            "float saturate(float x) { return clamp(x, 0.0, 1.0); }\\n"
+            "vec2 saturate(vec2 x) { return clamp(x, 0.0, 1.0); }\\n"
+            "vec3 saturate(vec3 x) { return clamp(x, 0.0, 1.0); }\\n"
+            "vec4 saturate(vec4 x) { return clamp(x, 0.0, 1.0); }\\n"
+        )
+        main_match = re.search(r"\\bvoid\\s+main\\s*\\(", normalized)
+        if main_match is None:
+            return None
+        normalized = normalized[:main_match.start()] + helpers + normalized[main_match.start():]
     return normalized
 
 
