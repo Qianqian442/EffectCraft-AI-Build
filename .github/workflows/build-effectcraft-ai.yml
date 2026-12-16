@@ -1407,6 +1407,17 @@ jobs:
           test -s "$EFFECTCRAFT_DIR/p2p-bridge/android/NativeP2P.java"
           echo "Verified P2P bridge is wired into the generated EffectCraft Activity and native build."
 
+      - name: Install DeepSeek assistant source before AI UI customization
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/install_ai_plugin_bridge.py
+          python3 build-assets/.github/scripts/install_ai_plugin_bridge.py
+          test -s "$EFFECTCRAFT_DIR/crates/ui-egui/src/ai_assistant.rs"
+          echo "Installed the AI assistant source before applying model and avatar customizations."
+
       - name: Apply the AI assistant and export changes
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
