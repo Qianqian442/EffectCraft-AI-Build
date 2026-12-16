@@ -105,6 +105,13 @@ jobs:
           assert "float x = novaSmooth;" in stage_normalized, stage_normalized
           assert "vec2 novaCentroid;" in stage_normalized, stage_normalized
           assert "centroid in vec2 uv2;" in stage_normalized, stage_normalized
+          length_parameter_source = "uniform float novaLength; void main() { float t = novaLength * 0.5; float d = length(vec2(1.0)); }"
+          length_parameter_normalized = module.normalize_gles_parameter_symbols(
+              length_parameter_source, {"length"}
+          )
+          assert "float novaLength;" in length_parameter_normalized, length_parameter_normalized
+          assert "novaLength * 0.5" in length_parameter_normalized, length_parameter_normalized
+          assert "length(vec2(1.0))" in length_parameter_normalized, length_parameter_normalized
           vertex_stage_source = """
           varying mat4 invOrient;
           void main() {
