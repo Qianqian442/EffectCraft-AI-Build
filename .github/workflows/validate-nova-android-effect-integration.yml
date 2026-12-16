@@ -46,7 +46,7 @@ jobs:
 
       - name: Compile the importer and run adapter unit tests
         run: |
-          python -m py_compile .github/scripts/build_nova_effect_runtime.py
+          python -m py_compile .github/scripts/build_nova_effect_runtime.py .github/scripts/integrate_trapcode_particular.py
           python -m unittest discover -s tests -p 'test_nova_*_adapter.py' -v
 
       - name: Import the bundled GLSL effect catalog
