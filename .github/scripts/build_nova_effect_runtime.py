@@ -92,6 +92,8 @@ def normalize_gles_reserved_identifiers(shader_source: str) -> str:
     # GLSL reserves several legacy/common identifiers for language extensions.
     # Rename them consistently in declarations and all references.
     shader_source = re.sub(r"\bfilter\b", "novaFilter", shader_source)
+    # `active` is rejected as a reserved identifier by the GLES 3.00 compiler.
+    shader_source = re.sub(r"\bactive\b", "novaActive", shader_source)
     # "centroid" is also a reserved fragment interpolation qualifier. Preserve
     # legal declarations such as "centroid in vec2 uv", but rename plain
     # variable/function identifiers across declarations and references.
