@@ -139,6 +139,8 @@ GLSL_HOST_UNIFORMS = {
     "iResolution": ("vec2", "Vec2"),
     "acTexelSize": ("vec2", "Vec2"),
     "acTime": ("float", "Float"),
+    "acFrameDuration": ("float", "Float"),
+    "acIterationCount": ("int", "Int"),
     "acAspect": ("float", "Float"),
     "acEscalaDePixel": ("float", "Float"),
     "acPass": ("int", "Int"),
