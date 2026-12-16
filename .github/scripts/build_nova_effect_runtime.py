@@ -713,14 +713,21 @@ def main() -> int:
                         texture_nodes = [node for node in list(params_node) if node.tag.lower() == "texture"] if params_node is not None else []
                         source_counts: dict[str, int] = {}
                         extra_attributes: set[str] = set()
+                        extra_attribute_values: dict[str, set[str]] = {}
                         for texture_node in texture_nodes:
                             source = texture_node.get("src", "<missing>")
                             source_counts[source] = source_counts.get(source, 0) + 1
-                            extra_attributes.update(set(texture_node.attrib) - {"id", "src"})
+                            for attribute, value in texture_node.attrib.items():
+                                if attribute not in {"id", "src"}:
+                                    extra_attributes.add(attribute)
+                                    extra_attribute_values.setdefault(attribute, set()).add(value)
                         signature = json.dumps({
                             "texture_count": len(texture_nodes),
                             "sources": dict(sorted(source_counts.items())),
                             "extra_attributes": sorted(extra_attributes),
+                            "extra_attribute_values": {
+                                key: sorted(values) for key, values in sorted(extra_attribute_values.items())
+                            },
                         }, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
                         texture_contract_rejection_groups[signature] = texture_contract_rejection_groups.get(signature, 0) + 1
                         texture_contract_rejection_ids.setdefault(signature, []).append(effect_id)
