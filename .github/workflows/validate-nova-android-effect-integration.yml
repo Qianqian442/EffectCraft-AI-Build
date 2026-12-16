@@ -171,7 +171,7 @@ jobs:
           shader_files = sorted(Path('/tmp/nova-effect-import/nova-runnable-shaders').glob('*.frag'))
           assert len(shader_files) == report['runnable_effects'], (len(shader_files), report['runnable_effects'])
           assert not any('com-alightcreative-effects-box' in path.name for path in shader_files), shader_files
-          assert report['single_pass_rejection_counts'].get('vertex_stage_shader_source', 0) >= 1, report
+          assert report['single_pass_gles_rejection_counts'].get('vertex_stage_shader_source', 0) >= 1, report
           shared = json.loads(Path('/tmp/nova-effect-import/nova-effects-catalog.json').read_text())
           assert len(shared['entries']) == 1991, report
           assert len(shared.get('excluded_nonvisual_controllers', [])) == 6, report
@@ -204,7 +204,7 @@ jobs:
           print("Multipass:", report["runnable_multipass_effects"])
           print("Catalog-only:", report["catalog_only_effects"])
           print("Execution groups:", report.get("execution_groups", {}))
-          print("Single-pass rejection counts:", report.get("single_pass_rejection_counts", {}))
+          print("Single-pass rejection counts:", report.get("single_pass_gles_rejection_counts", {}))
           PY
       - name: Upload full per-effect runtime triage report
         uses: actions/upload-artifact@v4
