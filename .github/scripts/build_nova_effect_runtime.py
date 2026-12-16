@@ -303,6 +303,15 @@ def normalize_gles_shader_source(shader_source: str) -> str | None:
         return None
     normalized = re.sub(r"\btexture2D\s*\(", "texture(", normalized)
     normalized = re.sub(r"\bgl_FragColor\b", "fragColor", normalized)
+    # Legacy single-stage image shaders may declare writable globals as
+    # `varying` (for example a mat4 assigned inside main). GLES 3 rejects
+    # that qualifier in this generated fragment shader; preserve global
+    # storage by removing only the obsolete qualifier.
+    normalized = re.sub(
+        r"(?m)^(\\s*)varying(\\s+)(?=(?:mat[234]|vec[234]|float|int|bool)\\s+[A-Za-z_]\\w*\\s*;)",
+        r"\\1",
+        normalized,
+    )
     # sample is reserved in GLSL ES 3.00; rename only the standalone token.
     normalized = re.sub(r"\bsample\b", "sampleValue", normalized)
     return normalized
