@@ -41,6 +41,9 @@ jobs:
 
       - name: Install GLSL compiler
         run: |
+          # A third-party Microsoft apt source on some hosted images can return 403
+          # and make apt-get update fail before Ubuntu's glslang-tools is installed.
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f -iname '*microsoft*' -print -delete
           sudo apt-get update
           sudo apt-get install -y glslang-tools
 
