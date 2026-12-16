@@ -175,6 +175,15 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertIn("float span = acParam_length", rewritten)
         self.assertIn("length(vec2(1.0))", rewritten)
 
+    def test_aliases_glsl_active_reserved_identifier(self):
+        self.assertEqual(runtime.glsl_uniform_name("active"), "acParam_active")
+        rewritten = runtime.rename_glsl_identifiers(
+            "float active = 1.0; color *= active;",
+            {"active": runtime.glsl_uniform_name("active")},
+        )
+        self.assertIn("float acParam_active = 1.0", rewritten)
+        self.assertIn("color *= acParam_active", rewritten)
+
     def test_rejects_unknown_texture_wrapper(self):
         self.assertIsNone(
             runtime.normalize_gles_shader_source(
