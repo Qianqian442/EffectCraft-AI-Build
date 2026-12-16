@@ -308,8 +308,8 @@ def normalize_gles_shader_source(shader_source: str) -> str | None:
     # that qualifier in this generated fragment shader; preserve global
     # storage by removing only the obsolete qualifier.
     normalized = re.sub(
-        r"(?m)^(\\s*)varying(\\s+)(?=(?:mat[234]|vec[234]|float|int|bool)\\s+[A-Za-z_]\\w*\\s*;)",
-        r"\\1",
+        r"(?m)^(\s*)varying(\s+)(?=(?:mat[234]|vec[234]|float|int|bool)\s+[A-Za-z_]\w*\s*;)",
+        r"\1",
         normalized,
     )
     # sample is reserved in GLSL ES 3.00; rename only the standalone token.
