@@ -218,10 +218,16 @@ def _mask_glsl_comments(source: str) -> str:
 def normalize_legacy_glsl_reserved_identifiers(shader_source: str) -> str:
     """Rename legacy user identifiers that are reserved by GLES 3.0."""
     code = _mask_glsl_comments(shader_source)
-    matches = list(re.finditer(r"\bsample\b", code))
+    replacements = {"sample": "sampleColor", "active": "activeValue"}
+    matches = []
+    for original, renamed in replacements.items():
+        matches.extend(
+            (match.start(), match.end(), renamed)
+            for match in re.finditer(rf"\\b{re.escape(original)}\\b", code)
+        )
     normalized = shader_source
-    for match in reversed(matches):
-        normalized = normalized[:match.start()] + "sampleColor" + normalized[match.end():]
+    for match_start, match_end, renamed in sorted(matches, reverse=True):
+        normalized = normalized[:match_start] + renamed + normalized[match_end:]
     return normalized
 
 
