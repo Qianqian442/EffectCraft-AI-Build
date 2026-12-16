@@ -114,6 +114,14 @@ def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
         "texture(inputImg,",
         shader_source,
     )
+    # Legacy helper calls also occur inside functions that accept a sampler2D
+    # parameter (for example BlurH(sampler2D source, ...)). Normalize those
+    # sampler arguments too, rather than assuming every call names inputImg.
+    shader_source = re.sub(
+        r"\btexture2DCv\s*\(\s*([A-Za-z_]\w*)\s*,",
+        r"texture(\1,",
+        shader_source,
+    )
     # \`sample\` is reserved by GLSL ES 3.00; rename the legacy helper and calls.
     # Translate the host-wrapped content texture dimensions to the GLES3 sampler query.
     # textureSize returns ivec2; convert to vec2 for legacy floating-point texel math.
