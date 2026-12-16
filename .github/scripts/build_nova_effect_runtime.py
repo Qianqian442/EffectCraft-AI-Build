@@ -114,7 +114,7 @@ def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
     # Drop only standalone casts of a simple identifier; the variable declaration and
     # all effect calculations remain unchanged, and GLSL does not require this cast.
     shader_source = re.sub(
-        r"(?m)^[ \\t]*\\(\\s*void\\s*\\)\\s*[A-Za-z_]\\w*\\s*;[ \\t]*(?://[^\\n]*)?$",
+        r"(?m)^[ \t]*\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;[ \t]*(?://[^\n]*)?$",
         "",
         shader_source,
     )
