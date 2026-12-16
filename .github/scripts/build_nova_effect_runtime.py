@@ -142,7 +142,7 @@ def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
     )
     # Nova legacy shaders use saturate(x); GLSL ES provides clamp() instead.
     if re.search(r"\bsaturate\s*\(", shader_source):
-        shader_source = "#define saturate(x) clamp((x), 0.0, 1.0)\\n" + shader_source
+        shader_source = "#define saturate(x) clamp((x), 0.0, 1.0)\n" + shader_source
     shader_source = re.sub(r"\bsample\b", "novaSample", shader_source)
     # `smooth` is a reserved interpolation qualifier in GLSL ES.
     # Rename only the exact identifier, leaving smoothstep() untouched.
