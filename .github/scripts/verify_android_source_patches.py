@@ -988,7 +988,11 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
         raise SystemExit("The original horizontally swipeable Ae toolbar is missing.")
     if "let rx = workspace_menu(app, ui, p, rx, cy);" not in header:
         raise SystemExit("The original Ae workspace menu is missing.")
-    if "workspace_tabs(app, ui, p, rx, left, cy);" not in header:
+    if not any(anchor in header for anchor in (
+        "workspace_tabs(app, ui, p, rx, left, cy);",
+        # The unique Export action reserves 80 points before the original tabs.
+        "workspace_tabs(app, ui, p, rx, left + 80.0, cy);",
+    )):
         raise SystemExit("The original Ae workspace tabs are missing.")
     if "EFFECTCRAFT_LAYOUT_SWITCH_RESERVED_ROW_V1" in header or "layout_switch_row(" in header:
         raise SystemExit("The extra Ae/AM toolbar row must remain removed.")
