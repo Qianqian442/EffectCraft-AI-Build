@@ -337,6 +337,21 @@ def normalize_gles_shader_source(shader_source: str) -> str | None:
     # centroid is a GLES interpolation qualifier and cannot be used as a local identifier.
     # Preserve the legal `centroid in` interface qualifier, but rename variable uses.
     normalized = re.sub(r"\bcentroid\b(?!\s+(?:in|varying)\b)", "centroidValue", normalized)
+    # Nova's gmLum helper is part of the host shader convention, not a GLSL builtin.
+    # The source archive omits this shared helper from individual XML shaders.
+    masked = _mask_glsl_comments(normalized)
+    if re.search(r"\\bgmLum\\s*\\(", masked) and not re.search(
+        r"\\bfloat\\s+gmLum\\s*\\(\\s*vec3\\b", masked
+    ):
+        helper = (
+            "float gmLum(vec3 c) { "
+            "return dot(c, vec3(0.2126, 0.7152, 0.0722)); "
+            "}\\n"
+        )
+        main_match = re.search(r"\\bvoid\\s+main\\s*\\(", normalized)
+        if main_match is None:
+            return None
+        normalized = normalized[:main_match.start()] + helper + normalized[main_match.start():]
     # saturate is common in legacy shader dialects but is not a GLSL ES builtin.
     # Supply type-correct overloads only when the source has calls but no helper.
     masked = _mask_glsl_comments(normalized)
