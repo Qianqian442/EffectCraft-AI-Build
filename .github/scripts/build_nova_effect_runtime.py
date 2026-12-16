@@ -184,11 +184,11 @@ def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
     # A small subset of imported custom effects calls gmLum(vec3) without
     # shipping its helper definition. Supply the conventional Rec.601 luma
     # helper only for that unresolved call; preserve any native definition.
-    if re.search(r"\\bgmLum\\s*\\(", shader_source) and not re.search(
-        r"\\bfloat\\s+gmLum\\s*\\(", shader_source
+    if re.search(r"\bgmLum\s*\(", shader_source) and not re.search(
+        r"\bfloat\s+gmLum\s*\(", shader_source
     ):
         shader_source = (
-            "float gmLum(vec3 color) { return dot(color, vec3(0.299, 0.587, 0.114)); }\\n"
+            "float gmLum(vec3 color) { return dot(color, vec3(0.299, 0.587, 0.114)); }\n"
             + shader_source
         )
     # GLES 3.00 requires an explicitly declared fragment output.
