@@ -183,6 +183,20 @@ def strip_compatible_source_uniform_declarations(shader_source: str) -> str:
     return re.sub(r"(?m)^[ \t]*uniform\b[^\n]*(?:\n|$)", "", shader_source)
 
 
+def normalize_gles_shader_source(shader_source: str) -> str | None:
+    """Translate a small, semantics-preserving legacy sampler/output dialect to GLES 3."""
+    normalized = re.sub(
+        r"\btexture2DCv\s*\(\s*([A-Za-z_]\w*)\.texture\s*,",
+        r"texture(\1,",
+        shader_source,
+    )
+    if "texture2DCv" in normalized or re.search(r"\b[A-Za-z_]\w*\.texture\b", normalized):
+        return None
+    normalized = re.sub(r"\btexture2D\s*\(", "texture(", normalized)
+    normalized = re.sub(r"\bgl_FragColor\b", "fragColor", normalized)
+    return normalized
+
+
 def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | None:
     """Return sampler IDs when every declared input aliases the current content frame."""
     if not textures:
@@ -221,6 +235,9 @@ def is_auto_gles_candidate(
 ) -> bool:
     """Conservative gate for one-pass GLES3 shaders with same-frame content aliases."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
+        return False
+    shader_source = normalize_gles_shader_source(shader_source)
+    if shader_source is None:
         return False
     if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
         return False
@@ -283,6 +300,8 @@ def auto_gles_candidate_rejection_reason(
     """Explain why a single-pass image GLSL candidate is not in the GLES runtime."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return "not_single_pass_image_glsl"
+    if normalize_gles_shader_source(shader_source) is None:
+        return "unsupported_legacy_shader_wrapper"
     if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
         return "missing_or_disabled_xml_catalog"
     params_node = xml_root.find("params")
@@ -752,6 +771,10 @@ def main() -> int:
                     if not is_multipass_runtime and execution_class != "glsl_image_single_pass_candidates":
                         raise ValueError(f"{effect_id}: only the pinned two-pass adapter accepts multipass effects")
 
+                    normalized_shader_source = normalize_gles_shader_source(shader_source)
+                    if normalized_shader_source is None:
+                        raise ValueError(f"{effect_id}: unsupported legacy shader wrapper")
+                    shader_source = normalized_shader_source
                     param_node = xml_root.find("params") if xml_root is not None else None
                     param_nodes = list(param_node) if param_node is not None else []
                     texture_nodes = [node for node in param_nodes if node.tag.lower() == "texture"]
