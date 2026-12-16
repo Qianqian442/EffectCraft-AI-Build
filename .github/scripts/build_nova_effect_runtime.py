@@ -367,9 +367,23 @@ def is_auto_gles_candidate(
     """Conservative gate for one-pass GLES3 shaders with same-frame content aliases."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return False
+    original_shader_source = shader_source
     shader_source = normalize_gles_shader_source(shader_source)
     if shader_source is None:
         return False
+    # Keep true read-only stage varyings out of the fullscreen fragment path.
+    # Writable legacy globals are normalized away by normalize_gles_shader_source.
+    original_code = _mask_glsl_comments(original_shader_source)
+    for match in re.finditer(
+        r"\\bvarying\\s+(?:(?:lowp|mediump|highp)\\s+)?(?:mat[234]|vec[234]|float|int|bool)\\s+([A-Za-z_]\\w*)\\s*;",
+        original_code,
+    ):
+        identifier = match.group(1)
+        if not re.search(
+            rf"\\b{re.escape(identifier)}\\b\\s*(?:=(?!=)|\\+=|-=|\\*=|/=|\\+\\+|--)",
+            original_code[match.end():],
+        ):
+            return False
     if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
         return False
     params_node = xml_root.find("params") if xml_root is not None else None
