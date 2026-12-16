@@ -67,15 +67,26 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
             )
         )
 
-    def test_rejects_non_content_texture_attributes(self):
+    def test_preserves_legacy_single_input_attribute_handling(self):
         xml = ET.fromstring(
             '<effect><params><texture id="inputImg" src="content" scale="0.5"/>'
             '</params></effect>'
         )
-        self.assertFalse(
+        self.assertTrue(
             runtime.is_auto_gles_candidate(
                 "image", "glsl", 0, xml,
                 "void main() { fragColor = texture(inputImg, acScreenNorm); }",
+            )
+        )
+
+    def test_rejects_extra_attributes_on_multi_alias_inputs(self):
+        xml = ET.fromstring(
+            '<effect><params><texture id="inputImg" src="content"/>'
+            '<texture id="maskImg" src="content" scale="0.5"/></params></effect>'
+        )
+        self.assertFalse(
+            runtime.is_auto_gles_candidate(
+                "image", "glsl", 0, xml, self.shader()
             )
         )
 
