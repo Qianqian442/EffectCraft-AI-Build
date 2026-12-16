@@ -1432,8 +1432,17 @@ jobs:
                   raise SystemExit("Responsive toolbar lost the original export dialogs.")
               print("Preserved the original scrollable Export control; no duplicate toolbar button was added.")
           elif 'header-export-render-queue' not in s:
-              if old not in s: raise SystemExit('header insertion point not found')
-              s=s.replace(old,new,1)
+              if old in s:
+                  s=s.replace(old,new,1)
+              elif (
+                  'EFFECTCRAFT_ANDROID_RESPONSIVE_HEADER_SCROLL_V1' in s
+                  and 'EFFECTCRAFT_ANDROID_SINGLE_EXPORT_BUTTON_V1' in s
+                  and 'export_dialog(app, ui);' in s
+                  and 'export_progress_dialog(app, ui);' in s
+              ):
+                  print('Kept the already-integrated responsive Export action and dialogs; no legacy header insertion is needed.')
+              else:
+                  raise SystemExit('Responsive export controls are not present and the legacy header insertion point is missing.')
           p.write_text(s)"""
           if source.count(old) != 1:
               raise SystemExit(f"Expected one legacy header patch guard in AI script, found {source.count(old)}")
