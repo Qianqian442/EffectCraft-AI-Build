@@ -305,7 +305,7 @@ def normalize_gles_shader_source(shader_source: str) -> str | None:
     normalized = re.sub(r"\bgl_FragColor\b", "fragColor", normalized)
     # C-style unused-value casts are not valid GLSL expressions. Removing the
     # standalone `(void)identifier;` statement is semantics-preserving.
-    normalized = re.sub(r"(?m)^[ \t]*\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;[ \t]*(?=\n|$)", "", normalized)
+    normalized = re.sub(r"(?<![A-Za-z0-9_])\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", normalized)
     # GLSL ES 3.00 reserves inverse as a built-in; rename only when the source
     # declares its own inverse function so its calls keep targeting that helper.
     if re.search(r"\b(?:mat[234]|float|vec[234])\s+inverse\s*\(", normalized):
