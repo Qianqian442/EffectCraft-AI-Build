@@ -69,6 +69,17 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertIn("vec3 saturate(vec3 x)", normalized)
         self.assertIn("saturate(0.5)", normalized)
 
+    def test_renames_reserved_centroid_identifier_and_preserves_interpolation_qualifier(self):
+        shader = (
+            "void main() { vec2 centroid = vec2(0.5); "
+            "fragColor = texture(inputImg, centroid); }"
+        )
+        rewritten = runtime.normalize_gles_shader_source(shader)
+        self.assertIn("vec2 centroidValue", rewritten)
+        self.assertIn("texture(inputImg, centroidValue)", rewritten)
+        qualifier = "centroid in vec2 stageCoord; void main() { fragColor = vec4(stageCoord, 0.0, 1.0); }"
+        self.assertIn("centroid in vec2 stageCoord", runtime.normalize_gles_shader_source(qualifier))
+
     def test_renames_reserved_filter_identifier_without_changing_references(self):
         source = (
             "void main() { vec3 filter = vec3(1.0); "
