@@ -2165,6 +2165,46 @@ jobs:
           cp -a artcraft/vendor/rfd artcraft/source/effectcraft/vendor/rfd
           test -f artcraft/source/effectcraft/vendor/rfd/Cargo.toml
 
+      - name: Patch actual GPU sprite dispatcher before Rust regression tests
+        working-directory: artcraft
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("source/effectcraft/crates/gpu/src/fx_sim.rs")
+          if not path.is_file():
+              raise SystemExit(f"Actual Android GPU source is missing: {path}")
+          source = path.read_text()
+          start = source.find("let (kind, dx, dy) = match s.shape {")
+          if start < 0:
+              raise SystemExit("Could not locate the actual GPU sprite shape dispatcher")
+          end = source.find("\\n        };", start)
+          if end < 0:
+              raise SystemExit("Could not locate the end of the actual GPU sprite shape dispatcher")
+          block = source[start:end]
+          arm = "            Shape::SphereLit { .. } => return None,"
+          if arm not in block:
+              anchor = "            Shape::Sphere => (2.0, 0.0, 0.0),\\n"
+              if block.count(anchor) != 1:
+                  raise SystemExit("Could not uniquely locate the Sphere arm in the actual Android source")
+              source = source.replace(
+                  anchor,
+                  anchor
+                  + "            // Custom lighting uses the shared CPU sprite shader.\\n"
+                  + arm + "\\n",
+                  1,
+              )
+              path.write_text(source)
+          source = path.read_text()
+          start = source.find("let (kind, dx, dy) = match s.shape {")
+          end = source.find("\\n        };", start)
+          if start < 0 or end < 0 or arm not in source[start:end]:
+              raise SystemExit("SphereLit CPU fallback was not installed before Rust tests")
+          print("Applied and verified SphereLit CPU fallback before every Rust regression test.")
+          PY
+
       - name: Smoke test the real H.264 MP4 export encoder
         working-directory: artcraft/source/effectcraft
         run: |
