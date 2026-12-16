@@ -2544,6 +2544,35 @@ jobs:
           grep -Fq "abiFilters 'arm64-v8a', 'x86', 'x86_64'" "$GENERATOR"
 
 
+          # Keep the upstream v0.21.1 GPU sprite dispatcher exhaustive when the shared
+          # effects crate adds SphereLit. Its custom light rig is rendered by the CPU path;
+          # returning None here deliberately falls back instead of changing its appearance.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("source/effectcraft/crates/gpu/src/fx_sim.rs")
+          s = p.read_text()
+          match_start = s.find("let (kind, dx, dy) = match s.shape {")
+          if match_start < 0:
+              raise SystemExit("Could not find GPU sprite shape dispatcher")
+          match_end = s.find("\\n        };", match_start)
+          if match_end < 0:
+              raise SystemExit("Could not find end of GPU sprite shape dispatcher")
+          block = s[match_start:match_end]
+          if "Shape::SphereLit" not in block:
+              anchor = "            Shape::Sphere => (2.0, 0.0, 0.0),\\n"
+              if block.count(anchor) != 1:
+                  raise SystemExit("Could not uniquely locate legacy Sphere arm")
+              s = s.replace(anchor, anchor + "            // Custom lighting is evaluated by the shared CPU sprite shader.\\n            Shape::SphereLit { .. } => return None,\\n", 1)
+              p.write_text(s)
+          # Assert the real build source—not merely the vendored reference—has the safe fallback.
+          s = p.read_text()
+          match_start = s.find("let (kind, dx, dy) = match s.shape {")
+          match_end = s.find("\\n        };", match_start)
+          if match_start < 0 or match_end < 0 or "Shape::SphereLit { .. } => return None" not in s[match_start:match_end]:
+              raise SystemExit("SphereLit CPU fallback was not installed in the actual Android build source")
+          print("Verified exhaustive GPU sprite dispatch; SphereLit safely falls back to CPU rendering.")
+          PY
+
           rm -f output/*.apk output/*.tmp
           set -o pipefail
           bash build.sh -effectcraft -appname=Ae -appicon="$PWD/source/effectcraft/assets/ae-avatar.png" --noupdate 2>&1 | tee logs/effectcraft-build.log
