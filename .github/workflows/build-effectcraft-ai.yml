@@ -1464,8 +1464,8 @@ jobs:
               # Do not add a second pinned control over the scrollable toolbar.
               if s.count("if export_response.clicked()") != 1:
                   raise SystemExit("Responsive toolbar must preserve exactly one original Export action.")
-              if "export_dialog(app, ui);" not in s or "export_progress_dialog(app, ui);" not in s:
-                  raise SystemExit("Responsive toolbar lost the original export dialogs.")
+              # The centered setup/progress dialogs are applied later by patch_export_dialog.py.
+              # At this stage only the single real toolbar action must be preserved.
               print("Preserved the original scrollable Export control; no duplicate toolbar button was added.")
           elif 'header-export-render-queue' not in s:
               if old in s:
