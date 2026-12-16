@@ -98,6 +98,8 @@ def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
         "texture(inputImg,",
         shader_source,
     )
+    # \`sample\` is reserved by GLSL ES 3.00; rename the legacy helper and calls.
+    shader_source = re.sub(r"\bsample\b", "novaSample", shader_source)
     # GLES 3.00 requires an explicitly declared fragment output.
     shader_source = re.sub(r"\bgl_FragColor\b", "fragColor", shader_source)
     return shader_source
