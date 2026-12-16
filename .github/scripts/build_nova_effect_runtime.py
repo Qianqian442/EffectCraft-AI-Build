@@ -274,10 +274,9 @@ def is_auto_gles_multipass_candidate(
     xml_root: ET.Element | None,
     shader_source: str,
 ) -> bool:
-    """Strict adapter gate for the pinned two-pass/single-buffer GLES subset."""
+    """Strict structural adapter gate for any supported multi-pass/single-buffer GLES chain."""
     if (
-        effect_id not in RUNNABLE_MULTIPASS_SOURCE_IDS
-        or source_stage != "image"
+        source_stage != "image"
         or source_impl != "glsl"
         or pass_count < 2
         or not shader_source
@@ -798,8 +797,8 @@ def main() -> int:
                             f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, scale: 1.0 }}'
                             for node in texture_nodes
                         ]
-                        if len(runnable_multipass_source_ids) >= 33:
-                            raise ValueError("multipass runnable effect count exceeded the reviewed 33-ID buffer-chain batch")
+                        # Structural validation above is the allowlist: accept any archive ID
+                        # whose complete texture/pass/uniform contract matches this executor.
                         runnable_multipass_source_ids.append(effect_id)
                     else:
                         pass_source = "    passes: &[PassSpec { scale: 1.0, targets: &[], skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[] }],\n"
@@ -879,7 +878,7 @@ def main() -> int:
             f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}; "
             f"runtime={len(runnable_manifests)}, multipass={runnable_multipass_source_ids!r}, skipped={skipped!r}"
         )
-    if len(runnable_manifests) < 616 or len(runnable_multipass_source_ids) != 33:
+    if len(runnable_manifests) < 616 or len(runnable_multipass_source_ids) < 33:
         raise SystemExit(
             "Nova GLES runtime fell below the reviewed baseline of 583 single-pass + 33 multipass effects; "
             f"got total={len(runnable_manifests)}, single-pass={len(runnable_manifests) - len(runnable_multipass_source_ids)}, "
