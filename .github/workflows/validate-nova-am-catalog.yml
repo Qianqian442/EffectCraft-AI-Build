@@ -87,12 +87,30 @@ jobs:
           report = json.loads((root / 'NOVA-EFFECTS-IMPORT-REPORT.json').read_text())
           first = json.loads((Path(__import__('os').environ['RUNNER_TEMP']) / 'nova-first-import-report.json').read_text())
           index = json.loads((effects / 'index.json').read_text())
-          linked = [key for key in index if json.loads((effects / f'{key}.json').read_text()).get('novaSourceId')]
+          linked_definitions = {
+              key: json.loads((effects / f'{key}.json').read_text())
+              for key in index
+              if json.loads((effects / f'{key}.json').read_text()).get('novaSourceId')
+          }
+          linked = list(linked_definitions)
+          linked_source_ids = [str(item.get('novaSourceId', '')).casefold() for item in linked_definitions.values()]
+          shared = json.loads((Path(__import__('os').environ['RUNNER_TEMP']) / 'nova-catalog' / 'nova-effects-catalog.json').read_text())
+          expected_source_ids = {str(item['source_id']).casefold() for item in shared['entries']}
           assert first['source_catalog_entries'] == 1991, first
           assert first['new_entries'] + first['already_imported_from_nova'] + first.get('reused_legacy_entries', 0) == 1991, first
           assert report['new_entries'] == 0, report
           assert report['total_nova_entries'] == 1991, report
           assert len(linked) == 1991, (len(linked), report)
+          assert len(linked_source_ids) == 1991 and len(set(linked_source_ids)) == 1991, (len(linked_source_ids), report)
+          assert set(linked_source_ids) == expected_source_ids, {
+              'missing_source_ids': sorted(expected_source_ids - set(linked_source_ids)),
+              'unexpected_source_ids': sorted(set(linked_source_ids) - expected_source_ids),
+          }
+          # IDs that differ only by punctuation must still get distinct AM definitions.
+          for identity, source_ids in report.get('source_identity_collision_groups', {}).items():
+              keys = [key for key, definition in linked_definitions.items()
+                      if str(definition.get('novaSourceId', '')).casefold() in {value.casefold() for value in source_ids}]
+              assert len(keys) == len(source_ids) and len(set(keys)) == len(source_ids), (identity, source_ids, keys)
           categories = json.loads((effects / 'i18n/zh-CN.json').read_text())['categories']
           assert all(json.loads((effects / f'{key}.json').read_text())['category'] in categories for key in linked)
           pending = [key for key in linked if json.loads((effects / f'{key}.json').read_text()).get('status') == 'pending']
