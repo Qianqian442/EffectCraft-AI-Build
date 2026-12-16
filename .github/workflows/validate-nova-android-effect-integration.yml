@@ -72,6 +72,13 @@ jobs:
           assert "novaSample(uv)" in normalized, normalized
           assert "#define saturate(x) clamp((x), 0.0, 1.0)" in normalized, normalized
           assert "#define saturate(x) clamp((x), 0.0, 1.0)\n" in normalized, normalized
+          function_source = """
+          float saturate(float x) { return clamp(x, 0.0, 1.0); }
+          void main() { float sampleValue = saturate(0.5); }
+          """
+          function_normalized = module.normalize_single_pass_gles_shader_source(function_source)
+          assert "float saturate(float x)" in function_normalized, function_normalized
+          assert "#define saturate(x)" not in function_normalized, function_normalized
           assert "textureSize(otherTexture, 0)" not in normalized
           stage_source = "uniform float smooth;\nsmooth in vec2 uv;\nfloat x = smooth;"
           stage_normalized = module.normalize_gles_reserved_identifiers(stage_source)
