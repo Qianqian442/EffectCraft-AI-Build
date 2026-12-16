@@ -110,6 +110,22 @@ def is_vertex_stage_shader_source(shader_source: str) -> bool:
 
 def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
     """Translate the reviewed Alight Motion content-image dialect to GLES3."""
+    # Some legacy Alight Motion helpers accept AC_ImageInfo while this
+    # adapter binds the content image as a plain sampler2D. In the reviewed
+    # dialect the only consumed field is texture, so lower the type and
+    # its texture sampling expression without inventing an image-size contract.
+    if re.search(r"\bAC_ImageInfo\b", shader_source):
+        shader_source = re.sub(r"\bAC_ImageInfo\b", "sampler2D", shader_source)
+        shader_source = re.sub(
+            r"\btexture2DCv\s*\(\s*([A-Za-z_]\w*)\s*\.\s*texture\s*,",
+            r"texture(\1,",
+            shader_source,
+        )
+        shader_source = re.sub(
+            r"\btexture2D\s*\(\s*([A-Za-z_]\w*)\s*\.\s*texture\s*,",
+            r"texture(\1,",
+            shader_source,
+        )
     # Only adapt the single content input. Intermediate/multipass textures
     # must use their separately reviewed FBO binding contract.
     shader_source = re.sub(
