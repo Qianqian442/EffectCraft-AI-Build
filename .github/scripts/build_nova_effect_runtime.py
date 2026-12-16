@@ -377,6 +377,9 @@ def is_auto_gles_candidate(
         return False
     if re.search(r"\bvs_(?:COLOR\d+|TEXCOORD[1-9]\d*)\b", shader_source):
         return False
+    # The Android fullscreen quad cannot provide custom varying/attribute interfaces.
+    if re.search(r"\b(?:varying|attribute)\b", shader_source):
+        return False
     host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return False
@@ -436,6 +439,8 @@ def auto_gles_candidate_rejection_reason(
         return "shader_version_or_extension_directive"
     if re.search(r"\bvs_(?:COLOR\d+|TEXCOORD[1-9]\d*)\b", shader_source):
         return "mesh_vertex_attribute_dependency"
+    if re.search(r"\b(?:varying|attribute)\b", shader_source):
+        return "unsupported_vertex_interface"
     host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return "unsupported_host_uniform"
