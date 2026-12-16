@@ -585,6 +585,8 @@ def main() -> int:
     runnable_multipass_source_ids: list[str] = []
     single_pass_rejection_counts: dict[str, int] = {}
     single_pass_rejection_ids: dict[str, list[str]] = {}
+    texture_contract_rejection_groups: dict[str, int] = {}
+    texture_contract_rejection_ids: dict[str, list[str]] = {}
     shared_entries: list[dict] = []
     excluded_controllers: list[dict] = []
     execution_plan: list[dict] = []
@@ -706,6 +708,22 @@ def main() -> int:
                     )
                     single_pass_rejection_counts[rejection_reason] = single_pass_rejection_counts.get(rejection_reason, 0) + 1
                     single_pass_rejection_ids.setdefault(rejection_reason, []).append(effect_id)
+                    if rejection_reason == "texture_contract_not_content_alias_inputs":
+                        params_node = xml_root.find("params") if xml_root is not None else None
+                        texture_nodes = [node for node in list(params_node) if node.tag.lower() == "texture"] if params_node is not None else []
+                        source_counts: dict[str, int] = {}
+                        extra_attributes: set[str] = set()
+                        for texture_node in texture_nodes:
+                            source = texture_node.get("src", "<missing>")
+                            source_counts[source] = source_counts.get(source, 0) + 1
+                            extra_attributes.update(set(texture_node.attrib) - {"id", "src"})
+                        signature = json.dumps({
+                            "texture_count": len(texture_nodes),
+                            "sources": dict(sorted(source_counts.items())),
+                            "extra_attributes": sorted(extra_attributes),
+                        }, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+                        texture_contract_rejection_groups[signature] = texture_contract_rejection_groups.get(signature, 0) + 1
+                        texture_contract_rejection_ids.setdefault(signature, []).append(effect_id)
                 if effect_id in RUNNABLE_SOURCE_IDS or is_single_pass_runtime or is_multipass_runtime:
                     if not shader_source or execution_class not in (
                         "glsl_image_single_pass_candidates", "glsl_image_multipass"
@@ -988,6 +1006,8 @@ def main() -> int:
         "execution_groups": dict(sorted(execution_groups.items())),
         "single_pass_gles_rejection_counts": dict(sorted(single_pass_rejection_counts.items())),
         "single_pass_gles_rejection_ids": {key: sorted(value) for key, value in sorted(single_pass_rejection_ids.items())},
+        "texture_contract_rejection_groups": dict(sorted(texture_contract_rejection_groups.items())),
+        "texture_contract_rejection_ids": {key: sorted(value) for key, value in sorted(texture_contract_rejection_ids.items())},
         "skipped": dict(sorted(skipped.items())),
     }
     (out / "nova-import-report.json").write_text(
