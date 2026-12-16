@@ -2203,6 +2203,22 @@ jobs:
           if start < 0 or end < 0 or arm not in source[start:end]:
               raise SystemExit("SphereLit CPU fallback was not installed before Rust tests")
           print("Applied and verified SphereLit CPU fallback before every Rust regression test.")
+
+          # Preserve the upstream two-dimension aspect-label test after Android UI patches.
+          settings_path = Path("source/effectcraft/crates/ui-egui/src/panels/comp_settings.rs")
+          if not settings_path.is_file():
+              raise SystemExit(f"Composition settings source is missing: {settings_path}")
+          settings_source = settings_path.read_text()
+          broken_test = 'assert_eq!(aspect_label(720.0 * 0.9091), "15:11 (1.36)");'
+          fixed_test = 'assert_eq!(aspect_label(720.0 * 0.9091, 480.0), "15:11 (1.36)");'
+          if broken_test in settings_source:
+              if settings_source.count(broken_test) != 1:
+                  raise SystemExit("Found multiple malformed aspect-label tests; refusing an ambiguous rewrite.")
+              settings_source = settings_source.replace(broken_test, fixed_test, 1)
+              settings_path.write_text(settings_source)
+          elif fixed_test not in settings_source:
+              raise SystemExit("Could not locate the expected aspect-label regression test.")
+          print("Verified composition aspect-label regression test supplies both width and height.")
           PY
 
       - name: Smoke test the real H.264 MP4 export encoder
