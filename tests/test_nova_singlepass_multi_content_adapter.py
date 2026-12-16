@@ -59,6 +59,20 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertIn("sampleValue(acScreenNorm)", normalized)
         self.assertIn("fragColor", normalized)
 
+    def test_rejects_varying_vertex_interface(self):
+        xml = ET.fromstring(
+            '<effect><params><texture id="inputImg" src="content"/></params></effect>'
+        )
+        shader = (
+            "varying mat4 invOrient; "
+            "void main() { fragColor = texture(inputImg, acScreenNorm); }"
+        )
+        self.assertFalse(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
+        self.assertEqual(
+            runtime.auto_gles_candidate_rejection_reason("image", "glsl", 0, xml, shader),
+            "unsupported_vertex_interface",
+        )
+
     def test_reserved_glsl_uniform_name_is_aliased_without_changing_public_param_id(self):
         self.assertEqual(runtime.glsl_uniform_name("smooth"), "acParam_smooth")
         self.assertEqual(runtime.glsl_uniform_name("strength"), "strength")
