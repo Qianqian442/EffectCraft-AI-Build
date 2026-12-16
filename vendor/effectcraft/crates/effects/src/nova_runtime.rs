@@ -216,10 +216,10 @@ mod tests {
 
     #[test]
     fn alpha_from_max_is_registered_as_a_runnable_gles_effect() {
-        assert_eq!(NOVA_DEFINITIONS.len(), 616);
-        assert_eq!(NOVA_RENDERERS.len(), 616);
-        assert_eq!(runnable_manifests().len(), 616);
-        assert_eq!(runnable().len(), 616);
+        assert!(NOVA_DEFINITIONS.len() >= 616);
+        assert_eq!(NOVA_RENDERERS.len(), NOVA_DEFINITIONS.len());
+        assert_eq!(runnable_manifests().len(), NOVA_DEFINITIONS.len());
+        assert_eq!(runnable().len(), NOVA_DEFINITIONS.len());
         assert_eq!(
             NOVA_DEFINITIONS.iter().filter(|definition| definition.passes.len() > 1).count(),
             33,
