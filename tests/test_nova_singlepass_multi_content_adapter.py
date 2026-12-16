@@ -270,6 +270,30 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         )
 
 
+    def test_injects_missing_nova_gm_luminance_helper(self):
+        shader = (
+            "void main() { vec3 c = vec3(0.5); "
+            "fragColor = vec4(vec3(gmLum(c)), 1.0); }"
+        )
+        rewritten = runtime.normalize_gles_shader_source(shader)
+        self.assertIsNotNone(rewritten)
+        self.assertIn(
+            "float gmLum(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }",
+            rewritten,
+        )
+        self.assertLess(rewritten.index("float gmLum"), rewritten.index("void main"))
+        self.assertEqual(rewritten.count("float gmLum"), 1)
+
+    def test_preserves_existing_nova_gm_luminance_helper(self):
+        shader = (
+            "float gmLum(vec3 c) { return dot(c, vec3(0.2, 0.7, 0.1)); } "
+            "void main() { fragColor = vec4(vec3(gmLum(vec3(1.0))), 1.0); }"
+        )
+        rewritten = runtime.normalize_gles_shader_source(shader)
+        self.assertIsNotNone(rewritten)
+        self.assertEqual(rewritten.count("float gmLum"), 1)
+        self.assertIn("vec3(0.2, 0.7, 0.1)", rewritten)
+
     def test_strips_c_style_void_unused_variable_statement(self):
         shader = (
             "void main() { float timeB = 1.0; (void)timeB; "
