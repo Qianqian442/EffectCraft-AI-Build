@@ -184,6 +184,12 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertIn("float acParam_active = 1.0", rewritten)
         self.assertIn("color *= acParam_active", rewritten)
 
+    def test_normalizes_reserved_active_local_identifier(self):
+        source = "float active = step(0.5, x); color *= active;"
+        normalized = runtime.normalize_legacy_glsl_reserved_identifiers(source)
+        self.assertIn("float activeValue =", normalized)
+        self.assertIn("color *= activeValue", normalized)
+
     def test_rejects_unknown_texture_wrapper(self):
         self.assertIsNone(
             runtime.normalize_gles_shader_source(
