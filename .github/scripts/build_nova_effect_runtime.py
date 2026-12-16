@@ -781,16 +781,19 @@ def main() -> int:
                         control_type = node.tag.lower()
                         glsl_type, rust_kind = GLSL_CONTROL_UNIFORMS[control_type]
                         ident = node.get("id")
-                        declarations.append(f"uniform {glsl_type} {ident};")
+                        # Keep the public parameter id unchanged for the UI, but
+                        # use the normalized GLSL symbol in the shader/uniform binding.
+                        uniform_ident = "novaSmooth" if ident == "smooth" else ident
+                        declarations.append(f"uniform {glsl_type} {uniform_ident};")
                         if control_type in ("xyz", "orient"):
                             vector_params = [f"{ident}_{axis}" for axis in ("x", "y", "z")]
                             params_source = ", ".join(rust_str(value) for value in vector_params)
                             uniform_rows.append(
-                                f'UniformBinding {{ name: "{ident}", kind: UniformKind::Vec3, texture_source: None, params: &[{params_source}] }}'
+                                f'UniformBinding {{ name: "{uniform_ident}", kind: UniformKind::Vec3, texture_source: None, params: &[{params_source}] }}'
                             )
                         else:
                             uniform_rows.append(
-                                f'UniformBinding {{ name: "{ident}", kind: UniformKind::{rust_kind}, texture_source: None, params: &["{ident}"] }}'
+                                f'UniformBinding {{ name: "{uniform_ident}", kind: UniformKind::{rust_kind}, texture_source: None, params: &["{ident}"] }}'
                             )
 
                     host_names = [
