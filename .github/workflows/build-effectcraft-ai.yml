@@ -1419,7 +1419,7 @@ jobs:
           s = p.read_text(encoding="utf-8")
           count = s.count("if export_response.clicked()")
           if count == 0:
-              pattern = re.compile(r"(?m)^([ \\t]*)right_side\\(app, ui, &p, rect, x, cy\\);[ \\t]*$")
+              pattern = re.compile(r"(?m)^([ \t]*)right_side\(app, ui, &p, rect, x, cy\);[ \t]*$")
               match = pattern.search(s)
               if not match:
                   raise SystemExit("Could not safely install Export control: the header right_side anchor was not found.")
