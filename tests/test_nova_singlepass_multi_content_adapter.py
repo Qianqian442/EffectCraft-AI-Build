@@ -280,6 +280,8 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertNotIn("(void)timeB", rewritten)
         self.assertIn("float timeB = 1.0", rewritten)
         self.assertIn("fragColor = vec4(timeB)", rewritten)
+        inline = runtime.normalize_gles_shader_source("void main() { float x = 1.0; (void)x; fragColor = vec4(x); }")
+        self.assertNotIn("(void)x", inline)
 
 if __name__ == "__main__":
     unittest.main()
