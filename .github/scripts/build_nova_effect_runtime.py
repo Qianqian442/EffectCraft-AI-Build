@@ -212,6 +212,60 @@ def is_auto_gles_candidate(
     return True
 
 
+def auto_gles_candidate_rejection_reason(
+    source_stage: str,
+    source_impl: str,
+    pass_count: int,
+    xml_root: ET.Element | None,
+    shader_source: str,
+) -> str:
+    """Explain why a single-pass image GLSL candidate is not in the GLES runtime."""
+    if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
+        return "not_single_pass_image_glsl"
+    if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
+        return "missing_or_disabled_xml_catalog"
+    params_node = xml_root.find("params")
+    nodes = list(params_node) if params_node is not None else []
+    textures = [node for node in nodes if node.tag.lower() == "texture"]
+    controls = [node for node in nodes if node.tag.lower() not in ("texture", "section", "tip")]
+    if len(textures) != 1 or textures[0].get("id") != "inputImg" or textures[0].get("src") != "content":
+        return "texture_contract_not_single_content_input"
+    if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
+        return "unsupported_parameter_control_type"
+    ids = [node.get("id") for node in controls]
+    if any(not ident or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in ids):
+        return "invalid_parameter_id"
+    if len(set(ids)) != len(ids):
+        return "duplicate_parameter_id"
+    if re.search(r"\buniform\b", shader_source):
+        return "source_declares_uniforms"
+    if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
+        return "shader_version_or_extension_directive"
+    if re.search(r"\bvs_(?:COLOR\d+|TEXCOORD[1-9]\d*)\b", shader_source):
+        return "mesh_vertex_attribute_dependency"
+    host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
+    if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
+        return "unsupported_host_uniform"
+    sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
+    if sampler_names - {"inputImg"}:
+        return "undeclared_external_sampler"
+    for call in re.finditer(r"\btexture\s*\(\s*inputImg\s*,([^;]+?)\)", shader_source):
+        if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", call.group(1)):
+            return "unsupported_texture_coordinate_shape"
+    declared_private = set(re.findall(
+        r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler2D)\s+(_[A-Za-z]\w*)",
+        shader_source,
+    ))
+    macro_private = set(re.findall(r"^\s*#define\s+(_[A-Za-z]\w*)", shader_source, re.MULTILINE))
+    parameter_ids = {node.get("id") for node in controls}
+    unknown_private = set(re.findall(r"\b_[A-Za-z]\w*\b", shader_source)) - declared_private - macro_private - parameter_ids
+    if unknown_private:
+        return "unknown_private_symbol"
+    if re.search(r"\bhlslcc_mtx[A-Za-z0-9_]*\b", shader_source):
+        return "unity_matrix_dependency"
+    return "unknown_gles_candidate_rejection"
+
+
 def is_auto_gles_multipass_candidate(
     effect_id: str,
     source_stage: str,
@@ -478,6 +532,8 @@ def main() -> int:
     runnable_renderer_functions: list[str] = []
     runnable_source_ids: list[str] = []
     runnable_multipass_source_ids: list[str] = []
+    single_pass_rejection_counts: dict[str, int] = {}
+    single_pass_rejection_ids: dict[str, list[str]] = {}
     shared_entries: list[dict] = []
     excluded_controllers: list[dict] = []
     execution_plan: list[dict] = []
@@ -589,6 +645,16 @@ def main() -> int:
                 is_multipass_runtime = is_auto_gles_multipass_candidate(
                     effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
                 )
+                if (
+                    execution_class == "glsl_image_single_pass_candidates"
+                    and effect_id not in RUNNABLE_SOURCE_IDS
+                    and not is_single_pass_runtime
+                ):
+                    rejection_reason = auto_gles_candidate_rejection_reason(
+                        source_stage, source_impl, pass_count, xml_root, shader_source
+                    )
+                    single_pass_rejection_counts[rejection_reason] = single_pass_rejection_counts.get(rejection_reason, 0) + 1
+                    single_pass_rejection_ids.setdefault(rejection_reason, []).append(effect_id)
                 if effect_id in RUNNABLE_SOURCE_IDS or is_single_pass_runtime or is_multipass_runtime:
                     if not shader_source or execution_class not in (
                         "glsl_image_single_pass_candidates", "glsl_image_multipass"
@@ -866,6 +932,8 @@ def main() -> int:
         "embedded_source_shaders": len(runnable_manifests),
         "runnable_shader_files": len(runnable_manifests),
         "execution_groups": dict(sorted(execution_groups.items())),
+        "single_pass_gles_rejection_counts": dict(sorted(single_pass_rejection_counts.items())),
+        "single_pass_gles_rejection_ids": {key: sorted(value) for key, value in sorted(single_pass_rejection_ids.items())},
         "skipped": dict(sorted(skipped.items())),
     }
     (out / "nova-import-report.json").write_text(
