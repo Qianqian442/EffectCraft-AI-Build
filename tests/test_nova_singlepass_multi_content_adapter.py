@@ -34,6 +34,52 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
             "}"
         )
 
+    def test_accepts_src_type_content_alias_without_src_attribute(self):
+        xml = ET.fromstring(
+            '<effect><params><texture id="customInput" srcType="content" label="Image"/>'
+            '</params></effect>'
+        )
+        self.assertTrue(
+            runtime.is_auto_gles_candidate(
+                "image", "glsl", 0, xml,
+                "void main() { fragColor = texture(customInput, acScreenNorm); }",
+            )
+        )
+
+    def test_accepts_two_src_type_content_aliases(self):
+        xml = ET.fromstring(
+            '<effect><params><texture id="inputA" srcType="content" label="A"/>'
+            '<texture id="inputB" srcType="content" label="B"/></params></effect>'
+        )
+        shader = (
+            "void main() { fragColor = texture(inputA, acScreenNorm) "
+            "* texture(inputB, acScreenNorm); }"
+        )
+        self.assertTrue(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
+
+    def test_rejects_non_content_src_type(self):
+        xml = ET.fromstring(
+            '<effect><params><texture id="inputImg" srcType="comp"/></params></effect>'
+        )
+        self.assertFalse(
+            runtime.is_auto_gles_candidate(
+                "image", "glsl", 0, xml,
+                "void main() { fragColor = texture(inputImg, acScreenNorm); }",
+            )
+        )
+
+    def test_rejects_conflicting_src_and_src_type(self):
+        xml = ET.fromstring(
+            '<effect><params><texture id="inputImg" src="content" srcType="image"/>'
+            '</params></effect>'
+        )
+        self.assertFalse(
+            runtime.is_auto_gles_candidate(
+                "image", "glsl", 0, xml,
+                "void main() { fragColor = texture(inputImg, acScreenNorm); }",
+            )
+        )
+
     def test_accepts_two_unique_content_samplers(self):
         xml = self.make_xml()
         self.assertTrue(
