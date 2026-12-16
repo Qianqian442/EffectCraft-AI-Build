@@ -89,17 +89,17 @@ def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
     # Only adapt the single content input. Intermediate/multipass textures
     # must use their separately reviewed FBO binding contract.
     shader_source = re.sub(
-        r"\\btexture2DCv\\s*\\(\\s*inputImg\\s*\\.\\s*texture\\s*,",
+        r"\btexture2DCv\s*\(\s*inputImg\s*\.\s*texture\s*,",
         "texture(inputImg,",
         shader_source,
     )
     shader_source = re.sub(
-        r"\\btexture2D\\s*\\(\\s*inputImg\\s*\\.\\s*texture\\s*,",
+        r"\btexture2D\s*\(\s*inputImg\s*\.\s*texture\s*,",
         "texture(inputImg,",
         shader_source,
     )
     # GLES 3.00 requires an explicitly declared fragment output.
-    shader_source = re.sub(r"\\bgl_FragColor\\b", "fragColor", shader_source)
+    shader_source = re.sub(r"\bgl_FragColor\b", "fragColor", shader_source)
     return shader_source
 
 # Reviewed two-pass effects: one content texture, one same-size intermediate buffer,
