@@ -303,6 +303,10 @@ def normalize_gles_shader_source(shader_source: str) -> str | None:
         return None
     normalized = re.sub(r"\btexture2D\s*\(", "texture(", normalized)
     normalized = re.sub(r"\bgl_FragColor\b", "fragColor", normalized)
+    # GLSL ES 3.00 reserves inverse as a built-in; rename only when the source
+    # declares its own inverse function so its calls keep targeting that helper.
+    if re.search(r"\b(?:mat[234]|float|vec[234])\s+inverse\s*\(", normalized):
+        normalized = re.sub(r"\binverse\b", "inverseMatrix", normalized)
     # A legacy varying may be a fragment-local writable global or a true
     # vertex-to-fragment input. Strip the qualifier only when this shader writes
     # the declared identifier; leave read-only varyings for the interface gate.
