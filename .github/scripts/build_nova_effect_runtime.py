@@ -88,7 +88,7 @@ def normalize_gles_reserved_identifiers(shader_source: str) -> str:
     """Rename reserved GLSL identifiers while preserving interpolation qualifiers."""
     # 'smooth' is also a valid interpolation qualifier in declarations such as
     # 'smooth in vec2 uv'; preserve that exact qualifier form.
-    return re.sub(r"\\bsmooth\\b(?!\\s+(?:in|out)\\b)", "novaSmooth", shader_source)
+    return re.sub(r"\bsmooth\b(?!\s+(?:in|out)\b)", "novaSmooth", shader_source)
 
 
 def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
