@@ -125,7 +125,11 @@ def patch_workspace_tabs(effectcraft: Path) -> None:
 
     if "let rx = workspace_menu(app, ui, p, rx, cy);" not in header:
         raise SystemExit("The original workspace menu is missing from the Ae toolbar.")
-    if "workspace_tabs(app, ui, p, rx, left, cy);" not in header:
+    if not any(anchor in header for anchor in (
+        "workspace_tabs(app, ui, p, rx, left, cy);",
+        # The single persistent Export action reserves 80 points before workspace tabs.
+        "workspace_tabs(app, ui, p, rx, left + 80.0, cy);",
+    )):
         raise SystemExit("The original workspace tabs are missing from the Ae toolbar.")
     if f'"{WORKSPACE}"' not in dock:
         raise SystemExit("AM 竖屏 is not registered in the original workspace menu.")
@@ -430,8 +434,12 @@ def verify_import_export_unchanged(effectcraft: Path) -> None:
         raise SystemExit("The extra Ae/AM toolbar row must remain removed.")
     if "let rx = workspace_menu(app, ui, p, rx, cy);" not in header:
         raise SystemExit("The original workspace menu must remain available for Ae/AM switching.")
-    if "workspace_tabs(app, ui, p, rx, left, cy);" not in header:
-        raise SystemExit("The original workspace tabs must remain unchanged.")
+    if not any(anchor in header for anchor in (
+        "workspace_tabs(app, ui, p, rx, left, cy);",
+        # Preserve the reserved Export button lane in the responsive Ae toolbar.
+        "workspace_tabs(app, ui, p, rx, left + 80.0, cy);",
+    )):
+        raise SystemExit("The original workspace tabs must remain available.")
     widgets = (effectcraft / "crates/ui-egui/src/widgets.rs").read_text(encoding="utf-8")
     frame = (effectcraft / "crates/ui-egui/src/app/frame.rs").read_text(encoding="utf-8")
     home = (effectcraft / "crates/ui-egui/src/panels/home.rs").read_text(encoding="utf-8")
