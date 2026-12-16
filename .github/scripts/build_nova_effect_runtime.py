@@ -99,6 +99,16 @@ def normalize_gles_reserved_identifiers(shader_source: str) -> str:
     return shader_source
 
 
+def normalize_gles_parameter_symbols(shader_source: str, parameter_ids: set[str]) -> str:
+    """Avoid collisions between XML parameter uniforms and GLSL built-in functions."""
+    # GLSL has a built-in length() function; a uniform named length conflicts
+    # with that built-in even when the shader only intends a scalar parameter.
+    # Rename bare variable references while preserving actual length(...) calls.
+    if "length" in parameter_ids:
+        shader_source = re.sub(r"\\blength\\b(?!\\s*\\()", "novaLength", shader_source)
+    return shader_source
+
+
 def is_vertex_stage_shader_source(shader_source: str) -> bool:
     """Identify vertex-stage snippets that cannot be compiled as fragment shaders."""
     return bool(
@@ -849,6 +859,9 @@ def main() -> int:
                     if [p["id"] for p in params] != expected_param_ids:
                         raise ValueError(f"{effect_id}: parsed UI parameter list does not match its GLES uniform contract")
 
+                    shader_source = normalize_gles_parameter_symbols(
+                        shader_source, {node.get("id", "") for node in control_nodes}
+                    )
                     declarations = []
                     uniform_rows = []
                     for texture_node in texture_nodes:
@@ -863,7 +876,7 @@ def main() -> int:
                         ident = node.get("id")
                         # Keep the public parameter id unchanged for the UI, but
                         # use the normalized GLSL symbol in the shader/uniform binding.
-                        uniform_ident = "novaSmooth" if ident == "smooth" else ident
+                        uniform_ident = {"smooth": "novaSmooth", "length": "novaLength"}.get(ident, ident)
                         declarations.append(f"uniform {glsl_type} {uniform_ident};")
                         if control_type in ("xyz", "orient"):
                             vector_params = [f"{ident}_{axis}" for axis in ("x", "y", "z")]
