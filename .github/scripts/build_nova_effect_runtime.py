@@ -94,6 +94,8 @@ def normalize_gles_reserved_identifiers(shader_source: str) -> str:
     shader_source = re.sub(r"\bfilter\b", "novaFilter", shader_source)
     # `active` is rejected as a reserved identifier by the GLES 3.00 compiler.
     shader_source = re.sub(r"\bactive\b", "novaActive", shader_source)
+    # `flat` is a reserved interpolation qualifier; preserve legal qualifier declarations.
+    shader_source = re.sub(r"\bflat\b(?!\s+(?:in|out)\b)", "novaFlat", shader_source)
     # "centroid" is also a reserved fragment interpolation qualifier. Preserve
     # legal declarations such as "centroid in vec2 uv", but rename plain
     # variable/function identifiers across declarations and references.
