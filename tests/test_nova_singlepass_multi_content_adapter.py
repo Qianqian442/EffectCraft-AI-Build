@@ -59,6 +59,16 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertIn("sampleValue(acScreenNorm)", normalized)
         self.assertIn("fragColor", normalized)
 
+    def test_renames_reserved_filter_identifier_without_changing_references(self):
+        source = (
+            "void main() { vec3 filter = vec3(1.0); "
+            "filter = max(filter, vec3(0.0)); fragColor = vec4(filter, 1.0); }"
+        )
+        normalized = runtime.normalize_gles_shader_source(source)
+        self.assertIn("vec3 filterValue", normalized)
+        self.assertIn("filterValue = max(filterValue", normalized)
+        self.assertNotIn(" filter ", normalized)
+
     def test_renames_custom_inverse_helper_without_changing_calls(self):
         source = (
             "mat4 inverse(mat4 m) { return m; } "
