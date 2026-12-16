@@ -12,6 +12,7 @@ on:
   pull_request:
     branches:
       - main
+      - Qianqian442-patch-1
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/workflows/validate-nova-android-effect-integration.yml'
@@ -40,16 +41,43 @@ jobs:
 
       - name: Install GLSL compiler
         run: |
-          sudo apt-get update
+          # A third-party Microsoft apt source on some hosted images can return 403
+          # and make apt-get update fail before Ubuntu's glslang-tools is installed.
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f -iname '*microsoft*' -print -delete
+          sudo find /etc/apt/sources.list.d -maxdepth 1 -type f -iname '*azure*' -print -delete
+          sudo apt-get update -o Acquire::Retries=3
           sudo apt-get install -y glslang-tools
 
-      - name: Compile the importer
-        run: python -m py_compile .github/scripts/build_nova_effect_runtime.py
+      - name: Compile the importer and run adapter unit tests
+        run: |
+          python -m py_compile .github/scripts/build_nova_effect_runtime.py .github/scripts/integrate_trapcode_particular.py
+          python -m unittest discover -s tests -p 'test_nova_*_adapter.py' -v
 
       - name: Import the bundled GLSL effect catalog
         run: |
           rm -rf /tmp/nova-effect-import
           mkdir -p /tmp/nova-effect-import
+          python - <<'PY'
+          import zipfile
+          from pathlib import Path
+          archive = Path('vendor/nova-effects-source/Nova效果库-完整提取.zip')
+          with zipfile.ZipFile(archive) as zf:
+              hits = []
+              for name in zf.namelist():
+                  if name.endswith(('.xml', '.glsl', '.frag', '.vert', '.txt')):
+                      try:
+                          source = zf.read(name).decode('utf-8')
+                      except (UnicodeDecodeError, KeyError):
+                          continue
+                      if 'gmLum' in source:
+                          hits.append((name, source))
+              print('gmLum archive references:', len(hits))
+              for name, source in hits:
+                  print('-----', name, '-----')
+                  for number, line in enumerate(source.splitlines(), 1):
+                      if 'gmLum' in line or 'float gm' in line or 'vec3 gm' in line:
+                          print(f'{number}: {line[:500]}')
+          PY
           python .github/scripts/build_nova_effect_runtime.py \
             'vendor/nova-effects-source/Nova效果库-完整提取.zip' \
             /tmp/nova-effect-import
@@ -111,11 +139,11 @@ jobs:
           assert report['embedded_source_shaders'] >= 616, report
           assert report['runnable_effects'] >= 616, report
           assert report['runnable_single_pass_effects'] >= 583, report
-          assert report['runnable_multipass_effects'] == 33, report
+          assert report['runnable_multipass_effects'] >= 33, report
           assert len(report['runnable_source_ids']) == report['runnable_effects'], report
           assert set(expected_runnable).issubset(set(report['runnable_source_ids'])), report
-          assert len(report['runnable_multipass_source_ids']) == 33, report
-          assert set(report['runnable_multipass_source_ids']) == set(expected_two_pass), report
+          assert len(report['runnable_multipass_source_ids']) >= 33, report
+          assert set(expected_two_pass).issubset(set(report['runnable_multipass_source_ids'])), report
           assert report['catalog_only_effects'] == 1991 - report['runnable_effects'], report
           assert report['discoverable_effect_entries'] == 1991, report
           assert report['excluded_controller_effects'] == 6, report
