@@ -74,6 +74,12 @@ jobs:
           assert "novaSample(uv)" in normalized, normalized
           assert "float timeB = time / max(timeScale, 0.0001);" in normalized, normalized
           assert "(void)timeB" not in normalized, normalized
+          gm_luma_source = "void main() { vec3 rgb = vec3(1.0); float l = gmLum(rgb); }"
+          gm_luma_normalized = module.normalize_single_pass_gles_shader_source(gm_luma_source)
+          assert "float gmLum(vec3 color)" in gm_luma_normalized, gm_luma_normalized
+          assert "dot(color, vec3(0.299, 0.587, 0.114))" in gm_luma_normalized, gm_luma_normalized
+          native_gm_luma = "float gmLum(vec3 c) { return c.r; } void main() { float l = gmLum(vec3(1.0)); }"
+          assert module.normalize_single_pass_gles_shader_source(native_gm_luma).count("float gmLum(") == 1
           image_info_source = """
           vec4 sampleImg(AC_ImageInfo img, vec2 uv) { return texture2DCv(img.texture, uv); }
           vec4 fetchMain(sampler2D inputImg, vec2 uv) { return sampleImg(inputImg, uv); }
