@@ -187,6 +187,16 @@ def _mask_glsl_comments(source: str) -> str:
     return re.sub(r"//[^\n]*|/\*.*?\*/", lambda m: " " * len(m.group(0)), source, flags=re.DOTALL)
 
 
+def normalize_legacy_glsl_reserved_identifiers(shader_source: str) -> str:
+    """Rename legacy user identifiers that are reserved by GLES 3.0."""
+    code = _mask_glsl_comments(shader_source)
+    matches = list(re.finditer(r"\bsample\b", code))
+    normalized = shader_source
+    for match in reversed(matches):
+        normalized = normalized[:match.start()] + "sampleColor" + normalized[match.end():]
+    return normalized
+
+
 def _split_glsl_call_arguments(source: str) -> list[str]:
     arguments: list[str] = []
     start = 0
@@ -753,6 +763,7 @@ def main() -> int:
                 source_stage = (item.get("stage") or "image").strip().lower()
                 source_impl = (item.get("impl") or "none").strip().lower()
                 if source_impl == "glsl" and source_stage == "image" and shader_source:
+                    shader_source = normalize_legacy_glsl_reserved_identifiers(shader_source)
                     normalized_shader = normalize_legacy_texture2dcv(xml_root, shader_source)
                     if normalized_shader is not None:
                         shader_source = normalized_shader
