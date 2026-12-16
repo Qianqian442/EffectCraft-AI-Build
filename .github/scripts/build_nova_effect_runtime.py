@@ -84,6 +84,13 @@ def texture_source_type(node: ET.Element) -> str | None:
     return node.get("src") or node.get("srcType")
 
 
+def normalize_gles_reserved_identifiers(shader_source: str) -> str:
+    """Rename reserved GLSL identifiers while preserving interpolation qualifiers."""
+    # 'smooth' is also a valid interpolation qualifier in declarations such as
+    # 'smooth in vec2 uv'; preserve that exact qualifier form.
+    return re.sub(r"\\bsmooth\\b(?!\\s+(?:in|out)\\b)", "novaSmooth", shader_source)
+
+
 def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
     """Translate the reviewed Alight Motion content-image dialect to GLES3."""
     # Only adapt the single content input. Intermediate/multipass textures
@@ -609,6 +616,8 @@ def main() -> int:
                     try:
                         xml_root = ET.fromstring(archive.read("effects_xml/" + xml_name))
                         shader_source = (xml_root.findtext("shader") or "").strip()
+                        if shader_source:
+                            shader_source = normalize_gles_reserved_identifiers(shader_source)
                         passes_node = xml_root.find("passes")
                         pass_count = len(list(passes_node)) if passes_node is not None else 0
                         # Normalize only the single-pass, one-content-input contract.
