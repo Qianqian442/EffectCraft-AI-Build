@@ -338,12 +338,12 @@ def normalize_gles_shader_source(shader_source: str) -> str | None:
         r"\b(?:float|vec[234])\s+saturate\s*\(", masked
     ):
         helpers = (
-            "float saturate(float x) { return clamp(x, 0.0, 1.0); }\\n"
-            "vec2 saturate(vec2 x) { return clamp(x, 0.0, 1.0); }\\n"
-            "vec3 saturate(vec3 x) { return clamp(x, 0.0, 1.0); }\\n"
-            "vec4 saturate(vec4 x) { return clamp(x, 0.0, 1.0); }\\n"
+            "float saturate(float x) { return clamp(x, 0.0, 1.0); }\n"
+            "vec2 saturate(vec2 x) { return clamp(x, 0.0, 1.0); }\n"
+            "vec3 saturate(vec3 x) { return clamp(x, 0.0, 1.0); }\n"
+            "vec4 saturate(vec4 x) { return clamp(x, 0.0, 1.0); }\n"
         )
-        main_match = re.search(r"\\bvoid\\s+main\\s*\\(", normalized)
+        main_match = re.search(r"\bvoid\s+main\s*\(", normalized)
         if main_match is None:
             return None
         normalized = normalized[:main_match.start()] + helpers + normalized[main_match.start():]
