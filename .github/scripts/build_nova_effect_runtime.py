@@ -148,6 +148,41 @@ GLSL_HOST_UNIFORMS = {
     "acLayerToScreen": ("mat4", "Mat4"),
 }
 
+def has_compatible_source_uniform_declarations(xml_root: ET.Element | None, shader_source: str) -> bool:
+    """Accept only source uniforms that exactly mirror the XML/host bindings we generate."""
+    lines = re.findall(r"(?m)^[ \t]*uniform\b[^\n]*$", shader_source)
+    if not lines:
+        return True
+    expected = {"acScreenNorm": "vec2"}
+    params_node = xml_root.find("params") if xml_root is not None else None
+    for node in list(params_node) if params_node is not None else []:
+        tag = node.tag.lower()
+        ident = node.get("id", "")
+        if tag == "texture":
+            expected[ident] = "sampler2D"
+        elif tag in GLSL_CONTROL_UNIFORMS:
+            expected[ident] = GLSL_CONTROL_UNIFORMS[tag][0]
+    expected.update({name: value[0] for name, value in GLSL_HOST_UNIFORMS.items()})
+    seen: set[str] = set()
+    for line in lines:
+        match = re.fullmatch(
+            r"\s*uniform\s+([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*)\s*;\s*(?://.*)?",
+            line,
+        )
+        if not match:
+            return False
+        glsl_type, ident = match.groups()
+        if ident in seen or expected.get(ident) != glsl_type:
+            return False
+        seen.add(ident)
+    return True
+
+
+def strip_compatible_source_uniform_declarations(shader_source: str) -> str:
+    """Remove declarations already regenerated from the reviewed XML/host contract."""
+    return re.sub(r"(?m)^[ \t]*uniform\b[^\n]*(?:\n|$)", "", shader_source)
+
+
 def is_auto_gles_candidate(
     source_stage: str,
     source_impl: str,
@@ -178,7 +213,7 @@ def is_auto_gles_candidate(
         return False
     # This runtime generates the host and parameter uniform declarations itself.
     # Extension/version directives would be placed after generated precision declarations.
-    if re.search(r"\buniform\b", shader_source):
+    if not has_compatible_source_uniform_declarations(xml_root, shader_source):
         return False
     if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
         return False
@@ -237,7 +272,7 @@ def auto_gles_candidate_rejection_reason(
         return "invalid_parameter_id"
     if len(set(ids)) != len(ids):
         return "duplicate_parameter_id"
-    if re.search(r"\buniform\b", shader_source):
+    if not has_compatible_source_uniform_declarations(xml_root, shader_source):
         return "source_declares_uniforms"
     if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
         return "shader_version_or_extension_directive"
@@ -765,7 +800,7 @@ def main() -> int:
                         "in vec2 acScreenNorm;",
                         "out vec4 fragColor;",
                         *declarations,
-                        shader_source,
+                        strip_compatible_source_uniform_declarations(shader_source),
                         "",
                     ])
                     shader_dir = out / "nova-runnable-shaders"
