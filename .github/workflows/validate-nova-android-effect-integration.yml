@@ -61,6 +61,7 @@ jobs:
           vec2 directSize = inputImg.size;
           vec4 c = texture2DCv(inputImg.texture, uv);
           vec4 old = sample(uv);
+          float sat = saturate(uv.x);
           """
           normalized = module.normalize_single_pass_gles_shader_source(source)
           assert "vec2(textureSize(inputImg, 0))" in normalized, normalized
@@ -69,6 +70,7 @@ jobs:
           assert "inputImg.size" not in normalized, normalized
           assert "texture(inputImg, uv)" in normalized, normalized
           assert "novaSample(uv)" in normalized, normalized
+          assert "#define saturate(x) clamp((x), 0.0, 1.0)" in normalized, normalized
           assert "textureSize(otherTexture, 0)" not in normalized
           stage_source = "uniform float smooth;\nsmooth in vec2 uv;\nfloat x = smooth;"
           stage_normalized = module.normalize_gles_reserved_identifiers(stage_source)
