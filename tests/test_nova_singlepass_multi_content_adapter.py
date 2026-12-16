@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Regression tests for the safe same-frame multi-sampler GLES adapter."""
+from __future__ import annotations
+
+import importlib.util
+import pathlib
+import unittest
+import xml.etree.ElementTree as ET
+
+SCRIPT = pathlib.Path(__file__).resolve().parents[1] / ".github/scripts/build_nova_effect_runtime.py"
+SPEC = importlib.util.spec_from_file_location("build_nova_effect_runtime", SCRIPT)
+assert SPEC is not None and SPEC.loader is not None
+runtime = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(runtime)
+
+
+class SameFrameMultiSamplerTests(unittest.TestCase):
+    def make_xml(self, second_source="content", second_id="maskImg"):
+        return ET.fromstring(
+            '<effect catalog="true"><params>'
+            '<texture id="inputImg" src="content"/>'
+            f'<texture id="{second_id}" src="{second_source}"/>'
+            '</params></effect>'
+        )
+
+    @staticmethod
+    def shader(second_sampler="maskImg"):
+        return (
+            "void main() { "
+            "vec2 uv = acScreenNorm; "
+            "vec4 base = texture(inputImg, uv); "
+            f"vec4 mask = texture({second_sampler}, uv); "
+            "fragColor = base * mask; "
+            "}"
+        )
+
+    def test_accepts_two_unique_content_samplers(self):
+        xml = self.make_xml()
+        self.assertTrue(
+            runtime.is_auto_gles_candidate("image", "glsl", 0, xml, self.shader())
+        )
+        self.assertEqual(
+            runtime.single_pass_content_texture_ids(list(xml.find("params"))),
+            ["inputImg", "maskImg"],
+        )
+
+    def test_rejects_mixed_content_and_buffer_sources(self):
+        xml = self.make_xml(second_source="buffer")
+        self.assertFalse(
+            runtime.is_auto_gles_candidate("image", "glsl", 0, xml, self.shader())
+        )
+        self.assertEqual(
+            runtime.auto_gles_candidate_rejection_reason("image", "glsl", 0, xml, self.shader()),
+            "texture_contract_not_content_alias_inputs",
+        )
+
+    def test_rejects_duplicate_sampler_ids(self):
+        xml = self.make_xml(second_id="inputImg")
+        self.assertFalse(
+            runtime.is_auto_gles_candidate("image", "glsl", 0, xml, self.shader())
+        )
+
+    def test_rejects_undeclared_sampler(self):
+        self.assertFalse(
+            runtime.is_auto_gles_candidate(
+                "image", "glsl", 0, self.make_xml(), self.shader("externalTex")
+            )
+        )
+
+    def test_rejects_non_content_texture_attributes(self):
+        xml = ET.fromstring(
+            '<effect><params><texture id="inputImg" src="content" scale="0.5"/>'
+            '</params></effect>'
+        )
+        self.assertFalse(
+            runtime.is_auto_gles_candidate(
+                "image", "glsl", 0, xml,
+                "void main() { fragColor = texture(inputImg, acScreenNorm); }",
+            )
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
