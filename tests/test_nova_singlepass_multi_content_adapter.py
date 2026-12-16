@@ -59,6 +59,16 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertIn("sampleValue(acScreenNorm)", normalized)
         self.assertIn("fragColor", normalized)
 
+    def test_adds_saturate_overloads_for_legacy_shader_calls(self):
+        source = (
+            "void main() { float p = saturate(0.5); "
+            "vec3 c = saturate(vec3(p)); fragColor = vec4(c, 1.0); }"
+        )
+        normalized = runtime.normalize_gles_shader_source(source)
+        self.assertIn("float saturate(float x)", normalized)
+        self.assertIn("vec3 saturate(vec3 x)", normalized)
+        self.assertIn("saturate(0.5)", normalized)
+
     def test_renames_reserved_filter_identifier_without_changing_references(self):
         source = (
             "void main() { vec3 filter = vec3(1.0); "
