@@ -99,6 +99,13 @@ def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
         shader_source,
     )
     # \`sample\` is reserved by GLSL ES 3.00; rename the legacy helper and calls.
+    # Translate the host-wrapped content texture dimensions to the GLES3 sampler query.
+    # textureSize returns ivec2; convert to vec2 for legacy floating-point texel math.
+    shader_source = re.sub(
+        r"\bgetTexSize\s*\(\s*inputImg\s*\.\s*size\s*\)",
+        "vec2(textureSize(inputImg, 0))",
+        shader_source,
+    )
     shader_source = re.sub(r"\bsample\b", "novaSample", shader_source)
     # GLES 3.00 requires an explicitly declared fragment output.
     shader_source = re.sub(r"\bgl_FragColor\b", "fragColor", shader_source)
