@@ -12,6 +12,7 @@ on:
   pull_request:
     branches:
       - main
+      - Qianqian442-patch-1
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/scripts/import_nova_effects_to_capcraft.py'
