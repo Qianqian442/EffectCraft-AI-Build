@@ -223,7 +223,7 @@ def normalize_legacy_glsl_reserved_identifiers(shader_source: str) -> str:
     for original, renamed in replacements.items():
         matches.extend(
             (match.start(), match.end(), renamed)
-            for match in re.finditer(rf"\\b{re.escape(original)}\\b", code)
+            for match in re.finditer(rf"\b{re.escape(original)}\b", code)
         )
     normalized = shader_source
     for match_start, match_end, renamed in sorted(matches, reverse=True):
@@ -343,6 +343,7 @@ def normalize_gles_shader_source(shader_source: str) -> str | None:
     # sample and filter are reserved in GLSL ES 3.00; rename standalone
     # identifiers while preserving all call sites and local-variable references.
     normalized = re.sub(r"\bsample\b", "sampleValue", normalized)
+    normalized = re.sub(r"\bactive\b", "activeValue", normalized)
     normalized = re.sub(r"\bfilter\b", "filterValue", normalized)
     # centroid is a GLES interpolation qualifier and cannot be used as a local identifier.
     # Preserve the legal `centroid in` interface qualifier, but rename variable uses.
