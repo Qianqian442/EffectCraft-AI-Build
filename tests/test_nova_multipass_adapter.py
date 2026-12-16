@@ -41,6 +41,18 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
         }
         """
 
+    def test_accepts_single_src_type_content_alias(self):
+        xml = ET.fromstring("""
+        <effect><params><texture id="inputImg" srcType="content"/></params></effect>
+        """)
+        self.assertEqual(MODULE.single_pass_content_texture_ids(list(xml.find("params"))), ["inputImg"])
+
+    def test_rejects_non_content_src_type_alias(self):
+        xml = ET.fromstring("""
+        <effect><params><texture id="inputImg" srcType="buffer"/></params></effect>
+        """)
+        self.assertIsNone(MODULE.single_pass_content_texture_ids(list(xml.find("params"))))
+
     def test_accepts_unknown_id_with_valid_three_pass_chain(self):
         self.assertTrue(MODULE.is_auto_gles_multipass_candidate(
             "nova.effect.unlisted.safechain", "image", "glsl", 3, self.xml, self.shader
