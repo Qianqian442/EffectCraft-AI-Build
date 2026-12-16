@@ -1409,6 +1409,36 @@ jobs:
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: |
+          # Install the single real Export action on the current upstream header shape before
+          # the AI patch runs. The later export-dialog patch upgrades this exact handler.
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import re
+          p = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/ui-egui/src/header.rs"
+          s = p.read_text(encoding="utf-8")
+          count = s.count("if export_response.clicked()")
+          if count == 0:
+              pattern = r"(?m)^([ \t]*)right_side\(app, ui, &p, rect, x, cy\);[ \t]*$"
+              replacement = "\\n".join([
+                  "\\1let export_rect = Rect::from_min_size(pos2(x + 8.0, cy - 13.0), vec2(64.0, 26.0));",
+                  "\\1let export_response = ui.put(export_rect, egui::Button::new(tr(\\\"Export\\\")));",
+                  "\\1app.auto.add_response(\\\"header.export\\\", &export_response, \\\"Export\\\");",
+                  "\\1if export_response.clicked() {",
+                  "\\1    app.show_panel(crate::dock::PanelKind::RenderQueue);",
+                  "\\1}",
+                  "\\1right_side(app, ui, &p, rect, x + 80.0, cy);",
+              ])
+              s, changed = re.subn(pattern, replacement, s, count=1)
+              if changed != 1:
+                  raise SystemExit(f"Could not safely install the Export control in header.rs; matched {changed} right_side anchors.")
+              p.write_text(s, encoding="utf-8")
+              print("Installed one Export control at the header tool/right-side boundary.")
+          elif count != 1:
+              raise SystemExit(f"Expected exactly one existing Export handler, found {count}.")
+          else:
+              print("The unique Export control is already present.")
+          PY
           python3 - <<'PY'
           import base64, zlib
           from pathlib import Path
