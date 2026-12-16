@@ -83,6 +83,25 @@ def texture_source_type(node: ET.Element) -> str | None:
     """Read both legacy Nova `src` and Alight Motion `srcType` texture attributes."""
     return node.get("src") or node.get("srcType")
 
+
+def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
+    """Translate the reviewed Alight Motion content-image dialect to GLES3."""
+    # Only adapt the single content input. Intermediate/multipass textures
+    # must use their separately reviewed FBO binding contract.
+    shader_source = re.sub(
+        r"\\btexture2DCv\\s*\\(\\s*inputImg\\s*\\.\\s*texture\\s*,",
+        "texture(inputImg,",
+        shader_source,
+    )
+    shader_source = re.sub(
+        r"\\btexture2D\\s*\\(\\s*inputImg\\s*\\.\\s*texture\\s*,",
+        "texture(inputImg,",
+        shader_source,
+    )
+    # GLES 3.00 requires an explicitly declared fragment output.
+    shader_source = re.sub(r"\\bgl_FragColor\\b", "fragColor", shader_source)
+    return shader_source
+
 # Reviewed two-pass effects: one content texture, one same-size intermediate buffer,
 # one target in pass 0, and a final pass 1. This is intentionally a pinned subset.
 RUNNABLE_MULTIPASS_SOURCE_IDS = frozenset({
@@ -580,6 +599,20 @@ def main() -> int:
                         shader_source = (xml_root.findtext("shader") or "").strip()
                         passes_node = xml_root.find("passes")
                         pass_count = len(list(passes_node)) if passes_node is not None else 0
+                        # Normalize only the single-pass, one-content-input contract.
+                        # Never rewrite intermediate-buffer or multipass sampler calls here.
+                        if pass_count == 0:
+                            params_for_textures = xml_root.find("params")
+                            texture_inputs = [
+                                node for node in (list(params_for_textures) if params_for_textures is not None else [])
+                                if node.tag.lower() == "texture"
+                            ]
+                            if (
+                                len(texture_inputs) == 1
+                                and texture_inputs[0].get("id") == "inputImg"
+                                and texture_source_type(texture_inputs[0]) == "content"
+                            ):
+                                shader_source = normalize_single_pass_gles_shader_source(shader_source)
                         params_node = xml_root.find("params")
                         for node in list(params_node) if params_node is not None else []:
                             if node.tag.lower() not in KNOWN_PARAM_TAGS:
