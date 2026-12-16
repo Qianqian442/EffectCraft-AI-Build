@@ -1419,17 +1419,21 @@ jobs:
           s = p.read_text(encoding="utf-8")
           count = s.count("if export_response.clicked()")
           if count == 0:
-              pattern = r"(?m)^([ \t]*)right_side\(app, ui, &p, rect, x, cy\);[ \t]*$"
-              replacement = "\\n".join([
-                  "\\1let export_rect = Rect::from_min_size(pos2(x + 8.0, cy - 13.0), vec2(64.0, 26.0));",
-                  "\\1let export_response = ui.put(export_rect, egui::Button::new(tr(\\\"Export\\\")));",
-                  "\\1app.auto.add_response(\\\"header.export\\\", &export_response, \\\"Export\\\");",
-                  "\\1if export_response.clicked() {",
-                  "\\1    app.show_panel(crate::dock::PanelKind::RenderQueue);",
-                  "\\1}",
-                  "\\1right_side(app, ui, &p, rect, x + 80.0, cy);",
-              ])
-              s, changed = re.subn(pattern, replacement, s, count=1)
+              pattern = re.compile(r"(?m)^([ \\t]*)right_side\\(app, ui, &p, rect, x, cy\\);[ \\t]*$")
+              match = pattern.search(s)
+              if not match:
+                  raise SystemExit("Could not safely install Export control: the header right_side anchor was not found.")
+              indent = match.group(1)
+              rows = [
+                  f"{indent}let export_rect = Rect::from_min_size(pos2(x + 8.0, cy - 13.0), vec2(64.0, 26.0));",
+                  f'{indent}let export_response = ui.put(export_rect, egui::Button::new(tr("Export")));',
+                  f'{indent}app.auto.add_response("header.export", &export_response, "Export");',
+                  f"{indent}if export_response.clicked() {{",
+                  f"{indent}    app.show_panel(crate::dock::PanelKind::RenderQueue);",
+                  f"{indent}}}",
+                  f"{indent}right_side(app, ui, &p, rect, x + 80.0, cy);",
+              ]
+              s = s[:match.start()] + "\\n".join(rows) + s[match.end():]
               if changed != 1:
                   raise SystemExit(f"Could not safely install the Export control in header.rs; matched {changed} right_side anchors.")
               p.write_text(s, encoding="utf-8")
