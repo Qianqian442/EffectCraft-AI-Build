@@ -110,6 +110,14 @@ def is_vertex_stage_shader_source(shader_source: str) -> bool:
 
 def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
     """Translate the reviewed Alight Motion content-image dialect to GLES3."""
+    # GLSL ES has no C-style (void)value expression used to silence unused-variable warnings.
+    # Drop only standalone casts of a simple identifier; the variable declaration and
+    # all effect calculations remain unchanged, and GLSL does not require this cast.
+    shader_source = re.sub(
+        r"(?m)^[ \\t]*\\(\\s*void\\s*\\)\\s*[A-Za-z_]\\w*\\s*;[ \\t]*(?://[^\\n]*)?$",
+        "",
+        shader_source,
+    )
     # Some legacy Alight Motion helpers accept AC_ImageInfo while this
     # adapter binds the content image as a plain sampler2D. In the reviewed
     # dialect the only consumed field is texture, so lower the type and
