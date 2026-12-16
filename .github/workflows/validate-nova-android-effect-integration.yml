@@ -70,6 +70,14 @@ jobs:
           assert "inputImg.size" not in normalized, normalized
           assert "texture(inputImg, uv)" in normalized, normalized
           assert "novaSample(uv)" in normalized, normalized
+          image_info_source = """
+          vec4 sampleImg(AC_ImageInfo img, vec2 uv) { return texture2DCv(img.texture, uv); }
+          vec4 fetchMain(sampler2D inputImg, vec2 uv) { return sampleImg(inputImg, uv); }
+          """
+          image_info_normalized = module.normalize_single_pass_gles_shader_source(image_info_source)
+          assert "AC_ImageInfo" not in image_info_normalized, image_info_normalized
+          assert "sampleImg(sampler2D img" in image_info_normalized, image_info_normalized
+          assert "texture(img, uv)" in image_info_normalized, image_info_normalized
           assert "#define saturate(x) clamp((x), 0.0, 1.0)" in normalized, normalized
           assert "#define saturate(x) clamp((x), 0.0, 1.0)\n" in normalized, normalized
           function_source = """
