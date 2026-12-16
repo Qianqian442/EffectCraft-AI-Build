@@ -896,6 +896,31 @@ jobs:
         with:
           path: build-assets
 
+      - name: Install Ae app icon into the actual EffectCraft source assets
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          SOURCE_ICON="build-assets/assets/ae-avatar.png"
+          TARGET_ICON="$EFFECTCRAFT_DIR/assets/ae-avatar.png"
+          test -s "$SOURCE_ICON"
+          mkdir -p "$EFFECTCRAFT_DIR/assets"
+          install -m 0644 "$SOURCE_ICON" "$TARGET_ICON"
+          cmp -s "$SOURCE_ICON" "$TARGET_ICON"
+          python3 - "$TARGET_ICON" <<'PY'
+          import struct
+          import sys
+          from pathlib import Path
+
+          icon = Path(sys.argv[1]).read_bytes()
+          if len(icon) < 24 or icon[:8] != b"\\x89PNG\\r\\n\\x1a\\n" or icon[12:16] != b"IHDR":
+              raise SystemExit("Ae app icon is not a valid PNG file")
+          width, height = struct.unpack(">II", icon[16:24])
+          if width < 1 or height < 1:
+              raise SystemExit("Ae app icon has invalid dimensions")
+          print(f"Installed Ae app icon into actual EffectCraft source: {width}x{height}")
+          PY
+
       - name: Expand the actual Android EffectCraft runtime to 256 effect plug-ins
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
