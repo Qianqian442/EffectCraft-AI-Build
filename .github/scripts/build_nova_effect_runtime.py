@@ -270,8 +270,17 @@ def normalize_gles_shader_source(shader_source: str) -> str | None:
     )
     if "texture2DCv" in normalized or re.search(r"\b[A-Za-z_]\w*\.texture\b", normalized):
         return None
+    normalized = re.sub(
+        r"\bgetTexSize\s*\(\s*([A-Za-z_]\w*)\.size\s*\)",
+        r"vec2(textureSize(\1, 0))",
+        normalized,
+    )
+    if "getTexSize" in normalized or re.search(r"\b[A-Za-z_]\w*\.size\b", normalized):
+        return None
     normalized = re.sub(r"\btexture2D\s*\(", "texture(", normalized)
     normalized = re.sub(r"\bgl_FragColor\b", "fragColor", normalized)
+    # sample is reserved in GLSL ES 3.00; rename only the standalone token.
+    normalized = re.sub(r"\bsample\b", "sampleValue", normalized)
     return normalized
 
 
