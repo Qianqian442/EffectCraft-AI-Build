@@ -105,7 +105,7 @@ def normalize_gles_parameter_symbols(shader_source: str, parameter_ids: set[str]
     # with that built-in even when the shader only intends a scalar parameter.
     # Rename bare variable references while preserving actual length(...) calls.
     if "length" in parameter_ids:
-        shader_source = re.sub(r"\\blength\\b(?!\\s*\\()", "novaLength", shader_source)
+        shader_source = re.sub(r"\blength\b(?!\s*\()", "novaLength", shader_source)
     return shader_source
 
 
