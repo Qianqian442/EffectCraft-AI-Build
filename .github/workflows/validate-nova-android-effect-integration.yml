@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - Qianqian442-patch-1
+      - nova-cleanroom-parameter-adapters-batch1
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/workflows/validate-nova-android-effect-integration.yml'
@@ -43,8 +44,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y glslang-tools
 
-      - name: Compile the importer
-        run: python -m py_compile .github/scripts/build_nova_effect_runtime.py
+      - name: Compile the importer and run clean-room metadata adapter tests
+        run: |
+          python -m py_compile .github/scripts/build_nova_effect_runtime.py
+          python -m unittest .github/scripts/test_build_nova_effect_runtime.py -v
 
       - name: Import the bundled GLSL effect catalog
         run: |
