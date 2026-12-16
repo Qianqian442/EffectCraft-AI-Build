@@ -107,6 +107,9 @@ def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
         shader_source,
     )
     shader_source = re.sub(r"\bsample\b", "novaSample", shader_source)
+    # `smooth` is a reserved interpolation qualifier in GLSL ES.
+    # Rename only the exact identifier, leaving smoothstep() untouched.
+    shader_source = re.sub(r"\bsmooth\b", "novaSmooth", shader_source)
     # GLES 3.00 requires an explicitly declared fragment output.
     shader_source = re.sub(r"\bgl_FragColor\b", "fragColor", shader_source)
     return shader_source
