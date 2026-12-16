@@ -142,7 +142,7 @@ GLSL_RESERVED_IDENTIFIERS = frozenset({
     "noperspective", "patch", "sample", "break", "continue", "do",
     "for", "while", "switch", "case", "default", "if", "else",
     "subroutine", "in", "out", "inout", "float", "double", "int",
-    "void", "bool", "true", "false", "invariant", "precise",
+    "void", "bool", "true", "false", "invariant", "precise", "length",
 })
 
 
@@ -153,7 +153,11 @@ def glsl_uniform_name(identifier: str) -> str:
 def rename_glsl_identifiers(source: str, aliases: dict[str, str]) -> str:
     for original, replacement in sorted(aliases.items(), key=lambda item: -len(item[0])):
         if original != replacement:
-            source = re.sub(rf"\b{re.escape(original)}\b", replacement, source)
+            # A parameter may share a spelling with a GLSL builtin function
+            # (for example the uniform "length"). Alias value references and
+            # declarations, but leave function-call tokens such as length(vec2).
+            pattern = rf"\b{re.escape(original)}\b(?!\s*\()"
+            source = re.sub(pattern, replacement, source)
     return source
 
 
