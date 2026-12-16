@@ -195,5 +195,6 @@ jobs:
             nova-native-reuse-candidates.json
             nova-native-schema-comparison.json
             vendor/effectcraft/nova-native-parameter-schema.json
+            vendor/nova-effects-source/Nova效果库-完整提取.zip
           if-no-files-found: error
           retention-days: 30
