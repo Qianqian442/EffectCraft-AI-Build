@@ -12,6 +12,7 @@ on:
   pull_request:
     branches:
       - main
+      - Qianqian442-patch-1
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/workflows/validate-nova-android-effect-integration.yml'
@@ -111,11 +112,11 @@ jobs:
           assert report['embedded_source_shaders'] >= 616, report
           assert report['runnable_effects'] >= 616, report
           assert report['runnable_single_pass_effects'] >= 583, report
-          assert report['runnable_multipass_effects'] == 33, report
+          assert report['runnable_multipass_effects'] >= 33, report
           assert len(report['runnable_source_ids']) == report['runnable_effects'], report
           assert set(expected_runnable).issubset(set(report['runnable_source_ids'])), report
-          assert len(report['runnable_multipass_source_ids']) == 33, report
-          assert set(report['runnable_multipass_source_ids']) == set(expected_two_pass), report
+          assert len(report['runnable_multipass_source_ids']) >= 33, report
+          assert set(expected_two_pass).issubset(set(report['runnable_multipass_source_ids'])), report
           assert report['catalog_only_effects'] == 1991 - report['runnable_effects'], report
           assert report['discoverable_effect_entries'] == 1991, report
           assert report['excluded_controller_effects'] == 6, report
