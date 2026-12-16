@@ -16,6 +16,15 @@ class AdobePackageRoutingTests(unittest.TestCase):
     def test_qq_picker_exposes_zxp_ccx(self):
         source = self.read("add_qq_plugin_import_support.py")
         self.assertIn('"zip" | "zxp" | "ccx"', source)
+    def test_plugin_picker_is_not_restricted_to_qq_folder(self):
+        source = self.read("add_qq_plugin_import_support.py")
+        self.assertIn("Intent.ACTION_OPEN_DOCUMENT", source)
+        self.assertIn("DocumentsContract.EXTRA_INITIAL_URI", source)
+        self.assertIn("system document picker remains fully navigable", source)
+        self.assertNotIn("preferredPluginReceiveFolderUri", source)
+        self.assertNotIn("Tencent/QQfile_recv", source)
+        self.assertNotIn("requestAllFilesAccessThen(() -> launchSafPluginOpenPicker", source)
+        self.assertIn("Share / Open-with Ae content-URI handoff", source)
 
     def test_unified_import_picker_and_archive_handler_accept_zxp_ccx(self):
         picker = self.read("add_zip_plugin_support.py")
