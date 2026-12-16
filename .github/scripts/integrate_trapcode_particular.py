@@ -60,11 +60,31 @@ def main() -> None:
         if marker not in copied:
             raise SystemExit(f"Particular source overlay failed for {target}")
 
+    gpu_fx_sim_path = effectcraft / "crates/gpu/src/fx_sim.rs"
+    if not gpu_fx_sim_path.is_file():
+        raise SystemExit(f"Particular GPU sprite adapter is missing: {gpu_fx_sim_path}")
+    gpu_fx_sim = gpu_fx_sim_path.read_text(encoding="utf-8")
+    if "EFFECTCRAFT_TRAPCODE_PARTICULAR_SPHERE_LIT_GPU_FALLBACK_V1" not in gpu_fx_sim:
+        if "Shape::SphereLit { .. } => return None," not in gpu_fx_sim:
+            if "            Shape::Sphere => (2.0, 0.0, 0.0)," not in gpu_fx_sim:
+                raise SystemExit("GPU sprite Shape::Sphere match anchor changed; cannot add safe SphereLit CPU fallback")
+            gpu_fx_sim = gpu_fx_sim.replace("            Shape::Sphere => (2.0, 0.0, 0.0),", """            Shape::Sphere => (2.0, 0.0, 0.0),
+            // EFFECTCRAFT_TRAPCODE_PARTICULAR_SPHERE_LIT_GPU_FALLBACK_V1
+            // Preserve the per-effect light rig through the shared CPU sprite shader.
+            Shape::SphereLit { .. } => return None,""", 1)
+        gpu_fx_sim = gpu_fx_sim.replace(
+            "            Shape::SphereLit { .. } => return None,",
+            "            // EFFECTCRAFT_TRAPCODE_PARTICULAR_SPHERE_LIT_GPU_FALLBACK_V1\n            Shape::SphereLit { .. } => return None,",
+            1,
+        )
+        gpu_fx_sim_path.write_text(gpu_fx_sim, encoding="utf-8")
+
     registry = (target_root / "sim/registry.rs").read_text(encoding="utf-8")
     renderer = (target_root / "sim/particle_fx.rs").read_text(encoding="utf-8")
     sprites = (target_root / "sim/sprites.rs").read_text(encoding="utf-8")
     engine = (target_root / "sim/engine.rs").read_text(encoding="utf-8")
     tests = (target_root / "sim/tests.rs").read_text(encoding="utf-8")
+    gpu_fx_sim = gpu_fx_sim_path.read_text(encoding="utf-8")
     required = (
         ('"ec.sim.trapcodeparticular"', registry),
         ("pub(super) fn particular_plan", renderer),
@@ -77,6 +97,8 @@ def main() -> None:
         ("pub sub_emitter_count: u32", engine),
         ("collision_plane_y = (pr.e(\"collision/enabled\") == 1)", renderer),
         ("Shape::SphereLit", sprites),
+        ("EFFECTCRAFT_TRAPCODE_PARTICULAR_SPHERE_LIT_GPU_FALLBACK_V1", gpu_fx_sim),
+        ("Shape::SphereLit { .. } => return None,", gpu_fx_sim),
         ("lighting/direction", registry),
         ("particular_sphere_lighting_parameters_change_the_rendered_frame", tests),
         ("subEmitter/trigger", registry),
