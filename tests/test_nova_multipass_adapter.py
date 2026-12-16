@@ -41,6 +41,17 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
         }
         """
 
+    def test_renames_legacy_sample_identifier(self):
+        source = "vec4 sample(vec2 uv) { return sample(uv); }"
+        self.assertEqual(
+            MODULE.normalize_legacy_glsl_reserved_identifiers(source),
+            "vec4 sampleColor(vec2 uv) { return sampleColor(uv); }",
+        )
+
+    def test_leaves_sample_in_comments_unchanged(self):
+        source = "// sample is mentioned here\nvoid main() {}"
+        self.assertEqual(MODULE.normalize_legacy_glsl_reserved_identifiers(source), source)
+
     def test_normalizes_declared_legacy_texture2dcv_sampler(self):
         xml = ET.fromstring("""
         <effect><params><texture id="inputImg" src="content"/></params></effect>
