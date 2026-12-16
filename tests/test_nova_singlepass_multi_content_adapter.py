@@ -160,6 +160,21 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertIn('name: "acParam_smooth"', binding)
         self.assertIn('params: &["smooth"]', binding)
 
+    def test_aliases_length_uniform_but_preserves_builtin_length_calls(self):
+        self.assertEqual(runtime.glsl_uniform_name("length"), "acParam_length")
+        source = (
+            "uniform float length; "
+            "void main() { float span = length; "
+            "float magnitude = length(vec2(1.0)); "
+            "fragColor = vec4(span + magnitude); }"
+        )
+        rewritten = runtime.rename_glsl_identifiers(
+            source, {"length": runtime.glsl_uniform_name("length")}
+        )
+        self.assertIn("uniform float acParam_length", rewritten)
+        self.assertIn("float span = acParam_length", rewritten)
+        self.assertIn("length(vec2(1.0))", rewritten)
+
     def test_rejects_unknown_texture_wrapper(self):
         self.assertIsNone(
             runtime.normalize_gles_shader_source(
