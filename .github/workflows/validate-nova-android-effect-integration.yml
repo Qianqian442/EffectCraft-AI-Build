@@ -80,11 +80,13 @@ jobs:
           assert "float saturate(float x)" in function_normalized, function_normalized
           assert "#define saturate(x)" not in function_normalized, function_normalized
           assert "textureSize(otherTexture, 0)" not in normalized
-          stage_source = "uniform float smooth;\nsmooth in vec2 uv;\nfloat x = smooth;"
+          stage_source = "uniform float smooth;\nsmooth in vec2 uv;\nfloat x = smooth;\nvec2 centroid;\ncentroid in vec2 uv2;"
           stage_normalized = module.normalize_gles_reserved_identifiers(stage_source)
           assert "uniform float novaSmooth;" in stage_normalized, stage_normalized
           assert "smooth in vec2 uv;" in stage_normalized, stage_normalized
           assert "float x = novaSmooth;" in stage_normalized, stage_normalized
+          assert "vec2 novaCentroid;" in stage_normalized, stage_normalized
+          assert "centroid in vec2 uv2;" in stage_normalized, stage_normalized
           vertex_stage_source = """
           varying mat4 invOrient;
           void main() {
