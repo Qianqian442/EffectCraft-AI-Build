@@ -46,6 +46,19 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertNotIn("texture2DCv", normalized)
         self.assertNotIn("gl_FragColor", normalized)
 
+    def test_normalizes_legacy_texture_size_and_reserved_sample_identifier(self):
+        source = (
+            "vec4 sample(vec2 uv) { return texture(inputImg, uv); } "
+            "void main() { vec2 size = getTexSize(inputImg.size); "
+            "gl_FragColor = sample(acScreenNorm); }"
+        )
+        normalized = runtime.normalize_gles_shader_source(source)
+        self.assertIsNotNone(normalized)
+        self.assertIn("vec4 sampleValue(vec2 uv)", normalized)
+        self.assertIn("vec2(textureSize(inputImg, 0))", normalized)
+        self.assertIn("sampleValue(acScreenNorm)", normalized)
+        self.assertIn("fragColor", normalized)
+
     def test_rejects_unknown_texture_wrapper(self):
         self.assertIsNone(
             runtime.normalize_gles_shader_source(
