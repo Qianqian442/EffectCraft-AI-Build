@@ -1,3 +1,4 @@
+# [reuse-runtime-artifacts] Reuse verified Box64, Box86, FEXCore, QEMU and AEX runtime artifacts from run 49714859989; rebuild only the Ae APK.
 # [reuse-runtime-artifacts] Assemble current Ae test APK from the latest integrated source, including unified plug-in import and AEP media relinking.
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for the Ae native-timeline touch fix.
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for this source-only APK retry.
