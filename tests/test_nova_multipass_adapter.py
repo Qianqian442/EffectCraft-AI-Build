@@ -41,6 +41,29 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
         }
         """
 
+    def test_normalizes_declared_legacy_texture2dcv_sampler(self):
+        xml = ET.fromstring("""
+        <effect><params><texture id="inputImg" src="content"/></params></effect>
+        """)
+        source = "void main(){ vec4 c = texture2DCv(inputImg.texture, uv); }"
+        self.assertEqual(
+            MODULE.normalize_legacy_texture2dcv(xml, source),
+            "void main(){ vec4 c = texture(inputImg, uv); }",
+        )
+
+    def test_normalizes_sampler2d_function_parameter(self):
+        xml = ET.fromstring("<effect><params/></effect>")
+        source = "vec4 sample(sampler2D t, vec2 uv) { return texture2DCv(t, uv); }"
+        self.assertEqual(
+            MODULE.normalize_legacy_texture2dcv(xml, source),
+            "vec4 sample(sampler2D t, vec2 uv) { return texture(t, uv); }",
+        )
+
+    def test_rejects_undeclared_legacy_sampler(self):
+        xml = ET.fromstring("<effect><params><texture id='inputImg'/></params></effect>")
+        source = "void main(){ vec4 c = texture2DCv(externalTex.texture, uv); }"
+        self.assertIsNone(MODULE.normalize_legacy_texture2dcv(xml, source))
+
     def test_accepts_single_src_type_content_alias(self):
         xml = ET.fromstring("""
         <effect><params><texture id="inputImg" srcType="content"/></params></effect>
