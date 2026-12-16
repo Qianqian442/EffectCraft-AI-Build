@@ -91,6 +91,15 @@ def normalize_gles_reserved_identifiers(shader_source: str) -> str:
     return re.sub(r"\bsmooth\b(?!\s+(?:in|out)\b)", "novaSmooth", shader_source)
 
 
+def is_vertex_stage_shader_source(shader_source: str) -> bool:
+    """Identify vertex-stage snippets that cannot be compiled as fragment shaders."""
+    return bool(
+        re.search(r"\bvertShaderInit\s*\(", shader_source)
+        or re.search(r"\bgl_Position\b", shader_source)
+        or re.search(r"^\s*attribute\s+", shader_source, re.MULTILINE)
+    )
+
+
 def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
     """Translate the reviewed Alight Motion content-image dialect to GLES3."""
     # Only adapt the single content input. Intermediate/multipass textures
@@ -203,6 +212,10 @@ def is_auto_gles_candidate(
     """Conservative structural gate for one-input, one-pass GLES3 image shaders."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return False
+    # Some catalogue rows are tagged as image effects but embed vertex-stage code.
+    # The Android renderer currently compiles only fragment-stage image shaders.
+    if is_vertex_stage_shader_source(shader_source):
+        return False
     if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
         return False
     params_node = xml_root.find("params") if xml_root is not None else None
@@ -267,6 +280,8 @@ def auto_gles_candidate_rejection_reason(
     """Explain why a single-pass image GLSL candidate is not in the GLES runtime."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return "not_single_pass_image_glsl"
+    if is_vertex_stage_shader_source(shader_source):
+        return "vertex_stage_shader_source"
     if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
         return "missing_or_disabled_xml_catalog"
     params_node = xml_root.find("params")
