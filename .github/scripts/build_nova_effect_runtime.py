@@ -78,6 +78,11 @@ RUNNABLE_PARAM_CONTRACTS = {
 }
 RUNNABLE_SOURCE_IDS = frozenset(RUNNABLE_PARAM_CONTRACTS)
 
+
+def texture_source_type(node: ET.Element) -> str | None:
+    """Read both legacy Nova `src` and Alight Motion `srcType` texture attributes."""
+    return node.get("src") or node.get("srcType")
+
 # Reviewed two-pass effects: one content texture, one same-size intermediate buffer,
 # one target in pass 0, and a final pass 1. This is intentionally a pinned subset.
 RUNNABLE_MULTIPASS_SOURCE_IDS = frozenset({
@@ -169,7 +174,7 @@ def is_auto_gles_candidate(
         node for node in nodes
         if node.tag.lower() not in ("texture", "section", "tip")
     ]
-    if len(textures) != 1 or textures[0].get("id") != "inputImg" or textures[0].get("src") != "content":
+    if len(textures) != 1 or textures[0].get("id") != "inputImg" or texture_source_type(textures[0]) != "content":
         return False
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
         return False
@@ -306,7 +311,7 @@ def is_auto_gles_multipass_candidate(
         return False
     input_nodes = [node for node in textures if node.get("id") == "inputImg"]
     buffer_nodes = [node for node in textures if node.get("id") != "inputImg"]
-    if len(input_nodes) != 1 or input_nodes[0].get("src") != "content":
+    if len(input_nodes) != 1 or texture_source_type(input_nodes[0]) != "content":
         return False
     if not buffer_nodes or any(node.get("src") != "buffer" for node in buffer_nodes):
         return False
@@ -686,7 +691,7 @@ def main() -> int:
                     if is_multipass_runtime:
                         input_texture_nodes = [
                             node for node in texture_nodes
-                            if node.get("id") == "inputImg" and node.get("src") == "content"
+                            if node.get("id") == "inputImg" and texture_source_type(node) == "content"
                         ]
                         buffer_texture_nodes = [
                             node for node in texture_nodes
@@ -698,7 +703,7 @@ def main() -> int:
                             or len(buffer_texture_nodes) != len(texture_nodes) - 1
                         ):
                             raise ValueError(f"{effect_id}: reviewed multipass buffer-texture contract changed")
-                    elif len(texture_nodes) != 1 or texture_nodes[0].get("id") != "inputImg" or texture_nodes[0].get("src") != "content":
+                    elif len(texture_nodes) != 1 or texture_nodes[0].get("id") != "inputImg" or texture_source_type(texture_nodes[0]) != "content":
                         raise ValueError(f"{effect_id}: only inputImg sourced from content is supported in this single-pass batch")
                     expected_param_ids = []
                     for node in control_nodes:
