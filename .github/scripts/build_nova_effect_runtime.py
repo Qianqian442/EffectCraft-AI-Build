@@ -331,6 +331,9 @@ def normalize_gles_shader_source(shader_source: str) -> str | None:
     # identifiers while preserving all call sites and local-variable references.
     normalized = re.sub(r"\bsample\b", "sampleValue", normalized)
     normalized = re.sub(r"\bfilter\b", "filterValue", normalized)
+    # centroid is a GLES interpolation qualifier and cannot be used as a local identifier.
+    # Preserve the legal `centroid in` interface qualifier, but rename variable uses.
+    normalized = re.sub(r"\\bcentroid\\b(?!\\s+(?:in|varying)\\b)", "centroidValue", normalized)
     # saturate is common in legacy shader dialects but is not a GLSL ES builtin.
     # Supply type-correct overloads only when the source has calls but no helper.
     masked = _mask_glsl_comments(normalized)
