@@ -1423,7 +1423,7 @@ jobs:
               if old not in s: raise SystemExit('header insertion point not found')
               s=s.replace(old,new,1)
           p.write_text(s)"""
-          new = """if "EFFECTCRAFT_ANDROID_RESPONSIVE_HEADER_SCROLL_V1" in s:
+          new = """if s.count("if export_response.clicked()") == 1:
               # The responsive header already keeps the original Export action in right_side().
               # Do not add a second pinned control over the scrollable toolbar.
               if s.count("if export_response.clicked()") != 1:
