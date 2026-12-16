@@ -230,7 +230,7 @@ def is_auto_gles_candidate(
         return False
     if len(set(ids)) != len(ids):
         return False
-    if re.search(r"\buniform\b", shader_source):
+    if not has_compatible_source_uniform_declarations(xml_root, shader_source):
         return False
     if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
         return False
@@ -803,6 +803,8 @@ def main() -> int:
                             f'UniformBinding {{ name: "{name}", kind: UniformKind::{rust_kind}, texture_source: None, params: &[] }}'
                         )
 
+                    if not has_compatible_source_uniform_declarations(xml_root, shader_source):
+                        raise ValueError(f"{effect_id}: source uniform declarations do not match the XML/host contract")
                     manifest["description"] = (
                         "GLES3 双 Pass 执行入口已接入；仍需设备像素验收。"
                         if is_multipass_runtime
@@ -935,7 +937,7 @@ def main() -> int:
         raise SystemExit(
             "Nova GLES runtime fell below the reviewed baseline of 583 single-pass + 33 multipass effects; "
             f"got total={len(runnable_manifests)}, single-pass={len(runnable_manifests) - len(runnable_multipass_source_ids)}, "
-            f"multipass={len(runnable_multipass_source_ids)}"
+            f"multipass={len(runnable_multipass_source_ids)}, runnable_ids={runnable_source_ids!r}, skipped={skipped!r}"
         )
     (out / "nova-effects-catalog.json").write_text(
         json.dumps({
