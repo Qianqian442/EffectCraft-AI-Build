@@ -125,7 +125,10 @@ GLSL_CONTROL_UNIFORMS = {
     "selector": ("int", "Int"),
     "color": ("vec4", "Vec4"),
     "point": ("vec2", "Vec2"),
-    "hue-disc": ("float", "Float"),
+    # hue-disc remains catalog-only: its shader contract is a two-component
+    # (hue, saturation) vector, while PluginParams currently stores it as a
+    # scalar angle. Do not emit a broken scalar uniform until that value type
+    # is represented end-to-end in the editor and renderer.
     "xyz": ("vec3", "Vec3"),
     "orient": ("vec3", "Vec3"),
 }
