@@ -183,6 +183,22 @@ def strip_compatible_source_uniform_declarations(shader_source: str) -> str:
     return re.sub(r"(?m)^[ \t]*uniform\b[^\n]*(?:\n|$)", "", shader_source)
 
 
+def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | None:
+    """Return sampler IDs when every declared input aliases the current content frame."""
+    if not textures:
+        return None
+    ids = [node.get("id", "") for node in textures]
+    if (
+        len(set(ids)) != len(ids)
+        or "inputImg" not in ids
+        or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in ids)
+        or any(node.get("src") != "content" for node in textures)
+        or any(set(node.attrib) - {"id", "src"} for node in textures)
+    ):
+        return None
+    return ids
+
+
 def is_auto_gles_candidate(
     source_stage: str,
     source_impl: str,
@@ -190,7 +206,7 @@ def is_auto_gles_candidate(
     xml_root: ET.Element | None,
     shader_source: str,
 ) -> bool:
-    """Conservative structural gate for one-input, one-pass GLES3 image shaders."""
+    """Conservative gate for one-pass GLES3 shaders with same-frame content aliases."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return False
     if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
@@ -198,11 +214,12 @@ def is_auto_gles_candidate(
     params_node = xml_root.find("params") if xml_root is not None else None
     nodes = list(params_node) if params_node is not None else []
     textures = [node for node in nodes if node.tag.lower() == "texture"]
+    texture_ids = single_pass_content_texture_ids(textures)
     controls = [
         node for node in nodes
         if node.tag.lower() not in ("texture", "section", "tip")
     ]
-    if len(textures) != 1 or textures[0].get("id") != "inputImg" or textures[0].get("src") != "content":
+    if texture_ids is None:
         return False
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
         return False
@@ -211,27 +228,24 @@ def is_auto_gles_candidate(
         return False
     if len(set(ids)) != len(ids):
         return False
-    # This runtime generates the host and parameter uniform declarations itself.
-    # Extension/version directives would be placed after generated precision declarations.
-    if not has_compatible_source_uniform_declarations(xml_root, shader_source):
+    if re.search(r"\buniform\b", shader_source):
         return False
     if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
         return False
-    # 3D mesh vertex attributes are not present in the 2D fullscreen-quad path.
     if re.search(r"\bvs_(?:COLOR\d+|TEXCOORD[1-9]\d*)\b", shader_source):
         return False
     host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return False
     sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
-    if sampler_names - {"inputImg"}:
+    if sampler_names - set(texture_ids):
         return False
-    # This runtime binds a sampler2D, not sampler2DArray/cube textures.
-    for call in re.finditer(r"\btexture\s*\(\s*inputImg\s*,([^;]+?)\)", shader_source):
-        coordinate = call.group(1)
-        if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", coordinate):
-            return False
-    # Reject source globals that are not declared in the shader or XML controls.
+    # All aliases resolve to the same content frame; reject non-2D sampler coordinates.
+    for texture_id in texture_ids:
+        for call in re.finditer(rf"\btexture\s*\(\s*{re.escape(texture_id)}\s*,([^;]+?)\)", shader_source):
+            coordinate = call.group(1)
+            if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", coordinate):
+                return False
     declared_private = set(re.findall(
         r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler2D)\s+(_[A-Za-z]\w*)",
         shader_source,
@@ -241,7 +255,6 @@ def is_auto_gles_candidate(
     unknown_private = set(re.findall(r"\b_[A-Za-z]\w*\b", shader_source)) - declared_private - macro_private - parameter_ids
     if unknown_private:
         return False
-    # Some NodeVideo snippets depend on host-injected Unity matrix globals.
     if re.search(r"\bhlslcc_mtx[A-Za-z0-9_]*\b", shader_source):
         return False
     return True
@@ -263,8 +276,8 @@ def auto_gles_candidate_rejection_reason(
     nodes = list(params_node) if params_node is not None else []
     textures = [node for node in nodes if node.tag.lower() == "texture"]
     controls = [node for node in nodes if node.tag.lower() not in ("texture", "section", "tip")]
-    if len(textures) != 1 or textures[0].get("id") != "inputImg" or textures[0].get("src") != "content":
-        return "texture_contract_not_single_content_input"
+    if single_pass_content_texture_ids(textures) is None:
+        return "texture_contract_not_content_alias_inputs"
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
         return "unsupported_parameter_control_type"
     ids = [node.get("id") for node in controls]
@@ -281,12 +294,14 @@ def auto_gles_candidate_rejection_reason(
     host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return "unsupported_host_uniform"
+    texture_ids = single_pass_content_texture_ids(textures) or []
     sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
-    if sampler_names - {"inputImg"}:
+    if sampler_names - set(texture_ids):
         return "undeclared_external_sampler"
-    for call in re.finditer(r"\btexture\s*\(\s*inputImg\s*,([^;]+?)\)", shader_source):
-        if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", call.group(1)):
-            return "unsupported_texture_coordinate_shape"
+    for texture_id in texture_ids:
+        for call in re.finditer(rf"\btexture\s*\(\s*{re.escape(texture_id)}\s*,([^;]+?)\)", shader_source):
+            if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", call.group(1)):
+                return "unsupported_texture_coordinate_shape"
     declared_private = set(re.findall(
         r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler2D)\s+(_[A-Za-z]\w*)",
         shader_source,
@@ -730,8 +745,8 @@ def main() -> int:
                             or len(buffer_texture_nodes) != len(texture_nodes) - 1
                         ):
                             raise ValueError(f"{effect_id}: reviewed multipass buffer-texture contract changed")
-                    elif len(texture_nodes) != 1 or texture_nodes[0].get("id") != "inputImg" or texture_nodes[0].get("src") != "content":
-                        raise ValueError(f"{effect_id}: only inputImg sourced from content is supported in this single-pass batch")
+                    elif single_pass_content_texture_ids(texture_nodes) is None:
+                        raise ValueError(f"{effect_id}: single-pass textures must be unique aliases of the current content frame")
                     expected_param_ids = []
                     for node in control_nodes:
                         ident = node.get("id", "")
@@ -838,7 +853,8 @@ def main() -> int:
                     else:
                         pass_source = "    passes: &[PassSpec { scale: 1.0, targets: &[], skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[] }],\n"
                         texture_rows = [
-                            'TextureSpec { name: "inputImg", source: TextureSource::Buffer, scale: 1.0 }'
+                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, scale: 1.0 }}'
+                            for node in texture_nodes
                         ]
 
                     runnable_manifests.append(rust_raw(manifest_json))
