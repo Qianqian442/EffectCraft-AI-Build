@@ -182,6 +182,74 @@ def strip_compatible_source_uniform_declarations(shader_source: str) -> str:
     """Remove declarations already regenerated from the reviewed XML/host contract."""
     return re.sub(r"(?m)^[ \t]*uniform\b[^\n]*(?:\n|$)", "", shader_source)
 
+def _mask_glsl_comments(source: str) -> str:
+    """Replace comments with spaces while preserving offsets for safe source rewrites."""
+    return re.sub(r"//[^\n]*|/\*.*?\*/", lambda m: " " * len(m.group(0)), source, flags=re.DOTALL)
+
+
+def _split_glsl_call_arguments(source: str) -> list[str]:
+    arguments: list[str] = []
+    start = 0
+    depth = 0
+    for index, char in enumerate(source):
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+        elif char == "," and depth == 0:
+            arguments.append(source[start:index].strip())
+            start = index + 1
+    arguments.append(source[start:].strip())
+    return arguments
+
+
+def normalize_legacy_texture2dcv(xml_root: ET.Element | None, shader_source: str) -> str | None:
+    """Translate legacy Alight sampler wrappers only when their sampler bindings are declared."""
+    code = _mask_glsl_comments(shader_source)
+    calls = list(re.finditer(r"\btexture2DCv\s*\(", code))
+    if not calls:
+        return shader_source
+    params_node = xml_root.find("params") if xml_root is not None else None
+    declared = {
+        node.get("id", "")
+        for node in list(params_node) if params_node is not None
+        if node.tag.lower() == "texture"
+    }
+    declared.update(re.findall(
+        r"\b(?:uniform\s+)?(?:lowp\s+|mediump\s+|highp\s+)?sampler2D\s+([A-Za-z_][A-Za-z0-9_]*)\b",
+        code,
+    ))
+    rewrites: list[tuple[int, int, str]] = []
+    for call in calls:
+        open_paren = code.find("(", call.start(), call.end())
+        depth = 1
+        close_paren = open_paren + 1
+        while close_paren < len(code) and depth:
+            if code[close_paren] == "(":
+                depth += 1
+            elif code[close_paren] == ")":
+                depth -= 1
+            close_paren += 1
+        if depth != 0:
+            return None
+        args = _split_glsl_call_arguments(code[open_paren + 1:close_paren - 1])
+        if len(args) != 2:
+            return None
+        sampler_match = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)(?:\.texture)?", args[0])
+        if not sampler_match:
+            return None
+        sampler = sampler_match.group(1)
+        if sampler not in declared:
+            return None
+        rewrites.append((call.start(), close_paren, f"texture({sampler}, {args[1]})"))
+    normalized = shader_source
+    for start, end, replacement in reversed(rewrites):
+        normalized = normalized[:start] + replacement + normalized[end:]
+    if re.search(r"\btexture2DCv\s*\(|\b[A-Za-z_][A-Za-z0-9_]*\.texture\b", _mask_glsl_comments(normalized)):
+        return None
+    return normalized
+
+
 
 def normalize_gles_shader_source(shader_source: str) -> str | None:
     """Translate a small, semantics-preserving legacy sampler/output dialect to GLES 3."""
@@ -257,6 +325,8 @@ def is_auto_gles_candidate(
     if any(not ident or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in ids):
         return False
     if len(set(ids)) != len(ids):
+        return False
+    if normalize_legacy_texture2dcv(xml_root, shader_source) is None:
         return False
     if not has_compatible_source_uniform_declarations(xml_root, shader_source):
         return False
@@ -429,6 +499,8 @@ def is_auto_gles_multipass_candidate(
         return False
 
     if "acPass" not in shader_source:
+        return False
+    if normalize_legacy_texture2dcv(xml_root, shader_source) is None:
         return False
     if re.search(r"\buniform\b", shader_source):
         return False
@@ -680,6 +752,10 @@ def main() -> int:
                 raw_category = (item.get("category") or "other").strip().lower()
                 source_stage = (item.get("stage") or "image").strip().lower()
                 source_impl = (item.get("impl") or "none").strip().lower()
+                if source_impl == "glsl" and source_stage == "image" and shader_source:
+                    normalized_shader = normalize_legacy_texture2dcv(xml_root, shader_source)
+                    if normalized_shader is not None:
+                        shader_source = normalized_shader
                 category_label = "Nova · " + CATEGORY_ZH.get(raw_category, "其他效果")
                 if source_impl == "glsl" and source_stage == "image" and pass_count <= 1 and shader_source:
                     execution_class = "glsl_image_single_pass_candidates"
