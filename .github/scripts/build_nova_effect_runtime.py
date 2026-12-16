@@ -133,6 +133,30 @@ GLSL_CONTROL_UNIFORMS = {
     "orient": ("vec3", "Vec3"),
 }
 
+# GLSL ES reserved words cannot be emitted as generated uniform identifiers.
+# Keep the public effect parameter IDs stable and alias only the shader-side name.
+GLSL_RESERVED_IDENTIFIERS = frozenset({
+    "attribute", "const", "uniform", "varying", "buffer", "shared",
+    "coherent", "volatile", "restrict", "readonly", "writeonly",
+    "atomic_uint", "layout", "centroid", "flat", "smooth",
+    "noperspective", "patch", "sample", "break", "continue", "do",
+    "for", "while", "switch", "case", "default", "if", "else",
+    "subroutine", "in", "out", "inout", "float", "double", "int",
+    "void", "bool", "true", "false", "invariant", "precise",
+})
+
+
+def glsl_uniform_name(identifier: str) -> str:
+    return f"acParam_{identifier}" if identifier in GLSL_RESERVED_IDENTIFIERS else identifier
+
+
+def rename_glsl_identifiers(source: str, aliases: dict[str, str]) -> str:
+    for original, replacement in sorted(aliases.items(), key=lambda item: -len(item[0])):
+        if original != replacement:
+            source = re.sub(rf"\\b{re.escape(original)}\\b", replacement, source)
+    return source
+
+
 GLSL_HOST_UNIFORMS = {
     "acScreenSize": ("vec2", "Vec2"),
     "acResolution": ("vec2", "Vec2"),
@@ -916,26 +940,31 @@ def main() -> int:
 
                     declarations = []
                     uniform_rows = []
+                    shader_identifier_aliases = {}
                     for texture_node in texture_nodes:
                         texture_name = texture_node.get("id")
-                        declarations.append(f"uniform sampler2D {texture_name};")
+                        shader_texture_name = glsl_uniform_name(texture_name)
+                        shader_identifier_aliases[texture_name] = shader_texture_name
+                        declarations.append(f"uniform sampler2D {shader_texture_name};")
                         uniform_rows.append(
-                            f'UniformBinding {{ name: "{texture_name}", kind: UniformKind::Sampler2D, texture_source: Some(TextureSource::Buffer), params: &[] }}'
+                            f'UniformBinding {{ name: "{shader_texture_name}", kind: UniformKind::Sampler2D, texture_source: Some(TextureSource::Buffer), params: &[] }}'
                         )
                     for node in control_nodes:
                         control_type = node.tag.lower()
                         glsl_type, rust_kind = GLSL_CONTROL_UNIFORMS[control_type]
                         ident = node.get("id")
-                        declarations.append(f"uniform {glsl_type} {ident};")
+                        shader_ident = glsl_uniform_name(ident)
+                        shader_identifier_aliases[ident] = shader_ident
+                        declarations.append(f"uniform {glsl_type} {shader_ident};")
                         if control_type in ("xyz", "orient"):
                             vector_params = [f"{ident}_{axis}" for axis in ("x", "y", "z")]
                             params_source = ", ".join(rust_str(value) for value in vector_params)
                             uniform_rows.append(
-                                f'UniformBinding {{ name: "{ident}", kind: UniformKind::Vec3, texture_source: None, params: &[{params_source}] }}'
+                                f'UniformBinding {{ name: "{shader_ident}", kind: UniformKind::Vec3, texture_source: None, params: &[{params_source}] }}'
                             )
                         else:
                             uniform_rows.append(
-                                f'UniformBinding {{ name: "{ident}", kind: UniformKind::{rust_kind}, texture_source: None, params: &["{ident}"] }}'
+                                f'UniformBinding {{ name: "{shader_ident}", kind: UniformKind::{rust_kind}, texture_source: None, params: &["{ident}"] }}'
                             )
 
                     host_names = [
@@ -960,6 +989,8 @@ def main() -> int:
 
                     if not has_compatible_source_uniform_declarations(xml_root, shader_source):
                         raise ValueError(f"{effect_id}: source uniform declarations do not match the XML/host contract")
+                    # Keep manifest/parameter IDs unchanged; only the GLES uniform namespace is aliased.
+                    shader_source = rename_glsl_identifiers(shader_source, shader_identifier_aliases)
                     manifest["description"] = (
                         "GLES3 双 Pass 执行入口已接入；仍需设备像素验收。"
                         if is_multipass_runtime
