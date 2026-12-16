@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Route QQ-received plug-in files to Ae and open the plug-in picker in QQ's receive folder."""
+"""Route shared plug-in files to Ae through Android SAF; keep QQ share intents compatible."""
 from __future__ import annotations
 
 import os
@@ -130,7 +130,7 @@ def patch_saf_activity(builder: Path) -> None:
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("*/*");
-            // Download is only the initial view. The system picker remains fully navigable.
+            // Download is only the initial view; the system document picker remains fully navigable.
             intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
                 DocumentsContract.buildDocumentUri(
                     "com.android.externalstorage.documents", "primary:Download"));
@@ -157,14 +157,14 @@ def patch_android_shell(builder: Path) -> None:
         return
 
     fn_anchor = "fn saf_dialog_async(bridge: saf::Bridge, state: Arc<SafState>, dialog: effectcraft_ui_egui::FileDialog, done: effectcraft_ui_egui::DialogDone) {\n"
-    helper = r'''/// Open the Android system picker at QQ's shared receive folder for plug-in file types.
+    helper = r'''/// Open the unrestricted Android system document picker for plug-in file types.
 fn saf_open_plugin_paths(bridge: &saf::Bridge, state: &SafState) -> Vec<String> {
     let id = saf_next_id(state);
     match bridge.pick_plugin_open_blocking_worker(id, saf::PICK_TIMEOUT) {
         Ok(saf::PickAnswer::Paths(paths)) => paths,
         Ok(saf::PickAnswer::Cancelled) => Vec::new(),
         Err(error) => {
-            log::error!("Android QQ plug-in picker: {error}");
+            log::error!("Android plug-in document picker: {error}");
             Vec::new()
         }
     }
