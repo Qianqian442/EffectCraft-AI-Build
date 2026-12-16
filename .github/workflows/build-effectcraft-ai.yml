@@ -1414,27 +1414,26 @@ jobs:
           python3 - <<'PY'
           import os
           from pathlib import Path
-          import re
-          p = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/ui-egui/src/header.rs"
-          s = p.read_text(encoding="utf-8")
-          count = s.count("if export_response.clicked()")
-          if count == 0:
-              pattern = re.compile(r"(?m)^([ \\t]*)workspace_tabs\\(app, ui, p, rx, left, cy\\);[ \\t]*$")
-              match = pattern.search(s)
-              if not match:
-                  raise SystemExit("Could not safely install Export control: the right_side workspace anchor was not found.")
-              indent = match.group(1)
-              rows = [
-                  f"{indent}let export_rect = Rect::from_min_size(pos2(left + 8.0, cy - 13.0), vec2(64.0, 26.0));",
-                  f'{indent}let export_response = ui.put(export_rect, egui::Button::new(tr("Export")));',
-                  f'{indent}app.auto.add_response("header.export", &export_response, "Export");',
-                  f"{indent}if export_response.clicked() {{",
-                  f"{indent}    app.show_panel(crate::dock::PanelKind::RenderQueue);",
-                  f"{indent}}}",
-                  f"{indent}workspace_tabs(app, ui, p, rx, left + 80.0, cy);",
-              ]
-              s = s[:match.start()] + "\n".join(rows) + s[match.end():]
-              p.write_text(s, encoding="utf-8")
+          target = "workspace_tabs(app, ui, p, rx, left, cy);"
+          if s.count(target) != 1:
+              raise SystemExit(f"Expected one right_side workspace anchor, found {s.count(target)}.")
+          at = s.index(target)
+          line_start = s.rfind("\\n", 0, at) + 1
+          line_end = s.find("\\n", at)
+          if line_end < 0:
+              line_end = len(s)
+          indent = s[line_start:at]
+          rows = [
+              f"{indent}let export_rect = Rect::from_min_size(pos2(left + 8.0, cy - 13.0), vec2(64.0, 26.0));",
+              f'{indent}let export_response = ui.put(export_rect, egui::Button::new(tr("Export")));',
+              f'{indent}app.auto.add_response("header.export", &export_response, "Export");',
+              f"{indent}if export_response.clicked() {{",
+              f"{indent}    app.show_panel(crate::dock::PanelKind::RenderQueue);",
+              f"{indent}}}",
+              f"{indent}workspace_tabs(app, ui, p, rx, left + 80.0, cy);",
+          ]
+          s = s[:line_start] + "\\n".join(rows) + s[line_end:]
+          p.write_text(s, encoding="utf-8")
               print("Installed one Export control at the header tool/right-side boundary.")
           elif count != 1:
               raise SystemExit(f"Expected exactly one existing Export handler, found {count}.")
