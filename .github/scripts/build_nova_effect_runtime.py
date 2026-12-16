@@ -153,7 +153,7 @@ def glsl_uniform_name(identifier: str) -> str:
 def rename_glsl_identifiers(source: str, aliases: dict[str, str]) -> str:
     for original, replacement in sorted(aliases.items(), key=lambda item: -len(item[0])):
         if original != replacement:
-            source = re.sub(rf"\\b{re.escape(original)}\\b", replacement, source)
+            source = re.sub(rf"\b{re.escape(original)}\b", replacement, source)
     return source
 
 
