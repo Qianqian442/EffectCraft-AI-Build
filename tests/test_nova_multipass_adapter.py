@@ -65,6 +65,36 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
             "nova.effect.unlisted.safechain", "image", "glsl", 3, self.xml, shader
         ))
 
+    def test_accepts_matching_source_uniform_declarations(self):
+        xml = ET.fromstring("""
+        <effect><params>
+          <texture id="inputImg" src="content"/>
+          <selector id="mode"/>
+          <slider id="amount"/>
+          <point id="center"/>
+        </params></effect>
+        """)
+        shader = """
+        uniform sampler2D inputImg;
+        uniform vec2 acScreenNorm;
+        uniform float acAspect;
+        uniform int mode;
+        uniform float amount;
+        uniform vec2 center;
+        void main() { fragColor = texture(inputImg, acScreenNorm); }
+        """
+        self.assertTrue(MODULE.has_compatible_source_uniform_declarations(xml, shader))
+        self.assertEqual(
+            MODULE.strip_compatible_source_uniform_declarations(shader).count("uniform"), 0
+        )
+
+    def test_rejects_source_uniform_type_mismatch(self):
+        xml = ET.fromstring("""
+        <effect><params><slider id="amount"/></params></effect>
+        """)
+        shader = "uniform int amount; void main() {}"
+        self.assertFalse(MODULE.has_compatible_source_uniform_declarations(xml, shader))
+
     def test_rejects_non_buffer_target(self):
         xml = ET.fromstring(ET.tostring(self.xml, encoding="unicode").replace(
             'target="blurB"', 'target="notDeclared"'
