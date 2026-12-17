@@ -43,13 +43,14 @@ def patch_header(root: Path) -> None:
         Err(error) => { app.ui.status = error; None }
     });
     if let Some(layout) = returned {
-        // Returning to Ae means the parent Activity is already the requested layout.
-        // Re-launching Ae through the AM/CapCraft-only JNI method would report a false error.
-        if layout != "Ae" {
+        if let Some(message) = layout.strip_prefix("ERROR:") {
+            app.ui.status = format!("原生布局启动失败：{message}");
+        } else if layout == "AM" || layout == "CapCraft" {
             if let Some(open) = app.hooks.open_native_layout.as_ref() {
                 if let Err(error) = open(&layout) { app.ui.status = error; }
             }
         }
+        // "Ae" returns to the host Activity, which is already the Ae editor.
     }
 """,
         "native layout result polling",
@@ -61,28 +62,19 @@ def patch_header(root: Path) -> None:
         "native layout button placement",
     )
     anchor = "/// The Discord pill and the GitHub and website buttons, right to left from `rx`; returns the new `rx`.\n"
-    helper = r'''/// Native layout selector. Ae and AM are real workspaces in this same Android Activity.
-/// CapCraft remains disabled until its separately packaged native module is actually embedded.
+    helper = r'''/// Launch the original open-source AM and CapCraft Activities embedded in this APK.
 fn native_layout_buttons(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, mut rx: f32, cy: f32) -> f32 {
     let t = app.tokens;
     for (label, layout, width) in [("CapCraft", "CapCraft", 58.0), ("AM", "AM", 34.0), ("Ae", "Ae", 34.0)] {
         let r = Rect::from_min_max(pos2(rx - width, cy - 12.0), pos2(rx, cy + 12.0));
-        let selected = match layout {
-            "Ae" => app.ui.workspace != "AM 竖屏",
-            "AM" => app.ui.workspace == "AM 竖屏",
-            _ => false,
-        };
+        let selected = layout == "Ae";
         let response = ui.interact(r, egui::Id::new(("native-layout", layout)), Sense::click());
         p.rect_filled(r, 7.0, if selected { t.accent } else if response.hovered() { t.hover } else { t.panel_bg });
         p.text(r.center(), Align2::CENTER_CENTER, label, Tokens::semibold(10.0), t.text);
         if response.clicked() && !selected {
-            match layout {
-                "AM" => app.set_workspace("AM 竖屏"),
-                "Ae" => app.set_workspace("Default"),
-                "CapCraft" => {
-                    app.ui.status = "CapCraft 原生编辑模块尚未打包进当前 APK，暂不能切换。".to_owned();
-                }
-                _ => {}
+            match app.hooks.open_native_layout.as_ref() {
+                Some(open) => if let Err(error) = open(layout) { app.ui.status = error; },
+                None => app.ui.status = "当前 APK 未包含原生布局模块".to_owned(),
             }
         }
         app.auto.add(&format!("header.nativeLayout.{layout}"), r, label);
