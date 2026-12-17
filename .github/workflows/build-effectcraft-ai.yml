@@ -796,6 +796,9 @@ jobs:
         run: |
           python3 -m py_compile \
             .github/scripts/install_nova_android_effect_runtime.py \
+            .github/scripts/prepare_native_layout_aars.py \
+            .github/scripts/verify_native_layout_aars.py \
+            .github/scripts/verify_native_layout_apk.py \
             .github/scripts/patch_export_dialog.py \
             .github/scripts/fix_android_export_button_crash.py \
             .github/scripts/fix_android_aep_playback_crash.py \
@@ -2370,12 +2373,6 @@ jobs:
 
       - name: Build the original CapCraft editor and Rust renderer as an ARM64 AAR
         shell: bash
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
-          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
-          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
-          FFMPEG_BUILD_JOBS: "2"
-          CARGO_BUILD_JOBS: "2"
         run: |
           set -euo pipefail
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
