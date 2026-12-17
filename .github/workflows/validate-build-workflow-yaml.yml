@@ -35,7 +35,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/build-effectcraft-ai.yml"); puts "Main Android build workflow YAML parses successfully."'
+          ruby - <<'RUBY'
+          require "yaml"
+          begin
+            YAML.parse_file(".github/workflows/build-effectcraft-ai.yml")
+            puts "Main Android build workflow YAML parses successfully."
+          rescue Psych::SyntaxError => error
+            warn "YAML problem: #{error.problem}"
+            warn "Problem location: line #{error.problem_mark.line + 1}, column #{error.problem_mark.column + 1}"
+            warn "Context: #{error.context}"
+            warn "Context location: line #{error.context_mark.line + 1}, column #{error.context_mark.column + 1}"
+            exit 1
+          end
+          RUBY
       - name: Check required native integration stages are present exactly once
         shell: bash
         run: |
