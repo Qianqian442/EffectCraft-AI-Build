@@ -46,7 +46,7 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
     build_source = build_target.read_text(encoding="utf-8")
     build_rewrites = (
         ('manifest.join("../../../../")', 'manifest.join("../..")'),
-        ('root.join("vendor/nova-effects-source/Nova效果库-完整提取.zip")', 'root.join("assets/nova-source/Nova效果库-完整提取.zip")'),
+        ('root.join("vendor/nova-effects-source/Nova效果库-完整提取.zip")', 'root.join(".ae-build/nova-source/Nova效果库-完整提取.zip")'),
         ('root.join(".github/scripts/build_nova_effect_runtime.py")', 'root.join("tools/build_nova_effect_runtime.py")'),
     )
     for old, new in build_rewrites:
@@ -59,7 +59,7 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
     tools_dir = effectcraft / "tools"
     tools_dir.mkdir(parents=True, exist_ok=True)
     (tools_dir / "build_nova_effect_runtime.py").write_bytes(importer.read_bytes())
-    archive_dir = effectcraft / "assets/nova-source"
+    archive_dir = effectcraft / ".ae-build/nova-source"
     archive_dir.mkdir(parents=True, exist_ok=True)
     (archive_dir / ARCHIVE_NAME).write_bytes(archive.read_bytes())
 
@@ -185,7 +185,7 @@ def main() -> None:
         raise SystemExit("Nova runtime registry wiring is incomplete: " + "; ".join(missing))
     if "nova_runtime::catalog_only()" in lib:
         raise SystemExit("Metadata-only rows must not be exposed as applicable effects.")
-    if not (effectcraft / "assets/nova-source" / ARCHIVE_NAME).is_file():
+    if not (effectcraft / ".ae-build/nova-source" / ARCHIVE_NAME).is_file():
         raise SystemExit("Nova source archive was not staged for the actual Android build.")
     if not (effectcraft / "tools/build_nova_effect_runtime.py").is_file():
         raise SystemExit("Nova runtime generator was not staged for the actual Android build.")
