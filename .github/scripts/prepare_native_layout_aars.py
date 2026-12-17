@@ -170,8 +170,8 @@ def prepare_absentmotion(root: Path) -> None:
     s = module.read_text(encoding="utf-8")
     s = once(s, '    id("com.android.application")\n', '    id("com.android.library")\n',
              "AbsentMotion app-to-library plugin")
-    s = re.sub(r'^val appVersion = .*\\n', '', s, flags=re.M)
-    s = re.sub(r'^val testCopy = .*\\n', '', s, flags=re.M)
+    s = re.sub(r'^val appVersion = .*\n', '', s, flags=re.M)
+    s = re.sub(r'^val testCopy = .*\n', '', s, flags=re.M)
     s = remove_block(
         s,
         'if (toolVerificationOff && gradle.startParameter.taskNames.any',
@@ -179,12 +179,12 @@ def prepare_absentmotion(root: Path) -> None:
     )
     # No applicationId/version/signing belongs in an AAR; the host controls them.
     for pattern in (
-        r'^\\s*applicationId = .*\\n',
-        r'^\\s*if \\(testCopy\\) versionNameSuffix = .*\\n',
-        r'^\\s*manifestPlaceholders\\["appLabel"\\] = .*\\n',
-        r'^\\s*targetSdk = .*\\n',
-        r'^\\s*versionCode = .*\\n',
-        r'^\\s*versionName = .*\\n',
+        r'^\s*applicationId = .*\n',
+        r'^\s*if \(testCopy\) versionNameSuffix = .*\n',
+        r'^\s*manifestPlaceholders\["appLabel"\] = .*\n',
+        r'^\s*targetSdk = .*\n',
+        r'^\s*versionCode = .*\n',
+        r'^\s*versionName = .*\n',
     ):
         s = re.sub(pattern, "", s, flags=re.M)
     s = remove_block(s, '    val signingFile = rootProject.file("signing.properties")',
@@ -241,14 +241,14 @@ def prepare_capcraft(root: Path) -> None:
     s = once(s, "    alias(libs.plugins.android.application)\n",
              "    alias(libs.plugins.android.library)\n",
              "CapCraft app-to-library plugin")
-    s = re.sub(r'^val appVersion: String = .*\\n', '', s, flags=re.M)
+    s = re.sub(r'^val appVersion: String = .*\n', '', s, flags=re.M)
     s = remove_block(s, 'val appVersionCode: Int = run {', "CapCraft application version code")
-    s = re.sub(r'^val releaseKeystore: String\\? = .*\\n', '', s, flags=re.M)
-    s = re.sub(r'^val unsignedRelease: Boolean = .*\\n', '', s, flags=re.M)
-    s = re.sub(r'^\\s*applicationId = .*\\n', '', s, flags=re.M)
-    s = re.sub(r'^\\s*targetSdk = .*\\n', '', s, flags=re.M)
-    s = re.sub(r'^\\s*versionCode = .*\\n', '', s, flags=re.M)
-    s = re.sub(r'^\\s*versionName = .*\\n', '', s, flags=re.M)
+    s = re.sub(r'^val releaseKeystore: String\? = .*\n', '', s, flags=re.M)
+    s = re.sub(r'^val unsignedRelease: Boolean = .*\n', '', s, flags=re.M)
+    s = re.sub(r'^\s*applicationId = .*\n', '', s, flags=re.M)
+    s = re.sub(r'^\s*targetSdk = .*\n', '', s, flags=re.M)
+    s = re.sub(r'^\s*versionCode = .*\n', '', s, flags=re.M)
+    s = re.sub(r'^\s*versionName = .*\n', '', s, flags=re.M)
     s = remove_block(s, "    signingConfigs {", "CapCraft application signing")
     s = remove_block(s, "    buildTypes {", "CapCraft application-only build types")
     s = remove_block(s, "    dependenciesInfo {", "CapCraft app dependency metadata")
@@ -347,7 +347,7 @@ def patch_ae_gradle_builder(builder: Path) -> None:
         s = once(s, packaging_anchor, packaging_new, "Ae shared C++ runtime packaging")
     rules_marker = '    (gradle_dir / "gradle.properties").write_text(GRADLE_PROPERTIES)\n'
     rules_code = """    (gradle_dir / "proguard-rules.pro").write_text(
-        "\\\\n".join([
+        "\\n".join([
             "-keep class app.absentmotion.** { *; }",
             "-keep class io.github.artcraftandroid.capcraft.** { *; }",
             "-keep class uniffi.** { *; }",
@@ -356,7 +356,7 @@ def patch_ae_gradle_builder(builder: Path) -> None:
             "    native <methods>;",
             "}",
             "-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod",
-        ]) + "\\\\n"
+        ]) + "\\n"
     )
 """
     if "app.absentmotion.**" not in s:
