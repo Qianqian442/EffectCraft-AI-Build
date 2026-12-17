@@ -42,6 +42,19 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
     (target_src / "nova_runtime.rs").write_bytes(runtime_rs.read_bytes())
     (target_runtime / "gles.rs").write_bytes(gles_rs.read_bytes())
     (effectcraft / "crates/effects/build.rs").write_bytes(build_rs.read_bytes())
+    build_target = effectcraft / "crates/effects/build.rs"
+    build_source = build_target.read_text(encoding="utf-8")
+    build_rewrites = (
+        ('manifest.join("../../../../")', 'manifest.join("../..")'),
+        ('root.join("vendor/nova-effects-source/Nova效果库-完整提取.zip")', 'root.join("assets/nova-source/Nova效果库-完整提取.zip")'),
+        ('root.join(".github/scripts/build_nova_effect_runtime.py")', 'root.join("tools/build_nova_effect_runtime.py")'),
+    )
+    for old, new in build_rewrites:
+        if old in build_source:
+            build_source = build_source.replace(old, new, 1)
+        elif new not in build_source:
+            raise SystemExit(f"Unexpected Nova build.rs path anchor: {old}")
+    build_target.write_text(build_source, encoding="utf-8")
 
     tools_dir = effectcraft / "tools"
     tools_dir.mkdir(parents=True, exist_ok=True)
