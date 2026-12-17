@@ -2317,6 +2317,101 @@ jobs:
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           cargo ndk -V
 
+      - name: Set up CapCraft's pinned Rust 1.93.1 toolchain
+        uses: dtolnay/rust-toolchain@1.93.1
+        with:
+          targets: aarch64-linux-android
+
+      - name: Build AbsentMotion's pinned ARM64 Skia renderer
+        shell: bash
+        env:
+          ANDROID_NDK_HOME: ${{ github.workspace }}/android-sdk/ndk/30.0.16248370
+          ANDROID_NDK: ${{ github.workspace }}/android-sdk/ndk/30.0.16248370
+          ANDROID_NDK_ROOT: ${{ github.workspace }}/android-sdk/ndk/30.0.16248370
+        run: |
+          set -euo pipefail
+          test -d "$ANDROID_HOME/ndk/30.0.16248370"
+          cd absentmotion
+          chmod +x tools/build_skia.sh tools/build_gn.sh
+          ANDROID_HOME="$ANDROID_HOME" ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370" tools/build_skia.sh
+          test -s third_party/skia/out/android-arm64/libskia.a
+          test -s third_party/skia/out/android-arm64/libpathops.a
+          echo "Built the exact AbsentMotion-pinned Skia revision for Android ARM64."
+
+      - name: Build the original AbsentMotion editor as an ARM64 AAR
+        shell: bash
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+        run: |
+          set -euo pipefail
+          cd absentmotion
+          chmod +x gradlew
+          sed -i 's/^networkTimeout=.*/networkTimeout=300000/' gradle/wrapper/gradle-wrapper.properties
+          ./gradlew --no-daemon --max-workers=2 :app:bundleFossReleaseAar
+          AM_AAR="$(find android/build/outputs/aar -type f -name '*foss-release.aar' -print -quit)"
+          test -n "$AM_AAR" && test -s "$AM_AAR"
+          echo "Built the genuine AbsentMotion Activity and native C++ renderer AAR: $AM_AAR"
+
+      - name: Build CapCraft ARM64 FFmpeg and Sherpa runtime dependencies
+        shell: bash
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
+          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
+          FFMPEG_BUILD_JOBS: "2"
+          CARGO_BUILD_JOBS: "2"
+        run: |
+          set -euo pipefail
+          cd capcraft-source/src
+          scripts/ffmpeg-mobile.sh aarch64-linux-android
+          scripts/sherpa-mobile.sh aarch64-linux-android
+          eval "$(scripts/mobile-env.sh aarch64-linux-android)"
+          test -s "$FFMPEG_DIR/lib/libavfilter.a"
+          test -s "$SHERPA_ONNX_LIB_DIR/libsherpa-onnx-c-api.so"
+          test -s "$SHERPA_ONNX_LIB_DIR/libonnxruntime.so"
+          echo "Prepared CapCraft's original ARM64 FFmpeg and Sherpa-ONNX libraries."
+
+      - name: Build the original CapCraft editor and Rust renderer as an ARM64 AAR
+        shell: bash
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
+          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/29.0.14206865
+          FFMPEG_BUILD_JOBS: "2"
+          CARGO_BUILD_JOBS: "2"
+        run: |
+          set -euo pipefail
+          cd capcraft-source/src
+          eval "$(scripts/mobile-env.sh aarch64-linux-android)"
+          cd crates/capcraft-android/android
+          chmod +x gradlew
+          sed -i 's/^networkTimeout=.*/networkTimeout=300000/' gradle/wrapper/gradle-wrapper.properties
+          ./gradlew --no-daemon --max-workers=2 :app:bundleReleaseAar
+          CC_AAR="$(find app/build/outputs/aar -type f -name '*release.aar' -print -quit)"
+          test -n "$CC_AAR" && test -s "$CC_AAR"
+          echo "Built the genuine CapCraft Activity, Rust renderer, ONNX and Sherpa runtime AAR: $CC_AAR"
+
+      - name: Verify and stage both original native editor AARs into Ae
+        shell: bash
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          ARTCRAFT_BUILDER_DIR: ${{ github.workspace }}/artcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/verify_native_layout_aars.py
+          python3 build-assets/.github/scripts/verify_native_layout_aars.py
+          test -s artcraft/templates/gradle/libs/absentmotion-foss-release.aar
+          test -s artcraft/templates/gradle/libs/capcraft-release.aar
+          echo "Both native editors are now staged as libraries for the single Ae APK."
+
+      - name: Remove native editor source trees after AAR staging
+        run: |
+          rm -rf absentmotion capcraft-source kadro-source craft-plugins-source android-gpuimage-source
+          df -h "$GITHUB_WORKSPACE"
+
       - name: Install GLSL compiler for Real-ESRGAN Vulkan shaders
         run: |
           sudo apt-get update
