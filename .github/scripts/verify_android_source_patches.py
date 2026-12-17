@@ -570,6 +570,22 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     if "EFFECTCRAFT_ANDROID_AI_FRAME_RENDER_V1" not in frame_source or "crate::ai_assistant::show(self, ui);" not in frame_source:
         raise SystemExit("The AI assistant module is compiled but its floating bubble is not drawn from the actual editor frame.")
     print("Verified the floating AI assistant is drawn from the actual editor frame.")
+    nova_effects = (root / "crates/effects/src/lib.rs").read_text(encoding="utf-8")
+    nova_runtime = (root / "crates/effects/src/nova_runtime.rs").read_text(encoding="utf-8")
+    nova_build = (root / "crates/effects/build.rs").read_text(encoding="utf-8")
+    if "mod nova_runtime;" not in nova_effects or "nova_runtime::runnable().iter()" not in nova_effects:
+        raise SystemExit("The Android Effects registry is missing the archive-backed Nova runnable effect list.")
+    if "nova_runtime::catalog_only()" in nova_effects:
+        raise SystemExit("Metadata-only rows must not be shown as connected effects.")
+    if "AE_NOVA_ANDROID_GLES_RUNTIME_V1" not in nova_build or "assets/nova-source/Nova效果库-完整提取.zip" not in nova_build or "tools/build_nova_effect_runtime.py" not in nova_build:
+        raise SystemExit("The actual Android Cargo build is not invoking the staged Nova runtime generator.")
+    if "nova_runtime::runnable().iter().find" not in nova_effects or "existing_ids.contains(&manifest.id)" not in nova_runtime:
+        raise SystemExit("Nova effect lookup or duplicate native-ID exclusion is missing.")
+    if not (root / "assets/nova-source/Nova效果库-完整提取.zip").is_file():
+        raise SystemExit("The original uploaded Nova archive is not staged in the actual Android build source.")
+    if not (root / "crates/effects/src/nova_runtime/gles.rs").is_file():
+        raise SystemExit("The native GLES renderer is not staged in the actual Android effects crate.")
+    print("Verified the 616-effect Nova runtime build path is connected to the actual Android source; metadata-only rows are excluded.")
 
     assistant_frame = (root / "crates/ui-egui/src/app/frame.rs").read_text(encoding="utf-8")
     if (
