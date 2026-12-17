@@ -3205,8 +3205,8 @@ jobs:
           AE_APK: output/effectcraft-0.22.1.apk
         run: |
           set -euo pipefail
-          python3 -m py_compile workflow-source/.github/scripts/verify_native_layout_apk.py
-          python3 workflow-source/.github/scripts/verify_native_layout_apk.py
+          python3 -m py_compile build-assets/.github/scripts/verify_native_layout_apk.py
+          python3 build-assets/.github/scripts/verify_native_layout_apk.py
 
       - name: Verify APK signature, Android manifest and alignment
         if: success()
