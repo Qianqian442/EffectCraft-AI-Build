@@ -567,6 +567,15 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
         raise SystemExit("The AI assistant full-screen/restore patch was overwritten or is missing.")
     print("Verified the Ae bubble uses pointer-tracked dragging and the chat window keeps its full-screen/restore control.")
 
+    assistant_frame = (root / "crates/ui-egui/src/app/frame.rs").read_text(encoding="utf-8")
+    if (
+        "EFFECTCRAFT_ANDROID_AI_ASSISTANT_FRAME_HOOK_V1" not in assistant_frame
+        or "#[cfg(target_os = \"android\")]" not in assistant_frame
+        or "crate::ai_assistant::show(self, ui);" not in assistant_frame
+    ):
+        raise SystemExit("AI assistant source exists but is not rendered by the Android app frame.")
+    print("Verified the AI floating bubble is invoked from every Android frame.")
+
     if "full_screen: bool" not in assistant or 'ui.button(if state.full_screen' not in assistant:
         raise SystemExit("The AI assistant is missing its full-screen / restore control.")
     if "egui::WindowDrag::TitleBar" not in assistant:
