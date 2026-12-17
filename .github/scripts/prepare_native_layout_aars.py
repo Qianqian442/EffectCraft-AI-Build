@@ -228,6 +228,15 @@ def prepare_absentmotion(root: Path) -> None:
 
 
 def prepare_capcraft(root: Path) -> None:
+    ffmpeg_script = root / "src/scripts/ffmpeg-mobile.sh"
+    ffmpeg_source = ffmpeg_script.read_text(encoding="utf-8")
+    old_jobs = "jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+    new_jobs = "jobs=${FFMPEG_BUILD_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
+    if old_jobs in ffmpeg_source:
+        ffmpeg_source = ffmpeg_source.replace(old_jobs, new_jobs, 1)
+        write_text(ffmpeg_script, ffmpeg_source)
+    elif new_jobs not in ffmpeg_source:
+        raise SystemExit("CapCraft FFmpeg build job limit anchor changed unexpectedly.")
     android = root / "src/crates/capcraft-android/android"
     catalog = android / "gradle/libs.versions.toml"
     s = catalog.read_text(encoding="utf-8")
