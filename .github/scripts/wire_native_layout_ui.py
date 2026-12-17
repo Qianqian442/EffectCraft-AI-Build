@@ -61,20 +61,28 @@ def patch_header(root: Path) -> None:
         "native layout button placement",
     )
     anchor = "/// The Discord pill and the GitHub and website buttons, right to left from `rx`; returns the new `rx`.\n"
-    helper = r'''/// Native Android editor layouts. The selected Ae surface remains the current host;
-/// AM and CapCraft are launched as their own native Activities, never as a visual imitation.
+    helper = r'''/// Native layout selector. Ae and AM are real workspaces in this same Android Activity.
+/// CapCraft remains disabled until its separately packaged native module is actually embedded.
 fn native_layout_buttons(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, mut rx: f32, cy: f32) -> f32 {
     let t = app.tokens;
     for (label, layout, width) in [("CapCraft", "CapCraft", 58.0), ("AM", "AM", 34.0), ("Ae", "Ae", 34.0)] {
         let r = Rect::from_min_max(pos2(rx - width, cy - 12.0), pos2(rx, cy + 12.0));
-        let selected = layout == "Ae";
+        let selected = match layout {
+            "Ae" => app.ui.workspace != "AM 竖屏",
+            "AM" => app.ui.workspace == "AM 竖屏",
+            _ => false,
+        };
         let response = ui.interact(r, egui::Id::new(("native-layout", layout)), Sense::click());
         p.rect_filled(r, 7.0, if selected { t.accent } else if response.hovered() { t.hover } else { t.panel_bg });
         p.text(r.center(), Align2::CENTER_CENTER, label, Tokens::semibold(10.0), t.text);
         if response.clicked() && !selected {
-            match app.hooks.open_native_layout.as_ref() {
-                Some(open) => if let Err(error) = open(layout) { app.ui.status = error; },
-                None => app.ui.status = "当前构建未包含原生布局模块".to_owned(),
+            match layout {
+                "AM" => app.set_workspace("AM 竖屏"),
+                "Ae" => app.set_workspace("Default"),
+                "CapCraft" => {
+                    app.ui.status = "CapCraft 原生编辑模块尚未打包进当前 APK，暂不能切换。".to_owned();
+                }
+                _ => {}
             }
         }
         app.auto.add(&format!("header.nativeLayout.{layout}"), r, label);
