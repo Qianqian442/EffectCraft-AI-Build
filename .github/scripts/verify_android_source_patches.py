@@ -216,6 +216,18 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     if "尚未实现" not in header_source or "AEP/AEPX" not in header_source:
         raise SystemExit("The unavailable desktop AE exporter must be clearly disclosed in the UI.")
     print("Verified the five requested independent project-export buttons and honest AE desktop status.")
+    toolbar_export_required = (
+        "let rx = community_buttons(app, ui, p, rect.max.x - 82.0, cy);",
+        "pos2(rect.max.x - 74.0, cy - 13.0)",
+        "vec2(64.0, 26.0)",
+        'app.auto.add_response("header.export", &export_response, "Export");',
+    )
+    missing_toolbar_export = [token for token in toolbar_export_required if token not in header_source]
+    if missing_toolbar_export:
+        raise SystemExit("Export button must occupy the fixed slot immediately right of the community pill: " + "; ".join(missing_toolbar_export))
+    if "export_left = (rx - 72.0).max(left + 8.0)" in header_source:
+        raise SystemExit("The old left-of-workspaces export placement has regressed.")
+    print("Verified Export is positioned at the far right, immediately after the community pill, without changing its 64×26 size.")
     crash_guard = (
         "EFFECTCRAFT_ANDROID_EXPORT_COMMAND_PANIC_GUARD_V1",
         'match effectcraft_run_export_command(app, &ctx, "renderQueue.add", params) {',
