@@ -323,7 +323,15 @@ def patch_ae_gradle_builder(builder: Path) -> None:
 
     # The AI service compiles in the host app; align its Kotlin toolchain with the
     # two source projects so the generated application consumes matching metadata.
+    # AGP 9.4.1 supplies Kotlin compilation itself. Keep only the Compose
+    # compiler plugin; applying org.jetbrains.kotlin.android as well is unsupported.
     s = s.replace("version '2.0.21'", "version '2.4.21'")
+    kotlin_android = "id 'org.jetbrains.kotlin.android' version '2.4.21'"
+    kotlin_compose = "id 'org.jetbrains.kotlin.plugin.compose' version '2.4.21'"
+    if kotlin_android in s:
+        s = s.replace(kotlin_android, kotlin_compose, 1)
+    elif kotlin_compose not in s:
+        raise SystemExit("Ae host Gradle generator is missing the Kotlin/Compose plugin block.")
     s = s.replace("kotlin-bom:2.0.21", "kotlin-bom:2.4.21")
     s = s.replace('agp = "8.7.3"', 'agp = "9.4.1"')
     s = s.replace('kotlin = "2.0.21"', 'kotlin = "2.4.21"')
