@@ -2564,6 +2564,10 @@ jobs:
                   "-keep class com.artcraft.effectcraft.NativeP2P { *; }",
                   "-keep class com.artcraft.effectcraft.WindowsCompatAndroidBridge { *; }",
                   "-keep class com.effectcraft.windowscompat.** { *; }",
+                  "-keep class app.absentmotion.** { *; }",
+                  "-keep class io.github.artcraftandroid.capcraft.** { *; }",
+                  "-keep class uniffi.** { *; }",
+                  "-keep class net.java.dev.jna.** { *; }",
                   "-keepclasseswithmembernames,includedescriptorclasses class * {",
                   "    native <methods>;",
                   "}",
@@ -2585,6 +2589,10 @@ jobs:
               "com.artcraft.effectcraft.NativeP2P",
               "com.artcraft.effectcraft.WindowsCompatAndroidBridge",
               "com.effectcraft.windowscompat.**",
+              "app.absentmotion.**",
+              "io.github.artcraftandroid.capcraft.**",
+              "uniffi.**",
+              "net.java.dev.jna.**",
               'int(os.environ.get("GITHUB_RUN_NUMBER", "0"))',
               "abiFilters 'arm64-v8a', 'x86', 'x86_64'",
           )
@@ -2597,6 +2605,10 @@ jobs:
           grep -Fq -- '-keep class com.artcraft.effectcraft.EffectCraftActivity { *; }' "$GENERATOR"
           grep -Fq -- '-keep class com.artcraft.effectcraft.WindowsCompatAndroidBridge { *; }' "$GENERATOR"
           grep -Fq -- '-keep class com.effectcraft.windowscompat.** { *; }' "$GENERATOR"
+          grep -Fq -- '-keep class app.absentmotion.** { *; }' "$GENERATOR"
+          grep -Fq -- '-keep class io.github.artcraftandroid.capcraft.** { *; }' "$GENERATOR"
+          grep -Fq -- '-keep class uniffi.** { *; }' "$GENERATOR"
+          grep -Fq -- '-keep class net.java.dev.jna.** { *; }' "$GENERATOR"
           grep -Fq "abiFilters 'arm64-v8a', 'x86', 'x86_64'" "$GENERATOR"
 
 
