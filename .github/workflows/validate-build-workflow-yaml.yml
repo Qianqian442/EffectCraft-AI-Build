@@ -1,0 +1,66 @@
+name: Validate Android build workflow YAML
+
+on:
+  push:
+    branches:
+      - Qianqian442-patch-1
+    paths:
+      - ".github/workflows/build-effectcraft-ai.yml"
+      - ".github/scripts/prepare_native_layout_aars.py"
+      - ".github/scripts/verify_native_layout_aars.py"
+      - ".github/scripts/verify_native_layout_apk.py"
+      - ".github/scripts/install_nova_android_effect_runtime.py"
+  pull_request:
+    branches:
+      - main
+      - Qianqian442-patch-1
+    paths:
+      - ".github/workflows/build-effectcraft-ai.yml"
+      - ".github/scripts/prepare_native_layout_aars.py"
+      - ".github/scripts/verify_native_layout_aars.py"
+      - ".github/scripts/verify_native_layout_apk.py"
+      - ".github/scripts/install_nova_android_effect_runtime.py"
+
+permissions:
+  contents: read
+
+jobs:
+  yaml:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Parse the full Android build workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/build-effectcraft-ai.yml"); puts "Main Android build workflow YAML parses successfully."'
+      - name: Check required native integration stages are present exactly once
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import yaml
+          path = Path(".github/workflows/build-effectcraft-ai.yml")
+          data = yaml.safe_load(path.read_text(encoding="utf-8"))
+          assert isinstance(data, dict) and isinstance(data.get("jobs"), dict)
+          build = data["jobs"].get("build")
+          assert isinstance(build, dict)
+          steps = build.get("steps", [])
+          names = [str(step.get("name", "")) for step in steps]
+          required = (
+              "Prepare original AbsentMotion and CapCraft as Android libraries",
+              "Build AbsentMotion's pinned ARM64 Skia renderer",
+              "Build the original AbsentMotion editor as an ARM64 AAR",
+              "Build CapCraft ARM64 FFmpeg and Sherpa runtime dependencies",
+              "Build the original CapCraft editor and Rust renderer as an ARM64 AAR",
+              "Verify and stage both original native editor AARs into Ae",
+              "Verify original AM and CapCraft editors in the final Ae APK",
+          )
+          for label in required:
+              count = names.count(label)
+              assert count == 1, f"Expected exactly one build step named {label!r}, found {count}"
+          print("Native AM/CapCraft build, AAR merge and final APK verification stages are all present.")
+          PY
