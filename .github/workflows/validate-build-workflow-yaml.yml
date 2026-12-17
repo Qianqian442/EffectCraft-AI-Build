@@ -44,9 +44,9 @@ jobs:
             puts "Main Android build workflow YAML parses successfully."
           rescue Psych::SyntaxError => error
             warn "YAML problem: #{error.problem}"
-            warn "Problem location: line #{error.problem_mark.line + 1}, column #{error.problem_mark.column + 1}"
+            warn "Problem location: line #{error.line}, column #{error.column}"
             warn "Context: #{error.context}"
-            warn "Context location: line #{error.context_mark.line + 1}, column #{error.context_mark.column + 1}"
+            warn "Context location: line #{error.context}, column #{error.context_mark.column + 1}"
             exit 1
           end
           RUBY
