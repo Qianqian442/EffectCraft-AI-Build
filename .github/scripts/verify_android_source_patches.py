@@ -577,11 +577,11 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
         raise SystemExit("The Android Effects registry is missing the archive-backed Nova runnable effect list.")
     if "nova_runtime::catalog_only()" in nova_effects:
         raise SystemExit("Metadata-only rows must not be shown as connected effects.")
-    if "AE_NOVA_ANDROID_GLES_RUNTIME_V1" not in nova_build or "assets/nova-source/Nova效果库-完整提取.zip" not in nova_build or "tools/build_nova_effect_runtime.py" not in nova_build:
+    if "AE_NOVA_ANDROID_GLES_RUNTIME_V1" not in nova_build or ".ae-build/nova-source/Nova效果库-完整提取.zip" not in nova_build or "tools/build_nova_effect_runtime.py" not in nova_build:
         raise SystemExit("The actual Android Cargo build is not invoking the staged Nova runtime generator.")
     if "nova_runtime::runnable().iter().find" not in nova_effects or "existing_ids.contains(&manifest.id)" not in nova_runtime:
         raise SystemExit("Nova effect lookup or duplicate native-ID exclusion is missing.")
-    if not (root / "assets/nova-source/Nova效果库-完整提取.zip").is_file():
+    if not (root / ".ae-build/nova-source/Nova效果库-完整提取.zip").is_file():
         raise SystemExit("The original uploaded Nova archive is not staged in the actual Android build source.")
     if not (root / "crates/effects/src/nova_runtime/gles.rs").is_file():
         raise SystemExit("The native GLES renderer is not staged in the actual Android effects crate.")
