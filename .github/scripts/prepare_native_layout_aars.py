@@ -147,6 +147,13 @@ def patch_manifest(path: Path, activity_name: str, capcraft: bool) -> None:
             for child in list(node):
                 if child.tag.rsplit("}", 1)[-1] == "intent-filter":
                     node.remove(child)
+        elif tag == "provider" and name == "androidx.core.content.FileProvider":
+            suffix = "capcraft.files" if capcraft else "absentmotion.files"
+            node.attrib[ANDROID + "authorities"] = "${applicationId}." + suffix
+            for child in list(node):
+                if child.tag.rsplit("}", 1)[-1] == "meta-data" and child.attrib.get(ANDROID + "name") == "android.support.FILE_PROVIDER_PATHS":
+                    resource = "capcraft_file_paths" if capcraft else "am_file_paths"
+                    child.attrib[ANDROID + "resource"] = "@xml/" + resource
 
     if not found:
         raise SystemExit(f"Could not find native editor Activity {activity_name} in {path}")
@@ -170,7 +177,20 @@ def patch_manifest(path: Path, activity_name: str, capcraft: bool) -> None:
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
 
+def rename_file_paths_resource(source: Path, renamed: Path) -> None:
+    if source.is_file():
+        if renamed.exists():
+            raise SystemExit(f"Both original and renamed FileProvider resources exist: {source}, {renamed}")
+        source.rename(renamed)
+    elif not renamed.is_file():
+        raise SystemExit(f"Native editor FileProvider resource is missing: {source}")
+
+
 def prepare_absentmotion(root: Path) -> None:
+    rename_file_paths_resource(
+        root / "android/src/main/res/xml/file_paths.xml",
+        root / "android/src/main/res/xml/am_file_paths.xml",
+    )
     gradle_root = root / "build.gradle.kts"
     s = gradle_root.read_text(encoding="utf-8")
     s = once(
@@ -287,6 +307,10 @@ def prepare_capcraft(root: Path) -> None:
         raise SystemExit("CapCraft still has application-only Gradle configuration.")
     write_text(module, s)
 
+    rename_file_paths_resource(
+        android / "app/src/main/res/xml/file_paths.xml",
+        android / "app/src/main/res/xml/capcraft_file_paths.xml",
+    )
     manifest = android / "app/src/main/AndroidManifest.xml"
     patch_manifest(manifest, ".MainActivity", capcraft=True)
 
