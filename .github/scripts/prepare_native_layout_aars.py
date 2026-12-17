@@ -158,13 +158,17 @@ def patch_manifest(path: Path, activity_name: str, capcraft: bool) -> None:
     if not found:
         raise SystemExit(f"Could not find native editor Activity {activity_name} in {path}")
 
-    # Remove application-updater permissions: the integrated AAR is not a
-    # separate installer app and Ae owns updates.
+    # Ae owns updates and does not request camera or microphone access.
+    # Preserve the original editor's rendering/import/export permissions, but
+    # never merge capture permissions from the standalone upstream apps.
+    blocked_permissions = {
+        "android.permission.REQUEST_INSTALL_PACKAGES",
+        "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+    }
     for permission in list(root.findall("uses-permission")):
-        if permission.attrib.get(ANDROID + "name") in {
-            "android.permission.REQUEST_INSTALL_PACKAGES",
-            "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",
-        }:
+        if permission.attrib.get(ANDROID + "name") in blocked_permissions:
             root.remove(permission)
 
     # Do not let the upstream AM Vulkan 1.4 feature gate hide Ae from devices
