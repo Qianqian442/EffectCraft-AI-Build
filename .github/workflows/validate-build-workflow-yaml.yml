@@ -46,7 +46,6 @@ jobs:
             warn "YAML problem: #{error.problem}"
             warn "Problem location: line #{error.line}, column #{error.column}"
             warn "Context: #{error.context}"
-            warn "Context location: line #{error.context}, column #{error.context_mark.column + 1}"
             exit 1
           end
           RUBY
