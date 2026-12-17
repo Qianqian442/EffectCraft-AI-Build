@@ -37,18 +37,29 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ruby - <<'RUBY'
-          require "yaml"
-          begin
-            YAML.parse_file(".github/workflows/build-effectcraft-ai.yml")
-            puts "Main Android build workflow YAML parses successfully."
-          rescue Psych::SyntaxError => error
-            warn "YAML problem: #{error.problem}"
-            warn "Problem location: line #{error.line}, column #{error.column}"
-            warn "Context: #{error.context}"
-            exit 1
-          end
-          RUBY
+          python3 -m pip install --quiet pyyaml
+          python3 - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          path = Path(".github/workflows/build-effectcraft-ai.yml")
+          source = path.read_text(encoding="utf-8")
+          try:
+              yaml.compose(source)
+              print("Main Android build workflow YAML parses successfully.")
+          except yaml.YAMLError as error:
+              mark = getattr(error, "problem_mark", None)
+              if mark is not None:
+                  line = mark.line + 1
+                  column = mark.column + 1
+                  print(f"YAML syntax error at {path}:{line}:{column}")
+                  lines = source.splitlines()
+                  for index in range(max(0, line - 4), min(len(lines), line + 3)):
+                      print(f"{index + 1}: {lines[index]}")
+              print(str(error))
+              raise
+          PY
+
       - name: Check required native integration stages are present exactly once
         shell: bash
         run: |
