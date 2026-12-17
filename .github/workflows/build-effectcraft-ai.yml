@@ -2360,7 +2360,7 @@ jobs:
           python3 build-assets/.github/scripts/import_purzOS_effects_to_native_layouts.py
           test -s "$ABSENTMOTION_DIR/shared/assets/effects/licenses/PURZOS-MIT.txt"
           test -s "$CAPCRAFT_DIR/LICENSE-PURZOS-MIT.txt"
-          test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 2 -maxdepth 2 -path '*/effect.toml' -path '*/purzos.*/*' | wc -l)" -eq 12
+          test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 2 -maxdepth 2 -path '*/effect.toml' -path '*/capcraft.purzos-*/*' | wc -l)" -eq 12
           echo "Imported twelve separate native AM SkSL and CapCraft WGSL effects; their own browser catalogues discover them."
  
       - name: Import eight extra clean-room shaders into native AM and CapCraft catalogues
