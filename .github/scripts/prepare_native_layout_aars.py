@@ -189,12 +189,18 @@ def prepare_absentmotion(root: Path) -> None:
         s = re.sub(pattern, "", s, flags=re.M)
     s = remove_block(s, '    val signingFile = rootProject.file("signing.properties")',
                      "AbsentMotion release signing configuration")
-    s = once(
-        s,
-        '    buildFeatures {\n        compose = true\n        buildConfig = true\n    }\n',
-        '    buildFeatures {\n        compose = true\n        buildConfig = true\n    }\n',
-        "AbsentMotion library BuildConfig",
-    )
+    s = remove_block(s, "    buildTypes {", "AbsentMotion application-only build types")
+    build_types = """    buildTypes {
+        debug {
+            buildConfigField("boolean", "TOOL_VERIFY_OFF", toolVerificationOff.toString())
+        }
+        release {
+            buildConfigField("boolean", "TOOL_VERIFY_OFF", "false")
+        }
+    }
+"""
+    s = once(s, "    androidComponents {", build_types + "    androidComponents {",
+             "AbsentMotion AAR build variants")
     if 'id("com.android.application")' in s or "applicationId =" in s:
         raise SystemExit("AbsentMotion still has application-only Gradle configuration.")
     if "buildConfig = true" not in s:
@@ -294,6 +300,8 @@ def patch_ae_gradle_builder(builder: Path) -> None:
     # two source projects so the generated application consumes matching metadata.
     s = s.replace("version '2.0.21'", "version '2.4.21'")
     s = s.replace("kotlin-bom:2.0.21", "kotlin-bom:2.4.21")
+    s = s.replace('agp = "8.7.3"', 'agp = "9.4.1"')
+    s = s.replace('kotlin = "2.0.21"', 'kotlin = "2.4.21"')
     dep_anchor = "    implementation 'androidx.games:games-activity:4.4.0'\n"
     deps = """    implementation files('libs/absentmotion-foss-release.aar')
     implementation files('libs/capcraft-release.aar')
