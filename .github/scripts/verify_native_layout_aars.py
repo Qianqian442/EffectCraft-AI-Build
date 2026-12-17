@@ -65,9 +65,15 @@ def main() -> None:
     am_report = verify_aar(
         am_aar,
         "app/absentmotion/MainActivity.class",
-        (),
+        ("libamengine.so", "libamtool.so", "libabsent_ai.so"),
         True,
     )
+    with zipfile.ZipFile(am_aar) as aar:
+        manifest = aar.read("AndroidManifest.xml").decode("utf-8", "replace")
+        if "Theme.DeviceDefault.NoActionBar" not in manifest:
+            raise SystemExit("The original AbsentMotion Activity theme was not preserved in the AAR.")
+        if "android.intent.action.MAIN" in manifest or "android.intent.category.LAUNCHER" in manifest:
+            raise SystemExit("AbsentMotion AAR still declares a separate launcher app.")
     cc_report = verify_aar(
         cc_aar,
         "io/github/artcraftandroid/capcraft/MainActivity.class",
