@@ -116,10 +116,15 @@ def patch_manifest(path: Path, activity_name: str, capcraft: bool) -> None:
 
     # Application-level identity/theme belong to the Ae host. CapCraft's process
     # Application is retained because it lazily owns the original Rust engine.
+    app_theme = app.attrib.get(ANDROID + "theme")
     allowed_app_attrs = {ANDROID + "name"} if capcraft else set()
     for key in list(app.attrib):
         if key not in allowed_app_attrs:
             del app.attrib[key]
+
+    # The AbsentMotion app-level theme moves onto its Activity when merged into Ae.
+    if not capcraft and not app_theme:
+        raise SystemExit(f"AbsentMotion source manifest has no application theme: {path}")
 
     found = False
     for node in list(app):
@@ -128,13 +133,15 @@ def patch_manifest(path: Path, activity_name: str, capcraft: bool) -> None:
         if tag == "activity" and name == activity_name:
             found = True
             node.attrib[ANDROID + "exported"] = "false"
+            if capcraft:
+                node.attrib[ANDROID + "theme"] = "@style/Theme.CapCraft"
+            else:
+                node.attrib[ANDROID + "theme"] = app_theme
             # Ae owns all launcher and share entry points; it opens the native
             # Activity explicitly in the same process/package.
             for child in list(node):
                 if child.tag.rsplit("}", 1)[-1] == "intent-filter":
                     node.remove(child)
-            if capcraft:
-                node.attrib[ANDROID + "theme"] = "@style/Theme.CapCraft"
         elif tag == "activity" and name.endswith(".ImportActivity"):
             node.attrib[ANDROID + "exported"] = "false"
             for child in list(node):
@@ -143,6 +150,15 @@ def patch_manifest(path: Path, activity_name: str, capcraft: bool) -> None:
 
     if not found:
         raise SystemExit(f"Could not find native editor Activity {activity_name} in {path}")
+
+    # Remove application-updater permissions: the integrated AAR is not a
+    # separate installer app and Ae owns updates.
+    for permission in list(root.findall("uses-permission")):
+        if permission.attrib.get(ANDROID + "name") in {
+            "android.permission.REQUEST_INSTALL_PACKAGES",
+            "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",
+        }:
+            root.remove(permission)
 
     # Do not let the upstream AM Vulkan 1.4 feature gate hide Ae from devices
     # which support the renderer's fallback but not that optional API level.
