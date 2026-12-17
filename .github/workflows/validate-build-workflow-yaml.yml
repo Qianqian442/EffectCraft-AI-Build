@@ -6,6 +6,7 @@ on:
       - Qianqian442-patch-1
     paths:
       - ".github/workflows/build-effectcraft-ai.yml"
+      - ".github/workflows/validate-build-workflow-yaml.yml"
       - ".github/scripts/prepare_native_layout_aars.py"
       - ".github/scripts/verify_native_layout_aars.py"
       - ".github/scripts/verify_native_layout_apk.py"
@@ -16,6 +17,7 @@ on:
       - Qianqian442-patch-1
     paths:
       - ".github/workflows/build-effectcraft-ai.yml"
+      - ".github/workflows/validate-build-workflow-yaml.yml"
       - ".github/scripts/prepare_native_layout_aars.py"
       - ".github/scripts/verify_native_layout_aars.py"
       - ".github/scripts/verify_native_layout_apk.py"
