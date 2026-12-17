@@ -22,6 +22,23 @@ def main() -> None:
     ui = effectcraft / "crates/ui-egui"
     (ui / "src/ai_assistant.rs").write_text(helper.read_text(encoding="utf-8"), encoding="utf-8")
 
+    # The assistant state/module alone is not visible: the app frame must call
+    # show() on every Android frame so the foreground bubble and chat window render.
+    frame = ui / "src/app/frame.rs"
+    frame_source = frame.read_text(encoding="utf-8")
+    frame_marker = "EFFECTCRAFT_ANDROID_AI_ASSISTANT_FRAME_HOOK_V1"
+    if frame_marker not in frame_source:
+        frame_anchor = "        self.draw_toast(ui, full, lift);\\n"
+        frame_hook = (
+            frame_anchor
+            + "        // " + frame_marker + "\\n"
+            + "        #[cfg(target_os = \"android\")]\\n"
+            + "        crate::ai_assistant::show(self, ui);\\n"
+        )
+        frame_source = once(frame_source, frame_anchor, frame_hook,
+                            "Android AI assistant frame render hook")
+        frame.write_text(frame_source, encoding="utf-8")
+
     cargo = ui / "Cargo.toml"
     c = cargo.read_text(encoding="utf-8")
     c = "\n".join(x for x in c.splitlines() if "llama-cpp-2 =" not in x and "llama-cpp-sys-2 =" not in x) + "\n"
