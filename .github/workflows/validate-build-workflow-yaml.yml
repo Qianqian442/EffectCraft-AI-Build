@@ -40,27 +40,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          from pathlib import Path
-          import yaml
-          path = Path(".github/workflows/build-effectcraft-ai.yml")
-          data = yaml.safe_load(path.read_text(encoding="utf-8"))
-          assert isinstance(data, dict) and isinstance(data.get("jobs"), dict)
-          build = data["jobs"].get("build")
-          assert isinstance(build, dict)
-          steps = build.get("steps", [])
-          names = [str(step.get("name", "")) for step in steps]
-          required = (
-              "Prepare original AbsentMotion and CapCraft as Android libraries",
-              "Build AbsentMotion's pinned ARM64 Skia renderer",
-              "Build the original AbsentMotion editor as an ARM64 AAR",
-              "Build CapCraft ARM64 FFmpeg and Sherpa runtime dependencies",
-              "Build the original CapCraft editor and Rust renderer as an ARM64 AAR",
-              "Verify and stage both original native editor AARs into Ae",
-              "Verify original AM and CapCraft editors in the final Ae APK",
-          )
-          for label in required:
-              count = names.count(label)
-              assert count == 1, f"Expected exactly one build step named {label!r}, found {count}"
-          print("Native AM/CapCraft build, AAR merge and final APK verification stages are all present.")
-          PY
+          ruby - <<'RUBY'
+          require "yaml"
+          data = YAML.load_file(".github/workflows/build-effectcraft-ai.yml")
+          abort "Main workflow has no jobs mapping" unless data.is_a?(Hash) && data["jobs"].is_a?(Hash)
+          build = data["jobs"]["build"]
+          abort "Main APK build job is missing" unless build.is_a?(Hash)
+          names = Array(build["steps"]).map { |step| step.fetch("name", "") }
+          required = [
+            "Prepare original AbsentMotion and CapCraft as Android libraries",
+            "Build AbsentMotion's pinned ARM64 Skia renderer",
+            "Build the original AbsentMotion editor as an ARM64 AAR",
+            "Build CapCraft ARM64 FFmpeg and Sherpa runtime dependencies",
+            "Build the original CapCraft editor and Rust renderer as an ARM64 AAR",
+            "Verify and stage both original native editor AARs into Ae",
+            "Verify original AM and CapCraft editors in the final Ae APK"
+          ]
+          required.each do |label|
+            count = names.count(label)
+            abort "Expected exactly one build step named #{label.inspect}, found #{count}" unless count == 1
+          end
+          puts "Native AM/CapCraft build, AAR merge and final APK verification stages are all present."
+          RUBY
