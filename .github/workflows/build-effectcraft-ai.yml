@@ -1467,13 +1467,14 @@ jobs:
                   line_end = len(s)
               indent = s[line_start:at]
               rows = [
-                  f"{indent}let export_rect = Rect::from_min_size(pos2(left + 8.0, cy - 13.0), vec2(64.0, 26.0));",
+                  f"{indent}let export_left = (rx - 72.0).max(left + 8.0);",
+                  f"{indent}let export_rect = Rect::from_min_size(pos2(export_left, cy - 13.0), vec2(64.0, 26.0));",
                   f'{indent}let export_response = ui.put(export_rect, egui::Button::new(tr("Export")));',
                   f'{indent}app.auto.add_response("header.export", &export_response, "Export");',
                   f"{indent}if export_response.clicked() {{",
                   f"{indent}    app.show_panel(crate::dock::PanelKind::RenderQueue);",
                   f"{indent}}}",
-                  f"{indent}workspace_tabs(app, ui, p, rx, left + 80.0, cy);",
+                  f"{indent}workspace_tabs(app, ui, p, export_left - 8.0, left, cy);",
               ]
               s = s[:line_start] + "\n".join(rows) + s[line_end:]
               p.write_text(s, encoding="utf-8")
