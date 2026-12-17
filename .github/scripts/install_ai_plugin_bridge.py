@@ -87,6 +87,17 @@ pub(crate) fn open_ai_plugin_import_from_toolbar() -> Result<(), String> {
         c += toolbar_bridge
     lib.write_text(c, encoding="utf-8")
 
+    # EFFECTCRAFT_ANDROID_AI_FRAME_RENDER_V1: the bridge module and State are not enough;
+    # draw the floating assistant from the actual per-frame UI so it stays visible in the editor.
+    frame_source = ui / "src/app/frame.rs"
+    frame = frame_source.read_text(encoding="utf-8")
+    frame_marker = "EFFECTCRAFT_ANDROID_AI_FRAME_RENDER_V1"
+    if frame_marker not in frame:
+        frame_anchor = "        self.draw_toast(ui, full, lift);\n"
+        frame_add = frame_anchor + "        // EFFECTCRAFT_ANDROID_AI_FRAME_RENDER_V1\n        crate::ai_assistant::show(self, ui);\n"
+        frame = once(frame, frame_anchor, frame_add, "AI assistant per-frame render hook")
+        frame_source.write_text(frame, encoding="utf-8")
+
     app_source = ui / "src/app.rs"
     c = app_source.read_text(encoding="utf-8")
     if "ai_assistant:" not in c:
