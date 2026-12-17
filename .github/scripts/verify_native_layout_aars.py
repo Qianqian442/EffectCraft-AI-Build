@@ -69,11 +69,16 @@ def main() -> None:
         True,
     )
     with zipfile.ZipFile(am_aar) as aar:
+        names = set(aar.namelist())
         manifest = aar.read("AndroidManifest.xml").decode("utf-8", "replace")
         if "Theme.DeviceDefault.NoActionBar" not in manifest:
             raise SystemExit("The original AbsentMotion Activity theme was not preserved in the AAR.")
         if "android.intent.action.MAIN" in manifest or "android.intent.category.LAUNCHER" in manifest:
             raise SystemExit("AbsentMotion AAR still declares a separate launcher app.")
+        if "absentmotion.files" not in manifest or "@xml/am_file_paths" not in manifest:
+            raise SystemExit("AbsentMotion FileProvider was not isolated from the Ae/CapCraft providers.")
+        if "res/xml/am_file_paths.xml" not in names:
+            raise SystemExit("AbsentMotion namespaced FileProvider resource is missing from AAR.")
     cc_report = verify_aar(
         cc_aar,
         "io/github/artcraftandroid/capcraft/MainActivity.class",
@@ -81,9 +86,18 @@ def main() -> None:
         True,
     )
     with zipfile.ZipFile(cc_aar) as aar:
+        names = set(aar.namelist())
         manifest = aar.read("AndroidManifest.xml").decode("utf-8", "replace")
         if "CapCraftApplication" not in manifest:
             raise SystemExit("CapCraft AAR does not merge its lazy native-engine Application class.")
+        with zipfile.ZipFile(__import__("io").BytesIO(aar.read("classes.jar"))) as classes:
+            class_names = set(classes.namelist())
+        if "io/github/artcraftandroid/capcraft/CapCraftApplication.class" not in class_names:
+            raise SystemExit("CapCraftApplication class is missing from the AAR's bytecode.")
+        if "capcraft.files" not in manifest or "@xml/capcraft_file_paths" not in manifest:
+            raise SystemExit("CapCraft FileProvider was not isolated from the Ae/AM providers.")
+        if "res/xml/capcraft_file_paths.xml" not in names:
+            raise SystemExit("CapCraft namespaced FileProvider resource is missing from AAR.")
 
     dest = builder / "templates/gradle/libs"
     dest.mkdir(parents=True, exist_ok=True)
