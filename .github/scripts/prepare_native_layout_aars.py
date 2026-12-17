@@ -366,7 +366,7 @@ def patch_ae_gradle_builder(builder: Path) -> None:
     # ArtCraft copies this entire directory to the generated Android Gradle root.
     wrapper = builder / "templates/gradle/gradle/wrapper/gradle-wrapper.properties"
     w = wrapper.read_text(encoding="utf-8")
-    w = re.sub(r"^distributionUrl=.*$", "distributionUrl=https\\\\://services.gradle.org/distributions/gradle-9.8.2-bin.zip", w, flags=re.M)
+    w = re.sub(r"^distributionUrl=.*$", "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.8.2-bin.zip", w, flags=re.M)
     w = re.sub(r"^distributionSha256Sum=.*$", "distributionSha256Sum=21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607", w, flags=re.M)
     if "gradle-9.8.2-bin.zip" not in w:
         raise SystemExit("Ae host Gradle wrapper was not upgraded for AGP 9.4.1.")
