@@ -34,6 +34,7 @@ on:
       - '.github/scripts/ai_assistant_plugin.rs'
       - '.github/scripts/upgrade_export_preflight.py'
       - '.github/scripts/verify_android_source_patches.py'
+      - '.github/scripts/verify_native_layout_apk.py'
       - '.github/scripts/fix_am_effect_stack_reverse_transition.py'
       - '.github/scripts/add_unified_project_import_toolbar_button.py'
       - '.github/scripts/brand_ae_visible_names.py'
@@ -3178,12 +3179,20 @@ jobs:
               exit 1
             }
           done
-          NATIVE_EDITOR_DEX_STRINGS="$(mktemp)"
-          while IFS= read -r DEX; do
-            unzip -p "$APK" "$DEX" | strings
-          done < <(grep -E '^classes[0-9]*[.]dex          echo "Verified APK contains the retained Windows compatibility JNI bridge, QEMU installer/hash, QEMU runtime assets, P2P transport and AI worker."
+          rm -f "$P2P_DEX_STRINGS" "$APK_ENTRIES"
+          echo "Verified the retained Windows compatibility JNI bridge, QEMU installer/hash, QEMU runtime assets, P2P transport and AI worker."
           echo "Verified APK: $APK ($SIZE bytes)"
           sha256sum "$APK"
+
+      - name: Verify original AM and CapCraft editors in the final Ae APK
+        if: success()
+        working-directory: artcraft
+        env:
+          AE_APK: output/effectcraft-0.22.1.apk
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/verify_native_layout_apk.py
+          python3 workflow-source/.github/scripts/verify_native_layout_apk.py
 
       - name: Verify APK signature, Android manifest and alignment
         if: success()
