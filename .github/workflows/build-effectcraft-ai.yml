@@ -934,7 +934,7 @@ jobs:
           grep -Fq 'AE_NOVA_ANDROID_GLES_RUNTIME_V1' "$EFFECTCRAFT_DIR/crates/effects/build.rs"
           grep -Fq 'mod nova_runtime;' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
           test -s "$EFFECTCRAFT_DIR/crates/effects/src/nova_runtime/gles.rs"
-          test -s "$EFFECTCRAFT_DIR/assets/nova-source/Nova效果库-完整提取.zip"
+          test -s "$EFFECTCRAFT_DIR/.ae-build/nova-source/Nova效果库-完整提取.zip"
           test -s "$EFFECTCRAFT_DIR/tools/build_nova_effect_runtime.py"
           echo "Verified the actual APK source now builds and registers only new runnable Nova archive effects."
 
