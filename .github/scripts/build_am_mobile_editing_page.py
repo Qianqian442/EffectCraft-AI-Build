@@ -342,9 +342,10 @@ fn am_effect_card(
     let preview = Rect::from_min_size(rect.min, vec2(rect.width(), rect.height() - 27.0));
     am_effect_preview(p, preview, spec);
     let name = crate::i18n::effects::name(spec.id, spec.name);
-    #[cfg(target_os = "android")]
-    let catalog_only = effectcraft_engine::effects::is_catalog_only(spec.id);
-    #[cfg(not(target_os = "android"))]
+    // The Android builder pins upstream EffectCraft v0.21.1, whose effects
+    // registry contains only runnable EffectSpecs and does not expose the newer
+    // Nova catalogue-only query API. Nova discovery cards are imported into the
+    // separate AM/CapCraft catalogues, not this engine registry.
     let catalog_only = false;
     p.with_clip_rect(rect).text(
         pos2(rect.center().x, preview.max.y + 13.0),
