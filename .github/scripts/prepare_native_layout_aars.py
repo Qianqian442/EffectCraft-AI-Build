@@ -1,0 +1,415 @@
+#!/usr/bin/env python3
+"""Convert the real open-source AM and CapCraft Android apps into embeddable AARs.
+
+The generated AARs retain each editor's original Activity, Compose UI, native
+renderer and application lifecycle. Launcher/share intents are removed so Ae
+remains the only launcher app; Activities are started explicitly by Ae.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+
+
+def once(source: str, old: str, new: str, label: str) -> str:
+    if new in source:
+        return source
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected exactly one anchor, found {count}")
+    return source.replace(old, new, 1)
+
+
+def _block_end(source: str, open_brace: int) -> int:
+    depth = 0
+    i = open_brace
+    quote: str | None = None
+    triple = False
+    escaped = False
+    line_comment = False
+    block_comment = False
+    while i < len(source):
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+        if line_comment:
+            if ch == "\n":
+                line_comment = False
+            i += 1
+            continue
+        if block_comment:
+            if ch == "*" and nxt == "/":
+                block_comment = False
+                i += 2
+            else:
+                i += 1
+            continue
+        if quote is not None:
+            if triple:
+                if source.startswith('"""', i):
+                    quote = None
+                    triple = False
+                    i += 3
+                else:
+                    i += 1
+                continue
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            line_comment = True
+            i += 2
+            continue
+        if ch == "/" and nxt == "*":
+            block_comment = True
+            i += 2
+            continue
+        if source.startswith('"""', i):
+            quote = '"'
+            triple = True
+            i += 3
+            continue
+        if ch in ('"', "'"):
+            quote = ch
+            i += 1
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    raise SystemExit("Unbalanced Kotlin/Gradle block while preparing an Android library.")
+
+
+def remove_block(source: str, marker: str, label: str) -> str:
+    if marker not in source:
+        return source
+    start = source.index(marker)
+    brace = source.find("{", start)
+    if brace < 0:
+        raise SystemExit(f"{label}: opening brace not found")
+    end = _block_end(source, brace)
+    return source[:start] + source[end:]
+
+
+def write_text(path: Path, source: str) -> None:
+    path.write_text(source, encoding="utf-8")
+
+
+def patch_manifest(path: Path, activity_name: str, capcraft: bool) -> None:
+    tree = ET.parse(path)
+    root = tree.getroot()
+    app = root.find("application")
+    if app is None:
+        raise SystemExit(f"Android library manifest has no application node: {path}")
+
+    # Application-level identity/theme belong to the Ae host. CapCraft's process
+    # Application is retained because it lazily owns the original Rust engine.
+    allowed_app_attrs = {ANDROID + "name"} if capcraft else set()
+    for key in list(app.attrib):
+        if key not in allowed_app_attrs:
+            del app.attrib[key]
+
+    found = False
+    for node in list(app):
+        tag = node.tag.rsplit("}", 1)[-1]
+        name = node.attrib.get(ANDROID + "name", "")
+        if tag == "activity" and name == activity_name:
+            found = True
+            node.attrib[ANDROID + "exported"] = "false"
+            # Ae owns all launcher and share entry points; it opens the native
+            # Activity explicitly in the same process/package.
+            for child in list(node):
+                if child.tag.rsplit("}", 1)[-1] == "intent-filter":
+                    node.remove(child)
+            if capcraft:
+                node.attrib[ANDROID + "theme"] = "@style/Theme.CapCraft"
+        elif tag == "activity" and name.endswith(".ImportActivity"):
+            node.attrib[ANDROID + "exported"] = "false"
+            for child in list(node):
+                if child.tag.rsplit("}", 1)[-1] == "intent-filter":
+                    node.remove(child)
+
+    if not found:
+        raise SystemExit(f"Could not find native editor Activity {activity_name} in {path}")
+
+    # Do not let the upstream AM Vulkan 1.4 feature gate hide Ae from devices
+    # which support the renderer's fallback but not that optional API level.
+    for feature in list(root.findall("uses-feature")):
+        if feature.attrib.get(ANDROID + "name") == "android.hardware.vulkan.version":
+            feature.attrib[ANDROID + "required"] = "false"
+
+    ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+    tree.write(path, encoding="utf-8", xml_declaration=True)
+
+
+def prepare_absentmotion(root: Path) -> None:
+    gradle_root = root / "build.gradle.kts"
+    s = gradle_root.read_text(encoding="utf-8")
+    s = once(
+        s,
+        '    id("com.android.application") version "9.4.1" apply false\n',
+        '    id("com.android.application") version "9.4.1" apply false\n'
+        '    id("com.android.library") version "9.4.1" apply false\n',
+        "AbsentMotion root Android library plugin",
+    )
+    write_text(gradle_root, s)
+
+    module = root / "android/build.gradle.kts"
+    s = module.read_text(encoding="utf-8")
+    s = once(s, '    id("com.android.application")\n', '    id("com.android.library")\n',
+             "AbsentMotion app-to-library plugin")
+    s = re.sub(r'^val appVersion = .*\\n', '', s, flags=re.M)
+    s = re.sub(r'^val testCopy = .*\\n', '', s, flags=re.M)
+    s = remove_block(
+        s,
+        'if (toolVerificationOff && gradle.startParameter.taskNames.any',
+        "AbsentMotion debug-only tool-verification guard",
+    )
+    # No applicationId/version/signing belongs in an AAR; the host controls them.
+    for pattern in (
+        r'^\\s*applicationId = .*\\n',
+        r'^\\s*if \\(testCopy\\) versionNameSuffix = .*\\n',
+        r'^\\s*manifestPlaceholders\\["appLabel"\\] = .*\\n',
+        r'^\\s*targetSdk = .*\\n',
+        r'^\\s*versionCode = .*\\n',
+        r'^\\s*versionName = .*\\n',
+    ):
+        s = re.sub(pattern, "", s, flags=re.M)
+    s = remove_block(s, '    val signingFile = rootProject.file("signing.properties")',
+                     "AbsentMotion release signing configuration")
+    s = once(
+        s,
+        '    buildFeatures {\n        compose = true\n        buildConfig = true\n    }\n',
+        '    buildFeatures {\n        compose = true\n        buildConfig = true\n    }\n',
+        "AbsentMotion library BuildConfig",
+    )
+    if 'id("com.android.application")' in s or "applicationId =" in s:
+        raise SystemExit("AbsentMotion still has application-only Gradle configuration.")
+    if "buildConfig = true" not in s:
+        raise SystemExit("AbsentMotion AAR needs generated BuildConfig fields.")
+    write_text(module, s)
+
+    patch_manifest(root / "android/src/main/AndroidManifest.xml",
+                   ".MainActivity", capcraft=False)
+
+
+def prepare_capcraft(root: Path) -> None:
+    android = root / "src/crates/capcraft-android/android"
+    catalog = android / "gradle/libs.versions.toml"
+    s = catalog.read_text(encoding="utf-8")
+    s = once(
+        s,
+        'android-application = { id = "com.android.application", version.ref = "agp" }\n',
+        'android-application = { id = "com.android.application", version.ref = "agp" }\n'
+        'android-library = { id = "com.android.library", version.ref = "agp" }\n',
+        "CapCraft version catalog library plugin",
+    )
+    write_text(catalog, s)
+
+    root_gradle = android / "build.gradle.kts"
+    s = root_gradle.read_text(encoding="utf-8")
+    if "libs.plugins.android.library" not in s:
+        s = once(
+            s,
+            '    alias(libs.plugins.android.application) apply false\n',
+            '    alias(libs.plugins.android.application) apply false\n'
+            '    alias(libs.plugins.android.library) apply false\n',
+            "CapCraft root Android library plugin",
+        )
+    write_text(root_gradle, s)
+
+    module = android / "app/build.gradle.kts"
+    s = module.read_text(encoding="utf-8")
+    s = once(s, "    alias(libs.plugins.android.application)\n",
+             "    alias(libs.plugins.android.library)\n",
+             "CapCraft app-to-library plugin")
+    s = re.sub(r'^val appVersion: String = .*\\n', '', s, flags=re.M)
+    s = remove_block(s, 'val appVersionCode: Int = run {', "CapCraft application version code")
+    s = re.sub(r'^val releaseKeystore: String\\? = .*\\n', '', s, flags=re.M)
+    s = re.sub(r'^val unsignedRelease: Boolean = .*\\n', '', s, flags=re.M)
+    s = re.sub(r'^\\s*applicationId = .*\\n', '', s, flags=re.M)
+    s = re.sub(r'^\\s*targetSdk = .*\\n', '', s, flags=re.M)
+    s = re.sub(r'^\\s*versionCode = .*\\n', '', s, flags=re.M)
+    s = re.sub(r'^\\s*versionName = .*\\n', '', s, flags=re.M)
+    s = remove_block(s, "    signingConfigs {", "CapCraft application signing")
+    s = remove_block(s, "    buildTypes {", "CapCraft application-only build types")
+    s = remove_block(s, "    dependenciesInfo {", "CapCraft app dependency metadata")
+    s = once(
+        s,
+        "    buildFeatures {\n        compose = true\n    }\n",
+        "    buildFeatures {\n        compose = true\n        buildConfig = true\n    }\n",
+        "CapCraft AAR BuildConfig generation",
+    )
+    if "alias(libs.plugins.android.application)" in s or "applicationId =" in s:
+        raise SystemExit("CapCraft still has application-only Gradle configuration.")
+    write_text(module, s)
+
+    manifest = android / "app/src/main/AndroidManifest.xml"
+    patch_manifest(manifest, ".MainActivity", capcraft=True)
+
+    # CapCraftApplication remains the merged process Application, but do not
+    # boot its native engine when Ae itself starts. MainActivity accesses the
+    # lazy engine only after the user enters the CapCraft layout.
+    application = android / "app/src/main/java/io/github/artcraftandroid/capcraft/CapCraftApplication.kt"
+    s = application.read_text(encoding="utf-8")
+    old = "        // begun with the process rather than with the first screen: it is ready the sooner\n        engine\n"
+    new = "        // AE_NATIVE_CAPCRAFT_LAZY_ENGINE_V1: start the Rust engine only when its Activity opens.\n"
+    if new not in s:
+        s = once(s, old, new, "CapCraft lazy native engine startup")
+        write_text(application, s)
+    activity = android / "app/src/main/java/io/github/artcraftandroid/capcraft/MainActivity.kt"
+    a = activity.read_text(encoding="utf-8")
+    if "application as CapCraftApplication" not in a or "app.engine.await()" not in a:
+        raise SystemExit("CapCraft MainActivity no longer awaits the native Application engine.")
+
+
+def patch_ae_gradle_builder(builder: Path) -> None:
+    generator = builder / "lib/android_project.py"
+    s = generator.read_text(encoding="utf-8")
+    s = s.replace('GRADLE_PLUGIN_VERSION = "8.7.3"', 'GRADLE_PLUGIN_VERSION = "9.4.1"', 1)
+    if 'GRADLE_PLUGIN_VERSION = "9.4.1"' not in s:
+        raise SystemExit("Ae Gradle plugin version could not be aligned with the native AAR toolchains.")
+    s = s.replace("compileSdk {target_sdk}", "compileSdk 37", 1)
+    s = s.replace(
+        '    min_sdk = int(sdk.get("min_sdk_version", 21))',
+        '    min_sdk = max(33, int(sdk.get("min_sdk_version", 21)))',
+        1,
+    )
+    if 'min_sdk = max(33, int(sdk.get("min_sdk_version", 21)))' not in s:
+        raise SystemExit("Ae host minSdk was not raised to the two native editor modules' supported floor.")
+
+    # The AI service compiles in the host app; align its Kotlin toolchain with the
+    # two source projects so the generated application consumes matching metadata.
+    s = s.replace("version '2.0.21'", "version '2.4.21'")
+    s = s.replace("kotlin-bom:2.0.21", "kotlin-bom:2.4.21")
+    dep_anchor = "    implementation 'androidx.games:games-activity:4.4.0'\n"
+    deps = """    implementation files('libs/absentmotion-foss-release.aar')
+    implementation files('libs/capcraft-release.aar')
+    implementation platform('androidx.compose:compose-bom:2026.09.00')
+    implementation 'androidx.core:core-ktx:1.17.0'
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.9.4'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.ui:ui-graphics'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.4.21'
+    implementation 'net.java.dev.jna:jna:5.19.1@aar'
+    implementation 'androidx.camera:camera-camera2:1.6.2'
+    implementation 'androidx.camera:camera-view:1.6.2'
+    implementation 'androidx.exifinterface:exifinterface:1.4.2'
+    implementation 'com.google.zxing:core:3.5.4'
+    implementation 'org.brotli:dec:0.1.2'
+"""
+    if "absentmotion-foss-release.aar" not in s:
+        s = once(s, dep_anchor, dep_anchor + deps, "Ae host native layout AAR dependencies")
+
+    # Preserve the C++ runtime only once when both native engines carry it.
+    packaging_anchor = """    packaging {
+        jniLibs {
+            // cargo-ndk links the libraries uncompressed and page-aligned; load them
+            // straight out of the APK instead of extracting and re-compressing.
+            useLegacyPackaging = false
+        }
+    }
+"""
+    packaging_new = """    packaging {
+        jniLibs {
+            // Keep native libraries page-aligned for current Android kernels.
+            useLegacyPackaging = false
+            pickFirsts += ['**/libc++_shared.so']
+        }
+    }
+"""
+    if packaging_new not in s:
+        s = once(s, packaging_anchor, packaging_new, "Ae shared C++ runtime packaging")
+    rules_marker = '    (gradle_dir / "gradle.properties").write_text(GRADLE_PROPERTIES)\n'
+    rules_code = """    (gradle_dir / "proguard-rules.pro").write_text(
+        "\\\\n".join([
+            "-keep class app.absentmotion.** { *; }",
+            "-keep class io.github.artcraftandroid.capcraft.** { *; }",
+            "-keep class uniffi.** { *; }",
+            "-keep class net.java.dev.jna.** { *; }",
+            "-keepclasseswithmembernames,includedescriptorclasses class * {",
+            "    native <methods>;",
+            "}",
+            "-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod",
+        ]) + "\\\\n"
+    )
+"""
+    if "app.absentmotion.**" not in s:
+        s = once(s, rules_marker, rules_marker + rules_code, "Ae native layout R8 keep rules")
+    write_text(generator, s)
+
+    # ArtCraft copies this entire directory to the generated Android Gradle root.
+    wrapper = builder / "templates/gradle/gradle/wrapper/gradle-wrapper.properties"
+    w = wrapper.read_text(encoding="utf-8")
+    w = re.sub(r"^distributionUrl=.*$", "distributionUrl=https\\\\://services.gradle.org/distributions/gradle-9.8.2-bin.zip", w, flags=re.M)
+    w = re.sub(r"^distributionSha256Sum=.*$", "distributionSha256Sum=21bd5da2de49b642904077f38c0efdc7778e92b3ed0889392dca61b97e389607", w, flags=re.M)
+    if "gradle-9.8.2-bin.zip" not in w:
+        raise SystemExit("Ae host Gradle wrapper was not upgraded for AGP 9.4.1.")
+    write_text(wrapper, w)
+
+
+def main() -> None:
+    absentmotion = Path(os.environ["ABSENTMOTION_DIR"]).resolve()
+    capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
+    for root in (absentmotion, capcraft):
+        if not root.is_dir():
+            raise SystemExit(f"Open-source editor checkout is missing: {root}")
+
+    prepare_absentmotion(absentmotion)
+    prepare_capcraft(capcraft)
+
+    # The AARs are built in their own Gradle projects, then copied into this
+    # shared template directory before the final Ae app project is generated.
+    builder_raw = os.environ.get("ARTCRAFT_BUILDER_DIR")
+    if builder_raw:
+        builder = Path(builder_raw).resolve()
+        patch_ae_gradle_builder(builder)
+        libs = builder / "templates/gradle/libs"
+        libs.mkdir(parents=True, exist_ok=True)
+
+    report = {
+        "absentmotion": {
+            "module": "android",
+            "gradle_task": ":app:bundleFossReleaseAar",
+            "activity": "app.absentmotion.MainActivity",
+            "application": None,
+        },
+        "capcraft": {
+            "module": "src/crates/capcraft-android/android",
+            "gradle_task": ":app:bundleReleaseAar",
+            "activity": "io.github.artcraftandroid.capcraft.MainActivity",
+            "application": "io.github.artcraftandroid.capcraft.CapCraftApplication",
+            "lazy_engine_start": True,
+        },
+        "host": {
+            "min_sdk": 33,
+            "compile_sdk": 37,
+            "gradle_plugin": "9.4.1",
+            "gradle": "9.8.2",
+        },
+        "status": "source-prepared; AAR builds and final APK packaging are separate required gates",
+    }
+    out = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / "native-editor-aars-preparation.json"
+    out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(report, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
