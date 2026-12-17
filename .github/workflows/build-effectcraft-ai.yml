@@ -792,6 +792,7 @@ jobs:
       - name: Compile patch scripts
         run: |
           python3 -m py_compile \
+            .github/scripts/install_nova_android_effect_runtime.py \
             .github/scripts/patch_export_dialog.py \
             .github/scripts/fix_android_export_button_crash.py \
             .github/scripts/fix_android_aep_playback_crash.py \
@@ -928,6 +929,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile build-assets/.github/scripts/install_nova_android_effect_runtime.py
+          python3 build-assets/.github/scripts/install_nova_android_effect_runtime.py
           python3 build-assets/.github/scripts/install_nova_android_effect_runtime.py
           grep -Fq 'AE_NOVA_ANDROID_GLES_RUNTIME_V1' "$EFFECTCRAFT_DIR/crates/effects/build.rs"
           grep -Fq 'mod nova_runtime;' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
