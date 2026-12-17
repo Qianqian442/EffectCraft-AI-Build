@@ -131,6 +131,8 @@ on:
       - '.github/scripts/add_capcraft_home_layout_switcher.py'
       - '.github/scripts/add_native_layout_host_handoff.py'
       - '.github/scripts/wire_native_layout_ui.py'
+      - '.github/scripts/prepare_native_layout_aars.py'
+      - '.github/scripts/verify_native_layout_aars.py'
       - '.github/workflows/validate-native-layout-ui-wiring.yml'
       - '.github/workflows/validate-native-layout-host-handoff.yml'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
@@ -831,10 +833,7 @@ jobs:
             .github/scripts/add_ai_assistant_fullscreen_drag.py \
             .github/scripts/add_effect_controls_crash_guard.py \
             .github/scripts/add_am_style_undo_redo.py \
-            .github/scripts/add_am_mobile_layout.py \
-            .github/scripts/build_am_mobile_editing_page.py \
             .github/scripts/add_mobile_camera_tracker_ui.py \
-            .github/scripts/add_am_motion_effect_editor.py \
             .github/scripts/add_am_brand_label.py \
             .github/scripts/add_home_layout_switch.py \
             .github/scripts/pin_android_signing_certificate.py \
@@ -1041,69 +1040,6 @@ jobs:
           ref: ${{ github.sha }}
           path: workflow-source
 
-      - name: Generate the shared Nova effects catalogue
-        shell: bash
-        run: |
-          set -euo pipefail
-          NOVA_OUT="$RUNNER_TEMP/nova-catalog"
-          python3 -m py_compile workflow-source/.github/scripts/build_nova_effect_runtime.py
-          python3 workflow-source/.github/scripts/build_nova_effect_runtime.py \
-            workflow-source/vendor/nova-effects-source/Nova效果库-完整提取.zip \
-            "$NOVA_OUT"
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          root = Path(os.environ["RUNNER_TEMP"]) / "nova-catalog"
-          report = json.loads((root / "nova-import-report.json").read_text(encoding="utf-8"))
-          shared = json.loads((root / "nova-effects-catalog.json").read_text(encoding="utf-8"))
-          entries = shared.get("entries", [])
-          ids = [row.get("source_id") for row in entries]
-          assert report["catalog_entries"] == 1997, report
-          assert report["discoverable_effect_entries"] == 1991, report
-          assert report["skipped"] == {}, report
-          assert report["excluded_controller_effects"] == 6, report
-          assert len(entries) == 1991 and len(set(ids)) == 1991, report
-          assert len(shared.get("excluded_nonvisual_controllers", [])) == 6, report
-          assert all(row.get("status") == "pending" for row in entries)
-          print("Shared Nova catalogue verified: 1,997 unique source IDs and category/parameter metadata.")
-          PY
-
-      - name: Import the Nova batch into the native AM effects browser
-        env:
-          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
-          NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_am.py
-          python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
-          cp absentmotion/NOVA-EFFECTS-IMPORT-REPORT.json "$RUNNER_TEMP/nova-first-import-report.json"
-          cp absentmotion/shared/assets/effects/index.json "$RUNNER_TEMP/nova-index-after-first-import.json"
-          python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
-          cmp "$RUNNER_TEMP/nova-index-after-first-import.json" absentmotion/shared/assets/effects/index.json
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          root = Path("absentmotion")
-          effects = root / "shared/assets/effects"
-          shared = json.loads((Path(os.environ["RUNNER_TEMP"]) / "nova-catalog/nova-effects-catalog.json").read_text(encoding="utf-8"))
-          first = json.loads((Path(os.environ["RUNNER_TEMP"]) / "nova-first-import-report.json").read_text(encoding="utf-8"))
-          final = json.loads((root / "NOVA-EFFECTS-IMPORT-REPORT.json").read_text(encoding="utf-8"))
-          index = json.loads((effects / "index.json").read_text(encoding="utf-8"))
-          nova = [key for key in index if key.startswith("nova_")]
-          assert first["source_catalog_entries"] == 1991, first
-          assert first["new_entries"] + first["already_imported_from_nova"] + first.get("reused_legacy_entries", 0) == 1991, first
-          assert final["total_nova_entries"] == 1991, final
-          linked = [key for key in index if json.loads((effects / f"{key}.json").read_text(encoding="utf-8")).get("novaSourceId")]
-          assert len(linked) == 1991, (len(linked), final)
-          categories = json.loads((effects / "i18n/zh-CN.json").read_text(encoding="utf-8"))["categories"]
-          assert all(json.loads((effects / f"{key}.json").read_text(encoding="utf-8"))["category"] in categories for key in nova)
-          pending = [key for key in nova if json.loads((effects / f"{key}.json").read_text(encoding="utf-8")).get("status") == "pending"]
-          assert len(pending) == 1991 - first.get("reused_legacy_entries", 0)
-          print(json.dumps({"first_import": first, "idempotent_second_import": final, "linked_am_entries": len(linked), "new_pending_render_backends": len(pending)}, ensure_ascii=False, indent=2))
-          PY
-          git -C absentmotion diff --check
-
       - name: Check out pinned Kadro MIT shader effects
         uses: actions/checkout@v4
         with:
@@ -1178,33 +1114,6 @@ jobs:
           test -s capcraft-source/LICENSE
           git -C capcraft-source diff --check
           echo "CapCraft native Home patch applied and idempotency checked; host routing and APK embedding remain separate integration work."
-
-      - name: Import shared 1,991 Nova visual-effect cards into CapCraft browser
-        env:
-          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
-          NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
-        run: |
-          set -euo pipefail
-          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_capcraft.py
-          python3 workflow-source/.github/scripts/import_nova_effects_to_capcraft.py
-          cp capcraft-source/NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json "$RUNNER_TEMP/nova-capcraft-import-first.json"
-          cp capcraft-source/src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json "$RUNNER_TEMP/nova-capcraft-assets-first.json"
-          python3 workflow-source/.github/scripts/import_nova_effects_to_capcraft.py
-          cmp "$RUNNER_TEMP/nova-capcraft-assets-first.json" capcraft-source/src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          root = Path("capcraft-source")
-          report = json.loads((root / "NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json").read_text())
-          first = json.loads(Path(__import__("os").environ["RUNNER_TEMP"] + "/nova-capcraft-import-first.json").read_text())
-          asset = json.loads((root / "src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json").read_text())
-          assert first["browser_entries"] == 1991, first
-          assert report["browser_entries"] == 1991, report
-          assert report["executable_wgsl_packages_created"] == 0, report
-          assert len(asset["entries"]) == 1991
-          print(json.dumps({"first_import": first, "idempotent_import": report}, ensure_ascii=False, indent=2))
-          PY
-          git -C capcraft-source diff --check
 
       - name: Import licensed Kadro effects into CapCraft native WGSL package catalogue
         env:
@@ -1988,69 +1897,6 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/add_am_style_undo_redo.py
           python3 build-assets/.github/scripts/add_am_style_undo_redo.py
 
-      - name: Add independent AM portrait editor while preserving native Ae editor
-        env:
-          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
-          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
-        run: |
-          python3 -m py_compile build-assets/.github/scripts/add_am_mobile_layout.py
-          python3 build-assets/.github/scripts/add_am_mobile_layout.py
-          # The main APK must install the same independent AM editor already compiled
-          # by the dedicated integration validation workflow; rotating the Ae DockArea
-          # is not an AM editing page.
-          python3 -m py_compile build-assets/.github/scripts/build_am_mobile_editing_page.py
-          python3 build-assets/.github/scripts/build_am_mobile_editing_page.py
-          python3 -m py_compile build-assets/.github/scripts/add_mobile_camera_tracker_ui.py
-          python3 build-assets/.github/scripts/add_mobile_camera_tracker_ui.py
-          python3 -m py_compile build-assets/.github/scripts/apply_ae_10gb_am_performance_profile.py
-          python3 build-assets/.github/scripts/apply_ae_10gb_am_performance_profile.py
-          python3 -m py_compile build-assets/.github/scripts/add_am_motion_effect_editor.py
-          python3 build-assets/.github/scripts/add_am_motion_effect_editor.py
-          python3 -m py_compile build-assets/.github/scripts/add_am_single_motion_surface.py
-          python3 build-assets/.github/scripts/add_am_single_motion_surface.py
-          python3 -m py_compile build-assets/.github/scripts/add_am_effect_stack_navigation.py
-          python3 build-assets/.github/scripts/add_am_effect_stack_navigation.py
-          python3 -m py_compile build-assets/.github/scripts/fix_am_effect_stack_reverse_transition.py
-          python3 build-assets/.github/scripts/fix_am_effect_stack_reverse_transition.py
-          python3 -m py_compile build-assets/.github/scripts/add_am_text_voice_tts.py
-          python3 build-assets/.github/scripts/add_am_text_voice_tts.py
-          # Bundle the pinned Sherpa-ONNX native AAR, matching JVM API JAR,
-          # Chinese VITS model and ARM64 SoundTouch DSP before Gradle/Cargo build.
-          # Synthesis remains on-device; validate the exact split dependency layout.
-          python3 -m py_compile build-assets/.github/scripts/install_sherpa_offline_tts.py
-          python3 build-assets/.github/scripts/install_sherpa_offline_tts.py
-          test -s "$ARTCRAFT_DIR/templates/gradle/libs/sherpa-onnx-2.0.3-native.aar"
-          test -s "$ARTCRAFT_DIR/templates/gradle/libs/sherpa-onnx-jvm-2.0.3.jar"
-          test -s "$ARTCRAFT_DIR/source/effectcraft/assets/ae-tts/sherpa-onnx-vits-zh-ll/model.onnx"
-          test -s "$ARTCRAFT_DIR/templates/android-extra-jniLibs/arm64-v8a/libAePitchShifter.so"
-          grep -Fq "AE_SHERPA_OFFLINE_TTS_JVM_API_V2" "$ARTCRAFT_DIR/lib/android_project.py"
-          grep -Fq "AE_SOUNDTOUCH_PITCH_DSP_V1" "$ARTCRAFT_DIR/lib/build-common.sh"
-          grep -Fq "EFFECTCRAFT_ANDROID_AM_TEXT_TO_SPEECH_V1" "$ARTCRAFT_DIR/templates/android/SafActivity.java"
-          grep -Fq "EFFECTCRAFT_AM_TEXT_VOICE_EDITOR_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/am_editor.rs"
-          HOME_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/home.rs"
-          FRAME_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/app/frame.rs"
-          HEADER_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
-          DOCK_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/dock.rs"
-          LIB_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/lib.rs"
-          AM_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/am_editor.rs"
-          grep -Fq "EFFECTCRAFT_AM_PORTRAIT_HOME_V1" "$HOME_RS"
-          grep -Fq 'let header_h = if self.ui.workspace == "AM 竖屏" { 0.0 } else { 40.0 };' "$FRAME_RS"
-          ! grep -Fq 'let header_h = 64.0;' "$FRAME_RS"
-          grep -Fq 'let rx = workspace_menu(app, ui, p, rx, cy);' "$HEADER_RS"
-          grep -Fq 'workspace_tabs(app, ui, p, rx, left, cy);' "$HEADER_RS" || grep -Fq 'workspace_tabs(app, ui, p, rx, left + 80.0, cy);' "$HEADER_RS"
-          ! grep -Fq 'EFFECTCRAFT_LAYOUT_SWITCH_RESERVED_ROW_V1' "$HEADER_RS"
-          grep -Fq 'FixedSecond(300.0)' "$DOCK_RS"
-          grep -Fq 'FixedFirst(300.0)' "$DOCK_RS"
-          grep -Fq 'if self.ui.workspace == "AM 竖屏" && !self.ui.start_screen {' "$FRAME_RS"
-          grep -Fq 'crate::am_editor::show(self, ui, full);' "$FRAME_RS"
-          grep -Fq 'pub mod am_editor;' "$LIB_RS"
-          grep -Fq 'EFFECTCRAFT_AM_INDEPENDENT_EDITOR_SURFACE_V1' "$AM_RS"
-          grep -Fq 'EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1' "$AM_RS"
-          grep -Fq '滑动此处以移动图层' "$AM_RS"
-          grep -Fq 'am.motion.effects.open' "$AM_RS"
-          grep -Fq 'EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1' "$AM_RS"
-          echo "Verified AM routes to its own portrait editor while the original Ae DockArea remains intact."
-
       - name: Keep layout switching in the editing toolbar, not on Home
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
@@ -2394,6 +2240,23 @@ jobs:
           test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage-*' | wc -l)" -eq 8
           echo "Imported eight additional shader effects into AM SkSL and CapCraft WGSL native catalogues."
         
+      - name: Prepare original AbsentMotion and CapCraft as Android libraries
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          ARTCRAFT_BUILDER_DIR: ${{ github.workspace }}/artcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/prepare_native_layout_aars.py
+          python3 build-assets/.github/scripts/prepare_native_layout_aars.py
+          grep -Fq 'id("com.android.library")' absentmotion/android/build.gradle.kts
+          grep -Fq 'alias(libs.plugins.android.library)' capcraft-source/src/crates/capcraft-android/android/app/build.gradle.kts
+          grep -Fq 'CapCraftApplication' capcraft-source/src/crates/capcraft-android/android/app/src/main/AndroidManifest.xml
+          grep -Fq 'AE_NATIVE_CAPCRAFT_LAZY_ENGINE_V1' capcraft-source/src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/CapCraftApplication.kt
+          grep -Fq 'libs/absentmotion-foss-release.aar' artcraft/lib/android_project.py
+          grep -Fq 'libs/capcraft-release.aar' artcraft/lib/android_project.py
+          echo "Prepared the real open-source Android editor modules; no custom imitation page is built."
+
       - name: Configure preinstalled Android SDK
         shell: bash
         run: |
@@ -2414,7 +2277,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --install "platform-tools" "platforms;android-35" "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018" "ndk;29.0.13113456" "cmake;3.31.6"
+          sdkmanager --install "platform-tools" "platforms;android-35" "platforms;android-36" "platforms;android-37" "build-tools;35.0.0" "ndk;27.2.12479018" "ndk;29.0.13113456" "ndk;29.0.14206865" "ndk;30.0.16248370" "cmake;3.31.6"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
