@@ -24,9 +24,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y shellcheck
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 \
             -ignore 'runtime "node20" is deprecated' \
-            -shellcheck=/bin/true \
             .github/workflows/build-effectcraft-ai.yml
       - name: Validate unique Android build job and step identifiers
         shell: bash
