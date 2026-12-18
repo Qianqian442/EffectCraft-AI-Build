@@ -202,7 +202,7 @@ def patch_activity(builder: Path) -> None:
     # Upstream builder revisions differ in the treeToPath implementation (static/instance,
     # primary-only/multi-volume). Replace by method signature so the path is validated
     # consistently on the pinned builder instead of relying on an obsolete full-body template.
-    tree_path_pattern = r"(?ms)^    private (?:static )?String treeToPath\\(Uri tree\\) \\{.*?^    \\}"
+    tree_path_pattern = r"(?ms)^    private (?:static )?String treeToPath\(Uri tree\) \{.*?^    \}"
     tree_path_matches = list(re.finditer(tree_path_pattern, source))
     if len(tree_path_matches) != 1:
         raise SystemExit(f"Android document-tree path conversion: expected one method, found {len(tree_path_matches)}")
