@@ -11,7 +11,7 @@ SPEC.loader.exec_module(MODULE)
 
 
 def make_minimal_pe(machine=0x8664, magic=0x20B):
-    data = bytearray(512)
+    data = bytearray(528)
     data[0:2] = b"MZ"
     struct.pack_into("<I", data, 0x3C, 0x80)
     data[0x80:0x84] = b"PE\0\0"
@@ -28,7 +28,7 @@ def make_minimal_pe(machine=0x8664, magic=0x20B):
     data[section:section + 8] = b".text\0\0\0"
     struct.pack_into("<IIII", data, section + 8, 16, 0x1000, 16, 0x200)
     struct.pack_into("<I", data, section + 36, 0x60000020)  # code + execute + read
-    data[0x200:0x210] = b"PiPL\0EffectMain"
+    data[0x200:0x210] = b"PiPL\0EffectMain\0"
     return bytes(data)
 
 
