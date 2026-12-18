@@ -883,9 +883,9 @@ async function route(request, env) {
     if (!env.DB) return fail(503, "云端数据库尚未绑定");
     try {
       if (request.method === "POST" && url.pathname === "/internal/effect-archive/init") return await archiveInit(request, env);
-      const chunkMatch = url.pathname.match(/^\\/internal\\/effect-archive\\/([^/]+)\\/chunks$/);
+      const chunkMatch = url.pathname.match(/^\/internal\/effect-archive\/([^/]+)\/chunks$/);
       if (chunkMatch && request.method === "PUT") return await archivePutChunk(request, env, decodeURIComponent(chunkMatch[1]));
-      const match = url.pathname.match(/^\\/internal\\/effect-archive\\/([^/]+)(?:\\/(status|download))?$/);
+      const match = url.pathname.match(/^\/internal\/effect-archive\/([^/]+)(?:\/(status|download))?$/);
       if (match) {
         const id = decodeURIComponent(match[1]);
         if (request.method === "GET" && match[2] === "status") return await archiveStatus(request, env, id);
