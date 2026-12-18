@@ -44,7 +44,9 @@ def load_manifest(source: str) -> dict:
         raise SystemExit(f"Expanded Looks manifest unexpectedly has only {len(params)} controls")
     required = {
         "preset", "exposure", "temperature", "shadow_color", "highlight_color",
-        "hsl_red_hue", "hsl_blue_sat", "curve_midtones", "grain", "vignette",
+        "hsl_red_hue", "hsl_blue_sat",
+        "curve_black", "curve_shadows", "curve_midtones", "curve_highlights", "curve_white",
+        "grain", "vignette",
         "bloom", "halation", "dehaze", "clarity", "sharpen",
         "enable_base", "enable_tone", "enable_color", "enable_wheels",
         "enable_curves", "enable_hsl", "enable_film", "enable_lens",
