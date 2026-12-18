@@ -53,15 +53,22 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN"
+          DEPLOY_LOG="$RUNNER_TEMP/nova-archive-worker-deploy.log"
+          npx --yes wrangler@4 deploy 2>&1 | tee "$DEPLOY_LOG"
+          WORKER_URL="$(grep -Eo 'https://ae-cloud-account-api\\.[A-Za-z0-9-]+\\.workers\\.dev' "$DEPLOY_LOG" | tail -n 1 || true)"
+          if [ -z "$WORKER_URL" ]; then
+            echo "::error::Worker deployment did not return its workers.dev URL."
+            exit 1
+          fi
+          echo "WORKER_URL=$WORKER_URL" >> "$GITHUB_ENV"
           TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$TOKEN"
           printf '%s' "$TOKEN" | npx --yes wrangler@4 secret put TEMP_ARCHIVE_TOKEN
           echo "TEMP_ARCHIVE_TOKEN=$TOKEN" >> "$GITHUB_ENV"
-          echo "A fresh, masked one-time token was configured on the archive Worker."
+          echo "Worker deployed and a fresh, masked one-time archive token was configured."
 
       - name: Upload and verify all D1 archive chunks
         env:
-          WORKER_URL: https://ae-cloud-account-api.q1939023856.workers.dev
           NOVA_ARCHIVE_PATH: archive-source/vendor/nova-effects-source/Nova效果库-完整提取.zip
         shell: bash
         run: |
