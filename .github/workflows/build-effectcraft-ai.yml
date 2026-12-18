@@ -3107,40 +3107,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  publish:
-    name: Publish APK download (build-time validation passed)
-    needs: build
-    if: ${{ always() && needs.build.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download the verified APK artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: EffectCraft-Android-APK
-          path: release
-      - name: Verify artifact transfer
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="$(find "$GITHUB_WORKSPACE/release" -maxdepth 5 -type f -name 'effectcraft-0.22.1.apk' -print -quit)"
-          test -n "$APK" && test -s "$APK"
-          stat -c 'APK size: %s bytes' "$APK"
-          sha256sum "$APK"
-      - name: Publish standalone APK release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: effectcraft-ai-${{ github.run_number }}
-          name: Ae 0.22.1 Android APK (Build ${{ github.run_number }})
-          body: |
-            Standalone EffectCraft Android APK.
-            APK integrity, persistent signature, manifest, 64-bit ABI and ZIP-alignment checks passed.
-            Android 13 Package Manager accepted the APK in the CI emulator; OPPO A55 and vivo S16e still require device-level confirmation.
-          files: release/effectcraft-0.22.1.apk
-          draft: false
-          prerelease: true
-
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for this source-only APK rebuild.
 
       - name: Add native editor Activity handoff to the Ae Android builder
