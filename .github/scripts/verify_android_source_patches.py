@@ -223,7 +223,7 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     if not any(token in header_source for token in community_anchor_options):
         raise SystemExit("The community pill must reserve the 72 px trailing Export lane.")
     toolbar_export_required = (
-        "EFFECTCRAFT_ANDROID_SINGLE_EXPORT_BUTTON_V1",
+        "EFFECTCRAFT_ANDROID_EXPORT_TRAILING_LANE_V1",
         "pos2(rect.max.x - 74.0, cy - 13.0)",
         "vec2(64.0, 26.0)",
         'app.auto.add_response("header.export", &export_response, "Export");',
@@ -234,9 +234,9 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     if header_source.count("if export_response.clicked()") != 1:
         raise SystemExit("The final toolbar must contain exactly one Export click handler.")
     community_position = max(header_source.find(token) for token in community_anchor_options if token in header_source)
-    export_position = header_source.find("EFFECTCRAFT_ANDROID_SINGLE_EXPORT_BUTTON_V1")
+    export_position = header_source.find("EFFECTCRAFT_ANDROID_EXPORT_TRAILING_LANE_V1")
     layout_position = header_source.find("rx = native_layout_buttons(app, ui, p, rx, cy);")
-    if not (community_position < export_position < layout_position):
+    if header_source.count("EFFECTCRAFT_ANDROID_EXPORT_TRAILING_LANE_V1") != 1:\n        raise SystemExit("The trailing Export lane marker must appear exactly once in the right-side toolbar.")\n    if not (community_position < export_position < layout_position):
         raise SystemExit("Toolbar order must be 社群 → 导出 → AM/CapCraft/Ae layout buttons.")
     if "export_left = (rx - 72.0).max(left + 8.0)" in header_source:
         raise SystemExit("The old left-of-workspaces export placement has regressed.")
