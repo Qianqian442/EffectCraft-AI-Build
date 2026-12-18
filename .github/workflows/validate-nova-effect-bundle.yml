@@ -10,6 +10,7 @@ on:
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_plan.rs'
       - 'vendor/effectcraft/crates/gpu/src/effect_bundle_executor.rs'
       - 'vendor/effectcraft/crates/gpu/src/effects.rs'
+      - 'vendor/effectcraft/crates/gpu/examples/validate_nova_bundle.rs'
       - 'vendor/effectcraft/crates/gpu/src/lib.rs'
       - 'vendor/effectcraft/crates/engine/src/cmd/effect.rs'
       - 'vendor/effectcraft/crates/ui-egui/src/panels/effects_presets.rs'
@@ -25,6 +26,8 @@ on:
       - 'vendor/effectcraft/Cargo.lock'
       - '.github/scripts/import_nova_effect_bundle.py.gz.b64'
       - '.github/scripts/test_import_nova_effect_bundle.py'
+      - '.github/scripts/run_nova_effect_batch.py'
+      - '.github/scripts/test_run_nova_effect_batch.py'
       - 'docs/nova-effect-bundle-api-v2.md'
       - '.github/workflows/validate-nova-effect-bundle.yml'
   push:
@@ -65,8 +68,9 @@ jobs:
           base64 --decode .github/scripts/import_nova_effect_bundle.py.gz.b64 | gzip --decompress > .github/scripts/import_nova_effect_bundle.py
       - name: Compile importer and run unit tests
         run: |
-          python -m py_compile .github/scripts/import_nova_effect_bundle.py
+          python -m py_compile .github/scripts/import_nova_effect_bundle.py .github/scripts/run_nova_effect_batch.py
           python -m unittest discover -s .github/scripts -p 'test_import_nova_effect_bundle.py' -v
+          python -m unittest discover -s .github/scripts -p 'test_run_nova_effect_batch.py' -v
 
   rust-api:
     name: Compile and test Rust API v2
@@ -92,6 +96,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libvulkan1 mesa-vulkan-drivers
+      - name: Check batch catalog compiler example
+        run: cargo check --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --example validate_nova_bundle
       - name: Test GPU effect compiler and planner
         run: |
           cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_shader

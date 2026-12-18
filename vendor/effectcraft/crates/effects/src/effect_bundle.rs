@@ -357,11 +357,20 @@ impl EffectBundleManifest {
             let required_capability = match texture.source.as_str() {
                 "backdrop" => Some(EffectCapability::BackdropTexture),
                 "history" => Some(EffectCapability::FrameHistory),
+                source if source.starts_with("audio_spectrum:") => Some(EffectCapability::AudioSpectrum),
                 source if source.starts_with("layer:") || source.starts_with("layer_masks:") => {
                     Some(EffectCapability::MultiLayerInput)
                 }
                 _ => None,
             };
+            if let Some(layer_id) = texture.source.strip_prefix("audio_spectrum:") {
+                if layer_id.is_empty() || !layer_id.bytes().all(|byte| byte.is_ascii_digit())
+                    || layer_id.parse::<u64>().is_err()
+                {
+                    return Err(format!("effect {} texture {} has an invalid audio spectrum source {}", self.id, texture.id, texture.source));
+                }
+            }
+
             if let Some(capability) = required_capability {
                 if !self.capabilities.contains(&capability) {
                     return Err(format!(
@@ -782,4 +791,23 @@ mod tests {
         };
         assert!(manifest.validate().is_ok());
     }
+    #[test]
+    fn requires_audio_spectrum_capability_and_valid_layer_id() {
+        let mut manifest = valid_manifest();
+        manifest.textures.push(EffectTextureInput {
+            id: "audio_input".to_string(),
+            source: "audio_spectrum:42".to_string(),
+            asset: None,
+            scale: None,
+            downsample: None,
+        });
+        assert!(manifest.validate().is_err());
+        manifest.capabilities.push(EffectCapability::AudioSpectrum);
+        assert!(manifest.validate().is_ok());
+        for malformed in ["audio_spectrum:", "audio_spectrum:abc", "audio_spectrum:-1", "audio_spectrum:18446744073709551616"] {
+            manifest.textures[0].source = malformed.to_string();
+            assert!(manifest.validate().is_err(), "accepted malformed source {malformed}");
+        }
+    }
+
 }

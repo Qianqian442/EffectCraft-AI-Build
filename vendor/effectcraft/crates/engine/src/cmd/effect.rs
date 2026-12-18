@@ -183,6 +183,11 @@ fn bundle_load(_: &mut Session, p: &Value) -> Result<Value> {
         features: std::collections::HashSet::from([
             effectcraft_effects::effect_bundle::EffectCapability::Gles30,
             effectcraft_effects::effect_bundle::EffectCapability::MultiPass,
+            // These host resources are implemented by FxHost + the API-v2 GPU binder.
+            effectcraft_effects::effect_bundle::EffectCapability::BackdropTexture,
+            effectcraft_effects::effect_bundle::EffectCapability::FrameHistory,
+            effectcraft_effects::effect_bundle::EffectCapability::MultiLayerInput,
+            effectcraft_effects::effect_bundle::EffectCapability::AudioSpectrum,
         ]),
         native_handlers: std::collections::HashSet::new(),
     };

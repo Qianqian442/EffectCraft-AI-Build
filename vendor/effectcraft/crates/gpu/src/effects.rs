@@ -321,11 +321,86 @@ fn parse_layer_texture_source(source: &str) -> Option<(u64, bool)> {
     id.parse::<u64>().ok().map(|id| (id, masks_and_effects))
 }
 
+/// Parse an explicit audio spectrum texture reference (stable decimal project layer ID).
+fn parse_audio_spectrum_texture_source(source: &str) -> Option<u64> {
+    let id = source.strip_prefix("audio_spectrum:")?;
+    if id.is_empty() || !id.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    id.parse::<u64>().ok()
+}
+
+/// Build a two-row, linear-magnitude spectrum texture (left channel on row 0, right on row 1).
+/// The input is 512 interleaved stereo frames at 22.05 kHz. A Hann window limits spectral leakage;
+/// the radix-2 FFT keeps per-frame work O(N log N), and the red channel stores normalized magnitude.
+fn audio_spectrum_image(samples: &[f32]) -> Option<effectcraft_raster::Image> {
+    const FFT_SIZE: usize = 512;
+    const BINS: usize = FFT_SIZE / 2;
+    if samples.len() < FFT_SIZE.checked_mul(2)? || samples[..FFT_SIZE * 2].iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+
+    let window: Vec<f32> = (0..FFT_SIZE)
+        .map(|n| 0.5 - 0.5 * (std::f32::consts::TAU * n as f32 / (FFT_SIZE - 1) as f32).cos())
+        .collect();
+    let window_sum: f32 = window.iter().sum();
+    if !window_sum.is_finite() || window_sum <= 0.0 { return None; }
+
+    let mut image = effectcraft_raster::Image::new(BINS as u32, 2);
+    for channel in 0..2 {
+        let mut values: Vec<[f32; 2]> = (0..FFT_SIZE)
+            .map(|n| [samples[n * 2 + channel] * window[n], 0.0])
+            .collect();
+
+        // In-place bit-reversal permutation for the iterative radix-2 FFT.
+        let mut reversed = 0usize;
+        for index in 1..FFT_SIZE {
+            let mut bit = FFT_SIZE >> 1;
+            while reversed & bit != 0 {
+                reversed ^= bit;
+                bit >>= 1;
+            }
+            reversed ^= bit;
+            if index < reversed {
+                values.swap(index, reversed);
+            }
+        }
+
+        let mut span = 2usize;
+        while span <= FFT_SIZE {
+            let angle = -std::f32::consts::TAU / span as f32;
+            let root = (angle.cos(), angle.sin());
+            for start in (0..FFT_SIZE).step_by(span) {
+                let (mut wr, mut wi) = (1.0f32, 0.0f32);
+                for offset in 0..span / 2 {
+                    let even = values[start + offset];
+                    let odd = values[start + offset + span / 2];
+                    let vr = odd[0] * wr - odd[1] * wi;
+                    let vi = odd[0] * wi + odd[1] * wr;
+                    values[start + offset] = [even[0] + vr, even[1] + vi];
+                    values[start + offset + span / 2] = [even[0] - vr, even[1] - vi];
+                    (wr, wi) = (wr * root.0 - wi * root.1, wr * root.1 + wi * root.0);
+                }
+            }
+            span *= 2;
+        }
+
+        for bin in 0..BINS {
+            let value = values[bin];
+            let one_sided_scale = if bin == 0 { 1.0 } else { 2.0 };
+            let magnitude = ((value[0] * value[0] + value[1] * value[1]).sqrt()
+                * one_sided_scale / window_sum).clamp(0.0, 1.0);
+            image.data[channel * BINS + bin] = [magnitude, magnitude, magnitude, 1.0];
+        }
+    }
+    Some(image)
+}
+
 /// Execute one prepared API-v2 GLSL effect on a resident layer buffer.
 /// This renderer slice supports ordered groups/passes with content, prior-pass buffers, and
-/// host-provided backdrop/history/layer textures, plus scalar/vector uniforms mapped to manifest
-/// parameter IDs/source tags and known SDK built-ins. Audio/state textures, matrices, storage
-/// resources, and external asset textures still fail closed.
+/// host-provided backdrop/history/layer/audio-spectrum textures, plus scalar/vector uniforms mapped to manifest
+/// parameter IDs/source tags and known SDK built-ins. Persistent state, matrices, storage resources,
+/// and external asset textures still fail closed.
 pub(crate) fn run_bundle(
     e: &mut Enc<'_>,
     effect: &effectcraft_effects::effect_runtime::PreparedEffect,
@@ -342,7 +417,8 @@ pub(crate) fn run_bundle(
             texture.source.as_str()
         };
         !(matches!(source, "content" | "buffer" | "backdrop" | "history")
-            || parse_layer_texture_source(source).is_some()) || texture.asset.is_some()
+            || parse_layer_texture_source(source).is_some()
+            || parse_audio_spectrum_texture_source(source).is_some()) || texture.asset.is_some()
     }) {
         log::debug!("API-v2 effect {} declares texture sources not yet available in the layer compositor", effect.id);
         return None;
@@ -360,6 +436,13 @@ pub(crate) fn run_bundle(
             "history" => ctx.env.host
                 .and_then(|host| host.self_at(ctx.time - 1.0 / ctx.fps(), ctx.env.effect_index))
                 .and_then(|buf| e.g.upload_image(&buf.img)),
+            source if parse_audio_spectrum_texture_source(source).is_some() => {
+                let layer_id = parse_audio_spectrum_texture_source(source)?;
+                let samples = ctx.env.host?
+                    .audio_at_layer_time(layer_id, ctx.time, 512, 22_050)?;
+                let spectrum = audio_spectrum_image(&samples)?;
+                e.g.upload_image(&spectrum)
+            }
             source => parse_layer_texture_source(source)
                 .and_then(|(layer_id, masks_and_effects)| ctx.env.host
                     .and_then(|host| host.layer(layer_id, masks_and_effects))
@@ -368,6 +451,7 @@ pub(crate) fn run_bundle(
         };
         if matches!(texture.source.as_str(), "backdrop" | "history")
             || parse_layer_texture_source(&texture.source).is_some()
+            || parse_audio_spectrum_texture_source(&texture.source).is_some()
         {
             host_images.insert(texture.id.clone(), image?);
         }
@@ -433,7 +517,8 @@ pub(crate) fn run_bundle(
                         &targets.get(target_index)?.view
                     }
                     "backdrop" | "history" => host_views.get(&texture.name)?,
-                    source if parse_layer_texture_source(source).is_some() => host_views.get(&texture.name)?,
+                    source if parse_layer_texture_source(source).is_some()
+                        || parse_audio_spectrum_texture_source(source).is_some() => host_views.get(&texture.name)?,
                     _ => return None,
                 };
                 inputs.push(crate::effect_bundle_executor::EffectTextureInput {
@@ -1069,7 +1154,10 @@ mod glsl_texture_binding_translation_tests {
 
 #[cfg(test)]
 mod api_v2_bundle_binding_tests {
-    use super::{bundle_shader_bindings, encode_bundle_uniform_value, parse_layer_texture_source};
+    use super::{
+        audio_spectrum_image, bundle_shader_bindings, encode_bundle_uniform_value,
+        parse_audio_spectrum_texture_source, parse_layer_texture_source,
+    };
 
     #[test]
     fn rejects_non_finite_and_out_of_range_uniform_values() {
@@ -1209,4 +1297,46 @@ mod api_v2_bundle_binding_tests {
             binding.name == "lookupImg" && binding.texture == 2 && binding.sampler == 3
         ));
     }
+    #[test]
+    fn parses_audio_spectrum_layer_ids_strictly() {
+        assert_eq!(parse_audio_spectrum_texture_source("audio_spectrum:42"), Some(42));
+        assert_eq!(parse_audio_spectrum_texture_source("audio_spectrum:0"), Some(0));
+        assert_eq!(parse_audio_spectrum_texture_source("audio_spectrum:"), None);
+        assert_eq!(parse_audio_spectrum_texture_source("audio_spectrum:-1"), None);
+        assert_eq!(parse_audio_spectrum_texture_source("audio_spectrum:abc"), None);
+        assert_eq!(parse_audio_spectrum_texture_source("audio:42"), None);
+    }
+
+    #[test]
+    fn builds_stereo_spectrum_rows_from_audio_samples() {
+        const N: usize = 512;
+        let mut samples = vec![0.0f32; N * 2];
+        let frequency = 10.0f32 * 22_050.0 / N as f32;
+        for n in 0..N {
+            let wave = (std::f32::consts::TAU * frequency * n as f32 / 22_050.0).sin() * 0.8;
+            samples[n * 2] = wave;
+            samples[n * 2 + 1] = wave * 0.5;
+        }
+        let image = audio_spectrum_image(&samples).expect("valid stereo audio window");
+        assert_eq!((image.width, image.height), (256, 2));
+        let left_peak = (0..256).max_by(|a, b|
+            image.data[*a][0].total_cmp(&image.data[*b][0])
+        ).expect("left spectrum bins");
+        let right_peak = (0..256).max_by(|a, b|
+            image.data[256 + *a][0].total_cmp(&image.data[256 + *b][0])
+        ).expect("right spectrum bins");
+        assert_eq!(left_peak, 10);
+        assert_eq!(right_peak, 10);
+        assert!(image.data[10][0] > image.data[256 + 10][0]);
+        assert!(image.data.iter().all(|pixel| pixel[3] == 1.0));
+    }
+
+    #[test]
+    fn rejects_incomplete_or_non_finite_audio_windows() {
+        assert!(audio_spectrum_image(&vec![0.0; 1023]).is_none());
+        let mut samples = vec![0.0f32; 1024];
+        samples[17] = f32::NAN;
+        assert!(audio_spectrum_image(&samples).is_none());
+    }
+
 }
