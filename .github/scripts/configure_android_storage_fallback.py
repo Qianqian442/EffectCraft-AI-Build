@@ -458,25 +458,32 @@ def patch_activity(builder: Path) -> None:
 
 
 def patch_builder(builder: Path) -> None:
-    path = builder / "lib/build-common.sh"
-    source = path.read_text(encoding="utf-8")
+    # The current ArtCraft builder generates the Android launcher from launcher_generator.py.
+    # Older revisions kept the startup permission call in build-common.sh; the pinned builder
+    # has moved that call and the incoming-file router into launcher_generator.py.
+    generator_path = builder / "lib/launcher_generator.py"
+    source = generator_path.read_text(encoding="utf-8")
 
-    # Keep the special Android "Allow management of all files" permission in the manifest,
-    # but do not interrupt normal launches. The permission is requested when either import
-    # entry opens the shared file picker, and then the original import continues after Settings.
     call = "    saf_bridge.request_storage_permission();"
     permission = 'name = "android.permission.MANAGE_EXTERNAL_STORAGE"'
-    if source.count(call) != 1:
-        raise SystemExit("Expected exactly one original startup storage-permission request")
-    if permission not in source:
-        raise SystemExit("MANAGE_EXTERNAL_STORAGE manifest declaration is missing from build-common.sh")
-    source = source.replace(call + "\n", "", 1)
+    if source.count(permission) != 1:
+        raise SystemExit(
+            "Android launcher generator must declare MANAGE_EXTERNAL_STORAGE exactly once"
+        )
+    call_count = source.count(call)
+    if call_count > 1:
+        raise SystemExit(
+            f"Expected at most one original startup storage-permission request, found {call_count}"
+        )
+    if call_count == 1:
+        source = source.replace(call + "\n", "", 1)
     if call in source:
         raise SystemExit("Startup storage-permission request was not removed")
-    path.write_text(source, encoding="utf-8")
+    if "saf_bridge.request_storage_permission();" in source:
+        raise SystemExit("The generated Android launcher still requests storage permission at startup")
 
-    # Route QQ / Files / browser ACTION_VIEW handoffs for AEP documents to the AEP
-    # importer, rather than treating them as native EffectCraft project files.
+    # Route QQ / Files / browser ACTION_VIEW handoffs to the same project/plugin import commands
+    # used by the app UI. The generated launcher owns this code, not lib/build-common.sh.
     incoming_old = """    "effectcraft": '''        if let Err(error) = self.inner.session.execute("file.open", serde_json::json!({ "path": path })) {
             log::error!("Could not open the incoming file {path}: {error}");
         }
@@ -486,8 +493,6 @@ def patch_builder(builder: Path) -> None:
             .and_then(|value| value.to_str())
             .unwrap_or_default()
             .to_ascii_lowercase();
-        // QQ may pass a content:// URI for a downloaded plug-in. By the time the
-        // Activity stages it, its real display filename (and extension) is preserved here.
         let is_plugin_archive = matches!(extension.as_str(), "zxp" | "ccx")
             || (extension == "zip"
                 && effectcraft_ui_egui::plugin_migration::looks_like_plugin_archive(path));
@@ -513,20 +518,20 @@ def patch_builder(builder: Path) -> None:
                 command,
                 serde_json::json!({ "path": path }),
             ) {
-                log::error!("Could not import the incoming EffectCraft project file {path}: {error}");
+                log::error!("Could not import the incoming EffectCraft file {path}: {error}");
             }
         } else if let Err(error) = self.inner.session.execute("file.open", serde_json::json!({ "path": path })) {
             log::error!("Could not open the incoming file {path}: {error}");
         }
 ''',"""
     if incoming_new not in source:
-        if source.count(incoming_old) != 1:
-            raise SystemExit("Could not uniquely locate EffectCraft's incoming-file handler")
+        count = source.count(incoming_old)
+        if count != 1:
+            raise SystemExit(
+                f"Could not uniquely locate EffectCraft's generated incoming-file handler (found {count})"
+            )
         source = source.replace(incoming_old, incoming_new, 1)
-    if 'matches!(extension.as_str(), "zip" | "nv" | "xml" | "alight" | "json")' not in source:
-        raise SystemExit("EffectCraft project-package incoming-file routing was not applied")
 
-    # Preserve the normal AEP loss report and user confirmation for external file opens.
     generated_route_edits = [
         (
             "    fn open_incoming(&mut self, path: &str) {{",
@@ -556,11 +561,12 @@ def patch_builder(builder: Path) -> None:
         if count != 1:
             raise SystemExit(f"Could not uniquely patch {label}; found {count}")
         source = source.replace(old_text, new_text, 1)
+
     if "effectcraft_ui_egui::menus::invoke(" not in source:
-        raise SystemExit("The AEP incoming route must use the UI command path")
+        raise SystemExit("Incoming EffectCraft files are not routed through the unified UI importer")
     if "fn poll_incoming_files(&mut self, ctx: &egui::Context)" not in source:
-        raise SystemExit("AEP incoming UI context was not propagated")
-    path.write_text(source, encoding="utf-8")
+        raise SystemExit("Incoming EffectCraft UI context was not propagated")
+    generator_path.write_text(source, encoding="utf-8")
 
     associations_path = builder / "lib/file_associations.py"
     associations = associations_path.read_text(encoding="utf-8")
@@ -569,19 +575,18 @@ def patch_builder(builder: Path) -> None:
     if new_association not in associations:
         count = associations.count(old_association)
         if count != 1:
-            raise SystemExit(f"Could not uniquely find EffectCraft's Android file associations (found {count})")
+            raise SystemExit(
+                f"Could not uniquely find EffectCraft's Android file associations (found {count})"
+            )
         associations = associations.replace(old_association, new_association, 1)
     associations_path.write_text(associations, encoding="utf-8")
 
     if new_association not in associations:
-        raise SystemExit("EffectCraft .zip/.nv/.xml project file associations were not installed")
-    if 'Some("file.importProject")' not in source:
-        raise SystemExit("Incoming EffectCraft project packages are not routed to the unified importer")
-
-    print("Kept MANAGE_EXTERNAL_STORAGE in the Android manifest.")
-    print("Moved the storage permission prompt from app startup to plug-in/project import.")
-    print("EffectCraft incoming ZIP/NodeVideo/AM documents now route to Import Project.")
-    print("Denied or unavailable access continues through the SAF picker and app-owned staging.")
+        raise SystemExit("EffectCraft .aep/.zip/.nv/.xml project file associations were not installed")
+    print("Removed the generated launcher's eager all-files permission request.")
+    print("Kept MANAGE_EXTERNAL_STORAGE in the generated Android manifest for on-demand folder access.")
+    print("Routed incoming AEP, plug-in and project files through the unified EffectCraft importer.")
+    print("Installed Android open/share associations for the supported project and plug-in packages.")
 
 
 def main() -> None:
