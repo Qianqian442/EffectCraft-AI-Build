@@ -43,6 +43,12 @@ pub mod mocha_shape;
 mod noise;
 mod noise2;
 mod noise3;
+mod nova_native;
+mod city_sdf;
+mod point_cloud3d;
+mod stylize_port;
+mod sdf3d;
+mod vox_advanced;
 pub mod object_matte;
 mod obsolete;
 mod ocio;
@@ -51,6 +57,15 @@ pub mod paint;
 mod perspective;
 mod perspective2;
 pub mod plugin;
+/// Validated GLSL ingestion bridge for Nova archive shader sources.
+pub mod nova_shader_import {
+    pub use effectcraft_nova_shaders::{
+        fragment_glsl_to_wgsl, normalize_archive_fragment_glsl, parse_effect_catalog,
+        parse_effect_xml, NovaEffectCatalog,
+        NovaChoice, NovaEffectDefinition, NovaParameter, NovaPass,
+        ShaderImportError,
+    };
+}
 pub mod psim;
 pub mod puppet;
 pub mod roto;
@@ -129,6 +144,7 @@ pub use vr::{equi_dir as vr_equi_dir, rotation as vr_rotation};
 /// Effect categories in Effects & Presets order.
 pub const CATEGORIES: &[&str] = &[
     "3D Channel",
+    "3D",
     "Audio",
     "Blur & Sharpen",
     "Channel",
@@ -149,6 +165,31 @@ pub const CATEGORIES: &[&str] = &[
     "Time",
     "Transition",
     "Utility",
+    "三维",
+    "光效",
+    "叠加",
+    "噪点与颗粒",
+    "复古",
+    "扭曲",
+    "抠像",
+    "抠像与透明度",
+    "抠像与遮罩",
+    "模糊",
+    "清晰度",
+    "生成",
+    "画面扭曲",
+    "纹理",
+    "细节",
+    "色彩",
+    "色彩校正",
+    "节奏效果",
+    "转场",
+    "键控",
+    "镜头效果",
+    "镜头运动",
+    "阴影",
+    "降噪",
+    "风格化",
 ];
 
 pub struct ParamSpec {
@@ -661,6 +702,12 @@ pub fn registry() -> &'static [EffectSpec] {
         v.extend(keying2::specs());
         v.extend(noise2::specs());
         v.extend(noise3::specs());
+        v.extend(nova_native::specs());
+        v.extend(city_sdf::specs());
+        v.extend(point_cloud3d::specs());
+        v.extend(stylize_port::specs());
+        v.extend(sdf3d::specs());
+        v.extend(vox_advanced::specs());
         v.extend(color3::specs());
         v.extend(obsolete::specs());
         v.extend(ocio::specs());
@@ -718,7 +765,11 @@ pub fn categories() -> Vec<&'static str> {
 }
 
 /// After Effects' third-party display names of effects we register under a generic name.
-const ALIASES: &[(&str, &[&str])] = &[("ec.keying.keylight", keylight::KEYLIGHT_ALIASES)];
+const CARD_DANCE_ALIASES: &[&str] = &["nova.effect.carddance", "Card Dance", "三维卡片舞"];
+const ALIASES: &[(&str, &[&str])] = &[
+    ("ec.keying.keylight", keylight::KEYLIGHT_ALIASES),
+    ("ec.sim.carddance", CARD_DANCE_ALIASES),
+];
 
 /// Other names effect `id` answers to (in [`lookup`] and searches).
 pub fn aliases(id: &str) -> &'static [&'static str] {
@@ -1314,7 +1365,7 @@ pub const GPU_EFFECTS: &[&str] = &[
 /// Effects that can read [`EffectHost::comp_scene`] (the comp camera or the first comp light):
 /// their output changes when the camera, the lights or the layer's own transform move, so the
 /// renderer's layer cache folds the comp scene into the key for these.
-pub const READS_COMP_SCENE: &[&str] = &["ec.sim.carddance", "ec.sim.shatter", "ec.transition.cardwipe", "ec.sim.caustics", "ec.sim.ccparticleworld"];
+pub const READS_COMP_SCENE: &[&str] = &["ec.sim.carddance", "ec.sim.shatter", "ec.transition.cardwipe", "ec.sim.caustics", "ec.sim.ccparticleworld", "nova.effect.bcc3dimageshatter"];
 
 /// Effects whose output depends on [`EffectCtx::time`] directly (not only through animated
 /// parameters). The renderer's layer cache folds the layer time into the key for these.
@@ -1372,6 +1423,20 @@ pub const TIME_DEPENDENT: &[&str] = &[
     // Each frame has its own segmentation.
     roto::ID,
     object_matte::ID,
+    "com.alightcreative.effects.city_sdf",
+    "nova.effect.ultramotion.galaxy",
+    "nova.effect.ultramotion.neon_grid",
+    "nova.effect.bccdamagedtv",
+    "nova.effect.bcc3dimageshatter",
+    "nova.effect.crt",
+    "nova.effect.hologram",
+    "nova.effect.glitch",
+    "nova.effect.ultramotion.hyperspace_3d",
+    "nova.effect.ultramotion.vhsscanline",
+    "nova.effect.ultramotion.starfield",
+    "com.alightcreative.effects.star_tunnel_camera",
+    "nova.effect.ultramotion.holomatrix_ii",
+    "nova.effect.ultramotion.synthwave",
 ];
 
 /// See [`TIME_DEPENDENT`].

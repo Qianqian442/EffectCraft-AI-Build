@@ -118,6 +118,56 @@ pub struct PluginParam {
     pub kind: PluginParamKind,
 }
 
+/// Optional GPU compute extension version. CPU plug-ins remain API v1 compatible.
+pub const PLUGIN_GPU_API_VERSION: u32 = 1;
+/// Bound source size and pass count so a malformed plug-in cannot inject unbounded GPU work.
+pub const MAX_PLUGIN_GPU_SHADER_BYTES: usize = 256 * 1024;
+pub const MAX_PLUGIN_GPU_PASSES: usize = 16;
+
+/// One compute pass in a plug-in's GPU program. All pass entry points are declared in the
+/// program's shared WGSL module and use the same fixed resource layout.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PluginGpuPass {
+    pub entry: String,
+}
+
+/// A WGSL compute implementation for a plug-in effect.
+///
+/// The source is appended to EffectCraft's shared GPU kernel prelude. Every pass entry point
+/// must use a 16×16 workgroup and write every output pixel. Each pass can read `src` (the
+/// original effect input) and `aux` (the preceding pass output; a transparent image on pass 0).
+/// The fixed bindings are `P` (uniform block), `src` and `aux` (read-only RGBA32F textures),
+/// `out` (write-only RGBA32F storage texture), and `data` (read-only f32 storage buffer).
+/// Flattened parameters are available as `data[0..]` in manifest declaration order.
+/// `P.u[0]` contains width, height, GPU API version and zero-based pass index.
+/// `P.f[0]` contains (layer_time_seconds, buffer_scale, width, height).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PluginGpuProgram {
+    pub api: u32,
+    pub wgsl: String,
+    pub passes: Vec<PluginGpuPass>,
+}
+
+impl PluginGpuProgram {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.api != PLUGIN_GPU_API_VERSION {
+            return Err(format!("GPU plug-in API {} is unsupported (this build implements {})", self.api, PLUGIN_GPU_API_VERSION));
+        }
+        if self.wgsl.trim().is_empty() || self.wgsl.len() > MAX_PLUGIN_GPU_SHADER_BYTES {
+            return Err(format!("GPU plug-in WGSL must be non-empty and at most {MAX_PLUGIN_GPU_SHADER_BYTES} bytes"));
+        }
+        if self.passes.is_empty() || self.passes.len() > MAX_PLUGIN_GPU_PASSES {
+            return Err(format!("GPU plug-in must declare between 1 and {MAX_PLUGIN_GPU_PASSES} passes"));
+        }
+        for pass in &self.passes {
+            if pass.entry.is_empty() || !pass.entry.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                return Err("GPU plug-in pass entry point must contain only ASCII letters, digits or underscores".into());
+            }
+        }
+        Ok(())
+    }
+}
+
 /// What a plug-in declares about itself.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PluginManifest {
@@ -229,8 +279,13 @@ impl PluginParams<'_> {
 pub trait EffectPlugin: Send + Sync {
     fn manifest(&self) -> &PluginManifest;
     /// Process `frame` in place. `time` is layer time in seconds. An error leaves the frame as
-    /// it was (the error is logged once).
+    /// it was (the error is logged once). This remains the reference/fallback implementation.
     fn render(&self, frame: &mut PluginFrame, params: &PluginParams, time: f64) -> Result<(), String>;
+    /// Optional GPU implementation. Returning `None` preserves the CPU-only plug-in contract.
+    /// GPU plug-ins must keep the CPU implementation above as their fallback/reference path.
+    fn gpu_program(&self) -> Option<&PluginGpuProgram> {
+        None
+    }
     /// Where the plug-in came from (a file path, `built-in`…), for listings.
     fn source(&self) -> String {
         "built-in".into()
@@ -253,6 +308,11 @@ pub fn plugins() -> Vec<&'static EffectSpec> {
 /// The plug-in behind a registered effect id.
 pub fn plugin(id: &str) -> Option<Arc<dyn EffectPlugin>> {
     SLOTS.iter().filter_map(|s| s.get()).find(|p| p.manifest().id == id).cloned()
+}
+
+/// The registered plug-in for an ID, only when it declares the optional GPU extension.
+pub fn gpu_plugin(id: &str) -> Option<Arc<dyn EffectPlugin>> {
+    plugin(id).filter(|p| p.gpu_program().is_some())
 }
 
 fn leak(s: &str) -> &'static str {
@@ -280,6 +340,10 @@ fn param_spec(p: &PluginParam) -> ParamSpec {
 pub fn register_plugin(plugin: Arc<dyn EffectPlugin>) -> Result<&'static EffectSpec, String> {
     let m = plugin.manifest().clone();
     m.validate()?;
+    if let Some(program) = plugin.gpu_program() {
+        program.validate()?;
+    }
+    let has_gpu = plugin.gpu_program().is_some();
     let mut specs = plugin_specs().write().map_err(|_| "plug-in registry poisoned".to_string())?;
     if crate::registry().iter().any(|s| s.id == m.id) || specs.iter().any(|s| s.id == m.id) {
         return Err(format!("an effect with id `{}` is already registered", m.id));
@@ -292,7 +356,7 @@ pub fn register_plugin(plugin: Arc<dyn EffectPlugin>) -> Result<&'static EffectS
         category: leak(&m.category),
         params: m.params.iter().map(param_spec).collect(),
         render: TRAMPOLINES[slot],
-        gpu: false,
+        gpu: has_gpu,
         float: true,
     }));
     specs.push(spec);
@@ -327,16 +391,20 @@ const TRAMPOLINES: [RenderFn; MAX_PLUGINS] = trampolines!(
 240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255
 );
 
-/// Flatten an instance's evaluated parameters for the plug-in (points mapped to frame pixels).
+/// Flatten an instance's evaluated parameters for the CPU plug-in (points mapped to frame pixels).
 pub fn flatten(m: &PluginManifest, ctx: &EffectCtx, buf: &Buf) -> Vec<f64> {
+    flatten_with_geometry(m, ctx, buf.offset, buf.scale)
+}
+
+/// The same parameter flattening for a GPU-resident buffer, without allocating a throwaway CPU image.
+pub fn flatten_with_geometry(m: &PluginManifest, ctx: &EffectCtx, offset: [f64; 2], scale: f64) -> Vec<f64> {
     let mut out = Vec::with_capacity(m.flat_len());
     for p in &m.params {
         let v = ctx.params.get(&p.id);
         match &p.kind {
             PluginParamKind::Point { .. } => {
                 let q = v.map(Value::as_vec2).unwrap_or([0.0; 2]);
-                let (x, y) = buf.to_px(q);
-                out.extend([x, y]);
+                out.extend([q[0] * scale + offset[0], q[1] * scale + offset[1]]);
             }
             PluginParamKind::Color { .. } => {
                 let c = v.map(Value::as_color).unwrap_or([1.0; 4]);
@@ -363,4 +431,69 @@ fn run_slot(slot: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
         buf.img.data = before;
     }
     buf
+}
+
+
+#[cfg(test)]
+mod gpu_api_tests {
+    use super::*;
+
+    #[test]
+    fn gpu_program_checks_pass_entries_and_source_budget() {
+        let valid = PluginGpuProgram {
+            api: PLUGIN_GPU_API_VERSION,
+            wgsl: "@compute @workgroup_size(16, 16) fn plugin_main() {}".into(),
+            passes: vec![PluginGpuPass { entry: "plugin_main".into() }],
+        };
+        assert!(valid.validate().is_ok());
+
+        let mut bad = valid.clone();
+        bad.api = PLUGIN_GPU_API_VERSION + 1;
+        assert!(bad.validate().is_err());
+
+        let mut bad = valid.clone();
+        bad.passes[0].entry = "not valid".into();
+        assert!(bad.validate().is_err());
+
+        let mut bad = valid.clone();
+        bad.passes.clear();
+        assert!(bad.validate().is_err());
+
+        let mut bad = valid.clone();
+        bad.passes.resize(MAX_PLUGIN_GPU_PASSES + 1, PluginGpuPass { entry: "plugin_main".into() });
+        assert!(bad.validate().is_err());
+
+        let mut bad = valid;
+        bad.wgsl = " ".into();
+        assert!(bad.validate().is_err());
+    }
+
+    #[test]
+    fn flatten_geometry_maps_point_parameters_without_a_cpu_buffer() {
+        let manifest = PluginManifest {
+            api: PLUGIN_API_VERSION,
+            id: "org.example.point".into(),
+            name: "Point".into(),
+            category: "Stylize".into(),
+            version: String::new(),
+            author: String::new(),
+            description: String::new(),
+            params: vec![PluginParam {
+                id: "centre".into(),
+                name: "Centre".into(),
+                kind: PluginParamKind::Point { default: [0.5, 0.5] },
+            }],
+        };
+        let mut values = crate::Params::default();
+        values.values.insert("centre".into(), Value::Vec2([0.25, 0.75]));
+        let ctx = EffectCtx {
+            params: &values,
+            time: 0.0,
+            layer_size: [100.0, 100.0],
+            seed: 1,
+            adjustment: false,
+            env: Default::default(),
+        };
+        assert_eq!(flatten_with_geometry(&manifest, &ctx, [4.0, 8.0], 2.0), vec![4.5, 9.5]);
+    }
 }

@@ -1,0 +1,766 @@
+name: Validate Nova shader runtime, native effects and covers
+# Duplicate-name regression is exercised by import_nova_effects_to_am.py --self-test.
+# Batch 13 adds localized AE Alpha Levels, HLS Color Balance and six-band Black & White.
+
+on:
+  push:
+    branches: [ae/nova-effects-audit]
+    paths:
+      - 'vendor/effectcraft/crates/nova-shaders/**'
+      - 'vendor/effectcraft/crates/effects/**'
+      - 'vendor/effectcraft/crates/gpu/**'
+      - 'vendor/effectcraft/docs/plugins.md'
+      - 'vendor/effectcraft/Cargo.toml'
+      - 'vendor/effectcraft/Cargo.lock'
+      - 'vendor/effectcraft/crates/ui-egui/**'
+      - '.github/scripts/integrate_nova_native_effects.py'
+      - '.github/scripts/generate_nova_effect_covers.py'
+      - '.github/scripts/import_nova_effects_to_am.py'
+      - '.github/workflows/build-effectcraft-ai.yml'
+      - '.github/workflows/validate-nova-shader-runtime.yml'
+  pull_request:
+    paths:
+      - 'vendor/effectcraft/crates/nova-shaders/**'
+      - 'vendor/effectcraft/crates/effects/**'
+      - 'vendor/effectcraft/crates/gpu/**'
+      - 'vendor/effectcraft/docs/plugins.md'
+      - 'vendor/effectcraft/Cargo.toml'
+      - 'vendor/effectcraft/Cargo.lock'
+      - 'vendor/effectcraft/crates/ui-egui/**'
+      - '.github/scripts/integrate_nova_native_effects.py'
+      - '.github/scripts/generate_nova_effect_covers.py'
+      - '.github/scripts/import_nova_effects_to_am.py'
+      - '.github/workflows/build-effectcraft-ai.yml'
+      - '.github/workflows/validate-nova-shader-runtime.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Keep only the newest source-validation run while large batches are being integrated.
+concurrency:
+  group: nova-effect-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Nova cover generator and AM catalogue importer
+        run: |
+          set -euo pipefail
+          export PYTHONPATH=.github/scripts
+          python3 -m pip install --disable-pip-version-check --user pillow numpy
+          python3 -m py_compile .github/scripts/generate_nova_effect_covers.py .github/scripts/import_nova_effects_to_am.py .github/scripts/integrate_nova_native_effects.py
+          python3 .github/scripts/generate_nova_effect_covers.py --self-test
+          TMP="$(mktemp -d)"
+          mkdir -p "$TMP/am/shared/assets/effects"
+          printf '[]\n' > "$TMP/am/shared/assets/effects/index.json"
+          python3 - "$TMP/covers" <<'PY'
+          from io import BytesIO
+          from pathlib import Path
+          import sys
+          import numpy as np
+          from PIL import Image
+          from generate_nova_effect_covers import render_covers
+          root = Path(sys.argv[1])
+          root.mkdir(parents=True, exist_ok=True)
+          fixture = np.zeros((32, 32, 3), dtype=np.uint8)
+          fixture[:, :, 0] = np.arange(32, dtype=np.uint8)[None, :] * 8
+          fixture[:, :, 1] = np.arange(32, dtype=np.uint8)[:, None] * 8
+          image = Image.fromarray(fixture, "RGB")
+          raw = BytesIO()
+          image.save(raw, format="PNG")
+          manifest = render_covers(raw.getvalue(), root)
+          assert len(manifest["covers"]) == 233
+          PY
+          mkdir -p "$TMP/engine/crates/effects/src"
+          cat > "$TMP/engine/crates/effects/src/lib.rs" <<'RS'
+          mod noise3;
+          mod sdf3d;
+          fn register(v: &mut Vec<EffectSpec>) {
+                  v.extend(noise3::specs());
+                  v.extend(sdf3d::specs());
+          }
+          pub const GPU_EFFECTS: &[&str] = &[
+              "com.alightcreative.effects.city_sdf",
+          ];
+          pub const READS_COMP_SCENE: &[&str] = &[
+              "ec.sim.carddance",
+          ];
+          pub const CATEGORIES: &[&str] = &[
+              "Utility",
+          ];
+          pub const TIME_DEPENDENT: &[&str] = &[
+              "com.alightcreative.effects.city_sdf",
+          ];
+          RS
+          cp vendor/effectcraft/crates/effects/src/sdf3d.rs "$TMP/engine/crates/effects/src/sdf3d.rs"
+          cp vendor/effectcraft/crates/effects/src/sim2.rs "$TMP/engine/crates/effects/src/sim2.rs"
+          mkdir -p "$TMP/engine/crates/ui-egui/assets/nova-effect-covers"
+          cp -R "$TMP/covers/." "$TMP/engine/crates/ui-egui/assets/nova-effect-covers/"
+          EFFECTCRAFT_DIR="$TMP/engine" BUILD_ASSETS_DIR="${GITHUB_WORKSPACE}" python3 .github/scripts/integrate_nova_native_effects.py
+          python3 - "$TMP/engine/crates/ui-egui/src/panels/effects_presets.rs" "$TMP/engine/crates/ui-egui/build.rs" "$TMP/covers/manifest.json" <<'PY'
+          import json, sys
+          browser = open(sys.argv[1], encoding="utf-8").read()
+          build = open(sys.argv[2], encoding="utf-8").read()
+          manifest = json.load(open(sys.argv[3], encoding="utf-8"))
+          expected = len(manifest["covers"])
+          assert browser.count("=> Some(&include_bytes!(") == expected
+          assert build.count('("nova_effect_cover_') == expected
+          for effect_id, record in manifest["covers"].items():
+              assert json.dumps(effect_id) in browser
+              assert json.dumps(record["file"]) in build
+          print(f"Validated {expected} Ae browser cover mappings and build cfg assets.")
+          PY
+          grep -Fq 'com.alightcreative.effects.city_sdf' "$TMP/engine/crates/effects/src/city_sdf.rs"
+          grep -Fq 'v.extend(city_sdf::specs());' "$TMP/engine/crates/effects/src/lib.rs"
+          test -s "$TMP/covers/nova-effect-city-sdf.png"
+          grep -Fq "com.alightcreative.effects.3d_point_cloud" "$TMP/engine/crates/effects/src/point_cloud3d.rs"
+          grep -Fq "nova.effect.crystallize" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.dotmatrix" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.crt" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ascii-art" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.pointillism" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.hexagons" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.hologram" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.neon-outline" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.cross-hatch" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.oil-paint" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.glitch" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.pixelate" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.posterize" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.bccpinart3d" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.hyperspace_3d" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.rotate_3d" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.low_poly_triangulate" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.oil_painting" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.bayerdither" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.halftoneplus" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.cartoon_outline" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.pixel_sort_glitch" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.vhsscanline" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.starfield" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.ordereddither" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.pixelsortvert" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.holomatrix_ii" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.dead_pixel" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "nova.effect.ultramotion.synthwave" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq "com.alightcreative.effects.star_tunnel_camera" "$TMP/engine/crates/effects/src/stylize_port.rs"
+          grep -Fq '"nova.effect.hologram"' "$TMP/engine/crates/effects/src/lib.rs"
+          grep -Fq "v.extend(point_cloud3d::specs());" "$TMP/engine/crates/effects/src/lib.rs"
+          grep -Fq "v.extend(stylize_port::specs());" "$TMP/engine/crates/effects/src/lib.rs"
+          test -s "$TMP/covers/nova-effect-3d-point-cloud.png"
+          test -s "$TMP/covers/nova-effect-crystallize.png"
+          test -s "$TMP/covers/nova-effect-dotmatrix.png"
+          test -s "$TMP/covers/nova-effect-crt.png"
+          test -s "$TMP/covers/nova-effect-ascii-art.png"
+          test -s "$TMP/covers/nova-effect-pointillism.png"
+          test -s "$TMP/covers/nova-effect-hexagons.png"
+          test -s "$TMP/covers/nova-effect-hologram.png"
+          test -s "$TMP/covers/nova-effect-neon-outline.png"
+          test -s "$TMP/covers/nova-effect-cross-hatch.png"
+          test -s "$TMP/covers/nova-effect-oil-paint.png"
+          test -s "$TMP/covers/nova-effect-glitch.png"
+          test -s "$TMP/covers/nova-effect-pixelate.png"
+          test -s "$TMP/covers/nova-effect-posterize.png"
+          test -s "$TMP/covers/nova-effect-bcc-pin-art-3d.png"
+          test -s "$TMP/covers/nova-effect-hyperspace-3d.png"
+          test -s "$TMP/covers/nova-effect-rotate-3d.png"
+          test -s "$TMP/covers/nova-effect-low-poly-triangulate.png"
+          test -s "$TMP/covers/nova-effect-oil-painting.png"
+          test -s "$TMP/covers/nova-effect-bayer-dither.png"
+          test -s "$TMP/covers/nova-effect-halftone-plus.png"
+          test -s "$TMP/covers/nova-effect-cartoon-outline.png"
+          test -s "$TMP/covers/nova-effect-pixel-sort-glitch.png"
+          test -s "$TMP/covers/nova-effect-vhs-scanline.png"
+          test -s "$TMP/covers/nova-effect-starfield.png"
+          test -s "$TMP/covers/nova-effect-ordered-dither.png"
+          test -s "$TMP/covers/nova-effect-pixel-sort-vertical.png"
+          test -s "$TMP/covers/nova-effect-holomatrix-ii.png"
+          test -s "$TMP/covers/nova-effect-dead-pixel.png"
+          test -s "$TMP/covers/nova-effect-synthwave.png"
+          test -s "$TMP/covers/nova-effect-star-tunnel-3d.png"
+          test -s "$TMP/covers/nova-effect-city-3d.png"
+          test -s "$TMP/covers/nova-effect-bcc-3d-image-shatter.png"
+          test -s "$TMP/covers/nova-effect-vox-pattern.png"
+          test -s "$TMP/covers/nova-effect-voxel-sorter.png"
+          test -s "$TMP/covers/nova-effect-card-dance.png"
+          grep -Fq "nova.effect.voxpattern" "$TMP/engine/crates/effects/src/vox_advanced.rs"
+          grep -Fq "nova.effect.voxelsorter" "$TMP/engine/crates/effects/src/vox_advanced.rs"
+          grep -Fq "v.extend(vox_advanced::specs());" "$TMP/engine/crates/effects/src/lib.rs"
+          grep -Fq 'v.extend(nova_native::specs());' "$TMP/engine/crates/effects/src/lib.rs"
+          grep -Fq 'nova.effect.capcut.posterize' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.invert' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.sepia' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.temperature' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.saturation' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.am-exposure' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.threshold' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.vignette' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.pixelate' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.posterize' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.alphafrommax' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.ccthresholdrgb' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.aeinvert' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.mirror' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.findedges' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.wave' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.scan-lines' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.chromatic' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.bulge' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.zigzag' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.zoom.in' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.zoom.out' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.pop' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.flash' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.aetritone' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.lumakey' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.grid' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.maximum' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.minimum' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.tinthlsh' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.motiontile' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.polarcoord' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.simplechoker' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.noisealpha' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.venetianblinds' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.solidcomposite' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.alphafrommax' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.threshold' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.cold.fade' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.pastel' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.silver' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.warm.fade' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.aefill' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.gradient.map' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.exposure' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.removecolormatting' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.mosaic' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.bleach-bypass' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.cross.process' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.clean' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.cinema.bars' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.alphaadd' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.alphalevels' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.colorbalancehls' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.aeblackandwhite' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.matte' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.offset' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.thermal' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.duotone.pinkteal' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.duotone.redcyan' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.pop.art' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.aelevels' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.ccthreshold' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.ccthresholdrgb' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.exposure' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.vignette' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'gm.custom.scanlines' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.brightnesscontrast' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.aetint' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.vegasblackandwhite' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.vegasbrightnesscontrast' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.tv.static' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.film.grain' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.mosaic' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.synthwave' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.shaking' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.ripple' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.shadow.play' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.tunnel.vision' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.blurr.color_key' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.reduceinterlace' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ultramotion.height_displace' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ultramotion.gradient_flow' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ultramotion.luminance_fog' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ultramotion.galaxy' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ultramotion.neon_grid' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ultramotion.neonedges' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq '"nova.effect.ultramotion.galaxy"' "$TMP/engine/crates/effects/src/lib.rs"
+          grep -Fq '"nova.effect.ultramotion.neon_grid"' "$TMP/engine/crates/effects/src/lib.rs"
+          grep -Fq '"com.alightcreative.effects.city_sdf"' "$TMP/engine/crates/effects/src/lib.rs"
+          grep -Fq '"nova.effect.bcc3dimageshatter"' "$TMP/engine/crates/effects/src/lib.rs"
+          grep -Fq 'nova.effect.blurr.color_ramp' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.light-leak' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.pinch' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.vortex' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.blurr.flash' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.pulse.wave' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.capcut.hex.pixelate' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.checkerboard' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.circle' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.ellipse' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.coloremboss' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.colorrange' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.cornerpin' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.extract' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.innerouterkey' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.iriswipe' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.leavecolor' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.median' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.noisehls' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.radialwipe' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.ae.ramp' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.vibrance' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.am-invert' "$TMP/engine/crates/effects/src/nova_native.rs"
+          grep -Fq 'nova.effect.solarize' "$TMP/engine/crates/effects/src/nova_native.rs"
+          ABSENTMOTION_DIR="$TMP/am" NOVA_EFFECT_COVERS_DIR="$TMP/covers" python3 .github/scripts/import_nova_effects_to_am.py
+          test "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$TMP/am/shared/assets/effects/index.json")" -eq 231
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-vignette.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-posterize.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-gm-scanlines.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-invert.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-sepia.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-temperature.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-saturation.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-am-exposure.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-threshold.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-vignette.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-pixelate.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-exposure.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-remove-color-matting.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-mosaic.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-bleach-bypass.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cross-process.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-clean.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cinema-bars.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-alpha-add.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-alpha-levels.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-color-balance-hls.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-black-and-white.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-matte.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-offset.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-thermal.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-duotone-pink-teal.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-duotone-red-cyan.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-pop-art.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-levels.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-cc-threshold.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-cc-threshold-rgb.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-invert.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-mirror.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-find-edges.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-tint-highlights-shadows.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-minimum.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-maximum.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-solid-composite.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-venetian-blinds.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-noise-alpha.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-simple-choker.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-polar-coordinates.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-motion-tile.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-wave.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-scan-lines.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-chromatic.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-bulge.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-zigzag.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-zoom-in.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-zoom-out.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-pop.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-flash.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-fade-in.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-fade-out.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-strobe.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-rolling-shutter.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-heat-haze.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-wiggle.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-slit-scan.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-butterfly.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-tritone.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-luma-key.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-grid.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-vibrance.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-am-invert.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-solarize.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-posterize.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-threshold.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cold-fade.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-pastel.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-silver.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-alpha-from-max.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-warm-fade.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-fill.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-gradient-map.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-emboss.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-fastboxblur.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-sharpen.webp"
+
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-bw-film.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cel-shade.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cinestill.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-clarity.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-dusk.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-dreamy.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-digital-noise.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-crt.webp"
+
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-arcade.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-barcode.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-bloom.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-bokeh.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-chromatic-pulse.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cyberpunk.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-diagonal-stripes.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-dust.webp"
+
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-anime-lines.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-block-glitch.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-crosshatch.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-edge-detect.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-edge-glow.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-end-reel.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-engraving.webp"
+
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-anamorphic.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-aura.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-bokeh-hearts.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-dream-blur.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-drop-shadow.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-echo-triple.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cross-zoom.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-countdown-ring.webp"
+
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-ascii.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-comic.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-color-splash.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-circles-overlay.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-electricity.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-bcc-brightnesscontrast.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-bcc-tritone.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-bcc-scanline.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-bcc-weave.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-bcc-radialblur.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-bcc-spiralblur.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-bcc-fastlensblur.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-bcc-videoglitch.webp"
+
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-gaussian-blur.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-luma-key.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-rgb-radial.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-vignette.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-depth-generator.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-luma-fade.webp"
+
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-channel-invert.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-stylize-invert.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-find-edges.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-emboss.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-tint.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-grain.webp"
+
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-channel-soften.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-chroma-key.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-circulate.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-mosaic.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-led.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-nv-hexagon.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-tv.static.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-tv.static.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-film.grain.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-film.grain.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-mosaic.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-mosaic.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-synthwave.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-synthwave.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-shaking.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-shaking.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-ripple.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-crystallize.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-dotmatrix.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-crt.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ascii-art.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-pointillism.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-hexagons.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-hologram.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-neon-outline.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-cross-hatch.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-oil-paint.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-digital-glitch.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-pixelate.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-posterize.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-bcc-pin-art-3d.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-hyperspace-3d.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-rotate-3d.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-low-poly-triangulate.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-oil-painting.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-bayerdither.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-halftoneplus.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-cartoon-outline.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-pixel-sort-glitch.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-vhsscanline.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-starfield.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-ordereddither.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-pixelsortvert.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-holomatrix-ii.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-dead-pixel.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-synthwave.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-star-tunnel-camera.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-city-3d.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-card-dance-3d.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-bcc-3d-image-shatter.webp"
+          grep -Fq "NOVA_ARCHIVE_EFFECT_PORT_V1" "$TMP/am/shared/assets/effects/nova-crystallize.json"
+          grep -Fq "NOVA_ARCHIVE_EFFECT_PORT_V1" "$TMP/am/shared/assets/effects/nova-dotmatrix.json"
+          grep -Fq "NOVA_ARCHIVE_EFFECT_PORT_V1" "$TMP/am/shared/assets/effects/nova-crt.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-shadow-play.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-tunnel-vision.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-blurr-color-key.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-reduceinterlace.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-height_displace.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-gradient_flow.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-luminance_fog.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-galaxy.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-neon-grid.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ultramotion-neon-edges.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-blurr-color-ramp.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-light-leak.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-pinch.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-vortex.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-blurr-flash.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-pulse-wave.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-hex-pixelate.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-checkerboard.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-checkerboard.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-circle.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-circle.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-ellipse.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-ellipse.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-coloremboss.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-coloremboss.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-colorrange.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-colorrange.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-cornerpin.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-cornerpin.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-extract.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-extract.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-innerouterkey.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-innerouterkey.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-iriswipe.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-iriswipe.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-leavecolor.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-leavecolor.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-median.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-median.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-noisehls.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-noisehls.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-radialwipe.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-radialwipe.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-ramp.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-ramp.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-shadow-play.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-tunnel-vision.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-blurr-color_key.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-ae-reduceinterlace.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-ultramotion-height_displace.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-ultramotion-gradient_flow.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-ultramotion-luminance_fog.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-blurr-color_ramp.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-light-leak.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-pinch.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-vortex.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-blurr-flash.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-pulse-wave.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-effect-capcut-hex-pixelate.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-ripple.json"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-bleach-bypass.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cross-process.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-clean.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-cinema-bars.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-thermal.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-duotone-pinkteal.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-duotone-redcyan.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-capcut-pop-art.webp"
+          test -s "$TMP/am/shared/assets/effects/thumb/nova-ae-alpha-levels.webp"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-vignette.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-posterize.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-gm-scanlines.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-invert.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-sepia.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-temperature.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-saturation.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-am-exposure.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-threshold.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-vignette.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-pixelate.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-exposure.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-remove-color-matting.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-mosaic.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-bleach-bypass.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-cross-process.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-clean.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-cinema-bars.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-alpha-add.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-alpha-levels.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-color-balance-hls.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-black-and-white.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-matte.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-offset.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-invert.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-mirror.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-find-edges.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-tint-highlights-shadows.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-minimum.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-maximum.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-solid-composite.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-venetian-blinds.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-noise-alpha.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-simple-choker.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-polar-coordinates.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-motion-tile.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-wave.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-scan-lines.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-chromatic.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-bulge.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-zigzag.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-zoom-in.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-zoom-out.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-pop.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-flash.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-tritone.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-luma-key.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-grid.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-vibrance.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-am-invert.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-solarize.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-posterize.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-threshold.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-cold-fade.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-pastel.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-silver.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-alpha-from-max.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-warm-fade.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-ae-fill.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-gradient-map.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-fade-in.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-fade-out.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-strobe.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-rolling-shutter.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-heat-haze.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-wiggle.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-slit-scan.json"
+          grep -Fq 'NOVA_ARCHIVE_EFFECT_PORT_V1' "$TMP/am/shared/assets/effects/nova-capcut-butterfly.json"
+          grep -Fq 'nova.effect.capcut.fade.in' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.capcut.fade.out' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.capcut.strobe' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.capcut.rolling.shutter' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.capcut.heat.haze' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.capcut.wiggle' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.capcut.slit-scan' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.capcut.butterfly' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.ae.brightnesscontrast' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.aetint' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.vegasblackandwhite' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.vegasbrightnesscontrast' crates/effects/src/nova_native.rs
+          grep -Fq 'nova.effect.ae.brightnesscontrast' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.aetint' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.vegasblackandwhite' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.vegasbrightnesscontrast' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.tv.static' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.film.grain' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.mosaic' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.synthwave' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.shaking' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.ripple' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.shadow.play' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.tunnel.vision' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.blurr.color_key' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.reduceinterlace' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ultramotion.height_displace' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ultramotion.gradient_flow' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ultramotion.luminance_fog' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.blurr.color_ramp' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.light-leak' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.pinch' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.vortex' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.blurr.flash' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.pulse.wave' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.capcut.hex.pixelate' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.checkerboard' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.circle' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.ellipse' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.coloremboss' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.colorrange' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.cornerpin' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.extract' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.innerouterkey' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.iriswipe' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.leavecolor' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.median' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.noisehls' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.radialwipe' crates/ui-egui/src/panels/effects_presets.rs
+          grep -Fq 'nova.effect.ae.ramp' crates/ui-egui/src/panels/effects_presets.rs
+      - name: Test GLSL to WGSL translation
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-nova-shaders --lib
+      - name: Test optional GPU plug-in API and parameter binding
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects plugin::gpu_api_tests --lib
+      - name: Compile dynamic WGSL plug-in dispatch
+        working-directory: vendor/effectcraft
+        run: cargo check -p effectcraft-gpu
+      - name: Test clean-room 3D City renderer and camera controls
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects city_sdf::tests --lib
+      - name: Test native 3D, BCC shatter and advanced stylize renderers
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects nova_native::tests --lib
+      - name: Test 3D Gaussian point-cloud renderer
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects point_cloud3d::tests --lib
+      - name: Test native stylization effects, including ASCII, dots, hexagons and hologram
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects stylize_port::tests --lib
+      - name: Test Vox Pattern and Voxel Sorter native 3D renderers
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects vox_advanced::tests --lib
+      - name: Test existing 3D Card Dance renderer
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects sim2::tests --lib
+      - name: Test BCC 3D Image Shatter forward/reverse motion
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects sim2::tests::bcc_image_shatter_forward_and_reverse_modes_change_fragment_motion --lib
+      - name: Verify all built-in effect categories
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-effects registry_is_consistent --lib
+      - name: Compile Ae effect browser with generated cover assets
+        working-directory: vendor/effectcraft
+        run: |
+          set -euo pipefail
+          mkdir -p crates/ui-egui/assets/nova-effect-covers
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          root = Path("crates/ui-egui/assets/nova-effect-covers")
+          import re
+          source = Path("crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
+          names = sorted(set(re.findall(r'nova-effect-covers/([^"\\']+\\.png)', source)))
+          assert names, "no embedded Nova cover assets found"
+          for name in names:
+              Image.new("RGB", (4, 4), (120, 80, 40)).save(root / name)
+          PY
+
+          for effect_id in \
+            nova.effect.vignette nova.effect.capcut.posterize gm.custom.scanlines \
+            nova.effect.capcut.invert nova.effect.capcut.sepia nova.effect.capcut.temperature \
+            nova.effect.capcut.saturation nova.effect.am-exposure nova.effect.capcut.threshold \
+            nova.effect.capcut.vignette nova.effect.capcut.pixelate nova.effect.ae.exposure \
+            nova.effect.ae.removecolormatting nova.effect.ae.mosaic nova.effect.capcut.bleach-bypass \
+            nova.effect.capcut.cross.process nova.effect.capcut.clean nova.effect.capcut.cinema.bars \
+            nova.effect.ae.alphaadd nova.effect.ae.alphalevels nova.effect.ae.colorbalancehls \
+            nova.effect.aeblackandwhite nova.effect.capcut.matte nova.effect.ae.offset \
+            nova.effect.capcut.thermal nova.effect.capcut.duotone.pinkteal \
+            nova.effect.capcut.duotone.redcyan nova.effect.capcut.pop.art \
+            nova.effect.aelevels nova.effect.ae.ccthreshold \
+            nova.effect.ae.ccthresholdrgb nova.effect.aeinvert nova.effect.ae.mirror nova.effect.ae.findedges nova.effect.ae.motiontile nova.effect.ae.polarcoord nova.effect.ae.simplechoker nova.effect.ae.noisealpha nova.effect.ae.venetianblinds nova.effect.ae.solidcomposite nova.effect.ae.maximum nova.effect.ae.minimum nova.effect.ae.tinthlsh nova.effect.ae.exposure nova.effect.vibrance nova.effect.am-invert nova.effect.solarize \
+            nova.effect.ae.posterize nova.effect.ae.threshold nova.effect.capcut.cold.fade \
+            nova.effect.capcut.pastel nova.effect.capcut.silver nova.effect.ae.alphafrommax nova.effect.capcut.warm.fade \
+            nova.effect.aefill nova.effect.capcut.gradient.map nova.effect.ae.emboss \
+            nova.effect.ae.fastboxblur nova.effect.ae.sharpen nova.effect.ultramotion.galaxy \
+            nova.effect.ultramotion.neon_grid nova.effect.ultramotion.neonedges nova.effect.capcut.bleach-bypass \
+            nova.effect.capcut.cross.process nova.effect.capcut.clean nova.effect.capcut.cinema.bars \
+            nova.effect.capcut.thermal nova.effect.capcut.duotone.pinkteal nova.effect.capcut.duotone.redcyan \
+            nova.effect.capcut.pop.art nova.effect.ae.alphalevels; do
+            grep -Fq "$effect_id" crates/ui-egui/src/panels/effects_presets.rs
+          done
+          cargo check -p effectcraft-ui-egui --lib

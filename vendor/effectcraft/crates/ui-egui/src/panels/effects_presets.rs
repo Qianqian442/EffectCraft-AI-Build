@@ -20,6 +20,436 @@ const ROW_H: f32 = 21.0;
 const RECENT_MAX: usize = 8;
 pub(crate) const REVEAL_PRESETS_ID: &str = "fx-reveal-presets";
 
+fn nova_effect_cover_bytes(id: &str) -> Option<&'static [u8]> {
+    match id {
+        #[cfg(nova_vignette_cover)]
+        "nova.effect.vignette" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-vignette.png"))[..]),
+        #[cfg(nova_capcut_posterize_cover)]
+        "nova.effect.capcut.posterize" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-posterize.png"))[..]),
+        #[cfg(nova_gm_scanlines_cover)]
+        "gm.custom.scanlines" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-gm-scanlines.png"))[..]),
+        #[cfg(nova_capcut_invert_cover)]
+        "nova.effect.capcut.invert" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-invert.png"))[..]),
+        #[cfg(nova_capcut_sepia_cover)]
+        "nova.effect.capcut.sepia" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-sepia.png"))[..]),
+        #[cfg(nova_capcut_temperature_cover)]
+        "nova.effect.capcut.temperature" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-temperature.png"))[..]),
+        #[cfg(nova_capcut_saturation_cover)]
+        "nova.effect.capcut.saturation" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-saturation.png"))[..]),
+        #[cfg(nova_am_exposure_cover)]
+        "nova.effect.am-exposure" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-am-exposure.png"))[..]),
+        #[cfg(nova_capcut_threshold_cover)]
+        "nova.effect.capcut.threshold" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-threshold.png"))[..]),
+        #[cfg(nova_capcut_vignette_cover)]
+        "nova.effect.capcut.vignette" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-vignette.png"))[..]),
+        #[cfg(nova_capcut_pixelate_cover)]
+        "nova.effect.capcut.pixelate" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pixelate.png"))[..]),
+        #[cfg(nova_ae_exposure_cover)]
+        "nova.effect.ae.exposure" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-exposure.png"))[..]),
+        #[cfg(nova_ae_remove_color_matting_cover)]
+        "nova.effect.ae.removecolormatting" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-remove-color-matting.png"))[..]),
+        #[cfg(nova_ae_mosaic_cover)]
+        "nova.effect.ae.mosaic" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-mosaic.png"))[..]),
+        #[cfg(nova_capcut_bleach_bypass_cover)]
+        "nova.effect.capcut.bleach-bypass" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-bleach-bypass.png"))[..]),
+        #[cfg(nova_capcut_cross_process_cover)]
+        "nova.effect.capcut.cross.process" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-cross-process.png"))[..]),
+        #[cfg(nova_capcut_clean_cover)]
+        "nova.effect.capcut.clean" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-clean.png"))[..]),
+        #[cfg(nova_capcut_cinema_bars_cover)]
+        "nova.effect.capcut.cinema.bars" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-cinema-bars.png"))[..]),
+        #[cfg(nova_ae_alpha_add_cover)]
+        "nova.effect.ae.alphaadd" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-alpha-add.png"))[..]),
+        #[cfg(nova_ae_alpha_levels_cover)]
+        "nova.effect.ae.alphalevels" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-alpha-levels.png"))[..]),
+        #[cfg(nova_ae_color_balance_hls_cover)]
+        "nova.effect.ae.colorbalancehls" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-color-balance-hls.png"))[..]),
+        #[cfg(nova_ae_black_white_cover)]
+        "nova.effect.aeblackandwhite" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-black-and-white.png"))[..]),
+        #[cfg(nova_capcut_matte_cover)]
+        "nova.effect.capcut.matte" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-matte.png"))[..]),
+        #[cfg(nova_ae_offset_cover)]
+        "nova.effect.ae.offset" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-offset.png"))[..]),
+        #[cfg(nova_capcut_thermal_cover)]
+        "nova.effect.capcut.thermal" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-thermal.png"))[..]),
+        #[cfg(nova_capcut_duotone_pink_teal_cover)]
+        "nova.effect.capcut.duotone.pinkteal" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-duotone-pink-teal.png"))[..]),
+        #[cfg(nova_capcut_duotone_red_cyan_cover)]
+        "nova.effect.capcut.duotone.redcyan" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-duotone-red-cyan.png"))[..]),
+        #[cfg(nova_capcut_pop_art_cover)]
+        "nova.effect.capcut.pop.art" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pop-art.png"))[..]),
+        #[cfg(nova_ae_levels_cover)]
+        "nova.effect.aelevels" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-levels.png"))[..]),
+        #[cfg(nova_ae_cc_threshold_cover)]
+        "nova.effect.ae.ccthreshold" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-cc-threshold.png"))[..]),
+        #[cfg(nova_ae_cc_threshold_rgb_cover)]
+        "nova.effect.ae.ccthresholdrgb" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-cc-threshold-rgb.png"))[..]),
+        #[cfg(nova_ae_invert_cover)]
+        "nova.effect.aeinvert" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-invert.png"))[..]),
+        #[cfg(nova_ae_mirror_cover)]
+        "nova.effect.ae.mirror" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-mirror.png"))[..]),
+        #[cfg(nova_ae_maximum_cover)]
+        "nova.effect.ae.maximum" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-maximum.png"))[..]),
+        #[cfg(nova_ae_minimum_cover)]
+        "nova.effect.ae.minimum" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-minimum.png"))[..]),
+        #[cfg(nova_ae_tint_hlsh_cover)]
+        "nova.effect.ae.tinthlsh" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-tint-highlights-shadows.png"))[..]),
+        #[cfg(nova_ae_motion_tile_cover)]
+        "nova.effect.ae.motiontile" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-motion-tile.png"))[..]),
+        #[cfg(nova_ae_polar_coordinates_cover)]
+        "nova.effect.ae.polarcoord" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-polar-coordinates.png"))[..]),
+        #[cfg(nova_ae_simple_choker_cover)]
+        "nova.effect.ae.simplechoker" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-simple-choker.png"))[..]),
+        #[cfg(nova_ae_noise_alpha_cover)]
+        "nova.effect.ae.noisealpha" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-noise-alpha.png"))[..]),
+        #[cfg(nova_ae_venetian_blinds_cover)]
+        "nova.effect.ae.venetianblinds" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-venetian-blinds.png"))[..]),
+        #[cfg(nova_ae_solid_composite_cover)]
+        "nova.effect.ae.solidcomposite" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-solid-composite.png"))[..]),
+        #[cfg(nova_ae_find_edges_cover)]
+        "nova.effect.ae.findedges" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-find-edges.png"))[..]),
+
+        #[cfg(nova_ae_tritone_cover)]
+        "nova.effect.aetritone" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-tritone.png"))[..]),
+        #[cfg(nova_ae_luma_key_cover)]
+        "nova.effect.ae.lumakey" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-luma-key.png"))[..]),
+        #[cfg(nova_ae_grid_cover)]
+        "nova.effect.ae.grid" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-grid.png"))[..]),
+
+        #[cfg(nova_capcut_wave_cover)]
+        "nova.effect.capcut.wave" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-wave.png"))[..]),
+        #[cfg(nova_capcut_scan_lines_cover)]
+        "nova.effect.capcut.scan-lines" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-scan-lines.png"))[..]),
+        #[cfg(nova_capcut_chromatic_cover)]
+        "nova.effect.capcut.chromatic" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-chromatic.png"))[..]),
+        #[cfg(nova_capcut_bulge_cover)]
+        "nova.effect.capcut.bulge" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-bulge.png"))[..]),
+        #[cfg(nova_capcut_zigzag_cover)]
+        "nova.effect.capcut.zigzag" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-zigzag.png"))[..]),
+        #[cfg(nova_capcut_zoom_in_cover)]
+        "nova.effect.capcut.zoom.in" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-zoom-in.png"))[..]),
+        #[cfg(nova_capcut_zoom_out_cover)]
+        "nova.effect.capcut.zoom.out" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-zoom-out.png"))[..]),
+        #[cfg(nova_capcut_pop_cover)]
+        "nova.effect.capcut.pop" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pop.png"))[..]),
+        #[cfg(nova_capcut_flash_cover)]
+        "nova.effect.capcut.flash" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-flash.png"))[..]),
+        #[cfg(nova_capcut_fade_in_cover)]
+        "nova.effect.capcut.fade.in" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-fade-in.png"))[..]),
+        #[cfg(nova_capcut_fade_out_cover)]
+        "nova.effect.capcut.fade.out" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-fade-out.png"))[..]),
+        #[cfg(nova_capcut_strobe_cover)]
+        "nova.effect.capcut.strobe" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-strobe.png"))[..]),
+        #[cfg(nova_capcut_rolling_shutter_cover)]
+        "nova.effect.capcut.rolling.shutter" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-rolling-shutter.png"))[..]),
+        #[cfg(nova_capcut_heat_haze_cover)]
+        "nova.effect.capcut.heat.haze" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-heat-haze.png"))[..]),
+        #[cfg(nova_capcut_wiggle_cover)]
+        "nova.effect.capcut.wiggle" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-wiggle.png"))[..]),
+        #[cfg(nova_capcut_slit_scan_cover)]
+        "nova.effect.capcut.slit-scan" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-slit-scan.png"))[..]),
+        #[cfg(nova_capcut_butterfly_cover)]
+        "nova.effect.capcut.butterfly" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-butterfly.png"))[..]),
+        #[cfg(nova_ae_brightness_contrast_cover)]
+        "nova.effect.ae.brightnesscontrast" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-brightness-contrast.png"))[..]),
+        #[cfg(nova_ae_tint_cover)]
+        "nova.effect.aetint" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-tint.png"))[..]),
+        #[cfg(nova_vegas_black_white_cover)]
+        "nova.effect.vegasblackandwhite" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-vegas-black-white.png"))[..]),
+        #[cfg(nova_vegas_brightness_contrast_cover)]
+        "nova.effect.vegasbrightnesscontrast" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-vegas-brightness-contrast.png"))[..]),
+        #[cfg(nova_vibrance_cover)]
+        "nova.effect.vibrance" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-vibrance.png"))[..]),
+        #[cfg(nova_am_invert_cover)]
+        "nova.effect.am-invert" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-am-invert.png"))[..]),
+        #[cfg(nova_solarize_cover)]
+        "nova.effect.solarize" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-solarize.png"))[..]),
+        #[cfg(nova_ae_posterize_cover)]
+        "nova.effect.ae.posterize" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-posterize.png"))[..]),
+        #[cfg(nova_ae_threshold_cover)]
+        "nova.effect.ae.threshold" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-threshold.png"))[..]),
+        #[cfg(nova_capcut_cold_fade_cover)]
+        "nova.effect.capcut.cold.fade" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-cold-fade.png"))[..]),
+        #[cfg(nova_capcut_pastel_cover)]
+        "nova.effect.capcut.pastel" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pastel.png"))[..]),
+        #[cfg(nova_capcut_silver_cover)]
+        "nova.effect.capcut.silver" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-silver.png"))[..]),
+        #[cfg(nova_ae_alpha_from_max_cover)]
+        "nova.effect.ae.alphafrommax" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-alpha-from-max.png"))[..]),
+        #[cfg(nova_capcut_warm_fade_cover)]
+        "nova.effect.capcut.warm.fade" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-warm-fade.png"))[..]),
+        #[cfg(nova_ae_fill_cover)]
+        "nova.effect.aefill" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-fill.png"))[..]),
+        #[cfg(nova_capcut_gradient_map_cover)]
+        "nova.effect.capcut.gradient.map" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-gradient-map.png"))[..]),
+        #[cfg(nova_ae_emboss_cover)]
+        "nova.effect.ae.emboss" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-emboss.png"))[..]),
+        #[cfg(nova_ae_fastboxblur_cover)]
+        "nova.effect.ae.fastboxblur" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-fastboxblur.png"))[..]),
+        #[cfg(nova_ae_sharpen_cover)]
+        "nova.effect.ae.sharpen" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-sharpen.png"))[..]),
+
+        #[cfg(nova_capcut_bw_film_cover)]
+        "nova.effect.capcut.bw.film" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-bw-film.png"))[..]),
+        #[cfg(nova_capcut_cel_shade_cover)]
+        "nova.effect.capcut.cel.shade" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-cel-shade.png"))[..]),
+        #[cfg(nova_capcut_cinestill_cover)]
+        "nova.effect.capcut.cinestill" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-cinestill.png"))[..]),
+        #[cfg(nova_capcut_clarity_cover)]
+        "nova.effect.capcut.clarity" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-clarity.png"))[..]),
+        #[cfg(nova_capcut_dusk_cover)]
+        "nova.effect.capcut.dusk" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-dusk.png"))[..]),
+        #[cfg(nova_capcut_dreamy_cover)]
+        "nova.effect.capcut.dreamy" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-dreamy.png"))[..]),
+        #[cfg(nova_capcut_digital_noise_cover)]
+        "nova.effect.capcut.digital.noise" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-digital-noise.png"))[..]),
+        #[cfg(nova_capcut_crt_cover)]
+        "nova.effect.capcut.crt" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-crt.png"))[..]),
+
+        #[cfg(nova_capcut_arcade_cover)]
+        "nova.effect.capcut.arcade" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-arcade.png"))[..]),
+        #[cfg(nova_capcut_barcode_cover)]
+        "nova.effect.capcut.barcode" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-barcode.png"))[..]),
+        #[cfg(nova_capcut_bloom_cover)]
+        "nova.effect.capcut.bloom" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-bloom.png"))[..]),
+        #[cfg(nova_capcut_bokeh_cover)]
+        "nova.effect.capcut.bokeh" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-bokeh.png"))[..]),
+        #[cfg(nova_capcut_chromatic_pulse_cover)]
+        "nova.effect.capcut.chromatic.pulse" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-chromatic-pulse.png"))[..]),
+        #[cfg(nova_capcut_cyberpunk_cover)]
+        "nova.effect.capcut.cyberpunk" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-cyberpunk.png"))[..]),
+        #[cfg(nova_capcut_diagonal_stripes_cover)]
+        "nova.effect.capcut.diagonal.stripes" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-diagonal-stripes.png"))[..]),
+        #[cfg(nova_capcut_dust_cover)]
+        "nova.effect.capcut.dust" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-dust.png"))[..]),
+
+        #[cfg(nova_capcut_anime_lines_cover)]
+        "nova.effect.capcut.anime.lines" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-anime-lines.png"))[..]),
+        #[cfg(nova_capcut_block_glitch_cover)]
+        "nova.effect.capcut.block.glitch" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-block-glitch.png"))[..]),
+        #[cfg(nova_capcut_crosshatch_cover)]
+        "nova.effect.capcut.crosshatch" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-crosshatch.png"))[..]),
+        #[cfg(nova_capcut_edge_detect_cover)]
+        "nova.effect.capcut.edge-detect" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-edge-detect.png"))[..]),
+        #[cfg(nova_capcut_edge_glow_cover)]
+        "nova.effect.capcut.edge.glow" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-edge-glow.png"))[..]),
+        #[cfg(nova_capcut_end_reel_cover)]
+        "nova.effect.capcut.end.reel" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-end-reel.png"))[..]),
+        #[cfg(nova_capcut_engraving_cover)]
+        "nova.effect.capcut.engraving" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-engraving.png"))[..]),
+
+        #[cfg(nova_capcut_anamorphic_cover)]
+        "nova.effect.capcut.anamorphic" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-anamorphic.png"))[..]),
+        #[cfg(nova_capcut_aura_cover)]
+        "nova.effect.capcut.aura" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-aura.png"))[..]),
+        #[cfg(nova_capcut_bokeh_hearts_cover)]
+        "nova.effect.capcut.bokeh.hearts" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-bokeh-hearts.png"))[..]),
+        #[cfg(nova_capcut_dream_blur_cover)]
+        "nova.effect.capcut.dream.blur" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-dream-blur.png"))[..]),
+        #[cfg(nova_capcut_drop_shadow_cover)]
+        "nova.effect.capcut.drop.shadow" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-drop-shadow.png"))[..]),
+        #[cfg(nova_capcut_echo_triple_cover)]
+        "nova.effect.capcut.echo.triple" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-echo-triple.png"))[..]),
+        #[cfg(nova_capcut_cross_zoom_cover)]
+        "nova.effect.capcut.cross-zoom" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-cross-zoom.png"))[..]),
+        #[cfg(nova_capcut_countdown_ring_cover)]
+        "nova.effect.capcut.countdown.ring" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-countdown-ring.png"))[..]),
+
+        #[cfg(nova_capcut_ascii_cover)]
+        "nova.effect.capcut.ascii" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-ascii.png"))[..]),
+        #[cfg(nova_capcut_comic_cover)]
+        "nova.effect.capcut.comic" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-comic.png"))[..]),
+        #[cfg(nova_capcut_color_splash_cover)]
+        "nova.effect.capcut.color.splash" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-color-splash.png"))[..]),
+        #[cfg(nova_capcut_circles_overlay_cover)]
+        "nova.effect.capcut.circles.overlay" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-circles-overlay.png"))[..]),
+        #[cfg(nova_capcut_electricity_cover)]
+        "nova.effect.capcut.electricity" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-electricity.png"))[..]),
+
+        #[cfg(nova_bcc_brightnesscontrast_cover)]
+        "nova.effect.bccbrightnesscontrast" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-brightnesscontrast.png"))[..]),
+        #[cfg(nova_bcc_tritone_cover)]
+        "nova.effect.bcctritone" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-tritone.png"))[..]),
+        #[cfg(nova_bcc_scanline_cover)]
+        "nova.effect.bccscanline" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-scanline.png"))[..]),
+        #[cfg(nova_bcc_weave_cover)]
+        "nova.effect.bccweave" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-weave.png"))[..]),
+        #[cfg(nova_bcc_radialblur_cover)]
+        "nova.effect.bccradialblur" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-radial-blur.png"))[..]),
+        #[cfg(nova_bcc_spiralblur_cover)]
+        "nova.effect.bccspiralblur" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-spiral-blur.png"))[..]),
+        #[cfg(nova_bcc_fastlensblur_cover)]
+        "nova.effect.bccfastlensblur" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-fast-lens-blur.png"))[..]),
+        #[cfg(nova_bcc_videoglitch_cover)]
+        "nova.effect.bccvideoglitch" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-bcc-video-glitch.png"))[..]),
+
+        #[cfg(nova_nv_gaussian_blur_cover)]
+        "nv.effect.nodevideo-effect-blur-gaussian-blur" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-gaussian-blur.png"))[..]),
+        #[cfg(nova_nv_luma_key_cover)]
+        "nv.effect.nodevideo-effect-luma-key" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-luma-key.png"))[..]),
+        #[cfg(nova_nv_rgb_radial_cover)]
+        "nv.effect.nodevideo-effect-rgb-radial" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-rgb-radial.png"))[..]),
+        #[cfg(nova_nv_vignette_cover)]
+        "nv.effect.nodevideo-effect-stylize-vignette" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-vignette.png"))[..]),
+        #[cfg(nova_nv_depth_generator_cover)]
+        "nv.effect.nodevideo-effect-depth-generator" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-depth-generator.png"))[..]),
+        #[cfg(nova_nv_luma_fade_cover)]
+        "nv.effect.nodevideo-assetstore-luma-fade" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-luma-fade.png"))[..]),
+
+        #[cfg(nova_nv_channel_invert_cover)]
+        "nv.effect.nodevideo-effect-channel-invert" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-channel-invert.png"))[..]),
+        #[cfg(nova_nv_stylize_invert_cover)]
+        "nv.effect.nodevideo-effect-stylize-invert" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-stylize-invert.png"))[..]),
+        #[cfg(nova_nv_find_edges_cover)]
+        "nv.effect.nodevideo-effect-stylize-find-edges" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-find-edges.png"))[..]),
+        #[cfg(nova_nv_emboss_cover)]
+        "nv.effect.nodevideo-effect-stylize-emboss" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-emboss.png"))[..]),
+        #[cfg(nova_nv_tint_cover)]
+        "nv.effect.nodevideo-effect-tint" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-tint.png"))[..]),
+        #[cfg(nova_nv_grain_cover)]
+        "nv.effect.nodevideo-effect-noise-grain-grain" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-grain.png"))[..]),
+
+        #[cfg(nova_nv_channel_soften_cover)]
+        "nv.effect.nodevideo-effect-channel-soften" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-channel-soften.png"))[..]),
+        #[cfg(nova_nv_chroma_key_cover)]
+        "nv.effect.nodevideo-effect-chroma-key" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-chroma-key.png"))[..]),
+        #[cfg(nova_nv_circulate_cover)]
+        "nv.effect.nodevideo-effect-stylize-circulate" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-circulate.png"))[..]),
+        #[cfg(nova_nv_mosaic_cover)]
+        "nv.effect.nodevideo-effect-stylize-mosaic" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-mosaic.png"))[..]),
+        #[cfg(nova_nv_led_cover)]
+        "nv.effect.nodevideo-effect-stylize-led" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-led.png"))[..]),
+        #[cfg(nova_nv_hexagon_cover)]
+        "nv.effect.nodevideo-effect-stylize-hexagon" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-nv-hexagon.png"))[..]),
+        #[cfg(nova_capcut_tv_static_cover)]
+        "nova.effect.capcut.tv.static" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-tv-static.png"))[..]),
+        #[cfg(nova_capcut_film_grain_cover)]
+        "nova.effect.capcut.film.grain" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-film-grain.png"))[..]),
+        #[cfg(nova_capcut_mosaic_cover)]
+        "nova.effect.capcut.mosaic" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-mosaic.png"))[..]),
+        #[cfg(nova_capcut_synthwave_cover)]
+        "nova.effect.capcut.synthwave" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-synthwave.png"))[..]),
+        #[cfg(nova_capcut_shaking_cover)]
+        "nova.effect.capcut.shaking" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-shaking.png"))[..]),
+        #[cfg(nova_capcut_ripple_cover)]
+        "nova.effect.capcut.ripple" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-ripple.png"))[..]),
+
+        #[cfg(nova_capcut_shadow_play_cover)]
+        "nova.effect.capcut.shadow.play" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-shadow-play.png"))[..]),
+        #[cfg(nova_capcut_tunnel_vision_cover)]
+        "nova.effect.capcut.tunnel.vision" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-tunnel-vision.png"))[..]),
+        #[cfg(nova_blurr_color_key_cover)]
+        "nova.effect.blurr.color_key" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-blurr-color-key.png"))[..]),
+        #[cfg(nova_ae_reduceinterlace_cover)]
+        "nova.effect.ae.reduceinterlace" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-reduceinterlace.png"))[..]),
+        #[cfg(nova_ultramotion_height_displace_cover)]
+        "nova.effect.ultramotion.height_displace" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ultramotion-height-displace.png"))[..]),
+        #[cfg(nova_ultramotion_gradient_flow_cover)]
+        "nova.effect.ultramotion.gradient_flow" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ultramotion-gradient-flow.png"))[..]),
+        #[cfg(nova_ultramotion_luminance_fog_cover)]
+        "nova.effect.ultramotion.luminance_fog" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ultramotion-luminance-fog.png"))[..]),
+        #[cfg(nova_blurr_color_ramp_cover)]
+        "nova.effect.blurr.color_ramp" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-blurr-color-ramp.png"))[..]),
+        #[cfg(nova_capcut_light_leak_cover)]
+        "nova.effect.capcut.light-leak" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-light-leak.png"))[..]),
+        #[cfg(nova_capcut_pinch_cover)]
+        "nova.effect.capcut.pinch" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pinch.png"))[..]),
+        #[cfg(nova_capcut_vortex_cover)]
+        "nova.effect.capcut.vortex" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-vortex.png"))[..]),
+        #[cfg(nova_blurr_flash_cover)]
+        "nova.effect.blurr.flash" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-blurr-flash.png"))[..]),
+        #[cfg(nova_capcut_pulse_wave_cover)]
+        "nova.effect.capcut.pulse.wave" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-pulse-wave.png"))[..]),
+        #[cfg(nova_capcut_hex_pixelate_cover)]
+        "nova.effect.capcut.hex.pixelate" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-capcut-hex-pixelate.png"))[..]),
+        #[cfg(nova_ae_checkerboard_cover)]
+        "nova.effect.ae.checkerboard" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-checkerboard.png"))[..]),
+        #[cfg(nova_ae_circle_cover)]
+        "nova.effect.ae.circle" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-circle.png"))[..]),
+        #[cfg(nova_ae_ellipse_cover)]
+        "nova.effect.ae.ellipse" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-ellipse.png"))[..]),
+        #[cfg(nova_ae_coloremboss_cover)]
+        "nova.effect.ae.coloremboss" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-coloremboss.png"))[..]),
+        #[cfg(nova_ae_colorrange_cover)]
+        "nova.effect.ae.colorrange" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-colorrange.png"))[..]),
+        #[cfg(nova_ae_cornerpin_cover)]
+        "nova.effect.ae.cornerpin" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-cornerpin.png"))[..]),
+        #[cfg(nova_ae_extract_cover)]
+        "nova.effect.ae.extract" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-extract.png"))[..]),
+        #[cfg(nova_ae_innerouterkey_cover)]
+        "nova.effect.ae.innerouterkey" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-innerouterkey.png"))[..]),
+        #[cfg(nova_ae_iriswipe_cover)]
+        "nova.effect.ae.iriswipe" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-iriswipe.png"))[..]),
+        #[cfg(nova_ae_leavecolor_cover)]
+        "nova.effect.ae.leavecolor" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-leavecolor.png"))[..]),
+        #[cfg(nova_ae_median_cover)]
+        "nova.effect.ae.median" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-median.png"))[..]),
+        #[cfg(nova_ae_noisehls_cover)]
+        "nova.effect.ae.noisehls" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-noisehls.png"))[..]),
+        #[cfg(nova_ae_radialwipe_cover)]
+        "nova.effect.ae.radialwipe" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-radialwipe.png"))[..]),
+        #[cfg(nova_ae_ramp_cover)]
+        "nova.effect.ae.ramp" => Some(&include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/nova-effect-covers/nova-effect-ae-ramp.png"))[..]),
+
+
+
+
+
+
+
+
+
+
+        #[cfg(nova_capcut_bleach_bypass_cover)]
+        #[cfg(nova_capcut_cross_process_cover)]
+        #[cfg(nova_capcut_clean_cover)]
+        #[cfg(nova_capcut_cinema_bars_cover)]
+        #[cfg(nova_capcut_thermal_cover)]
+        #[cfg(nova_capcut_duotone_pinkteal_cover)]
+        #[cfg(nova_capcut_duotone_redcyan_cover)]
+        #[cfg(nova_capcut_pop_art_cover)]
+        #[cfg(nova_ae_alpha_levels_cover)]
+
+        _ => None,
+    }
+}
+
+/// Draw a processed reference-photo cover when one was generated by the build; otherwise keep
+/// the existing effect glyph. Texture handles are cached per effect and UI context.
+fn paint_effect_cover(ctx: &egui::Context, painter: &egui::Painter, rect: Rect, id: &str, tint: Color32) {
+    let Some(bytes) = nova_effect_cover_bytes(id) else {
+        icons::paint(painter, rect, Icon::Fx, tint);
+        return;
+    };
+    let cache_id = egui::Id::new(("nova-effect-cover-texture", id));
+    let texture = if let Some(handle) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(cache_id)) {
+        Some(handle)
+    } else {
+        match image::load_from_memory(bytes) {
+            Ok(decoded) => {
+                let rgba = decoded.to_rgba8();
+                let size = [rgba.width() as usize, rgba.height() as usize];
+                let handle = ctx.load_texture(
+                    format!("nova-effect-cover-{id}"),
+                    egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()),
+                    egui::TextureOptions::LINEAR,
+                );
+                ctx.data_mut(|d| d.insert_temp(cache_id, handle.clone()));
+                Some(handle)
+            }
+            Err(error) => {
+                log::warn!("Could not decode generated Nova effect cover {id}: {error}");
+                None
+            }
+        }
+    };
+    if let Some(handle) = texture {
+        painter.image(handle.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+    } else {
+        icons::paint(painter, rect, Icon::Fx, tint);
+    }
+}
+
 /// A user animation preset file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PresetFile {
@@ -316,7 +746,7 @@ fn effect_row(
     } else if resp.hovered() {
         lp.rect_filled(r, 0.0, t.hover);
     }
-    icons::paint(lp, Rect::from_center_size(pos2(r.min.x + 44.0 + indent, r.center().y), vec2(12.0, 12.0)), Icon::Fx, t.text_dim);
+    paint_effect_cover(&ctx, lp, Rect::from_center_size(pos2(r.min.x + 44.0 + indent, r.center().y), vec2(18.0, 18.0)), e.id, t.text_dim);
     // The row draws the effect's name in the interface language; the automation label keeps the
     // registry's English name, which is what scripts and the control channel address (#821).
     let shown = crate::i18n::effects::name(e.id, e.name);

@@ -270,8 +270,76 @@ impl EffectPlugin for Swap {
 register_plugin(Arc::new(Swap(manifest)))?; // before the UI builds its menus
 ```
 
-`PluginParams` reads values by parameter id (`f`, `b`, `point`, `color`). At most 64 plug-in
-effects can be registered per process.
+`PluginParams` reads values by parameter id (`f`, `b`, `point`, `color`). The current
+registry allows up to 256 plug-in effects per process.
+
+### Optional GPU compute extension (Rust plug-ins)
+
+A Rust effect can retain its required CPU `render()` implementation and additionally return a
+`PluginGpuProgram` from `gpu_program()`. This is an optional extension: existing Rust and
+WebAssembly API-v1 plug-ins remain CPU-compatible and need no changes.
+
+The GPU extension currently has its own version (`PLUGIN_GPU_API_VERSION = 1`) and accepts WGSL
+compute source. The host appends that source to EffectCraft's common WGSL prelude, compiles each declared entry point lazily on the
+active wgpu device, caches the result by effect ID and entry point, and dispatches the passes
+directly against GPU-resident images. The program can contain up to 16 passes. Every pass uses a
+16×16 workgroup and must write every pixel in its output image.
+
+The fixed bind-group layout is:
+
+| Resource | WGSL name | Meaning |
+|---|---|---|
+| 0 | `P` | Uniform block shared with EffectCraft GPU effects |
+| 1 | `src` | Input premultiplied RGBA32F texture |
+| 2 | `aux` | Previous pass output (a transparent/dummy image on the first pass) |
+| 3 | `out` | Output RGBA32F storage texture |
+| 4 | `data` | Read-only `array<f32>` containing flattened parameters |
+
+`P.u[0]` contains output width, output height, GPU extension API version and zero-based pass
+index. `P.f[0]` contains layer time in seconds, buffer scale, width and height. `data[]`
+contains the plug-in's parameters in manifest declaration order; point parameters are already
+mapped to buffer pixels, and colours remain RGBA values. Every pass reads the original image
+through `src` and the preceding pass output through `aux`. The shared prelude provides
+`out_dims()`; the plug-in source must not redeclare the fixed bindings.
+
+Minimal example:
+
+```rust
+use effectcraft_effects::plugin::{PluginGpuPass, PluginGpuProgram, PLUGIN_GPU_API_VERSION};
+
+static GPU: std::sync::LazyLock<PluginGpuProgram> = std::sync::LazyLock::new(|| PluginGpuProgram {
+    api: PLUGIN_GPU_API_VERSION,
+    wgsl: r#"
+@compute @workgroup_size(16, 16)
+fn example_negative(@builtin(global_invocation_id) gid: vec3<u32>) {
+    let dims = out_dims();
+    let x = i32(gid.x);
+    let y = i32(gid.y);
+    if (x >= dims.x || y >= dims.y) { return; }
+    let p = vec2<i32>(x, y);
+    let pixel = textureLoad(src, p, 0);
+    textureStore(out, p, vec4<f32>(vec3<f32>(pixel.a) - pixel.rgb, pixel.a));
+}
+"#.into(),
+    passes: vec![PluginGpuPass { entry: "example_negative".into() }],
+});
+
+// In the EffectPlugin implementation:
+// fn gpu_program(&self) -> Option<&PluginGpuProgram> { Some(&*GPU) }
+```
+
+The example shows the contract only; a production plug-in should also provide a CPU
+implementation with the same visual semantics. If shader validation, pipeline creation or
+dispatch fails, the effect stack falls back to that CPU implementation. A GPU declaration is
+not proof that every device supports the shader.
+
+This first GPU extension supports **bounded, same-size compute pass chains** with one original
+image input and the preceding pass output. It does not yet expose arbitrary named texture inputs,
+variable-size render targets, external GPU buffers, 3D geometry or a JavaScript runtime. Nova
+GLSL effects still need the GLSL-to-WGSL adapter and per-effect resource/parameter mapping;
+host-stage effects such as 3D shatter still need their own geometry implementation. The
+extension makes ordinary one-pass and straightforward multipass GPU effects pluggable without
+adding each new effect to the built-in GPU dispatch match statement.
 
 ### Compatibility
 

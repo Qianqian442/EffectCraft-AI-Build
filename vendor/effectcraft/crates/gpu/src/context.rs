@@ -685,6 +685,9 @@ pub struct GpuContext {
     /// Effect kernels, built on first dispatch (`GpuContext::pipeline`); one that doesn't build
     /// leaves its effects to the CPU.
     effect_pipelines: EffectPipelines,
+    /// Optional third-party WGSL effects, compiled and cached by stable plug-in ID on first use.
+    /// Each failure is cached too, so a broken plug-in shader falls back to CPU without retry loops.
+    plugin_effect_pipelines: Mutex<HashMap<(String, String), Result<Arc<wgpu::ComputePipeline>, String>>>,
     display_bgl: wgpu::BindGroupLayout,
     display: wgpu::ComputePipeline,
     /// The display texture's next mip level from the one above (`display.wgsl` `mip`).
@@ -1010,6 +1013,7 @@ impl GpuContext {
             pipelines,
             unavailable,
             effect_pipelines,
+            plugin_effect_pipelines: Default::default(),
             display_bgl,
             display,
             display_mip,
@@ -1364,6 +1368,44 @@ impl GpuContext {
         built.as_ref().ok()
     }
 
+    /// Compile or reuse a plug-in compute pipeline. Plug-in source is appended to the
+    /// shared EffectCraft WGSL prelude and uses the same fixed bind-group layout as built-ins.
+    /// The result (including failures) is cached by immutable effect ID and pass entry point.
+    pub(crate) fn plugin_pipeline(
+        &self,
+        id: &str,
+        source: &str,
+        entry: &str,
+    ) -> Result<Arc<wgpu::ComputePipeline>, String> {
+        let mut cache = self.plugin_effect_pipelines.lock().map_err(|_| "GPU plug-in pipeline cache poisoned".to_string())?;
+        let key = (id.to_owned(), entry.to_owned());
+        if let Some(result) = cache.get(&key) {
+            return result.clone();
+        }
+
+        let label = format!("plug-in effect {id} ({entry})");
+        let built = (|| {
+            let module = kernel_module(&self.device, &label, &[source])?;
+            init_resource(&self.device, &label, || {
+                self.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                    label: Some(&label),
+                    layout: Some(&self.layout),
+                    module: &module,
+                    entry_point: Some(entry),
+                    compilation_options: Default::default(),
+                    cache: None,
+                })
+            })
+            .map(Arc::new)
+        })();
+
+        if let Err(why) = &built {
+            log::warn!("gpu {}: plug-in effect {id} unavailable, using CPU fallback: {why}", self.name);
+        }
+        cache.insert(key, built.clone());
+        built
+    }
+
     /// Family `family`'s module (`FAMILIES`), built the first time it is asked for.
     fn family_module(&self, family: usize) -> Result<&wgpu::ShaderModule, String> {
         let (Some((label, files, _)), Some(cell)) = (FAMILIES.get(family), self.modules.get(family)) else {
@@ -1439,6 +1481,7 @@ impl GpuContext {
             pipelines,
             unavailable,
             effect_pipelines,
+            plugin_effect_pipelines: Default::default(),
             display_bgl: self.display_bgl.clone(),
             display: self.display.clone(),
             display_mip: self.display_mip.clone(),
@@ -1855,6 +1898,65 @@ impl<'g> Enc<'g> {
     /// Run kernel `entry` writing `out` (dispatched over `groups` workgroups).
     pub fn dispatch(&mut self, entry: &str, p: &Params, images: KernelImages<'_>, data: Option<&wgpu::Buffer>, groups: (u32, u32)) {
         self.dispatch_ext(entry, p, images, data, groups, None);
+    }
+
+    /// Dispatch an optional third-party WGSL compute effect over a GPU-resident image.
+    /// Plug-ins use the same fixed resource layout as built-in effects; their flattened typed
+    /// parameters are supplied as a read-only f32 storage buffer at binding 4.
+    pub(crate) fn dispatch_plugin(
+        &mut self,
+        id: &str,
+        source: &str,
+        entry: &str,
+        p: &Params,
+        values: &[f32],
+        src: &GpuImage,
+        aux: Option<&GpuImage>,
+        out: &GpuImage,
+    ) -> bool {
+        let g = self.g;
+        let pipe = match g.plugin_pipeline(id, source, entry) {
+            Ok(pipeline) => pipeline,
+            Err(_) => {
+                self.missing = true;
+                return false;
+            }
+        };
+        let ub = g.buffer_init(None, &p.bytes(), wgpu::BufferUsages::UNIFORM);
+        let data = if values.is_empty() {
+            None
+        } else {
+            Some(g.buffer_init(None, bytemuck::cast_slice(values), wgpu::BufferUsages::STORAGE))
+        };
+        let zero_aux = if aux.is_none() { Some(self.zeros(src.width, src.height)) } else { None };
+        let aux_image = aux.or(zero_aux.as_ref());
+        let sv = src.texture.create_view(&Default::default());
+        let av = aux_image.map(|image| image.texture.create_view(&Default::default()));
+        let ov = out.texture.create_view(&Default::default());
+        let bg = g.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(id),
+            layout: &g.bgl,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: ub.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&sv) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(av.as_ref().unwrap_or(&g.dummy_tex)) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&ov) },
+                wgpu::BindGroupEntry { binding: 4, resource: data.as_ref().unwrap_or(&g.dummy_buf).as_entire_binding() },
+            ],
+        });
+        let imgs: Vec<&GpuImage> = [Some(src), aux_image, Some(out)].into_iter().flatten().collect();
+        let enc = self.record(&imgs);
+        {
+            let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some(entry), timestamp_writes: None });
+            pass.set_pipeline(pipe.as_ref());
+            pass.set_bind_group(0, &bg, &[]);
+            pass.dispatch_workgroups(out.width.div_ceil(16).max(1), out.height.div_ceil(16).max(1), 1);
+        }
+        self.pending += 1;
+        if self.pending >= 256 {
+            self.submit();
+        }
+        true
     }
 
     /// [`Enc::dispatch`] for the kernels in `EXT_ENTRIES`, with their group 1 storage buffers.

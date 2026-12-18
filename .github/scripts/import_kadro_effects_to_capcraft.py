@@ -325,24 +325,37 @@ PARAM_RU_TO_ZH = {
 def toml_quote(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
-def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
+def make_package(key: str, definition: dict, order: int) -> tuple[str, str, str]:
     source_id = next((a for a in definition["aliases"] if a.startswith("fx.")), None)
     if source_id not in PACKS:
         raise ValueError(f"No native WGSL port exists for {key} ({source_id})")
     name, category, description, wgsl = PACKS[source_id]
+    referenced = set(re.findall(r"\bparams\.([A-Za-z_][A-Za-z0-9_]*)", wgsl))
+    # Native WGSL ports use amount as their master mix control. Upstream AM
+    # JSON definitions omit it, so synthesize a matching CapCraft parameter.
+    if "amount" in referenced and not any(p["id"] == "amount" for p in definition["params"]):
+        definition = dict(definition)
+        definition["params"] = [
+            {"id": "amount", "label": "效果强度", "min": 0.0, "max": 1.0, "default": 1.0, "step": 0.01},
+            *definition["params"],
+        ]
+    declared = {p["id"] for p in definition["params"]}
+    missing = referenced - declared
+    if missing:
+        raise ValueError(f"{key}: WGSL references undeclared parameters: {sorted(missing)}")
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {toml_quote('kadro.' + key.removeprefix('kadro-'))}",
+        f"id = {toml_quote('capcraft.kadro-' + key.removeprefix('kadro-'))}",
         f"name = {toml_quote(name)}",
         "version = 1",
         'kind = "effect"',
         f"category = {toml_quote(category)}",
         f"order = {order}",
         f"description = {toml_quote(description)}",
+        'intensity = "amount"' if "amount" in referenced else "",
     ]
-    if any(p["id"] == "amount" for p in definition["params"]):
-        lines.append('intensity = "amount"')
+    lines = [line for line in lines if line]
     for p in definition["params"]:
         label = p["label"]
         lines.extend([
@@ -358,7 +371,18 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
             "animate = true",
         ])
     lines.extend(["", "[wgsl]", 'entry = "effect.wgsl"', 'space = "display"', ""])
-    return "\n".join(lines), wgsl.strip() + "\n"
+    # Probes belong in fixtures.toml, not the effect manifest.
+    fixture_lines = ["# Transparent black is invariant for an alpha-preserving image effect."]
+    for at in ("default", "min", "max"):
+        fixture_lines.extend(["", "[[probe]]", f'name = "transparent-black-{at}"'])
+        if at != "default":
+            fixture_lines.append(f'at = "{at}"')
+        fixture_lines.extend([
+            "input = [0.0, 0.0, 0.0, 0.0]",
+            "expect = [0.0, 0.0, 0.0, 0.0]",
+        ])
+    params_struct = "struct Params { " + ", ".join(f"{p['id']}: f32" for p in definition["params"]) + " }\n"
+    return "\n".join(lines), params_struct + wgsl.strip() + "\n", "\n".join(fixture_lines) + "\n"
 
 def main() -> None:
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
@@ -380,11 +404,12 @@ def main() -> None:
     ]
     for order, record in enumerate(records, start=900):
         definition = json.loads(record.read_text(encoding="utf-8"))
-        manifest, shader = make_package(record.stem, definition, order)
-        folder = package_root / record.stem
+        manifest, shader, fixtures = make_package(record.stem, definition, order)
+        folder = package_root / ("capcraft.kadro-" + record.stem.removeprefix("kadro-"))
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
         (folder / "effect.wgsl").write_text(shader, encoding="utf-8")
+        (folder / "fixtures.toml").write_text(fixtures, encoding="utf-8")
     cap_licence = capcraft / "LICENSE"
     if not cap_licence.is_file():
         raise SystemExit("CapCraft licence file is missing")

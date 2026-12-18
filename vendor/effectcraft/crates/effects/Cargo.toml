@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 effectcraft-geom = { workspace = true }
+effectcraft-nova-shaders = { path = "../nova-shaders" }
 effectcraft-color = { workspace = true }
 effectcraft-keyframe = { workspace = true }
 effectcraft-project = { workspace = true }

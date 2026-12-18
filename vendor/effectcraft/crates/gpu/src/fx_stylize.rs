@@ -37,6 +37,7 @@ pub(crate) const KERNELS: &[&str] = &[
     "fxs_add",
     "fxs_div",
     "fxs_flomotion",
+    "fxs_city3d",
 ];
 
 /// Effect ids implemented here.
@@ -72,6 +73,7 @@ pub(crate) const IDS: &[&str] = &[
     "ec.distort.ccripplepulse",
     "ec.distort.ccpowerpin",
     "ec.distort.ccflomotion",
+    "com.alightcreative.effects.city_sdf",
 ];
 
 /// Run effect `id` (one of [`IDS`]); `None` = this parameter combination runs on the CPU.
@@ -111,8 +113,22 @@ pub(crate) fn apply(e: &mut Enc, id: &str, ctx: &EffectCtx, b: GBuf) -> Option<G
         "ec.distort.ccripplepulse" => ripple_pulse(e, ctx, b),
         "ec.distort.ccpowerpin" => power_pin(e, ctx, b),
         "ec.distort.ccflomotion" => flo_motion(e, ctx, b),
+        "com.alightcreative.effects.city_sdf" => city3d(e, ctx, b),
         _ => None,
     }
+}
+
+
+fn city3d(e:&mut Enc,ctx:&EffectCtx,b:GBuf)->Option<GBuf>{
+ let mut p=Params::default();
+ let yaw=ctx.params.f("yawDeg")+if ctx.params.b("autoRotate"){ctx.params.f("time")*ctx.params.f("rotateSpeed")}else{0.0};
+ p.f[0]=[ctx.params.f("camX") as f32,ctx.params.f("camY") as f32,ctx.params.f("camZ") as f32,yaw.to_radians() as f32];
+ p.f[1]=[ctx.params.f("pitchDeg").to_radians() as f32,ctx.params.f("time") as f32,ctx.params.e("quality") as f32,0.0];
+ p.f[2]=[ctx.params.f("objPosX") as f32,ctx.params.f("objPosY") as f32,ctx.params.f("objPosZ") as f32,ctx.params.f("objYaw").to_radians() as f32];
+ p.f[3]=[ctx.params.f("objRoll").to_radians() as f32,ctx.params.f("objWidth") as f32,ctx.params.f("objHeight") as f32,ctx.params.f("objScale") as f32];
+ p.f[4][0]=ctx.params.f("objOpacity") as f32;
+ p.u[0]=[u32::from(ctx.params.e("placeLayer")!=0),ctx.params.e("quality").min(2),0,0];
+ run(e,"fxs_city3d",&p,b,None)
 }
 
 /// Run a same-size per-pixel kernel over the buffer.
