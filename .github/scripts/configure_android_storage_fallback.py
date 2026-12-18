@@ -52,7 +52,7 @@ def patch_activity(builder: Path) -> None:
                 return;
             }
             if (pendingStorageContinuation != null) {
-                Log.i(TAG, "A storage-permission request is already pending.");
+                ALogger.i(TAG, "A storage-permission request is already pending.");
                 return;
             }
             pendingStorageContinuation = continuation;
@@ -64,7 +64,7 @@ def patch_activity(builder: Path) -> None:
                     startActivity(settings);
                 } catch (Exception error) {
                     waitingForAllFilesAccessSettings = false;
-                    Log.w(TAG, "All files access settings unavailable; continuing with SAF.", error);
+                    ALogger.w(TAG, "All files access settings unavailable; continuing with SAF.", error);
                     finishPendingStorageContinuation();
                 }
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
@@ -75,7 +75,7 @@ def patch_activity(builder: Path) -> None:
                         Manifest.permission.WRITE_EXTERNAL_STORAGE
                     }, REQ_IMPORT_STORAGE_PERMISSION);
                 } catch (Exception error) {
-                    Log.w(TAG, "Legacy storage permission request failed; continuing with SAF.", error);
+                    ALogger.w(TAG, "Legacy storage permission request failed; continuing with SAF.", error);
                     finishPendingStorageContinuation();
                 }
             } else {
@@ -102,7 +102,7 @@ def patch_activity(builder: Path) -> None:
     matches = list(re.finditer(method_pattern, source))
     if len(matches) != 1:
         raise SystemExit(f"SAF open picker method: expected one method, found {len(matches)}")
-    source = source[:matches[0].start()] + "    public void safRequestOpen(long id, boolean multiple) {\n        if (multiple) {\n            // Media imports use the Android Photo Picker and grant access only to selected items.\n            runOnUiThread(() -> launchSafMediaPicker(id));\n        } else {\n            // Project/plugin single-file imports use the system SAF picker directly.\n            // Broad all-files access is reserved for folder/path operations that need it.\n            runOnUiThread(() -> launchSafOpenPicker(id, false));\n        }\n    }\n\n    private void launchSafMediaPicker(long id) {\n        try {\n            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {\n                Intent intent = new Intent(MediaStore.ACTION_PICK_IMAGES);\n                int maximum = MediaStore.getPickImagesMaxLimit();\n                if (maximum > 1) {\n                    intent.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, maximum);\n                }\n                requestIds.put(REQ_OPEN, id);\n                startActivityForResult(intent, REQ_OPEN);\n            } else {\n                launchLegacyMediaPicker(id);\n            }\n        } catch (android.content.ActivityNotFoundException unavailable) {\n            Log.i(TAG, \"Android Photo Picker unavailable; opening installed gallery/media providers.\", unavailable);\n            launchLegacyMediaPicker(id);\n        } catch (Exception error) {\n            enqueueError(id, \"open\", error.toString());\n        }\n    }\n\n    private void launchLegacyMediaPicker(long id) {\n        try {\n            // Android 12 and earlier: ACTION_GET_CONTENT is routed to an installed gallery/\n            // photo provider (for example Google Photos or the OEM Gallery), not directly to\n            // the generic Documents/Files browser.\n            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);\n            intent.addCategory(Intent.CATEGORY_OPENABLE);\n            intent.setType(\"*/*\");\n            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { \"image/*\", \"video/*\" });\n            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);\n            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);\n            requestIds.put(REQ_OPEN, id);\n            startActivityForResult(Intent.createChooser(intent, \"选择图片或视频\"), REQ_OPEN);\n        } catch (android.content.ActivityNotFoundException unavailable) {\n            // Some stripped Android builds have no media-content provider. Keep a safe\n            // system Documents fallback rather than making media import unusable.\n            launchDocumentMediaFallback(id);\n        } catch (Exception error) {\n            enqueueError(id, \"open\", error.toString());\n        }\n    }\n\n    private void launchDocumentMediaFallback(long id) {\n        try {\n            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);\n            intent.addCategory(Intent.CATEGORY_OPENABLE);\n            intent.setType(\"*/*\");\n            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { \"image/*\", \"video/*\" });\n            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);\n            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);\n            requestIds.put(REQ_OPEN, id);\n            startActivityForResult(intent, REQ_OPEN);\n        } catch (Exception error) {\n            enqueueError(id, \"open\", error.toString());\n        }\n    }\n\n    private void launchSafOpenPicker(long id, boolean multiple) {\n        try {\n            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);\n            intent.addCategory(Intent.CATEGORY_OPENABLE);\n            intent.setType(\"*/*\");\n            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,\n                DocumentsContract.buildDocumentUri(\n                    \"com.android.externalstorage.documents\", \"primary:Download\"));\n            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);\n            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);\n            requestIds.put(REQ_OPEN, id);\n            startActivityForResult(intent, REQ_OPEN);\n        } catch (Exception e) {\n            enqueueError(id, \"open\", e.toString());\n        }\n    }" + source[matches[0].end():]
+    source = source[:matches[0].start()] + "    public void safRequestOpen(long id, boolean multiple) {\n        if (multiple) {\n            // Media imports use the Android Photo Picker and grant access only to selected items.\n            runOnUiThread(() -> launchSafMediaPicker(id));\n        } else {\n            // Project/plugin single-file imports use the system SAF picker directly.\n            // Broad all-files access is reserved for folder/path operations that need it.\n            runOnUiThread(() -> launchSafOpenPicker(id, false));\n        }\n    }\n\n    private void launchSafMediaPicker(long id) {\n        try {\n            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {\n                Intent intent = new Intent(MediaStore.ACTION_PICK_IMAGES);\n                int maximum = MediaStore.getPickImagesMaxLimit();\n                if (maximum > 1) {\n                    intent.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, maximum);\n                }\n                requestIds.put(REQ_OPEN, id);\n                startActivityForResult(intent, REQ_OPEN);\n            } else {\n                launchLegacyMediaPicker(id);\n            }\n        } catch (android.content.ActivityNotFoundException unavailable) {\n            ALogger.i(TAG, \"Android Photo Picker unavailable; opening installed gallery/media providers.\", unavailable);\n            launchLegacyMediaPicker(id);\n        } catch (Exception error) {\n            enqueueError(id, \"open\", error.toString());\n        }\n    }\n\n    private void launchLegacyMediaPicker(long id) {\n        try {\n            // Android 12 and earlier: ACTION_GET_CONTENT is routed to an installed gallery/\n            // photo provider (for example Google Photos or the OEM Gallery), not directly to\n            // the generic Documents/Files browser.\n            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);\n            intent.addCategory(Intent.CATEGORY_OPENABLE);\n            intent.setType(\"*/*\");\n            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { \"image/*\", \"video/*\" });\n            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);\n            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);\n            requestIds.put(REQ_OPEN, id);\n            startActivityForResult(Intent.createChooser(intent, \"选择图片或视频\"), REQ_OPEN);\n        } catch (android.content.ActivityNotFoundException unavailable) {\n            // Some stripped Android builds have no media-content provider. Keep a safe\n            // system Documents fallback rather than making media import unusable.\n            launchDocumentMediaFallback(id);\n        } catch (Exception error) {\n            enqueueError(id, \"open\", error.toString());\n        }\n    }\n\n    private void launchDocumentMediaFallback(long id) {\n        try {\n            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);\n            intent.addCategory(Intent.CATEGORY_OPENABLE);\n            intent.setType(\"*/*\");\n            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { \"image/*\", \"video/*\" });\n            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);\n            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);\n            requestIds.put(REQ_OPEN, id);\n            startActivityForResult(intent, REQ_OPEN);\n        } catch (Exception error) {\n            enqueueError(id, \"open\", error.toString());\n        }\n    }\n\n    private void launchSafOpenPicker(long id, boolean multiple) {\n        try {\n            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);\n            intent.addCategory(Intent.CATEGORY_OPENABLE);\n            intent.setType(\"*/*\");\n            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,\n                DocumentsContract.buildDocumentUri(\n                    \"com.android.externalstorage.documents\", \"primary:Download\"));\n            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);\n            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);\n            requestIds.put(REQ_OPEN, id);\n            startActivityForResult(intent, REQ_OPEN);\n        } catch (Exception e) {\n            enqueueError(id, \"open\", e.toString());\n        }\n    }" + source[matches[0].end():]
 
     resume_old = '''    protected void onResume() {
         super.onResume();
@@ -234,7 +234,7 @@ def patch_activity(builder: Path) -> None:
             }
             return selected.getAbsolutePath();
         } catch (Exception e) {
-            Log.w(TAG, "The selected folder is not writable through shared-storage paths.", e);
+            ALogger.w(TAG, "The selected folder is not writable through shared-storage paths.", e);
             return null;
         }
     }'''
@@ -279,7 +279,7 @@ def patch_activity(builder: Path) -> None:
                 result.put("paths", paths);
                 results.offer(result.toString());
             } catch (Exception e) {
-                Log.e(TAG, "Could not process the selected Android folder.", e);
+                ALogger.e(TAG, "Could not process the selected Android folder.", e);
                 enqueueError(id, kind, "处理所选文件夹失败：" + e.toString());
             }
             return;
@@ -300,7 +300,7 @@ def patch_activity(builder: Path) -> None:
             File parent = media.getParentFile();
             return (parent == null ? appStorageDir() : parent).getAbsolutePath();
         } catch (Exception error) {
-            Log.w(TAG, "Falling back to app storage for SAF staging.", error);
+            ALogger.w(TAG, "Falling back to app storage for SAF staging.", error);
             return appStorageDir().getAbsolutePath();
         }
     }'''
@@ -330,7 +330,7 @@ def patch_activity(builder: Path) -> None:
                 File probe = File.createTempFile(".effectcraft-storage-probe-", ".tmp", dir);
                 if (probe.delete() || !probe.exists()) return dir;
             } catch (Exception error) {
-                Log.i(TAG, "Storage staging path is not writable; trying next location: " + dir, error);
+                ALogger.i(TAG, "Storage staging path is not writable; trying next location: " + dir, error);
             }
         }
         throw new java.io.IOException("无法创建可写的导入暂存目录；请在系统文件选择器中从 Download 或 Documents 选择文件。");
@@ -351,7 +351,7 @@ def patch_activity(builder: Path) -> None:
             return Build.VERSION.SDK_INT < Build.VERSION_CODES.M
                 || checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
         } catch (Throwable error) {
-            Log.i(TAG, "Could not confirm original storage access; using SAF staging.", error);
+            ALogger.i(TAG, "Could not confirm original storage access; using SAF staging.", error);
             return false;
         }
     }
@@ -378,7 +378,7 @@ def patch_activity(builder: Path) -> None:
             if (!candidate.isFile() || !candidate.canRead()) return null;
             return candidate.getAbsolutePath();
         } catch (Exception error) {
-            Log.i(TAG, "Original shared-storage path unavailable; falling back to SAF staging for " + uri, error);
+            ALogger.i(TAG, "Original shared-storage path unavailable; falling back to SAF staging for " + uri, error);
             return null;
         }
     }
@@ -398,14 +398,14 @@ def patch_activity(builder: Path) -> None:
                     // Preserve their real source parent when the original broad permission is granted.
                     String originalPath = originalSharedStoragePath(uri);
                     if (originalPath != null) {
-                        Log.i(TAG, "Using original shared-storage path for import: " + originalPath);
+                        ALogger.i(TAG, "Using original shared-storage path for import: " + originalPath);
                         paths.put(originalPath);
                         continue;
                     }
                     File stage = newStageFile(displayName(uri), uri);
                     copyUriToFile(uri, stage);
                     rememberUri(stage, uri);
-                    Log.i(TAG, "Using SAF staged path for import: " + stage.getAbsolutePath());
+                    ALogger.i(TAG, "Using SAF staged path for import: " + stage.getAbsolutePath());
                     paths.put(stage.getAbsolutePath());
                 }'''
     source = replace_once(source, open_loop_old, open_loop_new, "permission-first original path import")
