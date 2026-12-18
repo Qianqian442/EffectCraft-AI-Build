@@ -116,8 +116,8 @@ jobs:
             windows-compat/tools/patch_box64_posix_spawn_bionic.py \
             windows-compat/tools/patch_box64_box32_alloc_bionic.py \
             windows-compat/tools/pe_audit.py \
-            .github/scripts/verify_aggressive_port_trial.py
-            .github/scripts/inspect_adobe_ae_native_pe.py
+            .github/scripts/verify_aggressive_port_trial.py \
+            .github/scripts/inspect_adobe_ae_native_pe.py \
             .github/scripts/test_inspect_adobe_ae_native_pe.py
           python3 .github/scripts/verify_aggressive_port_trial.py
           python3 .github/scripts/test_inspect_adobe_ae_native_pe.py
