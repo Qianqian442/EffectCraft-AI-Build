@@ -259,7 +259,7 @@ fn leak(s: &str) -> &'static str {
     Box::leak(s.to_string().into_boxed_str())
 }
 
-fn param_spec(p: &PluginParam) -> ParamSpec {
+pub(super) fn param_spec(p: &PluginParam) -> ParamSpec {
     let (default, ui) = match &p.kind {
         PluginParamKind::Slider { default, min, max, slider_min, slider_max, decimals } => (
             Value::Scalar(*default),

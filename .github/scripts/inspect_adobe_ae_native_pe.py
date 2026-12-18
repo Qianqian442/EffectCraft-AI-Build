@@ -74,6 +74,7 @@ def inspect_pe(path: Path) -> dict:
     coff = pe_offset + 4
     machine = u16(data, coff)
     section_count = u16(data, coff + 2)
+    coff_characteristics = u16(data, coff + 18)
     optional_size = u16(data, coff + 16)
     if section_count > MAX_SECTIONS:
         raise PEError(f"unreasonable section count: {section_count}")
@@ -81,6 +82,7 @@ def inspect_pe(path: Path) -> dict:
     if optional + optional_size > len(data) or optional_size < 96:
         raise PEError("truncated optional header")
     magic = u16(data, optional)
+    entry_point_rva = u32(data, optional + 16)
     if magic == 0x10B:
         bits, directory_offset, number_offset = 32, optional + 96, optional + 92
     elif magic == 0x20B:
@@ -96,9 +98,13 @@ def inspect_pe(path: Path) -> dict:
             raise PEError("truncated section table")
         name = data[off:off + 8].split(b"\0", 1)[0].decode("ascii", "replace")
         virtual_size, virtual_address, raw_size, raw_offset = struct.unpack_from("<IIII", data, off + 8)
+        characteristics = u32(data, off + 36)
+        file_backed = raw_size > 0 and raw_offset <= len(data) and raw_size <= len(data) - raw_offset
         sections.append({
             "name": name, "virtual_address": virtual_address,
             "virtual_size": virtual_size, "raw_offset": raw_offset, "raw_size": raw_size,
+            "characteristics": f"0x{characteristics:08x}",
+            "file_backed": file_backed,
         })
 
     def rva_to_offset(rva: int) -> int | None:
@@ -115,11 +121,32 @@ def inspect_pe(path: Path) -> dict:
             return rva
         return None
 
+    machine_name = MACHINE.get(machine, f"unknown_0x{machine:04x}")
+    is_dll = bool(coff_characteristics & 0x2000)
+    executable_sections = [
+        section for section in sections
+        if section["file_backed"]
+        and int(section["characteristics"], 16) & (0x00000020 | 0x20000000)
+    ]
+    machine_bitness_matches = (
+        (machine == 0x014C and bits == 32)
+        or (machine == 0x8664 and bits == 64)
+    )
+    has_executable_code = bool(executable_sections)
+    loadable_native_dll_candidate = is_dll and has_executable_code and machine_bitness_matches
+
     result.update({
         "format": "PE",
-        "machine": MACHINE.get(machine, f"unknown_0x{machine:04x}"),
+        "machine": machine_name,
         "machine_code": f"0x{machine:04x}",
         "bitness": bits,
+        "coff_characteristics": f"0x{coff_characteristics:04x}",
+        "is_dll": is_dll,
+        "entry_point_rva": f"0x{entry_point_rva:x}",
+        "machine_bitness_matches": machine_bitness_matches,
+        "executable_sections": [section["name"] for section in executable_sections],
+        "has_executable_code": has_executable_code,
+        "loadable_native_dll_candidate": loadable_native_dll_candidate,
         "sections": sections,
     })
 
@@ -162,16 +189,35 @@ def inspect_pe(path: Path) -> dict:
     result["exports"] = sorted(set(filter(None, exports)))
     result["pipl_strings"] = sorted({
         token.decode("ascii", "ignore")
-        for token in (b"Effect", b"AEGP", b"AEIO", b"PiPL", b"EffectMain")
+        for token in (b"AEGP", b"AEIO", b"PiPL", b"EffectMain")
         if token.lower() in data.lower()
     })
-    result["likely_ae_plugin"] = path.suffix.lower() == ".aex" and (
-        bool(result["pipl_strings"]) or any(name in result["exports"] for name in ("EffectMain", "EntryPoint"))
+    has_ae_metadata = bool(result["pipl_strings"]) or any(
+        name in result["exports"] for name in ("EffectMain", "EntryPoint")
     )
-    result["warnings"] = [
+    result["likely_ae_plugin"] = (
+        path.suffix.lower() == ".aex"
+        and result["loadable_native_dll_candidate"]
+        and has_ae_metadata
+    )
+    result["structural_status"] = (
+        "candidate_for_deeper_host_analysis"
+        if result["likely_ae_plugin"]
+        else "metadata_only_or_incomplete"
+        if path.suffix.lower() == ".aex" and has_ae_metadata
+        else "not_confirmed_as_ae_plugin"
+    )
+    warnings = [
         "Static PE inspection only; no disassembly, relocation, API emulation, or code execution was performed.",
         "CPU translation does not implement the Adobe After Effects SDK host suites or callback ABI.",
     ]
+    if not is_dll:
+        warnings.append("COFF header does not mark this image as a DLL.")
+    if not has_executable_code:
+        warnings.append("No file-backed executable/code section was found; metadata strings alone are not a loadable plug-in.")
+    if not machine_bitness_matches:
+        warnings.append("PE machine type and optional-header bitness do not match a supported x86/x64 Windows plug-in.")
+    result["warnings"] = warnings
     return result
 
 

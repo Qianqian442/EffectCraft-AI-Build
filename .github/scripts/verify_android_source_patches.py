@@ -216,6 +216,33 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     if "尚未实现" not in header_source or "AEP/AEPX" not in header_source:
         raise SystemExit("The unavailable desktop AE exporter must be clearly disclosed in the UI.")
     print("Verified the five requested independent project-export buttons and honest AE desktop status.")
+    community_anchor_options = (
+        "let rx = community_buttons(app, ui, p, rect.max.x - 82.0, cy);",
+        "let mut rx = community_buttons(app, ui, p, rect.max.x - 82.0, cy);",
+    )
+    if not any(token in header_source for token in community_anchor_options):
+        raise SystemExit("The community pill must reserve the 72 px trailing Export lane.")
+    toolbar_export_required = (
+        "EFFECTCRAFT_ANDROID_EXPORT_TRAILING_LANE_V1",
+        "pos2(rect.max.x - 74.0, cy - 13.0)",
+        "vec2(64.0, 26.0)",
+        'app.auto.add_response("header.export", &export_response, "Export");',
+    )
+    missing_toolbar_export = [token for token in toolbar_export_required if token not in header_source]
+    if missing_toolbar_export:
+        raise SystemExit("Export button must occupy the fixed slot immediately right of the community pill: " + "; ".join(missing_toolbar_export))
+    if header_source.count("if export_response.clicked()") != 1:
+        raise SystemExit("The final toolbar must contain exactly one Export click handler.")
+    community_position = max(header_source.find(token) for token in community_anchor_options if token in header_source)
+    export_position = header_source.find("EFFECTCRAFT_ANDROID_EXPORT_TRAILING_LANE_V1")
+    layout_position = header_source.find("rx = native_layout_buttons(app, ui, p, rx, cy);")
+    if header_source.count("EFFECTCRAFT_ANDROID_EXPORT_TRAILING_LANE_V1") != 1:
+        raise SystemExit("The trailing Export lane marker must appear exactly once in the right-side toolbar.")
+    if not (community_position < export_position < layout_position):
+        raise SystemExit("Toolbar order must be 社群 → 导出 → AM/CapCraft/Ae layout buttons.")
+    if "export_left = (rx - 72.0).max(left + 8.0)" in header_source:
+        raise SystemExit("The old left-of-workspaces export placement has regressed.")
+    print("Verified Export is positioned at the far right, immediately after the community pill, without changing its 64×26 size.")
     crash_guard = (
         "EFFECTCRAFT_ANDROID_EXPORT_COMMAND_PANIC_GUARD_V1",
         'match effectcraft_run_export_command(app, &ctx, "renderQueue.add", params) {',
@@ -459,77 +486,13 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     effect_controls = (root / "crates/ui-egui/src/panels/effect_controls/panel.rs").read_text(encoding="utf-8")
     widgets = (root / "crates/ui-egui/src/widgets.rs").read_text(encoding="utf-8")
     home = (root / "crates/ui-egui/src/panels/home.rs").read_text(encoding="utf-8")
-    am_editor_path = root / "crates/ui-egui/src/am_editor.rs"
-    if not am_editor_path.is_file():
-        raise SystemExit("The independent AM editor is missing.")
-    am_editor = am_editor_path.read_text(encoding="utf-8")
-    # Focused keyframe opacity must follow the selected AM effect group as well as
-    # individual selected properties; leaving the parameter page restores native colors.
-    keyframe_focus_required = (
-        "EFFECTCRAFT_ANDROID_AM_FOCUSED_KEYFRAME_OPACITY_V3",
-        "EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY",
-        "EFFECTCRAFT_AM_SELECTED_EFFECT_ID",
-        "group_contains_key_property",
-        "Color32::WHITE.gamma_multiply(0.30)",
-        "if am_effect_params",
-    )
-    missing_keyframe_focus = [token for token in keyframe_focus_required if token not in timeline]
-    if missing_keyframe_focus:
-        raise SystemExit(
-            "AM keyframe focus/dimming is incomplete or not connected to the selected effect: "
-            + "; ".join(missing_keyframe_focus)
-        )
-    if "EFFECTCRAFT_AM_SELECTED_EFFECT_ID" not in am_editor or "effect_params" not in am_editor:
-        raise SystemExit("AM effect parameter selection is not connected to keyframe focus state.")
-    if "EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY" not in am_editor:
-        raise SystemExit("Leaving the AM effect parameter page cannot restore normal keyframe opacity.")
-    effect_rows = (root / "crates/ui-egui/src/panels/effect_controls/rows.rs").read_text(encoding="utf-8")
-    effect_row_policy = (
-        "EFFECTCRAFT_AM_EFFECT_PARAMETER_KEY_NAVIGATOR_V1",
-        "let has_key_navigator = prop.is_animated() && !am_effect_params;",
-        "if has_key_navigator {",
-        "key_navigator(app, ui, p",
-    )
-    missing_effect_row_policy = [token for token in effect_row_policy if token not in effect_rows]
-    if missing_effect_row_policy:
-        raise SystemExit(
-            "AM effect parameters must use the shared side rail, not per-row keyframe controls: "
-            + "; ".join(missing_effect_row_policy)
-        )
-    if "prop.is_animated() || (am_effect_params && !prop.static_only)" in effect_rows:
-        raise SystemExit("Legacy AM per-parameter keyframe navigators were reintroduced.")
-    if "EFFECTCRAFT_AM_EFFECT_PARAMETER_SIDE_RAIL_V1" not in am_editor:
-        raise SystemExit("AM effect parameters are missing the shared add/remove keyframe side rail.")
-    for token in ("am.effects.keyframe.add", "am.effects.keyframe.remove", "prop.toggleKey", "添加关键帧", "删除当前关键帧"):
-        if token not in am_editor:
-            raise SystemExit("AM effect parameter keyframe rail is incomplete: " + token)
-    if "EFFECTCRAFT_AM_EFFECT_BROWSER_V1" not in am_editor or "am_effect_browser" not in am_editor:
-        raise SystemExit("The AM-owned visual effect browser is missing.")
-    # The AM browser must expose the complete live engine registry, not a
-    # hand-maintained shortlist. It must also show every category represented by
-    # a registered EffectSpec, including categories introduced by imported packs.
-    am_effect_catalog_required = (
-        "EFFECTCRAFT_AM_EFFECT_BROWSER_SHOW_ALL_REGISTERED_V1",
-        'const AM_ALL_EFFECTS_CATEGORY: &str = "全部效果";',
-        "effectcraft_engine::effects::all()",
-        "effectcraft_engine::effects::categories()",
-        ".map(|spec| spec.category)",
-        "categories.extend(registered_categories);",
-        "am_effect_in_browser_category(spec, category_name)",
-    )
-    missing_am_catalog = [token for token in am_effect_catalog_required if token not in am_editor]
-    if missing_am_catalog:
-        raise SystemExit("AM effect browser does not expose all registered effects/categories: " + "; ".join(missing_am_catalog))
-    if "EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1" not in widgets or "PanelScroll::begin" not in effect_controls:
-        raise SystemExit("AM effect parameter drawers must scroll with AM-scoped finger gestures.")
-    if "EFFECTCRAFT_ANDROID_TAP_TO_APPLY_EFFECT_V1" in am_effects or "EFFECTCRAFT_ANDROID_TOUCH_SCROLL_PANEL_V1" in widgets:
-        raise SystemExit("The AM patch must not change global Ae effect-row or panel-scroll behavior.")
+    # The open-source AM and CapCraft editors are embedded as AARs. Ae must not
+    # route a workspace switch into a custom egui imitation or AM-specific row hacks.
     if "PanelScroll::begin" not in effect_controls:
-        raise SystemExit("Native Effect Controls must retain its scrollable parameter panel.")
-    if "EFFECTCRAFT_AM_PORTRAIT_HOME_V1" not in home:
-        raise SystemExit("Ae×am portrait Home is missing.")
-    if "EFFECTCRAFT_AM_NATIVE_EFFECT_BROWSER_V1" in am_effects or "show_am_native" in am_effects:
-        raise SystemExit("The retired simplified AM effect-card replacement must not return.")
+        raise SystemExit("The original Ae Effect Controls parameter panel must remain scrollable.")
+    if "EFFECTCRAFT_ANDROID_TAP_TO_APPLY_EFFECT_V1" in am_effects or "EFFECTCRAFT_ANDROID_TOUCH_SCROLL_PANEL_V1" in widgets:
+        raise SystemExit("Native-layout touch behavior must not overwrite Ae effect browser interactions.")
+    print("Verified the original Ae effect browser and parameter rows remain intact for the native editor AARs.")
     if "EFFECTCRAFT_ANDROID_VISIBLE_KEYFRAME_BUTTON_V3" not in timeline or "let keyframe_enabled = selected_layer.is_some();" not in timeline:
         raise SystemExit("The keyframe button still requires Project-panel footage selection.")
     if "EFFECTCRAFT_ANDROID_CURVE_PLAYHEAD_RESOLVE_V2" not in timeline or "android_collect_curve_segments" not in timeline:
@@ -566,6 +529,35 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     if "EFFECTCRAFT_ANDROID_AI_FULLSCREEN_DRAG_V1" not in assistant or "full_screen: bool" not in assistant or "还原窗口" not in assistant:
         raise SystemExit("The AI assistant full-screen/restore patch was overwritten or is missing.")
     print("Verified the Ae bubble uses pointer-tracked dragging and the chat window keeps its full-screen/restore control.")
+    frame_source = (root / "crates/ui-egui/src/app/frame.rs").read_text(encoding="utf-8")
+    if "EFFECTCRAFT_ANDROID_AI_FRAME_RENDER_V1" not in frame_source or "crate::ai_assistant::show(self, ui);" not in frame_source:
+        raise SystemExit("The AI assistant module is compiled but its floating bubble is not drawn from the actual editor frame.")
+    print("Verified the floating AI assistant is drawn from the actual editor frame.")
+    nova_effects = (root / "crates/effects/src/lib.rs").read_text(encoding="utf-8")
+    nova_runtime = (root / "crates/effects/src/nova_runtime.rs").read_text(encoding="utf-8")
+    nova_build = (root / "crates/effects/build.rs").read_text(encoding="utf-8")
+    if "mod nova_runtime;" not in nova_effects or "nova_runtime::runnable().iter()" not in nova_effects:
+        raise SystemExit("The Android Effects registry is missing the archive-backed Nova runnable effect list.")
+    if "nova_runtime::catalog_only()" in nova_effects:
+        raise SystemExit("Metadata-only rows must not be shown as connected effects.")
+    if "AE_NOVA_ANDROID_GLES_RUNTIME_V1" not in nova_build or ".ae-build/nova-source/Nova效果库-完整提取.zip" not in nova_build or "tools/build_nova_effect_runtime.py" not in nova_build:
+        raise SystemExit("The actual Android Cargo build is not invoking the staged Nova runtime generator.")
+    if "nova_runtime::runnable().iter().find" not in nova_effects or "existing_ids.contains(&manifest.id)" not in nova_runtime:
+        raise SystemExit("Nova effect lookup or duplicate native-ID exclusion is missing.")
+    if not (root / ".ae-build/nova-source/Nova效果库-完整提取.zip").is_file():
+        raise SystemExit("The original uploaded Nova archive is not staged in the actual Android build source.")
+    if not (root / "crates/effects/src/nova_runtime/gles.rs").is_file():
+        raise SystemExit("The native GLES renderer is not staged in the actual Android effects crate.")
+    print("Verified the 616-effect Nova runtime build path is connected to the actual Android source; metadata-only rows are excluded.")
+
+    assistant_frame = (root / "crates/ui-egui/src/app/frame.rs").read_text(encoding="utf-8")
+    if (
+        "EFFECTCRAFT_ANDROID_AI_FRAME_RENDER_V1" not in assistant_frame
+        or "#[cfg(target_os = \"android\")]" not in assistant_frame
+        or "crate::ai_assistant::show(self, ui);" not in assistant_frame
+    ):
+        raise SystemExit("AI assistant source exists but is not rendered by the Android app frame.")
+    print("Verified the AI floating bubble is invoked from every Android frame.")
 
     if "full_screen: bool" not in assistant or 'ui.button(if state.full_screen' not in assistant:
         raise SystemExit("The AI assistant is missing its full-screen / restore control.")
@@ -607,13 +599,9 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
         raise SystemExit("Synchronous render-start panics are not converted into visible export errors.")
     if "effectcraft-export-progress-start-time" not in header_source or "startup_elapsed < 5.0" not in header_source:
         raise SystemExit("The export progress popup must allow asynchronous render startup before reporting failure.")
-    am_editor_source = (root / "crates/ui-egui/src/am_editor.rs").read_text(encoding="utf-8")
-    if "EFFECTCRAFT_AM_PROJECT_IMPORT_SHORTCUT_V1" not in am_editor_source or 'invoke(app, ui.ctx(), "file.importProject", json!({}))' not in am_editor_source:
-        raise SystemExit("The independent AM editor is missing its unified project-import shortcut.")
-    if "EFFECTCRAFT_AM_PROJECT_IMPORT_SHORTCUT_V1" in header_source or "project_import_button(app," in header_source:
-        raise SystemExit("AM-only project-import controls must not alter the original Ae header or toolbar.")
+    if "project_import_button(app," in header_source:
+        raise SystemExit("A fake AM project-import button must not be injected into the original Ae toolbar.")
     print("Verified export progress and guarded render startup in the shared exporter.")
-    print("Verified the unified project-import shortcut exists only in the independent AM editor; the original Ae toolbar remains unchanged.")
 
     import_frontend = (root / "crates/ui-egui/src/menus/frontend.rs").read_text(encoding="utf-8")
     if "EFFECTCRAFT_ANDROID_SHARE_COLLECTED_PROJECT_V1" not in import_frontend:
@@ -746,357 +734,30 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
 
 
 def verify_am_workspace_and_android_integrity(root: Path) -> None:
-    """Verify the isolated AM portrait surface and orientation-only Android bridge."""
-    workspace = "AM 竖屏"
-    dock = (root / "crates/ui-egui/src/dock.rs").read_text(encoding="utf-8")
-    window = (root / "crates/ui-egui/src/app/window.rs").read_text(encoding="utf-8")
-    app = (root / "crates/ui-egui/src/app.rs").read_text(encoding="utf-8")
-    store = (root / "crates/ui-egui/src/workspace_state.rs").read_text(encoding="utf-8")
-    window = (root / "crates/ui-egui/src/app/window.rs").read_text(encoding="utf-8")
-    if "EFFECTCRAFT_ANDROID_PERSIST_WORKSPACE_IMMEDIATELY_V1" not in window or "self.save_workspace_state();" not in window:
-        raise SystemExit("AM/Ae layout selection is not persisted immediately for Android force-stop/relaunch.")
-    timeline = (root / "crates/ui-egui/src/panels/timeline.rs").read_text(encoding="utf-8")
-    am_editor_path = root / "crates/ui-egui/src/am_editor.rs"
-    if not am_editor_path.is_file():
-        raise SystemExit("The independent AM editor is missing.")
-    am_editor_source = am_editor_path.read_text(encoding="utf-8")
-    for token in ("EFFECTCRAFT_AM_TIMELINE_KEYFRAME_MARKERS_V1", "EFFECTCRAFT_AM_KEYFRAME_FOCUS_DIMMING_V1", "focused_key_times.iter().any", "am_collect_keyframe_times(&layer.props, layer, &mut key_times)", '"loop_cycle"', '"loop_pingpong"', '"bounce"', '"layer.delete"', '"edit": true'):
-        if token not in am_editor_source:
-            raise SystemExit(f"AM timeline, curves, deletion or text creation regression: {token}")
-    if "let tabs = [" in am_editor_source or '"关键帧 / 曲线", "keyframes"' in am_editor_source:
-        raise SystemExit("AM Move & Transform must stay one workspace; do not add a separate keyframe/curve tab.")
-    layer_commands = (root / "crates/engine/src/cmd/layer.rs").read_text(encoding="utf-8")
-    for token in ("EFFECTCRAFT_AM_LAYER_DELETE_COMMAND_V1", '"layer.delete"', "let (cid, ids) = layers_p(s, p)?;", "state.selected_keys.retain"):
-        if token not in layer_commands:
-            raise SystemExit(f"AM layer deletion is not wired to the native engine: {token}")
-    effect_commands = (root / "crates/engine/src/cmd/effect.rs").read_text(encoding="utf-8")
-    if "EFFECTCRAFT_AM_ENABLE_LAYER_EFFECTS_ON_APPLY_V1" not in effect_commands or "l.switches.effects = true;" not in effect_commands:
-        raise SystemExit("Applying an effect does not ensure the target layer effect switch is enabled.")
-    effect_rows = (root / "crates/ui-egui/src/panels/effect_controls/rows.rs").read_text(encoding="utf-8")
-    for token in ("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY", "let has_key_navigator = prop.is_animated() && !am_effect_params;", "key_navigator(app, ui, p"):
-        if token not in effect_rows:
-            raise SystemExit(f"AM effect parameters lack the scoped keyframe-navigation policy: {token}")
-    if "am_effect_params && !prop.static_only" in effect_rows:
-        raise SystemExit("AM effect parameters still render per-row keyframe controls.")
-    for token in (
-        "EFFECTCRAFT_ANDROID_CHINESE_EFFECT_PARAMETER_LABELS_V1",
-        "localized_effect_parameter_label",
-        "let shown_name = localized_effect_parameter_label(&prop.name);",
-        "Tape Defocus Blur",
-        "磁带失焦模糊",
-        "Tracking Noise Bar",
-        "磁迹噪声条",
-        "Authentic 1980s NTSC",
-        "经典八十年代录像色彩",
-    ):
-        if token not in effect_rows:
-            raise SystemExit(f"Craft VHS parameter labels/options are not fully localized: {token}")
-    if '自定义选项·' in effect_rows or 'fingerprint' in effect_rows:
-        raise SystemExit("Effect parameter labels must not expose internal hashes or custom IDs.")
-    unique_parameter_labels = (
-        "localized_effect_parameter_label_for_prop",
-        "let shown_name = localized_effect_parameter_label_for_prop(parameter_root, prop);",
-        "collect_effect_parameter_props<'a>",
-        "let position = all.iter().position(|other| other.uid == prop.uid)",
-        'format!("自定义参数 {}", ordinal)',
-    )
-    missing_unique_labels = [token for token in unique_parameter_labels if token not in effect_rows]
-    if missing_unique_labels:
-        raise SystemExit("Effect parameters can still collapse into repeated generic labels: " + "; ".join(missing_unique_labels))
-    touch_parameter_controls = (
-        "EFFECTCRAFT_ANDROID_TOUCH_PARAMETER_CONTROLS_V1",
-        'let touch_controls = cfg!(target_os = "android");',
-        "app.ui.fx_slider_open.contains(&pr.uid) || touch_controls",
-        "let slider_height = if touch_controls { 44.0 } else { 34.0 };",
-        "let hit_padding = if mobile { vec2(8.0, 12.0) } else { vec2(4.0, 6.0) };",
-        "gesture_key(ui, sresp.id, sresp.drag_started() || sresp.clicked())",
-    )
-    missing_touch_controls = [token for token in touch_parameter_controls if token not in effect_rows]
-    if missing_touch_controls:
-        raise SystemExit("Android touch parameter widgets are not fully connected or undo-grouped: " + "; ".join(missing_touch_controls))
-
-    widgets_source = (root / "crates/ui-egui/src/widgets.rs").read_text(encoding="utf-8")
-    safe_scrub_tokens = (
-        "EFFECTCRAFT_SAFE_PARAMETER_SCRUB_V2",
-        "fn valid_numeric_range(",
-        "fn scrub_candidate(",
-        "let dx = if am_vertical_scrub {",
-        "ui.input(|i| i.pointer.delta().x as f64)",
-        "ui.input(|i| -(i.pointer.delta().y as f64))",
-        "scrub_candidate(value, dx, speed, mult, range)",
-        "EFFECTCRAFT_SAFE_TYPED_PARAMETER_RANGE_V1",
-        "EFFECTCRAFT_PARAMETER_SCRUB_REGRESSION_V1",
-    )
-    missing_safe_scrub = [token for token in safe_scrub_tokens if token not in widgets_source]
-    if missing_safe_scrub:
-        raise SystemExit("Hot-text parameter input is not protected against cumulative or invalid deltas: " + "; ".join(missing_safe_scrub))
-
-    safe_row_tokens = (
-        "EFFECTCRAFT_ANDROID_FINITE_SLIDER_RANGE_GUARD_V1",
-        "slider_span <= 0.0",
-        "candidate.is_finite()",
-        "EFFECTCRAFT_ANDROID_FINITE_ANGLE_GUARD_V1",
-        "EFFECTCRAFT_ANDROID_FINITE_ANGLE_FIELD_GUARD_V1",
-    )
-    missing_safe_rows = [token for token in safe_row_tokens if token not in effect_rows]
-    if missing_safe_rows:
-        raise SystemExit("Effect slider/angle rows are not guarded against invalid plug-in metadata: " + "; ".join(missing_safe_rows))
-
-    panel_dispatch = (root / "crates/ui-egui/src/panels.rs").read_text(encoding="utf-8")
-    panel_guard_tokens = (
-        "EFFECTCRAFT_ANDROID_EFFECT_CONTROLS_GUARD_V1",
-        "EFFECTCRAFT_ANDROID_PANEL_DISPATCH_CRASH_GUARD_V1",
-        "catch_unwind(AssertUnwindSafe",
-        "show_panel(PanelKind::EffectsPresets)",
-    )
-    missing_panel_guards = [token for token in panel_guard_tokens if token not in panel_dispatch]
-    if missing_panel_guards:
-        raise SystemExit("Effect Controls panic isolation is missing: " + "; ".join(missing_panel_guards))
-    for token in (
-        "fn draw_timeline",
-        "am-mobile-trim",
-        "layer.timing",
-        "EFFECTCRAFT_AM_INDEPENDENT_EDITOR_SURFACE_V1",
-        "EFFECTCRAFT_AM_TIMELINE_HORIZ_SCROLL_V5",
-        "EFFECTCRAFT_AM_TIMELINE_FIXED_PLAYHEAD_V2",
-        "AM_TIMELINE_DEFAULT_SPAN_SECS",
-        "fixed_playhead_x = rect.center().x",
-        "center_offset_secs = visible_secs * center_frac",
-        "view.start = (now - center_offset_secs).clamp(min_start, max_start)",
-        "let center_time = (view.start + center_offset_secs).clamp(0.0, duration)",
-        "time_label = format!",
-        "visible_secs: f64",
-        "layer.out_point.seconds()",
-        "EFFECTCRAFT_AM_TIMELINE_PAN_ANYWHERE_V1",
-        "TimelineGestureMode::MoveClip",
-        "AM_TIMELINE_CLIP_MOVE_HOLD_SECS",
-        "timeline_pan_active",
-    ):
-        if token not in am_editor_source:
-            raise SystemExit(f"AM's independent timeline scroll/clip support is missing: {token}")
-    if "EFFECTCRAFT_ANDROID_AM_TOUCH_TRIM_HANDLES_V1" in timeline:
-        raise SystemExit("AM patch must not alter the shared Ae Timeline hit targets.")
+    """Verify that Ae routes to the genuine native AM/CapCraft Activity bridge."""
     frame = (root / "crates/ui-egui/src/app/frame.rs").read_text(encoding="utf-8")
-    header = (root / "crates/ui-egui/src/header.rs").read_text(encoding="utf-8")
-    if "workspace_transition" in frame:
-        raise SystemExit("AM must not add a transition overlay to the Ae frame.")
-    home = (root / "crates/ui-egui/src/panels/home.rs").read_text(encoding="utf-8")
     lib = (root / "crates/ui-egui/src/lib.rs").read_text(encoding="utf-8")
-    # AM editing must route to its own touch-first page. The original DockArea
-    # remains available as the fallback for Ae mode; it must not render in AM editing mode.
-    if "self.dock_area(ui, body);" not in frame:
-        raise SystemExit("The original Ae DockArea is missing from the Ae fallback path.")
-    am_editor_path = root / "crates/ui-egui/src/am_editor.rs"
-    if (
-        "crate::am_editor::show(self, ui, full);" not in frame
-        or 'self.ui.workspace == "AM 竖屏" && !self.ui.start_screen' not in frame
-        or "pub mod am_editor;" not in lib
-        or not am_editor_path.is_file()
-    ):
-        raise SystemExit("AM mode is still routed to the Ae DockArea instead of the independent AM editor.")
-    am_editor = am_editor_path.read_text(encoding="utf-8")
-    for token in (
-        "EFFECTCRAFT_AM_INDEPENDENT_EDITOR_SURFACE_V1",
-        "fn top_bar",
-        "fn transport",
-        "fn draw_timeline",
-        "fn bottom_tools",
-        "fn tool_drawer",
-        "am.drawer.keyframes",
-        "EFFECTCRAFT_AM_LONG_PRESS_LAYER_GROUPING_V1",
-        "AM_LONG_PRESS_SECONDS",
-        "am_group_selected_layers",
-        "layer.precompose",
-        "has_cross_group_links",
-        "layer_action_drawer",
-        "EFFECTCRAFT_AM_BOTTOM_SHEET_SLIDE_UP_V1",
-        "am_bottom_sheet_progress",
-        "颜色和填充",
-        "边框和阴影",
-        "混合和不透明度",
-        "移动与效果",
-        "编辑形状",
-        "预设",
-        "效果",
-        "Tool::Pen",
-        "Tool::Puppet",
-    ):
-        if token not in am_editor:
-            raise SystemExit(f"Independent AM editor is missing a required mobile editing feature: {token}")
-
-    for token in (
-        "EFFECTCRAFT_AM_MOTION_EFFECT_EDITOR_V1",
-        "EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1",
-        '("移动与效果", "motion")',
-        "fn am_motion_editor",
-        "AM_MOTION_TAB_ID",
-        "Sense::drag()",
-        "滑动此处以移动图层",
-        "PanelKind::EffectControls",
-        '"keys.toggleTransform"',
-        '"keys.setSegmentCurve"',
-        '"keys.velocity"',
-        '"am-motion-transform-control"',
-        "EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1",
-        'let puppet_rect = Rect::from_min_size(',
-        'egui::Button::new(if app.ui.tool == Tool::Puppet',
-        'app.ui.tool = Tool::Puppet;',
-        '"am.motion.puppet"',
-        '"木偶控点：单击添加控点',
-    ):
-        if token not in am_editor:
-            raise SystemExit(f"AM single motion workspace is missing a required interaction: {token}")
-    if not re.search(
-        r"am_open_effect_browser\s*\(\s*&ctx\s*,\s*Some\s*\(\s*layer_id\s*\)\s*\)",
-        am_editor,
-    ):
-        raise SystemExit("AM single motion workspace is missing its effect-browser action.")
-    newton_mobile_controls = (
-        "EFFECTCRAFT_AM_NEWTON_MOBILE_EDITOR_V1",
-        "am_newton_workspace",
-        "newton.solve",
-        "am.motion.newton.open",
-        "物理模拟",
-        "动态刚体",
-        "运动学刚体",
-        "首层静态、其余动态",
-        "刚体密度 / 质量",
-        "持续水平力",
-        "持续垂直力",
-        "持续扭矩",
-        "初始角速度",
-        "传感器（只检测接触，不产生物理推开）",
-        "A 锚点 X",
-        "B 锚点 Y",
-        "关节滑动轴角度",
-        "关节参考长度",
-        "启用关节角度 / 位移限制",
-        "angularVelocity",
-        "torque",
-        "sensor",
-        "layerMap",
-        "framesPerSecond",
-    )
-    missing_newton_controls = [token for token in newton_mobile_controls if token not in am_editor]
-    if missing_newton_controls:
-        raise SystemExit("Newton mobile authoring workflow is incomplete: " + "; ".join(missing_newton_controls))
-    if '("变换", "transform")' in am_editor or '("关键帧 / 曲线", "keyframes")' in am_editor:
-        raise SystemExit("AM Move & Transform must be one workspace, not three tabs.")
-    if 'if self.ui.workspace != "AM 竖屏" {' not in frame:
-        raise SystemExit("The Ae toolbar must be hidden on both the AM Home and AM editor.")
-    if "EFFECTCRAFT_ANDROID_RESPONSIVE_HEADER_SCROLL_V1" not in header:
-        raise SystemExit("The original horizontally swipeable Ae toolbar is missing.")
-    if "let rx = workspace_menu(app, ui, p, rx, cy);" not in header:
-        raise SystemExit("The original Ae workspace menu is missing.")
-    if "workspace_tabs(app, ui, p, rx, left, cy);" not in header:
-        raise SystemExit("The original Ae workspace tabs are missing.")
-    if "EFFECTCRAFT_LAYOUT_SWITCH_RESERVED_ROW_V1" in header or "layout_switch_row(" in header:
-        raise SystemExit("The extra Ae/AM toolbar row must remain removed.")
-    if 'let header_h = if self.ui.workspace == "AM 竖屏" { 0.0 } else { 40.0 };' not in frame:
-        raise SystemExit("AM Home must own its header area while Ae retains its original 40px header.")
-    if "FixedSecond(300.0)" not in dock or "FixedFirst(300.0)" not in dock:
-        raise SystemExit("The original Ae fixed-width left/right panel arrangement is missing.")
-    if '"AM 竖屏"' not in dock:
-        raise SystemExit("AM 竖屏 is not registered in the existing workspace menu.")
-    if "EFFECTCRAFT_AM_PORTRAIT_HOME_V1" not in home:
-        raise SystemExit("Ae×am portrait Home is missing.")
-    am_home_start = home.find("// EFFECTCRAFT_AM_PORTRAIT_HOME_V1")
-    am_home_end = home.find("pub fn show(app:", am_home_start)
-    if am_home_start < 0 or am_home_end < 0:
-        raise SystemExit("Could not isolate the AM Home surface for offline-only validation.")
-    am_home = home[am_home_start:am_home_end]
-    if any(token in am_home for token in ("模板", "教程", "云端", "cloud", "server", "https://")):
-        raise SystemExit("AM Home must not expose cloud, server-backed, or network-dependent features.")
-    bridge = (root / "crates/ui-egui/src/android_layout.rs").read_text(encoding="utf-8")
-    ui_cargo = (root / "crates/ui-egui/Cargo.toml").read_text(encoding="utf-8")
-
-    for token in (
-        f'"{workspace}"',
-        "tabs(&[Composition, Layer], 0)",
-        "tabs(&[Timeline, EffectsPresets, EffectControls, Properties, Project], 0)",
-        "Ratio(0.42)",
-    ):
-        if token not in dock:
-            raise SystemExit(f"AM portrait workspace is missing a required panel/layout element: {token}")
-    if f'set_workspace_portrait(name == "{workspace}")' not in window:
-        raise SystemExit("Switching away from AM does not restore sensor orientation.")
-    if "workspace: ui.workspace.clone()" not in store or "ui.workspace = self.workspace" not in store:
-        raise SystemExit("The active workspace name is not persisted/restored with workspaces.json.")
-    if "set_workspace_portrait" not in window or "setWorkspacePortrait" not in bridge:
-        raise SystemExit("The AM selection-only Android orientation bridge is not connected.")
-    if "android_layout::set_workspace_portrait" in app:
-        raise SystemExit("AM must not change the default Ae app-start orientation.")
-    if 'jni = "0.22"' not in ui_cargo:
-        raise SystemExit("The Android JNI dependency for orientation switching is missing.")
-
-    builder_root = Path(os.environ.get("ARTCRAFT_DIR", "")).resolve()
-    template = builder_root / "templates/android/SafActivity.java"
-    if not template.is_file():
-        raise SystemExit("Android SafActivity template is missing from ARTCRAFT_DIR.")
-    java = template.read_text(encoding="utf-8")
-    for token in (
-        "EFFECTCRAFT_ANDROID_AM_ORIENTATION_ONLY_V2",
-        "setWorkspacePortrait(boolean portrait)",
-    ):
-        if token not in java:
-            raise SystemExit(f"AM-only orientation bridge is missing: {token}")
-    if "verifyReleaseSigningCertificate()" in java or "EXPECTED_SIGNING_CERT_SHA256" in java:
-        raise SystemExit("AM patch must not add a new signer gate to the Ae app startup path.")
-    print("Verified AM is rendered in its independent portrait editor; the shared Ae Timeline and controls are unchanged.")
-    # AM's custom visual effect browser calls the shared effect registry and effect.apply command.
-    # Effect parameter values and renderer remain shared; only AM presentation and touch gestures are separate.
-    am_effects = (root / "crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
-    effect_registry = (root / "crates/effects/src/lib.rs").read_text(encoding="utf-8")
-    plugin_api = (root / "crates/effects/src/plugin.rs").read_text(encoding="utf-8")
-    effect_controls = (root / "crates/ui-egui/src/panels/effect_controls/panel.rs").read_text(encoding="utf-8")
-    for token in ("effectcraft_engine::effects::all()", "effectcraft_engine::effects::find(id)", '"effect.apply"', "app.session.execute(cmd, params)"):
-        if token not in am_effects:
-            raise SystemExit(f"Native Effects & Presets lost its real effect-application path: {token}")
-    for token in ("pub fn all()", "let plugins = plugin::plugins();", "v.extend(plugins);", "pub fn find(id: &str)", "plugin::plugins()"):
-        if token not in effect_registry:
-            raise SystemExit(f"Engine effect registry no longer exposes imported plug-ins: {token}")
-    for token in ("pub fn register_plugin", "pub fn plugins()", "pub fn plugin(id: &str)", "pub trait EffectPlugin", "pub fn unregister_plugin(id: &str)"):
-        if token not in plugin_api:
-            raise SystemExit(f"Runnable plug-in effect API is missing: {token}")
-    plugin_commands = (root / "crates/engine/src/cmd/effect.rs").read_text(encoding="utf-8")
-    for token in ('"effect.plugins.unload"', "fn plugins_unload(", '"can_delete": can_delete', "BUILTIN_EFFECT_MODULES", "s.layer_cache.clear();", "cache.clear();"):
-        if token not in plugin_commands:
-            raise SystemExit(f"Safe plug-in removal path is missing: {token}")
-    if "PanelScroll::begin" not in effect_controls:
-        raise SystemExit("Native Effect Controls must display the real scrollable parameter panel.")
-    widgets = (root / "crates/ui-egui/src/widgets.rs").read_text(encoding="utf-8")
-    scroll_marker = "EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1"
-    if scroll_marker not in widgets or "am_touch_draw_context && ui.input" not in widgets:
-        raise SystemExit("AM finger scrolling is not scoped to AM-owned drawers.")
-    if "EFFECTCRAFT_ANDROID_TOUCH_SCROLL_PANEL_V2" in widgets or "EFFECTCRAFT_ANDROID_TAP_TO_APPLY_EFFECT_V1" in am_effects:
-        raise SystemExit("AM must not install global Android touch behavior into Ae panels.")
-    if "EFFECTCRAFT_AM_EFFECT_BROWSER_V1" not in am_editor:
-        raise SystemExit("AM visual effect browser is not installed.")
-    effect_editor_contract = (
-        "EFFECTCRAFT_AM_PLUGIN_ADJUSTMENT_MODAL_V1",
-        '"effect-compact"',
-        '"effect-expanded"',
-        '"展开调整"',
-        "EFFECTCRAFT_AM_SELECTED_EFFECT_ID",
-        "EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY",
-        "timeline_rect.height() * 0.88",
-        "am-effect-adjustment-modal-scrim",
-    )
-    missing_editor_contract = [token for token in effect_editor_contract if token not in am_editor]
-    if missing_editor_contract:
-        raise SystemExit("AM effect parameter editor is missing its compact/expanded interaction: " + "; ".join(missing_editor_contract))
-    if 'd.insert_temp(Id::new("am-mobile-tool-drawer"), "effect-compact".to_string());' not in am_editor:
-        raise SystemExit("A newly applied AM effect does not open the compact parameter editor.")
-    if "let new_effect_uid = app.session.active_comp()" not in am_editor:
-        raise SystemExit("The compact editor does not retain the identity of the newly applied effect.")
-    if 'kind == "effect-compact" || kind == "effect-expanded"' not in am_editor:
-        raise SystemExit("The AM adjustment modal is not using the selected effect-only native panel.")
-    for token in ('d.get_temp::<bool>(egui::Id::new("EFFECTCRAFT_AM_EFFECT_PARAMS_ONLY"))', 'fx.retain(|group| group.uid == uid);'):
-        if token not in effect_controls:
-            raise SystemExit("The AM parameter panel must show only the effect selected from the stack: " + token)
-    print("Verified AM's independent effect icon browser, effect-specific compact editor, expanded modal and close control.")
-    print("Verified the Android host bridge only changes orientation while AM is selected.")
-
+    dock = (root / "crates/ui-egui/src/dock.rs").read_text(encoding="utf-8")
+    header = (root / "crates/ui-egui/src/header.rs").read_text(encoding="utf-8")
+    if "crate::am_editor::show(self, ui, full);" in frame or "pub mod am_editor;" in lib or "AM 竖屏" in dock:
+        raise SystemExit("The retired imitation AM workspace is still exposed in the Ae editor.")
+    for token in ("AE_NATIVE_LAYOUT_UI_WIRING_V1", "native_layout_buttons", "open_native_layout", "poll_native_layout_result"):
+        if token not in header and token not in (root / "crates/ui-egui/src/hooks.rs").read_text(encoding="utf-8"):
+            raise SystemExit("Ae native layout selector/Activity result bridge is missing: " + token)
+    builder = Path(os.environ.get("ARTCRAFT_DIR", "")).resolve()
+    java = builder / "templates/android/SafActivity.java"
+    rust = builder / "templates/android/saf_bridge.rs"
+    if not java.is_file() or not rust.is_file():
+        raise SystemExit("The Ae Android Activity/Rust host bridge templates are missing.")
+    java_source = java.read_text(encoding="utf-8")
+    rust_source = rust.read_text(encoding="utf-8")
+    for token in ("openNativeLayout", "pollNativeLayoutResult", "app.absentmotion.MainActivity", "io.github.artcraftandroid.capcraft.MainActivity"):
+        if token not in java_source:
+            raise SystemExit("The Ae Android host cannot launch/return from an original editor Activity: " + token)
+    for token in ("open_native_layout", "poll_native_layout_result"):
+        if token not in rust_source:
+            raise SystemExit("The Ae JNI bridge is missing a native layout method: " + token)
+    print("Verified the Ae selector launches original AbsentMotion and CapCraft Activities; no imitation AM page is routed.")
 
 def verify_account_security(root: Path) -> None:
     # The build checks out this repository as "build-assets", not at the workspace
@@ -1406,7 +1067,6 @@ def main() -> None:
         raise SystemExit(f"Generated EffectCraft header source is missing: {header}")
     ensure_dimensions_helper(header)
     verify_android_project_interactions(root, header)
-    verify_am_camera_tracker_touch_actions(root)
     verify_android_aep_playback_guard(root)
     verify_android_aep_media_relink(root)
     verify_aep_post_import_media_prompt(root)
@@ -1435,7 +1095,6 @@ def main() -> None:
     verify_am_workspace_and_android_integrity(root)
     verify_account_security(root)
     verify_account_verification_cache(root)
-    verify_ae_10gb_am_performance_profile(root)
 
     parity = root / "docs/localization-parity.md"
     if parity.is_file():

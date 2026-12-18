@@ -1,0 +1,88 @@
+name: Validate Android build workflow YAML
+
+on:
+  push:
+    branches:
+      - Qianqian442-patch-1
+    paths:
+      - ".github/workflows/build-effectcraft-ai.yml"
+      - ".github/workflows/validate-build-workflow-yaml.yml"
+      - ".github/scripts/prepare_native_layout_aars.py"
+      - ".github/scripts/verify_native_layout_aars.py"
+      - ".github/scripts/verify_native_layout_apk.py"
+      - ".github/scripts/install_nova_android_effect_runtime.py"
+  pull_request:
+    branches:
+      - main
+      - Qianqian442-patch-1
+    paths:
+      - ".github/workflows/build-effectcraft-ai.yml"
+      - ".github/workflows/validate-build-workflow-yaml.yml"
+      - ".github/scripts/prepare_native_layout_aars.py"
+      - ".github/scripts/verify_native_layout_aars.py"
+      - ".github/scripts/verify_native_layout_apk.py"
+      - ".github/scripts/install_nova_android_effect_runtime.py"
+
+permissions:
+  contents: read
+
+jobs:
+  yaml:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Parse the full Android build workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pyyaml
+          python3 - <<'PY'
+          from pathlib import Path
+          import yaml
+
+          path = Path(".github/workflows/build-effectcraft-ai.yml")
+          source = path.read_text(encoding="utf-8")
+          try:
+              yaml.compose(source)
+              print("Main Android build workflow YAML parses successfully.")
+          except yaml.YAMLError as error:
+              mark = getattr(error, "problem_mark", None)
+              if mark is not None:
+                  line = mark.line + 1
+                  column = mark.column + 1
+                  print(f"YAML syntax error at {path}:{line}:{column}")
+                  lines = source.splitlines()
+                  for index in range(max(0, line - 4), min(len(lines), line + 3)):
+                      print(f"{index + 1}: {lines[index]}")
+              print(str(error))
+              raise
+          PY
+
+      - name: Check required native integration stages are present exactly once
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruby - <<'RUBY'
+          require "yaml"
+          data = YAML.load_file(".github/workflows/build-effectcraft-ai.yml")
+          abort "Main workflow has no jobs mapping" unless data.is_a?(Hash) && data["jobs"].is_a?(Hash)
+          build = data["jobs"]["build"]
+          abort "Main APK build job is missing" unless build.is_a?(Hash)
+          names = Array(build["steps"]).map { |step| step.fetch("name", "") }
+          required = [
+            "Prepare original AbsentMotion and CapCraft as Android libraries",
+            "Build AbsentMotion's pinned ARM64 Skia renderer",
+            "Build the original AbsentMotion editor as an ARM64 AAR",
+            "Build CapCraft ARM64 FFmpeg and Sherpa runtime dependencies",
+            "Build the original CapCraft editor and Rust renderer as an ARM64 AAR",
+            "Verify and stage both original native editor AARs into Ae",
+            "Verify original AM and CapCraft editors in the final Ae APK"
+          ]
+          required.each do |label|
+            count = names.count(label)
+            abort "Expected exactly one build step named #{label.inspect}, found #{count}" unless count == 1
+          end
+          puts "Native AM/CapCraft build, AAR merge and final APK verification stages are all present."
+          RUBY

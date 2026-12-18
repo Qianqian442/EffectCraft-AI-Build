@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 
-MARKER = "EFFECTCRAFT_ANDROID_PLUGIN_IMPORT_BUTTON_V3"
+MARKER = "EFFECTCRAFT_ANDROID_PLUGIN_IMPORT_BUTTON_V4"
 MENU_MARKER = "EFFECTCRAFT_ANDROID_SINGLE_PLUGIN_IMPORT_ENTRY_V1"
 
 
@@ -48,86 +48,32 @@ def main() -> None:
         "    let x = brand_and_home(app, ui, &p, x, cy);\n"
         "    let x = tool_slots(app, ui, &p, x, cy);"
     )
-    if source.count(call_anchor) != 1:
-        raise SystemExit("Could not uniquely locate the EffectCraft toolbar layout; refusing to patch.")
-
-    call_replacement = (
-        "    let x = brand_and_home(app, ui, &p, x, cy);\n"
-        "    let x = plugin_import_button(app, ui, x, cy);\n"
-        "    let x = tool_slots(app, ui, &p, x, cy);"
-    )
-    source = source.replace(call_anchor, call_replacement, 1)
+    if source.count(call_anchor) == 1:
+        call_replacement = (
+            "    let x = brand_and_home(app, ui, &p, x, cy);\n"
+            "    let x = plugin_import_button(app, ui, x, cy);\n"
+            "    let x = tool_slots(app, ui, &p, x, cy);"
+        )
+        source = source.replace(call_anchor, call_replacement, 1)
+    elif "plugin_import_button(app, ui, x, cy);" not in source:
+        raise SystemExit("Could not locate the EffectCraft toolbar layout or existing plug-in import entry.")
 
     function_anchor = "/// The tool slots (with group separators after camera tools and pan-behind); returns the x after them.\n"
     if source.count(function_anchor) != 1:
         raise SystemExit("Could not uniquely locate the toolbar helper insertion point; refusing to patch.")
 
-    helper = '''/// EFFECTCRAFT_ANDROID_PLUGIN_IMPORT_BUTTON_V1
-/// EFFECTCRAFT_ANDROID_PLUGIN_IMPORT_MENU_V1
-/// 一个顶部入口用于导入效果插件和电脑插件。AI 模型统一从模型管理导入或下载。
+    helper = '''/// EFFECTCRAFT_ANDROID_PLUGIN_IMPORT_BUTTON_V4
+/// 一个入口自动识别效果插件格式，并由导入拦截器选择对应的兼容/移植路径。
 fn plugin_import_button(app: &mut EffectcraftApp, ui: &mut egui::Ui, x: f32, cy: f32) -> f32 {
     let rect = Rect::from_min_size(pos2(x, cy - 13.0), vec2(78.0, 26.0));
-    let menu_id = egui::Id::new("effectcraft-plugin-import-menu");
-    let mut menu_open = ui.ctx().data(|d| d.get_temp::<bool>(menu_id).unwrap_or(false));
     let response = ui
         .put(rect, egui::Button::new("导入插件"))
-        .on_hover_text("导入效果插件包或电脑插件文件；AI 插件和模型请前往模型管理");
+        .on_hover_text("自动识别插件格式并选择适合 Ae 的导入与移植路径");
     app.auto.add_response("header.importPlugin", &response, "导入插件");
     widgets::focus_outline(ui, &response, &app.tokens);
     if response.clicked() {
-        menu_open = !menu_open;
-        app.ui.status = if menu_open {
-            "已打开插件导入菜单；请选择要导入的插件类型。".into()
-        } else {
-            "已关闭插件导入菜单。".into()
-        };
-    }
-
-    let mut import_wasm = false;
-    let mut import_desktop_advanced = false;
-    if menu_open {
-        let mut popup_open = true;
-        let mut close_menu = false;
-        egui::Window::new("导入插件")
-            .id(menu_id.with("popup"))
-            .order(egui::Order::Foreground)
-            .default_pos(rect.left_bottom() + vec2(0.0, 4.0))
-            .movable(false)
-            .collapsible(false)
-            .resizable(false)
-            .title_bar(false)
-            .open(&mut popup_open)
-            .show(ui.ctx(), |popup| {
-                popup.label("选择插件类型");
-                if popup.button("导入效果插件包（支持 .wasm、.wat、.zip）").clicked() {
-                    import_wasm = true;
-                    app.ui.status = "正在打开效果插件文件选择器…".into();
-                }
-                if popup.button("电脑插件高级移植（自动比较完整度 + 强制兼容）").clicked() {
-                    import_desktop_advanced = true;
-                    app.ui.status = "正在打开电脑插件文件选择器…".into();
-                }
-                popup.label("高级移植会识别电脑插件架构，列出适用的 ARM64 转译路线和强制兼容方案。");
-                popup.label("未实测的路线不会标记为成功；尚未接入的执行后端会明确显示待实现。");
-                popup.label(".aex / .dll / .ofx / .8bf / .prm 等电脑插件可选单文件或 ZIP；.aep / .aepx 是工程文件，请用“导入工程”。");
-                if popup.button("关闭").clicked() {
-                    close_menu = true;
-                    app.ui.status = "已关闭插件导入菜单。".into();
-                }
-            });
-        menu_open = popup_open && !close_menu && !import_wasm && !import_desktop_advanced;
-    }
-    ui.ctx().data_mut(|d| d.insert_temp(menu_id, menu_open));
-
-    if import_wasm || import_desktop_advanced {
         match crate::menus::invoke(app, ui.ctx(), "effect.plugins.load", json!({})) {
-            Ok(_) => {
-                app.ui.status = if import_desktop_advanced {
-                    "已打开电脑插件文件选择器；选择电脑插件文件或 ZIP 后进入架构分析和移植路线页面。".into()
-                } else {
-                    "已打开效果插件文件选择器；可在 QQfile_recv、Download 或 Documents 中选择插件。".into()
-                };
-            }
+            Ok(_) => app.ui.status = "已打开统一插件选择器；Ae 将自动识别格式并选择可用路径。".into(),
             Err(error) => app.ui.status = format!("打开插件文件选择器失败：{error}"),
         }
     }
@@ -135,11 +81,18 @@ fn plugin_import_button(app: &mut EffectcraftApp, ui: &mut egui::Ui, x: f32, cy:
 }
 
 '''
-    source = source.replace(function_anchor, helper + function_anchor, 1)
+    old_helper_start = source.find("/// EFFECTCRAFT_ANDROID_PLUGIN_IMPORT_BUTTON_V1")
+    if old_helper_start >= 0:
+        old_helper_end = source.find(function_anchor, old_helper_start)
+        if old_helper_end < 0:
+            raise SystemExit("Could not locate end of previous plug-in import helper")
+        source = source[:old_helper_start] + helper + source[old_helper_end:]
+    else:
+        source = source.replace(function_anchor, helper + function_anchor, 1)
     header_path.write_text(source, encoding="utf-8")
     print("Added the top-left 导入插件 button.")
-    print("The menu now includes a dedicated desktop plug-in advanced migration entry.")
-    print("Advanced migration reuses the native picker/interceptor and reports architecture, candidate translation routes, host API requirements and force-compatibility profiles.")
+    print("The single import button opens the original picker directly; format routing is automatic.")
+    print("Native plug-ins are routed through the migration interceptor; supported WASM/WAT packages continue through the native loader.")
     print("AI plug-in ZIP import and model downloads are intentionally handled only by the in-app 模型管理 screen.")
 
 

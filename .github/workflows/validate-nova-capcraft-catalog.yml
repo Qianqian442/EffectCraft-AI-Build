@@ -1,0 +1,119 @@
+name: Validate Nova effects in native CapCraft browser
+
+on:
+  push:
+    branches:
+      - Qianqian442-patch-1
+    paths:
+      - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/scripts/import_nova_effects_to_capcraft.py'
+      - '.github/workflows/validate-nova-capcraft-catalog.yml'
+      - 'vendor/nova-effects-source/**'
+  pull_request:
+    branches:
+      - main
+      - Qianqian442-patch-1
+    paths:
+      - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/scripts/import_nova_effects_to_capcraft.py'
+      - '.github/workflows/validate-nova-capcraft-catalog.yml'
+      - 'vendor/nova-effects-source/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-capcraft-catalog-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  import-and-check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out shared catalogue builder and source archive
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Parse the main Android build workflow
+        run: ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/build-effectcraft-ai.yml"); puts "Main Android workflow YAML parses successfully."'
+
+      - name: Generate the shared 1,991-effect metadata catalogue
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/build_nova_effect_runtime.py
+          python3 -m py_compile .github/scripts/import_nova_effects_to_capcraft.py
+          python3 .github/scripts/build_nova_effect_runtime.py \
+            'vendor/nova-effects-source/Nova效果库-完整提取.zip' \
+            "$RUNNER_TEMP/nova-catalog"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"]) / "nova-catalog"
+          report = json.loads((root / "nova-import-report.json").read_text())
+          shared = json.loads((root / "nova-effects-catalog.json").read_text())
+          assert report["catalog_entries"] == 1997, report
+          assert report["discoverable_effect_entries"] == 1991, report
+          assert report["excluded_controller_effects"] == 6, report
+          assert len(shared["entries"]) == 1991, report
+          assert len(shared["excluded_nonvisual_controllers"]) == 6, report
+          assert len({x["source_id"] for x in shared["entries"]}) == 1991
+          print("Shared metadata verified: 1,991 visual effects and six excluded controllers.")
+          PY
+
+      - name: Check out the pinned native CapCraft source
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 7980a5af89407a95957570f3a0262aabfb9e0f26
+          path: capcraft-source
+
+      - name: Import metadata into the CapCraft effects browser
+        env:
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/import_nova_effects_to_capcraft.py
+          cp capcraft-source/src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json "$RUNNER_TEMP/nova-capcraft-asset-first.json"
+          cp capcraft-source/src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/editor/panels/Pickers.kt "$RUNNER_TEMP/nova-capcraft-picker-first.kt"
+          python3 .github/scripts/import_nova_effects_to_capcraft.py
+          cmp "$RUNNER_TEMP/nova-capcraft-asset-first.json" capcraft-source/src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json
+          cmp "$RUNNER_TEMP/nova-capcraft-picker-first.kt" capcraft-source/src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/editor/panels/Pickers.kt
+
+      - name: Verify the full CapCraft card inventory and disabled application route
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("capcraft-source")
+          asset = root / "src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json"
+          report = json.loads((root / "NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json").read_text())
+          data = json.loads(asset.read_text(encoding="utf-8"))
+          entries = data["entries"]
+          ids = [row["source_id"] for row in entries]
+          assert report["source_entries"] == 1991, report
+          assert report["excluded_nonvisual_controllers"] == 6, report
+          assert report["browser_entries"] == 1991, report
+          assert report["unique_source_ids"] == 1991, report
+          assert len(entries) == 1991 and len(set(ids)) == 1991, report
+          assert len({row["category"] for row in entries}) >= 29, report
+          assert all(row["status"] == "pending" for row in entries)
+          assert all(row["name"] and row["category"] for row in entries)
+          picker = (root / "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/editor/panels/Pickers.kt").read_text(encoding="utf-8")
+          assert "NOVA_SHARED_EFFECT_CATALOG_V1" in picker
+          assert "novaShown" in picker
+          assert "该效果已收录，渲染器尚未接入，暂不可应用。" in picker
+          packages = root / "src/crates/concat-effects/packages"
+          generated = [p.name for p in packages.glob("nova-*") if (p / "effect.toml").is_file()]
+          assert generated == [], generated
+          assert report["executable_wgsl_packages_created"] == 0, report
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          print("CapCraft exposes 1,991 searchable, categorized, explicitly non-applicable Nova cards.")
+          PY
+          git -C capcraft-source diff --check

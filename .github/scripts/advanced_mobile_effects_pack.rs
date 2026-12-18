@@ -831,7 +831,7 @@ fn render_gpuimage_tilt_shift(frame:&mut [[f32;4]],w:usize,h:usize,p:&[f64])->i3
         let t=((distance-band*0.5)/softness.max(1.0)).clamp(0.0,1.0);
         let blur=t*t*(3.0-2.0*t);
         let mut blurred=[0.0_f32;4];
-        for tap in -2..=2 {
+        for tap in -2i32..=2 {
             let q=sample(&src,w,h,x as f32+tap as f32*radius*0.5,y as f32+tap as f32*radius*0.12);
             let weight=match tap.abs(){0=>0.4,1=>0.24,_=>0.06};
             for c in 0..4 {blurred[c]+=q[c]*weight;}

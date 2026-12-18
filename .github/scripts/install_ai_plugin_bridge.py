@@ -22,6 +22,10 @@ def main() -> None:
     ui = effectcraft / "crates/ui-egui"
     (ui / "src/ai_assistant.rs").write_text(helper.read_text(encoding="utf-8"), encoding="utf-8")
 
+    # The assistant state/module alone is not visible: the app frame must call
+    # show() on every Android frame so the foreground bubble and chat window render.
+    # A single hook is installed below after the Rust app state is prepared; retaining
+    # the older second hook here used a literal backslash-n and failed on v0.21.1.
     cargo = ui / "Cargo.toml"
     c = cargo.read_text(encoding="utf-8")
     c = "\n".join(x for x in c.splitlines() if "llama-cpp-2 =" not in x and "llama-cpp-sys-2 =" not in x) + "\n"
@@ -69,6 +73,22 @@ pub(crate) fn open_ai_plugin_import_from_toolbar() -> Result<(), String> {
 """
         c += toolbar_bridge
     lib.write_text(c, encoding="utf-8")
+
+    # EFFECTCRAFT_ANDROID_AI_FRAME_RENDER_V1: a single Android-only frame hook keeps
+    # the floating assistant visible without duplicating its painter or desktop UI.
+    frame_source = ui / "src/app/frame.rs"
+    frame = frame_source.read_text(encoding="utf-8")
+    frame_marker = "EFFECTCRAFT_ANDROID_AI_FRAME_RENDER_V1"
+    if frame_marker not in frame:
+        frame_anchor = "        self.draw_toast(ui, full, lift);\n"
+        frame_add = (
+            frame_anchor
+            + "        // EFFECTCRAFT_ANDROID_AI_FRAME_RENDER_V1\n"
+            + "        #[cfg(target_os = \"android\")]\n"
+            + "        crate::ai_assistant::show(self, ui);\n"
+        )
+        frame = once(frame, frame_anchor, frame_add, "AI assistant per-frame render hook")
+        frame_source.write_text(frame, encoding="utf-8")
 
     app_source = ui / "src/app.rs"
     c = app_source.read_text(encoding="utf-8")

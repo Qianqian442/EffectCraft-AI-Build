@@ -61,30 +61,101 @@ jobs:
           python3 .github/scripts/import_kadro_effects_to_am.py
           python3 .github/scripts/import_kadro_effects_to_capcraft.py
           python3 .github/scripts/import_kadro_effects_to_capcraft.py
-          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'kadro-*' | wc -l)" -eq 26
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.kadro-*' | wc -l)" -eq 26
           test -s capcraft-source/LICENSE-KADRO-MIT.txt
           test -s capcraft-source/KADRO-EFFECTS-NOTICE.txt
           python3 - <<'PY'
-          import json, tomllib
+          import json, math, tomllib
           from pathlib import Path
           root = Path("capcraft-source/src/crates/concat-effects/packages")
-          entries = sorted(root.glob("kadro-*/effect.toml"))
+          entries = sorted(root.glob("capcraft.kadro-*/effect.toml"))
           assert len(entries) == 26, len(entries)
           for manifest_path in entries:
               data = tomllib.loads(manifest_path.read_text())
               effect = data["effect"]
               shader_path = manifest_path.parent / data["wgsl"]["entry"]
               shader = shader_path.read_text()
-              assert effect["id"].startswith("kadro.")
+              fixture_path = manifest_path.parent / "fixtures.toml"
+              fixture_data = tomllib.loads(fixture_path.read_text())
+              probes = fixture_data.get("probe", [])
+              assert {probe["name"] for probe in probes} == {"gpu-default", "gpu-min", "gpu-max"}
+              assert len(probes) == 3
+              for probe in probes:
+                  assert probe["input"] == [0.6, 0.35, 0.25, 1.0]
+                  assert len(probe["expect"]) == 4
+                  assert all(math.isfinite(float(value)) for value in probe["expect"])
+                  assert math.isclose(probe["tolerance"], 0.004, abs_tol=1e-9)
+              assert effect["id"].startswith("capcraft.kadro-")
+              assert effect["id"] == manifest_path.parent.name, (manifest_path, effect["id"])
+              suffix = manifest_path.parent.name.removeprefix("capcraft.kadro-")
+              aliases = effect.get("aliases", [])
+              assert f"kadro.{suffix}" in aliases
+              assert any(alias.startswith("fx.") for alias in aliases)
               assert effect["kind"] == "effect"
               assert len(data["param"]) <= 8
               assert "fn effect(uv: vec2<f32>) -> vec4<f32>" in shader
               for param in data["param"]:
                   assert param["key"] in shader, (manifest_path, param["key"])
-          print("Validated 26 CapCraft package manifests and WGSL effect entry points.")
+          print("Validated 26 CapCraft manifests, aliases, WGSL entry points and 78 measured GPU regression probes.")
           PY
-      - name: Naga-compile every built-in CapCraft effect package
+      - name: Scope upstream GPU probe runner to imported Kadro packages
+        working-directory: capcraft-source
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("src/crates/concat-render/src/gpu/tests.rs")
+          source = path.read_text(encoding="utf-8")
+          start = source.index("fn every_package_probe_holds() {")
+          end = source.index("\n}", start)
+          section = source[start:end]
+          old_line = '    for package in concat_effects::Catalogue::builtin().packages() {'
+          new_line = '    for package in concat_effects::Catalogue::builtin().packages().filter(|package| package.id().starts_with("capcraft.kadro-")) {'
+          if section.count(old_line) != 1:
+              raise SystemExit("Could not uniquely isolate every_package_probe_holds()")
+          section = section.replace(old_line, new_line)
+          path.write_text(source[:start] + section + source[end:], encoding="utf-8")
+          print("Scoped upstream GPU regression probes to the 26 imported Kadro packages.")
+          PY
+      - name: Install Mesa software Vulkan adapter
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers libvulkan1 vulkan-tools
+      - name: Keep optional OCR inference behind its feature for render-only tests
+        working-directory: capcraft-source
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("src/crates/concat-vision/src/words.rs")
+          source = path.read_text(encoding="utf-8")
+          replacements = [
+              ("use std::path::Path;", '#[cfg(feature = "infer")]\nuse std::path::Path;'),
+              ("use crate::runtime::{Input, Model};", '#[cfg(feature = "infer")]\nuse crate::runtime::{Input, Model};'),
+              ('const LETTERS: &str = include_str!("words-en.txt");', '#[cfg(feature = "infer")]\nconst LETTERS: &str = include_str!("words-en.txt");'),
+              ("const FINDER: usize = 960;", '#[cfg(feature = "infer")]\nconst FINDER: usize = 960;'),
+              ("const LINE: usize = 48;", '#[cfg(feature = "infer")]\nconst LINE: usize = 48;'),
+              ("pub struct Words {", '#[cfg(feature = "infer")]\npub struct Words {'),
+              ("impl Words {", '#[cfg(feature = "infer")]\nimpl Words {'),
+              ("    #[test]\n    #[ignore = \"needs the models\"]\n    fn words_are_read_from_a_picture()", '    #[cfg(feature = "infer")]\n    #[test]\n    #[ignore = "needs the models"]\n    fn words_are_read_from_a_picture()'),
+              ("    #[test]\n    fn the_letters_are_the_readers()", '    #[cfg(feature = "infer")]\n    #[test]\n    fn the_letters_are_the_readers()'),
+          ]
+          for old, new in replacements:
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"Expected one optional-OCR source marker, got {count}: {old!r}")
+              source = source.replace(old, new)
+          path.write_text(source, encoding="utf-8")
+          print("Optional OCR code is gated correctly; standalone color and render helpers remain available.")
+          PY
+      - name: Run CapCraft Naga and GPU pixel regression tests for all 26 shaders
         working-directory: capcraft-source/src
         env:
           CARGO_BUILD_JOBS: '2'
-        run: cargo test -p concat-effects --lib
+        run: |
+          set -euo pipefail
+          cargo test -p concat-effects --lib
+          ICD="$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name '*lvp*.json' -print -quit)"
+          test -n "$ICD"
+          VK_ICD_FILENAMES="$ICD" CONCAT_REQUIRE_GPU=1 cargo test -p concat-render --lib every_package_probe_holds -- --nocapture
+

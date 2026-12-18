@@ -43,9 +43,14 @@ def patch_header(root: Path) -> None:
         Err(error) => { app.ui.status = error; None }
     });
     if let Some(layout) = returned {
-        if let Some(open) = app.hooks.open_native_layout.as_ref() {
-            if let Err(error) = open(&layout) { app.ui.status = error; }
+        if let Some(message) = layout.strip_prefix("ERROR:") {
+            app.ui.status = format!("原生布局启动失败：{message}");
+        } else if layout == "AM" || layout == "CapCraft" {
+            if let Some(open) = app.hooks.open_native_layout.as_ref() {
+                if let Err(error) = open(&layout) { app.ui.status = error; }
+            }
         }
+        // "Ae" returns to the host Activity, which is already the Ae editor.
     }
 """,
         "native layout result polling",
@@ -57,8 +62,7 @@ def patch_header(root: Path) -> None:
         "native layout button placement",
     )
     anchor = "/// The Discord pill and the GitHub and website buttons, right to left from `rx`; returns the new `rx`.\n"
-    helper = r'''/// Native Android editor layouts. The selected Ae surface remains the current host;
-/// AM and CapCraft are launched as their own native Activities, never as a visual imitation.
+    helper = r'''/// Launch the original open-source AM and CapCraft Activities embedded in this APK.
 fn native_layout_buttons(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, mut rx: f32, cy: f32) -> f32 {
     let t = app.tokens;
     for (label, layout, width) in [("CapCraft", "CapCraft", 58.0), ("AM", "AM", 34.0), ("Ae", "Ae", 34.0)] {
@@ -70,7 +74,7 @@ fn native_layout_buttons(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::
         if response.clicked() && !selected {
             match app.hooks.open_native_layout.as_ref() {
                 Some(open) => if let Err(error) = open(layout) { app.ui.status = error; },
-                None => app.ui.status = "当前构建未包含原生布局模块".to_owned(),
+                None => app.ui.status = "当前 APK 未包含原生布局模块".to_owned(),
             }
         }
         app.auto.add(&format!("header.nativeLayout.{layout}"), r, label);
@@ -84,7 +88,10 @@ fn native_layout_buttons(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::
     path.write_text(s, encoding="utf-8")
 
 def patch_generator(builder: Path) -> None:
-    path = builder / "lib/launcher_generator.py"
+    # ArtCraft Android v0.5.0 no longer has lib/launcher_generator.py. The
+    # EffectCraft launcher is generated from the effectcraft SAF recipe embedded
+    # in lib/build-common.sh, so wire the hooks into that real generator instead.
+    path = builder / "lib/build-common.sh"
     s = path.read_text(encoding="utf-8")
     if MARKER in s:
         return
@@ -107,7 +114,7 @@ def main() -> None:
     patch_hooks(effectcraft)
     patch_header(effectcraft)
     patch_generator(builder)
-    for path in (effectcraft / "crates/ui-egui/src/hooks.rs", effectcraft / "crates/ui-egui/src/header.rs", builder / "lib/launcher_generator.py"):
+    for path in (effectcraft / "crates/ui-egui/src/hooks.rs", effectcraft / "crates/ui-egui/src/header.rs", builder / "lib/build-common.sh"):
         if MARKER not in path.read_text(encoding="utf-8"):
             raise SystemExit(f"Native layout UI marker missing from {path}")
     print("Native AM/CapCraft layout requests are wired from the EffectCraft toolbar to the Android JNI bridge.")

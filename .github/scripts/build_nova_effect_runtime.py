@@ -1,0 +1,1146 @@
+#!/usr/bin/env python3
+"""Build the shared Nova catalogue and the explicitly allowlisted Android GLES runtime batch.
+
+Only source IDs with a reviewed parameter/texture contract are emitted as native
+runnable definitions. Every other row remains discoverable metadata and blocked
+from application; JavaScript, multipass and special-stage effects need adapters.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+from pathlib import Path
+
+KNOWN_PARAM_TAGS = {
+    "slider", "spinner", "selector", "switch", "point", "color",
+    "xyz", "orient", "float", "hue-disc",
+}
+CATEGORY_ZH = {
+    "stylize": "风格化", "procedural": "程序化", "key": "抠像与键控",
+    "color": "颜色校正", "generate": "生成", "generative": "生成",
+    "blur": "模糊与锐化", "distort": "扭曲与变形", "distortion": "失真",
+    "warp": "变形", "transition": "转场", "matte": "遮罩",
+    "3d": "三维", "text": "文字", "noise": "噪点与颗粒",
+    "motion": "运动", "lighting": "光照", "light": "光照",
+    "expressao": "表达式控制", "time": "时间", "utility": "工具",
+    "opacity": "不透明度", "repeat": "重复", "custom": "自定义",
+    "looks": "调色风格", "drawing": "绘画与边缘", "video": "视频",
+    "capcut": "剪映兼容", "nodevideo": "NodeVideo兼容", "cc": "CC效果",
+    "transform": "变换", "other": "其他效果",
+}
+# Source IDs with an explicitly reviewed single-texture / single-pass GLES contract.
+# IDs and control types are pinned so archive changes cannot silently change uniform bindings.
+RUNNABLE_PARAM_CONTRACTS = {
+    "nova.effect.ae.alphafrommax": (
+        "slider:preserveRGB", "slider:invertColors",
+    ),
+    "nova.effect.ae.alphaadd": (),
+    "nova.effect.ae.alphalevels": (
+        "slider:inputBlack", "slider:inputWhite", "slider:gamma",
+        "slider:outputBlack", "slider:outputWhite",
+    ),
+    "nova.effect.ae.exposure": (
+        "slider:exposureStops", "slider:offset", "slider:gammaCorr",
+    ),
+    "nova.effect.ae.extract": (
+        "slider:channel", "slider:blackPoint", "slider:whitePoint",
+        "slider:blackSoftness", "slider:whiteSoftness", "slider:invert",
+    ),
+    "nova.effect.ae.posterize": ("slider:level",),
+    "nova.effect.ae.emboss": (
+        "slider:direction", "slider:relief", "slider:contrast",
+        "slider:blendWithOriginal",
+    ),
+    "nova.effect.ae.noisealpha": (
+        "slider:noiseType", "slider:amount", "slider:randomSeed",
+    ),
+    "nova.effect.ae.noisehls": (
+        "slider:noiseHue", "slider:noiseLightness", "slider:noiseSaturation",
+        "slider:grainSize", "slider:noisePhase",
+    ),
+    "nova.effect.ae.mosaic": (
+        "slider:horizontalBlocks", "slider:verticalBlocks", "slider:sharpColors",
+    ),
+    "nova.effect.ae.colorbalancehls": (
+        "slider:hue", "slider:lightness", "slider:saturation",
+    ),
+    "nova.effect.ae.brightnesscontrast": (
+        "slider:brightness", "slider:contrast", "slider:legacy",
+    ),
+    "nova.effect.aeblackandwhite": (
+        "slider:reds", "slider:yellows", "slider:greens", "slider:cyans",
+        "slider:blues", "slider:magentas", "switch:tint", "color:tintColor",
+    ),
+}
+RUNNABLE_SOURCE_IDS = frozenset(RUNNABLE_PARAM_CONTRACTS)
+
+
+def texture_source_type(node: ET.Element) -> str | None:
+    """Read both legacy Nova `src` and Alight Motion `srcType` texture attributes."""
+    return node.get("src") or node.get("srcType")
+
+
+def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | None:
+    """Return sampler IDs only when every declared input aliases the current content frame."""
+    if not textures:
+        return None
+    ids = [node.get("id", "") for node in textures]
+    if (
+        len(set(ids)) != len(ids)
+        or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in ids)
+    ):
+        return None
+    for node in textures:
+        source = node.get("src")
+        source_type = node.get("srcType")
+        if source is not None and source_type is not None and source != source_type:
+            return None
+        effective_source = source if source is not None else source_type
+        if effective_source != "content":
+            return None
+        extra = set(node.attrib) - {"id", "src", "srcType", "label"}
+        if len(textures) > 1 and extra:
+            return None
+        if source is None and extra:
+            return None
+    return ids
+
+
+def normalize_gles_reserved_identifiers(shader_source: str) -> str:
+    """Rename reserved GLSL identifiers while preserving interpolation qualifiers."""
+    # 'smooth' is also a valid interpolation qualifier in declarations such as
+    # 'smooth in vec2 uv'; preserve that exact qualifier form.
+    shader_source = re.sub(r"\bsmooth\b(?!\s+(?:in|out)\b)", "novaSmooth", shader_source)
+    # GLSL reserves several legacy/common identifiers for language extensions.
+    # Rename them consistently in declarations and all references.
+    shader_source = re.sub(r"\bfilter\b", "novaFilter", shader_source)
+    # `active` is rejected as a reserved identifier by the GLES 3.00 compiler.
+    shader_source = re.sub(r"\bactive\b", "novaActive", shader_source)
+    # `flat` is a reserved interpolation qualifier; preserve legal qualifier declarations.
+    shader_source = re.sub(r"\bflat\b(?!\s+(?:in|out)\b)", "novaFlat", shader_source)
+    # "centroid" is also a reserved fragment interpolation qualifier. Preserve
+    # legal declarations such as "centroid in vec2 uv", but rename plain
+    # variable/function identifiers across declarations and references.
+    shader_source = re.sub(r"\bcentroid\b(?!\s+(?:in|out)\b)", "novaCentroid", shader_source)
+    return shader_source
+
+
+def normalize_gles_parameter_symbols(shader_source: str, parameter_ids: set[str]) -> str:
+    """Avoid collisions between XML parameter uniforms and GLSL built-in functions."""
+    # GLSL has a built-in length() function; a uniform named length conflicts
+    # with that built-in even when the shader only intends a scalar parameter.
+    # Rename bare variable references while preserving actual length(...) calls.
+    if "length" in parameter_ids:
+        shader_source = re.sub(r"\blength\b(?!\s*\()", "novaLength", shader_source)
+    return shader_source
+
+
+def is_vertex_stage_shader_source(shader_source: str) -> bool:
+    """Identify vertex-stage snippets that cannot be compiled as fragment shaders."""
+    return bool(
+        re.search(r"\bvertShaderInit\s*\(", shader_source)
+        or re.search(r"\bgl_Position\b", shader_source)
+        or re.search(r"^\s*attribute\s+", shader_source, re.MULTILINE)
+    )
+
+
+def normalize_single_pass_gles_shader_source(shader_source: str, texture_ids: set[str] | None = None) -> str:
+    """Translate the reviewed Alight Motion content-image dialect to GLES3."""
+    texture_ids = texture_ids or {"inputImg"}
+    # GLSL ES has no C-style (void)value expression used to silence unused-variable warnings.
+    # Drop only standalone casts of a simple identifier; the variable declaration and
+    # all effect calculations remain unchanged, and GLSL does not require this cast.
+    shader_source = re.sub(
+        r"(?m)^[ \t]*\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;[ \t]*(?://[^\n]*)?$",
+        "",
+        shader_source,
+    )
+    # Some legacy Alight Motion helpers accept AC_ImageInfo while this
+    # adapter binds the content image as a plain sampler2D. In the reviewed
+    # dialect the only consumed field is texture, so lower the type and
+    # its texture sampling expression without inventing an image-size contract.
+    if re.search(r"\bAC_ImageInfo\b", shader_source):
+        shader_source = re.sub(r"\bAC_ImageInfo\b", "sampler2D", shader_source)
+        shader_source = re.sub(
+            r"\btexture2DCv\s*\(\s*([A-Za-z_]\w*)\s*\.\s*texture\s*,",
+            r"texture(\1,",
+            shader_source,
+        )
+        shader_source = re.sub(
+            r"\btexture2D\s*\(\s*([A-Za-z_]\w*)\s*\.\s*texture\s*,",
+            r"texture(\1,",
+            shader_source,
+        )
+    # Only adapt the single content input. Intermediate/multipass textures
+    # must use their separately reviewed FBO binding contract.
+    for texture_id in sorted(texture_ids, key=len, reverse=True):
+        escaped = re.escape(texture_id)
+        shader_source = re.sub(
+            rf"\btexture2DCv\s*\(\s*{escaped}\s*\.\s*texture\s*,",
+            f"texture({texture_id},",
+            shader_source,
+        )
+        shader_source = re.sub(
+            rf"\btexture2D\s*\(\s*{escaped}\s*\.\s*texture\s*,",
+            f"texture({texture_id},",
+            shader_source,
+        )
+    # Legacy helper calls also occur inside functions that accept a sampler2D
+    # parameter (for example BlurH(sampler2D source, ...)). Normalize those
+    # sampler arguments too, rather than assuming every call names inputImg.
+    shader_source = re.sub(
+        r"\btexture2DCv\s*\(\s*([A-Za-z_]\w*)\s*,",
+        r"texture(\1,",
+        shader_source,
+    )
+    # \`sample\` is reserved by GLSL ES 3.00; rename the legacy helper and calls.
+    # Translate declared content-alias dimensions to GLES3 sampler queries.
+    # All aliases resolve to the same current frame and therefore share dimensions.
+    for texture_id in sorted(texture_ids, key=len, reverse=True):
+        escaped = re.escape(texture_id)
+        shader_source = re.sub(
+            rf"\bgetTexSize\s*\(\s*{escaped}\s*\.\s*size\s*\)",
+            f"vec2(textureSize({texture_id}, 0))",
+            shader_source,
+        )
+        shader_source = re.sub(
+            rf"\b{escaped}\s*\.\s*size\b",
+            f"vec2(textureSize({texture_id}, 0))",
+            shader_source,
+        )
+    # GLES 3 uses texture() for both ordinary and wrapped 2D inputs.
+    shader_source = re.sub(r"\btexture2D\s*\(", "texture(", shader_source)
+    # Nova legacy shaders use saturate(x); GLSL ES provides clamp() instead.
+    # Keep an effect's own saturate() helper intact rather than macro-expanding
+    # its function declaration (for example: float saturate(float x)).
+    has_saturate_function = re.search(
+        r"\b(?:float|double|int|uint|bool|vec[234]|ivec[234]|uvec[234])\s+saturate\s*\(",
+        shader_source,
+    )
+    if re.search(r"\bsaturate\s*\(", shader_source) and not has_saturate_function:
+        shader_source = "#define saturate(x) clamp((x), 0.0, 1.0)\n" + shader_source
+    shader_source = re.sub(r"\bsample\b", "novaSample", shader_source)
+    # `smooth` is a reserved interpolation qualifier in GLSL ES.
+    # Rename only the exact identifier, leaving smoothstep() untouched.
+    shader_source = re.sub(r"\bsmooth\b", "novaSmooth", shader_source)
+    # A small subset of imported custom effects calls gmLum(vec3) without
+    # shipping its helper definition. Supply the conventional Rec.601 luma
+    # helper only for that unresolved call; preserve any native definition.
+    if re.search(r"\bgmLum\s*\(", shader_source) and not re.search(
+        r"\bfloat\s+gmLum\s*\(", shader_source
+    ):
+        shader_source = (
+            "float gmLum(vec3 color) { return dot(color, vec3(0.299, 0.587, 0.114)); }\n"
+            + shader_source
+        )
+    # GLES 3.00 requires an explicitly declared fragment output.
+    shader_source = re.sub(r"\bgl_FragColor\b", "fragColor", shader_source)
+    return shader_source
+
+# Reviewed two-pass effects: one content texture, one same-size intermediate buffer,
+# one target in pass 0, and a final pass 1. This is intentionally a pinned subset.
+RUNNABLE_MULTIPASS_SOURCE_IDS = frozenset({
+    "nova.effect.bccfastfilmglow",
+    "nova.effect.gaussianblur",
+    "nova.effect.blurrr.box",
+    "nova.effect.blurrr.channel",
+    "nova.effect.blurrr.defocus",
+    "nova.effect.blurrr.dream",
+    "nova.effect.blurrr.edgesoftness",
+    "nova.effect.blurrr.focuspull",
+    "nova.effect.blurrr.frostedglass",
+    "nova.effect.blurrr.grain",
+    "nova.effect.blurrr.highpass",
+    "nova.effect.blurrr.mirror",
+    "nova.effect.blurrr.tilt",
+    "nova.effect.blurrr.usm",
+    "nova.effect.ultramotion.anamorphic",
+    "nova.effect.ultramotion.circularmaskgauss",
+    "nova.effect.ultramotion.deepbloom",
+    "nova.effect.ultramotion.dreambloom",
+    "nova.effect.ultramotion.fakehdr",
+    "nova.effect.ultramotion.glowclassic",
+    "nova.effect.ultramotion.halation",
+    "nova.effect.ultramotion.chromaticglow",
+    "nova.effect.ultramotion.edgeblur",
+    "nova.effect.aeradialblur",
+    "nova.effect.bccpyramidblur",
+    "nova.effect.bccultraglow",
+    "nova.effect.dropshadow",
+    "nova.effect.glow",
+    "nova.effect.sglow",
+    "nova.effect.sultraglow",
+    "nova.effect.szglow",
+    "nova.effect.ultramotion.hexagonblur",
+    "nova.effect.vegasunsharpmask",
+})
+
+# Control types map to the actual GLSL type and the GLES uniform setter.
+GLSL_CONTROL_UNIFORMS = {
+    "slider": ("float", "Float"),
+    "spinner": ("float", "Float"),
+    "float": ("float", "Float"),
+    "switch": ("bool", "Bool"),
+    "selector": ("int", "Int"),
+    "color": ("vec4", "Vec4"),
+    "point": ("vec2", "Vec2"),
+    # hue-disc remains catalog-only: its shader contract is a two-component
+    # (hue, saturation) vector, while PluginParams currently stores it as a
+    # scalar angle. Do not emit a broken scalar uniform until that value type
+    # is represented end-to-end in the editor and renderer.
+    "xyz": ("vec3", "Vec3"),
+    "orient": ("vec3", "Vec3"),
+}
+
+GLSL_HOST_UNIFORMS = {
+    "acScreenSize": ("vec2", "Vec2"),
+    "acResolution": ("vec2", "Vec2"),
+    "iResolution": ("vec2", "Vec2"),
+    "acTexelSize": ("vec2", "Vec2"),
+    "acTime": ("float", "Float"),
+    "acFrameDuration": ("float", "Float"),
+    "acIterationCount": ("int", "Int"),
+    "acAspect": ("float", "Float"),
+    "acEscalaDePixel": ("float", "Float"),
+    "acPass": ("int", "Int"),
+    "acRascunho": ("int", "Int"),
+    "acLayerSize": ("vec2", "Vec2"),
+    "acLayerCenter": ("vec2", "Vec2"),
+    "acLayerToScreen": ("mat4", "Mat4"),
+}
+
+def is_auto_gles_candidate(
+    source_stage: str,
+    source_impl: str,
+    pass_count: int,
+    xml_root: ET.Element | None,
+    shader_source: str,
+) -> bool:
+    """Conservative structural gate for one-input, one-pass GLES3 image shaders."""
+    if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
+        return False
+    # Some catalogue rows are tagged as image effects but embed vertex-stage code.
+    # The Android renderer currently compiles only fragment-stage image shaders.
+    if is_vertex_stage_shader_source(shader_source):
+        return False
+    if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
+        return False
+    params_node = xml_root.find("params") if xml_root is not None else None
+    nodes = list(params_node) if params_node is not None else []
+    textures = [node for node in nodes if node.tag.lower() == "texture"]
+    controls = [
+        node for node in nodes
+        if node.tag.lower() not in ("texture", "section", "tip")
+    ]
+    texture_ids = single_pass_content_texture_ids(textures)
+    if texture_ids is None:
+        return False
+    if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
+        return False
+    ids = [node.get("id") for node in controls]
+    if any(not ident or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in ids):
+        return False
+    if len(set(ids)) != len(ids):
+        return False
+    # This runtime generates the host and parameter uniform declarations itself.
+    # Extension/version directives would be placed after generated precision declarations.
+    if re.search(r"\buniform\b", shader_source):
+        return False
+    if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
+        return False
+    # 3D mesh vertex attributes are not present in the 2D fullscreen-quad path.
+    if re.search(r"\bvs_(?:COLOR\d+|TEXCOORD[1-9]\d*)\b", shader_source):
+        return False
+    host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
+    if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
+        return False
+    sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
+    if sampler_names - set(texture_ids):
+        return False
+    # Every declared sampler is an alias of the same 2D current-frame input.
+    for texture_id in texture_ids:
+        for call in re.finditer(
+            rf"\btexture\s*\(\s*{re.escape(texture_id)}\s*,([^;]+?)\)",
+            shader_source,
+        ):
+            coordinate = call.group(1)
+            if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", coordinate):
+                return False
+    # Reject source globals that are not declared in the shader or XML controls.
+    declared_private = set(re.findall(
+        r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler2D)\s+(_[A-Za-z]\w*)",
+        shader_source,
+    ))
+    macro_private = set(re.findall(r"^\s*#define\s+(_[A-Za-z]\w*)", shader_source, re.MULTILINE))
+    parameter_ids = {node.get("id") for node in controls}
+    unknown_private = set(re.findall(r"\b_[A-Za-z]\w*\b", shader_source)) - declared_private - macro_private - parameter_ids
+    if unknown_private:
+        return False
+    # Some NodeVideo snippets depend on host-injected Unity matrix globals.
+    if re.search(r"\bhlslcc_mtx[A-Za-z0-9_]*\b", shader_source):
+        return False
+    return True
+
+
+def auto_gles_candidate_rejection_reason(
+    source_stage: str,
+    source_impl: str,
+    pass_count: int,
+    xml_root: ET.Element | None,
+    shader_source: str,
+) -> str:
+    """Explain why a single-pass image GLSL candidate is not in the GLES runtime."""
+    if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
+        return "not_single_pass_image_glsl"
+    if is_vertex_stage_shader_source(shader_source):
+        return "vertex_stage_shader_source"
+    if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
+        return "missing_or_disabled_xml_catalog"
+    params_node = xml_root.find("params")
+    nodes = list(params_node) if params_node is not None else []
+    textures = [node for node in nodes if node.tag.lower() == "texture"]
+    controls = [node for node in nodes if node.tag.lower() not in ("texture", "section", "tip")]
+    texture_ids = single_pass_content_texture_ids(textures)
+    if texture_ids is None:
+        return "texture_contract_not_content_alias_inputs"
+    if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
+        return "unsupported_parameter_control_type"
+    ids = [node.get("id") for node in controls]
+    if any(not ident or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in ids):
+        return "invalid_parameter_id"
+    if len(set(ids)) != len(ids):
+        return "duplicate_parameter_id"
+    if re.search(r"\buniform\b", shader_source):
+        return "source_declares_uniforms"
+    if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
+        return "shader_version_or_extension_directive"
+    if re.search(r"\bvs_(?:COLOR\d+|TEXCOORD[1-9]\d*)\b", shader_source):
+        return "mesh_vertex_attribute_dependency"
+    host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
+    if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
+        return "unsupported_host_uniform"
+    sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
+    if sampler_names - set(texture_ids):
+        return "undeclared_external_sampler"
+    for texture_id in texture_ids:
+        for call in re.finditer(
+            rf"\btexture\s*\(\s*{re.escape(texture_id)}\s*,([^;]+?)\)",
+            shader_source,
+        ):
+            if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", call.group(1)):
+                return "unsupported_texture_coordinate_shape"
+    declared_private = set(re.findall(
+        r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler2D)\s+(_[A-Za-z]\w*)",
+        shader_source,
+    ))
+    macro_private = set(re.findall(r"^\s*#define\s+(_[A-Za-z]\w*)", shader_source, re.MULTILINE))
+    parameter_ids = {node.get("id") for node in controls}
+    unknown_private = set(re.findall(r"\b_[A-Za-z]\w*\b", shader_source)) - declared_private - macro_private - parameter_ids
+    if unknown_private:
+        return "unknown_private_symbol"
+    if re.search(r"\bhlslcc_mtx[A-Za-z0-9_]*\b", shader_source):
+        return "unity_matrix_dependency"
+    return "unknown_gles_candidate_rejection"
+
+
+def is_auto_gles_multipass_candidate(
+    effect_id: str,
+    source_stage: str,
+    source_impl: str,
+    pass_count: int,
+    xml_root: ET.Element | None,
+    shader_source: str,
+) -> bool:
+    """Strict adapter gate for the pinned two-pass/single-buffer GLES subset."""
+    if (
+        source_stage != "image"
+        or source_impl != "glsl"
+        or pass_count < 2
+        or not shader_source
+        or xml_root is None
+        or xml_root.get("catalog", "true").strip().lower() == "false"
+    ):
+        return False
+
+    params_node = xml_root.find("params")
+    nodes = list(params_node) if params_node is not None else []
+    textures = [node for node in nodes if node.tag.lower() == "texture"]
+    controls = [
+        node for node in nodes
+        if node.tag.lower() not in ("texture", "section", "tip")
+    ]
+    if len(textures) < 2:
+        return False
+
+    texture_ids = [node.get("id", "") for node in textures]
+    if (
+        len(set(texture_ids)) != len(texture_ids)
+        or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in texture_ids)
+    ):
+        return False
+    input_nodes = [node for node in textures if node.get("id") == "inputImg"]
+    buffer_nodes = [node for node in textures if node.get("id") != "inputImg"]
+    if len(input_nodes) != 1 or texture_source_type(input_nodes[0]) != "content":
+        return False
+    if not buffer_nodes or any(node.get("src") != "buffer" for node in buffer_nodes):
+        return False
+    # Current FBO executor is full-resolution and has no margin/array/cubemap allocator.
+    for node in textures:
+        if set(node.attrib) - {"id", "src"}:
+            return False
+
+    passes_node = xml_root.find("passes")
+    pass_nodes = list(passes_node) if passes_node is not None else []
+    if len(pass_nodes) < 2 or len(pass_nodes) != pass_count:
+        return False
+    allowed_pass_attrs = {"target", "skipIfZero", "skipIfEqual", "skipIfDifferent"}
+    if any(set(node.attrib) - allowed_pass_attrs for node in pass_nodes):
+        return False
+    buffer_ids = {node.get("id") for node in buffer_nodes}
+    pass_targets = []
+    for index, pass_node in enumerate(pass_nodes):
+        targets = [
+            value.strip() for value in (pass_node.get("target") or "").split(",")
+            if value.strip()
+        ]
+        if len(targets) > 1:
+            return False
+        target = targets[0] if targets else ""
+        if index == len(pass_nodes) - 1:
+            if target:
+                return False
+        elif target not in buffer_ids:
+            return False
+        pass_targets.append(target)
+    if set(pass_targets[:-1]) != buffer_ids:
+        return False
+    if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
+        return False
+    control_ids = [node.get("id") for node in controls]
+    if (
+        any(not ident or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in control_ids)
+        or len(set(control_ids)) != len(control_ids)
+    ):
+        return False
+
+    if "acPass" not in shader_source:
+        return False
+    if re.search(r"\buniform\b", shader_source):
+        return False
+    if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
+        return False
+    if re.search(r"\bvs_(?:COLOR\d+|TEXCOORD[1-9]\d*)\b", shader_source):
+        return False
+    if re.search(r"\bhlslcc_mtx[A-Za-z0-9_]*\b", shader_source):
+        return False
+    if re.search(r"\b(?:samplerCube|sampler2DArray|imageStore|imageLoad)\b", shader_source):
+        return False
+
+    host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
+    if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
+        return False
+    sampler_calls = set(re.findall(
+        r"\b(?:texture|textureLod|textureGrad|textureGather|texelFetch|textureSize)\s*\(\s*([A-Za-z_]\w*)\s*,",
+        shader_source,
+    ))
+    # GLSL permits sampler parameters on helper functions; those are not
+    # additional textures. All actual texture() calls must resolve to one of
+    # the declared textures or one of these explicitly declared sampler inputs.
+    sampler_parameter_names = re.findall(
+        r"(?:\(|,)\s*(?:in\s+)?sampler2D\s+([A-Za-z_]\w*)\s*(?=[,)])",
+        shader_source,
+    )
+    sampler_type_count = len(re.findall(r"\bsampler2D\b", shader_source))
+    if sampler_type_count != len(sampler_parameter_names):
+        return False
+    allowed_sampler_names = set(texture_ids) | set(sampler_parameter_names)
+    if not sampler_calls or sampler_calls - allowed_sampler_names:
+        return False
+    for sampler_name in texture_ids:
+        for call in re.finditer(
+            rf"\b(?:texture|textureLod|textureGrad|textureGather|texelFetch)\s*\(\s*{re.escape(sampler_name)}\s*,([^;]+?)\)",
+            shader_source,
+        ):
+            coordinate = call.group(1)
+            if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", coordinate):
+                return False
+
+    declared_private = set(re.findall(
+        r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234])\s+(_[A-Za-z]\w*)",
+        shader_source,
+    ))
+    macro_private = set(re.findall(r"^\s*#define\s+(_[A-Za-z]\w*)", shader_source, re.MULTILINE))
+    unknown_private = (
+        set(re.findall(r"\b_[A-Za-z]\w*\b", shader_source))
+        - declared_private - macro_private - set(control_ids)
+    )
+    if unknown_private:
+        return False
+    return True
+
+
+PARAM_LABELS = {
+    "amount": "强度", "intensity": "强度", "opacity": "不透明度",
+    "blend": "混合", "radius": "半径", "size": "大小", "scale": "缩放",
+    "angle": "角度", "rotation": "旋转", "speed": "速度", "time": "时间",
+    "progress": "进度", "threshold": "阈值", "blur": "模糊", "brightness": "亮度",
+    "contrast": "对比度", "saturation": "饱和度", "hue": "色相",
+    "strength": "强度", "width": "宽度", "height": "高度",
+    "center": "中心", "position": "位置", "color": "颜色",
+    "tint": "着色", "seed": "随机种子", "quality": "质量",
+    "iterations": "迭代次数",
+}
+
+def rust_raw(value: str) -> str:
+    for count in range(1, 12):
+        marker = "#" * count
+        if f'"{marker}' not in value:
+            return f'r{marker}"{value}"{marker}'
+    raise ValueError("could not quote Rust raw string")
+
+def norm(value: str) -> str:
+    return "".join(ch.lower() for ch in value if ch.isalnum())
+
+def slug(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-") or "other"
+
+def number(value: str | None, fallback: float) -> float:
+    if value is None or value.strip() == "":
+        return fallback
+    result = float(value.strip().replace(",", "."))
+    if not math.isfinite(result):
+        raise ValueError("non-finite numeric parameter")
+    return result
+
+def rust_str(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+def parse_color(value: str | None) -> list[float]:
+    raw = (value or "#FFFFFF").strip().lstrip("#")
+    if len(raw) == 8:  # Source notation: #AARRGGBB.
+        alpha, red, green, blue = raw[:2], raw[2:4], raw[4:6], raw[6:8]
+    elif len(raw) == 6:
+        red, green, blue, alpha = raw[:2], raw[2:4], raw[4:6], "FF"
+    else:
+        raise ValueError("unsupported color literal")
+    return [int(red, 16) / 255.0, int(green, 16) / 255.0,
+            int(blue, 16) / 255.0, int(alpha, 16) / 255.0]
+
+def parse_options(node: ET.Element) -> list[str]:
+    raw = node.get("options")
+    if raw:
+        return [part.strip() for part in raw.split("|") if part.strip()]
+    return [
+        child.get("label-en") or child.get("label") or child.get("value", "")
+        for child in list(node)
+        if child.tag.lower() in ("choice", "option") and
+        (child.get("label-en") or child.get("label") or child.get("value"))
+    ]
+
+def parse_param(node: ET.Element):
+    tag = node.tag.lower()
+    ident = node.get("id")
+    if not ident or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident):
+        raise ValueError("invalid parameter id")
+    label = node.get("label-en") or node.get("label") or PARAM_LABELS.get(norm(ident), ident)
+    group = node.get("group")
+    if group:
+        label = f"{group} · {label}"
+    if tag in ("slider", "spinner", "float"):
+        default = number(node.get("default", node.get("value")), 0.0)
+        low = number(node.get("min"), min(default - 100.0, 0.0))
+        high = number(node.get("max"), max(default + 100.0, 100.0))
+        if low >= high:
+            raise ValueError("invalid slider range")
+        step = abs(number(node.get("step"), 0.01)) or 0.01
+        decimals = min(5, max(0, int(round(-math.log10(step))))) if step > 0 else 3
+        return [{"id": ident, "name": label, "type": "slider",
+                 "default": min(max(default, low), high), "min": low,
+                 "max": high, "decimals": decimals}]
+    if tag in ("switch",):
+        default = node.get("default", "false").strip().lower() in ("1", "true", "yes")
+        return [{"id": ident, "name": label, "type": "checkbox", "default": default}]
+    if tag == "selector":
+        options = parse_options(node)
+        if not options:
+            raise ValueError("selector has no options")
+        raw = node.get("default", "0")
+        try:
+            default = int(raw)
+        except ValueError:
+            default = next((i for i, option in enumerate(options) if option == raw), 0)
+        return [{"id": ident, "name": label, "type": "popup",
+                 "options": options, "default": min(max(default, 0), len(options)-1)}]
+    if tag == "point":
+        return [{"id": ident, "name": label, "type": "point",
+                 "default": [number(node.get("defaultX"), 0.5),
+                             number(node.get("defaultY"), 0.5)]}]
+    if tag == "color":
+        return [{"id": ident, "name": label, "type": "color",
+                 "default": parse_color(node.get("default", node.get("color")))}]
+    if tag == "hue-disc":
+        return [{"id": ident, "name": label, "type": "angle",
+                 "default": number(node.get("default"), 0.0)}]
+    if tag in ("xyz", "orient"):
+        defaults = [number(node.get("defaultX"), 0.0),
+                    number(node.get("defaultY"), 0.0),
+                    number(node.get("defaultZ"), 0.0)]
+        low, high = (-180.0, 180.0) if tag == "orient" else (-10000.0, 10000.0)
+        return [
+            {"id": f"{ident}_{axis}", "name": f"{label} {axis.upper()}",
+             "type": "slider", "default": min(max(default, low), high),
+             "min": low, "max": high, "decimals": 3}
+            for axis, default in zip(("x", "y", "z"), defaults)
+        ]
+    raise ValueError(f"unsupported control tag {tag}")
+
+def main() -> int:
+    if len(sys.argv) != 3:
+        print("usage: build_nova_effect_runtime.py <archive.zip> <out-dir>", file=sys.stderr)
+        return 2
+    archive_path = Path(sys.argv[1]).resolve()
+    out = Path(sys.argv[2]).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+
+    catalog_only_manifests: list[str] = []
+    runnable_manifests: list[str] = []
+    runnable_definitions: list[str] = []
+    runnable_renderer_functions: list[str] = []
+    runnable_source_ids: list[str] = []
+    runnable_multipass_source_ids: list[str] = []
+    single_pass_rejection_counts: dict[str, int] = {}
+    single_pass_rejection_ids: dict[str, list[str]] = {}
+    shared_entries: list[dict] = []
+    excluded_controllers: list[dict] = []
+    execution_plan: list[dict] = []
+    execution_groups: dict[str, int] = {}
+    skipped: dict[str, int] = {}
+    seen_ids: set[str] = set()
+    seen_keys: set[str] = set()
+
+    with zipfile.ZipFile(archive_path) as archive:
+        catalog = json.loads(archive.read("effects_catalog.json"))
+        for item in catalog:
+            effect_id = item.get("id", "")
+            source_category = (item.get("category") or "").strip().lower()
+            # The six expressao helpers are parameter/expression controls whose descriptions explicitly say they draw nothing.
+            if source_category == "expressao":
+                excluded_controllers.append({
+                    "id": effect_id,
+                    "name": item.get("name_en") or item.get("name") or effect_id,
+                })
+                continue
+            try:
+                if not effect_id or effect_id.startswith("ec.") or not re.fullmatch(r"[A-Za-z0-9._-]+", effect_id):
+                    raise ValueError("invalid or reserved effect id")
+                if effect_id in seen_ids:
+                    raise ValueError("duplicate source effect id")
+                seen_ids.add(effect_id)
+
+                params = []
+                seen_params = set()
+                xml_name = item.get("file")
+                xml_root = None
+                shader_source = ""
+                pass_count = 0
+                if xml_name:
+                    try:
+                        xml_root = ET.fromstring(archive.read("effects_xml/" + xml_name))
+                        shader_source = (xml_root.findtext("shader") or "").strip()
+                        if shader_source:
+                            shader_source = normalize_gles_reserved_identifiers(shader_source)
+                        passes_node = xml_root.find("passes")
+                        pass_count = len(list(passes_node)) if passes_node is not None else 0
+                        # Normalize only the single-pass, one-content-input contract.
+                        # Never rewrite intermediate-buffer or multipass sampler calls here.
+                        if pass_count == 0:
+                            params_for_textures = xml_root.find("params")
+                            texture_inputs = [
+                                node for node in (list(params_for_textures) if params_for_textures is not None else [])
+                                if node.tag.lower() == "texture"
+                            ]
+                            alias_ids = single_pass_content_texture_ids(texture_inputs)
+                            if alias_ids is not None:
+                                shader_source = normalize_single_pass_gles_shader_source(
+                                    shader_source, set(alias_ids)
+                                )
+                        params_node = xml_root.find("params")
+                        for node in list(params_node) if params_node is not None else []:
+                            if node.tag.lower() not in KNOWN_PARAM_TAGS:
+                                continue
+                            try:
+                                parsed = parse_param(node)
+                            except (ValueError, KeyError, TypeError):
+                                continue
+                            for param in parsed:
+                                if param["id"] in seen_params:
+                                    continue
+                                seen_params.add(param["id"])
+                                params.append(param)
+                                if len(params) >= 256:
+                                    break
+                            if len(params) >= 256:
+                                break
+                    except (KeyError, ET.ParseError, UnicodeDecodeError):
+                        pass
+
+                source_name = item.get("name_en") or item.get("name") or effect_id
+                raw_category = (item.get("category") or "other").strip().lower()
+                source_stage = (item.get("stage") or "image").strip().lower()
+                source_impl = (item.get("impl") or "none").strip().lower()
+                category_label = "Nova · " + CATEGORY_ZH.get(raw_category, "其他效果")
+                if source_impl == "glsl" and source_stage == "image" and pass_count <= 1 and shader_source:
+                    execution_class = "glsl_image_single_pass_candidates"
+                elif source_impl == "glsl" and source_stage == "image" and pass_count > 1 and shader_source:
+                    execution_class = "glsl_image_multipass"
+                elif source_impl == "glsl":
+                    execution_class = "glsl_special_stage"
+                elif source_impl == "js":
+                    execution_class = "javascript_runtime_needed"
+                else:
+                    execution_class = "no_implementation"
+                execution_groups[execution_class] = execution_groups.get(execution_class, 0) + 1
+                execution_plan.append({
+                    "source_id": effect_id,
+                    "name": source_name,
+                    "stage": source_stage,
+                    "implementation": source_impl,
+                    "pass_count": pass_count,
+                    "has_shader": bool(shader_source),
+                    "parameter_count": len(params),
+                    "execution_class": execution_class,
+                })
+                key = "nova-" + slug(effect_id)
+                if key in seen_keys:
+                    import hashlib
+                    key += "-" + hashlib.sha1(effect_id.encode("utf-8")).hexdigest()[:8]
+                seen_keys.add(key)
+                display_name = f"Nova · {source_name} ({effect_id.split('.')[-1]})"
+                manifest = {
+                    "api": 1,
+                    "id": "nova." + key[5:],
+                    "name": display_name,
+                    "category": category_label,
+                    "version": "catalogue",
+                    "author": "Nova effect catalogue metadata",
+                    "description": "已收录到统一目录；渲染后端尚待单独授权实现与验证。",
+                    "params": params,
+                }
+                if len({p["id"] for p in params}) != len(params):
+                    raise ValueError("duplicate parameter id")
+
+                manifest_json = json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
+                is_single_pass_runtime = is_auto_gles_candidate(
+                    source_stage, source_impl, pass_count, xml_root, shader_source
+                )
+                is_multipass_runtime = is_auto_gles_multipass_candidate(
+                    effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
+                )
+                if (
+                    execution_class == "glsl_image_single_pass_candidates"
+                    and effect_id not in RUNNABLE_SOURCE_IDS
+                    and not is_single_pass_runtime
+                ):
+                    rejection_reason = auto_gles_candidate_rejection_reason(
+                        source_stage, source_impl, pass_count, xml_root, shader_source
+                    )
+                    single_pass_rejection_counts[rejection_reason] = single_pass_rejection_counts.get(rejection_reason, 0) + 1
+                    single_pass_rejection_ids.setdefault(rejection_reason, []).append(effect_id)
+                if effect_id in RUNNABLE_SOURCE_IDS or is_single_pass_runtime or is_multipass_runtime:
+                    if not shader_source or execution_class not in (
+                        "glsl_image_single_pass_candidates", "glsl_image_multipass"
+                    ):
+                        raise ValueError(f"{effect_id}: runnable entry is not a supported image GLSL effect")
+                    if is_multipass_runtime and execution_class != "glsl_image_multipass":
+                        raise ValueError(f"{effect_id}: two-pass entry has an unexpected execution class")
+                    if not is_multipass_runtime and execution_class != "glsl_image_single_pass_candidates":
+                        raise ValueError(f"{effect_id}: only the pinned two-pass adapter accepts multipass effects")
+
+                    param_node = xml_root.find("params") if xml_root is not None else None
+                    param_nodes = list(param_node) if param_node is not None else []
+                    texture_nodes = [node for node in param_nodes if node.tag.lower() == "texture"]
+                    control_nodes = [
+                        node for node in param_nodes
+                        if node.tag.lower() not in ("texture", "section", "tip")
+                    ]
+                    actual_contract = tuple(
+                        f"{node.tag.lower()}:{node.get('id', '')}" for node in control_nodes
+                    )
+                    expected_contract = RUNNABLE_PARAM_CONTRACTS.get(effect_id, actual_contract)
+                    if actual_contract != expected_contract:
+                        raise ValueError(
+                            f"{effect_id}: parameter contract changed; "
+                            f"expected {expected_contract!r}, got {actual_contract!r}"
+                        )
+                    if is_multipass_runtime:
+                        input_texture_nodes = [
+                            node for node in texture_nodes
+                            if node.get("id") == "inputImg" and texture_source_type(node) == "content"
+                        ]
+                        buffer_texture_nodes = [
+                            node for node in texture_nodes
+                            if node.get("id") != "inputImg" and node.get("src") == "buffer"
+                        ]
+                        if (
+                            len(texture_nodes) < 2
+                            or len(input_texture_nodes) != 1
+                            or len(buffer_texture_nodes) != len(texture_nodes) - 1
+                        ):
+                            raise ValueError(f"{effect_id}: reviewed multipass buffer-texture contract changed")
+                    elif single_pass_content_texture_ids(texture_nodes) is None:
+                        raise ValueError(f"{effect_id}: single-pass textures must be unique aliases of the current content frame")
+                    expected_param_ids = []
+                    for node in control_nodes:
+                        ident = node.get("id", "")
+                        if node.tag.lower() in ("xyz", "orient"):
+                            expected_param_ids.extend(f"{ident}_{axis}" for axis in ("x", "y", "z"))
+                        else:
+                            expected_param_ids.append(ident)
+                    if [p["id"] for p in params] != expected_param_ids:
+                        raise ValueError(f"{effect_id}: parsed UI parameter list does not match its GLES uniform contract")
+
+                    shader_source = normalize_gles_parameter_symbols(
+                        shader_source, {node.get("id", "") for node in control_nodes}
+                    )
+                    declarations = []
+                    uniform_rows = []
+                    for texture_node in texture_nodes:
+                        texture_name = texture_node.get("id")
+                        declarations.append(f"uniform sampler2D {texture_name};")
+                        uniform_rows.append(
+                            f'UniformBinding {{ name: "{texture_name}", kind: UniformKind::Sampler2D, texture_source: Some(TextureSource::Buffer), params: &[] }}'
+                        )
+                    for node in control_nodes:
+                        control_type = node.tag.lower()
+                        glsl_type, rust_kind = GLSL_CONTROL_UNIFORMS[control_type]
+                        ident = node.get("id")
+                        # Keep the public parameter id unchanged for the UI, but
+                        # use the normalized GLSL symbol in the shader/uniform binding.
+                        uniform_ident = {"smooth": "novaSmooth", "length": "novaLength"}.get(ident, ident)
+                        declarations.append(f"uniform {glsl_type} {uniform_ident};")
+                        if control_type in ("xyz", "orient"):
+                            vector_params = [f"{ident}_{axis}" for axis in ("x", "y", "z")]
+                            params_source = ", ".join(rust_str(value) for value in vector_params)
+                            uniform_rows.append(
+                                f'UniformBinding {{ name: "{uniform_ident}", kind: UniformKind::Vec3, texture_source: None, params: &[{params_source}] }}'
+                            )
+                        else:
+                            uniform_rows.append(
+                                f'UniformBinding {{ name: "{uniform_ident}", kind: UniformKind::{rust_kind}, texture_source: None, params: &["{ident}"] }}'
+                            )
+
+                    host_names = [
+                        name for name in GLSL_HOST_UNIFORMS
+                        if re.search(rf"\b{re.escape(name)}\b", shader_source)
+                    ]
+                    unknown_host_uniforms = sorted(
+                        set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
+                        - set(GLSL_HOST_UNIFORMS)
+                        - {"acScreenNorm"}
+                    )
+                    if unknown_host_uniforms:
+                        raise ValueError(
+                            f"{effect_id}: unsupported host uniforms {unknown_host_uniforms!r}"
+                        )
+                    for name in host_names:
+                        glsl_type, rust_kind = GLSL_HOST_UNIFORMS[name]
+                        declarations.append(f"uniform {glsl_type} {name};")
+                        uniform_rows.append(
+                            f'UniformBinding {{ name: "{name}", kind: UniformKind::{rust_kind}, texture_source: None, params: &[] }}'
+                        )
+
+                    manifest["description"] = (
+                        "GLES3 双 Pass 执行入口已接入；仍需设备像素验收。"
+                        if is_multipass_runtime
+                        else "GLES3 单 Pass 执行入口已接入；仍需设备像素验收。"
+                    )
+                    manifest_json = json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
+                    shader = "\n".join([
+                        "#version 300 es",
+                        "precision highp float;",
+                        "precision highp int;",
+                        "precision highp sampler2D;",
+                        "in vec2 acScreenNorm;",
+                        "out vec4 fragColor;",
+                        *declarations,
+                        shader_source,
+                        "",
+                    ])
+                    shader_dir = out / "nova-runnable-shaders"
+                    shader_dir.mkdir(parents=True, exist_ok=True)
+                    (shader_dir / (slug(effect_id) + ".frag")).write_text(shader, encoding="utf-8")
+
+                    if is_multipass_runtime:
+                        pass_nodes = list(xml_root.find("passes"))
+                        pass_rows = []
+                        for pass_node in pass_nodes:
+                            targets = [
+                                value.strip() for value in (pass_node.get("target") or "").split(",")
+                                if value.strip()
+                            ]
+                            if len(targets) > 1:
+                                raise ValueError(f"{effect_id}: multi-target FBO passes are not supported")
+                            def pass_ids(attribute):
+                                raw = pass_node.get(attribute, "")
+                                return [value.strip() for value in re.split(r"[,|]", raw) if value.strip()]
+                            pass_rows.append(
+                                "PassSpec { scale: 1.0, "
+                                f"targets: &[{', '.join(rust_str(value) for value in targets)}], "
+                                f"skip_if_zero: &[{', '.join(rust_str(value) for value in pass_ids('skipIfZero'))}], "
+                                f"skip_if_equal: &[{', '.join(rust_str(value) for value in pass_ids('skipIfEqual'))}], "
+                                f"skip_if_different: &[{', '.join(rust_str(value) for value in pass_ids('skipIfDifferent'))}] }}"
+                            )
+                        pass_source = "    passes: &[\n" + "".join(f"        {row},\n" for row in pass_rows) + "    ],\n"
+                        texture_rows = [
+                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, scale: 1.0 }}'
+                            for node in texture_nodes
+                        ]
+                        runnable_multipass_source_ids.append(effect_id)
+                    else:
+                        pass_source = "    passes: &[PassSpec { scale: 1.0, targets: &[], skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[] }],\n"
+                        texture_rows = [
+                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, scale: 1.0 }}'
+                            for node in texture_nodes
+                        ]
+
+                    runnable_manifests.append(rust_raw(manifest_json))
+                    runnable_definitions.append(
+                        "NovaDefinition {\n"
+                        f"    shader: {rust_raw(shader)},\n"
+                        + pass_source
+                        + "    textures: &[\n"
+                        + "".join(f"        {row},\n" for row in texture_rows)
+                        + "    ],\n"
+                        + "    uniforms: &[\n"
+                        + "".join(f"        {row},\n" for row in uniform_rows)
+                        + "    ],\n"
+                        + "}"
+                    )
+                    runnable_source_ids.append(effect_id)
+                    render_index = len(runnable_source_ids) - 1
+                    runnable_renderer_functions.append(
+                        f"fn nova_render_{render_index}(ctx: &EffectCtx, buf: Buf) -> Buf {{ render_definition({render_index}, ctx, buf) }}"
+                    )
+                else:
+                    catalog_only_manifests.append(rust_raw(manifest_json))
+
+                shared_entries.append({
+                    "id": manifest["id"],
+                    "key": key,
+                    "source_id": effect_id,
+                    "source_name": source_name,
+                    "name": display_name,
+                    "category_id": "nova_" + slug(raw_category),
+                    "category_label": category_label,
+                    "source_category": raw_category,
+                    "capcraft_category": category_label,
+                    "source_stage": source_stage,
+                    "source_implementation": source_impl,
+                    "pass_count": pass_count,
+                    "execution_class": execution_class,
+                    "params": params,
+                    "status": "pending",
+                })
+            except (KeyError, ValueError, TypeError) as error:
+                reason = str(error)
+                skipped[reason] = skipped.get(reason, 0) + 1
+
+    generated_runtime = [
+        "// Generated by build_nova_effect_runtime.py. Do not edit.",
+        "pub(super) static NOVA_RUNNABLE_MANIFESTS: &[&str] = &[",
+        *[line + "," for line in runnable_manifests],
+        "];",
+        "pub(super) static NOVA_DEFINITIONS: &[NovaDefinition] = &[",
+        *[line + "," for line in runnable_definitions],
+        "];",
+        *runnable_renderer_functions,
+        "pub(super) static NOVA_RENDERERS: &[RenderFn] = &[",
+        *[f"    nova_render_{i}," for i in range(len(runnable_renderer_functions))],
+        "];",
+        "",
+    ]
+    (out / "nova_effects_generated.rs").write_text("\n".join(generated_runtime), encoding="utf-8")
+    catalog_lines = [
+        "// Metadata only: render is disabled until a separately licensed native stage is added.",
+        "pub(super) static NOVA_CATALOG_ONLY_MANIFESTS: &[&str] = &[",
+        *[line + "," for line in catalog_only_manifests],
+        "];",
+        "",
+    ]
+    (out / "nova_catalog_only_generated.rs").write_text("\n".join(catalog_lines), encoding="utf-8")
+    if len(catalog) != 1997 or len(shared_entries) != 1991 or len(excluded_controllers) != 6:
+        raise SystemExit(
+            "Nova source count changed: expected 1,997 catalogue rows = "
+            "1,991 visual effects + six non-visual expression controls; "
+            f"got {len(catalog)} / {len(shared_entries)} / {len(excluded_controllers)}; "
+            f"runtime={len(runnable_manifests)}, multipass={runnable_multipass_source_ids!r}, skipped={skipped!r}"
+        )
+    if len(runnable_manifests) < 616 or len(runnable_multipass_source_ids) < 33:
+        raise SystemExit(
+            "Nova GLES runtime fell below the reviewed baseline of at least 583 single-pass + 33 multipass effects; "
+            f"got total={len(runnable_manifests)}, single-pass={len(runnable_manifests) - len(runnable_multipass_source_ids)}, "
+            f"multipass={len(runnable_multipass_source_ids)}"
+        )
+    (out / "nova-effects-catalog.json").write_text(
+        json.dumps({
+            "version": 1,
+            "source": "Nova effects archive metadata",
+            "entries": shared_entries,
+            "excluded_nonvisual_controllers": excluded_controllers,
+        }, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    expected_groups = {
+        "glsl_image_single_pass_candidates": 1412,
+        "glsl_image_multipass": 267,
+        "glsl_special_stage": 196,
+        "javascript_runtime_needed": 103,
+        "no_implementation": 13,
+    }
+    if execution_groups != expected_groups:
+        raise SystemExit(f"Nova execution-class totals changed: {execution_groups!r}")
+    (out / "nova-effect-execution-plan.json").write_text(
+        json.dumps({
+            "version": 1,
+            "total_visual_effects": len(execution_plan),
+            "groups": dict(sorted(execution_groups.items())),
+            "effects": execution_plan,
+            "notes": [
+                "single-pass image GLSL rows are candidates only; they still require shader/uniform validation and pixel tests",
+                "multi-pass rows require pass-target/FBO/texture binding validation",
+                "special stages, JS controllers, and missing implementations need dedicated runtime adapters",
+            ],
+        }, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    report = {
+        "archive": archive_path.name,
+        "catalog_entries": len(catalog),
+        "catalog_only_effects": len(catalog_only_manifests),
+        "runnable_effects": len(runnable_manifests),
+        "runnable_source_ids": runnable_source_ids,
+        "runnable_multipass_source_ids": runnable_multipass_source_ids,
+        "runnable_single_pass_effects": len(runnable_manifests) - len(runnable_multipass_source_ids),
+        "runnable_multipass_effects": len(runnable_multipass_source_ids),
+        "discoverable_effect_entries": len(catalog_only_manifests) + len(runnable_manifests),
+        "excluded_controller_effects": len(excluded_controllers),
+        "excluded_controller_ids": [item["id"] for item in excluded_controllers],
+        "embedded_source_shaders": len(runnable_manifests),
+        "runnable_shader_files": len(runnable_manifests),
+        "execution_groups": dict(sorted(execution_groups.items())),
+        "single_pass_gles_rejection_counts": dict(sorted(single_pass_rejection_counts.items())),
+        "single_pass_gles_rejection_ids": {key: sorted(value) for key, value in sorted(single_pass_rejection_ids.items())},
+        "skipped": dict(sorted(skipped.items())),
+    }
+    (out / "nova-import-report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    print("Nova metadata catalogue import:", json.dumps(report, ensure_ascii=False))
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

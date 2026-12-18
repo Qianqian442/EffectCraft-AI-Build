@@ -354,6 +354,7 @@ def main() -> None:
         card_id = f"gpuimage_{slug}"
         card = dict(definition)
         card["id"] = card_id
+        card["native_effect"] = effect_id
         card["name"] = aliases[-1]
         card["description"] = (
             f"GPUImage 兼容目录项；使用 AM 原生“{definition.get('name', effect_id)}”渲染路径。"

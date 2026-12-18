@@ -921,7 +921,18 @@ def patch_toolbar(root: Path) -> None:
         keep_ai_flag = False
         keep_advanced_flag = False
     else:
-        raise SystemExit("Could not locate the WASM plug-in import state in the toolbar.")
+        # The unified top-left importer intentionally replaced the legacy popup's
+        # import_wasm state. Its command now owns WASM/WAT/ZIP/native-binary routing;
+        # do not re-introduce a second, competing import menu for the same action.
+        unified_import = (
+            "EFFECTCRAFT_ANDROID_PLUGIN_IMPORT_BUTTON_V4" in source
+            and "plugin_import_button(app, ui, x, cy);" in source
+            and '"effect.plugins.load"' in source
+        )
+        if unified_import:
+            print("Unified top-left plug-in importer is present; legacy WASM popup state is intentionally not duplicated.")
+            return
+        raise SystemExit("Could not locate either the legacy WASM plug-in state or the unified importer.")
 
     wasm_button = '''                if popup.button("导入效果插件包（支持 .wasm、.wat、.zip）").clicked() {
                     import_wasm = true;

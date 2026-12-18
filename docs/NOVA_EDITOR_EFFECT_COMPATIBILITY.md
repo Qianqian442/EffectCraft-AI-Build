@@ -22,6 +22,7 @@ The current branch adds additional public-source effect packs. The counts below 
 | Source pack | Pinned source / licence | Ae main layout | AM layout | CapCraft layout |
 |---|---|---|---|---|
 | Kadro built-ins | [kadro-studio/kadro](https://github.com/kadro-studio/kadro), MIT, commit `4074a1e84d81f3b0c1b0b8d97376ad12bdcac31a` | Not yet ported as a dedicated Ae pack | 26 JSON/SkSL entries generated and indexed; metadata validation passed, SkSL compile/device rendering pending | 26 TOML/WGSL packages generated; Naga/Cargo validation pending |
+| Nova archive visual catalogue | User-supplied `Nova效果库-完整提取.zip`; 1,991 visual metadata rows (six non-visual expression controls excluded) | 583 single-pass + 33 reviewed multipass GLES definitions (616 total) + 1,375 catalogue-only rows; APK/device pixel acceptance pending | 1,991 indexed cards and source categories; renderer pending | 1,991 shared metadata cards/search categories; renderer pending, no WGSL packages fabricated |
 | GPUImage-compatible filters | [wasabeef/android-gpuimage](https://github.com/wasabeef/android-gpuimage), Apache-2.0, commit `ceea576ec931c2968431ad46f1fb2e6d68a542e2` | 44 clean-room Rust/WASM modules plus six GPUImage-family renderers in the advanced pack; compile validation pending | 34 visible compatibility cards mapped to native AM effects plus eight independent SkSL entries; compile validation pending | 44 native WGSL packages plus eight additional native GPUImage-family packages; Naga validation pending |
 | purzOS OFX selections | [purzbeats/purzos-ofx](https://github.com/purzbeats/purzos-ofx), MIT, commit `a7adb40f5be5c5c26afdfed08de3b5ce6ec4990c` | 12 clean-room Rust/WASM mobile ports from a 64-effect source inventory; compile validation pending | 12 native SkSL entries generated and indexed; shader validation pending | 12 native WGSL packages generated; Naga validation pending |
 | CraftPlugins | [qwertyonek/craft-plugins](https://github.com/qwertyonek/craft-plugins), MIT, commit `c50a4b51e58dbfac3aa0a9cfd945d023aeb011e6` | 10 API-v1 WASM modules in the Android plug-in bundle | Not yet ported | Not yet ported |
@@ -34,7 +35,7 @@ AM and CapCraft use separate native catalogues. The Kadro batch is added to AM's
 
 ## First clean-room NE-style batch
 
-The seven new modules use Ae's API-v1 WASM interface and independent Rust rendering code. They do not include Nova's decompiled implementation or assets.
+The seven new modules use Ae's API-v1 WASM interface and independent Rust rendering code. They do not include Nova's decompiled implementation or assets. The complete 25-module advanced batch has now passed the native per-effect render regression suite and API-v1 WASM compilation/manifest/export-symbol checks in GitHub Actions run 49357530150; the seven `org.effectcraft.necompat.*` modules are included in that successful batch. This is CI-level renderer validation, not yet proof of APK installation or on-device preview/export.
 
 | Display name | Module ID | Status / limits |
 |---|---|---|
@@ -63,6 +64,113 @@ NovaVision's v0.756.0 release notes publicly name the effects below. This table 
 | Looks: Neg Bleach Bypass | Native color-correction building blocks (`ec.color.huesaturation`, `ec.color.exposure`, `ec.color.colorbalance`) | No direct one-to-one built-in effect ID has been confirmed; do not count these building blocks as a completed exact port. |
 
 The native EffectCraft catalogue also includes related Blur, Distort, Generate, Simulation, Stylize, Color Correction and Transition entries. These native entries are available to the EffectCraft engine dependency used by the Android launcher, but each still requires final APK and on-device preview/export verification.
+
+## Native EffectCraft name-match review batch
+
+The metadata ledger emits `nova-native-reuse-candidates.json`, containing a 17-row exact-name review set plus a separate direct-reuse candidate list. The earlier 17-row prefilter counted each source `texture` input as if it were an editable parameter. That was not a valid parity test: a source texture is the effect input, not a control the user can edit.
+
+The corrected comparison excludes `texture` nodes before comparing parameter counts. All 17 exact-name rows then have a native parameter-count mismatch; **zero direct aliases are approved**. The rows below remain review leads only. They must not be routed to these native effects as-is. A future compatibility adapter must explicitly map IDs, types, ranges, units, defaults, options, keyframes and render behavior, or the effect needs a separate clean-room implementation. No Nova source payload is copied or executed.
+
+| Nova catalogue ID | Existing native EffectCraft ID |
+|---|---|
+| `nova.effect.aeapplycolorlut` | `ec.utility.applylut` |
+| `nova.effect.ae.arithmetic` | `ec.channel.arithmetic` |
+| `nova.effect.ae.beam` | `ec.generate.beam` |
+| `nova.effect.ae.channelblur` | `ec.blur.channel` |
+| `nova.effect.ae.ellipse` | `ec.generate.ellipse` |
+| `nova.effect.aehuesat` | `ec.color.huesaturation` |
+| `nova.effect.ae.iriswipe` | `ec.transition.iriswipe` |
+| `nova.effect.ae.median` | `ec.noise.median` |
+| `nova.effect.ae.noisehls` | `ec.noise.noisehls` |
+| `nova.effect.ae.removecolormatting` | `ec.channel.removecolormatting` |
+| `nova.effect.ae-shatter` | `ec.sim.shatter` |
+| `nova.effect.ae.simplechoker` | `ec.matte.simplechoker` |
+| `nova.effect.ae.solidcomposite` | `ec.channel.solidcomposite` |
+| `nova.effect.ae.spillsuppressor` | `ec.key.spill` |
+| `gm.custom.posterize` | `ec.stylize.posterize` |
+| `nova.effect.invert` | `ec.channel.invert` |
+| `nova.effect.unmult` | `ec.key.unmult` |
+
+## First executable archive subset (Ae main layout)
+
+The Android GLES adapter now has 616 source-approved archive effects: 583 single-pass definitions plus 33 reviewed multipass definitions. The single-pass subset is limited to one inputImg content texture and typed controls. The two-pass subset is limited to one content texture plus one or more full-resolution intermediate buffers; each non-final pass writes one declared buffer, and the final pass writes the output frame. The importer pins the 33 source IDs and rejects multi-target passes, buffer margins/scales, unsupported texture types, unsupported host state, unknown controls and undeclared globals. These 33 are selected from the 267 multipass image GLSL entries; the rest remain blocked.
+
+| Effect | Stable source ID |
+|---|---|
+| Alpha from Max Color | nova.effect.ae.alphafrommax |
+| Alpha Add | nova.effect.ae.alphaadd |
+| Alpha Levels | nova.effect.ae.alphalevels |
+| Exposure (AE) | nova.effect.ae.exposure |
+| Extract | nova.effect.ae.extract |
+| Posterize (AE) | nova.effect.ae.posterize |
+| Emboss (AE) | nova.effect.ae.emboss |
+| Noise Alpha | nova.effect.ae.noisealpha |
+| Noise HLS | nova.effect.ae.noisehls |
+| Mosaic | nova.effect.ae.mosaic |
+| Color Balance (HLS) | nova.effect.ae.colorbalancehls |
+| Brightness & Contrast (AE) | nova.effect.ae.brightnesscontrast |
+| Black & White (AE) | nova.effect.aeblackandwhite |
+
+This is a renderer registration batch, not yet physical-device pixel acceptance. GitHub Actions run [49548870899](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/49548870899) passed all 616 generated GLSL fragment shader validations and the Android ARM64 effect-crate type-check. The 1,375 remaining archive entries stay discoverable but blocked from Apply until their texture, pass, host-uniform and parameter contracts receive dedicated adapters. AM and CapCraft remain catalogue-only for this batch until their own native shader renderers are connected. The previously mentioned 197 reusable effects have not been reconciled by stable ID against this archive, so they are not double-counted or claimed as reused.
+
+### Reviewed multipass buffer-chain batch (Ae main layout)
+
+| Effect | Stable source ID |
+|---|---|
+| BCC Fast Film Glow | `nova.effect.bccfastfilmglow` |
+| Gaussian Blur | `nova.effect.gaussianblur` |
+| Box Blur (Blurrr) | `nova.effect.blurrr.box` |
+| Channel Blur (Blurrr) | `nova.effect.blurrr.channel` |
+| Defocus (Blurrr) | `nova.effect.blurrr.defocus` |
+| Dream Blur (Blurrr) | `nova.effect.blurrr.dream` |
+| Edge Softness (Blurrr) | `nova.effect.blurrr.edgesoftness` |
+| Focus Pull (Blurrr) | `nova.effect.blurrr.focuspull` |
+| Frosted Glass (Blurrr) | `nova.effect.blurrr.frostedglass` |
+| Grain + Blur (Blurrr) | `nova.effect.blurrr.grain` |
+| High Pass (Blurrr) | `nova.effect.blurrr.highpass` |
+| Mirror Blur (Blurrr) | `nova.effect.blurrr.mirror` |
+| Tilt-Shift Blur (Blurrr) | `nova.effect.blurrr.tilt` |
+| Unsharp Mask (Blurrr) | `nova.effect.blurrr.usm` |
+| Anamorphic Streak (Ultra Motion) | `nova.effect.ultramotion.anamorphic` |
+| Circular Mask Gaussian Blur (Ultra Motion) | `nova.effect.ultramotion.circularmaskgauss` |
+| Deep Bloom (Ultra Motion) | `nova.effect.ultramotion.deepbloom` |
+| Dream Bloom (Ultra Motion) | `nova.effect.ultramotion.dreambloom` |
+| Fake HDR (Ultra Motion) | `nova.effect.ultramotion.fakehdr` |
+| Classic Glow (Ultra Motion) | `nova.effect.ultramotion.glowclassic` |
+| Film Halation (Ultra Motion) | `nova.effect.ultramotion.halation` |
+| Unsharp Mask (VEGAS) | `nova.effect.vegasunsharpmask` |
+| Chromatic Glow (Ultra Motion) | `nova.effect.ultramotion.chromaticglow` |
+| Edge Blur (Ultra Motion) | `nova.effect.ultramotion.edgeblur` |
+| Radial Blur (AE) | `nova.effect.aeradialblur` |
+| BCC Pyramid Blur | `nova.effect.bccpyramidblur` |
+| BCC Ultra Glow | `nova.effect.bccultraglow` |
+| Drop Shadow | `nova.effect.dropshadow` |
+| Glow | `nova.effect.glow` |
+| S_Glow | `nova.effect.sglow` |
+| S_UltraGlow | `nova.effect.sultraglow` |
+| S_ZGlow | `nova.effect.szglow` |
+| Hexagon Blur (Ultra Motion) | `nova.effect.ultramotion.hexagonblur` |
+
+## PR #106 batch verification snapshot
+
+- Native crosswalk: 1,997 source catalogue rows were compared by normalized name against the 308-entry Ae native catalogue. CI found 133 exact-name candidates, 210 similar-name candidates, and 1,654 without a strong name match. These are review candidates only; name similarity does not establish parameter or pixel parity.
+- Per-effect ledger: GitHub Actions run [49358010849](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/49358010849) passed and uploaded `nova-per-effect-metadata-review-ledger` (artifact ID `16794360778`).
+- Clean-room batch: GitHub Actions run [49357530150](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/49357530150) passed native render regression tests for all 25 modules, compiled all 25 API-v1 WASM modules, verified manifest IDs and exports, and uploaded the WASM bundle (artifact ID `16794485380`). Seven modules are the independent NE-style compatibility batch.
+- Real Android launcher integration: GitHub Actions run [49460783835](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/49460783835) passed against pinned ArtCraft Android Builder v0.5.0 and EffectCraft v0.21.1. It generated the original CC0 prerequisites, restored the Android built-in WASM installer, compiled all 25 modules, and verified every module is embedded in the actual launcher-generation source. The source-integration artifact is `Ae-25-Effects-Real-Android-Launcher-Integration` (artifact ID `16841927816`). This does not yet constitute a signed APK or device verification.
+- ## 1,991 visual-effect catalogue batch (2026-12-15)
+
+The supplied archive contains 1,997 unique catalogue rows. Six entries in the `expressao` category are expression/controller helpers (Angle, Checkbox, Color, Point, Slider Control and TextEvo) whose own descriptions state that they do not draw an image. The shared visual-effect catalogue therefore contains **1,991 effect rows** and records those six helpers separately rather than presenting them as image effects.
+
+The build generator produces one shared 1,991-row discovery catalogue consumed by all three layout paths. In Ae/EffectCraft, **583 structurally approved single-input, single-pass GLSL effects** are generated as native `EffectSpec` entries with typed parameter bindings, an input texture and render trampolines. The remaining 1,408 rows remain metadata-only and are blocked via `is_catalog_only`. The importer rejects unsupported shader inputs, host globals, controls and texture dimensions; shader text alone is never treated as proof of compatibility.
+
+The AM importer still indexes all 1,991 rows with Chinese category labels and pending status. The CapCraft importer writes `android/app/src/main/assets/effects/nova-effects-catalog.json`, adds the categories/search path and displays a visible “待接入” card; tapping the card reports that its renderer is not ready. No fake `concat-effects/packages/nova-*` WGSL packages are created.
+
+This is a shared three-layout **discovery catalogue** with 583 native GLES renderer registrations in Ae; AM and CapCraft remain catalogue-only until their own native shader renderers are connected. GitHub Actions run [49541728125](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/49541728125) passed all 583 generated GLSL ES 3.00 shader validations and the Android ARM64 `effectcraft-effects` type-check. This verifies shader syntax and Rust integration types, not actual GPU pixel output, a completed APK, or device rendering.
+
+- The source inventory is divided into 1,412 single-pass image GLSL candidates, 267 multi-pass image GLSL effects, 196 special-stage GLSL effects, 103 JavaScript effects, and 13 entries without an implementation. These are engineering work batches, not runtime-success counts.
+- CapCraft catalogue validation passed in run [49523298580](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/49523298580), including 1,991 cards, 29 categories, pending-only application and idempotent import. AM catalogue validation also passed in run [49533568931](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/49533568931).
+- The older 197-effect set has not yet been matched by stable source/renderer IDs, so it is not counted as reused in this batch.
+- The archive's redistribution provenance, referenced assets (including cubemaps and thumbnails), multi-pass contracts, JavaScript controller API and special native stages remain separate gates; a metadata count must never be reported as a render-success count.
 
 ## Validation gates
 

@@ -7,6 +7,7 @@ import android.util.Log;
 import android.os.Build;
 import android.os.Process;
 
+import com.effectcraft.windowscompat.AexPePreflight;
 import com.effectcraft.windowscompat.RuntimeAssetInstaller;
 import com.effectcraft.windowscompat.WinlatorBionicRuntimeManager;
 
@@ -363,7 +364,9 @@ public final class WindowsCompatAndroidBridge {
                 INSTALL_STATUS.put(requestId, "RUNNING: 正在测试 AEX 插件 "
                         + (pluginIndex + 1) + "/" + plugins.size() + "：" + pluginName);
                 try {
-                    int machine = readPeMachine(plugin);
+                    AexPePreflight.Report peInfo = AexPePreflight.inspect(plugin);
+                    peInfo.requireLoadableCandidate();
+                    int machine = peInfo.machine;
                     Path host;
                     if (machine == 0x8664) {
                         host = hostDirectory.resolve("effectcraft-aex-host-x64.exe");
@@ -382,6 +385,7 @@ public final class WindowsCompatAndroidBridge {
                     writeSmokeTestImage(inputPng, 320, 240);
                     java.util.List<AexTrialResult> passedTrials = new java.util.ArrayList<>();
                     StringBuilder attemptLog = new StringBuilder();
+                    attemptLog.append("结构预检通过：").append(peInfo.summary()).append('\n');
 
                     // Auto compares every installed backend. Manual mode runs only the chosen backend.
                     int[] backendOrder = "fexcore".equals(backendPreference)

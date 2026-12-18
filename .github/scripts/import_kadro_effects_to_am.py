@@ -153,11 +153,22 @@ def parse_source(source: str) -> list[tuple[str, dict]]:
         if source_id not in NAME_ZH or source_id not in CATEGORY:
             continue
         params = parse_param_expr(m.group("params"), amount)
+        # The pinned upstream Double Vision shader reads a speed uniform even
+        # when older source metadata snapshots omit it from the call parameters.
+        # Keep the canonical parameter contract aligned with the shader for AM
+        # and downstream CapCraft WGSL generation.
+        if source_id == "fx.doubleVision" and not any(p.get("id") == "speed" for p in params):
+            params.append({
+                "id": "speed", "label": "速度", "type": "float",
+                "min": 0.0, "max": 10.0, "default": 3.0, "step": 0.1
+            })
         if len(params) > 8:
             raise SystemExit(f"{source_id}: exceeds AM's eight-parameter limit")
         if len({p["id"] for p in params}) != len(params):
             raise SystemExit(f"{source_id}: duplicate parameter IDs")
         shader = convert_glsl_to_sksl(m.group("glsl"), params)
+        if source_id == "fx.doubleVision":
+            assert any(p["id"] == "speed" for p in params), "Double Vision shader speed uniform has no AM control"
         key = "kadro-" + re.sub(r"[^a-z0-9]+", "-", source_id.removeprefix("fx.").lower()).strip("-")
         definition = {
             "id": key,

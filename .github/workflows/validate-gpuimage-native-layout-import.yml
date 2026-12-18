@@ -62,7 +62,7 @@ jobs:
           python3 -m py_compile .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
           python3 .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
           python3 .github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
-          test "$(find capcraft/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage.*' | wc -l)" -eq 8
+          test "$(find capcraft/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage-*' | wc -l)" -eq 8
           test -s capcraft/LICENSE-GPUIMAGE-APACHE-2.0.txt
           test -s absentmotion/shared/assets/effects/licenses/GPUIMAGE-APACHE-2.0.txt
           python3 - <<'PY'

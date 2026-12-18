@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! Offline PE/x86 instruction and control-flow reconstruction for desktop effect plug-ins.
 //!
 //! This is a static analysis aid, not a semantic Windows-to-Android compiler. It preserves the
@@ -220,6 +221,8 @@ pub(crate) fn reconstruct_pe(bytes: &[u8]) -> Result<Value, String> {
     let machine = u16_at(bytes, coff).ok_or("missing PE machine")?;
     let section_count = u16_at(bytes, coff + 2).ok_or("missing PE section count")? as usize;
     let optional_size = u16_at(bytes, coff + 16).ok_or("missing optional-header size")? as usize;
+    let coff_characteristics = u16_at(bytes, coff + 18).ok_or("missing PE COFF characteristics")?;
+    let is_dll = coff_characteristics & 0x2000 != 0;
     let optional = coff + 20;
     let magic = u16_at(bytes, optional).ok_or("missing PE optional-header magic")?;
     let (bitness, image_base, directory_relative, number_relative) = match magic {
@@ -227,16 +230,22 @@ pub(crate) fn reconstruct_pe(bytes: &[u8]) -> Result<Value, String> {
         0x20b => (64, u64_at(bytes, optional + 24).ok_or("missing PE32+ image base")?, 112usize, 108usize),
         _ => return Err(format!("unsupported PE optional-header magic 0x{magic:04x}")),
     };
+    let minimum_optional_size = if bitness == 64 { 112 } else { 96 };
+    if optional_size < minimum_optional_size {
+        return Err(format!("PE optional header is truncated: {optional_size} bytes, need at least {minimum_optional_size}"));
+    }
+    if optional.checked_add(optional_size).map_or(true, |end| end > bytes.len()) {
+        return Err("PE optional header extends beyond the input file".into());
+    }
+    let machine_matches_bitness = matches!((machine, bitness), (0x014c, 32) | (0x8664, 64));
+    if !machine_matches_bitness {
+        return Err(format!("PE machine 0x{machine:04x} does not match the {bitness}-bit optional header"));
+    }
     let architecture = match machine {
-        0x014c if bitness == 32 => "x86",
-        0x8664 if bitness == 64 => "x86-64",
-        0xaa64 => "ARM64",
-        0xa641 => "ARM64EC",
+        0x014c => "x86",
+        0x8664 => "x86-64",
         _ => "unknown",
     };
-    if !matches!(machine, 0x014c | 0x8664) {
-        return Err(format!("static x86 decoder does not support {architecture} PE machine 0x{machine:04x}"));
-    }
     let entry_rva = u32_at(bytes, optional + 16).ok_or("missing PE entrypoint RVA")?;
     let directory_count = u32_at(bytes, optional + number_relative).unwrap_or(0).min(16);
     let directory_start = optional + directory_relative;
@@ -259,6 +268,7 @@ pub(crate) fn reconstruct_pe(bytes: &[u8]) -> Result<Value, String> {
     let mut instruction_ir = Vec::new();
     let mut formatter = IntelFormatter::new();
     let mut block_starts = Vec::new();
+    let mut control_flow_edges = Vec::new();
     let mut truncated = false;
 
     for section in sections.iter().filter(|s| s.characteristics & 0x2000_0000 != 0 && s.raw_size > 0) {
@@ -326,6 +336,18 @@ pub(crate) fn reconstruct_pe(bytes: &[u8]) -> Result<Value, String> {
                         leaders.insert(target);
                     }
                     leaders.insert(next_ip);
+                    if control_flow_edges.len() < 50_000 {
+                        control_flow_edges.push(json!({
+                            "from": format!("0x{:x}", instruction.ip()),
+                            "to": format!("0x{target:x}"),
+                            "kind": "conditional_taken"
+                        }));
+                        control_flow_edges.push(json!({
+                            "from": format!("0x{:x}", instruction.ip()),
+                            "to": format!("0x{next_ip:x}"),
+                            "kind": "conditional_fallthrough"
+                        }));
+                    }
                 }
                 FlowControl::UnconditionalBranch => {
                     branch_count += 1;
@@ -333,10 +355,24 @@ pub(crate) fn reconstruct_pe(bytes: &[u8]) -> Result<Value, String> {
                     if target >= ip && target < ip.saturating_add(section.virtual_size.max(section.raw_size) as u64) {
                         leaders.insert(target);
                     }
+                    if control_flow_edges.len() < 50_000 {
+                        control_flow_edges.push(json!({
+                            "from": format!("0x{:x}", instruction.ip()),
+                            "to": format!("0x{target:x}"),
+                            "kind": "unconditional_branch"
+                        }));
+                    }
                 }
                 FlowControl::IndirectBranch => {
                     branch_count += 1;
                     indirect_branches += 1;
+                    if control_flow_edges.len() < 50_000 {
+                        control_flow_edges.push(json!({
+                            "from": format!("0x{:x}", instruction.ip()),
+                            "to": Value::Null,
+                            "kind": "indirect_branch"
+                        }));
+                    }
                 }
                 FlowControl::Call | FlowControl::IndirectCall => {
                     let target = instruction.near_branch_target();
@@ -344,6 +380,26 @@ pub(crate) fn reconstruct_pe(bytes: &[u8]) -> Result<Value, String> {
                         leaders.insert(target);
                     }
                     leaders.insert(next_ip);
+                    if control_flow_edges.len() < 50_000 {
+                        if matches!(flow, FlowControl::Call) && target != 0 {
+                            control_flow_edges.push(json!({
+                                "from": format!("0x{:x}", instruction.ip()),
+                                "to": format!("0x{target:x}"),
+                                "kind": "direct_call"
+                            }));
+                        } else {
+                            control_flow_edges.push(json!({
+                                "from": format!("0x{:x}", instruction.ip()),
+                                "to": Value::Null,
+                                "kind": "indirect_call"
+                            }));
+                        }
+                        control_flow_edges.push(json!({
+                            "from": format!("0x{:x}", instruction.ip()),
+                            "to": format!("0x{next_ip:x}"),
+                            "kind": "call_fallthrough"
+                        }));
+                    }
                 }
                 FlowControl::Return | FlowControl::Interrupt | FlowControl::XbeginXabortXend => {
                     leaders.insert(next_ip);
@@ -363,7 +419,22 @@ pub(crate) fn reconstruct_pe(bytes: &[u8]) -> Result<Value, String> {
 
     let block_count = leaders.len();
     block_starts.extend(leaders.iter().take(10_000).map(|address| format!("0x{address:x}")));
-    let notes = if truncated {
+    let has_executable_code = executable_bytes > 0;
+    let entry_point_in_executable_section = entry_rva != 0 && sections.iter().any(|section| {
+        section.characteristics & 0x2000_0000 != 0
+            && entry_rva >= section.virtual_address
+            && entry_rva < section.virtual_address.saturating_add(section.virtual_size.max(section.raw_size))
+    });
+    let structural_status = if !has_executable_code {
+        "metadata_only_no_executable_code"
+    } else if truncated {
+        "partial_static_ir"
+    } else {
+        "static_ir_recovered_not_native_recompiled"
+    };
+    let notes = if !has_executable_code {
+        "no file-backed executable section; metadata-only or incomplete PE image, so no instruction reconstruction was possible"
+    } else if truncated {
         "instruction cap reached; analysis is partial, not a complete rebuild"
     } else {
         "static instruction/CFG reconstruction only; no Windows API or AEX semantics are emulated"
@@ -373,16 +444,23 @@ pub(crate) fn reconstruct_pe(bytes: &[u8]) -> Result<Value, String> {
         "machine": format!("0x{machine:04x}"),
         "architecture": architecture,
         "bitness": bitness,
+        "coff_characteristics": format!("0x{coff_characteristics:04x}"),
+        "is_dll": is_dll,
+        "machine_matches_bitness": machine_matches_bitness,
         "image_base": format!("0x{image_base:x}"),
         "entry_point_rva": format!("0x{entry_rva:08x}"),
+        "entry_point_in_executable_section": entry_point_in_executable_section,
         "section_count": sections.len(),
         "executable_section_count": section_reports.len(),
+        "has_executable_code": has_executable_code,
         "executable_bytes": executable_bytes,
         "instruction_count": instruction_count,
         "invalid_instruction_count": invalid_instructions,
         "basic_block_candidates": block_count,
         "branch_count": branch_count,
         "indirect_branch_count": indirect_branches,
+        "control_flow_edge_count": control_flow_edges.len(),
+        "control_flow_edges": control_flow_edges,
         "imported_dll_count": import_count,
         "imported_dlls": imported_dlls,
         "imported_symbol_count": imported_symbols.len(),
@@ -395,7 +473,7 @@ pub(crate) fn reconstruct_pe(bytes: &[u8]) -> Result<Value, String> {
         "instruction_ir": instruction_ir,
         "basic_block_starts": block_starts,
         "truncated": truncated,
-        "status": "static_ir_recovered_not_native_recompiled",
+        "status": structural_status,
         "translation_pipeline": {
             "pe_structure": "completed",
             "import_export_and_relocation_inventory": "completed",
@@ -409,4 +487,194 @@ pub(crate) fn reconstruct_pe(bytes: &[u8]) -> Result<Value, String> {
         },
         "notes": notes,
     }))
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put_u16(bytes: &mut [u8], offset: usize, value: u16) {
+        bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn put_u32(bytes: &mut [u8], offset: usize, value: u32) {
+        bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn put_u64(bytes: &mut [u8], offset: usize, value: u64) {
+        bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn write_section(
+        bytes: &mut [u8],
+        offset: usize,
+        name: &[u8; 8],
+        virtual_address: u32,
+        raw_size: u32,
+        raw_offset: u32,
+        characteristics: u32,
+    ) {
+        bytes[offset..offset + 8].copy_from_slice(name);
+        put_u32(bytes, offset + 8, raw_size);
+        put_u32(bytes, offset + 12, virtual_address);
+        put_u32(bytes, offset + 16, raw_size);
+        put_u32(bytes, offset + 20, raw_offset);
+        put_u32(bytes, offset + 36, characteristics);
+    }
+
+    fn minimal_pe(machine: u16, magic: u16, section_name: &[u8; 8], section_flags: u32) -> Vec<u8> {
+        let optional_size = if magic == 0x20b { 112usize } else { 96usize };
+        let mut bytes = vec![0u8; 0x210];
+        bytes[0..2].copy_from_slice(b"MZ");
+        put_u32(&mut bytes, 0x3c, 0x80);
+        bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
+        let coff = 0x84;
+        put_u16(&mut bytes, coff, machine);
+        put_u16(&mut bytes, coff + 2, 1);
+        put_u16(&mut bytes, coff + 16, optional_size as u16);
+        put_u16(&mut bytes, coff + 18, 0x2002);
+        let optional = coff + 20;
+        put_u16(&mut bytes, optional, magic);
+        put_u32(&mut bytes, optional + 16, 0x1000);
+        if magic == 0x20b {
+            put_u64(&mut bytes, optional + 24, 0x0000_0001_4000_0000);
+            put_u32(&mut bytes, optional + 108, 0);
+        } else {
+            put_u32(&mut bytes, optional + 28, 0x0040_0000);
+            put_u32(&mut bytes, optional + 92, 0);
+        }
+        let section = optional + optional_size;
+        write_section(&mut bytes, section, section_name, 0x1000, 16, 0x200, section_flags);
+        // Conditional branch, two fall-through NOPs, RET, then padding NOPs.
+        bytes[0x200..0x210].copy_from_slice(&[
+            0x75, 0x02, 0x90, 0x90, 0xC3, 0x90, 0x90, 0x90,
+            0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90,
+        ]);
+        bytes
+    }
+
+    fn pe_with_imports_exports_relocations() -> Vec<u8> {
+        let optional_size = 240usize;
+        let mut bytes = vec![0u8; 0x420];
+        bytes[0..2].copy_from_slice(b"MZ");
+        put_u32(&mut bytes, 0x3c, 0x80);
+        bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
+        let coff = 0x84;
+        put_u16(&mut bytes, coff, 0x8664);
+        put_u16(&mut bytes, coff + 2, 2);
+        put_u16(&mut bytes, coff + 16, optional_size as u16);
+        put_u16(&mut bytes, coff + 18, 0x2002);
+        let optional = coff + 20;
+        put_u16(&mut bytes, optional, 0x20b);
+        put_u32(&mut bytes, optional + 16, 0x1000);
+        put_u64(&mut bytes, optional + 24, 0x0000_0001_4000_0000);
+        put_u32(&mut bytes, optional + 108, 16);
+        let directories = optional + 112;
+        put_u32(&mut bytes, directories, 0x2000);
+        put_u32(&mut bytes, directories + 4, 40);
+        put_u32(&mut bytes, directories + 8, 0x2050);
+        put_u32(&mut bytes, directories + 12, 40);
+        put_u32(&mut bytes, directories + 40, 0x20F0);
+        put_u32(&mut bytes, directories + 44, 10);
+        let sections = optional + optional_size;
+        write_section(
+            &mut bytes, sections, b".text\0\0\0", 0x1000, 16, 0x200, 0x6000_0020,
+        );
+        write_section(
+            &mut bytes, sections + 40, b".rdata\0\0", 0x2000, 0x200, 0x220, 0x4000_0040,
+        );
+        bytes[0x200..0x210].copy_from_slice(&[
+            0x75, 0x02, 0x90, 0x90, 0xC3, 0x90, 0x90, 0x90,
+            0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90,
+        ]);
+
+        // Export directory: one exported symbol, EffectMain.
+        put_u32(&mut bytes, 0x220 + 24, 1);
+        put_u32(&mut bytes, 0x220 + 32, 0x20C0);
+        put_u32(&mut bytes, 0x220 + 0xC0, 0x20D0);
+        bytes[0x220 + 0xD0..0x220 + 0xD0 + 11].copy_from_slice(b"EffectMain\0");
+
+        // Import directory: KERNEL32.dll!CreateFileW.
+        put_u32(&mut bytes, 0x220 + 0x50, 0x2070);
+        put_u32(&mut bytes, 0x220 + 0x5C, 0x20E0);
+        put_u32(&mut bytes, 0x220 + 0x60, 0x2080);
+        bytes[0x300..0x300 + 13].copy_from_slice(b"KERNEL32.dll\0");
+        put_u64(&mut bytes, 0x220 + 0x70, 0x2090);
+        put_u16(&mut bytes, 0x220 + 0x90, 0);
+        bytes[0x220 + 0x92..0x220 + 0x92 + 12].copy_from_slice(b"CreateFileW\0");
+
+        // One DIR64 base relocation at RVA 0x1008.
+        put_u32(&mut bytes, 0x220 + 0xF0, 0x1000);
+        put_u32(&mut bytes, 0x220 + 0xF4, 10);
+        put_u16(&mut bytes, 0x220 + 0xF8, 0xA008);
+        bytes
+    }
+
+    #[test]
+    fn decodes_x64_instructions_and_conditional_control_flow() {
+        let bytes = minimal_pe(0x8664, 0x20b, b".text\0\0\0", 0x6000_0020);
+        let report = reconstruct_pe(&bytes).expect("valid x64 PE should be analyzed");
+        assert_eq!(report["architecture"], "x86-64");
+        assert_eq!(report["instruction_count"], 15);
+        assert_eq!(report["branch_count"], 1);
+        assert_eq!(report["control_flow_edge_count"], 2);
+        assert!(report["has_executable_code"].as_bool().unwrap());
+        assert_eq!(report["status"], "static_ir_recovered_not_native_recompiled");
+        assert_eq!(report["control_flow_edges"][0]["kind"], "conditional_taken");
+    }
+
+    #[test]
+    fn decodes_x86_pe32() {
+        let bytes = minimal_pe(0x014c, 0x10b, b".text\0\0\0", 0x6000_0020);
+        let report = reconstruct_pe(&bytes).expect("valid x86 PE should be analyzed");
+        assert_eq!(report["architecture"], "x86");
+        assert_eq!(report["bitness"], 32);
+        assert!(report["has_executable_code"].as_bool().unwrap());
+    }
+
+    #[test]
+    fn rejects_metadata_only_aex_without_executable_code() {
+        let mut bytes = minimal_pe(0x8664, 0x20b, b".rdata\0\0", 0x4000_0040);
+        bytes[0x200..0x210].copy_from_slice(b"PiPL\0EffectMain\0");
+        let report = reconstruct_pe(&bytes).expect("metadata-only PE still has a safe structural report");
+        assert!(report["is_dll"].as_bool().unwrap());
+        assert!(!report["has_executable_code"].as_bool().unwrap());
+        assert_eq!(report["instruction_count"], 0);
+        assert_eq!(report["status"], "metadata_only_no_executable_code");
+        assert_eq!(report["notes"], "no file-backed executable section; metadata-only or incomplete PE image, so no instruction reconstruction was possible");
+    }
+
+    #[test]
+    fn rejects_mismatched_machine_and_optional_header_bitness() {
+        let bytes = minimal_pe(0x014c, 0x20b, b".text\0\0\0", 0x6000_0020);
+        let error = reconstruct_pe(&bytes).expect_err("x86 machine must not accept a PE32+ header");
+        assert!(error.contains("does not match the 64-bit optional header"));
+    }
+
+    #[test]
+    fn inventories_imports_exports_and_base_relocations() {
+        let bytes = pe_with_imports_exports_relocations();
+        let report = reconstruct_pe(&bytes).expect("valid PE tables should be parsed");
+        assert_eq!(report["imported_dll_count"], 1);
+        assert_eq!(report["imported_dlls"][0], "KERNEL32.dll");
+        assert_eq!(report["imported_symbol_count"], 1);
+        assert_eq!(report["imported_symbols"][0]["name"], "CreateFileW");
+        assert_eq!(report["exported_symbol_count"], 1);
+        assert_eq!(report["exported_symbols"][0], "EffectMain");
+        assert_eq!(report["base_relocation_count"], 1);
+        assert_eq!(report["base_relocations"][0]["type_name"], "DIR64");
+    }
+
+    #[test]
+    fn rejects_truncated_optional_header_and_section_data() {
+        let mut optional_truncated = minimal_pe(0x8664, 0x20b, b".text\0\0\0", 0x6000_0020);
+        put_u16(&mut optional_truncated, 0x84 + 16, 64);
+        assert!(reconstruct_pe(&optional_truncated).unwrap_err().contains("optional header is truncated"));
+
+        let mut section_truncated = minimal_pe(0x8664, 0x20b, b".text\0\0\0", 0x6000_0020);
+        let section = 0x98 + 112;
+        put_u32(&mut section_truncated, section + 16, 0x400);
+        assert!(reconstruct_pe(&section_truncated).unwrap_err().contains("extends beyond the input file"));
+    }
 }

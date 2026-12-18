@@ -1,0 +1,35 @@
+name: Validate adaptive Android render-cache memory budget
+
+on:
+  pull_request:
+    branches:
+      - Qianqian442-patch-1
+    paths:
+      - "vendor/effectcraft/crates/render/src/cache.rs"
+      - ".github/workflows/validate-adaptive-render-cache.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: adaptive-render-cache-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  render-cache:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the stability test
+        uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Test adaptive memory budget policy
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-render --lib adaptive_memory_budget_tests
+      - name: Test shared layer-cache insertion
+        working-directory: vendor/effectcraft
+        run: cargo test -p effectcraft-render --lib shared_insert_tests
+      - name: Type-check the render engine
+        working-directory: vendor/effectcraft
+        run: cargo check -p effectcraft-render

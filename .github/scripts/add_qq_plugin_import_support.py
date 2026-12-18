@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Route QQ-received plug-in files to Ae and open the plug-in picker in QQ's receive folder."""
+"""Route shared plug-in files to Ae through Android SAF; keep QQ share intents compatible."""
 from __future__ import annotations
 
 import os
@@ -72,7 +72,7 @@ def patch_saf_bridge(builder: Path) -> None:
         return
 
     request_anchor = "        pub fn request_save(&self, id: u64, name: &str) -> Result<(), String> {\n"
-    request = r'''        /// Open the system picker in QQ's ordinary shared receive directory first.
+    request = r'''        /// Open the unrestricted Android system document picker for plug-in files.
         pub fn request_plugin_open(&self, id: u64) -> Result<(), String> {
             self.vm
                 .attach_current_thread(|env| -> jni::errors::Result<()> {
@@ -93,8 +93,8 @@ def patch_saf_bridge(builder: Path) -> None:
     source = once(source, request_anchor, request + request_anchor, "QQ plug-in SAF request bridge")
 
     worker_anchor = "        fn wait_answer_worker(&self, id: u64, timeout: Duration) -> Result<PickAnswer, String> {\n"
-    worker = r'''        /// Worker-thread picker used only by plug-in import. It starts in QQ's receive folder
-        /// when that public folder exists, then falls back to shared Download/Documents.
+    worker = r'''        /// Worker-thread picker used only by plug-in import. The system picker can navigate
+        /// all document providers and shared folders that Android grants to this app.
         pub fn pick_plugin_open_blocking_worker(&self, id: u64, timeout: Duration) -> Result<PickAnswer, String> {
             self.request_plugin_open(id)?;
             self.wait_answer_worker(id, timeout)
@@ -113,40 +113,16 @@ def patch_saf_activity(builder: Path) -> None:
         return
 
     anchor = "    private void launchSafOpenPicker(long id, boolean multiple) {\n"
-    methods = r'''    // EFFECTCRAFT_ANDROID_QQ_PLUGIN_IMPORT_V1
+    methods = r'''
+    // EFFECTCRAFT_ANDROID_QQ_PLUGIN_IMPORT_V1
     /**
-     * The dedicated plug-in picker starts in QQ's usual shared receive folder when it exists.
-     * Files stored inside QQ's private Android/data area cannot be browsed by other apps; for
-     * those, use QQ's Share / Open with Ae action, which delivers a granted content:// URI.
+     * Open the normal Android system document picker for plug-in files.
+     * It is deliberately not rooted in QQ: users can navigate Recent, internal storage,
+     * Download, Documents, removable volumes and installed document/cloud providers.
+     * QQ remains supported through its Share / Open-with Ae content-URI handoff.
      */
     public void safRequestPluginOpen(long id) {
-        requestAllFilesAccessThen(() -> launchSafPluginOpenPicker(id));
-    }
-
-    private Uri preferredPluginReceiveFolderUri() {
-        try {
-            File root = Environment.getExternalStorageDirectory().getCanonicalFile();
-            String[] candidates = {
-                "Tencent/QQfile_recv",
-                "QQfile_recv",
-                "Download/QQfile_recv",
-                "Download/QQ",
-                "Download",
-                "Documents"
-            };
-            for (String relative : candidates) {
-                File folder = new File(root, relative).getCanonicalFile();
-                String prefix = root.getPath() + File.separator;
-                if (!folder.getPath().startsWith(prefix) || !folder.isDirectory()) continue;
-                String documentId = "primary:" + relative.replace(File.separatorChar, '/');
-                return DocumentsContract.buildDocumentUri(
-                    "com.android.externalstorage.documents", documentId);
-            }
-        } catch (Exception error) {
-            Log.i(TAG, "Could not resolve QQ's shared receive folder; using Download.", error);
-        }
-        return DocumentsContract.buildDocumentUri(
-            "com.android.externalstorage.documents", "primary:Download");
+        runOnUiThread(() -> launchSafPluginOpenPicker(id));
     }
 
     private void launchSafPluginOpenPicker(long id) {
@@ -154,16 +130,17 @@ def patch_saf_activity(builder: Path) -> None:
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("*/*");
-            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, preferredPluginReceiveFolderUri());
+            // Download is only the initial view; the system document picker remains fully navigable.
+            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
+                DocumentsContract.buildDocumentUri(
+                    "com.android.externalstorage.documents", "primary:Download"));
             intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             requestIds.put(REQ_OPEN, id);
             startActivityForResult(intent, REQ_OPEN);
         } catch (Exception error) {
-            enqueueError(id, "open", "无法打开 QQ 插件接收目录，请从 QQ 使用“分享/其他应用打开 → Ae”："
-                + error.toString());
+            enqueueError(id, "open", "无法打开系统插件文件选择器：" + error.toString());
         }
     }
 
@@ -180,14 +157,14 @@ def patch_android_shell(builder: Path) -> None:
         return
 
     fn_anchor = "fn saf_dialog_async(bridge: saf::Bridge, state: Arc<SafState>, dialog: effectcraft_ui_egui::FileDialog, done: effectcraft_ui_egui::DialogDone) {\n"
-    helper = r'''/// Open the Android system picker at QQ's shared receive folder for plug-in file types.
+    helper = r'''/// Open the unrestricted Android system document picker for plug-in file types.
 fn saf_open_plugin_paths(bridge: &saf::Bridge, state: &SafState) -> Vec<String> {
     let id = saf_next_id(state);
     match bridge.pick_plugin_open_blocking_worker(id, saf::PICK_TIMEOUT) {
         Ok(saf::PickAnswer::Paths(paths)) => paths,
         Ok(saf::PickAnswer::Cancelled) => Vec::new(),
         Err(error) => {
-            log::error!("Android QQ plug-in picker: {error}");
+            log::error!("Android plug-in document picker: {error}");
             Vec::new()
         }
     }
@@ -250,9 +227,6 @@ def main() -> None:
     patch_saf_bridge(builder)
     patch_saf_activity(builder)
     patch_android_shell(builder)
-    print("QQ plug-in handoff and QQfile_recv-first Android picker are installed.")
-    print("Project imports keep their existing Download picker and incoming project routing.")
-    print("QQ-private Android/data files remain supported through QQ's Share/Open-with content URI grant.")
 
 
 if __name__ == "__main__":

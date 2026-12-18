@@ -30,7 +30,10 @@ on:
       - 'docs/android-arm64-desktop-plugin-compatibility.md'
       - 'windows-compat/android-runtime/**'
       - 'windows-compat/aex-reconstruction/**'
+      - 'windows-compat/tools/AexPePreflightSelfTest.java'
       - '.github/scripts/verify_aggressive_port_trial.py'
+      - '.github/scripts/inspect_adobe_ae_native_pe.py'
+      - '.github/scripts/test_inspect_adobe_ae_native_pe.py'
 
 concurrency:
   group: desktop-plugin-adapter-validation-${{ github.ref }}
@@ -65,6 +68,12 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      - name: Set up Java 17 for AEX PE preflight tests
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: Configure Android shared-storage SAF fallback in the validation checkout
         env:
@@ -114,8 +123,17 @@ jobs:
             windows-compat/tools/patch_box64_posix_spawn_bionic.py \
             windows-compat/tools/patch_box64_box32_alloc_bionic.py \
             windows-compat/tools/pe_audit.py \
-            .github/scripts/verify_aggressive_port_trial.py
+            .github/scripts/verify_aggressive_port_trial.py \
+            .github/scripts/inspect_adobe_ae_native_pe.py \
+            .github/scripts/test_inspect_adobe_ae_native_pe.py
           python3 .github/scripts/verify_aggressive_port_trial.py
+          python3 .github/scripts/test_inspect_adobe_ae_native_pe.py
+          cargo test --manifest-path windows-compat/aex-reconstruction/Cargo.toml
+          mkdir -p "$RUNNER_TEMP/aex-pe-preflight-test"
+          javac -d "$RUNNER_TEMP/aex-pe-preflight-test" \
+            windows-compat/android-runtime/src/main/java/com/effectcraft/windowscompat/AexPePreflight.java \
+            windows-compat/tools/AexPePreflightSelfTest.java
+          java -ea -cp "$RUNNER_TEMP/aex-pe-preflight-test" com.effectcraft.windowscompat.AexPePreflightSelfTest
           bash windows-compat/android-runtime/exec-bridge/tests/run_host_tests.sh
 
       - name: Apply the same plug-in patches used by the APK build
@@ -123,6 +141,7 @@ jobs:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/effectcraft
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
         run: |
+          set -x
           python3 .github/scripts/add_plugin_import_button.py
           python3 .github/scripts/add_zip_plugin_support.py
           python3 .github/scripts/add_desktop_plugin_package_support.py
@@ -135,13 +154,21 @@ jobs:
           grep -Fq 'pub mod plugin_migration;' effectcraft/crates/ui-egui/src/lib.rs
           grep -Fq 'looks_like_plugin_archive' effectcraft/crates/ui-egui/src/plugin_migration.rs
           grep -Fq 'safRequestPluginOpen' artcraft/templates/android/SafActivity.java
-          grep -Fq 'Tencent/QQfile_recv' artcraft/templates/android/SafActivity.java
+          # The picker starts at Download only as a convenience; it must remain the normal,
+          # unrestricted Android document picker rather than being pinned to a QQ directory.
+          grep -Fq 'Intent.ACTION_OPEN_DOCUMENT' artcraft/templates/android/SafActivity.java
+          grep -Fq 'Intent.CATEGORY_OPENABLE' artcraft/templates/android/SafActivity.java
+          grep -Fq 'DocumentsContract.EXTRA_INITIAL_URI' artcraft/templates/android/SafActivity.java
+          grep -Fq 'system document picker remains fully navigable' artcraft/templates/android/SafActivity.java
+          grep -Fq 'Share / Open-with Ae content-URI handoff' artcraft/templates/android/SafActivity.java
+          ! grep -Fq 'Tencent/QQfile_recv' artcraft/templates/android/SafActivity.java
           grep -Fq 'pick_plugin_open_blocking_worker' artcraft/templates/android/saf_bridge.rs
           grep -Fq 'saf_open_plugin_paths' artcraft/lib/build-common.sh
           python3 .github/scripts/add_home_lan_account_gate.py
           # The dedicated advanced desktop plug-in migration entry must be visible in Ae.
-          grep -Fq '电脑插件高级移植（自动比较完整度 + 强制兼容）' effectcraft/crates/ui-egui/src/header.rs
-          grep -Fq '未实测的路线不会标记为成功' effectcraft/crates/ui-egui/src/header.rs
+          # The migration UI is rendered from plugin_migration.rs, not the toolbar header.
+          grep -Fq 'Windows x86/x64 兼容运行环境' effectcraft/crates/ui-egui/src/plugin_migration.rs
+          grep -Fq '逐个测试导入包中的全部 AEX 插件' effectcraft/crates/ui-egui/src/plugin_migration.rs
           ! grep -Fq '导入 DeepSeek 本地模型包（ZIP）' effectcraft/crates/ui-egui/src/header.rs
           ! grep -Fq 'import_ai' effectcraft/crates/ui-egui/src/header.rs
           grep -Fq '结果页会展示检测到的每个插件的全部适用路线' effectcraft/crates/ui-egui/src/plugin_migration.rs
@@ -157,7 +184,21 @@ jobs:
           ! grep -Fq 'MigrationMode::ForceCompatibility' effectcraft/crates/ui-egui/src/plugin_migration.rs
           ! grep -Fq 'MigrationMode::AggressivePort' effectcraft/crates/ui-egui/src/plugin_migration.rs
           grep -Fq '该选择目前记录为优先路线，不代表已执行转译或已安装。' effectcraft/crates/ui-egui/src/plugin_migration.rs
-          grep -Fq 'AI 插件和模型请前往模型管理' effectcraft/crates/ui-egui/src/header.rs
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path.cwd().parent / ".github/scripts/add_plugin_import_button.py"
+          if not script.is_file():
+              script = Path(".github/scripts/add_plugin_import_button.py")
+          source = script.read_text(encoding="utf-8")
+          assert "AI plug-in ZIP import and model downloads are intentionally handled only by the in-app 模型管理 screen." in source
+          manager = Path("android-ai-plugin/app/src/main/java/com/artcraft/effectcraft/aiassistant/PluginManagerActivity.kt")
+          if not manager.is_file():
+              manager = Path.cwd().parent / "android-ai-plugin/app/src/main/java/com/artcraft/effectcraft/aiassistant/PluginManagerActivity.kt"
+          ui = manager.read_text(encoding="utf-8")
+          assert 'text = "导入 AI 插件包 ZIP"' in ui
+          assert 'text = "直接下载 DeepSeek 本地模型（约 1.02 GB）"' in ui
+          print("Verified the dedicated in-app AI model manager owns ZIP import and model download.")
+          PY
           # AI plugin/model package import and model download belong to the dedicated model manager.
           grep -Fq '导入 AI 插件包 ZIP' android-ai-plugin/app/src/main/java/com/artcraft/effectcraft/aiassistant/PluginManagerActivity.kt
           grep -Fq '直接下载 DeepSeek 本地模型' android-ai-plugin/app/src/main/java/com/artcraft/effectcraft/aiassistant/PluginManagerActivity.kt

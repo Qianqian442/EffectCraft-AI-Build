@@ -99,23 +99,27 @@ def main() -> None:
     elif "minSdk = 28" not in lg:
         raise SystemExit("Unexpected llama.cpp Android library minSdk; refusing an unsafe patch.")
 
-    # The host APK generator already places AGP and Kotlin Gradle plugins on the
-    # shared build classpath. Resolving version-catalog aliases again in this included
-    # library module causes Gradle's "plugin already on the classpath with an unknown
-    # version" error. Apply the host-resolved plugin implementations without requesting
-    # a second plugin version.
+    # AGP 9.4.1 supplies Kotlin compilation to every Android module. Keep the
+    # Android library plugin, but remove the legacy Kotlin Android plugin entirely;
+    # applying org.jetbrains.kotlin.android alongside built-in Kotlin fails with
+    # "Cannot add extension with name 'kotlin'".
     old_plugin_block = """plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.jetbrains.kotlin.android)
 }"""
     new_plugin_block = """plugins {
     id("com.android.library")
+}"""
+    intermediate_plugin_block = """plugins {
+    id("com.android.library")
     id("org.jetbrains.kotlin.android")
 }"""
     if old_plugin_block in lg:
-        lg = once(lg, old_plugin_block, new_plugin_block, "llama.cpp host Gradle plugin classpath alignment")
+        lg = once(lg, old_plugin_block, new_plugin_block, "llama.cpp AGP built-in Kotlin migration")
+    elif intermediate_plugin_block in lg:
+        lg = once(lg, intermediate_plugin_block, new_plugin_block, "llama.cpp removal of legacy Kotlin Android plugin")
     elif new_plugin_block not in lg:
-        raise SystemExit("Unexpected llama.cpp Android library plugin block; refusing an unsafe Gradle patch.")
+        raise SystemExit("Unexpected llama.cpp Android library plugin block; refusing an unsafe AGP 9 migration.")
     if "minSdk = 28" not in lg:
         raise SystemExit("DeepSeek runtime minSdk did not remain at API 28 after Gradle plugin alignment.")
     lib_gradle.write_text(lg, encoding="utf-8")
@@ -178,9 +182,9 @@ def main() -> None:
 }}"""
     plugins_new = """plugins {{
     id 'com.android.application' version '{GRADLE_PLUGIN_VERSION}'
-    id 'org.jetbrains.kotlin.android' version '2.0.21'
+    id 'org.jetbrains.kotlin.android' version '2.4.21'
 }}"""
-    if "org.jetbrains.kotlin.android' version '2.0.21'" not in g:
+    if "org.jetbrains.kotlin.android' version '2.4.21'" not in g:
         g = once(g, plugins_old, plugins_new, "Kotlin Android application plugin")
 
     dep_anchor = "    implementation 'androidx.games:games-activity:4.4.0'\n"
@@ -192,7 +196,7 @@ def main() -> None:
         g = once(g, dep_anchor, dep_add, "DeepSeek inference runtime dependencies")
 
     bom_old = "implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')"
-    bom_new = "implementation platform('org.jetbrains.kotlin:kotlin-bom:2.0.21')"
+    bom_new = "implementation platform('org.jetbrains.kotlin:kotlin-bom:2.4.21')"
     if bom_old in g:
         g = once(g, bom_old, bom_new, "Kotlin BOM alignment")
 
@@ -213,10 +217,10 @@ project(':ai-runtime').projectDir = file('{ai_runtime_project_dir}')
     catalog_target = gradle_dir / "gradle" / "libs.versions.toml"
     catalog_target.parent.mkdir(parents=True, exist_ok=True)
     catalog_text = catalog_source.read_text(encoding="utf-8")
-    catalog_text = catalog_text.replace('agp = "8.13.2"', 'agp = "8.7.3"')
-    catalog_text = catalog_text.replace('kotlin = "2.3.0"', 'kotlin = "2.0.21"')
-    if 'agp = "8.7.3"' not in catalog_text or 'kotlin = "2.0.21"' not in catalog_text:
-        raise SystemExit("Could not align the embedded llama.cpp version catalog with the host Android Gradle Plugin.")
+    catalog_text = catalog_text.replace('agp = "8.13.2"', 'agp = "9.4.1"')
+    catalog_text = catalog_text.replace('kotlin = "2.3.0"', 'kotlin = "2.4.21"')
+    if 'agp = "9.4.1"' not in catalog_text or 'kotlin = "2.4.21"' not in catalog_text:
+        raise SystemExit("Could not align the embedded llama.cpp version catalog with the unified AGP 9.4.1 / Kotlin 2.4.21 host.")
     catalog_target.write_text(catalog_text, encoding="utf-8")
 """
     if "EFFECTCRAFT_AI_CATALOG" not in g:

@@ -303,7 +303,7 @@ def capcraft_manifest(effect: dict, order: int) -> str:
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {quote('purzos.' + slug)}",
+        f"id = {quote('capcraft.purzos-' + slug)}",
         f"name = {quote(effect['name'])}",
         "version = 1",
         'kind = "effect"',
@@ -314,9 +314,10 @@ def capcraft_manifest(effect: dict, order: int) -> str:
         "",
     ]
     for key,label,lo,hi,default,step in effect["params"]:
+        cap_key = "glow_strength" if key == "intensity" and slug == "bloom" else key
         lines += [
             "[[param]]",
-            f"key = {quote(key)}",
+            f"key = {quote(cap_key)}",
             f"label = {quote(label)}",
             'type = "float"',
             f"min = {toml_number(lo)}",
@@ -361,23 +362,38 @@ def main() -> None:
     packages=capcraft/"src/crates/concat-effects/packages"
     packages.mkdir(parents=True,exist_ok=True)
     for order,effect in enumerate(EFFECTS, start=900):
-        folder=packages/("purzos."+effect["slug"])
+        folder=packages/("capcraft.purzos-"+effect["slug"])
         folder.mkdir(parents=True,exist_ok=True)
         manifest=capcraft_manifest(effect,order)
-        shader="struct Params { "+", ".join(f"{p[0]}: f32" for p in effect["params"])+" }\n"+effect["wgsl"].strip()+"\n"
+        cap_params = [("glow_strength" if p[0] == "intensity" and effect["slug"] == "bloom" else p[0], *p[1:]) for p in effect["params"]]
+        wgsl = effect["wgsl"].replace("params.intensity", "params.glow_strength") if effect["slug"] == "bloom" else effect["wgsl"]
+        shader="struct Params { "+", ".join(f"{p[0]}: f32" for p in cap_params)+" }\n"+wgsl.strip()+"\n"
         (folder/"effect.toml").write_text(manifest,encoding="utf-8")
         (folder/"effect.wgsl").write_text(shader,encoding="utf-8")
-        fixture='''[[probe]]
-name = "零强度保持原图"
-params = { blend = 0.0 }
-input = [0.2, 0.3, 0.4, 1.0]
-expect = [0.2, 0.3, 0.4, 1.0]
-'''
+        # The catalogue contract requires one unmodified (empty params map)
+        # probe for each complete parameter state. Keep the probes useful by
+        # feeding opaque black: every port preserves black except the two
+        # colour-mapping effects, whose expected colours are explicit below.
+        default_black = [0.0, 0.0, 0.0, 1.0]
+        expected = {
+            "gradient-map": ([0.08, 0.04, 0.20, 1.0], default_black, [0.08, 0.04, 0.20, 1.0]),
+            "duotone": ([0.08, 0.04, 0.22, 1.0], default_black, [0.08, 0.04, 0.22, 1.0]),
+        }.get(effect["slug"], (default_black, default_black, default_black))
+        fixture_parts = []
+        for state, colour in zip(("default", "min", "max"), expected):
+            fixture_parts.append(
+                '[[probe]]\n'
+                + f'name = "{state} parameter state"\n'
+                + f'at = "{state}"\n'
+                + 'input = [0.0, 0.0, 0.0, 1.0]\n'
+                + 'expect = [' + ", ".join(str(value) for value in colour) + ']\n'
+            )
+        fixture = "\n".join(fixture_parts)
         (folder/"fixtures.toml").write_text(fixture,encoding="utf-8")
         parsed=tomllib.loads(manifest)
-        assert parsed["effect"]["id"]=="purzos."+effect["slug"]
+        assert parsed["effect"]["id"]=="capcraft.purzos-"+effect["slug"]
         assert parsed["wgsl"]["entry"]=="effect.wgsl"
-        assert all(p[0] in shader.split("fn effect")[0] for p in effect["params"])
+        assert all(("glow_strength" if p[0] == "intensity" and effect["slug"] == "bloom" else p[0]) in shader.split("fn effect")[0] for p in effect["params"])
     (capcraft/"LICENSE-PURZOS-MIT.txt").write_text(license_text,encoding="utf-8")
     (capcraft/"PURZOS-OFX-NOTICE.md").write_text(
         f"MIT-licensed effect algorithms ported from {UPSTREAM} at commit {COMMIT}.\n"

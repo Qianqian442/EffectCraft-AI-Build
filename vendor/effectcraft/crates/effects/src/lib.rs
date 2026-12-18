@@ -51,6 +51,8 @@ pub mod paint;
 mod perspective;
 mod perspective2;
 pub mod plugin;
+#[cfg(target_os = "android")]
+mod nova_runtime;
 pub mod psim;
 pub mod puppet;
 pub mod roto;
@@ -692,18 +694,37 @@ pub fn registry() -> &'static [EffectSpec] {
 
 /// A built-in effect or a registered plug-in by id.
 pub fn find(id: &str) -> Option<&'static EffectSpec> {
-    registry().iter().find(|s| s.id == id).or_else(|| plugin::plugins().into_iter().find(|s| s.id == id))
+    #[cfg(target_os = "android")]
+    nova_runtime::register_bundled();
+    registry().iter().find(|s| s.id == id)
+        .or_else(|| plugin::plugins().into_iter().find(|s| s.id == id))
+        .or_else(|| {
+            #[cfg(target_os = "android")]
+            { nova_runtime::runnable().iter().find(|s| s.id == id) }
+            #[cfg(not(target_os = "android"))]
+            { None }
+        })
+        .or_else(|| {
+            #[cfg(target_os = "android")]
+            { nova_runtime::catalog_only().iter().find(|s| s.id == id) }
+            #[cfg(not(target_os = "android"))]
+            { None }
+        })
 }
 
 /// Every effect: the built-ins ([`registry`]) and the registered plug-ins
 /// ([`plugin::register_plugin`]), sorted by category then name.
 pub fn all() -> Vec<&'static EffectSpec> {
+    #[cfg(target_os = "android")]
+    nova_runtime::register_bundled();
     let plugins = plugin::plugins();
     let mut v: Vec<&'static EffectSpec> = registry().iter().collect();
-    if !plugins.is_empty() {
-        v.extend(plugins);
-        v.sort_by(|a, b| a.category.cmp(b.category).then(a.name.cmp(b.name)));
-    }
+    v.extend(plugins);
+    #[cfg(target_os = "android")]
+    v.extend(nova_runtime::runnable().iter());
+    #[cfg(target_os = "android")]
+    v.extend(nova_runtime::catalog_only().iter());
+    v.sort_by(|a, b| a.category.cmp(b.category).then(a.name.cmp(b.name)));
     v
 }
 
@@ -711,10 +732,22 @@ pub fn all() -> Vec<&'static EffectSpec> {
 pub fn categories() -> Vec<&'static str> {
     let mut v: Vec<&'static str> = CATEGORIES.to_vec();
     let mut extra: Vec<&'static str> = plugin::plugins().iter().map(|s| s.category).filter(|c| !CATEGORIES.contains(c)).collect();
+    #[cfg(target_os = "android")]
+    extra.extend(nova_runtime::runnable().iter().map(|s| s.category).filter(|c| !CATEGORIES.contains(c)));
+    #[cfg(target_os = "android")]
+    extra.extend(nova_runtime::catalog_only().iter().map(|s| s.category).filter(|c| !CATEGORIES.contains(c)));
     extra.sort_unstable();
     extra.dedup();
     v.extend(extra);
     v
+}
+
+/// Whether an Android Nova archive entry is visible for discovery only and cannot yet render.
+pub fn is_catalog_only(id: &str) -> bool {
+    #[cfg(target_os = "android")]
+    { return nova_runtime::is_catalog_only(id); }
+    #[cfg(not(target_os = "android"))]
+    { let _ = id; false }
 }
 
 /// After Effects' third-party display names of effects we register under a generic name.
