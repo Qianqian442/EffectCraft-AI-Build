@@ -30,6 +30,7 @@ on:
       - 'docs/android-arm64-desktop-plugin-compatibility.md'
       - 'windows-compat/android-runtime/**'
       - 'windows-compat/aex-reconstruction/**'
+      - 'windows-compat/tools/AexPePreflightSelfTest.java'
       - '.github/scripts/verify_aggressive_port_trial.py'
       - '.github/scripts/inspect_adobe_ae_native_pe.py'
       - '.github/scripts/test_inspect_adobe_ae_native_pe.py'
@@ -67,6 +68,12 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      - name: Set up Java 17 for AEX PE preflight tests
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: Configure Android shared-storage SAF fallback in the validation checkout
         env:
@@ -122,6 +129,11 @@ jobs:
           python3 .github/scripts/verify_aggressive_port_trial.py
           python3 .github/scripts/test_inspect_adobe_ae_native_pe.py
           cargo test --manifest-path windows-compat/aex-reconstruction/Cargo.toml
+          mkdir -p "$RUNNER_TEMP/aex-pe-preflight-test"
+          javac -d "$RUNNER_TEMP/aex-pe-preflight-test" \
+            windows-compat/android-runtime/src/main/java/com/effectcraft/windowscompat/AexPePreflight.java \
+            windows-compat/tools/AexPePreflightSelfTest.java
+          java -ea -cp "$RUNNER_TEMP/aex-pe-preflight-test" com.effectcraft.windowscompat.AexPePreflightSelfTest
           bash windows-compat/android-runtime/exec-bridge/tests/run_host_tests.sh
 
       - name: Apply the same plug-in patches used by the APK build
