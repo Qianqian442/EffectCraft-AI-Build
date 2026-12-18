@@ -39,7 +39,7 @@ def main() -> None:
 
     source = builder_script.read_text(encoding="utf-8")
     if MARKER not in source:
-        anchor = "# The shared update checker (templates/android/UpdateCheck.java) is installed next to every"
+        anchor = "# Install UpdateChecker and ArtCraftIme"
         block = r'''# EFFECTCRAFT_PUBLIC_P2P_INTEGRATION_V1
 # Build and package the native encrypted peer transport after the Android launcher
 # directory has been generated, before Gradle assembles the APK.
