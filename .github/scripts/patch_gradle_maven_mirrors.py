@@ -49,25 +49,46 @@ def patch(path: Path) -> None:
     if not path.is_file():
         raise SystemExit(f"Android builder settings generator not found: {path}")
     source = path.read_text(encoding="utf-8")
-    if "maven.aliyun.com/repository/public" not in source or "mirrors.cloud.tencent.com" not in source:
-        # The generator embeds these blocks in a Python f-string; doubled braces
-        # are intentional and become normal Gradle braces in settings.gradle.
-        if source.count(PLUGIN_OLD) != 1:
-            raise SystemExit("Expected exactly one pluginManagement repository block in android_project.py")
-        if source.count(DEPENDENCY_OLD) != 1:
-            raise SystemExit("Expected exactly one dependencyResolutionManagement repository block in android_project.py")
-        source = source.replace(PLUGIN_OLD, PLUGIN_NEW, 1)
-        source = source.replace(DEPENDENCY_OLD, DEPENDENCY_NEW, 1)
+    # The pinned builder emits settings.gradle from settings_gradle(); its repository
+    # block differs from older ArtCraft revisions. Patch that generator function
+    # rather than requiring one historical exact block layout.
+    marker = "def settings_gradle(app):"
+    if marker not in source:
+        raise SystemExit("Could not locate settings_gradle(app) in android_project.py")
+    before, settings_source = source.split(marker, 1)
+    settings_body, separator, after = settings_source.partition("\ndef ")
+    if not separator:
+        raise SystemExit("Could not safely isolate settings_gradle(app).")
+    if "maven.aliyun.com/repository/google" not in settings_body:
+        if settings_body.count("        google()") < 2:
+            raise SystemExit("Expected Google repositories in plugin and dependency blocks.")
+        settings_body = settings_body.replace(
+            "        google()",
+            "        google()\\n        maven {{ url 'https://maven.aliyun.com/repository/google' }}",
+            2,
+        )
+    if "maven.aliyun.com/repository/public" not in settings_body:
+        if settings_body.count("        mavenCentral()") < 2:
+            raise SystemExit("Expected Maven Central repositories in plugin and dependency blocks.")
+        settings_body = settings_body.replace(
+            "        mavenCentral()",
+            "        mavenCentral()\\n        maven {{ url 'https://maven.aliyun.com/repository/public' }}",
+            2,
+        )
+    if "mirrors.cloud.tencent.com" not in settings_body:
+        settings_body = settings_body.replace(
+            "        mavenCentral()",
+            "        mavenCentral()\\n        maven {{ url 'https://mirrors.cloud.tencent.com/nexus/repository/maven-public/' }}",
+            2,
+        )
+    source = before + marker + settings_body + separator + after
 
-    # The upstream builder derives the same versionCode for every rebuild of
-    # v0.21.1. Add one so Android accepts this APK as an in-place update over
-    # the already-installed v0.21.1 app, without changing the package ID.
+    # Older builder revisions used a fixed versionCode expression. Newer pinned
+    # revisions already use a different scheme; only bump the known legacy form.
     version_old = "return (1 << 24) | (major << 16) | (minor << 8) | patch"
     version_new = "return ((1 << 24) | (major << 16) | (minor << 8) | patch) + 1"
     if version_old in source:
         source = source.replace(version_old, version_new, 1)
-    elif version_new not in source:
-        raise SystemExit("Could not safely bump the Android versionCode for an in-place update.")
     compile(source, str(path), "exec")
     if "maven.aliyun.com/repository/google" not in source:
         raise SystemExit("Plugin repository fallback verification failed")
