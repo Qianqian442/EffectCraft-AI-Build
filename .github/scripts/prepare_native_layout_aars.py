@@ -179,6 +179,10 @@ def patch_manifest(path: Path, activity_name: str, capcraft: bool) -> None:
             for child in list(node):
                 if child.tag.rsplit("}", 1)[-1] == "intent-filter":
                     node.remove(child)
+        elif tag == "service" and capcraft and name.endswith(".ScreenRecordService"):
+            # Ae deliberately has no RECORD_AUDIO permission. Keep the upstream
+            # screen capture service, but remove its optional microphone FGS type.
+            node.attrib[ANDROID + "foregroundServiceType"] = "mediaProjection"
         elif tag == "provider" and name == "androidx.core.content.FileProvider":
             suffix = "capcraft.files" if capcraft else "absentmotion.files"
             node.attrib[ANDROID + "authorities"] = "${applicationId}." + suffix
