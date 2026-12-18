@@ -482,6 +482,22 @@ def main() -> None:
     if builder_raw:
         builder = Path(builder_raw).resolve()
         patch_ae_gradle_builder(builder)
+
+        # The single-APK DeepSeek runtime uses the same Gradle version catalog
+        # as the generated Ae host. Bring it to the exact AGP/Kotlin pair used
+        # by the original AbsentMotion module before Gradle configures projects.
+        ai_catalog = builder / "effectcraft-ai-libs.versions.toml"
+        if not ai_catalog.is_file():
+            raise SystemExit("The embedded DeepSeek version catalog is missing; the single-APK AI integration must run first.")
+        ai_versions = ai_catalog.read_text(encoding="utf-8")
+        ai_versions = ai_versions.replace('agp = "8.13.2"', 'agp = "9.4.1"')
+        ai_versions = ai_versions.replace('agp = "8.7.3"', 'agp = "9.4.1"')
+        ai_versions = ai_versions.replace('kotlin = "2.3.0"', 'kotlin = "2.4.21"')
+        ai_versions = ai_versions.replace('kotlin = "2.0.21"', 'kotlin = "2.4.21"')
+        if 'agp = "9.4.1"' not in ai_versions or 'kotlin = "2.4.21"' not in ai_versions:
+            raise SystemExit("Embedded DeepSeek runtime Gradle catalog is not aligned with AGP 9.4.1/Kotlin 2.4.21.")
+        ai_catalog.write_text(ai_versions, encoding="utf-8")
+
         libs = builder / "templates/gradle/libs"
         libs.mkdir(parents=True, exist_ok=True)
 
