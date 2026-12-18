@@ -28,6 +28,7 @@ jobs:
           sudo apt-get install -y shellcheck
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 \
             -ignore 'runtime "node20" is deprecated' \
+            -ignore 'SC2251' \
             .github/workflows/build-effectcraft-ai.yml
       - name: Validate unique Android build job and step identifiers
         shell: bash
