@@ -1,0 +1,36 @@
+# Ae Effect Bundle API v2
+
+## Scope
+
+This change adds a versioned metadata contract beside the existing EffectCraft plug-in API v1. API v1 and its 256 WASM render slots remain unchanged. V2 describes an effect independently from the renderer that must execute it, so importing a catalog cannot silently turn a JavaScript controller, GLSL shader, or native geometry stage into a fake CPU shader.
+
+The Rust model lives at `vendor/effectcraft/crates/effects/src/effect_bundle.rs`. The archive adapter source is stored as `.github/scripts/import_nova_effect_bundle.py.gz.b64`; the validation workflow restores the readable Python file before testing. To restore it locally, run `base64 --decode .github/scripts/import_nova_effect_bundle.py.gz.b64 | gzip --decompress > .github/scripts/import_nova_effect_bundle.py`.
+
+## Runtime model
+
+Each manifest contains:
+
+- a stable effect ID, localized names, category, stage, descriptions, per-effect license provenance, notices, and review flags;
+- typed parameters with unique stable IDs and unique visible labels, source defaults, safe normalized defaults, ranges, choices (including explicit choice values), dynamic choices, groups, and texture links;
+- texture inputs and separately declared assets, including fragment shaders, JS controllers, textures, LUTs, models, thumbnails, and data files;
+- a renderer route: `glsl`, `native_stage`, or `controller_only`;
+- a separate optional controller route. JavaScript is metadata-only until a sandboxed JS VM is implemented and explicitly enabled;
+- GLSL shader groups and ordered pass chains, with intermediate targets and per-pass resolution scale. The pass ceiling is 128 so the 77-pass Dark CC chain is represented without truncation;
+- explicit runtime capability requirements such as GLES 3.1, CPU geometry, 3D scenes, frame history, audio input, and persistent state.
+
+The adapter reads the ZIP without extracting its paths or executing JavaScript. ZIP entries are only referenced after safe-path and asset-existence checks. Parameter names are made unique within each effect; the visible name is not used as the stored parameter ID.
+
+## Current archive inventory
+
+The supplied Nova archive converts into 1,997 effect manifests: 1,862 GLSL renderer routes, 122 native-stage routes, and 13 controller-only entries. It contains 103 JavaScript controller references, 17,365 XML parameter nodes, 3,753 texture inputs, 174 presets, 68 hints, and 367 GLSL multi-pass effects. The CSV inventory reports 17,359 parameters; six extra XML nodes are retained because they are present in the effect definitions as custom controls. There are 209 distinct thumbnail files and 264 effect entries reference a thumbnail.
+
+These are catalog/import counts, not a claim that all effects already render in the Ae editor. The schema and importer are the first integration layer; actual shader compilation, controller sandboxing, and native stage execution remain runtime work.
+
+## Important routing examples
+
+- **3D City** is cataloged as a GLSL image effect using its ray-marched fragment shader. It still needs to be compiled and connected to the Ae GPU effect execution path before it works in a project.
+- **BCC 3D Image Shatter** is explicitly routed to the `bccshatter` native stage and carries `native_renderer_required`. Its metadata does not claim that its placeholder/compatibility shader implements the 3D shatter algorithm. It also carries `third_party_algorithm_rights_review`; the archive-level MIT declaration is not treated as sufficient proof that every named third-party recreation is safe to redistribute.
+
+## Validation
+
+The Python unit tests cover GLSL multi-pass import, independent JavaScript controller metadata, native-stage routing, duplicate-label normalization, safe ZIP asset paths, and typed numeric parsing. The Rust unit tests cover manifest validation, duplicate IDs and labels, asset path safety, pass ordering, acceptance of 77-pass chains, JSON round-tripping, JS capability requirements, and native geometry routing.

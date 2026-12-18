@@ -74,6 +74,10 @@ jobs:
               assert card["id"] == card_id and card["name"] == aliases[-1]
               assert card.get("effect") or card.get("native_effect") or card.get("sksl") or card.get("passes"), f"GPUImage card has no native effect mapping or SkSL pipeline: {card_id}"
               assert card.get("params"), f"card has no controls: {card_id}"
+              if effect_id in {"boxblur", "gaussianblur"}:
+                  assert card.get("native") is False, f"{card_id} must not point at a native-only effect with a different ID"
+                  assert "half4 main(float2 coord)" in card.get("sksl", ""), f"{card_id} has no executable SkSL entry point"
+                  assert [p["id"] for p in card["params"]] == ["strength"], f"{card_id} exposes unrelated hidden controls"
               assert all(alias in card.get("aliases", []) for alias in aliases)
               visible_cards += 1
               alias_count += len(aliases)

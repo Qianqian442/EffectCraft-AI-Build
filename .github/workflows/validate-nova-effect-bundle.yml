@@ -1,0 +1,50 @@
+name: Validate Nova Effect Bundle API v2
+
+on:
+  pull_request:
+    paths:
+      - 'vendor/effectcraft/crates/effects/src/effect_bundle.rs'
+      - 'vendor/effectcraft/crates/effects/src/lib.rs'
+      - '.github/scripts/import_nova_effect_bundle.py.gz.b64'
+      - '.github/scripts/test_import_nova_effect_bundle.py'
+      - 'docs/nova-effect-bundle-api-v2.md'
+      - '.github/workflows/validate-nova-effect-bundle.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'vendor/effectcraft/crates/effects/src/effect_bundle.rs'
+      - 'vendor/effectcraft/crates/effects/src/lib.rs'
+      - '.github/scripts/import_nova_effect_bundle.py.gz.b64'
+      - '.github/scripts/test_import_nova_effect_bundle.py'
+      - 'docs/nova-effect-bundle-api-v2.md'
+      - '.github/workflows/validate-nova-effect-bundle.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  importer:
+    name: Validate archive importer and safety checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Restore compressed importer source
+        run: |
+          set -euo pipefail
+          base64 --decode .github/scripts/import_nova_effect_bundle.py.gz.b64 | gzip --decompress > .github/scripts/import_nova_effect_bundle.py
+      - name: Compile importer and run unit tests
+        run: |
+          python -m py_compile .github/scripts/import_nova_effect_bundle.py
+          python -m unittest discover -s .github/scripts -p 'test_import_nova_effect_bundle.py' -v
+
+  rust-api:
+    name: Compile and test Rust API v2
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test effect bundle manifest API
+        run: cargo test --manifest-path vendor/effectcraft/crates/effects/Cargo.toml --lib effect_bundle::tests

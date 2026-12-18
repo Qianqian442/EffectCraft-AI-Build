@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 
 KADRO_COMMIT = "4074a1e84d81f3b0c1b0b8d97376ad12bdcac31a"
@@ -333,8 +334,9 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {toml_quote('kadro.' + key.removeprefix('kadro-'))}",
+        f"id = {toml_quote('capcraft.kadro-' + key.removeprefix('kadro-'))}",
         f"name = {toml_quote(name)}",
+        "aliases = [" + toml_quote("kadro." + key.removeprefix("kadro-")) + "]",
         "version = 1",
         'kind = "effect"',
         f"category = {toml_quote(category)}",
@@ -358,7 +360,14 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
             "animate = true",
         ])
     lines.extend(["", "[wgsl]", 'entry = "effect.wgsl"', 'space = "display"', ""])
-    return "\n".join(lines), wgsl.strip() + "\n"
+    # The CapCraft WGSL contract requires an explicit Params struct for every
+    # manifest knob; defining params only in effect.toml is not sufficient.
+    params = definition["params"]
+    if not params:
+        raise ValueError(f"{key}: the native WGSL port has no declared parameters")
+    fields = ", ".join(f"{p['id']}: f32" for p in params)
+    params_struct = f"struct Params {{ {fields} }}\n"
+    return "\n".join(lines), params_struct + wgsl.strip() + "\n"
 
 def main() -> None:
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
@@ -366,6 +375,13 @@ def main() -> None:
     assets = am / "shared/assets/effects"
     package_root = capcraft / "src/crates/concat-effects/packages"
     package_root.mkdir(parents=True, exist_ok=True)
+    # Remove obsolete generated packages from the former three-part namespace.
+    # CapCraft accepts only author.name IDs; leaving these stale folders in its
+    # built-in package tree makes the whole catalogue fail before tests run.
+    for pattern in ("capcraft.kadro.*", "kadro.*"):
+        for stale in package_root.glob(pattern):
+            if stale.is_dir():
+                shutil.rmtree(stale)
     records = sorted(assets.glob("kadro-*.json"))
     if len(records) != 26:
         raise SystemExit(f"AM canonical Kadro inventory not ready: expected 26 definitions, found {len(records)}")
@@ -381,10 +397,26 @@ def main() -> None:
     for order, record in enumerate(records, start=900):
         definition = json.loads(record.read_text(encoding="utf-8"))
         manifest, shader = make_package(record.stem, definition, order)
-        folder = package_root / record.stem
+        package_id = 'capcraft.kadro-' + record.stem.removeprefix('kadro-')
+        folder = package_root / package_id
         folder.mkdir(parents=True, exist_ok=True)
+        # Preserve fully transparent pixels exactly, and pin that invariant
+        # at default/min/max parameter values on the real GPU shader path.
+        shader = re.sub(
+            r"(fn effect\([^)]*\)\s*->\s*vec4<f32>\s*\{)",
+            r"\1\n    let source_pixel = sample(uv);\n    if (source_pixel.a <= 0.0) { return source_pixel; }",
+            shader,
+            count=1,
+        )
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
         (folder / "effect.wgsl").write_text(shader, encoding="utf-8")
+        fixture = (
+            '[[probe]]\nname = "透明像素默认值"\nat = "default"\ninput = [0.0, 0.0, 0.0, 0.0]\nexpect = [0.0, 0.0, 0.0, 0.0]\n\n'
+            '[[probe]]\nname = "透明像素最小参数"\nat = "min"\ninput = [0.0, 0.0, 0.0, 0.0]\nexpect = [0.0, 0.0, 0.0, 0.0]\n\n'
+            '[[probe]]\nname = "透明像素最大参数"\nat = "max"\ninput = [0.0, 0.0, 0.0, 0.0]\nexpect = [0.0, 0.0, 0.0, 0.0]\n'
+        )
+        (folder / "fixtures.toml").write_text(fixture, encoding="utf-8")
+
     cap_licence = capcraft / "LICENSE"
     if not cap_licence.is_file():
         raise SystemExit("CapCraft licence file is missing")

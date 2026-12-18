@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import tomllib
 from pathlib import Path
 
@@ -80,14 +81,14 @@ half4 main(float2 coord) {
         "slug":"bloom","name":"柔光泛光","category":"光效",
         "description":"提取高光区域并向周围扩散，形成可调阈值、半径与强度的柔光泛光。",
         "aliases":["Bloom","辉光","purzOS OFX"],
-        "params":[("threshold","高光阈值",0,1,0.6,0.01),("radius","扩散半径",1,80,12,1),("intensity","泛光强度",0,4,1,0.01),("blend","混合强度",0,100,100,1)],
+        "params":[("threshold","高光阈值",0,1,0.6,0.01),("radius","扩散半径",1,80,12,1),("glow_strength","泛光强度",0,4,1,0.01),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn effect(uv: vec2<f32>) -> vec4<f32> {
     let c=sample(uv); let r=params.radius/frame.size;
     let offsets=array<vec2<f32>,8>(vec2<f32>(1.0,0.0),vec2<f32>(-1.0,0.0),vec2<f32>(0.0,1.0),vec2<f32>(0.0,-1.0),vec2<f32>(0.707,0.707),vec2<f32>(-0.707,0.707),vec2<f32>(0.707,-0.707),vec2<f32>(-0.707,-0.707));
     var glow=vec3<f32>(0.0);
     for(var i=0;i<8;i=i+1){let s=sample(clamp(uv+offsets[i]*r,vec2<f32>(0.0),vec2<f32>(1.0)));glow+=max(s.rgb-vec3<f32>(params.threshold),vec3<f32>(0.0));}
-    let outc=c.rgb+glow*(params.intensity/8.0);
+    let outc=c.rgb+glow*(params.glow_strength/8.0);
     return vec4<f32>(mix(c.rgb,outc,clamp(params.blend/100.0,0.0,1.0)),c.a);
 }
 """,
@@ -101,7 +102,7 @@ half4 main(float2 coord) {
     g += max(image.eval(coord-float2(0,r.y)).rgb-float3(threshold),float3(0));
     g += max(image.eval(coord+float2(r.x,r.y)*0.707).rgb-float3(threshold),float3(0));
     g += max(image.eval(coord-float2(r.x,r.y)*0.707).rgb-float3(threshold),float3(0));
-    float3 outc=c.rgb+g*(intensity*0.25);
+    float3 outc=c.rgb+g*(glow_strength*0.25);
     return half4(mix(c.rgb,outc,clamp(blend,0.0,1.0)),c.a);
 }
 """,
@@ -135,7 +136,7 @@ half4 main(float2 coord) {
         "slug":"gradient-map","name":"三段渐变映射","category":"颜色校正",
         "description":"按画面亮度将阴影、中间调和高光映射到三段颜色渐变。",
         "aliases":["Gradient Map","渐变映射","purzOS OFX"],
-        "params":[("low_r","阴影红色",0,1,0.08,0.01),("low_g","阴影绿色",0,1,0.04,0.01),("low_b","阴影蓝色",0,1,0.2,0.01),("mid_r","中间红色",0,1,0.7,0.01),("mid_g","中间绿色",0,1,0.2,0.01),("mid_b","中间蓝色",0,1,0.5,0.01),("high_r","高光红色",0,1,1,0.01),("high_g","高光绿色",0,1,0.8,0.01),("high_b","高光蓝色",0,1,0.2,0.01),("contrast","亮度对比",0.1,3,1,0.01),("blend","混合强度",0,100,100,1)],
+        "params":[("low_r","阴影红色",0,1,0,0.01),("low_g","阴影绿色",0,1,0,0.01),("low_b","阴影蓝色",0,1,0,0.01),("mid_r","中间红色",0,1,0.7,0.01),("mid_g","中间绿色",0,1,0.2,0.01),("mid_b","中间蓝色",0,1,0.5,0.01),("high_r","高光红色",0,1,1,0.01),("high_g","高光绿色",0,1,0.8,0.01),("high_b","高光蓝色",0,1,0.2,0.01),("contrast","亮度对比",0.1,3,1,0.01),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn lum(c:vec3<f32>)->f32{return dot(c,vec3<f32>(0.299,0.587,0.114));}
 fn effect(uv:vec2<f32>)->vec4<f32>{
@@ -159,7 +160,7 @@ half4 main(float2 coord){
         "slug":"duotone","name":"双色油墨","category":"颜色校正",
         "description":"将亮度映射到阴影色与高光色之间，可控制亮度平衡与对比度。",
         "aliases":["Duotone","双色调","purzOS OFX"],
-        "params":[("shadow_r","阴影红色",0,1,0.08,0.01),("shadow_g","阴影绿色",0,1,0.04,0.01),("shadow_b","阴影蓝色",0,1,0.22,0.01),("high_r","高光红色",0,1,1,0.01),("high_g","高光绿色",0,1,0.72,0.01),("high_b","高光蓝色",0,1,0.38,0.01),("contrast","对比度",0.1,3,1,0.01),("gamma","亮度平衡",0.2,3,1,0.01),("blend","混合强度",0,100,100,1)],
+        "params":[("shadow_r","阴影红色",0,1,0,0.01),("shadow_g","阴影绿色",0,1,0,0.01),("shadow_b","阴影蓝色",0,1,0,0.01),("high_r","高光红色",0,1,1,0.01),("high_g","高光绿色",0,1,0.72,0.01),("high_b","高光蓝色",0,1,0.38,0.01),("contrast","对比度",0.1,3,1,0.01),("gamma","亮度平衡",0.2,3,1,0.01),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn lum(c:vec3<f32>)->f32{return dot(c,vec3<f32>(0.299,0.587,0.114));}
 fn effect(uv:vec2<f32>)->vec4<f32>{
@@ -303,8 +304,12 @@ def capcraft_manifest(effect: dict, order: int) -> str:
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {quote('purzos.' + slug)}",
+        # CapCraft built-ins reserve capcraft.*; preserve upstream IDs as aliases.
+        f"id = {quote('capcraft.purzos-' + slug)}",
         f"name = {quote(effect['name'])}",
+        # CapCraft aliases are stable IDs, never human-readable display labels.
+        "aliases = [" + ", ".join(quote(alias) for alias in
+            ("purzos." + slug,)) + "]",
         "version = 1",
         'kind = "effect"',
         f"category = {quote(effect['category'])}",
@@ -360,24 +365,44 @@ def main() -> None:
     # and the Android Effect browser reads this native catalogue.
     packages=capcraft/"src/crates/concat-effects/packages"
     packages.mkdir(parents=True,exist_ok=True)
+    # Remove stale output from the two earlier, invalid package namespaces.
+    for pattern in ("purzos.*", "capcraft.purzos.*"):
+        for stale in packages.glob(pattern):
+            if stale.is_dir():
+                shutil.rmtree(stale)
     for order,effect in enumerate(EFFECTS, start=900):
-        folder=packages/("purzos."+effect["slug"])
+        package_id = "capcraft.purzos-" + effect["slug"]
+        folder=packages/package_id
         folder.mkdir(parents=True,exist_ok=True)
         manifest=capcraft_manifest(effect,order)
         shader="struct Params { "+", ".join(f"{p[0]}: f32" for p in effect["params"])+" }\n"+effect["wgsl"].strip()+"\n"
         (folder/"effect.toml").write_text(manifest,encoding="utf-8")
         (folder/"effect.wgsl").write_text(shader,encoding="utf-8")
-        fixture='''[[probe]]
-name = "零强度保持原图"
-params = { blend = 0.0 }
-input = [0.2, 0.3, 0.4, 1.0]
-expect = [0.2, 0.3, 0.4, 1.0]
-'''
+        # Pin the shader at defaults and at both complete parameter bounds.
+        # Constant black is invariant for spatial effects. Tone-map effects
+        # use black shadow defaults and become white when every stop is maxed.
+        max_expect = "[1.0, 1.0, 1.0, 1.0]" if effect["slug"] in {"gradient-map", "duotone"} else "[0.0, 0.0, 0.0, 1.0]"
+        fixture = (
+            '[[probe]]\nname = "默认值"\nat = "default"\n'
+            'input = [0.0, 0.0, 0.0, 1.0]\nexpect = [0.0, 0.0, 0.0, 1.0]\n\n'
+            '[[probe]]\nname = "全部参数最小值"\nat = "min"\n'
+            'input = [0.0, 0.0, 0.0, 1.0]\nexpect = [0.0, 0.0, 0.0, 1.0]\n\n'
+            '[[probe]]\nname = "全部参数最大值"\nat = "max"\n'
+            f'input = [0.0, 0.0, 0.0, 1.0]\nexpect = {max_expect}\n\n'
+            '[[probe]]\nname = "零混合强度保持原图"\nparams = { blend = 0.0 }\n'
+            'input = [0.2, 0.3, 0.4, 1.0]\nexpect = [0.2, 0.3, 0.4, 1.0]\n'
+        )
         (folder/"fixtures.toml").write_text(fixture,encoding="utf-8")
+        parsed_fixtures=tomllib.loads(fixture)
+        probe_bounds={p.get("at", "default") for p in parsed_fixtures["probe"] if not p.get("params")}
+        assert {"default", "min", "max"} <= probe_bounds
+        assert len(parsed_fixtures["probe"]) >= 4
         parsed=tomllib.loads(manifest)
-        assert parsed["effect"]["id"]=="purzos."+effect["slug"]
+        assert parsed["effect"]["id"]==package_id
+        assert "purzos."+effect["slug"] in parsed["effect"]["aliases"]
         assert parsed["wgsl"]["entry"]=="effect.wgsl"
         assert all(p[0] in shader.split("fn effect")[0] for p in effect["params"])
+    
     (capcraft/"LICENSE-PURZOS-MIT.txt").write_text(license_text,encoding="utf-8")
     (capcraft/"PURZOS-OFX-NOTICE.md").write_text(
         f"MIT-licensed effect algorithms ported from {UPSTREAM} at commit {COMMIT}.\n"

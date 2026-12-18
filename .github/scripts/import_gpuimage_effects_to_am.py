@@ -299,6 +299,48 @@ FILTER_CLASS = {
     "kuwahara": "GPUImageKuwaharaFilter.java", "transform": "GPUImageTransformFilter.java",
 }
 
+BOX_BLUR_SKSL = r"""
+uniform shader image;
+uniform float2 size;
+uniform float strength;
+
+// Independently authored SkSL compatibility renderer using a square box kernel.
+half4 main(float2 coord) {
+    float radius = clamp(strength * 64.0, 0.0, 64.0);
+    float4 accum = float4(0.0);
+    for (int y = -3; y <= 3; y++) {
+        for (int x = -3; x <= 3; x++) {
+            float2 offset = float2(float(x), float(y)) * (radius / 3.0);
+            accum += float4(image.eval(clamp(coord + offset, float2(0.0), size)));
+        }
+    }
+    return half4(accum / 49.0);
+}
+"""
+
+GAUSSIAN_BLUR_SKSL = r"""
+uniform shader image;
+uniform float2 size;
+uniform float strength;
+
+// Independently authored SkSL compatibility renderer using a normalized Gaussian kernel.
+half4 main(float2 coord) {
+    float radius = clamp(strength * 48.0, 0.0, 48.0);
+    float4 accum = float4(0.0);
+    float total = 0.0;
+    for (int y = -3; y <= 3; y++) {
+        for (int x = -3; x <= 3; x++) {
+            float2 tap = float2(float(x), float(y));
+            float weight = exp(-0.5 * dot(tap, tap) / 4.0);
+            float2 offset = tap * (radius / 3.0);
+            accum += float4(image.eval(clamp(coord + offset, float2(0.0), size))) * weight;
+            total += weight;
+        }
+    }
+    return half4(accum / max(total, 0.0001));
+}
+"""
+
 def main() -> None:
     am = Path(os.environ["ABSENTMOTION_DIR"]).resolve()
     upstream = Path(os.environ["GPUIMAGE_DIR"]).resolve()
@@ -355,10 +397,25 @@ def main() -> None:
         card = dict(definition)
         card["id"] = card_id
         card["name"] = aliases[-1]
-        card["description"] = (
-            f"GPUImage 兼容目录项；使用 AM 原生“{definition.get('name', effect_id)}”渲染路径。"
-            "参数和视觉效果按 AM 原生实现提供，并非逐像素复制上游滤镜。"
-        )
+        if effect_id in {"boxblur", "gaussianblur"} and not definition.get("sksl"):
+            # These native-only definitions have no reusable SkSL, and their
+            # native renderer is keyed to the original effect id, not this card id.
+            # Give each compatibility card a distinct, executable SkSL renderer.
+            card["native"] = False
+            card["params"] = [p for p in definition.get("params", []) if not p.get("hidden")]
+            if card["params"]:
+                card["params"][0]["label"] = "模糊强度"
+            if effect_id == "boxblur":
+                card["sksl"] = BOX_BLUR_SKSL
+                card["description"] = "GPUImage 兼容目录项；由独立 SkSL 方框模糊渲染器执行，可调模糊强度。"
+            else:
+                card["sksl"] = GAUSSIAN_BLUR_SKSL
+                card["description"] = "GPUImage 兼容目录项；由独立 SkSL 高斯模糊渲染器执行，可调模糊强度。"
+        else:
+            card["description"] = (
+                f"GPUImage 兼容目录项；使用 AM 原生“{definition.get('name', effect_id)}”渲染路径。" 
+                "参数和视觉效果按 AM 原生实现提供，并非逐像素复制上游滤镜。"
+            )
         card_aliases = list(card.get("aliases", []))
         for alias in aliases:
             if alias not in card_aliases:
