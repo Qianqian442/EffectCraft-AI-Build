@@ -1283,7 +1283,16 @@ def main() -> int:
     (out / "nova-import-report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    print("Nova metadata catalogue import:", json.dumps(report, ensure_ascii=False))
+    print("Nova metadata catalogue import:", json.dumps({
+        "catalog_entries": report["catalog_entries"],
+        "visual_effect_entries": report["discoverable_effect_entries"],
+        "runnable_effects": report["runnable_effects"],
+        "single_pass": report["runnable_single_pass_effects"],
+        "multi_pass": report["runnable_multipass_effects"],
+        "catalog_only": report["catalog_only_effects"],
+        "excluded_nonvisual_controls": report["excluded_controller_effects"],
+        "execution_groups": report["execution_groups"],
+    }, ensure_ascii=False))
     return 0
 
 if __name__ == "__main__":
