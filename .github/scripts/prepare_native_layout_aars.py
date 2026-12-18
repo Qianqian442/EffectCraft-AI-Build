@@ -103,6 +103,38 @@ def remove_block(source: str, marker: str, label: str) -> str:
     return source[:start] + source[end:]
 
 
+def remove_if_block(source: str, marker: str, label: str) -> str:
+    """Remove a complete Kotlin if block whose condition contains a lambda."""
+    start = source.index(marker) if marker in source else -1
+    if start < 0:
+        return source
+    line_start = source.rfind("\n", 0, start) + 1
+    outer = source.find(") {", start)
+    if outer < 0:
+        raise SystemExit(f"{label}: outer if-block opener not found")
+    brace = outer + 2
+    end = _block_end(source, brace)
+    if end < len(source) and source[end] == "\n":
+        end += 1
+    return source[:line_start] + source[end:]
+
+
+def remove_signing_file_block(source: str) -> str:
+    """Remove AbsentMotion's complete optional release signing if-block."""
+    marker = '    val signingFile = rootProject.file("signing.properties")'
+    if marker not in source:
+        return source
+    line_start = source.rfind("\n", 0, source.index(marker)) + 1
+    outer_if = source.find("    if (signingFile.isFile) {", source.index(marker))
+    if outer_if < 0:
+        raise SystemExit("AbsentMotion release signing if-block was not found")
+    brace = source.find("{", outer_if)
+    end = _block_end(source, brace)
+    if end < len(source) and source[end] == "\n":
+        end += 1
+    return source[:line_start] + source[end:]
+
+
 def write_text(path: Path, source: str) -> None:
     path.write_text(source, encoding="utf-8")
 
@@ -212,7 +244,7 @@ def prepare_absentmotion(root: Path) -> None:
              "AbsentMotion app-to-library plugin")
     s = re.sub(r'^val appVersion = .*\n', '', s, flags=re.M)
     s = re.sub(r'^val testCopy = .*\n', '', s, flags=re.M)
-    s = remove_block(
+    s = remove_if_block(
         s,
         'if (toolVerificationOff && gradle.startParameter.taskNames.any',
         "AbsentMotion debug-only tool-verification guard",
@@ -227,8 +259,7 @@ def prepare_absentmotion(root: Path) -> None:
         r'^\s*versionName = .*\n',
     ):
         s = re.sub(pattern, "", s, flags=re.M)
-    s = remove_block(s, '    val signingFile = rootProject.file("signing.properties")',
-                     "AbsentMotion release signing configuration")
+    s = remove_signing_file_block(s)
     s = remove_block(s, "    buildTypes {", "AbsentMotion application-only build types")
     build_types = """    buildTypes {
         debug {
