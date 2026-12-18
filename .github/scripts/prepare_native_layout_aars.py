@@ -198,6 +198,7 @@ def patch_manifest(path: Path, activity_name: str, capcraft: bool) -> None:
         "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
     }
     for permission in list(root.findall("uses-permission")):
         if permission.attrib.get(ANDROID + "name") in blocked_permissions:
