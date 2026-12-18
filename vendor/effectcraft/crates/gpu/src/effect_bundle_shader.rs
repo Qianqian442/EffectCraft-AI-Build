@@ -165,6 +165,34 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
             } else {
                 normalized.push(line.to_owned());
             }
+        } else if let Some(declaration) = trimmed.strip_prefix("uniform ") {
+            let declaration = declaration.split("//").next().unwrap_or_default().trim();
+            let declaration = declaration.strip_suffix(';').unwrap_or_default().trim();
+            let mut words = declaration.split_whitespace();
+            let ty = words.next().unwrap_or_default();
+            let name = words.next().unwrap_or_default();
+            let supported_type = matches!(
+                ty,
+                "float" | "int" | "uint" | "bool"
+                    | "vec3" | "vec4" | "ivec2" | "ivec3" | "ivec4"
+                    | "uvec2" | "uvec3" | "uvec4" | "bvec2" | "bvec3" | "bvec4"
+                    | "mat2" | "mat3" | "mat4" | "mat2x3" | "mat2x4"
+                    | "mat3x2" | "mat3x4" | "mat4x2" | "mat4x3"
+            );
+            if supported_type
+                && !name.is_empty()
+                && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                && !name.as_bytes()[0].is_ascii_digit()
+                && words.next().is_none()
+            {
+                normalized.push(format!(
+                    "layout(set = 0, binding = {}) uniform {} {};",
+                    next_texture_binding, ty, name
+                ));
+                next_texture_binding += 1;
+            } else {
+                normalized.push(line.to_owned());
+            }
         } else if let Some(declaration) = trimmed.strip_prefix("uniform sampler2D ") {
             let declaration = declaration.split("//").next().unwrap_or_default().trim();
             let name = declaration.strip_suffix(';').unwrap_or_default().trim();
@@ -336,6 +364,26 @@ mod tests {
         assert!(normalized.contains("vec2 screen = acScreenSize;"));
         let compiled = compile_glsl_to_wgsl(source, GlslStage::Fragment);
         assert!(compiled.is_ok(), "texture-size GLES fixture failed: {compiled:?}\\n{normalized}");
+    }
+
+    #[test]
+    fn binds_matrix_and_scalar_host_uniforms_for_wgpu() {
+        let source = r#"#version 300 es
+            precision highp float;
+            uniform sampler2D inputImg;
+            uniform mat4 acLayerToScreen;
+            uniform float acTime;
+            in vec2 uv;
+            out vec4 fragColor;
+            void main() {
+                vec4 pixel = vec4(uv, 0.0, 1.0) * acLayerToScreen;
+                fragColor = texture(inputImg, pixel.xy + vec2(acTime * 0.0));
+            }
+        "#;
+        let normalized = normalize_glsl_es300_for_naga(source);
+        assert!(normalized.contains("layout(set = 0, binding = 2) uniform mat4 acLayerToScreen;"));
+        assert!(normalized.contains("layout(set = 0, binding = 3) uniform float acTime;"));
+        assert!(compile_glsl_to_wgsl(source, GlslStage::Fragment).is_ok());
     }
 
     #[test]
