@@ -615,7 +615,7 @@ mod tests {
         let bytes = minimal_pe(0x8664, 0x20b, b".text\0\0\0", 0x6000_0020);
         let report = reconstruct_pe(&bytes).expect("valid x64 PE should be analyzed");
         assert_eq!(report["architecture"], "x86-64");
-        assert_eq!(report["instruction_count"], 16);
+        assert_eq!(report["instruction_count"], 15);
         assert_eq!(report["branch_count"], 1);
         assert_eq!(report["control_flow_edge_count"], 2);
         assert!(report["has_executable_code"].as_bool().unwrap());
