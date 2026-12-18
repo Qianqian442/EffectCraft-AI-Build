@@ -70,7 +70,6 @@ jobs:
             /tmp/nova-effect-output/effect-bundle-catalog.json \
             /tmp/nova-effect-output/assets \
             /tmp/nova-effect-output/runtime-validation-report.json
-            /tmp/nova-effect-output/assets/
       - uses: actions/upload-artifact@v4
         with:
           name: nova-effect-batch-import
