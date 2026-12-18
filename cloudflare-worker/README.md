@@ -86,3 +86,18 @@ A successful GitHub-hosted health check confirms that the Worker and D1 are resp
 After the actual Worker URL is known, set the repository Actions **variable** (not a secret) `AE_ACCOUNT_API_URL` to the exact base URL, for example `https://ae-cloud-account-api.<your-workers-dev-subdomain>.workers.dev`. The main APK workflow checks for this variable and only then runs the cloud-account conversion step. The admin APK accepts the same HTTPS URL in its server address field.
 
 Do not distribute the previous LAN-only builds. Build and validate both cloud-connected APKs first.
+
+
+## Temporary effect archive transfer
+
+The Worker has an isolated, authenticated one-off transfer API for the Nova effect ZIP. It stores 96 KB chunks in two dedicated D1 tables; account, whitelist, and account-service tables are not used by this feature.
+
+Configure the repository Actions secret `TEMP_ARCHIVE_TOKEN` before using the endpoints. The deployment workflow copies it into the Worker secret store. Without this secret, the routes deliberately return 404.
+
+- `POST /internal/effect-archive/init`: register a temporary upload with its size, SHA-256, chunk count, and a random 16–80 character upload ID.
+- `PUT /internal/effect-archive/{upload_id}/chunks`: upload one base64-encoded chunk (maximum 96,000 bytes).
+- `GET /internal/effect-archive/{upload_id}/status`: list received chunk indices and the expected archive digest.
+- `GET /internal/effect-archive/{upload_id}/download?chunk_index=N`: retrieve one binary chunk.
+- `DELETE /internal/effect-archive/{upload_id}`: explicitly remove all chunks and the upload record.
+
+Every request requires the `x-archive-token` header. The API accepts archives up to 20 MiB and sets a 24-hour expiry. An hourly Worker Cron removes expired chunks before their metadata rows. A successful D1 deployment only proves that the endpoints and migration are deployed; it does not mean an archive has been uploaded or imported.

@@ -103,10 +103,18 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || '6ed9bd81b9aef69ba61060f33510f014' }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          TEMP_ARCHIVE_TOKEN: ${{ secrets.TEMP_ARCHIVE_TOKEN }}
         run: |
           set -euo pipefail
           printf '%s' "$JWT_SECRET" | npx --yes wrangler@4 secret put JWT_SECRET
           printf '%s' "$ADMIN_PASSWORD" | npx --yes wrangler@4 secret put ADMIN_PASSWORD
+          if [ -n "$TEMP_ARCHIVE_TOKEN" ]; then
+            printf '%s' "$TEMP_ARCHIVE_TOKEN" | npx --yes wrangler@4 secret put TEMP_ARCHIVE_TOKEN
+            echo "Temporary archive API token configured." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::TEMP_ARCHIVE_TOKEN is not configured; temporary archive endpoints remain inaccessible."
+            echo "Temporary archive API token not configured; archive endpoints remain locked." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Verify Worker and D1 health
         id: health
