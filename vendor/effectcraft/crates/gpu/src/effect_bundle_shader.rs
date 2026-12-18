@@ -151,6 +151,17 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
                     next_input_location
                 ));
                 next_input_location += 1;
+            } else if !name.is_empty()
+                && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                && !name.as_bytes()[0].is_ascii_digit()
+            {
+                // Screen dimensions are host-provided uniforms, not vertex inputs.
+                // Give them a real binding after the texture/sampler resources.
+                normalized.push(format!(
+                    "layout(set = 0, binding = {}) uniform vec2 {};",
+                    next_texture_binding, name
+                ));
+                next_texture_binding += 1;
             } else {
                 normalized.push(line.to_owned());
             }
@@ -321,6 +332,7 @@ mod tests {
         "#;
         let normalized = normalize_glsl_es300_for_naga(source);
         assert!(normalized.contains("vec2(textureSize(sampler2D(ds1_texture, ds1_sampler), 0))"));
+        assert!(normalized.contains("layout(set = 0, binding = 2) uniform vec2 acScreenSize;"));
         assert!(normalized.contains("vec2 screen = acScreenSize;"));
         let compiled = compile_glsl_to_wgsl(source, GlslStage::Fragment);
         assert!(compiled.is_ok(), "texture-size GLES fixture failed: {compiled:?}\\n{normalized}");
