@@ -4,11 +4,13 @@ on:
   push:
     branches:
       - Qianqian442-patch-1
+      - ae/nova-multisampler-adapter-20261218
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/workflows/validate-nova-android-effect-integration.yml'
       - 'vendor/nova-effects-source/**'
       - 'vendor/effectcraft/crates/effects/**'
+      - 'tests/test_nova_*_adapter.py'
   pull_request:
     branches:
       - main
@@ -17,6 +19,7 @@ on:
       - '.github/workflows/validate-nova-android-effect-integration.yml'
       - 'vendor/nova-effects-source/**'
       - 'vendor/effectcraft/crates/effects/**'
+      - 'tests/test_nova_*_adapter.py'
 
 permissions:
   contents: read
@@ -37,6 +40,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      - name: Run Nova runtime adapter regression tests
+        run: python -m unittest discover -s tests -p 'test_nova_*_adapter.py' -v
 
       - name: Install GLSL compiler
         run: |
