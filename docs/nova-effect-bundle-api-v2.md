@@ -34,3 +34,12 @@ These are catalog/import counts, not a claim that all effects already render in 
 ## Validation
 
 The Python unit tests cover GLSL multi-pass import, independent JavaScript controller metadata, native-stage routing, duplicate-label normalization, safe ZIP asset paths, and typed numeric parsing. The Rust unit tests cover manifest validation, duplicate IDs and labels, asset path safety, pass ordering, acceptance of 77-pass chains, JSON round-tripping, JS capability requirements, and native geometry routing.
+
+## Runtime texture source bindings
+
+The GPU compositor resolves host-owned texture inputs only when the manifest names a supported source. In addition to `content`, prior-pass `buffer`, `backdrop`, and `history`, the layer host accepts explicit project-layer references:
+
+- `layer:<id>`: read the referenced layer's source pixels at the current composition time.
+- `layer_masks:<id>`: read the referenced layer with masks and effects at the current composition time.
+
+Here `<id>` is the decimal project layer ID (not a display name or array index). Missing layers, recursive references, malformed IDs, unavailable host data, and texture assets that have not been loaded are rejected; the renderer does not substitute the current layer. Layer inputs are uploaded once per effect invocation and retained across all passes that sample them. The layer host's recursion-depth guard remains authoritative.
