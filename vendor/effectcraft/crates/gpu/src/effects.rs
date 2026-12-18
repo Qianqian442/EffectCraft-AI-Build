@@ -84,6 +84,8 @@ struct BundleUniformField {
     offset: usize,
     components: usize,
     kind: naga::ScalarKind,
+    /// (columns, rows, byte stride per column) for WGSL matrices.
+    matrix: Option<(usize, usize, usize)>,
 }
 
 /// One WGSL uniform resource and the manifest parameter fields packed into it.
@@ -121,6 +123,30 @@ fn scalar_components(inner: &naga::TypeInner) -> Option<(usize, naga::ScalarKind
     }
 }
 
+fn uniform_shape(
+    inner: &naga::TypeInner,
+) -> Option<(usize, naga::ScalarKind, u8, Option<(usize, usize, usize)>)> {
+    if let Some((components, kind, width)) = scalar_components(inner) {
+        return Some((components, kind, width, None));
+    }
+    let naga::TypeInner::Matrix { columns, rows, scalar } = inner else {
+        return None;
+    };
+    let columns = match columns {
+        naga::VectorSize::Bi => 2,
+        naga::VectorSize::Tri => 3,
+        naga::VectorSize::Quad => 4,
+    };
+    let rows = match rows {
+        naga::VectorSize::Bi => 2,
+        naga::VectorSize::Tri => 3,
+        naga::VectorSize::Quad => 4,
+    };
+    // WGSL uniform matrices are arrays of column vectors. vec3 columns are padded to 16 bytes.
+    let stride = if rows == 2 { 8 } else { 16 };
+    Some((columns * rows, scalar.kind, scalar.width, Some((columns, rows, stride))))
+}
+
 /// Reflect every sampled 2D image/sampler pair and scalar/vector uniform from translated WGSL.
 /// Sampler names follow Naga's GLSL convention (<texture-name>_sampler); a single unnamed
 /// pairing is accepted only when there is exactly one texture and one sampler.
@@ -151,20 +177,21 @@ fn bundle_shader_bindings(wgsl: &str) -> Option<BundleShaderBindings> {
                     naga::TypeInner::Struct { members, span } => {
                         for member in members {
                             let name = member.name.clone()?;
-                            let (components, kind, width) = scalar_components(&module.types[member.ty].inner)?;
+                            let (components, kind, width, matrix) = uniform_shape(&module.types[member.ty].inner)?;
                             if width != 4 { return None; }
                             fields.push(BundleUniformField {
-                                name, offset: member.offset as usize, components, kind,
+                                name, offset: member.offset as usize, components, kind, matrix,
                             });
                         }
                         *span as usize
                     }
                     _ => {
                         let name = global.name.clone()?;
-                        let (components, kind, width) = scalar_components(inner)?;
+                        let (components, kind, width, matrix) = uniform_shape(inner)?;
                         if width != 4 { return None; }
-                        fields.push(BundleUniformField { name, offset: 0, components, kind });
-                        16
+                        let size = matrix.map_or(16, |(columns, _, stride)| columns * stride);
+                        fields.push(BundleUniformField { name, offset: 0, components, kind, matrix });
+                        size
                     }
                 };
                 if fields.is_empty() || size == 0 { return None; }
@@ -191,6 +218,15 @@ fn bundle_shader_bindings(wgsl: &str) -> Option<BundleShaderBindings> {
     Some(BundleShaderBindings { textures, uniforms })
 }
 
+fn layer_to_screen_components(matrix: [[f64; 3]; 3]) -> Vec<f64> {
+    vec![
+        matrix[0][0], matrix[0][1], 0.0, matrix[0][2],
+        matrix[1][0], matrix[1][1], 0.0, matrix[1][2],
+        0.0, 0.0, 1.0, 0.0,
+        matrix[2][0], matrix[2][1], 0.0, matrix[2][2],
+    ]
+}
+
 fn bundle_builtin_value(
     name: &str,
     ctx: &EffectCtx<'_>,
@@ -206,13 +242,24 @@ fn bundle_builtin_value(
             let (start, end) = ctx.env.host?.layer_time_range()?;
             Some(vec![((ctx.time - start) / (end - start)).clamp(0.0, 1.0)])
         }
+        "acLayerToScreen" => {
+            let matrix = ctx.env.host?.layer_to_screen()?;
+            // WGSL matrix storage is column-major. The GLSL source multiplies row vectors,
+            // so pack the row-major layer-to-comp matrix as columns of its transpose.
+            Some(layer_to_screen_components(matrix))
+        }
+        "acLayerSize" => Some(ctx.layer_size.to_vec()),
+        "acLayerCenter" => Some(vec![
+            ctx.layer_size[0] * 0.5,
+            ctx.layer_size[1] * 0.5,
+        ]),
         "acResolution" | "acScreenSize" => Some(vec![width, height]),
         "acTexelSize" => Some(vec![1.0 / width, 1.0 / height]),
         "acAspect" => Some(vec![width / height]),
         "acEscalaDePixel" => Some(vec![pixel_scale]),
         "acPass" => Some(vec![pass_index as f64]),
         "acRascunho" => Some(vec![1.0]),
-        "iResolution" => Some(vec![width, height, 1.0]),
+        "iResolution" => Some(vec![width, height]),
         "resolution" | "u_resolution" | "layerSize" | "u_layerSize" => {
             Some(ctx.layer_size.to_vec())
         },
@@ -268,6 +315,45 @@ fn encode_bundle_uniform_value(kind: naga::ScalarKind, value: f64) -> Option<[u8
     }
 }
 
+fn bundle_builtin_uniform_supported(name: &str) -> bool {
+    matches!(
+        name,
+        "acTime" | "time" | "u_time" | "iTime" | "compTime" | "u_compTime"
+            | "acProgress" | "acLayerToScreen" | "acLayerSize" | "acLayerCenter"
+            | "acResolution" | "acScreenSize" | "acTexelSize" | "acAspect"
+            | "acEscalaDePixel" | "acPass" | "acRascunho" | "iResolution"
+            | "resolution" | "u_resolution" | "layerSize" | "u_layerSize"
+            | "width" | "u_width" | "height" | "u_height" | "seed" | "u_seed"
+    )
+}
+
+/// Validate the same texture/sampler/uniform contract used by the live API-v2 GPU binder.
+pub fn validate_effect_bundle_wgsl_bindings(
+    effect: &effectcraft_effects::effect_runtime::PreparedEffect,
+    wgsl: &str,
+) -> Result<(), String> {
+    let bindings = bundle_shader_bindings(wgsl)
+        .ok_or_else(|| "shader uses an unsupported texture, sampler, or uniform layout".to_owned())?;
+    for uniform in bindings.uniforms {
+        for field in uniform.fields {
+            if bundle_builtin_uniform_supported(&field.name) {
+                continue;
+            }
+            let normalized = field.name.strip_prefix("u_")
+                .or_else(|| field.name.strip_prefix("i_"))
+                .or_else(|| field.name.strip_prefix("param_"))
+                .unwrap_or(field.name.as_str());
+            if !effect.params.iter().any(|parameter|
+                parameter.id == field.name || parameter.source_tag == field.name
+                    || parameter.id.eq_ignore_ascii_case(normalized)
+                    || parameter.source_tag.eq_ignore_ascii_case(normalized)
+            ) {
+                return Err(format!("uniform '{}' has no manifest parameter or host built-in", field.name));
+            }
+        }
+    }
+    Ok(())
+}
 fn create_bundle_uniform_buffers(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
@@ -285,12 +371,28 @@ fn create_bundle_uniform_buffers(
             let values = bundle_param_components(effect, ctx, &field.name)
                 .or_else(|| bundle_builtin_value(&field.name, ctx, pass_index, output_size, pixel_scale))?;
             if values.len() != field.components { return None; }
-            for (index, value) in values.iter().enumerate() {
-                let offset = field.offset.checked_add(index.checked_mul(4)?)?;
-                let end = offset.checked_add(4)?;
-                if end > bytes.len() { return None; }
-                let encoded = encode_bundle_uniform_value(field.kind, *value)?;
-                bytes[offset..end].copy_from_slice(&encoded);
+            if let Some((columns, rows, stride)) = field.matrix {
+                if values.len() != columns.checked_mul(rows)? { return None; }
+                for column in 0..columns {
+                    for row in 0..rows {
+                        let value = values[column * rows + row];
+                        let offset = field.offset
+                            .checked_add(column.checked_mul(stride)?)?
+                            .checked_add(row.checked_mul(4)?)?;
+                        let end = offset.checked_add(4)?;
+                        if end > bytes.len() { return None; }
+                        let encoded = encode_bundle_uniform_value(field.kind, value)?;
+                        bytes[offset..end].copy_from_slice(&encoded);
+                    }
+                }
+            } else {
+                for (index, value) in values.iter().enumerate() {
+                    let offset = field.offset.checked_add(index.checked_mul(4)?)?;
+                    let end = offset.checked_add(4)?;
+                    if end > bytes.len() { return None; }
+                    let encoded = encode_bundle_uniform_value(field.kind, *value)?;
+                    bytes[offset..end].copy_from_slice(&encoded);
+                }
             }
         }
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -1155,7 +1257,8 @@ mod glsl_texture_binding_translation_tests {
 #[cfg(test)]
 mod api_v2_bundle_binding_tests {
     use super::{
-        audio_spectrum_image, bundle_shader_bindings, encode_bundle_uniform_value,
+        audio_spectrum_image, bundle_builtin_uniform_supported, bundle_shader_bindings,
+        encode_bundle_uniform_value, layer_to_screen_components,
         parse_audio_spectrum_texture_source, parse_layer_texture_source,
     };
 
@@ -1337,6 +1440,69 @@ mod api_v2_bundle_binding_tests {
         let mut samples = vec![0.0f32; 1024];
         samples[17] = f32::NAN;
         assert!(audio_spectrum_image(&samples).is_none());
+    }
+
+    #[test]
+    fn reflects_mat4_uniform_fields_with_wgsl_column_stride() {
+        let source = r#"
+            struct EffectParams {
+                acLayerToScreen: mat4x4<f32>,
+                offset: vec2<f32>,
+            }
+            @group(0) @binding(0) var inputImg: texture_2d<f32>;
+            @group(0) @binding(1) var inputImg_sampler: sampler;
+            @group(0) @binding(2) var<uniform> effect_params: EffectParams;
+            @fragment fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+                let p = vec4<f32>(uv, 0.0, 1.0) * effect_params.acLayerToScreen;
+                return textureSample(inputImg, inputImg_sampler, p.xy + effect_params.offset);
+            }
+        "#;
+        let bindings = bundle_shader_bindings(source).expect("mat4 uniforms are supported");
+        assert_eq!(bindings.uniforms.len(), 1);
+        assert_eq!(bindings.uniforms[0].size, 80);
+        let matrix = bindings.uniforms[0].fields.iter()
+            .find(|field| field.name == "acLayerToScreen")
+            .expect("matrix field");
+        assert_eq!(matrix.matrix, Some((4, 4, 16)));
+        let offset = bindings.uniforms[0].fields.iter()
+            .find(|field| field.name == "offset")
+            .expect("vector field");
+        assert_eq!(offset.offset, 64);
+        assert_eq!(offset.matrix, None);
+    }
+
+    #[test]
+    fn recognizes_alight_motion_host_uniforms_for_batch_preflight() {
+        assert!(bundle_builtin_uniform_supported("acLayerToScreen"));
+        assert!(bundle_builtin_uniform_supported("acLayerSize"));
+        assert!(bundle_builtin_uniform_supported("acLayerCenter"));
+        assert!(bundle_builtin_uniform_supported("acScreenSize"));
+        assert!(!bundle_builtin_uniform_supported("unknownMatrix"));
+    }
+
+    #[test]
+    fn preserves_projective_terms_in_layer_to_screen_matrix() {
+        let packed = layer_to_screen_components([
+            [1.0, 0.0, 10.0],
+            [0.0, 1.0, 20.0],
+            [0.001, 0.002, 1.0],
+        ]);
+        assert_eq!(&packed[12..16], &[0.001, 0.002, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn packs_layer_to_screen_for_row_vector_glsl_multiplication() {
+        let packed = layer_to_screen_components([
+            [2.0, 0.0, 10.0],
+            [0.0, 3.0, 20.0],
+            [0.0, 0.0, 1.0],
+        ]);
+        assert_eq!(packed, vec![
+            2.0, 0.0, 0.0, 10.0,
+            0.0, 3.0, 0.0, 20.0,
+            0.0, 0.0, 1.0, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        ]);
     }
 
 }

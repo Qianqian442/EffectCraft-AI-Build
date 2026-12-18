@@ -70,6 +70,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut prepared = 0usize;
     let mut compiled = 0usize;
     let mut total_passes = 0usize;
+    let mut binding_validated = 0usize;
+    let mut binding_rejected = 0usize;
     let mut bindable_candidates = 0usize;
     let mut rejected = Vec::<serde_json::Value>::new();
 
@@ -95,12 +97,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok(groups) => {
                 compiled += 1;
                 total_passes += groups.iter().map(|group| group.passes.len()).sum::<usize>();
+                let binding_errors: Vec<String> = groups.iter()
+                    .flat_map(|group| group.passes.iter().map(|pass| {
+                        effectcraft_gpu::validate_effect_bundle_wgsl_bindings(&effect, &pass.wgsl)
+                            .err()
+                            .map(|error| format!("{}:{}: {}", group.id, pass.id, error))
+                    }))
+                    .flatten()
+                    .collect();
+                let bindings_supported = binding_errors.is_empty();
+                if bindings_supported {
+                    binding_validated += 1;
+                } else {
+                    binding_rejected += 1;
+                }
                 let textures_supported = manifest.textures.iter().all(|texture| {
                     texture.asset.is_none() && (supported_host_source(&texture.source)
                         || (texture.id == "inputImg" && texture.source.is_empty()))
                 });
                 if manifest.stage == "image"
                     && textures_supported
+                    && bindings_supported
                     && matches!(effect.controller, effectcraft_effects::effect_runtime::PreparedController::None)
                 {
                     bindable_candidates += 1;
@@ -108,7 +125,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     rejected.push(serde_json::json!({
                         "id": manifest.id,
                         "stage": manifest.stage,
-                        "reason": "shader compiled, but stage/controller/texture source is not fully supported by the current GPU host"
+                        "binding_errors": binding_errors,
+                        "reason": if !bindings_supported {
+                            "shader compiled, but one or more resource/uniform bindings are unsupported"
+                        } else {
+                            "shader compiled, but stage/controller/texture source is not fully supported by the current GPU host"
+                        }
                     }));
                 }
             }
@@ -126,6 +148,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "prepared": prepared,
         "compiled_glsl_effects": compiled,
         "compiled_shader_passes": total_passes,
+        "binding_validated_effects": binding_validated,
+        "binding_rejected_effects": binding_rejected,
         "source_compatible_shader_candidates": bindable_candidates,
         "rejected_or_host_blocked": rejected.len(),
         "missing_text_assets": missing_assets,
@@ -135,8 +159,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(parent) = report_path.parent() { fs::create_dir_all(parent)?; }
     fs::write(report_path, serde_json::to_vec_pretty(&report)?)?;
     println!(
-        "Catalog: {}; prepared: {}; compiled GLSL effects: {}; compiled passes: {}; source-compatible candidates: {}; rejected/host-blocked: {}",
-        catalog.effects.len(), prepared, compiled, total_passes, bindable_candidates, rejected_count
+        "Catalog: {}; prepared: {}; compiled GLSL effects: {}; compiled passes: {}; binding validated: {}; binding rejected: {}; source-compatible candidates: {}; rejected/host-blocked: {}",
+        catalog.effects.len(), prepared, compiled, total_passes, binding_validated, binding_rejected, bindable_candidates, rejected_count
     );
     Ok(())
 }

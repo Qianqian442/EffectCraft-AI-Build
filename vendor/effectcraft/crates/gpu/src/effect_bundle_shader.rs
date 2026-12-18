@@ -38,7 +38,7 @@ fn rewrite_combined_sampler_calls(source: &str, sampler_names: &[String]) -> Str
                 index += 1;
             }
             let function = &source[token_start..index];
-            if function.starts_with("texture") || function.starts_with("texelFetch") {
+            if function.starts_with("texture") || function.starts_with("texelFetch") || function.starts_with("textureSize") {
                 let mut open = index;
                 while open < bytes.len() && bytes[open].is_ascii_whitespace() {
                     open += 1;
@@ -62,8 +62,13 @@ fn rewrite_combined_sampler_calls(source: &str, sampler_names: &[String]) -> Str
                             argument_end += 1;
                         }
                         let argument = &source[argument_start..argument_end];
+                        let mut argument_suffix_end = argument_end;
+                        // Alight Motion's sampler wrapper exposes the texture as `.texture`.
+                        if source[argument_end..].starts_with(".texture") {
+                            argument_suffix_end += ".texture".len();
+                        }
                         if sampler_names.iter().any(|name| name == argument) {
-                            let mut comma = argument_end;
+                            let mut comma = argument_suffix_end;
                             while comma < bytes.len() && bytes[comma].is_ascii_whitespace() {
                                 comma += 1;
                             }
@@ -73,7 +78,7 @@ fn rewrite_combined_sampler_calls(source: &str, sampler_names: &[String]) -> Str
                                     "sampler2D({}_texture, {}_sampler)",
                                     argument, argument
                                 ));
-                                output.push_str(&source[argument_end..=comma]);
+                                output.push_str(&source[argument_suffix_end..=comma]);
                                 cursor = comma + 1;
                                 index = cursor;
                                 continue;
@@ -136,12 +141,41 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
             } else {
                 normalized.push(line.to_owned());
             }
-        } else if let Some(declaration) = trimmed.strip_prefix("uniform sampler2D ") {
-            let name = declaration.strip_suffix(';').unwrap_or_default().trim();
-            if !name.is_empty()
+        } else if let Some(declaration) = trimmed.strip_prefix("uniform vec2") {
+            let name = declaration.split(';').next().unwrap_or_default().trim();
+            if name == "acScreenNorm" {
+                // Alight Motion's normalized screen coordinate is a per-fragment varying, not a
+                // constant uniform. The fullscreen effect vertex shader supplies it at location 0.
+                normalized.push(format!(
+                    "layout(location = {}) in vec2 acScreenNorm;",
+                    next_input_location
+                ));
+                next_input_location += 1;
+            } else if !name.is_empty()
                 && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
                 && !name.as_bytes()[0].is_ascii_digit()
             {
+                // Screen dimensions are host-provided uniforms, not vertex inputs.
+                // Give them a real binding after the texture/sampler resources.
+                normalized.push(format!(
+                    "layout(set = 0, binding = {}) uniform vec2 {};",
+                    next_texture_binding, name
+                ));
+                next_texture_binding += 1;
+            } else {
+                normalized.push(line.to_owned());
+            }
+        } else if let Some(declaration) = trimmed.strip_prefix("uniform ") {
+            let declaration = declaration.split("//").next().unwrap_or_default().trim();
+            let declaration = declaration.strip_suffix(';').unwrap_or_default().trim();
+            let mut words = declaration.split_whitespace();
+            let ty = words.next().unwrap_or_default();
+            let name = words.next().unwrap_or_default();
+            let valid_name = !name.is_empty()
+                && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                && !name.as_bytes()[0].is_ascii_digit()
+                && words.next().is_none();
+            if ty == "sampler2D" && valid_name {
                 normalized.push(format!(
                     "layout(set = 0, binding = {}) uniform texture2D {}_texture;",
                     next_texture_binding, name
@@ -152,6 +186,18 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
                 ));
                 next_texture_binding += 2;
                 sampler_names.push(name.to_owned());
+            } else if matches!(
+                ty,
+                "float" | "int" | "uint" | "bool" | "vec3" | "vec4"
+                    | "ivec2" | "ivec3" | "ivec4" | "uvec2" | "uvec3" | "uvec4"
+                    | "bvec2" | "bvec3" | "bvec4" | "mat2" | "mat3" | "mat4"
+                    | "mat2x3" | "mat2x4" | "mat3x2" | "mat3x4" | "mat4x2" | "mat4x3"
+            ) && valid_name {
+                normalized.push(format!(
+                    "layout(set = 0, binding = {}) uniform {} {};",
+                    next_texture_binding, ty, name
+                ));
+                next_texture_binding += 1;
             } else {
                 normalized.push(line.to_owned());
             }
@@ -160,7 +206,55 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
         }
     }
 
-    rewrite_combined_sampler_calls(&normalized.join("\n"), &sampler_names)
+    let normalized = rewrite_get_tex_size_calls(&normalized.join("\n"));
+    rewrite_combined_sampler_calls(&normalized, &sampler_names)
+}
+
+fn rewrite_get_tex_size_calls(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut output = String::with_capacity(source.len());
+    let mut cursor = 0usize;
+    let mut index = 0usize;
+
+    while index < bytes.len() {
+        if bytes[index..].starts_with(b"getTexSize")
+            && (index == 0 || !(bytes[index - 1].is_ascii_alphanumeric() || bytes[index - 1] == b'_'))
+        {
+            let mut open = index + "getTexSize".len();
+            while open < bytes.len() && bytes[open].is_ascii_whitespace() {
+                open += 1;
+            }
+            if open < bytes.len() && bytes[open] == b'(' {
+                let mut close = open + 1;
+                let mut depth = 1usize;
+                while close < bytes.len() && depth > 0 {
+                    match bytes[close] {
+                        b'(' => depth += 1,
+                        b')' => depth -= 1,
+                        _ => {}
+                    }
+                    close += 1;
+                }
+                if depth == 0 {
+                    let argument = source[open + 1..close - 1].trim();
+                    let replacement = if let Some(texture_name) = argument.strip_suffix(".size") {
+                        format!("vec2(textureSize({}, 0))", texture_name.trim())
+                    } else {
+                        argument.to_owned()
+                    };
+                    output.push_str(&source[cursor..index]);
+                    output.push_str(&replacement);
+                    cursor = close;
+                    index = close;
+                    continue;
+                }
+            }
+        }
+        index += 1;
+    }
+
+    output.push_str(&source[cursor..]);
+    output
 }
 
 /// Parse GLSL, validate its IR, and translate it to WGSL for the wgpu backend.
@@ -225,6 +319,76 @@ mod tests {
         assert!(wgsl.contains("inputImg_sampler"));
         assert!(wgsl.contains("@group(0) @binding(0)"));
         assert!(wgsl.contains("@group(0) @binding(1)"));
+
+        let wrapped_sampler = r#"#version 300 es
+            precision highp float;
+            uniform sampler2D envTex; // src=textures/env.png
+            in vec2 uv;
+            out vec4 fragColor;
+            void main() { fragColor = texture(envTex.texture, uv); }
+        "#;
+        let normalized = normalize_glsl_es300_for_naga(wrapped_sampler);
+        assert!(normalized.contains("texture(sampler2D(envTex_texture, envTex_sampler), uv)"));
+        assert!(compile_glsl_to_wgsl(wrapped_sampler, GlslStage::Fragment).is_ok());
+    }
+
+    #[test]
+    fn rewrites_texture_size_fields_and_passthrough_screen_size() {
+        let source = r#"#version 300 es
+            precision highp float;
+            uniform sampler2D ds1;
+            uniform vec2 acScreenSize;
+            in vec2 uv;
+            out vec4 fragColor;
+            void main() {
+                vec2 px = 1.0 / getTexSize(ds1.size);
+                vec2 screen = getTexSize(acScreenSize);
+                fragColor = texture(ds1, uv + px / max(screen, vec2(1.0)));
+            }
+        "#;
+        let normalized = normalize_glsl_es300_for_naga(source);
+        assert!(normalized.contains("vec2(textureSize(sampler2D(ds1_texture, ds1_sampler), 0))"));
+        assert!(normalized.contains("layout(set = 0, binding = 2) uniform vec2 acScreenSize;"));
+        assert!(normalized.contains("vec2 screen = acScreenSize;"));
+        let compiled = compile_glsl_to_wgsl(source, GlslStage::Fragment);
+        assert!(compiled.is_ok(), "texture-size GLES fixture failed: {compiled:?}\\n{normalized}");
+    }
+
+    #[test]
+    fn binds_matrix_and_scalar_host_uniforms_for_wgpu() {
+        let source = r#"#version 300 es
+            precision highp float;
+            uniform sampler2D inputImg;
+            uniform mat4 acLayerToScreen;
+            uniform float acTime;
+            in vec2 uv;
+            out vec4 fragColor;
+            void main() {
+                vec4 pixel = vec4(uv, 0.0, 1.0) * acLayerToScreen;
+                fragColor = texture(inputImg, pixel.xy + vec2(acTime * 0.0));
+            }
+        "#;
+        let normalized = normalize_glsl_es300_for_naga(source);
+        assert!(normalized.contains("layout(set = 0, binding = 2) uniform mat4 acLayerToScreen;"));
+        assert!(normalized.contains("layout(set = 0, binding = 3) uniform float acTime;"));
+        assert!(compile_glsl_to_wgsl(source, GlslStage::Fragment).is_ok());
+    }
+
+    #[test]
+    fn converts_alight_motion_screen_norm_uniform_to_fullscreen_uv_input() {
+        let source = r#"#version 300 es
+            precision highp float;
+            uniform sampler2D inputImg;
+            uniform vec2 acScreenNorm;
+            out vec4 fragColor;
+            void main() { fragColor = texture(inputImg, acScreenNorm); }
+        "#;
+        let normalized = normalize_glsl_es300_for_naga(source);
+        assert!(normalized.contains("layout(location = 0) in vec2 acScreenNorm;"));
+        assert!(!normalized.contains("uniform vec2 acScreenNorm"));
+        let wgsl = compile_glsl_to_wgsl(source, GlslStage::Fragment)
+            .expect("Alight Motion screen coordinates should become a fragment input");
+        assert!(wgsl.contains("@location(0) acScreenNorm: vec2<f32>"));
     }
 
     #[test]

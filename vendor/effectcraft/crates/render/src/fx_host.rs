@@ -70,6 +70,14 @@ impl EffectHost for FxHost<'_, '_, '_> {
             .then_some((start.min(end), start.max(end)))
     }
 
+    fn layer_to_screen(&self) -> Option<[[f64; 3]; 3]> {
+        if self.layer.switches.adjustment {
+            Some([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        } else {
+            Some(self.ctx.effect_to_comp(self.layer).0)
+        }
+    }
+
     fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {
         self.r.active_accel().and_then(|a| a.particles())
     }
