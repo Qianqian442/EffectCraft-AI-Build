@@ -216,8 +216,14 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     if "尚未实现" not in header_source or "AEP/AEPX" not in header_source:
         raise SystemExit("The unavailable desktop AE exporter must be clearly disclosed in the UI.")
     print("Verified the five requested independent project-export buttons and honest AE desktop status.")
-    toolbar_export_required = (
+    community_anchor_options = (
         "let rx = community_buttons(app, ui, p, rect.max.x - 82.0, cy);",
+        "let mut rx = community_buttons(app, ui, p, rect.max.x - 82.0, cy);",
+    )
+    if not any(token in header_source for token in community_anchor_options):
+        raise SystemExit("The community pill must reserve the 72 px trailing Export lane.")
+    toolbar_export_required = (
+        "EFFECTCRAFT_ANDROID_SINGLE_EXPORT_BUTTON_V1",
         "pos2(rect.max.x - 74.0, cy - 13.0)",
         "vec2(64.0, 26.0)",
         'app.auto.add_response("header.export", &export_response, "Export");',
@@ -225,6 +231,13 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     missing_toolbar_export = [token for token in toolbar_export_required if token not in header_source]
     if missing_toolbar_export:
         raise SystemExit("Export button must occupy the fixed slot immediately right of the community pill: " + "; ".join(missing_toolbar_export))
+    if header_source.count("if export_response.clicked()") != 1:
+        raise SystemExit("The final toolbar must contain exactly one Export click handler.")
+    community_position = max(header_source.find(token) for token in community_anchor_options if token in header_source)
+    export_position = header_source.find("EFFECTCRAFT_ANDROID_SINGLE_EXPORT_BUTTON_V1")
+    layout_position = header_source.find("rx = native_layout_buttons(app, ui, p, rx, cy);")
+    if not (community_position < export_position < layout_position):
+        raise SystemExit("Toolbar order must be 社群 → 导出 → AM/CapCraft/Ae layout buttons.")
     if "export_left = (rx - 72.0).max(left + 8.0)" in header_source:
         raise SystemExit("The old left-of-workspaces export placement has regressed.")
     print("Verified Export is positioned at the far right, immediately after the community pill, without changing its 64×26 size.")
