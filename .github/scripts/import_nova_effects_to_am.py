@@ -1635,7 +1635,7 @@ half4 main(float2 coord) {{
         "sksl":f"""// {MARKER}: pink and teal duotone.
 uniform shader image; uniform float intensity;
 half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(0.299,0.587,0.114)); float3 c=mix(float3(0.55,0.10,0.45),float3(0.60,1.0,0.95),y); return half4(mix(float3(s.rgb),c,clamp(intensity,0.0,1.0)),s.a); }}""",
-        "cover_file":"nova-effect-capcut-duotone-pinkteal.png"
+        "cover_file":"nova-effect-capcut-duotone-pink-teal.png"
     },
     {
         "id":"nova-capcut-duotone-redcyan","name":"红青双色调（CapCut）","category":"color",
