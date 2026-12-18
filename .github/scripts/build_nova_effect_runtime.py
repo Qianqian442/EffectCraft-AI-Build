@@ -1,3 +1,4 @@
+# [reuse-runtime-artifacts] Reuse the five previously verified Android compatibility runtime artifacts; rebuild the APK from current source.
 #!/usr/bin/env python3
 """Build the shared Nova catalogue and the explicitly allowlisted Android GLES runtime batch.
 
