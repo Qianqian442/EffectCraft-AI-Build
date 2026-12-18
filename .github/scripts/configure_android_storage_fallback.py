@@ -458,32 +458,40 @@ def patch_activity(builder: Path) -> None:
 
 
 def patch_builder(builder: Path) -> None:
-    # The current ArtCraft builder generates the Android launcher from launcher_generator.py.
-    # Older revisions kept the startup permission call in build-common.sh; the pinned builder
-    # has moved that call and the incoming-file router into launcher_generator.py.
+    # v0.7.x moved generated launcher code to lib/launcher_generator.py.
+    # The v0.5.0 compatibility-validation checkout still keeps the same generated
+    # snippets inside lib/build-common.sh. Support both instead of assuming one layout.
     generator_path = builder / "lib/launcher_generator.py"
-    source = generator_path.read_text(encoding="utf-8")
+    if generator_path.is_file():
+        source_path = generator_path
+        source = source_path.read_text(encoding="utf-8")
+        layout = "launcher_generator.py"
+    else:
+        source_path = builder / "lib/build-common.sh"
+        if not source_path.is_file():
+            raise SystemExit(
+                "Android builder has neither lib/launcher_generator.py nor lib/build-common.sh"
+            )
+        source = source_path.read_text(encoding="utf-8")
+        layout = "build-common.sh"
 
     call = "    saf_bridge.request_storage_permission();"
     permission = 'name = "android.permission.MANAGE_EXTERNAL_STORAGE"'
     if source.count(permission) != 1:
         raise SystemExit(
-            "Android launcher generator must declare MANAGE_EXTERNAL_STORAGE exactly once"
+            f"{layout}: expected one MANAGE_EXTERNAL_STORAGE declaration, found {source.count(permission)}"
         )
     call_count = source.count(call)
     if call_count > 1:
         raise SystemExit(
-            f"Expected at most one original startup storage-permission request, found {call_count}"
+            f"{layout}: expected at most one original startup storage-permission request, found {call_count}"
         )
     if call_count == 1:
         source = source.replace(call + "\n", "", 1)
     if call in source:
-        raise SystemExit("Startup storage-permission request was not removed")
-    if "saf_bridge.request_storage_permission();" in source:
-        raise SystemExit("The generated Android launcher still requests storage permission at startup")
+        raise SystemExit(f"{layout}: startup storage-permission request was not removed")
 
-    # Route QQ / Files / browser ACTION_VIEW handoffs to the same project/plugin import commands
-    # used by the app UI. The generated launcher owns this code, not lib/build-common.sh.
+    # The generated launcher owns the incoming-file handler in both builder generations.
     incoming_old = """    "effectcraft": '''        if let Err(error) = self.inner.session.execute("file.open", serde_json::json!({ "path": path })) {
             log::error!("Could not open the incoming file {path}: {error}");
         }
@@ -528,7 +536,7 @@ def patch_builder(builder: Path) -> None:
         count = source.count(incoming_old)
         if count != 1:
             raise SystemExit(
-                f"Could not uniquely locate EffectCraft's generated incoming-file handler (found {count})"
+                f"{layout}: could not uniquely locate EffectCraft's generated incoming-file handler (found {count})"
             )
         source = source.replace(incoming_old, incoming_new, 1)
 
@@ -559,14 +567,14 @@ def patch_builder(builder: Path) -> None:
             continue
         count = source.count(old_text)
         if count != 1:
-            raise SystemExit(f"Could not uniquely patch {label}; found {count}")
+            raise SystemExit(f"{layout}: could not uniquely patch {label}; found {count}")
         source = source.replace(old_text, new_text, 1)
 
     if "effectcraft_ui_egui::menus::invoke(" not in source:
-        raise SystemExit("Incoming EffectCraft files are not routed through the unified UI importer")
+        raise SystemExit(f"{layout}: incoming EffectCraft files are not routed through the unified UI importer")
     if "fn poll_incoming_files(&mut self, ctx: &egui::Context)" not in source:
-        raise SystemExit("Incoming EffectCraft UI context was not propagated")
-    generator_path.write_text(source, encoding="utf-8")
+        raise SystemExit(f"{layout}: incoming EffectCraft UI context was not propagated")
+    source_path.write_text(source, encoding="utf-8")
 
     associations_path = builder / "lib/file_associations.py"
     associations = associations_path.read_text(encoding="utf-8")
@@ -583,6 +591,7 @@ def patch_builder(builder: Path) -> None:
 
     if new_association not in associations:
         raise SystemExit("EffectCraft .aep/.zip/.nv/.xml project file associations were not installed")
+    print(f"Patched the {layout} launcher template.")
     print("Removed the generated launcher's eager all-files permission request.")
     print("Kept MANAGE_EXTERNAL_STORAGE in the generated Android manifest for on-demand folder access.")
     print("Routed incoming AEP, plug-in and project files through the unified EffectCraft importer.")
