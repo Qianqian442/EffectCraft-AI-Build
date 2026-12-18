@@ -906,7 +906,7 @@ async function route(request, env) {
         if (request.method === "GET" && match[2] === "download") return await archiveDownload(request, env, id);
         if (request.method === "DELETE" && !match[2]) return await archiveDelete(request, env, id);
       }
-      return fail(404, "未找到请求接口");
+      return fail(404, "未找到请求接口", { route: "archive", method: request.method, path: url.pathname });
     } catch (error) {
       if (error instanceof HttpError) return fail(error.status, error.message, error.extra);
       console.error("temporary-effect-archive-error", error && error.message ? error.message : String(error));
@@ -940,7 +940,7 @@ async function route(request, env) {
     const match = url.pathname.match(/^\/v1\/admin\/users\/([^/]+)(?:\/(ban))?$/);
     if (match && request.method === "GET" && !match[2]) return await adminUser(request, env, decodeURIComponent(match[1]));
     if (match && request.method === "POST" && match[2] === "ban") return await adminBan(request, env, decodeURIComponent(match[1]));
-    return fail(404, "未找到请求接口");
+    return fail(404, "未找到请求接口", { route: "api", method: request.method, path: url.pathname });
   } catch (error) {
     if (error instanceof AuthError) return fail(401, error.message);
     if (error instanceof HttpError) return fail(error.status, error.message, error.extra);
