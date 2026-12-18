@@ -143,7 +143,20 @@ def patch_activity(builder: Path) -> None:
                     DocumentsContract.buildDocumentUri(
                         "com.android.externalstorage.documents", "primary:Documents"));
                 requestIds.put(REQ_FOLDER, id);'''
-    source = replace_once(source, folder_anchor, folder_replacement, "SAF folder picker start folder")
+    if folder_anchor in source:
+        source = source.replace(folder_anchor, folder_replacement, 1)
+    else:
+        # The pinned Android builder already starts its tree picker in primary:Documents
+        # inside an SDK-version guard. Treat that equivalent upstream implementation as
+        # satisfied instead of failing because its formatting differs from the older template.
+        has_documents_start = (
+            "DocumentsContract.EXTRA_INITIAL_URI" in source
+            and "primary:Documents" in source
+            and "requestIds.put(REQ_FOLDER, id);" in source
+        )
+        if not has_documents_start:
+            raise SystemExit("SAF folder picker: no supported Documents start-folder implementation found")
+        print("Android builder already starts the SAF folder picker in primary:Documents; keeping its guarded implementation.")
 
     # The Rust folder API receives a normal filesystem path, not a content:// URI.
     # On Android 11+ that path is only writable when all-files access is granted.
