@@ -55,7 +55,7 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN"
           DEPLOY_LOG="$RUNNER_TEMP/nova-archive-worker-deploy.log"
           npx --yes wrangler@4 deploy 2>&1 | tee "$DEPLOY_LOG"
-          WORKER_URL="$(grep -Eo 'https://ae-cloud-account-api\\.[A-Za-z0-9-]+\\.workers\\.dev' "$DEPLOY_LOG" | tail -n 1 || true)"
+          WORKER_URL="$(grep -Eo 'https://ae-cloud-account-api\.[A-Za-z0-9-]+\.workers\.dev' "$DEPLOY_LOG" | tail -n 1 || true)"
           if [ -z "$WORKER_URL" ]; then
             echo "::error::Worker deployment did not return its workers.dev URL."
             exit 1
