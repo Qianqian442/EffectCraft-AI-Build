@@ -121,6 +121,7 @@ jobs:
             .github/scripts/test_inspect_adobe_ae_native_pe.py
           python3 .github/scripts/verify_aggressive_port_trial.py
           python3 .github/scripts/test_inspect_adobe_ae_native_pe.py
+          cargo test --manifest-path windows-compat/aex-reconstruction/Cargo.toml
           bash windows-compat/android-runtime/exec-bridge/tests/run_host_tests.sh
 
       - name: Apply the same plug-in patches used by the APK build
