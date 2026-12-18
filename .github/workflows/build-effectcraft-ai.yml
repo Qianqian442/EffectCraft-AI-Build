@@ -2920,18 +2920,20 @@ jobs:
           catalog = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
           binary_strings = Path(sys.argv[3]).read_text(encoding="utf-8", errors="replace")
           source_ids = report.get("runnable_source_ids", [])
-          assert len(source_ids) == 616, f"expected 616 newly implemented archive effects, got {len(source_ids)}"
-          assert len(set(source_ids)) == 616, "archive runtime source IDs are not unique"
+          runnable_count = len(source_ids)
+          assert runnable_count >= 616, f"archive runtime fell below the validated 616-effect baseline: {runnable_count}"
+          assert len(set(source_ids)) == runnable_count, "archive runtime source IDs are not unique"
           entries = [item for item in catalog.get("entries", []) if item.get("source_id") in set(source_ids)]
-          assert len(entries) == 616, f"expected 616 effect manifests, got {len(entries)}"
+          assert len(entries) == runnable_count, f"expected {runnable_count} effect manifests, got {len(entries)}"
           effect_ids = [item.get("id", "") for item in entries]
-          assert len(set(effect_ids)) == 616 and all(value.startswith("nova.") for value in effect_ids), "archive IDs overlap or use the native EffectCraft namespace"
+          assert len(set(effect_ids)) == runnable_count and all(value.startswith("nova.") for value in effect_ids), "archive IDs overlap or use the native EffectCraft namespace"
           missing = [value for value in effect_ids if value not in binary_strings]
           if missing:
               raise SystemExit("APK native library is missing runnable Nova effects: " + ", ".join(missing[:20]))
-          assert report.get("catalog_only_effects") == 1991 - 616, report
-          print("APK verification: all 616 new Nova archive effects are embedded; native EffectCraft effects are not counted.")
-          print("The 1,375 metadata-only archive rows are excluded from the applicable effect list.")
+          metadata_only = report.get("catalog_only_effects")
+          assert metadata_only == 1991 - runnable_count, f"metadata/runtime counts do not reconcile: {metadata_only} + {runnable_count}"
+          print(f"APK verification: all {runnable_count} new Nova archive effects are embedded; native EffectCraft effects are not counted.")
+          print(f"The {metadata_only} metadata-only archive rows are excluded from the applicable effect list.")
           PY
           for EFFECT_ID in \
             "org.effectcraft.sapphire.compat.glow" \
