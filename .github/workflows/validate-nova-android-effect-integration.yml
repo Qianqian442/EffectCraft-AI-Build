@@ -68,14 +68,18 @@ jobs:
 
           source = """
           vec2 texel = 1.0/getTexSize(inputImg.size);
-          vec2 directSize = inputImg.size;
           vec4 c = texture2DCv(inputImg.texture, uv);
           vec4 old = sample(uv);
           float sat = saturate(uv.x);
           float timeB = time / max(timeScale, 0.0001);
           (void)timeB;
           """
-          normalized = module.normalize_gles_shader_source(source)
+          xml = ET.fromstring(
+              "<effect><params><texture id='inputImg' src='content'/></params></effect>"
+          )
+          wrapped_source = module.normalize_legacy_texture2dcv(xml, source)
+          assert wrapped_source is not None, "declared legacy sampler wrapper was rejected"
+          normalized = module.normalize_gles_shader_source(wrapped_source)
           assert normalized is not None, "legacy GLES shader normalization rejected a supported fixture"
           assert "vec2(textureSize(inputImg, 0))" in normalized, normalized
           assert "getTexSize(inputImg.size)" not in normalized, normalized
