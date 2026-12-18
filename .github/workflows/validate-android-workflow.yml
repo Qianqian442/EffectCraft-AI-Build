@@ -1,0 +1,45 @@
+name: Validate Android APK workflow structure
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-effectcraft-ai.yml'
+      - '.github/workflows/validate-android-workflow.yml'
+  pull_request:
+    paths:
+      - '.github/workflows/build-effectcraft-ai.yml'
+      - '.github/workflows/validate-android-workflow.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate GitHub Actions workflow semantics
+        uses: reviewdog/action-actionlint@v1
+        with:
+          github_token: ${{ github.token }}
+          reporter: github-check
+          filter_mode: nofilter
+          fail_on_error: true
+      - name: Validate Android build workflow job identifiers
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path(".github/workflows/build-effectcraft-ai.yml")
+          text = path.read_text(encoding="utf-8")
+          jobs = text.split("\njobs:\n", 1)[1]
+          ids = re.findall(r"^  ([A-Za-z0-9_-]+):\s*$", jobs, flags=re.M)
+          duplicates = sorted({item for item in ids if ids.count(item) > 1})
+          if duplicates:
+              raise SystemExit(f"Duplicate job identifiers: {duplicates}")
+          print(f"PASS: {len(ids)} unique job identifiers.")
+          PY
