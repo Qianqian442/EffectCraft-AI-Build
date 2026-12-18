@@ -98,7 +98,7 @@ def patch_activity(builder: Path) -> None:
     # others pass the `multiple` argument. Replace the complete method by its
     # signature rather than relying on either formatting variant.
     import re
-    method_pattern = r"(?ms)^    public void safRequestOpen\\(long id, boolean multiple\\) \\{.*?^    \\}"
+    method_pattern = r"(?ms)^    public void safRequestOpen\(long id, boolean multiple\) \{.*?^    \}"
     matches = list(re.finditer(method_pattern, source))
     if len(matches) != 1:
         raise SystemExit(f"SAF open picker method: expected one method, found {len(matches)}")
