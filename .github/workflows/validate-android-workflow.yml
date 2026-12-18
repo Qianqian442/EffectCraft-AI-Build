@@ -37,13 +37,13 @@ jobs:
           import re
           path = Path(".github/workflows/build-effectcraft-ai.yml")
           text = path.read_text(encoding="utf-8")
-          jobs_text = text.split("\\njobs:\\n", 1)[1]
-          job_ids = re.findall(r"^  ([A-Za-z0-9_-]+):\\s*$", jobs_text, flags=re.M)
+          jobs_text = text.split("\njobs:\n", 1)[1]
+          job_ids = re.findall(r"^  ([A-Za-z0-9_-]+):\s*$", jobs_text, flags=re.M)
           duplicates = sorted({item for item in job_ids if job_ids.count(item) > 1})
           if duplicates:
               raise SystemExit(f"Duplicate job identifiers: {duplicates}")
-          build = jobs_text.split("\\n  build:\\n", 1)[1].split("\\n  publish:\\n", 1)[0]
-          step_ids = re.findall(r"^\\s+id:\\s*([A-Za-z0-9_-]+)\\s*$", build, flags=re.M)
+          build = jobs_text.split("\n  build:\n", 1)[1].split("\n  publish:\n", 1)[0]
+          step_ids = re.findall(r"^\s+id:\s*([A-Za-z0-9_-]+)\s*$", build, flags=re.M)
           duplicate_steps = sorted({item for item in step_ids if step_ids.count(item) > 1})
           if duplicate_steps:
               raise SystemExit(f"Duplicate build step identifiers: {duplicate_steps}")
