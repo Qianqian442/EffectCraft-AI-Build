@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
-"""Add the native editor Activity handoff to the generated Ae Android host.
-
-This is the host-side half only: it exposes a JNI-callable launch method and a
-pollable result queue. The actual AM/CapCraft Android modules must still be
-included in the generated Gradle project before the intents can resolve.
-"""
+"""Add a JNI handoff from the Ae host to separately packaged native editor Activities."""
 from __future__ import annotations
+
 import os
 from pathlib import Path
 
 MARKER = "AE_NATIVE_LAYOUT_HOST_HANDOFF_V1"
+
 
 def replace_once(source: str, old: str, new: str, label: str) -> str:
     count = source.count(old)
@@ -17,26 +14,23 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
         raise SystemExit(f"{label}: expected one anchor, found {count}")
     return source.replace(old, new, 1)
 
+
 def patch_java(path: Path) -> None:
-    s = path.read_text(encoding="utf-8")
-    if MARKER in s:
+    source = path.read_text(encoding="utf-8")
+    if MARKER in source:
         return
-    s = replace_once(
-        s,
-        "    private static final int REQ_FOLDER = 0x5046;\n",
-        "    private static final int REQ_FOLDER = 0x5046;\n"
-        "    // " + MARKER + "\n"
-        "    private static final int REQ_NATIVE_LAYOUT = 0x5047;\n"
-        "    private final ConcurrentLinkedQueue<String> nativeLayoutResults = new ConcurrentLinkedQueue<>();\n",
-        "native layout request state",
+    field_anchor = "    private static final int REQ_FOLDER = 0x5046;\n"
+    field_replacement = (
+        field_anchor
+        + "    // " + MARKER + "\n"
+        + "    private static final int REQ_NATIVE_LAYOUT = 0x5047;\n"
+        + "    private final ConcurrentLinkedQueue<String> nativeLayoutResults = new ConcurrentLinkedQueue<>();\n"
     )
-    s = replace_once(
-        s,
-        "    @Override\n    protected void onActivityResult(int requestCode, int resultCode, Intent data) {\n"
-        "        super.onActivityResult(requestCode, resultCode, data);\n"
-        "        if (requestCode != REQ_OPEN && requestCode != REQ_SAVE && requestCode != REQ_FOLDER) return;\n",
-        "    @Override\n    protected void onActivityResult(int requestCode, int resultCode, Intent data) {\n"
-        "        super.onActivityResult(requestCode, resultCode, data);\n"
+    source = replace_once(source, field_anchor, field_replacement, "native layout request state")
+
+    result_anchor = "        if (requestCode != REQ_OPEN && requestCode != REQ_SAVE && requestCode != REQ_FOLDER) return;\n"
+    result_replacement = (
+        "        // " + MARKER + ": return requests from child editor Activities to the Ae host.\n"
         "        if (requestCode == REQ_NATIVE_LAYOUT) {\n"
         "            if (resultCode == RESULT_OK && data != null) {\n"
         "                String layout = data.getStringExtra(\"ae.layout.request\");\n"
@@ -46,13 +40,13 @@ def patch_java(path: Path) -> None:
         "            }\n"
         "            return;\n"
         "        }\n"
-        "        if (requestCode != REQ_OPEN && requestCode != REQ_SAVE && requestCode != REQ_FOLDER) return;\n",
-        "native layout Activity result handling",
+        + result_anchor
     )
-    anchor = "    public String intentPoll() {\n        return intentPaths.poll();\n    }\n"
+    source = replace_once(source, result_anchor, result_replacement, "native layout Activity result handling")
+
+    methods_anchor = "    public String intentPoll() {\n        return intentPaths.poll();\n    }\n"
     methods = (
         "    // " + MARKER + ": launch a separately packaged native editor Activity.\n"
-        "    // The target classes are resolved by the Android package manager at runtime.\n"
         "    public void openNativeLayout(String layout) {\n"
         "        if (!\"AM\".equals(layout) && !\"CapCraft\".equals(layout)) return;\n"
         "        final String className = \"AM\".equals(layout)\n"
@@ -73,12 +67,13 @@ def patch_java(path: Path) -> None:
         "        return nativeLayoutResults.poll();\n"
         "    }\n\n"
     )
-    s = replace_once(s, anchor, methods + anchor, "native layout host methods")
-    path.write_text(s, encoding="utf-8")
+    source = replace_once(source, methods_anchor, methods + methods_anchor, "native layout host methods")
+    path.write_text(source, encoding="utf-8")
+
 
 def patch_rust(path: Path) -> None:
-    s = path.read_text(encoding="utf-8")
-    if MARKER in s:
+    source = path.read_text(encoding="utf-8")
+    if MARKER in source:
         return
     anchor = "        pub fn request_open(&self, id: u64, multiple: bool) -> Result<(), String> {\n"
     methods = (
@@ -108,8 +103,9 @@ def patch_rust(path: Path) -> None:
         "            }).map_err(|e| e.to_string())\n"
         "        }\n\n"
     )
-    s = replace_once(s, anchor, methods + anchor, "Rust JNI native layout bridge")
-    path.write_text(s, encoding="utf-8")
+    source = replace_once(source, anchor, methods + anchor, "Rust JNI native layout bridge")
+    path.write_text(source, encoding="utf-8")
+
 
 def main() -> None:
     root = Path(os.environ.get("ARTCRAFT_BUILDER_DIR", str(Path(__file__).resolve().parents[2]))).resolve()
@@ -124,7 +120,8 @@ def main() -> None:
         if MARKER not in path.read_text(encoding="utf-8"):
             raise SystemExit(f"Native layout host marker missing: {path}")
     print("Ae host now exposes JNI launch/poll methods for AM and CapCraft Activity handoff.")
-    print("The editor modules, manifest declarations, and UI caller are not included by this patch.")
+    print("The editor modules and manifest declarations remain separate integration tasks.")
+
 
 if __name__ == "__main__":
     main()
