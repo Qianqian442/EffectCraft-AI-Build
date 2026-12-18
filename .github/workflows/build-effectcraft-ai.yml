@@ -2779,7 +2779,7 @@ jobs:
             "org.gpuimage.glass-sphere" \
             "org.gpuimage.bilateral-blur" \
             "org.gpuimage.kuwahara" \
-            "org.gpuimage.transform";
+            "org.gpuimage.transform"; do
             grep -Fq "$EFFECT_ID" "$SAPPHIRE_STRINGS" || {
               echo "GPUImage-compatible effect missing from APK: $EFFECT_ID" >&2
               exit 1
