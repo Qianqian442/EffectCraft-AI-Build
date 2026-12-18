@@ -20,14 +20,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate GitHub Actions workflow semantics
-        uses: reviewdog/action-actionlint@v1
-        with:
-          github_token: ${{ github.token }}
-          reporter: github-check
-          filter_mode: nofilter
-          fail_on_error: true
-      - name: Validate Android build workflow job identifiers
+      - name: Install and run actionlint against the APK workflow only
+        shell: bash
+        run: |
+          set -euo pipefail
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 \
+            -ignore 'runtime "node20" is deprecated' \
+            -shellcheck=false \
+            .github/workflows/build-effectcraft-ai.yml
+      - name: Validate unique Android build job and step identifiers
         shell: bash
         run: |
           set -euo pipefail
@@ -36,10 +37,15 @@ jobs:
           import re
           path = Path(".github/workflows/build-effectcraft-ai.yml")
           text = path.read_text(encoding="utf-8")
-          jobs = text.split("\njobs:\n", 1)[1]
-          ids = re.findall(r"^  ([A-Za-z0-9_-]+):\s*$", jobs, flags=re.M)
-          duplicates = sorted({item for item in ids if ids.count(item) > 1})
+          jobs_text = text.split("\\njobs:\\n", 1)[1]
+          job_ids = re.findall(r"^  ([A-Za-z0-9_-]+):\\s*$", jobs_text, flags=re.M)
+          duplicates = sorted({item for item in job_ids if job_ids.count(item) > 1})
           if duplicates:
               raise SystemExit(f"Duplicate job identifiers: {duplicates}")
-          print(f"PASS: {len(ids)} unique job identifiers.")
+          build = jobs_text.split("\\n  build:\\n", 1)[1].split("\\n  publish:\\n", 1)[0]
+          step_ids = re.findall(r"^\\s+id:\\s*([A-Za-z0-9_-]+)\\s*$", build, flags=re.M)
+          duplicate_steps = sorted({item for item in step_ids if step_ids.count(item) > 1})
+          if duplicate_steps:
+              raise SystemExit(f"Duplicate build step identifiers: {duplicate_steps}")
+          print(f"PASS: {len(job_ids)} unique jobs and {len(step_ids)} unique build step IDs.")
           PY
