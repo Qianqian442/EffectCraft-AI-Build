@@ -240,25 +240,14 @@ def patch_activity(builder: Path) -> None:
     }'''
     source = source[:tree_path_matches[0].start()] + new_tree_to_path + source[tree_path_matches[0].end():]
 
-    old_folder_result = '''        if (requestCode == REQ_FOLDER) {
-            Uri tree = data.getData();
-            String path = tree == null ? null : treeToPath(tree);
-            if (path == null) {
-                enqueueError(id, kind, "Only folders on the device's main storage can be opened");
-                return;
-            }
-            persistPermission(tree, data);
-            try {
-                JSONArray paths = new JSONArray();
-                paths.put(path);
-                JSONObject result = base(id, kind, "ok");
-                result.put("paths", paths);
-                results.offer(result.toString());
-            } catch (Exception e) {
-                enqueueError(id, kind, e.toString());
-            }
-            return;
-        }'''
+    # Upstream revisions changed the English fallback message; match the structural
+    # REQ_FOLDER branch instead of a complete literal block.
+    folder_result_pattern = r"(?ms)^        if \(requestCode == REQ_FOLDER\) \{.*?^        \}\n(?=        if \(requestCode == REQ_SAVE\) \{)"
+    folder_result_matches = list(re.finditer(folder_result_pattern, source))
+    if len(folder_result_matches) != 1:
+        raise SystemExit(
+            f"safe Android folder picker result handling: expected one REQ_FOLDER branch, found {len(folder_result_matches)}"
+        )
     new_folder_result = '''        if (requestCode == REQ_FOLDER) {
             try {
                 Uri tree = data.getData();
@@ -283,9 +272,9 @@ def patch_activity(builder: Path) -> None:
                 enqueueError(id, kind, "处理所选文件夹失败：" + e.toString());
             }
             return;
-        }'''
-    source = replace_once(source, old_folder_result, new_folder_result,
-                          "safe Android folder picker result handling")
+        }
+'''
+    source = source[:folder_result_matches[0].start()] + new_folder_result + source[folder_result_matches[0].end():]
 
     old_stage = '        File dir = new File(appStorageDir(), "media");'
     new_stage = '        File dir = mediaStagingDirectory();'
