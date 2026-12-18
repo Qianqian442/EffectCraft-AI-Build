@@ -597,9 +597,9 @@ mod tests {
 
         // Import directory: KERNEL32.dll!CreateFileW.
         put_u32(&mut bytes, 0x220 + 0x50, 0x2070);
-        put_u32(&mut bytes, 0x220 + 0x5C, 0x2068);
+        put_u32(&mut bytes, 0x220 + 0x5C, 0x20E0);
         put_u32(&mut bytes, 0x220 + 0x60, 0x2080);
-        bytes[0x220 + 0x68..0x220 + 0x68 + 13].copy_from_slice(b"KERNEL32.dll\0");
+        bytes[0x300..0x300 + 13].copy_from_slice(b"KERNEL32.dll\0");
         put_u64(&mut bytes, 0x220 + 0x70, 0x2090);
         put_u16(&mut bytes, 0x220 + 0x90, 0);
         bytes[0x220 + 0x92..0x220 + 0x92 + 12].copy_from_slice(b"CreateFileW\0");
