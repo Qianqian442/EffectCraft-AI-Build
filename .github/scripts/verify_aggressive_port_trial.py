@@ -19,6 +19,8 @@ def main() -> None:
 
     require(source, "private static final class AexTrialResult", "measured trial result type")
     require(source, "extractAexFiles(Paths.get(sourcePath), pluginDirectory)", "extract every AEX file from the input package")
+    require(source, "AexPePreflight.inspect(plugin)", "perform bounded PE structure preflight for each AEX")
+    require(source, "peInfo.requireLoadableCandidate()", "reject metadata-only or non-executable AEX before launching a Windows host")
     require(source, "for (int pluginIndex = 0; pluginIndex < plugins.size(); pluginIndex++)", "test every AEX in the package")
     require(source, "EXIT:2", "report partial package success honestly")
     require(source, "while (entries.hasMoreElements())", "scan the complete ZIP entry list")
