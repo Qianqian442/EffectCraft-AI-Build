@@ -1382,53 +1382,68 @@ jobs:
           # Add one Export action inside right_side(); later scripts turn this same handler into the setup dialog.
           python3 - <<'PY'
           import os
+          import re
           from pathlib import Path
-          p = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/ui-egui/src/header.rs"
-          s = p.read_text(encoding="utf-8")
-          count = s.count("if export_response.clicked()")
-          if count == 0:
-              # Reserve a fixed 72 px lane at the far right of the toolbar.
-              # Move the social/community group left by that amount and place Export
-              # immediately to its right; never squeeze the button into workspace_tabs().
-              target = "let rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);"
-              if s.count(target) != 1:
-                  raise SystemExit(f"Expected one community toolbar anchor, found {s.count(target)}.")
-              rows = [
-                  "    let rx = community_buttons(app, ui, p, rect.max.x - 82.0, cy);",
-                  "    let export_rect = Rect::from_min_size(pos2(rect.max.x - 74.0, cy - 13.0), vec2(64.0, 26.0));",
-                  '    let export_response = ui.put(export_rect, egui::Button::new(tr("Export")));',
-                  '    app.auto.add_response("header.export", &export_response, "Export");',
-                  "    if export_response.clicked() {",
-                  "        app.show_panel(crate::dock::PanelKind::RenderQueue);",
-                  "    }",
-              ]
-              s = s.replace(target, "\n".join(rows), 1)
-              p.write_text(s, encoding="utf-8")
-              print("Placed the single Export button to the right of the community pill.")
-          elif count != 1:
-              raise SystemExit(f"Expected exactly one Export handler, found {count}.")
-          else:
-              # Older branches may already contain the previous left-of-workspaces
-              # placement. Move it to the fixed trailing lane and reserve the social lane.
-              import re
-              s, n1 = re.subn(
-                  r"let rx = community_buttons\(app, ui, p, rect\.max\.x - 10\.0, cy\);\n"
-                  r"(?P<indent>\s*)let export_left = .*?;\n"
+
+          path = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/ui-egui/src/header.rs"
+          source = path.read_text(encoding="utf-8")
+          marker = "EFFECTCRAFT_ANDROID_SINGLE_EXPORT_BUTTON_V1"
+          handler_count = source.count("if export_response.clicked()")
+
+          community_pattern = re.compile(
+              r"(?m)^(?P<indent>[ \t]*)let (?P<mut>mut )?rx = "
+              r"community_buttons\(app, ui, p, rect\.max\.x - 10\.0, cy\);$"
+          )
+          reserved_pattern = re.compile(
+              r"(?m)^(?P<indent>[ \t]*)let (?P<mut>mut )?rx = "
+              r"community_buttons\(app, ui, p, rect\.max\.x - 82\.0, cy\);$"
+          )
+
+          def export_rows(indent):
+              return "\n".join([
+                  f"{indent}// {marker}",
+                  f"{indent}let export_rect = Rect::from_min_size(pos2(rect.max.x - 74.0, cy - 13.0), vec2(64.0, 26.0));",
+                  f'{indent}let export_response = ui.put(export_rect, egui::Button::new(tr("Export")));',
+                  f'{indent}app.auto.add_response("header.export", &export_response, "Export");',
+                  f"{indent}if export_response.clicked() {{",
+                  f"{indent}    app.show_panel(crate::dock::PanelKind::RenderQueue);",
+                  f"{indent}}}",
+              ])
+
+          if handler_count == 0:
+              matches = list(community_pattern.finditer(source))
+              if len(matches) != 1:
+                  raise SystemExit(f"Expected exactly one right-side community button anchor, found {len(matches)}.")
+              match = matches[0]
+              indent = match.group("indent")
+              line = match.group(0).replace("rect.max.x - 10.0", "rect.max.x - 82.0")
+              source = source[:match.start()] + line + "\n" + export_rows(indent) + source[match.end():]
+              path.write_text(source, encoding="utf-8")
+              print("Placed one 64x26 Export button immediately to the right of 社群; AM/CapCraft stay to its left.")
+          elif handler_count == 1:
+              matches = list(community_pattern.finditer(source))
+              if len(matches) == 1:
+                  match = matches[0]
+                  line = match.group(0).replace("rect.max.x - 10.0", "rect.max.x - 82.0")
+                  source = source[:match.start()] + line + source[match.end():]
+              elif len(list(reserved_pattern.finditer(source))) != 1:
+                  raise SystemExit("Existing Export handler found, but community button right-edge anchor is not unique.")
+              source, moved = re.subn(
+                  r"(?m)^(?P<indent>[ \t]*)let export_left = .*?;\n"
                   r"(?P=indent)let export_rect = Rect::from_min_size\(pos2\(export_left, cy - 13\.0\), vec2\(64\.0, 26\.0\)\);",
-                  lambda m: "let rx = community_buttons(app, ui, p, rect.max.x - 82.0, cy);\n"
-                            + m.group("indent")
+                  lambda m: m.group("indent")
                             + "let export_rect = Rect::from_min_size(pos2(rect.max.x - 74.0, cy - 13.0), vec2(64.0, 26.0));",
-                  s,
+                  source,
                   count=1,
-                  flags=re.S,
               )
-              if n1 == 0 and not (
-                  "rect.max.x - 82.0" in s
-                  and "pos2(rect.max.x - 74.0, cy - 13.0)" in s
-              ):
-                  raise SystemExit("Existing Export handler was found, but its right-edge anchor could not be moved safely.")
-              p.write_text(s, encoding="utf-8")
-              print("Verified the unique Export button occupies the trailing lane after the community pill.")
+              if moved == 0 and "pos2(rect.max.x - 74.0, cy - 13.0)" not in source:
+                  raise SystemExit("Existing Export handler does not have the expected rect; refusing a blind move.")
+              if "rect.max.x - 82.0" not in source:
+                  raise SystemExit("Community pill was not shifted left by the required 72 px.")
+              path.write_text(source, encoding="utf-8")
+              print("Repaired the existing Export control to the trailing lane after 社群.")
+          else:
+              raise SystemExit(f"Expected exactly one Export click handler, found {handler_count}.")
           PY
 
           python3 - <<'PY'
