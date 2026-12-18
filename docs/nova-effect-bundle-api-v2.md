@@ -43,3 +43,7 @@ The GPU compositor resolves host-owned texture inputs only when the manifest nam
 - `layer_masks:<id>`: read the referenced layer with masks and effects at the current composition time.
 
 Here `<id>` is the decimal project layer ID (not a display name or array index). Missing layers, recursive references, malformed IDs, unavailable host data, and texture assets that have not been loaded are rejected; the renderer does not substitute the current layer. Layer inputs are uploaded once per effect invocation and retained across all passes that sample them. The layer host's recursion-depth guard remains authoritative.
+
+## Audio time-domain bridge
+
+The effect host exposes audio reads in two explicit time domains: the existing composition-time API and `audio_at_layer_time`, which accepts the running effect's layer time. The compositor maps the effect layer time through its own stretch/offset into composition time, then maps composition time into the referenced footage layer. This prevents audio windows from drifting when either layer is trimmed, stretched, or offset. This is a timing bridge only: API-v2 audio-spectrum texture generation and GPU binding remain unimplemented and are still rejected by the GPU bundle renderer.
