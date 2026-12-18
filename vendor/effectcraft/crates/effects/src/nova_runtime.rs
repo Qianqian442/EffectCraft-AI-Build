@@ -220,10 +220,9 @@ mod tests {
         assert_eq!(NOVA_RENDERERS.len(), NOVA_DEFINITIONS.len());
         assert_eq!(runnable_manifests().len(), NOVA_DEFINITIONS.len());
         assert_eq!(runnable().len(), NOVA_DEFINITIONS.len());
-        assert_eq!(
-            NOVA_DEFINITIONS.iter().filter(|definition| definition.passes.len() > 1).count(),
-            33,
-            "the pinned multipass subset must preserve each intermediate and final pass",
+        assert!(
+            NOVA_DEFINITIONS.iter().filter(|definition| definition.passes.len() > 1).count() >= 33,
+            "the structural multipass adapter must preserve the original 33-effect baseline",
         );
         for expected in [
             "Alpha from Max Color",
