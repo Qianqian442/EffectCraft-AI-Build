@@ -453,6 +453,7 @@ def patch_activity(builder: Path) -> None:
     path.write_text(source, encoding="utf-8")
     print("Configured SAF pickers to start in shared Download storage.")
     print("Folder export now requests path permission on demand, validates the selected directory, and reports Chinese errors instead of returning an unusable path.")
+    print("Folder picker starts in primary:Documents with an Android document-tree URI.")
     print("Added ordered writable staging fallback: app external files, private files, then cache.")
     print("Granted shared-storage files keep their original path; other providers use ContentResolver staged copies.")
 
