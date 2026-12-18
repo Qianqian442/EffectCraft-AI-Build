@@ -70,7 +70,7 @@ class AdobeAeNativePeTests(unittest.TestCase):
         data = bytearray(make_minimal_pe())
         optional = 0x98
         section = optional + 112
-        data[section:section + 8] = b".rdata\\0\\0"
+        data[section:section + 8] = b".rdata".ljust(8, b"\0")
         struct.pack_into("<I", data, optional + 16, 0)
         struct.pack_into("<I", data, section + 36, 0x40000040)  # initialized data + read only
         with tempfile.TemporaryDirectory() as tmp:
