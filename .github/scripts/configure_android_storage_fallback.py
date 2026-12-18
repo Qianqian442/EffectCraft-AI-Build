@@ -162,24 +162,15 @@ def patch_activity(builder: Path) -> None:
     # On Android 11+ that path is only writable when all-files access is granted.
     # Ask for that permission only when a folder export is requested; if the user
     # declines, return a normal error instead of handing an unusable path to Rust.
-    old_folder_method = '''    public void safRequestFolder(long id) {
-        runOnUiThread(() -> {
-            try {
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
-                // ACTION_OPEN_DOCUMENT_TREE cannot grant Download/root on Android 11+.
-                // Start in the ordinary Documents folder, where directory grants are allowed.
-                intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
-                    DocumentsContract.buildDocumentUri(
-                        "com.android.externalstorage.documents", "primary:Documents"));
-                requestIds.put(REQ_FOLDER, id);
-                startActivityForResult(intent, REQ_FOLDER);
-            } catch (Exception e) {
-                enqueueError(id, "folder", e.toString());
-            }
-        });
-    }'''
-    new_folder_method = '''    // EFFECTCRAFT_ANDROID_FOLDER_PERMISSION_GUARD_V1
+    # Upstream SAF folder picker implementations vary by Android builder revision.
+    # Match the method signature and replace the whole method, rather than matching
+    # its complete body/formatting. The method's closing brace is the first line at
+    # the same four-space indentation; nested lambda braces are more deeply indented.
+    folder_method_pattern = r"(?ms)^    public void safRequestFolder\\(long id\\) \\{.*?^    \\}"
+    folder_matches = list(re.finditer(folder_method_pattern, source))
+    if len(folder_matches) != 1:
+        raise SystemExit(f"SAF folder picker method: expected one method, found {len(folder_matches)}")
+    new_folder_method = """    // EFFECTCRAFT_ANDROID_FOLDER_PERMISSION_GUARD_V1
     public void safRequestFolder(long id) {
         requestAllFilesAccessThen(() -> {
             if (!hasOriginalStorageAccess()) {
@@ -196,8 +187,6 @@ def patch_activity(builder: Path) -> None:
             try {
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
-                // ACTION_OPEN_DOCUMENT_TREE cannot grant Download/root on Android 11+.
-                // Start in the ordinary Documents folder, where directory grants are allowed.
                 intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
                     DocumentsContract.buildDocumentUri(
                         "com.android.externalstorage.documents", "primary:Documents"));
@@ -207,9 +196,8 @@ def patch_activity(builder: Path) -> None:
                 enqueueError(id, "folder", "无法打开文件夹选择器：" + e.toString());
             }
         });
-    }'''
-    source = replace_once(source, old_folder_method, new_folder_method,
-                          "on-demand folder path permission guard")
+    }"""
+    source = source[:folder_matches[0].start()] + new_folder_method + source[folder_matches[0].end():]
 
     old_tree_to_path = '''    private static String treeToPath(Uri tree) {
         try {
