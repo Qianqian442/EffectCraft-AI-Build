@@ -64,6 +64,20 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
     (archive_dir / ARCHIVE_NAME).write_bytes(archive.read_bytes())
 
 
+def patch_workspace_lints(effectcraft: Path) -> None:
+    path = effectcraft / "Cargo.toml"
+    source = path.read_text(encoding="utf-8")
+    old = 'unsafe_code = "forbid"'
+    new = 'unsafe_code = "deny"'
+    if old in source:
+        if source.count(old) != 1:
+            raise SystemExit("Expected exactly one workspace unsafe_code lint")
+        source = source.replace(old, new, 1)
+    elif new not in source:
+        raise SystemExit("Cannot locate workspace unsafe_code lint in EffectCraft Cargo.toml")
+    path.write_text(source, encoding="utf-8")
+
+
 def patch_effect_registry(effectcraft: Path) -> None:
     path = effectcraft / "crates/effects/src/lib.rs"
     source = path.read_text(encoding="utf-8")
@@ -162,6 +176,7 @@ def main() -> None:
         raise SystemExit(f"The actual EffectCraft Android source is missing: {effectcraft}")
 
     install_runtime(root, effectcraft)
+    patch_workspace_lints(effectcraft)
     patch_effect_registry(effectcraft)
 
     lib = (effectcraft / "crates/effects/src/lib.rs").read_text(encoding="utf-8")
