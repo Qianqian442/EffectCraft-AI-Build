@@ -81,6 +81,7 @@ jobs:
           fi
           npx --yes wrangler@4 d1 execute ae-accounts --remote --file=./schema.sql --yes
           npx --yes wrangler@4 d1 migrations apply ae-accounts --remote
+          npx --yes wrangler@4 d1 migrations list ae-accounts --remote
 
       - name: Deploy Worker
         id: deploy_worker
