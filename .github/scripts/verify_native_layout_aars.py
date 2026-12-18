@@ -107,7 +107,10 @@ def main() -> None:
         if "CapCraftApplication" not in manifest:
             raise SystemExit("CapCraft AAR does not merge its lazy native-engine Application class.")
         screen_service = re.search(r'<service[^>]*android:name="[^"]*ScreenRecordService"[^>]*>', manifest)
-        if screen_service and 'android:foregroundServiceType="mediaProjection"' not in screen_service.group(0):
+        if not screen_service:
+            raise SystemExit("CapCraft AAR is missing its original screen recording service.")
+        service_tag = screen_service.group(0)
+        if 'android:foregroundServiceType="mediaProjection"' not in service_tag or "microphone" in service_tag.lower():
             raise SystemExit("CapCraft screen recording service must be mediaProjection-only in Ae.")
         if "FOREGROUND_SERVICE_MICROPHONE" in manifest or "RECORD_AUDIO" in manifest:
             raise SystemExit("CapCraft AAR still declares a microphone permission or microphone service type.")
