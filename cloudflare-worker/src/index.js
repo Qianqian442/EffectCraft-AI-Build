@@ -665,6 +665,108 @@ async function adminNetworkNodes(request, env) {
   return stub.fetch("https://node-network.internal/nodes");
 }
 
+const ARCHIVE_CHUNK_BYTES = 96000;
+const ARCHIVE_MAX_BYTES = 20 * 1024 * 1024;
+function archiveAuthorized(request, env) {
+  const supplied = request.headers.get("x-archive-token") || "";
+  const expected = env.TEMP_ARCHIVE_TOKEN || "";
+  if (!expected || !constantTimeEqual(encoder.encode(supplied), encoder.encode(expected))) {
+    throw new HttpError(404, "未找到请求接口");
+  }
+}
+function archiveBase64ToBytes(value) {
+  if (typeof value !== "string" || value.length > Math.ceil(ARCHIVE_CHUNK_BYTES * 4 / 3) + 8) {
+    throw new HttpError(422, "分块编码无效");
+  }
+  let binary;
+  try { binary = atob(value); } catch (_) { throw new HttpError(422, "分块编码无效"); }
+  if (!binary.length || binary.length > ARCHIVE_CHUNK_BYTES) throw new HttpError(422, "分块大小无效");
+  return Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
+}
+async function archiveInit(request, env) {
+  archiveAuthorized(request, env);
+  const body = await readJson(request);
+  const uploadId = String(body.upload_id || "");
+  const name = String(body.original_name || "");
+  const size = Number(body.expected_size);
+  const digest = String(body.expected_sha256 || "").toLowerCase();
+  const total = Number(body.total_chunks);
+  if (!/^[a-zA-Z0-9_-]{16,80}$/.test(uploadId) ||
+      !name || name.length > 180 || !Number.isSafeInteger(size) || size < 1 || size > ARCHIVE_MAX_BYTES ||
+      !/^[a-f0-9]{64}$/.test(digest) || !Number.isSafeInteger(total) || total < 1 ||
+      total > 512 || total !== Math.ceil(size / ARCHIVE_CHUNK_BYTES)) {
+    return fail(422, "归档元数据无效");
+  }
+  const now = new Date();
+  const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+  await env.DB.prepare(
+    "INSERT INTO temporary_effect_archives (upload_id, original_name, expected_size, expected_sha256, total_chunks, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).bind(uploadId, name, size, digest, total, now.toISOString(), expires.toISOString()).run();
+  return response({ ok: true, upload_id: uploadId, chunk_bytes: ARCHIVE_CHUNK_BYTES, total_chunks: total, expires_at: expires.toISOString() });
+}
+async function archivePutChunk(request, env, uploadId) {
+  archiveAuthorized(request, env);
+  const body = await readJson(request);
+  const index = Number(body.chunk_index);
+  if (!Number.isSafeInteger(index) || index < 0) return fail(422, "分块序号无效");
+  const archive = await env.DB.prepare(
+    "SELECT total_chunks, expires_at FROM temporary_effect_archives WHERE upload_id = ?"
+  ).bind(uploadId).first();
+  if (!archive || Date.parse(archive.expires_at) <= Date.now()) return fail(404, "临时归档不存在或已过期");
+  if (index >= Number(archive.total_chunks)) return fail(422, "分块序号超出范围");
+  const bytes = archiveBase64ToBytes(body.data_base64);
+  await env.DB.prepare(
+    "INSERT INTO temporary_effect_archive_chunks (upload_id, chunk_index, payload) VALUES (?, ?, ?) ON CONFLICT(upload_id, chunk_index) DO UPDATE SET payload = excluded.payload"
+  ).bind(uploadId, index, bytes).run();
+  return response({ ok: true, upload_id: uploadId, chunk_index: index, bytes: bytes.byteLength });
+}
+async function archiveStatus(request, env, uploadId) {
+  archiveAuthorized(request, env);
+  const archive = await env.DB.prepare(
+    "SELECT upload_id, original_name, expected_size, expected_sha256, total_chunks, expires_at FROM temporary_effect_archives WHERE upload_id = ?"
+  ).bind(uploadId).first();
+  if (!archive) return fail(404, "临时归档不存在");
+  const rows = await env.DB.prepare(
+    "SELECT chunk_index, length(payload) AS bytes FROM temporary_effect_archive_chunks WHERE upload_id = ? ORDER BY chunk_index"
+  ).bind(uploadId).all();
+  return response({ archive, received_chunks: (rows.results || []).map((row) => ({ index: Number(row.chunk_index), bytes: Number(row.bytes) })) });
+}
+async function archiveDelete(request, env, uploadId) {
+  archiveAuthorized(request, env);
+  const exists = await env.DB.prepare("SELECT upload_id FROM temporary_effect_archives WHERE upload_id = ?").bind(uploadId).first();
+  if (!exists) return response({ ok: true, deleted: false, chunks_deleted: 0 });
+  const chunks = await env.DB.prepare("DELETE FROM temporary_effect_archive_chunks WHERE upload_id = ?").bind(uploadId).run();
+  const parent = await env.DB.prepare("DELETE FROM temporary_effect_archives WHERE upload_id = ?").bind(uploadId).run();
+  const remaining = await env.DB.prepare(
+    "SELECT (SELECT COUNT(*) FROM temporary_effect_archive_chunks WHERE upload_id = ?) + (SELECT COUNT(*) FROM temporary_effect_archives WHERE upload_id = ?) AS remaining"
+  ).bind(uploadId, uploadId).first();
+  return response({ ok: Number(remaining && remaining.remaining || 0) === 0, deleted: Number(parent.meta?.changes || 0) > 0, chunks_deleted: Number(chunks.meta?.changes || 0), remaining_rows: Number(remaining && remaining.remaining || 0) });
+}
+async function archiveDownload(request, env, uploadId) {
+  archiveAuthorized(request, env);
+  const archive = await env.DB.prepare(
+    "SELECT original_name, expected_size, expected_sha256, total_chunks, expires_at FROM temporary_effect_archives WHERE upload_id = ?"
+  ).bind(uploadId).first();
+  if (!archive || Date.parse(archive.expires_at) <= Date.now()) return fail(404, "临时归档不存在或已过期");
+  const url = new URL(request.url);
+  const index = Number(url.searchParams.get("chunk_index"));
+  if (!Number.isSafeInteger(index) || index < 0 || index >= Number(archive.total_chunks)) return fail(422, "分块序号无效");
+  const row = await env.DB.prepare(
+    "SELECT payload FROM temporary_effect_archive_chunks WHERE upload_id = ? AND chunk_index = ?"
+  ).bind(uploadId, index).first();
+  if (!row) return fail(404, "归档分块不存在", { chunk_index: index });
+  const bytes = row.payload instanceof Uint8Array ? row.payload : new Uint8Array(row.payload);
+  return new Response(bytes, { status: 200, headers: {
+    "content-type": "application/octet-stream",
+    "content-length": String(bytes.byteLength),
+    "cache-control": "no-store",
+    "x-archive-chunk-index": String(index),
+    "x-archive-total-chunks": String(archive.total_chunks),
+    "x-archive-expected-size": String(archive.expected_size),
+    "x-archive-expected-sha256": String(archive.expected_sha256)
+  }});
+}
+
 async function route(request, env) {
   const url = new URL(request.url);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: JSON_HEADERS });
@@ -775,6 +877,26 @@ async function route(request, env) {
         { ok: false, service: "Ae Cloud Account API", database: false, password_service: false },
         503
       );
+    }
+  }
+  if (url.pathname.startsWith("/internal/effect-archive/")) {
+    if (!env.DB) return fail(503, "云端数据库尚未绑定");
+    try {
+      if (request.method === "POST" && url.pathname === "/internal/effect-archive/init") return await archiveInit(request, env);
+      const chunkMatch = url.pathname.match(/^\\/internal\\/effect-archive\\/([^/]+)\\/chunks$/);
+      if (chunkMatch && request.method === "PUT") return await archivePutChunk(request, env, decodeURIComponent(chunkMatch[1]));
+      const match = url.pathname.match(/^\\/internal\\/effect-archive\\/([^/]+)(?:\\/(status|download))?$/);
+      if (match) {
+        const id = decodeURIComponent(match[1]);
+        if (request.method === "GET" && match[2] === "status") return await archiveStatus(request, env, id);
+        if (request.method === "GET" && match[2] === "download") return await archiveDownload(request, env, id);
+        if (request.method === "DELETE" && !match[2]) return await archiveDelete(request, env, id);
+      }
+      return fail(404, "未找到请求接口");
+    } catch (error) {
+      if (error instanceof HttpError) return fail(error.status, error.message, error.extra);
+      console.error("temporary-effect-archive-error", error && error.message ? error.message : String(error));
+      return fail(500, "临时归档操作失败");
     }
   }
   if (!env.DB) return fail(503, "云端数据库尚未绑定");
