@@ -47,8 +47,8 @@ jobs:
       - name: Create a one-time Worker archive token
         working-directory: cloudflare-worker
         env:
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID || '6ed9bd81b9aef69ba61060f33510f014' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || '6ed9bd81b9aef69ba61060f33510f014' }}
         shell: bash
         run: |
           set -euo pipefail
