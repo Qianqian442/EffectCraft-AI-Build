@@ -67,12 +67,14 @@ jobs:
           spec.loader.exec_module(module)
 
           source = """
-          vec2 texel = 1.0/getTexSize(inputImg.size);
-          vec4 c = texture2DCv(inputImg.texture, uv);
-          vec4 old = sample(uv);
-          float sat = saturate(uv.x);
-          float timeB = time / max(timeScale, 0.0001);
-          (void)timeB;
+          void main() {
+            vec2 texel = 1.0/getTexSize(inputImg.size);
+            vec4 c = texture2DCv(inputImg.texture, uv);
+            vec4 old = sample(uv);
+            float sat = saturate(uv.x);
+            float timeB = time / max(timeScale, 0.0001);
+            (void)timeB;
+          }
           """
           xml = ET.fromstring(
               "<effect><params><texture id='inputImg' src='content'/></params></effect>"
