@@ -1,0 +1,86 @@
+name: Audit Nova runtime candidates from the verified archive
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/audit-nova-runtime-candidates.yml'
+      - 'tools/verify_nova_archive_semantic.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Generate runnable and compatibility report for all 1,991 effects
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out Ae main repository
+        uses: actions/checkout@v4
+
+      - name: Check out the uploaded archive branch
+        uses: actions/checkout@v4
+        with:
+          ref: Qianqian442-patch-1
+          path: archive-source
+
+      - name: Check out Nova GLES runtime generator
+        uses: actions/checkout@v4
+        with:
+          ref: ae/nova-multisampler-adapter-20261218
+          path: runtime-source
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Verify effect-bearing archive payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/verify_nova_archive_semantic.py \
+            "archive-source/vendor/nova-effects-source/Nova效果库-完整提取.zip"
+
+      - name: Generate GLES runtime, catalog and execution plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 runtime-source/.github/scripts/build_nova_effect_runtime.py \
+            "archive-source/vendor/nova-effects-source/Nova效果库-完整提取.zip" \
+            "$RUNNER_TEMP/nova-runtime-audit"
+
+      - name: Verify archive and runtime counts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/nova-runtime-audit/nova-import-report.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          assert report["catalog_entries"] == 1997, report
+          assert report["discoverable_effect_entries"] == 1991, report
+          assert report["excluded_controller_effects"] == 6, report
+          assert report["runnable_effects"] >= 616, report
+          assert report["runnable_multipass_effects"] >= 33, report
+          print("Catalog rows:", report["catalog_entries"])
+          print("Visual effect entries:", report["discoverable_effect_entries"])
+          print("Runnable GLES effects:", report["runnable_effects"])
+          print("Single-pass:", report["runnable_single_pass_effects"])
+          print("Multi-pass:", report["runnable_multipass_effects"])
+          print("Catalog-only:", report["catalog_only_effects"])
+          print("Excluded non-visual controls:", report["excluded_controller_effects"])
+          print("Execution groups:", json.dumps(report["execution_groups"], ensure_ascii=False))
+          print("Single-pass rejection groups:", json.dumps(report["single_pass_gles_rejection_counts"], ensure_ascii=False))
+          PY
+
+      - name: Upload generated runtime and audit reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-runtime-candidate-audit
+          path: \${{ runner.temp }}/nova-runtime-audit/
+          if-no-files-found: error
+          retention-days: 30
