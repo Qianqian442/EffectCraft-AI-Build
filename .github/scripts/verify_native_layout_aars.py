@@ -68,6 +68,16 @@ def main() -> None:
         ("libamengine.so", "libamtool.so", "libabsent_ai.so"),
         True,
     )
+    forbidden_permissions = (
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+    )
+    with zipfile.ZipFile(am_aar) as aar:
+        am_manifest = aar.read("AndroidManifest.xml").decode("utf-8", "replace")
+    leaked = [permission for permission in forbidden_permissions if permission in am_manifest]
+    if leaked:
+        raise SystemExit("AbsentMotion AAR carries forbidden capture permissions: " + ", ".join(leaked))
     with zipfile.ZipFile(am_aar) as aar:
         names = set(aar.namelist())
         manifest = aar.read("AndroidManifest.xml").decode("utf-8", "replace")
@@ -85,6 +95,11 @@ def main() -> None:
         ("libcapcraft_android.so", "libonnxruntime.so", "libsherpa-onnx-c-api.so"),
         True,
     )
+    with zipfile.ZipFile(cc_aar) as aar:
+        cc_manifest_precheck = aar.read("AndroidManifest.xml").decode("utf-8", "replace")
+    leaked = [permission for permission in forbidden_permissions if permission in cc_manifest_precheck]
+    if leaked:
+        raise SystemExit("CapCraft AAR carries forbidden capture permissions: " + ", ".join(leaked))
     with zipfile.ZipFile(cc_aar) as aar:
         names = set(aar.namelist())
         manifest = aar.read("AndroidManifest.xml").decode("utf-8", "replace")
