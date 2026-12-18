@@ -166,7 +166,7 @@ def patch_activity(builder: Path) -> None:
     # Match the method signature and replace the whole method, rather than matching
     # its complete body/formatting. The method's closing brace is the first line at
     # the same four-space indentation; nested lambda braces are more deeply indented.
-    folder_method_pattern = r"(?ms)^    public void safRequestFolder\\(long id\\) \\{.*?^    \\}"
+    folder_method_pattern = r"(?ms)^    public void safRequestFolder\(long id\) \{.*?^    \}"
     folder_matches = list(re.finditer(folder_method_pattern, source))
     if len(folder_matches) != 1:
         raise SystemExit(f"SAF folder picker method: expected one method, found {len(folder_matches)}")
