@@ -171,35 +171,11 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
             let mut words = declaration.split_whitespace();
             let ty = words.next().unwrap_or_default();
             let name = words.next().unwrap_or_default();
-            let supported_type = matches!(
-                ty,
-                "float" | "int" | "uint" | "bool"
-                    | "vec3" | "vec4" | "ivec2" | "ivec3" | "ivec4"
-                    | "uvec2" | "uvec3" | "uvec4" | "bvec2" | "bvec3" | "bvec4"
-                    | "mat2" | "mat3" | "mat4" | "mat2x3" | "mat2x4"
-                    | "mat3x2" | "mat3x4" | "mat4x2" | "mat4x3"
-            );
-            if supported_type
-                && !name.is_empty()
+            let valid_name = !name.is_empty()
                 && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
                 && !name.as_bytes()[0].is_ascii_digit()
-                && words.next().is_none()
-            {
-                normalized.push(format!(
-                    "layout(set = 0, binding = {}) uniform {} {};",
-                    next_texture_binding, ty, name
-                ));
-                next_texture_binding += 1;
-            } else {
-                normalized.push(line.to_owned());
-            }
-        } else if let Some(declaration) = trimmed.strip_prefix("uniform sampler2D ") {
-            let declaration = declaration.split("//").next().unwrap_or_default().trim();
-            let name = declaration.strip_suffix(';').unwrap_or_default().trim();
-            if !name.is_empty()
-                && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-                && !name.as_bytes()[0].is_ascii_digit()
-            {
+                && words.next().is_none();
+            if ty == "sampler2D" && valid_name {
                 normalized.push(format!(
                     "layout(set = 0, binding = {}) uniform texture2D {}_texture;",
                     next_texture_binding, name
@@ -210,6 +186,18 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
                 ));
                 next_texture_binding += 2;
                 sampler_names.push(name.to_owned());
+            } else if matches!(
+                ty,
+                "float" | "int" | "uint" | "bool" | "vec3" | "vec4"
+                    | "ivec2" | "ivec3" | "ivec4" | "uvec2" | "uvec3" | "uvec4"
+                    | "bvec2" | "bvec3" | "bvec4" | "mat2" | "mat3" | "mat4"
+                    | "mat2x3" | "mat2x4" | "mat3x2" | "mat3x4" | "mat4x2" | "mat4x3"
+            ) && valid_name {
+                normalized.push(format!(
+                    "layout(set = 0, binding = {}) uniform {} {};",
+                    next_texture_binding, ty, name
+                ));
+                next_texture_binding += 1;
             } else {
                 normalized.push(line.to_owned());
             }
