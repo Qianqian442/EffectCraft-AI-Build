@@ -1,0 +1,29 @@
+name: Compare Nova source archive package contents
+
+on:
+  push:
+    branches: [integration/nova-runtime-d1-archive]
+    paths:
+      - '.github/workflows/compare-nova-archive-contents.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package-source-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out uploaded source branch
+        uses: actions/checkout@v4
+        with:
+          ref: Qianqian442-patch-1
+          path: source-branch
+      - name: Confirm source ZIP is present
+        run: test -s "source-branch/vendor/nova-effects-source/Nova效果库-完整提取.zip"
+      - name: Publish source ZIP for byte/entry comparison
+        uses: actions/upload-artifact@v4
+        with:
+          name: uploaded-nova-source-archive
+          path: source-branch/vendor/nova-effects-source/Nova效果库-完整提取.zip
+          if-no-files-found: error
+          retention-days: 1
