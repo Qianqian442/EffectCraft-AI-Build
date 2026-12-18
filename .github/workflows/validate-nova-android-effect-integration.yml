@@ -122,7 +122,27 @@ jobs:
           assert module.is_vertex_stage_shader_source(vertex_stage_source)
           fragment_source = "void main() { fragColor = vec4(1.0); }"
           assert not module.is_vertex_stage_shader_source(fragment_source)
-          print("Legacy texture normalization, reserved identifiers, and vertex-stage detection passed.")
+          import xml.etree.ElementTree as ET
+          alias_root = ET.fromstring("""
+          <effect catalog="true"><params>
+            <texture id="inputImg" src="content"/>
+            <texture id="maskImg" srcType="content"/>
+          </params></effect>
+          """)
+          alias_nodes = list(alias_root.find("params"))
+          alias_ids = module.single_pass_content_texture_ids(alias_nodes)
+          assert alias_ids == ["inputImg", "maskImg"], alias_ids
+          alias_shader = "void main() { vec2 uv = acScreenNorm; vec4 a = texture(inputImg, uv); vec4 b = texture2DCv(maskImg.texture, uv); vec2 sz = getTexSize(maskImg.size); fragColor = mix(a, b, 0.5); }"
+          alias_normalized = module.normalize_single_pass_gles_shader_source(alias_shader, set(alias_ids))
+          assert "texture(maskImg, uv)" in alias_normalized, alias_normalized
+          assert "vec2(textureSize(maskImg, 0))" in alias_normalized, alias_normalized
+          assert module.is_auto_gles_candidate("image", "glsl", 0, alias_root, alias_normalized)
+          buffer_root = ET.fromstring("""
+          <effect><params><texture id="inputImg" src="content"/>
+            <texture id="maskImg" src="buffer"/></params></effect>
+          """)
+          assert module.single_pass_content_texture_ids(list(buffer_root.find("params"))) is None
+          print("Legacy normalization, multi-sampler content aliases, reserved identifiers, and vertex-stage detection passed.")
           PY
 
       - name: Import the bundled GLSL effect catalog
