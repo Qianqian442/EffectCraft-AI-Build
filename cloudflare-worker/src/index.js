@@ -784,6 +784,7 @@ async function archiveCleanupExpired(env) {
 async function route(request, env) {
   const url = new URL(request.url);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: JSON_HEADERS });
+  if (request.method === "GET" && url.pathname === "/health/archive") return response({ ok: true, archive_route: "D1_ARCHIVE_V1", max_bytes: ARCHIVE_MAX_BYTES, chunk_bytes: ARCHIVE_CHUNK_BYTES });
   if (request.method === "GET" && url.pathname === "/health/deep") {
     const supplied = request.headers.get("x-effectcraft-health-token") || "";
     const expected = env.JWT_SECRET || "";
