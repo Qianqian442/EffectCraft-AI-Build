@@ -236,7 +236,9 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
     community_position = max(header_source.find(token) for token in community_anchor_options if token in header_source)
     export_position = header_source.find("EFFECTCRAFT_ANDROID_EXPORT_TRAILING_LANE_V1")
     layout_position = header_source.find("rx = native_layout_buttons(app, ui, p, rx, cy);")
-    if header_source.count("EFFECTCRAFT_ANDROID_EXPORT_TRAILING_LANE_V1") != 1:\n        raise SystemExit("The trailing Export lane marker must appear exactly once in the right-side toolbar.")\n    if not (community_position < export_position < layout_position):
+    if header_source.count("EFFECTCRAFT_ANDROID_EXPORT_TRAILING_LANE_V1") != 1:
+        raise SystemExit("The trailing Export lane marker must appear exactly once in the right-side toolbar.")
+    if not (community_position < export_position < layout_position):
         raise SystemExit("Toolbar order must be 社群 → 导出 → AM/CapCraft/Ae layout buttons.")
     if "export_left = (rx - 72.0).max(left + 8.0)" in header_source:
         raise SystemExit("The old left-of-workspaces export placement has regressed.")
