@@ -1,0 +1,11 @@
+[package]
+name = "ae-cpp-parameter-bridge"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[build-dependencies]
+cc = "1.2"
