@@ -99,23 +99,27 @@ def main() -> None:
     elif "minSdk = 28" not in lg:
         raise SystemExit("Unexpected llama.cpp Android library minSdk; refusing an unsafe patch.")
 
-    # The host APK generator already places AGP and Kotlin Gradle plugins on the
-    # shared build classpath. Resolving version-catalog aliases again in this included
-    # library module causes Gradle's "plugin already on the classpath with an unknown
-    # version" error. Apply the host-resolved plugin implementations without requesting
-    # a second plugin version.
+    # AGP 9.4.1 supplies Kotlin compilation to every Android module. Keep the
+    # Android library plugin, but remove the legacy Kotlin Android plugin entirely;
+    # applying org.jetbrains.kotlin.android alongside built-in Kotlin fails with
+    # "Cannot add extension with name 'kotlin'".
     old_plugin_block = """plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.jetbrains.kotlin.android)
 }"""
     new_plugin_block = """plugins {
     id("com.android.library")
+}"""
+    intermediate_plugin_block = """plugins {
+    id("com.android.library")
     id("org.jetbrains.kotlin.android")
 }"""
     if old_plugin_block in lg:
-        lg = once(lg, old_plugin_block, new_plugin_block, "llama.cpp host Gradle plugin classpath alignment")
+        lg = once(lg, old_plugin_block, new_plugin_block, "llama.cpp AGP built-in Kotlin migration")
+    elif intermediate_plugin_block in lg:
+        lg = once(lg, intermediate_plugin_block, new_plugin_block, "llama.cpp removal of legacy Kotlin Android plugin")
     elif new_plugin_block not in lg:
-        raise SystemExit("Unexpected llama.cpp Android library plugin block; refusing an unsafe Gradle patch.")
+        raise SystemExit("Unexpected llama.cpp Android library plugin block; refusing an unsafe AGP 9 migration.")
     if "minSdk = 28" not in lg:
         raise SystemExit("DeepSeek runtime minSdk did not remain at API 28 after Gradle plugin alignment.")
     lib_gradle.write_text(lg, encoding="utf-8")
