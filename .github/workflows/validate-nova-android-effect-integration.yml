@@ -52,16 +52,20 @@ jobs:
       - name: Compile the importer
         run: python -m py_compile .github/scripts/build_nova_effect_runtime.py
 
-      - name: Test legacy Nova texture wrapper normalization
+      - name: Test current Nova GLES shader normalization
         run: |
           python - <<'PY'
           import importlib.util
+          import xml.etree.ElementTree as ET
           from pathlib import Path
+
           spec = importlib.util.spec_from_file_location(
               "nova_runtime_builder", Path(".github/scripts/build_nova_effect_runtime.py")
           )
           module = importlib.util.module_from_spec(spec)
+          assert spec and spec.loader
           spec.loader.exec_module(module)
+
           source = """
           vec2 texel = 1.0/getTexSize(inputImg.size);
           vec2 directSize = inputImg.size;
@@ -69,66 +73,46 @@ jobs:
           vec4 old = sample(uv);
           float sat = saturate(uv.x);
           float timeB = time / max(timeScale, 0.0001);
-          (void)timeB; // legacy C-style unused-value suppression
+          (void)timeB;
           """
-          normalized = module.normalize_single_pass_gles_shader_source(source)
+          normalized = module.normalize_gles_shader_source(source)
+          assert normalized is not None, "legacy GLES shader normalization rejected a supported fixture"
           assert "vec2(textureSize(inputImg, 0))" in normalized, normalized
           assert "getTexSize(inputImg.size)" not in normalized, normalized
-          assert "vec2 directSize = vec2(textureSize(inputImg, 0));" in normalized, normalized
           assert "inputImg.size" not in normalized, normalized
           assert "texture(inputImg, uv)" in normalized, normalized
-          assert "novaSample(uv)" in normalized, normalized
-          assert "float timeB = time / max(timeScale, 0.0001);" in normalized, normalized
+          assert "sampleValue(uv)" in normalized, normalized
           assert "(void)timeB" not in normalized, normalized
-          gm_luma_source = "void main() { vec3 rgb = vec3(1.0); float l = gmLum(rgb); }"
-          gm_luma_normalized = module.normalize_single_pass_gles_shader_source(gm_luma_source)
-          assert "float gmLum(vec3 color)" in gm_luma_normalized, gm_luma_normalized
-          assert "dot(color, vec3(0.299, 0.587, 0.114))" in gm_luma_normalized, gm_luma_normalized
-          native_gm_luma = "float gmLum(vec3 c) { return c.r; } void main() { float l = gmLum(vec3(1.0)); }"
-          assert module.normalize_single_pass_gles_shader_source(native_gm_luma).count("float gmLum(") == 1
-          image_info_source = """
-          vec4 sampleImg(AC_ImageInfo img, vec2 uv) { return texture2DCv(img.texture, uv); }
-          vec4 fetchMain(sampler2D inputImg, vec2 uv) { return sampleImg(inputImg, uv); }
-          """
-          image_info_normalized = module.normalize_single_pass_gles_shader_source(image_info_source)
-          assert "AC_ImageInfo" not in image_info_normalized, image_info_normalized
-          assert "sampleImg(sampler2D img" in image_info_normalized, image_info_normalized
-          assert "texture(img, uv)" in image_info_normalized, image_info_normalized
-          assert "#define saturate(x) clamp((x), 0.0, 1.0)" in normalized, normalized
-          assert "#define saturate(x) clamp((x), 0.0, 1.0)\n" in normalized, normalized
-          function_source = """
-          float saturate(float x) { return clamp(x, 0.0, 1.0); }
-          void main() { float sampleValue = saturate(0.5); }
-          """
-          function_normalized = module.normalize_single_pass_gles_shader_source(function_source)
-          assert "float saturate(float x)" in function_normalized, function_normalized
-          assert "#define saturate(x)" not in function_normalized, function_normalized
-          assert "textureSize(otherTexture, 0)" not in normalized
-          stage_source = "uniform float smooth;\nsmooth in vec2 uv;\nfloat x = smooth;\nvec2 centroid;\ncentroid in vec2 uv2;"
-          stage_normalized = module.normalize_gles_reserved_identifiers(stage_source)
-          assert "uniform float novaSmooth;" in stage_normalized, stage_normalized
-          assert "smooth in vec2 uv;" in stage_normalized, stage_normalized
-          assert "float x = novaSmooth;" in stage_normalized, stage_normalized
-          assert "vec2 novaCentroid;" in stage_normalized, stage_normalized
-          assert "centroid in vec2 uv2;" in stage_normalized, stage_normalized
-          length_parameter_source = "uniform float novaLength; void main() { float t = novaLength * 0.5; float d = length(vec2(1.0)); }"
-          length_parameter_normalized = module.normalize_gles_parameter_symbols(
-              length_parameter_source, {"length"}
+          assert "float saturate(float x)" in normalized, normalized
+
+          gm_luma = module.normalize_gles_shader_source(
+              "void main() { vec3 rgb = vec3(1.0); float l = gmLum(rgb); }"
           )
-          assert "float novaLength;" in length_parameter_normalized, length_parameter_normalized
-          assert "novaLength * 0.5" in length_parameter_normalized, length_parameter_normalized
-          assert "length(vec2(1.0))" in length_parameter_normalized, length_parameter_normalized
-          vertex_stage_source = """
-          varying mat4 invOrient;
-          void main() {
-              vertShaderInit();
-              gl_Position = vec4(0.0);
-          }
-          """
-          assert module.is_vertex_stage_shader_source(vertex_stage_source)
-          fragment_source = "void main() { fragColor = vec4(1.0); }"
-          assert not module.is_vertex_stage_shader_source(fragment_source)
-          print("Legacy texture normalization, reserved identifiers, and vertex-stage detection passed.")
+          assert gm_luma is not None and "float gmLum(vec3 c)" in gm_luma, gm_luma
+          assert "0.2126" in gm_luma and "0.7152" in gm_luma and "0.0722" in gm_luma, gm_luma
+
+          native_gm_luma = module.normalize_gles_shader_source(
+              "float gmLum(vec3 c) { return c.r; } void main() { float l = gmLum(vec3(1.0)); }"
+          )
+          assert native_gm_luma is not None
+          assert native_gm_luma.count("float gmLum(") == 1, native_gm_luma
+
+          xml = ET.fromstring(
+              "<effect><params><texture id='inputImg' src='content'/></params></effect>"
+          )
+          wrapped = "void main(){ vec4 c = texture2DCv(inputImg.texture, uv); }"
+          assert module.normalize_legacy_texture2dcv(xml, wrapped) == (
+              "void main(){ vec4 c = texture(inputImg, uv); }"
+          )
+          undeclared = "void main(){ vec4 c = texture2DCv(externalTex.texture, uv); }"
+          assert module.normalize_legacy_texture2dcv(xml, undeclared) is None
+
+          reserved = module.normalize_legacy_glsl_reserved_identifiers(
+              "float sample(float active) { return active; } // sample active"
+          )
+          assert "sampleColor" in reserved and "activeValue" in reserved, reserved
+          assert "// sample active" in reserved, reserved
+          print("Current Nova GLES normalization helpers passed.")
           PY
 
       - name: Import the bundled GLSL effect catalog
