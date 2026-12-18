@@ -36,7 +36,7 @@ def main() -> None:
     # The PE report builds a large serde_json::json! value. Recursion limits are
     # crate-root attributes; putting this on the generated child module is not enough.
     if '#![recursion_limit = "256"]' not in lib_source:
-        lib_source = '#![recursion_limit = "256"]\\n' + lib_source
+        lib_source = '#![recursion_limit = "256"]\n' + lib_source
     lib_source = replace_once(
         lib_source,
         'mod plugin_migration;\n',
