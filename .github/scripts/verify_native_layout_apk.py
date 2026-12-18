@@ -85,6 +85,18 @@ def main() -> None:
             + ", ".join(missing_authorities)
         )
 
+    forbidden_permissions = (
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+    )
+    leaked_permissions = [permission for permission in forbidden_permissions if permission in manifest]
+    if leaked_permissions:
+        raise SystemExit(
+            "Final Ae APK unexpectedly requests camera/microphone permissions: "
+            + ", ".join(leaked_permissions)
+        )
+
     print("Verified original AbsentMotion and CapCraft Activity/Application classes in APK DEX.")
     print("Verified six required ARM64 native editor, ONNX and Sherpa libraries in APK.")
     print("Verified unique AbsentMotion and CapCraft FileProvider authorities in merged manifest.")
