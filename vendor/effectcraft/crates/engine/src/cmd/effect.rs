@@ -111,6 +111,164 @@ fn apply(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"effects": uids, "paths": paths, "effect": spec.id}))
 }
 
+/// Load a versioned API-v2 catalog from disk. All executable asset paths are constrained
+/// beneath assets_dir; unsupported effects are rejected individually, never registered as dummies.
+fn bundle_load(_: &mut Session, p: &Value) -> Result<Value> {
+    let catalog_path = str_p(p, "catalog").ok_or_else(|| bad("effect.bundle.load", "missing catalog path"))?;
+    let assets_dir = str_p(p, "assets_dir").ok_or_else(|| bad("effect.bundle.load", "missing assets_dir"))?;
+    if b_p(p, "gpu_ready") != Some(true) {
+        return Err(EngineError::Other("API-v2 GLSL loading requires an initialized GPU host".into()));
+    }
+    let bytes = std::fs::read(catalog_path).map_err(|e| EngineError::Other(format!("cannot read catalog: {e}")))?;
+    let catalog: effectcraft_effects::effect_bundle::EffectBundleCatalog =
+        serde_json::from_slice(&bytes).map_err(|e| EngineError::Other(format!("invalid API-v2 catalog: {e}")))?;
+    let root = std::path::Path::new(assets_dir).canonicalize()
+        .map_err(|e| EngineError::Other(format!("cannot resolve assets_dir: {e}")))?;
+    let mut assets = std::collections::BTreeMap::<String, std::sync::Arc<str>>::new();
+    let mut asset_errors = Vec::new();
+    let mut invalid_effects = std::collections::HashSet::<String>::new();
+    for manifest in &catalog.effects {
+        for asset in &manifest.assets {
+            let relative = &asset.path;
+            let rel = std::path::Path::new(relative);
+            if rel.is_absolute() || rel.components().any(|part| matches!(part,
+                std::path::Component::ParentDir | std::path::Component::RootDir | std::path::Component::Prefix(_))) {
+                invalid_effects.insert(manifest.id.clone());
+                asset_errors.push(json!({"effect":manifest.id,"path":relative,"error":"asset path escapes bundle root"}));
+                continue;
+            }
+            let full = match root.join(rel).canonicalize() {
+                Ok(path) if path.starts_with(&root) => path,
+                Ok(_) => {
+                    invalid_effects.insert(manifest.id.clone());
+                    asset_errors.push(json!({"effect":manifest.id,"path":relative,"error":"asset symlink escapes bundle root"}));
+                    continue;
+                }
+                Err(error) => {
+                    invalid_effects.insert(manifest.id.clone());
+                    asset_errors.push(json!({"effect":manifest.id,"path":relative,"error":format!("asset unavailable: {error}")}));
+                    continue;
+                }
+            };
+            let text_asset = matches!(asset.kind,
+                effectcraft_effects::effect_bundle::EffectAssetKind::FragmentShader
+                | effectcraft_effects::effect_bundle::EffectAssetKind::VertexShader
+                | effectcraft_effects::effect_bundle::EffectAssetKind::ComputeShader
+                | effectcraft_effects::effect_bundle::EffectAssetKind::JavaScript
+                | effectcraft_effects::effect_bundle::EffectAssetKind::ShaderInclude
+            );
+            if text_asset {
+                match std::fs::read_to_string(&full) {
+                    Ok(source) => { assets.insert(relative.clone(), std::sync::Arc::<str>::from(source)); }
+                    Err(error) => {
+                        invalid_effects.insert(manifest.id.clone());
+                        asset_errors.push(json!({"effect":manifest.id,"path":relative,"error":format!("asset is not readable UTF-8 text: {error}")}));
+                    }
+                }
+            }
+        }
+    }
+    let eligible_catalog = effectcraft_effects::effect_bundle::EffectBundleCatalog {
+        api: catalog.api,
+        source_archive: catalog.source_archive.clone(),
+        effects: catalog.effects.iter()
+            .filter(|manifest| !invalid_effects.contains(&manifest.id))
+            .cloned()
+            .collect(),
+    };
+    let invalid_asset_rejections: Vec<Value> = invalid_effects.iter()
+        .map(|id| json!({"id":id,"error":"one or more declared assets are missing or unsafe"}))
+        .collect();
+    let capabilities = effectcraft_effects::effect_runtime::RuntimeCapabilities {
+        features: std::collections::HashSet::from([
+            effectcraft_effects::effect_bundle::EffectCapability::Gles30,
+            effectcraft_effects::effect_bundle::EffectCapability::MultiPass,
+        ]),
+        native_handlers: std::collections::HashSet::new(),
+    };
+    let (loaded, mut rejected) = effectcraft_effects::effect_runtime::register_catalog_partial(&eligible_catalog, &assets, &capabilities)
+        .map_err(EngineError::Other)?;
+    let mut rejected_json = invalid_asset_rejections;
+    rejected_json.extend(rejected.drain(..).map(|(id,error)| json!({"id":id,"error":error})));
+    Ok(json!({"api":2,"catalogEffects":catalog.effects.len(),"loaded":loaded,
+        "rejected":rejected_json,
+        "assetErrors":asset_errors}))
+}
+
+/// Attach a prepared GLSL bundle as a typed native Effect Controls group.
+/// GPU rendering remains a separate host dispatch and is not claimed by this command.
+fn bundle_apply(s: &mut Session, p: &Value) -> Result<Value> {
+    let id = str_p(p, "effect").ok_or_else(|| bad("effect.bundle.apply", "missing effect ID"))?;
+    let effect = effectcraft_effects::effect_runtime::find_registered(id).map_err(EngineError::Other)?
+        .ok_or_else(|| bad("effect.bundle.apply", format!("effect {id} is not registered")))?;
+    if !matches!(&effect.renderer, effectcraft_effects::effect_runtime::PreparedRenderer::Glsl { .. }) {
+        return Err(EngineError::Other(format!("effect {id} has no executable GLSL renderer in this host")));
+    }
+    let (cid, layer_ids) = layers_p(s, p)?;
+    if layer_ids.is_empty() { return Err(bad("effect.bundle.apply", "no layer")); }
+    let sizes: Vec<_> = {
+        let comp = s.project.comp(cid).ok_or(EngineError::NoComp)?;
+        layer_ids.iter().filter_map(|lid| comp.layer(*lid))
+            .map(|layer| (layer.id, effectcraft_render::effect_bounds(&s.project, comp, layer).0)).collect()
+    };
+    let uids = s.edit(&format!("应用 {}", effect.name), None, |project, state| {
+        let mut out = Vec::new();
+        for (lid, _) in &sizes {
+            let mut next = project.next_id;
+            let layer = layer_mut(project, cid, *lid)?;
+            let effects = layer.props.sub_mut("effects")
+                .ok_or_else(|| bad("effect.bundle.apply", "this layer type has no effects"))?;
+            let same = effects.groups().filter(|group| group.match_id == effect.id).count();
+            let name = if same == 0 { effect.name.clone() } else { format!("{} {}", effect.name, same + 1) };
+            let group = effectcraft_effects::instantiate_bundle(&effect.manifest, &mut Ids(&mut next), &name)
+                .map_err(|error| bad("effect.bundle.apply", error))?;
+            out.push(group.uid);
+            effects.children.push(group.into());
+            project.next_id = next;
+            let uid = *out.last().ok_or_else(|| bad("effect.bundle.apply", "failed to create effect group"))?;
+            state.selected_props = vec![(*lid, uid)];
+        }
+        state.last_effect = Some(effect.id.clone());
+        Ok(out)
+    })?;
+    let comp = s.project.comp(cid).ok_or(EngineError::NoComp)?;
+    let paths: Vec<Value> = sizes.iter().zip(&uids).map(|((lid, _), uid)| {
+        let index = comp.layer(*lid).and_then(|layer| layer.props.group("effects"))
+            .and_then(|effects| effects.children.iter().position(|child| child.uid() == *uid));
+        json!(index.map(|index| format!("effects/#{}", index + 1)))
+    }).collect();
+    Ok(json!({"effects":uids,"paths":paths,"effect":effect.id,"renderer":"api_v2_glsl","rendered":false}))
+}
+
+/// List only API-v2 effects that have passed manifest, asset and runtime-capability validation.
+fn bundle_list(_: &mut Session, p: &Value) -> Result<Value> {
+    let filter = str_p(p, "filter").map(str::to_lowercase);
+    let effects = effectcraft_effects::effect_runtime::registered_effects().map_err(EngineError::Other)?;
+    let list: Vec<Value> = effects.into_iter().filter(|effect| {
+        filter.as_ref().is_none_or(|f| effect.id.to_lowercase().contains(f)
+            || effect.name.to_lowercase().contains(f) || effect.category.to_lowercase().contains(f))
+    }).map(|effect| {
+        let renderer = match &effect.renderer {
+            effectcraft_effects::effect_runtime::PreparedRenderer::Glsl { groups, .. } =>
+                json!({"kind":"glsl","groups":groups.iter().map(|g| json!({"id":g.id,"passes":g.passes.iter().map(|pass| json!({"id":pass.id,"target":pass.target,"scale":pass.scale})).collect::<Vec<_>>()})).collect::<Vec<_>>()}),
+            effectcraft_effects::effect_runtime::PreparedRenderer::NativeStage { stage, handler } =>
+                json!({"kind":"native_stage","stage":stage,"handler":handler}),
+            effectcraft_effects::effect_runtime::PreparedRenderer::ControllerOnly =>
+                json!({"kind":"controller_only"}),
+        };
+        json!({
+            "id":effect.id,"name":effect.name,"category":effect.category,"stage":effect.stage,
+            "renderer":renderer,
+            "params":effect.params.iter().map(|param| json!({"id":param.id,"label":param.label,"kind":format!("{:?}",param.kind),"default":param.default})).collect::<Vec<_>>(),
+            "thumbnail":effect.thumbnail,
+            "capabilities":effect.capabilities.iter().map(|cap| format!("{:?}",cap)).collect::<Vec<_>>(),
+            "reviewFlags":effect.review_flags,
+            "license":{"spdx":effect.license.spdx,"origin":effect.license.origin}
+        })
+    }).collect();
+    Ok(json!({"api":2,"effects":list}))
+}
+
 fn find_fx(s: &Session, p: &Value, cmd: &str) -> Result<(effectcraft_project::ItemId, effectcraft_project::LayerId, Uid)> {
     let (cid, lid) = super::layer_p(s, p, cmd)?;
     let layer = s.project.comp(cid).and_then(|c| c.layer(lid)).ok_or(EngineError::NoComp)?;
@@ -135,6 +293,13 @@ fn warning(s: &mut Session, p: &Value) -> Result<Value> {
     let comp = s.project.comp(cid).ok_or(EngineError::NoComp)?;
     let layer = comp.layer(lid).ok_or(EngineError::NoComp)?;
     let g = layer.effects().and_then(|fx| fx.groups().find(|g| g.uid == uid)).ok_or_else(|| bad(cmd, "no such effect"))?;
+    if effectcraft_effects::effect_runtime::find_registered(&g.match_id)
+        .map_err(EngineError::Other)?.is_some() {
+        return Ok(json!({
+            "effect": uid,
+            "warning": "API-v2 效果已创建参数实例，但当前编辑器渲染管线尚未执行该效果；预览保持原画面。"
+        }));
+    }
     let t = super::time_p(s, p, Some(comp));
     let ctx = effectcraft_render::EvalCtx {
         project: &s.project,
@@ -1130,6 +1295,16 @@ pub fn specs() -> Vec<CommandSpec> {
             "List Effects",
             "{filter?} → [{params: [{id, name, type, default, options?, min?, max?, sliderMin?, sliderMax?, decimals?}]}]; popup indices are zero-based (JSX uses one-based values)",
             list
+        ),
+        cmd!("effect.bundle.load", "Load API-v2 Effect Catalog", [], None,
+            "{catalog: catalog.json, assets_dir: bundle asset root, gpu_ready: bool}", super::always, bundle_load),
+        cmd!("effect.bundle.apply", "Apply API-v2 Effect", [], None,
+            "{effect: stable API-v2 effect ID, layers?}", has_layers, bundle_apply),
+        crate::query!(
+            "effect.bundle.list",
+            "List Prepared API-v2 Effects",
+            "{filter?} → {api, effects: [{id, name, category, renderer, params, thumbnail, capabilities, reviewFlags, license}]} — only prepared bundles with verified assets and host capabilities",
+            bundle_list
         ),
         crate::query!(
             "effect.warning",

@@ -59,6 +59,9 @@ mod classic3d;
 mod context;
 pub mod deferred;
 mod effects;
+pub mod effect_bundle_shader;
+pub mod effect_bundle_plan;
+pub mod effect_bundle_executor;
 mod fx_color;
 mod fx_depth;
 mod fx_distort;
@@ -204,6 +207,27 @@ impl Gpu {
 
     pub fn context(&self) -> &GpuContext {
         &self.ctx
+    }
+
+    /// Execute a prepared API-v2 effect group on this compositor's shared wgpu device.
+    ///
+    /// The caller prepares each pass pipeline and bind groups (including prior-pass texture
+    /// views), while this method guarantees the group is submitted through the same device and
+    /// queue used by the live compositor. This is the host-facing integration point; merely
+    /// compiling a bundle or allocating its targets does not execute it.
+    pub fn execute_effect_bundle_group(
+        &self,
+        plan: &effect_bundle_plan::GroupExecutionPlan,
+        draws: &[effect_bundle_executor::EffectPassDraw<'_>],
+    ) -> Result<(), String> {
+        self.ctx.check_health().map_err(|error| error.to_string())?;
+        effect_bundle_executor::execute_planned_effect_group(
+            &self.ctx.device,
+            &self.ctx.queue,
+            plan,
+            draws,
+        )?;
+        self.ctx.check_health().map_err(|error| error.to_string())
     }
 
     pub fn device(&self) -> &wgpu::Device {
@@ -400,6 +424,23 @@ impl Accelerator for Gpu {
     fn effects(&self, chain: &[FxStep], buf: &Buf, levels: Option<f32>) -> Option<Buf> {
         self.ctx.check_health().ok()?;
         effects::run_chain(&mut Enc::lent(&self.ctx), chain, buf, levels)
+    }
+
+    fn bundle_effect(
+        &self,
+        effect: &effectcraft_effects::effect_runtime::PreparedEffect,
+        ctx: &effectcraft_effects::EffectCtx<'_>,
+        buf: &Buf,
+        levels: Option<f32>,
+    ) -> Option<Buf> {
+        self.ctx.check_health().ok()?;
+        let mut encoder = Enc::new(&self.ctx);
+        let input = self.ctx.upload_image(&buf.img)?;
+        let current = effects::GBuf { img: input, offset: buf.offset, scale: buf.scale };
+        let output = effects::run_bundle(&mut encoder, effect, ctx, current, levels)?;
+        let image = encoder.download(&output.img)?;
+        self.ctx.check_health().ok()?;
+        Some(Buf { img: image, offset: output.offset, scale: output.scale })
     }
 
     fn raster_3d(&self, scene: &effectcraft_render::three_d::adv::Scene) -> Option<effectcraft_render::three_d::adv::Target> {

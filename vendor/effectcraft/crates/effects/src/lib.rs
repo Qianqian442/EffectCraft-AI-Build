@@ -52,6 +52,7 @@ mod perspective;
 mod perspective2;
 pub mod plugin;
 pub mod effect_bundle;
+pub mod effect_runtime;
 pub mod psim;
 pub mod puppet;
 pub mod roto;
@@ -471,6 +472,12 @@ pub trait EffectHost: Sync {
     /// `frames` stereo sample frames (interleaved L R …) of layer `id`'s audio starting at comp
     /// time `start` seconds, at `rate` Hz. `None` when the layer has no audio.
     fn audio(&self, id: u64, start: f64, frames: usize, rate: u32) -> Option<Vec<f32>>;
+    /// Visible layer-time interval in seconds (start, end), accounting for trim and stretch.
+    /// Hosts that cannot provide a reliable interval leave this unavailable.
+    fn layer_time_range(&self) -> Option<(f64, f64)> {
+        None
+    }
+
     /// Layer `id` with its masks but none of its effects (a layer parameter's "Masks" choice).
     /// Defaults to the plain source.
     fn layer_masks(&self, id: u64) -> Option<LayerPixels> {
@@ -797,6 +804,128 @@ pub fn instantiate(spec: &EffectSpec, ids: &mut Ids, instance_name: &str, layer_
         }
     }
     g
+}
+
+
+/// Build a native editor property group from an API-v2 effect manifest.
+///
+/// This is the typed bridge between API-v2 parameter metadata and the existing
+/// Effect Controls model. Rendering remains the responsibility of the API-v2 GPU
+/// host; this function never substitutes a CPU no-op renderer for a GLSL effect.
+pub fn instantiate_bundle(
+    manifest: &effect_bundle::EffectBundleManifest,
+    ids: &mut Ids,
+    instance_name: &str,
+) -> Result<PropGroup, String> {
+    use effect_bundle::EffectParameterKind as K;
+    use serde_json::Value as Json;
+
+    manifest.validate()?;
+    let mut group = ids.group(&manifest.id, instance_name);
+    group.kind = GroupKind::Effect { effect: manifest.id.clone() };
+
+    for parameter in &manifest.params {
+        let raw = parameter.default.as_ref().or(parameter.source_default.as_ref());
+        let (value, ui, static_only) = match parameter.kind {
+            K::Float | K::Integer => {
+                let value = raw.and_then(Json::as_f64).unwrap_or_else(|| parameter.min.unwrap_or(0.0));
+                let ui = match (parameter.min, parameter.max) {
+                    (Some(min), Some(max)) if min.is_finite() && max.is_finite() && min <= max => {
+                        let decimals = if parameter.kind == K::Integer { 0 } else {
+                            parameter.step.map(|step| {
+                                let text = format!("{step:.8}");
+                                text.trim_end_matches('0').trim_end_matches('.')
+                                    .split('.').nth(1).map_or(0, |v| v.len().min(8) as u8)
+                            }).unwrap_or(2)
+                        };
+                        ParamUi::Slider { min, max, slider_min: min, slider_max: max, decimals }
+                    }
+                    _ => ParamUi::Number,
+                };
+                (effectcraft_keyframe::Value::Scalar(value), ui, false)
+            }
+            K::Angle => (
+                effectcraft_keyframe::Value::Scalar(raw.and_then(Json::as_f64).unwrap_or(0.0)),
+                ParamUi::Angle,
+                false,
+            ),
+            K::Boolean => (
+                effectcraft_keyframe::Value::Bool(raw.and_then(Json::as_bool).unwrap_or(false)),
+                ParamUi::Checkbox,
+                false,
+            ),
+            K::Choice | K::Cycle => {
+                let options: Vec<String> = if !parameter.choices.is_empty() {
+                    parameter.choices.iter().map(|choice| choice.label.clone()).collect()
+                } else {
+                    parameter.options.clone()
+                };
+                if options.is_empty() {
+                    return Err(format!("effect {} parameter {} has no choice options", manifest.id, parameter.id));
+                }
+                let index = raw.and_then(|v| {
+                    parameter.choices.iter().position(|choice| &choice.value == v)
+                        .or_else(|| v.as_u64().and_then(|n| usize::try_from(n).ok()))
+                        .or_else(|| v.as_str().and_then(|s| options.iter().position(|option| option == s)))
+                }).unwrap_or(0);
+                if index >= options.len() {
+                    return Err(format!("effect {} parameter {} has an out-of-range choice default", manifest.id, parameter.id));
+                }
+                (effectcraft_keyframe::Value::Enum(index as u32), ParamUi::Popup { options }, false)
+            }
+            K::Point2 => {
+                let values = raw.and_then(Json::as_array);
+                let point = values.filter(|v| v.len() >= 2).map(|v| {
+                    [v[0].as_f64().unwrap_or(0.0), v[1].as_f64().unwrap_or(0.0)]
+                }).unwrap_or([0.5, 0.5]);
+                (effectcraft_keyframe::Value::Vec2(point), ParamUi::Point, false)
+            }
+            K::Vector3 | K::Orientation3 => {
+                let values = raw.and_then(Json::as_array);
+                let vector = values.filter(|v| v.len() >= 3).map(|v| {
+                    [v[0].as_f64().unwrap_or(0.0), v[1].as_f64().unwrap_or(0.0), v[2].as_f64().unwrap_or(0.0)]
+                }).unwrap_or([0.0; 3]);
+                (effectcraft_keyframe::Value::Vec3(vector), ParamUi::Point3, false)
+            }
+            K::ColorRgba => {
+                let values = raw.and_then(Json::as_array);
+                let color = values.filter(|v| v.len() >= 4).map(|v| {
+                    [v[0].as_f64().unwrap_or(0.0), v[1].as_f64().unwrap_or(0.0), v[2].as_f64().unwrap_or(0.0), v[3].as_f64().unwrap_or(1.0)]
+                }).unwrap_or([1.0; 4]);
+                (effectcraft_keyframe::Value::Color(color), ParamUi::Color, false)
+            }
+            K::Path | K::Texture | K::Lut => {
+                let value = raw.and_then(Json::as_str).unwrap_or("").to_owned();
+                let ui = match parameter.kind {
+                    K::Path => ParamUi::Path,
+                    K::Texture => ParamUi::File { filters: vec!["png".into(), "jpg".into(), "webp".into()] },
+                    K::Lut => ParamUi::File { filters: vec!["cube".into(), "3dl".into()] },
+                    _ => ParamUi::Hidden,
+                };
+                (effectcraft_keyframe::Value::Str(value), ui, false)
+            }
+            K::Informational | K::Curve | K::Mesh | K::Flare | K::NodeGrading | K::Opaque => {
+                let value = raw.map(|v| serde_json::to_string(v).unwrap_or_default()).unwrap_or_default();
+                (effectcraft_keyframe::Value::Str(value), ParamUi::Hidden, true)
+            }
+        };
+
+        let mut property = Property::new(ids.alloc(), &parameter.id, &parameter.label, value).with_ui(ui);
+        property.static_only = static_only;
+        if matches!(parameter.kind, K::Boolean | K::Choice | K::Cycle) {
+            property.hold_only = true;
+        }
+        let parent = match parameter.group.as_deref() {
+            Some(path) if !path.trim().is_empty() => nested_group(&mut group, ids, path),
+            _ => None,
+        };
+        match parent {
+            Some(parent) => parent.children.push(property.into()),
+            None => group.children.push(property.into()),
+        }
+    }
+
+    Ok(group)
 }
 
 /// Display names of twirl-down parameter groups (`group/param` spec ids) by match id, for
@@ -1654,5 +1783,92 @@ mod tests {
             assert!(find(id).expect(id).skips_cover(), "{id}");
         }
         assert!(!find("ec.distort.twirl").unwrap().skips_cover());
+    }
+}
+
+
+#[cfg(test)]
+mod effect_bundle_property_bridge_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn api_v2_parameters_become_native_animatable_editor_properties() {
+        let manifest: effect_bundle::EffectBundleManifest = serde_json::from_value(json!({
+            "api": 2,
+            "id": "nova.test.parameter-bridge",
+            "name": "参数桥接测试",
+            "category": "测试",
+            "stage": "image",
+            "runtime": {
+                "renderer": { "kind": "controller_only" },
+                "controller": { "kind": "none" }
+            },
+            "params": [
+                {
+                    "id": "radius",
+                    "label": "半径",
+                    "source_tag": "slider",
+                    "kind": "float",
+                    "default": 12.5,
+                    "min": 0.0,
+                    "max": 100.0,
+                    "step": 0.1
+                },
+                {
+                    "id": "mode",
+                    "label": "模式",
+                    "source_tag": "choice",
+                    "kind": "choice",
+                    "default": "soft",
+                    "choices": [
+                        {"label": "柔和", "value": "soft"},
+                        {"label": "锐利", "value": "sharp"}
+                    ]
+                },
+                {
+                    "id": "center",
+                    "label": "中心",
+                    "source_tag": "point",
+                    "kind": "point2",
+                    "default": [0.25, 0.75],
+                    "group": "位置"
+                },
+                {
+                    "id": "tint",
+                    "label": "颜色",
+                    "source_tag": "color",
+                    "kind": "color_rgba",
+                    "default": [1.0, 0.5, 0.25, 1.0]
+                }
+            ],
+            "license": {"spdx": "MIT", "origin": "unit-test"}
+        })).expect("valid API-v2 test manifest");
+
+        let mut next_id = 1;
+        let group = instantiate_bundle(&manifest, &mut Ids(&mut next_id), "参数桥接测试")
+            .expect("manifest parameters should map into editor properties");
+
+        assert!(matches!(group.kind, GroupKind::Effect { ref effect } if effect == &manifest.id));
+        let radius = group.children.iter().find_map(|node| node.as_prop()).expect("radius property");
+        assert_eq!(radius.match_id, "radius");
+        assert_eq!(radius.value, effectcraft_keyframe::Value::Scalar(12.5));
+        assert!(matches!(radius.ui, ParamUi::Slider { .. }));
+
+        let mode = group.children.iter().filter_map(|node| node.as_prop()).find(|prop| prop.match_id == "mode")
+            .expect("choice property");
+        assert_eq!(mode.value, effectcraft_keyframe::Value::Enum(0));
+        assert!(matches!(mode.ui, ParamUi::Popup { .. }));
+        assert!(mode.hold_only);
+
+        let position = group.sub("位置").expect("grouped parameter section");
+        let center = position.children.iter().find_map(|node| node.as_prop()).expect("center property");
+        assert_eq!(center.value, effectcraft_keyframe::Value::Vec2([0.25, 0.75]));
+        assert!(matches!(center.ui, ParamUi::Point));
+
+        let tint = group.children.iter().filter_map(|node| node.as_prop()).find(|prop| prop.match_id == "tint")
+            .expect("color property");
+        assert_eq!(tint.value, effectcraft_keyframe::Value::Color([1.0, 0.5, 0.25, 1.0]));
+        assert!(matches!(tint.ui, ParamUi::Color));
     }
 }

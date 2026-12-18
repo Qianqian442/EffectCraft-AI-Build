@@ -4,7 +4,25 @@ on:
   pull_request:
     paths:
       - 'vendor/effectcraft/crates/effects/src/effect_bundle.rs'
+      - 'vendor/effectcraft/crates/effects/src/effect_runtime.rs'
       - 'vendor/effectcraft/crates/effects/src/lib.rs'
+      - 'vendor/effectcraft/crates/gpu/src/effect_bundle_shader.rs'
+      - 'vendor/effectcraft/crates/gpu/src/effect_bundle_plan.rs'
+      - 'vendor/effectcraft/crates/gpu/src/effect_bundle_executor.rs'
+      - 'vendor/effectcraft/crates/gpu/src/effects.rs'
+      - 'vendor/effectcraft/crates/gpu/src/lib.rs'
+      - 'vendor/effectcraft/crates/engine/src/cmd/effect.rs'
+      - 'vendor/effectcraft/crates/ui-egui/src/panels/effects_presets.rs'
+      - 'vendor/effectcraft/crates/ui-egui/src/panels/effect_controls/panel.rs'
+      - 'vendor/effectcraft/crates/ui-egui/src/app/gpu.rs'
+      - 'vendor/effectcraft/crates/ui-egui/Cargo.toml'
+      - 'vendor/effectcraft/crates/gpu/Cargo.toml'
+      - 'vendor/effectcraft/crates/render/src/accel.rs'
+      - 'vendor/effectcraft/crates/render/src/fx_host.rs'
+      - 'vendor/effectcraft/crates/render/src/pipeline.rs'
+      - 'vendor/effectcraft/crates/render/Cargo.toml'
+      - 'vendor/effectcraft/Cargo.toml'
+      - 'vendor/effectcraft/Cargo.lock'
       - '.github/scripts/import_nova_effect_bundle.py.gz.b64'
       - '.github/scripts/test_import_nova_effect_bundle.py'
       - 'docs/nova-effect-bundle-api-v2.md'
@@ -13,7 +31,17 @@ on:
     branches: [main]
     paths:
       - 'vendor/effectcraft/crates/effects/src/effect_bundle.rs'
+      - 'vendor/effectcraft/crates/effects/src/effect_runtime.rs'
       - 'vendor/effectcraft/crates/effects/src/lib.rs'
+      - 'vendor/effectcraft/crates/gpu/src/effect_bundle_shader.rs'
+      - 'vendor/effectcraft/crates/gpu/src/effect_bundle_plan.rs'
+      - 'vendor/effectcraft/crates/gpu/src/effect_bundle_executor.rs'
+      - 'vendor/effectcraft/crates/gpu/src/lib.rs'
+      - 'vendor/effectcraft/crates/ui-egui/src/app/gpu.rs'
+      - 'vendor/effectcraft/crates/ui-egui/Cargo.toml'
+      - 'vendor/effectcraft/crates/gpu/Cargo.toml'
+      - 'vendor/effectcraft/Cargo.toml'
+      - 'vendor/effectcraft/Cargo.lock'
       - '.github/scripts/import_nova_effect_bundle.py.gz.b64'
       - '.github/scripts/test_import_nova_effect_bundle.py'
       - 'docs/nova-effect-bundle-api-v2.md'
@@ -47,4 +75,56 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Test effect bundle manifest API
-        run: cargo test --manifest-path vendor/effectcraft/crates/effects/Cargo.toml --lib effect_bundle::tests
+        run: |
+          cargo test --manifest-path vendor/effectcraft/crates/effects/Cargo.toml --lib effect_bundle::tests
+          cargo test --manifest-path vendor/effectcraft/crates/effects/Cargo.toml --lib effect_runtime::tests
+          cargo test --manifest-path vendor/effectcraft/crates/effects/Cargo.toml --lib effect_bundle_property_bridge_tests
+
+  gpu-shader-compiler:
+    name: Compile and test GLSL to WGSL bridge
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check GPU API v2 renderer integration
+        run: cargo check --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib
+      - name: Install Mesa software Vulkan adapter for required GPU integration test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libvulkan1 mesa-vulkan-drivers
+      - name: Test GPU effect compiler and planner
+        run: |
+          cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_shader
+          cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_plan
+          cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib api_v2_bundle_binding_tests
+          cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib glsl_texture_binding_translation_tests
+      - name: Require real software-GPU multi-pass texture handoff
+        env:
+          EFFECTCRAFT_REQUIRE_GPU: "1"
+          WGPU_BACKEND: vulkan
+        run: cargo test --manifest-path vendor/effectcraft/crates/gpu/Cargo.toml --lib effect_bundle_executor
+
+  ui-gpu-host:
+    name: Compile the live UI GPU host bridge
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check UI crate and shared-compositor effect host entry point
+        run: cargo check --manifest-path vendor/effectcraft/crates/ui-egui/Cargo.toml --lib
+  engine-bundle-commands:
+    name: Compile API-v2 catalog and apply commands
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check engine command integration
+        run: cargo check --manifest-path vendor/effectcraft/crates/engine/Cargo.toml --lib
+  render-bundle-dispatch:
+    name: Compile API-v2 dispatch in normal layer renderer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check compositor bundle dispatch and CPU fallback contract
+        run: cargo check --manifest-path vendor/effectcraft/crates/render/Cargo.toml --lib

@@ -56,6 +56,19 @@ pub trait Accelerator: Send + Sync {
     }
     /// The accelerator implements effect `id` with the CPU effect's semantics.
     fn supports_effect(&self, id: &str) -> bool;
+    /// Run one prepared API-v2 GLSL effect on a layer buffer. Backends that do not yet
+    /// implement the bundle runtime return None so the caller can report a clear unsupported
+    /// route rather than treating a catalog entry as a built-in CPU effect.
+    fn bundle_effect(
+        &self,
+        _effect: &effectcraft_effects::effect_runtime::PreparedEffect,
+        _ctx: &EffectCtx<'_>,
+        _buf: &Buf,
+        _levels: Option<f32>,
+    ) -> Option<Buf> {
+        None
+    }
+
     /// Run a chain of supported effects on `buf`, clamping and quantising to `levels` after
     /// every effect when set (8/16 bpc). `None` = not handled.
     fn effects(&self, chain: &[FxStep], buf: &Buf, levels: Option<f32>) -> Option<Buf>;
@@ -142,6 +155,11 @@ pub trait FxTarget {
     /// Run a chain of accelerator-supported effects (quantising after each to the bit depth).
     /// `false` = not handled: the effects then run one by one through [`FxTarget::cpu`].
     fn gpu(&mut self, steps: &[FxStep]) -> bool;
+    /// Apply one prepared API-v2 effect to the current buffer, if the active backend
+    /// implements the bundle renderer. False means no rendering occurred.
+    fn bundle(&mut self, _effect: &effectcraft_effects::effect_runtime::PreparedEffect, _ctx: &EffectCtx<'_>) -> bool {
+        false
+    }
     /// Run one CPU effect: `f` maps the buffer.
     fn cpu(&mut self, f: &mut dyn FnMut(Buf) -> Buf);
     /// Grow the buffer to cover its whole layer rectangle (`size` layer pixels from its own
@@ -182,6 +200,14 @@ impl FxTarget for CpuFx<'_> {
             None => false,
         }
     }
+    fn bundle(&mut self, effect: &effectcraft_effects::effect_runtime::PreparedEffect, ctx: &EffectCtx<'_>) -> bool {
+        let (Some(accel), Some(buf)) = (self.accel, &self.buf) else { return false };
+        match accel.bundle_effect(effect, ctx, buf, self.levels) {
+            Some(output) => { self.buf = Some(output); true }
+            None => false,
+        }
+    }
+
     fn cpu(&mut self, f: &mut dyn FnMut(Buf) -> Buf) {
         if let Some(b) = self.buf.take() {
             self.buf = Some(f(b));

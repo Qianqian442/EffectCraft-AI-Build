@@ -19,6 +19,7 @@ effectcraft-effects = { workspace = true }
 effectcraft-render = { workspace = true }
 effectcraft-keyframe = { workspace = true }
 wgpu = { workspace = true }
+naga = { workspace = true }
 bytemuck = { workspace = true }
 log = { workspace = true }
 rayon = { workspace = true }
@@ -29,6 +30,7 @@ pollster = { workspace = true }
 
 [dev-dependencies]
 effectcraft-text = { workspace = true }
+serde_json = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "=0.2.129"

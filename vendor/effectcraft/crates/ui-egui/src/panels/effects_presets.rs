@@ -111,6 +111,7 @@ fn highlighted(p: &egui::Painter, pos: egui::Pos2, name: &str, query: &str, t: &
 #[derive(Clone)]
 enum Apply {
     Effect(String),
+    Bundle(String),
     /// A text, built-in (Transitions…) or user file animation preset.
     Preset(PresetRef),
 }
@@ -361,6 +362,46 @@ fn effect_row(
     if resp.drag_started() {
         egui::DragAndDrop::set_payload(&ctx, DragPayload::Effect(e.id.to_string()));
     }
+}
+
+/// API-v2 GLSL effect row. It is separate from the legacy EffectSpec registry so an
+/// unrenderable bundle can never masquerade as a built-in effect.
+fn bundle_effect_row(
+    app: &mut EffectcraftApp,
+    ui: &mut egui::Ui,
+    lp: &egui::Painter,
+    list: Rect,
+    y: &mut f32,
+    nav: &mut Nav,
+    id_text: &str,
+    name: &str,
+    category: &str,
+    query: &str,
+    apply: &mut Option<Apply>,
+) {
+    let t = app.tokens;
+    let r = Rect::from_min_size(pos2(list.min.x, *y), vec2(list.width(), ROW_H));
+    let id = egui::Id::unique(("fxbundle", id_text));
+    let tab = nav.tab_stop(id);
+    let selected = nav.push(id, *y, 2, None, Some(Apply::Bundle(id_text.to_string())));
+    *y += ROW_H;
+    if r.max.y < list.min.y || r.min.y > list.max.y { return; }
+    let touch_device = ui.input(|i| i.has_touch_screen());
+    let sense = if touch_device { Sense::click() } else if tab { Sense::click_and_drag() } else { Sense::CLICK | Sense::DRAG };
+    let resp = ui.interact(r.intersect(list), id, sense);
+    if selected { lp.rect_filled(r, 0.0, t.row_selected); }
+    else if resp.hovered() { lp.rect_filled(r, 0.0, t.hover); }
+    icons::paint(lp, Rect::from_center_size(pos2(r.min.x + 44.0, r.center().y), vec2(12.0, 12.0)), Icon::Fx, t.accent);
+    highlighted(lp, pos2(r.min.x + 56.0, r.center().y), name, query, &t);
+    lp.text(pos2(r.max.x - 8.0, r.center().y), Align2::RIGHT_CENTER, category, Tokens::ui(9.0), t.text_faint);
+    app.auto.add(&format!("effects.bundle.{id_text}"), r, name);
+    a11y::tree_item(&resp, name, selected, 2, None);
+    row_focus(app, ui, lp, &resp, r, id);
+    if resp.clicked() {
+        if touch_device { *apply = Some(Apply::Bundle(id_text.to_string())); }
+        else { nav_click(ui.ctx(), app, id); }
+    }
+    if resp.double_clicked() { *apply = Some(Apply::Bundle(id_text.to_string())); }
 }
 
 /// A preset row: double-click applies to the selected layers; drag it onto a layer to apply it there.
@@ -792,6 +833,44 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
             }
         }
     }
+    // Cache the API-v2 registry snapshot; the panel redraws every frame, so querying the
+    // engine on every repaint would repeatedly serialize the whole effect catalog.
+    let bundle_cache_id = egui::Id::new("effects-api-v2-registry-cache");
+    if force_scan {
+        ctx.data_mut(|data| { data.remove_temp::<Vec<(String, String, String)>>(bundle_cache_id); });
+    }
+    let cached_bundles = ctx.data(|data| data.get_temp::<Vec<(String, String, String)>>(bundle_cache_id));
+    let all_bundles = if let Some(cached) = cached_bundles {
+        cached
+    } else {
+        let loaded = app.session.execute("effect.bundle.list", json!({}));
+        let rows: Vec<(String, String, String)> = loaded.ok()
+            .and_then(|value| value.get("effects").and_then(serde_json::Value::as_array).cloned())
+            .unwrap_or_default().into_iter().filter_map(|value| {
+                if value.get("renderer").and_then(|renderer| renderer.get("kind"))
+                    .and_then(serde_json::Value::as_str) != Some("glsl") {
+                    return None;
+                }
+                Some((
+                    value.get("id")?.as_str()?.to_string(),
+                    value.get("name")?.as_str()?.to_string(),
+                    value.get("category").and_then(serde_json::Value::as_str).unwrap_or("Nova").to_string(),
+                ))
+            }).collect();
+        ctx.data_mut(|data| data.insert_temp(bundle_cache_id, rows.clone()));
+        rows
+    };
+    let mut bundles: Vec<_> = all_bundles.into_iter().filter(|(id, name, category)| {
+        query.is_empty() || id.to_lowercase().contains(&query)
+            || name.to_lowercase().contains(&query) || category.to_lowercase().contains(&query)
+    }).collect();
+    bundles.sort_by_key(|(_, name, _)| name.to_lowercase());
+    if !bundles.is_empty() && folder_row(app, ui, &lp, list, &mut y, &mut nav,
+        "api-v2-bundles", "Nova 效果库", 1, 0.0, searching, None) {
+        for (id, name, category) in bundles {
+            bundle_effect_row(app, ui, &lp, list, &mut y, &mut nav, &id, &name, &category, &query, &mut apply);
+        }
+    }
     if y == list.min.y - scroll.offset && searching {
         lp.text(pos2(list.center().x, list.min.y + 24.0), Align2::CENTER_CENTER, tr("No matching effects or presets"), Tokens::ui(12.0), t.text_faint);
     }
@@ -820,16 +899,31 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     }
     let (cmd, params) = match &apply {
         Apply::Effect(id) => ("effect.apply", json!({"effect": id})),
+        Apply::Bundle(id) => ("effect.bundle.apply", json!({"effect": id})),
         Apply::Preset(preset) => preset.command(),
     };
     match app.session.execute(cmd, params) {
         Err(e) => app.ui.status = e.to_string(),
         Ok(applied) => {
-            if let Apply::Effect(id) = &apply {
+            if let Apply::Effect(id) | Apply::Bundle(id) = &apply {
                 push_recent(&mut app.ui.effects_recent, id);
                 app.show_panel(crate::dock::PanelKind::EffectControls);
                 app.ui.focused = crate::dock::PanelKind::EffectsPresets;
                 crate::panels::effect_controls::choose_files_after_apply(app, &applied);
+            }
+            if let Apply::Bundle(id) = &apply {
+                match app.compile_effect_bundle(id) {
+                    Ok(groups) => {
+                        let passes: usize = groups.iter().map(|group| group.passes.len()).sum();
+                        app.ui.status = format!(
+                            "已创建参数实例，{} 个 GLSL 分组、{} 个 Pass 编译通过；GPU 输入纹理绑定与实时预览尚未接通。",
+                            groups.len(), passes
+                        );
+                    }
+                    Err(error) => {
+                        app.ui.status = format!("效果实例已创建，但 GLSL 编译失败：{error}");
+                    }
+                }
             }
         }
     }

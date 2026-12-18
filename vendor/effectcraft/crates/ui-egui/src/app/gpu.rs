@@ -251,6 +251,7 @@ impl EffectcraftApp {
                 self.session.accel = Some(Arc::new(g.clone()));
                 self.gpu = Some(g);
                 self.wgpu = Some(rs.clone());
+                self.load_effect_bundle_from_environment();
             }
             Ok(Err(e)) => {
                 log::info!("GPU compositor unavailable: {e}");
@@ -285,6 +286,86 @@ impl EffectcraftApp {
     /// The GPU compositor's adapter, when the viewer has one.
     pub fn gpu_adapter(&self) -> Option<String> {
         self.gpu.as_ref().map(effectcraft_engine::render::Accelerator::name)
+    }
+
+    /// Submit one prepared effect-bundle group on the same live device used by the viewer.
+    ///
+    /// Android and desktop effect hosts call this after preparing pipelines, texture inputs,
+    /// intermediate targets, and per-pass bind groups. The method intentionally refuses to
+    /// claim success while GPU initialization is pending or unavailable; callers can keep the
+    /// existing CPU preview path in that case.
+    pub fn execute_effect_bundle_group(
+        &self,
+        plan: &effectcraft_gpu::effect_bundle_plan::GroupExecutionPlan,
+        draws: &[effectcraft_gpu::effect_bundle_executor::EffectPassDraw<'_>],
+    ) -> Result<(), String> {
+        let gpu = self.gpu.as_ref().ok_or_else(|| {
+            if self.gpu_initializing() {
+                "GPU compositor is still initializing".to_owned()
+            } else {
+                "GPU compositor is unavailable; use the CPU preview path".to_owned()
+            }
+        })?;
+        gpu.execute_effect_bundle_group(plan, draws)
+    }
+
+    /// Optional development/packaging hook: when both paths are supplied by the embedding
+    /// host, load the catalog after the shared GPU device is ready. Mobile hosts can call the
+    /// public path-based method directly when their app-private asset directory is prepared.
+    fn load_effect_bundle_from_environment(&mut self) {
+        let (Ok(catalog), Ok(assets)) = (
+            std::env::var("AE_EFFECT_BUNDLE_CATALOG"),
+            std::env::var("AE_EFFECT_BUNDLE_ASSETS"),
+        ) else { return };
+        match self.load_effect_bundle_catalog(&catalog, &assets) {
+            Ok(result) => {
+                let loaded = result.get("loaded").and_then(serde_json::Value::as_array).map_or(0, Vec::len);
+                let rejected = result.get("rejected").and_then(serde_json::Value::as_array).map_or(0, Vec::len);
+                self.ui.status = format!("API-v2 catalog: {loaded} effects prepared, {rejected} rejected.");
+            }
+            Err(error) => {
+                self.ui.status = format!("API-v2 catalog load failed: {error}");
+                log::warn!("API-v2 catalog load failed: {error}");
+            }
+        }
+    }
+
+    /// Load an API-v2 catalog through the engine command, using the currently initialized
+    /// shared GPU device as the capability gate. Asset paths are resolved by the engine beneath
+    /// the supplied bundle root and are never accepted from an arbitrary external path.
+    pub fn load_effect_bundle_catalog(
+        &mut self,
+        catalog_path: &str,
+        assets_dir: &str,
+    ) -> Result<serde_json::Value, String> {
+        if !self.effect_bundle_gpu_ready() {
+            return Err("GPU compositor is not ready; API-v2 effects were not registered".to_owned());
+        }
+        self.session.execute(
+            "effect.bundle.load",
+            serde_json::json!({
+                "catalog": catalog_path,
+                "assets_dir": assets_dir,
+                "gpu_ready": true
+            }),
+        ).map_err(|error| error.to_string())
+    }
+
+    /// Compile one API-v2 effect on demand. This validates every pass before a renderer
+    /// attempts to allocate targets or bind textures; the returned groups are not yet a draw.
+    pub fn compile_effect_bundle(
+        &self,
+        effect_id: &str,
+    ) -> Result<Vec<effectcraft_gpu::effect_bundle_shader::CompiledEffectGroup>, String> {
+        let effect = effectcraft_engine::effects::effect_runtime::find_registered(effect_id)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| format!("API-v2 effect {effect_id} is not registered"))?;
+        effectcraft_gpu::effect_bundle_shader::compile_prepared_effect(&effect)
+    }
+
+    /// Whether the live viewer compositor can accept effect-bundle GPU work.
+    pub fn effect_bundle_gpu_ready(&self) -> bool {
+        self.gpu.is_some()
     }
 }
 

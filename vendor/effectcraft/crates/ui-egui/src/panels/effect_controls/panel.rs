@@ -64,6 +64,11 @@ struct EditorCx<'a> {
 /// An effect's custom editor (curves, levels, roto...), or the histogram-only fallback.
 fn effect_editor(app: &mut EffectcraftApp, ui: &mut egui::Ui, cx: &EditorCx, g: &PropGroup, er: Rect, actions: &mut Actions) {
     let GroupKind::Effect { effect } = &g.kind else { return };
+    // API-v2 bundles use their typed native property tree; do not show a misleading
+    // built-in histogram/custom editor for an effect whose GPU executor is still pending.
+    if effectcraft_engine::effects::effect_runtime::find_registered(effect).ok().flatten().is_some() {
+        return;
+    }
     match effect.as_str() {
         "ec.color.curves" => curves_editor(app, ui, cx.bp, cx.layer, g, cx.ectx, er, actions),
         effectcraft_engine::effects::warp_stab::ID => warp_editor(app, ui, cx.bp, cx.layer, g, er, actions),
