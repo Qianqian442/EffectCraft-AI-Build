@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! Offline PE/x86 instruction and control-flow reconstruction for desktop effect plug-ins.
 //!
 //! This is a static analysis aid, not a semantic Windows-to-Android compiler. It preserves the
