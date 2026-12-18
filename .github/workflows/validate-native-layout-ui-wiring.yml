@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - ".github/scripts/wire_native_layout_ui.py"
+      - ".github/workflows/build-effectcraft-ai.yml"
       - ".github/workflows/validate-native-layout-ui-wiring.yml"
       - "vendor/effectcraft/crates/ui-egui/src/hooks.rs"
       - "vendor/effectcraft/crates/ui-egui/src/header.rs"
@@ -38,6 +39,7 @@ jobs:
           grep -Fq 'native_layout_buttons' vendor/effectcraft/crates/ui-egui/src/header.rs
           grep -Fq 'open_native_layout: Some' artcraft/lib/launcher_generator.py
           grep -Fq 'poll_native_layout_result: Some' artcraft/lib/launcher_generator.py
+          grep -Fq 'if layout != "Ae"' vendor/effectcraft/crates/ui-egui/src/header.rs
           git -C vendor/effectcraft diff --check
           git -C artcraft diff --check
           echo "UI hooks, native layout controls, and builder JNI callbacks are patched idempotently."

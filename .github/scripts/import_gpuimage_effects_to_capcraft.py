@@ -539,7 +539,7 @@ def toml_quote(value: str) -> str:
 
 def build_manifest(slug: str, definition: tuple) -> tuple[str,str]:
     name, description, params, shader = definition
-    effect_id = f"gpuimage.{slug.replace('_','-')}"
+    effect_id = f"capcraft.gpuimage-{slug.replace('_','-')}"
     lines = [
         "format = 2", "",
         "[effect]",
@@ -596,7 +596,7 @@ def main() -> None:
     packages = capcraft / "src/crates/concat-effects/packages"
     packages.mkdir(parents=True, exist_ok=True)
     for slug, definition in EFFECTS.items():
-        folder = packages / f"gpuimage.{slug.replace('_','-')}"
+        folder = packages / f"capcraft.gpuimage-{slug.replace('_','-')}"
         folder.mkdir(parents=True, exist_ok=True)
         manifest, shader = build_manifest(slug, definition)
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
@@ -627,10 +627,10 @@ def main() -> None:
     )
     # Fail closed if any package did not produce both a manifest and executable shader.
     for slug in EFFECTS:
-        folder = packages / f"gpuimage.{slug.replace('_','-')}"
+        folder = packages / f"capcraft.gpuimage-{slug.replace('_','-')}"
         manifest = (folder / "effect.toml").read_text(encoding="utf-8")
         shader = (folder / "effect.wgsl").read_text(encoding="utf-8")
-        if f'id = "gpuimage.{slug.replace("_","-")}"' not in manifest or "fn effect(uv: vec2<f32>) -> vec4<f32>" not in shader:
+        if f'id = "capcraft.gpuimage-{slug.replace("_","-")}"' not in manifest or "fn effect(uv: vec2<f32>) -> vec4<f32>" not in shader:
             raise SystemExit(f"Incomplete CapCraft GPUImage WGSL package: {slug}")
     print(f"Generated {len(EFFECTS)} GPUImage-compatible native WGSL packages for CapCraft.")
     print("Every package is a distinct catalogue entry with parameter controls, a preview fixture and attribution.")

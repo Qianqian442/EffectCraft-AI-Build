@@ -61,27 +61,35 @@ jobs:
           python3 .github/scripts/import_kadro_effects_to_am.py
           python3 .github/scripts/import_kadro_effects_to_capcraft.py
           python3 .github/scripts/import_kadro_effects_to_capcraft.py
-          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'kadro-*' | wc -l)" -eq 26
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.kadro-*' | wc -l)" -eq 26
           test -s capcraft-source/LICENSE-KADRO-MIT.txt
           test -s capcraft-source/KADRO-EFFECTS-NOTICE.txt
           python3 - <<'PY'
           import json, tomllib
           from pathlib import Path
           root = Path("capcraft-source/src/crates/concat-effects/packages")
-          entries = sorted(root.glob("kadro-*/effect.toml"))
+          entries = sorted(root.glob("capcraft.kadro-*/effect.toml"))
           assert len(entries) == 26, len(entries)
           for manifest_path in entries:
               data = tomllib.loads(manifest_path.read_text())
               effect = data["effect"]
               shader_path = manifest_path.parent / data["wgsl"]["entry"]
               shader = shader_path.read_text()
-              assert effect["id"].startswith("kadro.")
+              assert effect["id"] == manifest_path.parent.name
               assert effect["kind"] == "effect"
               assert len(data["param"]) <= 8
+              assert "struct Params {" in shader
               assert "fn effect(uv: vec2<f32>) -> vec4<f32>" in shader
               for param in data["param"]:
-                  assert param["key"] in shader, (manifest_path, param["key"])
-          print("Validated 26 CapCraft package manifests and WGSL effect entry points.")
+                  assert f"{param['key']}: f32" in shader, (manifest_path, param["key"])
+              fixture_path = manifest_path.parent / "fixtures.toml"
+              fixtures = tomllib.loads(fixture_path.read_text(encoding="utf-8"))
+              probes = fixtures["probe"]
+              assert {probe.get("at", "default") for probe in probes if not probe.get("params")} >= {"default", "min", "max"}
+              for probe in probes:
+                  assert probe["input"] == [0.0, 0.0, 0.0, 0.0]
+                  assert probe["expect"] == [0.0, 0.0, 0.0, 0.0]
+          print("Validated 26 CapCraft package manifests, WGSL controls and boundary probes.")
           PY
       - name: Naga-compile every built-in CapCraft effect package
         working-directory: capcraft-source/src

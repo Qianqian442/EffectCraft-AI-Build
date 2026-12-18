@@ -17,7 +17,6 @@ def transform_gradle(path: Path) -> None:
         return
     s = replace_once(s, '    id("com.android.application")', '    id("com.android.library")', "application-to-library plugin")
     s = replace_once(s, 'val appAbi = providers.gradleProperty("amAbi").getOrElse("arm64-v8a")\n', "", "application ABI selector")
-    s = replace_once(s, 'val appVersion = Properties().apply { rootProject.file("version.properties").inputStream().use { load(it) } }\n', "", "standalone application version loader")
     s = replace_once(s, 'require(appAbi in setOf("arm64-v8a", "x86_64")) { "amAbi must be arm64-v8a or x86_64, not $appAbi" }\n', "", "application ABI validation")
     s = replace_once(s, 'val toolVerificationOff = providers.gradleProperty("toolVerificationOff").orNull == "true"\n', "", "debug override")
     s = replace_once(s, 'val testCopy = providers.gradleProperty("amTest").orNull == "true"\n', "", "test-copy identity")
@@ -35,7 +34,16 @@ def transform_gradle(path: Path) -> None:
     if s.count(abi_filter) != 2:
         raise SystemExit(f"product-flavor ABI filters: expected two, found {s.count(abi_filter)}")
     s = s.replace(abi_filter, "")
-    s = replace_once(s, '        minSdk = 33\n', '        minSdk = 33\n        ndk { abiFilters += "arm64-v8a" }\n', "ARM64-only library ABI")
+    s = replace_once(s,
+        '        minSdk = 33\n',
+        '        minSdk = 33\n'
+        '        buildConfigField("int", "VERSION_CODE", appVersion.getProperty("versionCode"))\n'
+        '        buildConfigField("String", "VERSION_NAME", "\\"" + appVersion.getProperty("versionName") + "\\"")\n'
+        '        buildConfigField("String", "FLAVOR", "\\"foss\\"")\n'
+        '        ndk { abiFilters += "arm64-v8a" }\n',
+        "library BuildConfig identity and ARM64 ABI")
+    # Android library modules do not own targetSdk; the embedding Ae app controls it.
+    s = replace_once(s, '        targetSdk = 37\n', '', "remove application-only targetSdk")
     a = s.find('    val signingFile = rootProject.file("signing.properties")')
     b = s.find("\n    buildTypes {", a)
     if a < 0 or b < 0:
@@ -97,7 +105,9 @@ def transform_manifest(path: Path) -> None:
     s = path.read_text(encoding="utf-8")
     if "AE_ABSENTMOTION_LIBRARY_PREP_V1" in s:
         return
-    s = re.sub(r'^\s*<uses-permission android:name="android\.permission\.(?:CAMERA|RECORD_AUDIO)"\s*/>\s*\n', "", s, flags=re.M)
+    # Keep CAMERA declared so AM can request it only when the user opens the live QR scanner.
+    # Never inherit microphone permission into the Ae host.
+    s = re.sub(r'^\s*<uses-permission android:name="android\.permission\.RECORD_AUDIO"\s*/>\s*\n', "", s, flags=re.M)
     s = s.replace(
         '<uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="true" />',
         '<uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="false" />')
@@ -111,6 +121,12 @@ def transform_manifest(path: Path) -> None:
         raise SystemExit("launcher intent filter: expected exactly one MAIN/LAUNCHER filter")
     if 'android:name=".MainActivity"' not in s:
         raise SystemExit("AbsentMotion MainActivity declaration is missing")
+    s = replace_once(
+        s,
+        'android:name=".MainActivity"\n            android:exported="true"',
+        'android:name=".MainActivity"\n            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"\n            android:exported="true"',
+        "preserve native AM Activity theme inside Ae",
+    )
     path.write_text(s.replace("</manifest>", "    <!-- AE_ABSENTMOTION_LIBRARY_PREP_V1 -->\n</manifest>"), encoding="utf-8")
 
 def main() -> None:
