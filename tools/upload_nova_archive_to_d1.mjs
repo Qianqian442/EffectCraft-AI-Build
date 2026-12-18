@@ -25,6 +25,7 @@ const headers = {
 };
 
 async function requestJson(url, options, label) {
+  console.log(label + " -> " + (options.method || "GET") + " " + url);
   const response = await fetch(url, options);
   const bodyText = await response.text();
   let body;
