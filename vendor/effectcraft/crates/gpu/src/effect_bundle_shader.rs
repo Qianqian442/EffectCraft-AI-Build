@@ -322,7 +322,8 @@ mod tests {
         let normalized = normalize_glsl_es300_for_naga(source);
         assert!(normalized.contains("vec2(textureSize(sampler2D(ds1_texture, ds1_sampler), 0))"));
         assert!(normalized.contains("vec2 screen = acScreenSize;"));
-        assert!(compile_glsl_to_wgsl(source, GlslStage::Fragment).is_ok());
+        let compiled = compile_glsl_to_wgsl(source, GlslStage::Fragment);
+        assert!(compiled.is_ok(), "texture-size GLES fixture failed: {compiled:?}\\n{normalized}");
     }
 
     #[test]
