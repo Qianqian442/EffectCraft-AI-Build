@@ -64,7 +64,7 @@ def patch(path: Path) -> None:
             raise SystemExit("Expected Google repositories in plugin and dependency blocks.")
         settings_body = settings_body.replace(
             "        google()",
-            "        google()\\n        maven {{ url 'https://maven.aliyun.com/repository/google' }}",
+            "        google()\n        maven {{ url 'https://maven.aliyun.com/repository/google' }}",
             2,
         )
     if "maven.aliyun.com/repository/public" not in settings_body:
@@ -72,13 +72,13 @@ def patch(path: Path) -> None:
             raise SystemExit("Expected Maven Central repositories in plugin and dependency blocks.")
         settings_body = settings_body.replace(
             "        mavenCentral()",
-            "        mavenCentral()\\n        maven {{ url 'https://maven.aliyun.com/repository/public' }}",
+            "        mavenCentral()\n        maven {{ url 'https://maven.aliyun.com/repository/public' }}",
             2,
         )
     if "mirrors.cloud.tencent.com" not in settings_body:
         settings_body = settings_body.replace(
             "        mavenCentral()",
-            "        mavenCentral()\\n        maven {{ url 'https://mirrors.cloud.tencent.com/nexus/repository/maven-public/' }}",
+            "        mavenCentral()\n        maven {{ url 'https://mirrors.cloud.tencent.com/nexus/repository/maven-public/' }}",
             2,
         )
     source = before + marker + settings_body + separator + after
