@@ -767,6 +767,20 @@ async function archiveDownload(request, env, uploadId) {
   }});
 }
 
+async function archiveCleanupExpired(env) {
+  const now = new Date().toISOString();
+  const chunks = await env.DB.prepare(
+    "DELETE FROM temporary_effect_archive_chunks WHERE upload_id IN (SELECT upload_id FROM temporary_effect_archives WHERE expires_at <= ?)"
+  ).bind(now).run();
+  const archives = await env.DB.prepare(
+    "DELETE FROM temporary_effect_archives WHERE expires_at <= ?"
+  ).bind(now).run();
+  return {
+    chunks_deleted: Number(chunks.meta?.changes || 0),
+    archives_deleted: Number(archives.meta?.changes || 0)
+  };
+}
+
 async function route(request, env) {
   const url = new URL(request.url);
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: JSON_HEADERS });
@@ -937,5 +951,12 @@ async function route(request, env) {
 export default {
   async fetch(request, env) {
     return route(request, env);
+  },
+  async scheduled(_controller, env, ctx) {
+    ctx.waitUntil(
+      archiveCleanupExpired(env).catch((error) => {
+        console.error("temporary-effect-archive-cleanup-error", error && error.message ? error.message : String(error));
+      })
+    );
   },
 };
