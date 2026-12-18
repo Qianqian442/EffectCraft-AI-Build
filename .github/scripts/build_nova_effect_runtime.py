@@ -84,6 +84,32 @@ def texture_source_type(node: ET.Element) -> str | None:
     return node.get("src") or node.get("srcType")
 
 
+def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | None:
+    """Return sampler IDs only when every declared input aliases the current content frame."""
+    if not textures:
+        return None
+    ids = [node.get("id", "") for node in textures]
+    if (
+        len(set(ids)) != len(ids)
+        or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in ids)
+    ):
+        return None
+    for node in textures:
+        source = node.get("src")
+        source_type = node.get("srcType")
+        if source is not None and source_type is not None and source != source_type:
+            return None
+        effective_source = source if source is not None else source_type
+        if effective_source != "content":
+            return None
+        extra = set(node.attrib) - {"id", "src", "srcType", "label"}
+        if len(textures) > 1 and extra:
+            return None
+        if source is None and extra:
+            return None
+    return ids
+
+
 def normalize_gles_reserved_identifiers(shader_source: str) -> str:
     """Rename reserved GLSL identifiers while preserving interpolation qualifiers."""
     # 'smooth' is also a valid interpolation qualifier in declarations such as
@@ -122,8 +148,9 @@ def is_vertex_stage_shader_source(shader_source: str) -> bool:
     )
 
 
-def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
+def normalize_single_pass_gles_shader_source(shader_source: str, texture_ids: set[str] | None = None) -> str:
     """Translate the reviewed Alight Motion content-image dialect to GLES3."""
+    texture_ids = texture_ids or {"inputImg"}
     # GLSL ES has no C-style (void)value expression used to silence unused-variable warnings.
     # Drop only standalone casts of a simple identifier; the variable declaration and
     # all effect calculations remain unchanged, and GLSL does not require this cast.
@@ -150,16 +177,18 @@ def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
         )
     # Only adapt the single content input. Intermediate/multipass textures
     # must use their separately reviewed FBO binding contract.
-    shader_source = re.sub(
-        r"\btexture2DCv\s*\(\s*inputImg\s*\.\s*texture\s*,",
-        "texture(inputImg,",
-        shader_source,
-    )
-    shader_source = re.sub(
-        r"\btexture2D\s*\(\s*inputImg\s*\.\s*texture\s*,",
-        "texture(inputImg,",
-        shader_source,
-    )
+    for texture_id in sorted(texture_ids, key=len, reverse=True):
+        escaped = re.escape(texture_id)
+        shader_source = re.sub(
+            rf"\btexture2DCv\s*\(\s*{escaped}\s*\.\s*texture\s*,",
+            f"texture({texture_id},",
+            shader_source,
+        )
+        shader_source = re.sub(
+            rf"\btexture2D\s*\(\s*{escaped}\s*\.\s*texture\s*,",
+            f"texture({texture_id},",
+            shader_source,
+        )
     # Legacy helper calls also occur inside functions that accept a sampler2D
     # parameter (for example BlurH(sampler2D source, ...)). Normalize those
     # sampler arguments too, rather than assuming every call names inputImg.
@@ -169,19 +198,22 @@ def normalize_single_pass_gles_shader_source(shader_source: str) -> str:
         shader_source,
     )
     # \`sample\` is reserved by GLSL ES 3.00; rename the legacy helper and calls.
-    # Translate the host-wrapped content texture dimensions to the GLES3 sampler query.
-    # textureSize returns ivec2; convert to vec2 for legacy floating-point texel math.
-    shader_source = re.sub(
-        r"\bgetTexSize\s*\(\s*inputImg\s*\.\s*size\s*\)",
-        "vec2(textureSize(inputImg, 0))",
-        shader_source,
-    )
-    # Some legacy effects read the wrapped sampler dimensions directly.
-    shader_source = re.sub(
-        r"\binputImg\s*\.\s*size\b",
-        "vec2(textureSize(inputImg, 0))",
-        shader_source,
-    )
+    # Translate declared content-alias dimensions to GLES3 sampler queries.
+    # All aliases resolve to the same current frame and therefore share dimensions.
+    for texture_id in sorted(texture_ids, key=len, reverse=True):
+        escaped = re.escape(texture_id)
+        shader_source = re.sub(
+            rf"\bgetTexSize\s*\(\s*{escaped}\s*\.\s*size\s*\)",
+            f"vec2(textureSize({texture_id}, 0))",
+            shader_source,
+        )
+        shader_source = re.sub(
+            rf"\b{escaped}\s*\.\s*size\b",
+            f"vec2(textureSize({texture_id}, 0))",
+            shader_source,
+        )
+    # GLES 3 uses texture() for both ordinary and wrapped 2D inputs.
+    shader_source = re.sub(r"\btexture2D\s*\(", "texture(", shader_source)
     # Nova legacy shaders use saturate(x); GLSL ES provides clamp() instead.
     # Keep an effect's own saturate() helper intact rather than macro-expanding
     # its function declaration (for example: float saturate(float x)).
@@ -304,7 +336,8 @@ def is_auto_gles_candidate(
         node for node in nodes
         if node.tag.lower() not in ("texture", "section", "tip")
     ]
-    if len(textures) != 1 or textures[0].get("id") != "inputImg" or texture_source_type(textures[0]) != "content":
+    texture_ids = single_pass_content_texture_ids(textures)
+    if texture_ids is None:
         return False
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
         return False
@@ -326,13 +359,17 @@ def is_auto_gles_candidate(
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return False
     sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
-    if sampler_names - {"inputImg"}:
+    if sampler_names - set(texture_ids):
         return False
-    # This runtime binds a sampler2D, not sampler2DArray/cube textures.
-    for call in re.finditer(r"\btexture\s*\(\s*inputImg\s*,([^;]+?)\)", shader_source):
-        coordinate = call.group(1)
-        if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", coordinate):
-            return False
+    # Every declared sampler is an alias of the same 2D current-frame input.
+    for texture_id in texture_ids:
+        for call in re.finditer(
+            rf"\btexture\s*\(\s*{re.escape(texture_id)}\s*,([^;]+?)\)",
+            shader_source,
+        ):
+            coordinate = call.group(1)
+            if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", coordinate):
+                return False
     # Reject source globals that are not declared in the shader or XML controls.
     declared_private = set(re.findall(
         r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler2D)\s+(_[A-Za-z]\w*)",
@@ -367,8 +404,9 @@ def auto_gles_candidate_rejection_reason(
     nodes = list(params_node) if params_node is not None else []
     textures = [node for node in nodes if node.tag.lower() == "texture"]
     controls = [node for node in nodes if node.tag.lower() not in ("texture", "section", "tip")]
-    if len(textures) != 1 or textures[0].get("id") != "inputImg" or textures[0].get("src") != "content":
-        return "texture_contract_not_single_content_input"
+    texture_ids = single_pass_content_texture_ids(textures)
+    if texture_ids is None:
+        return "texture_contract_not_content_alias_inputs"
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
         return "unsupported_parameter_control_type"
     ids = [node.get("id") for node in controls]
@@ -386,11 +424,15 @@ def auto_gles_candidate_rejection_reason(
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return "unsupported_host_uniform"
     sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
-    if sampler_names - {"inputImg"}:
+    if sampler_names - set(texture_ids):
         return "undeclared_external_sampler"
-    for call in re.finditer(r"\btexture\s*\(\s*inputImg\s*,([^;]+?)\)", shader_source):
-        if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", call.group(1)):
-            return "unsupported_texture_coordinate_shape"
+    for texture_id in texture_ids:
+        for call in re.finditer(
+            rf"\btexture\s*\(\s*{re.escape(texture_id)}\s*,([^;]+?)\)",
+            shader_source,
+        ):
+            if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", call.group(1)):
+                return "unsupported_texture_coordinate_shape"
     declared_private = set(re.findall(
         r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler2D)\s+(_[A-Za-z]\w*)",
         shader_source,
@@ -721,12 +763,11 @@ def main() -> int:
                                 node for node in (list(params_for_textures) if params_for_textures is not None else [])
                                 if node.tag.lower() == "texture"
                             ]
-                            if (
-                                len(texture_inputs) == 1
-                                and texture_inputs[0].get("id") == "inputImg"
-                                and texture_source_type(texture_inputs[0]) == "content"
-                            ):
-                                shader_source = normalize_single_pass_gles_shader_source(shader_source)
+                            alias_ids = single_pass_content_texture_ids(texture_inputs)
+                            if alias_ids is not None:
+                                shader_source = normalize_single_pass_gles_shader_source(
+                                    shader_source, set(alias_ids)
+                                )
                         params_node = xml_root.find("params")
                         for node in list(params_node) if params_node is not None else []:
                             if node.tag.lower() not in KNOWN_PARAM_TAGS:
@@ -850,8 +891,8 @@ def main() -> int:
                             or len(buffer_texture_nodes) != len(texture_nodes) - 1
                         ):
                             raise ValueError(f"{effect_id}: reviewed multipass buffer-texture contract changed")
-                    elif len(texture_nodes) != 1 or texture_nodes[0].get("id") != "inputImg" or texture_source_type(texture_nodes[0]) != "content":
-                        raise ValueError(f"{effect_id}: only inputImg sourced from content is supported in this single-pass batch")
+                    elif single_pass_content_texture_ids(texture_nodes) is None:
+                        raise ValueError(f"{effect_id}: single-pass textures must be unique aliases of the current content frame")
                     expected_param_ids = []
                     for node in control_nodes:
                         ident = node.get("id", "")
@@ -962,7 +1003,8 @@ def main() -> int:
                     else:
                         pass_source = "    passes: &[PassSpec { scale: 1.0, targets: &[], skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[] }],\n"
                         texture_rows = [
-                            'TextureSpec { name: "inputImg", source: TextureSource::Buffer, scale: 1.0 }'
+                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, scale: 1.0 }}'
+                            for node in texture_nodes
                         ]
 
                     runnable_manifests.append(rust_raw(manifest_json))
