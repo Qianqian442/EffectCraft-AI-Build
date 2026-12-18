@@ -552,7 +552,7 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
 
     assistant_frame = (root / "crates/ui-egui/src/app/frame.rs").read_text(encoding="utf-8")
     if (
-        "EFFECTCRAFT_ANDROID_AI_ASSISTANT_FRAME_HOOK_V1" not in assistant_frame
+        "EFFECTCRAFT_ANDROID_AI_FRAME_RENDER_V1" not in assistant_frame
         or "#[cfg(target_os = \"android\")]" not in assistant_frame
         or "crate::ai_assistant::show(self, ui);" not in assistant_frame
     ):
