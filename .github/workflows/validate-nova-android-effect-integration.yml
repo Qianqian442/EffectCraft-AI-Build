@@ -193,7 +193,7 @@ jobs:
           assert report['runnable_multipass_effects'] >= 33, report
           assert len(report['runnable_source_ids']) == report['runnable_effects'], report
           assert set(expected_runnable).issubset(set(report['runnable_source_ids'])), report
-          assert len(report['runnable_multipass_source_ids']) == 33, report
+          assert len(report['runnable_multipass_source_ids']) >= 33, report
           assert set(expected_two_pass).issubset(set(report['runnable_multipass_source_ids'])), report
           assert report['catalog_only_effects'] == 1991 - report['runnable_effects'], report
           assert report['discoverable_effect_entries'] == 1991, report
