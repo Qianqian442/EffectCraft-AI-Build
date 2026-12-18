@@ -1387,7 +1387,7 @@ jobs:
 
           path = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/ui-egui/src/header.rs"
           source = path.read_text(encoding="utf-8")
-          marker = "EFFECTCRAFT_ANDROID_SINGLE_EXPORT_BUTTON_V1"
+          marker = "EFFECTCRAFT_ANDROID_EXPORT_TRAILING_LANE_V1"
           handler_count = source.count("if export_response.clicked()")
 
           community_pattern = re.compile(
