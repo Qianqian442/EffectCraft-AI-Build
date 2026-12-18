@@ -222,7 +222,7 @@ def main() -> None:
         # Match the actual module tuple independent of indentation. YAML block scalars
         # strip their common leading indentation before this generated file is read.
         anchor_pattern = re.compile(
-            r'(?m)^(?P<indent>[ \\t]*)\\("ec_sapphire_textureflux\\.wasm", include_bytes!\\("\\.\\./\\.\\./\\.\\./assets/sapphire-compat/ec_sapphire_textureflux\\.wasm"\\)\\),$'
+            r'(?m)^(?P<indent>[ \t]*)\("ec_sapphire_textureflux\.wasm", include_bytes!\("\.\./\.\./\.\./assets/sapphire-compat/ec_sapphire_textureflux\.wasm"\)\),$'
         )
         matches = list(anchor_pattern.finditer(builder))
         if len(matches) != 1:
@@ -230,13 +230,13 @@ def main() -> None:
         anchor = matches[0]
         indent = anchor.group("indent")
         entries = "".join(
-            f'{indent}("ec_gpuimage_{slug}.wasm", include_bytes!("../../../assets/gpuimage-compat/ec_gpuimage_{slug}.wasm")),\\n'
+            f'{indent}("ec_gpuimage_{slug}.wasm", include_bytes!("../../../assets/gpuimage-compat/ec_gpuimage_{slug}.wasm")),\n'
             for slug in MODULES
         )
         builder = builder[:anchor.start()] + entries + builder[anchor.start():]
         builder = builder.replace(
             "let bundled_modules: &[(&str, &[u8])] = &[",
-            f"// {MARKER}\\nlet bundled_modules: &[(&str, &[u8])] = &[",
+            f"// {MARKER}\nlet bundled_modules: &[(&str, &[u8])] = &[",
             1,
         )
         builder_path.write_text(builder, encoding="utf-8")
