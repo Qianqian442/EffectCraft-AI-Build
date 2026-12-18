@@ -1,0 +1,40 @@
+name: Validate D1 temporary effect archive
+
+on:
+  push:
+    branches: [integration/nova-runtime-d1-archive]
+    paths:
+      - 'cloudflare-worker/migrations/0003_temporary_effect_archive.sql'
+      - 'cloudflare-worker/src/index.js'
+      - 'cloudflare-worker/wrangler.jsonc'
+      - '.github/scripts/test_d1_temporary_archive.py'
+      - '.github/workflows/test-d1-temporary-archive.yml'
+  pull_request:
+    paths:
+      - 'cloudflare-worker/migrations/0003_temporary_effect_archive.sql'
+      - 'cloudflare-worker/src/index.js'
+      - 'cloudflare-worker/wrangler.jsonc'
+      - '.github/scripts/test_d1_temporary_archive.py'
+      - '.github/workflows/test-d1-temporary-archive.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  temporary-archive-safety:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test D1 migration isolation and expiry cleanup
+        run: python3 .github/scripts/test_d1_temporary_archive.py
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check Worker JavaScript syntax
+        run: node --check cloudflare-worker/src/index.js
