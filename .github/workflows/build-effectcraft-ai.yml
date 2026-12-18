@@ -1994,9 +1994,9 @@ jobs:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: |
           set -euo pipefail
-          python3 -m py_compile .github/scripts/apply_ae_10gb_am_performance_profile.py
-          python3 .github/scripts/apply_ae_10gb_am_performance_profile.py
-          python3 .github/scripts/apply_ae_10gb_am_performance_profile.py
+          python3 -m py_compile build-assets/.github/scripts/apply_ae_10gb_am_performance_profile.py
+          python3 build-assets/.github/scripts/apply_ae_10gb_am_performance_profile.py
+          python3 build-assets/.github/scripts/apply_ae_10gb_am_performance_profile.py
           grep -Fq 'EFFECTCRAFT_AE_MEMORY_PROFILE_UNCAPPED_V1' "$EFFECTCRAFT_DIR/crates/ui-egui/src/frames.rs"
           grep -Fq 'const RAM_PREVIEW_DEFAULT_BUDGET: usize = usize::MAX;' "$EFFECTCRAFT_DIR/crates/ui-egui/src/frames.rs"
           echo "Applied the Android cache profile with no 10 GB device minimum; Android memory reservation and GPU allocation backoff remain enabled."
