@@ -1,0 +1,31 @@
+name: Test native editor APK packaging gate
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/verify_native_editor_apk.py"
+      - ".github/scripts/test_verify_native_editor_apk.py"
+      - ".github/workflows/test-native-editor-apk-gate.yml"
+  push:
+    branches:
+      - "ae/native-editor-integration-next"
+    paths:
+      - ".github/scripts/verify_native_editor_apk.py"
+      - ".github/scripts/test_verify_native_editor_apk.py"
+      - ".github/workflows/test-native-editor-apk-gate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-apk-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test APK gate against positive and negative fixtures
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/verify_native_editor_apk.py .github/scripts/test_verify_native_editor_apk.py
+          python3 .github/scripts/test_verify_native_editor_apk.py

@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - ".github/scripts/wire_native_layout_ui.py"
+      - ".github/workflows/build-effectcraft-ai.yml"
       - ".github/workflows/validate-native-layout-ui-wiring.yml"
       - "vendor/effectcraft/crates/ui-egui/src/hooks.rs"
       - "vendor/effectcraft/crates/ui-egui/src/header.rs"
