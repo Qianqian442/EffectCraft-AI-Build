@@ -1,0 +1,33 @@
+name: Validate D1 temporary archive safety
+
+on:
+  push:
+    branches: [feat/d1-temporary-effect-archive]
+    paths:
+      - 'cloudflare-worker/migrations/0003_temporary_effect_archive.sql'
+      - '.github/scripts/test_d1_temporary_archive.py'
+      - '.github/workflows/test-d1-temporary-archive.yml'
+  pull_request:
+    paths:
+      - 'cloudflare-worker/migrations/0002_temporary_effect_archive.sql'
+      - '.github/scripts/test_d1_temporary_archive.py'
+      - '.github/workflows/test-d1-temporary-archive.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite-isolation-and-delete-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test isolated D1 archive schema and deletion behavior
+        run: python3 .github/scripts/test_d1_temporary_archive.py
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Bundle Worker and validate Wrangler bindings
+        working-directory: cloudflare-worker
+        run: npx --yes wrangler@4 deploy --dry-run --outdir /tmp/ae-cloud-account-dry-run
