@@ -2336,6 +2336,32 @@ jobs:
           "$STRIP" --strip-unneeded artcraft/source/effectcraft/native/effectcraft-ai-video-worker
           file artcraft/source/effectcraft/native/effectcraft-ai-video-worker
 
+      - name: Install the verified Nova GLES runtime into the actual Android engine
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE_DIR="build-assets/vendor/nova-effects-source"
+          ARCHIVE="$ARCHIVE_DIR/Nova效果库-完整提取.zip"
+          mkdir -p "$ARCHIVE_DIR"
+          git -C build-assets fetch --no-tags --depth=1 origin Qianqian442-patch-1
+          git -C build-assets show "FETCH_HEAD:vendor/nova-effects-source/Nova效果库-完整提取.zip" > "$ARCHIVE"
+          python3 -m py_compile \
+            build-assets/tools/verify_nova_archive_semantic.py \
+            build-assets/.github/scripts/build_nova_effect_runtime.py \
+            build-assets/.github/scripts/install_nova_android_effect_runtime.py
+          python3 build-assets/tools/verify_nova_archive_semantic.py "$ARCHIVE"
+          python3 build-assets/.github/scripts/install_nova_android_effect_runtime.py
+          grep -Fq 'mod nova_runtime;' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
+          grep -Fq 'AE_NOVA_ANDROID_GLES_RUNTIME_V1' "$EFFECTCRAFT_DIR/crates/effects/build.rs"
+          grep -Fq 'unsafe_code = "deny"' "$EFFECTCRAFT_DIR/Cargo.toml"
+          test -s "$EFFECTCRAFT_DIR/crates/effects/src/nova_runtime/gles.rs"
+          test -s "$EFFECTCRAFT_DIR/.ae-build/nova-source/Nova效果库-完整提取.zip"
+          test -s "$EFFECTCRAFT_DIR/tools/build_nova_effect_runtime.py"
+          echo "Verified and installed the archive-backed Nova GLES runtime into the real Android EffectCraft engine."
+          echo "The Android cargo build will generate and compile the runnable effect set from the 1,991 visual-effect catalogue."
+
       - name: Free temporary build disk space before APK packaging
         shell: bash
         run: |
