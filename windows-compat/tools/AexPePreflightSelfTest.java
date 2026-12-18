@@ -122,7 +122,10 @@ public final class AexPePreflightSelfTest {
         }
 
         Path badSection = writeTemp(pe(0x8664, 0x20b, true, ".text",
-                0x60000020L, 0x1000, 0x400));
+                0x60000020L, 0x1000, 0x200));
+        byte[] truncatedSection = Files.readAllBytes(badSection);
+        put32(truncatedSection, 0x98 + 112 + 20, 0x400);
+        Files.write(badSection, truncatedSection);
         try {
             expectReject(badSection, "points outside the input file");
         } finally {
