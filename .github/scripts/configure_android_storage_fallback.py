@@ -94,128 +94,15 @@ def patch_activity(builder: Path) -> None:
     source = replace_once(source, class_anchor, class_anchor + permission_fields,
                           "on-demand storage permission fields and helper")
 
-    open_anchor = '''                intent.setType("*/*");
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);'''
-    open_replacement = '''                intent.setType("*/*");
-                // EFFECTCRAFT_ANDROID_SHARED_STORAGE_SAF_FALLBACK_V1
-                // Open the ordinary shared Download folder first, not / or Android/data.
-                // The user can still navigate to other shared-storage folders in DocumentsUI.
-                intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
-                    DocumentsContract.buildDocumentUri(
-                        "com.android.externalstorage.documents", "primary:Download"));
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);'''
-    source = replace_once(source, open_anchor, open_replacement, "SAF open picker start folder")
-
-    # Route every ordinary file-open request through the same permission-first mechanism.
-    # This is the existing picker used by both plug-in import and project import.
-    old_open_method = '''    public void safRequestOpen(long id, boolean multiple) {
-        runOnUiThread(() -> {
-            try {
-                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("*/*");
-                // EFFECTCRAFT_ANDROID_SHARED_STORAGE_SAF_FALLBACK_V1
-                // Open the ordinary shared Download folder first, not / or Android/data.
-                // The user can still navigate to other shared-storage folders in DocumentsUI.
-                intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
-                    DocumentsContract.buildDocumentUri(
-                        "com.android.externalstorage.documents", "primary:Download"));
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
-                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-                requestIds.put(REQ_OPEN, id);
-                startActivityForResult(intent, REQ_OPEN);
-            } catch (Exception e) {
-                enqueueError(id, "open", e.toString());
-            }
-        });
-    }'''
-    new_open_method = '''    public void safRequestOpen(long id, boolean multiple) {
-        if (multiple) {
-            // Media imports use the Android Photo Picker and grant access only to selected items.
-            runOnUiThread(() -> launchSafMediaPicker(id));
-        } else {
-            // Project/plugin single-file imports use the system SAF picker directly.
-            // Broad all-files access is reserved for folder/path operations that need it.
-            runOnUiThread(() -> launchSafOpenPicker(id, false));
-        }
-    }
-
-    private void launchSafMediaPicker(long id) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                Intent intent = new Intent(MediaStore.ACTION_PICK_IMAGES);
-                int maximum = MediaStore.getPickImagesMaxLimit();
-                if (maximum > 1) {
-                    intent.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, maximum);
-                }
-                requestIds.put(REQ_OPEN, id);
-                startActivityForResult(intent, REQ_OPEN);
-            } else {
-                launchLegacyMediaPicker(id);
-            }
-        } catch (android.content.ActivityNotFoundException unavailable) {
-            Log.i(TAG, "Android Photo Picker unavailable; opening installed gallery/media providers.", unavailable);
-            launchLegacyMediaPicker(id);
-        } catch (Exception error) {
-            enqueueError(id, "open", error.toString());
-        }
-    }
-
-    private void launchLegacyMediaPicker(long id) {
-        try {
-            // Android 12 and earlier: ACTION_GET_CONTENT is routed to an installed gallery/
-            // photo provider (for example Google Photos or the OEM Gallery), not directly to
-            // the generic Documents/Files browser.
-            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("*/*");
-            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "image/*", "video/*" });
-            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            requestIds.put(REQ_OPEN, id);
-            startActivityForResult(Intent.createChooser(intent, "选择图片或视频"), REQ_OPEN);
-        } catch (android.content.ActivityNotFoundException unavailable) {
-            // Some stripped Android builds have no media-content provider. Keep a safe
-            // system Documents fallback rather than making media import unusable.
-            launchDocumentMediaFallback(id);
-        } catch (Exception error) {
-            enqueueError(id, "open", error.toString());
-        }
-    }
-
-    private void launchDocumentMediaFallback(long id) {
-        try {
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("*/*");
-            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "image/*", "video/*" });
-            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-            requestIds.put(REQ_OPEN, id);
-            startActivityForResult(intent, REQ_OPEN);
-        } catch (Exception error) {
-            enqueueError(id, "open", error.toString());
-        }
-    }
-
-    private void launchSafOpenPicker(long id, boolean multiple) {
-        try {
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("*/*");
-            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
-                DocumentsContract.buildDocumentUri(
-                    "com.android.externalstorage.documents", "primary:Download"));
-            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-            requestIds.put(REQ_OPEN, id);
-            startActivityForResult(intent, REQ_OPEN);
-        } catch (Exception e) {
-            enqueueError(id, "open", e.toString());
-        }
-    }'''
-    source = replace_once(source, old_open_method, new_open_method,
-                          "permission-first shared plug-in and project file picker")
+    # Upstream builder tags differ: some use EXTRA_ALLOW_MULTIPLE=true,
+    # others pass the `multiple` argument. Replace the complete method by its
+    # signature rather than relying on either formatting variant.
+    import re
+    method_pattern = r"(?ms)^    public void safRequestOpen\\(long id, boolean multiple\\) \\{.*?^    \\}"
+    matches = list(re.finditer(method_pattern, source))
+    if len(matches) != 1:
+        raise SystemExit(f"SAF open picker method: expected one method, found {len(matches)}")
+    source = source[:matches[0].start()] + "    public void safRequestOpen(long id, boolean multiple) {\n        if (multiple) {\n            // Media imports use the Android Photo Picker and grant access only to selected items.\n            runOnUiThread(() -> launchSafMediaPicker(id));\n        } else {\n            // Project/plugin single-file imports use the system SAF picker directly.\n            // Broad all-files access is reserved for folder/path operations that need it.\n            runOnUiThread(() -> launchSafOpenPicker(id, false));\n        }\n    }\n\n    private void launchSafMediaPicker(long id) {\n        try {\n            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {\n                Intent intent = new Intent(MediaStore.ACTION_PICK_IMAGES);\n                int maximum = MediaStore.getPickImagesMaxLimit();\n                if (maximum > 1) {\n                    intent.putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, maximum);\n                }\n                requestIds.put(REQ_OPEN, id);\n                startActivityForResult(intent, REQ_OPEN);\n            } else {\n                launchLegacyMediaPicker(id);\n            }\n        } catch (android.content.ActivityNotFoundException unavailable) {\n            Log.i(TAG, \"Android Photo Picker unavailable; opening installed gallery/media providers.\", unavailable);\n            launchLegacyMediaPicker(id);\n        } catch (Exception error) {\n            enqueueError(id, \"open\", error.toString());\n        }\n    }\n\n    private void launchLegacyMediaPicker(long id) {\n        try {\n            // Android 12 and earlier: ACTION_GET_CONTENT is routed to an installed gallery/\n            // photo provider (for example Google Photos or the OEM Gallery), not directly to\n            // the generic Documents/Files browser.\n            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);\n            intent.addCategory(Intent.CATEGORY_OPENABLE);\n            intent.setType(\"*/*\");\n            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { \"image/*\", \"video/*\" });\n            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);\n            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);\n            requestIds.put(REQ_OPEN, id);\n            startActivityForResult(Intent.createChooser(intent, \"选择图片或视频\"), REQ_OPEN);\n        } catch (android.content.ActivityNotFoundException unavailable) {\n            // Some stripped Android builds have no media-content provider. Keep a safe\n            // system Documents fallback rather than making media import unusable.\n            launchDocumentMediaFallback(id);\n        } catch (Exception error) {\n            enqueueError(id, \"open\", error.toString());\n        }\n    }\n\n    private void launchDocumentMediaFallback(long id) {\n        try {\n            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);\n            intent.addCategory(Intent.CATEGORY_OPENABLE);\n            intent.setType(\"*/*\");\n            intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { \"image/*\", \"video/*\" });\n            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);\n            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);\n            requestIds.put(REQ_OPEN, id);\n            startActivityForResult(intent, REQ_OPEN);\n        } catch (Exception error) {\n            enqueueError(id, \"open\", error.toString());\n        }\n    }\n\n    private void launchSafOpenPicker(long id, boolean multiple) {\n        try {\n            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);\n            intent.addCategory(Intent.CATEGORY_OPENABLE);\n            intent.setType(\"*/*\");\n            intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,\n                DocumentsContract.buildDocumentUri(\n                    \"com.android.externalstorage.documents\", \"primary:Download\"));\n            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);\n            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);\n            requestIds.put(REQ_OPEN, id);\n            startActivityForResult(intent, REQ_OPEN);\n        } catch (Exception e) {\n            enqueueError(id, \"open\", e.toString());\n        }\n    }" + source[matches[0].end():]
 
     resume_old = '''    protected void onResume() {
         super.onResume();
