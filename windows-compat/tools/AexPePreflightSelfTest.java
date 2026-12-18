@@ -145,6 +145,6 @@ public final class AexPePreflightSelfTest {
             Files.deleteIfExists(mismatch);
         }
 
-        System.out.println("AexPePreflight: 6 structural tests passed.");
+        System.out.println("AexPePreflight: 7 structural cases passed.");
     }
 }
