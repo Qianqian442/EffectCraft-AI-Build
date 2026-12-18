@@ -95,7 +95,7 @@ def patch_activity(builder: Path) -> None:
                           "on-demand storage permission fields and helper")
 
     open_anchor = '''                intent.setType("*/*");
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);'''
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);'''
     open_replacement = '''                intent.setType("*/*");
                 // EFFECTCRAFT_ANDROID_SHARED_STORAGE_SAF_FALLBACK_V1
                 // Open the ordinary shared Download folder first, not / or Android/data.
@@ -120,7 +120,7 @@ def patch_activity(builder: Path) -> None:
                 intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
                     DocumentsContract.buildDocumentUri(
                         "com.android.externalstorage.documents", "primary:Download"));
-                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
                 requestIds.put(REQ_OPEN, id);
                 startActivityForResult(intent, REQ_OPEN);
