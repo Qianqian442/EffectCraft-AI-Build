@@ -2419,7 +2419,10 @@ jobs:
           python3 build-assets/.github/scripts/verify_native_layout_aars.py
           test -s artcraft/templates/gradle/libs/absentmotion-foss-release.aar
           test -s artcraft/templates/gradle/libs/capcraft-release.aar
-          echo "Both native editors are now staged as libraries for the single Ae APK."
+          mkdir -p artcraft/tools
+          install -m 0644 build-assets/.github/scripts/verify_native_layout_apk.py artcraft/tools/verify_native_layout_apk.py
+          python3 -m py_compile artcraft/tools/verify_native_layout_apk.py
+          echo "Both native editors and the final APK verifier are staged before temporary source cleanup."
 
       - name: Remove native editor source trees after AAR staging
         run: |
@@ -3205,8 +3208,8 @@ jobs:
           AE_APK: output/effectcraft-0.22.1.apk
         run: |
           set -euo pipefail
-          python3 -m py_compile build-assets/.github/scripts/verify_native_layout_apk.py
-          python3 build-assets/.github/scripts/verify_native_layout_apk.py
+          test -s tools/verify_native_layout_apk.py
+          python3 tools/verify_native_layout_apk.py
 
       - name: Verify APK signature, Android manifest and alignment
         if: success()
