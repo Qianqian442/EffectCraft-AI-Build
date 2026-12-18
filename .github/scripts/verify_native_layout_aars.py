@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import zipfile
@@ -105,6 +106,11 @@ def main() -> None:
         manifest = aar.read("AndroidManifest.xml").decode("utf-8", "replace")
         if "CapCraftApplication" not in manifest:
             raise SystemExit("CapCraft AAR does not merge its lazy native-engine Application class.")
+        screen_service = re.search(r'<service[^>]*android:name="[^"]*ScreenRecordService"[^>]*>', manifest)
+        if screen_service and 'android:foregroundServiceType="mediaProjection"' not in screen_service.group(0):
+            raise SystemExit("CapCraft screen recording service must be mediaProjection-only in Ae.")
+        if "FOREGROUND_SERVICE_MICROPHONE" in manifest or "RECORD_AUDIO" in manifest:
+            raise SystemExit("CapCraft AAR still declares a microphone permission or microphone service type.")
         with zipfile.ZipFile(__import__("io").BytesIO(aar.read("classes.jar"))) as classes:
             class_names = set(classes.namelist())
         if "io/github/artcraftandroid/capcraft/CapCraftApplication.class" not in class_names:
