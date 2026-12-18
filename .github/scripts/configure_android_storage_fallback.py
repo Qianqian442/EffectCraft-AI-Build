@@ -199,21 +199,14 @@ def patch_activity(builder: Path) -> None:
     }"""
     source = source[:folder_matches[0].start()] + new_folder_method + source[folder_matches[0].end():]
 
-    old_tree_to_path = '''    private static String treeToPath(Uri tree) {
-        try {
-            String documentId = DocumentsContract.getTreeDocumentId(tree);
-            if (documentId == null) return null;
-            int colon = documentId.indexOf(':');
-            if (colon < 0) return null;
-            if (!"primary".equalsIgnoreCase(documentId.substring(0, colon))) return null;
-            String relative = documentId.substring(colon + 1);
-            File base = Environment.getExternalStorageDirectory();
-            return relative.isEmpty() ? base.getAbsolutePath() : new File(base, relative).getAbsolutePath();
-        } catch (Exception e) {
-            return null;
-        }
-    }'''
-    new_tree_to_path = '''    // EFFECTCRAFT_ANDROID_FOLDER_PATH_VALIDATION_V1
+    # Upstream builder revisions differ in the treeToPath implementation (static/instance,
+    # primary-only/multi-volume). Replace by method signature so the path is validated
+    # consistently on the pinned builder instead of relying on an obsolete full-body template.
+    tree_path_pattern = r"(?ms)^    private (?:static )?String treeToPath\\(Uri tree\\) \\{.*?^    \\}"
+    tree_path_matches = list(re.finditer(tree_path_pattern, source))
+    if len(tree_path_matches) != 1:
+        raise SystemExit(f"Android document-tree path conversion: expected one method, found {len(tree_path_matches)}")
+    new_tree_to_path = r'''    // EFFECTCRAFT_ANDROID_FOLDER_PATH_VALIDATION_V1
     private String treeToPath(Uri tree) {
         try {
             if (tree == null || !hasOriginalStorageAccess()) return null;
@@ -245,8 +238,7 @@ def patch_activity(builder: Path) -> None:
             return null;
         }
     }'''
-    source = replace_once(source, old_tree_to_path, new_tree_to_path,
-                          "validated Android document-tree path conversion")
+    source = source[:tree_path_matches[0].start()] + new_tree_to_path + source[tree_path_matches[0].end():]
 
     old_folder_result = '''        if (requestCode == REQ_FOLDER) {
             Uri tree = data.getData();
