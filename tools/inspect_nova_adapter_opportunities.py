@@ -7,7 +7,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
 
 if len(sys.argv) != 3:
@@ -22,7 +22,7 @@ spec.loader.exec_module(builder)
 report = json.loads(report_path.read_text(encoding="utf-8"))
 rejected = report.get("single_pass_gles_rejection_ids", {})
 catalog_only = set()
-for reason, ids in rejected.items():
+for ids in rejected.values():
     catalog_only.update(ids)
 
 out = {
@@ -57,10 +57,10 @@ with zipfile.ZipFile(archive_path) as zf:
             tags = sorted({n.tag.lower() for n in controls})
             host_tokens = sorted(builder.unresolved_gles_host_tokens(shader)) if shader else []
             sampler_calls = sorted(set(re.findall(
-                r"\\b(?:texture|textureLod|textureGrad|textureGather|texelFetch|textureSize)\\s*\\(\\s*([A-Za-z_]\\w*)\\s*,",
+                r"\b(?:texture|textureLod|textureGrad|textureGather|texelFetch|textureSize)\s*\(\s*([A-Za-z_]\w*)\s*,",
                 builder.strip_glsl_comments(shader)
             ))) if shader else []
-            unknown_samplers = sorted(set(sampler_calls) - {n.get("id","") for n in textures})
+            unknown_samplers = sorted(set(sampler_calls) - {n.get("id", "") for n in textures})
             row = {
                 "id": effect_id,
                 "name": item.get("name_en") or item.get("name") or effect_id,
@@ -79,26 +79,41 @@ with zipfile.ZipFile(archive_path) as zf:
                 "vertex_stage": bool(shader and builder.is_vertex_stage_shader_source(shader)),
             }
             rows.append(row)
-            if reason == "unsupported_parameter_control_type" and tags and tags.issubset(set(builder.GLSL_CONTROL_UNIFORMS) | {"checkbox"}):
-                out["safe_adapter_shortlist"].append({"reason":reason,**row})
-            elif reason in {"shader_version_or_extension_directive","source_declares_uniforms","unsupported_host_uniform","unknown_private_symbol","undeclared_external_sampler"}:
-                out["must_remain_blocked"].append({"reason":reason,**row})
+            structurally_simple = (
+                row["stage"] == "image"
+                and row["implementation"] == "glsl"
+                and row["pass_count"] == 0
+                and bool(shader)
+                and root is not None
+                and root.get("catalog", "true").strip().lower() != "false"
+                and not host_tokens
+                and not unknown_samplers
+                and not row["vertex_stage"]
+                and builder.single_pass_content_texture_ids(textures) is not None
+                and not ({"uniform"} & set(re.findall(r"\buniform\b", builder.strip_glsl_comments(shader))))
+            )
+            if reason == "unsupported_parameter_control_type" and structurally_simple:
+                out["safe_adapter_shortlist"].append({"reason": reason, **row})
+            elif reason in {"shader_version_or_extension_directive", "source_declares_uniforms", "unsupported_host_uniform", "unknown_private_symbol", "undeclared_external_sampler"}:
+                out["must_remain_blocked"].append({"reason": reason, **row})
         out["candidate_groups"][reason] = rows
 
-out["safe_adapter_shortlist"].sort(key=lambda x:(x["parameter_count"],x["id"]))
-Path("nova-adapter-opportunity-report.json").write_text(json.dumps(out,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+out["safe_adapter_shortlist"].sort(key=lambda x: (x["parameter_count"], x["id"]))
+Path("nova-adapter-opportunity-report.json").write_text(
+    json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+)
 print(json.dumps({
-    "candidate_count":out["candidate_count"],
-    "safe_adapter_shortlist_count":len(out["safe_adapter_shortlist"]),
-    "safe_adapter_shortlist":out["safe_adapter_shortlist"],
-    "reason_counts":out["reason_counts"],
-    "groups":{
+    "candidate_count": out["candidate_count"],
+    "safe_adapter_shortlist_count": len(out["safe_adapter_shortlist"]),
+    "safe_adapter_shortlist": out["safe_adapter_shortlist"],
+    "reason_counts": out["reason_counts"],
+    "groups": {
         k: {
-            "count":len(v),
-            "common_control_types":Counter(t for row in v for t in row["control_types"]).most_common(12),
-            "common_host_tokens":Counter(t for row in v for t in row["unresolved_host_tokens"]).most_common(12),
-            "examples":[row["id"] for row in v[:10]],
+            "count": len(v),
+            "common_control_types": Counter(t for row in v for t in row["control_types"]).most_common(12),
+            "common_host_tokens": Counter(t for row in v for t in row["unresolved_host_tokens"]).most_common(12),
+            "examples": [row["id"] for row in v[:10]],
         }
-        for k,v in out["candidate_groups"].items()
+        for k, v in out["candidate_groups"].items()
     }
-},ensure_ascii=False,indent=2))
+}, ensure_ascii=False, indent=2))
