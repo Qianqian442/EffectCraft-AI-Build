@@ -226,8 +226,8 @@ fn saf_open_plugin_paths(bridge: &saf::Bridge, state: &SafState) -> Vec<String> 
     # ArtCraft v0.21.1 completes DialogDone with Result<Vec<String>, _>,
     # while earlier builder revisions used a plain Vec<String>. Accept both APIs.
     done_anchors = (
-        "        done(Ok(paths));\\n    });",
-        "        done(paths);\\n    });",
+        "        done(Ok(paths));\n    });",
+        "        done(paths);\n    });",
     )
     function_at = source.find("fn saf_dialog_async(")
     done_at = -1
