@@ -64,6 +64,49 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
     (archive_dir / ARCHIVE_NAME).write_bytes(archive.read_bytes())
 
 
+def patch_effect_host_time_range(effectcraft: Path) -> None:
+    """Expose the actual layer-time interval to Nova's normalized progress uniforms.
+
+    The upstream EffectHost default returns None. Nova's fade/countdown effects
+    need the visible in/out interval converted through the layer's time stretch,
+    including reverse playback, rather than an invented comp-time duration.
+    """
+    path = effectcraft / "crates/render/src/fx_host.rs"
+    source = path.read_text(encoding="utf-8")
+    method = """    fn layer_time_range(&self) -> Option<(f64, f64)> {
+        let start = self.layer.layer_time(self.layer.in_point).seconds();
+        let end = self.layer.layer_time(self.layer.out_point).seconds();
+        (start.is_finite() && end.is_finite() && (end - start).abs() > 1e-9)
+            .then_some((start.min(end), start.max(end)))
+    }
+
+"""
+    if "fn layer_time_range(&self) -> Option<(f64, f64)>" in source:
+        required = (
+            "self.layer.layer_time(self.layer.in_point).seconds()",
+            "self.layer.layer_time(self.layer.out_point).seconds()",
+            "start.min(end)",
+            "start.max(end)",
+        )
+        missing = [token for token in required if token not in source]
+        if missing:
+            raise SystemExit("Existing EffectHost layer_time_range implementation is incompatible: " + "; ".join(missing))
+        return
+
+    old = """    fn original(&self) -> Option<&Buf> {
+        self.original
+    }
+
+    fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {"""
+    new = """    fn original(&self) -> Option<&Buf> {
+        self.original
+    }
+
+""" + method + """    fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {"""
+    source = replace_once(source, old, new, "EffectHost visible layer-time interval")
+    path.write_text(source, encoding="utf-8")
+
+
 def patch_workspace_lints(effectcraft: Path) -> None:
     path = effectcraft / "Cargo.toml"
     source = path.read_text(encoding="utf-8")
@@ -176,11 +219,13 @@ def main() -> None:
         raise SystemExit(f"The actual EffectCraft Android source is missing: {effectcraft}")
 
     install_runtime(root, effectcraft)
+    patch_effect_host_time_range(effectcraft)
     patch_workspace_lints(effectcraft)
     patch_effect_registry(effectcraft)
 
     lib = (effectcraft / "crates/effects/src/lib.rs").read_text(encoding="utf-8")
     runtime = (effectcraft / "crates/effects/src/nova_runtime.rs").read_text(encoding="utf-8")
+    host = (effectcraft / "crates/render/src/fx_host.rs").read_text(encoding="utf-8")
     build = (effectcraft / "crates/effects/build.rs").read_text(encoding="utf-8")
     required = (
         "mod nova_runtime;",
@@ -188,6 +233,14 @@ def main() -> None:
         "fn find(id: &str)",
         "AE_NOVA_ANDROID_GLES_RUNTIME_V1",
     )
+    host_requirements = (
+        "fn layer_time_range(&self) -> Option<(f64, f64)>",
+        "self.layer.layer_time(self.layer.in_point).seconds()",
+        "self.layer.layer_time(self.layer.out_point).seconds()",
+    )
+    missing_host = [token for token in host_requirements if token not in host]
+    if missing_host:
+        raise SystemExit("Nova timeline progress host integration is incomplete: " + "; ".join(missing_host))
     if "AE_NOVA_ANDROID_GLES_RUNTIME_V1" not in build:
         build = build.replace(
             "fn main() -> Result<(), Box<dyn std::error::Error>> {",
