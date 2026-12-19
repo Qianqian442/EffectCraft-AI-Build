@@ -11,7 +11,7 @@ import json
 import os
 from pathlib import Path
 
-MARKER = "// NOVA_SHARED_EFFECT_CATALOG_V1"
+MARKER = "// NOVA_SHARED_EFFECT_CATALOG_V2"
 UI_RELATIVE = Path(
     "src/crates/capcraft-android/android/app/src/main/java/"
     "io/github/artcraftandroid/capcraft/ui/editor/panels/Pickers.kt"
@@ -26,7 +26,7 @@ REPORT_NAME = "NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json"
 def patch_picker(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     # The Kotlin source uses a KDoc marker; match the token, not its comment prefix.
-    if "NOVA_SHARED_EFFECT_CATALOG_V1" in source:
+    if "NOVA_SHARED_EFFECT_CATALOG_V2" in source:
         return
     if MARKER not in source:
         anchor = """private object PackageCache {
@@ -39,9 +39,10 @@ def patch_picker(path: Path) -> None:
     val aliases: List<String>,
     val parameterCount: Int,
     val implementation: String,
+    val adapterId: String?,
 )
 
-/** NOVA_SHARED_EFFECT_CATALOG_V1: metadata cards are browseable, never executable. */
+/** NOVA_SHARED_EFFECT_CATALOG_V2: matched cards route into CapCraft native WGSL packages. */
 @Composable
 private fun rememberNovaEffectCards(): List<NovaEffectCard> {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -62,6 +63,7 @@ private fun rememberNovaEffectCards(): List<NovaEffectCard> {
                         aliases = List(aliases.length()) { aliases.optString(it) }.filter { it.isNotBlank() },
                         parameterCount = item.optInt("parameter_count"),
                         implementation = item.optString("implementation"),
+                        adapterId = item.optString("adapter_id").takeIf { it.isNotBlank() },
                     )
                 }
             }.getOrDefault(emptyList())
@@ -183,10 +185,14 @@ private fun rememberNovaEffectCards(): List<NovaEffectCard> {
                 }
             } else {
                 val item = novaShown[i - none - shown.size]
+                val adapter = item.adapterId?.let { adapterId -> all.firstOrNull { it.id == adapterId } }
                 GridTile(
                     item.name,
-                    false,
-                    onClick = { vm.message = "该效果已收录，渲染器尚未接入，暂不可应用。" },
+                    adapter != null && current == adapter.id,
+                    onClick = {
+                        if (adapter != null) apply(adapter)
+                        else vm.message = "该效果已收录，原生渲染适配尚未完成，暂不可应用。"
+                    },
                 ) {
                     Box(
                         Modifier.fillMaxSize().background(tileBrush(item.id)),
@@ -194,7 +200,10 @@ private fun rememberNovaEffectCards(): List<NovaEffectCard> {
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("NOVA", style = Type.BodyStrong.copy(color = Color.White, fontSize = 17.sp))
-                            Text("待接入", style = Type.Small.copy(color = Color.White, fontSize = 11.sp))
+                            Text(
+                                if (adapter != null) "兼容实现" else "待接入",
+                                style = Type.Small.copy(color = Color.White, fontSize = 11.sp),
+                            )
                         }
                     }
                 }
@@ -223,8 +232,16 @@ def main() -> int:
             f"excluded={len(excluded)}"
         )
 
+    crosswalk_path = Path(__file__).with_name("nova-native-cleanroom-crosswalk.json")
+    crosswalk_data = json.loads(crosswalk_path.read_text(encoding="utf-8"))
+    crosswalk = {str(row.get("source_id", "")): row for row in crosswalk_data.get("entries", [])}
+    if len(crosswalk) != len(crosswalk_data.get("entries", [])):
+        raise SystemExit("Nova native crosswalk contains duplicate source IDs")
+
+    package_root = capcraft / "src/crates/concat-effects/packages"
     seen: set[str] = set()
     browser_entries = []
+    linked_adapters: list[str] = []
     for item in entries:
         source_id = str(item.get("source_id") or "")
         if not source_id or source_id in seen:
@@ -234,9 +251,19 @@ def main() -> int:
         name = str(item.get("name") or "").strip()
         if not category or not name:
             raise SystemExit(f"{source_id}: missing localized browser name/category")
+        mapping = crosswalk.get(source_id)
+        adapter_id = None
+        adapter_package = None
+        if mapping:
+            adapter_id = str(mapping.get("adapter_package_id") or "")
+            package_dir = package_root / adapter_id
+            if not adapter_id or not (package_dir / "effect.toml").is_file() or not (package_dir / "effect.wgsl").is_file():
+                raise SystemExit(f"{source_id}: mapped native CapCraft WGSL package is missing: {package_dir}")
+            adapter_package = adapter_id
+            linked_adapters.append(source_id)
         browser_entries.append({
             "id": str(item.get("id") or source_id),
-            "name": name,
+            "name": str(mapping.get("name_zh")) if mapping else name,
             "category": category,
             "source_id": source_id,
             "aliases": list(dict.fromkeys(
@@ -245,7 +272,9 @@ def main() -> int:
             ))[:40],
             "parameter_count": len(item.get("params", [])),
             "implementation": str(item.get("source_implementation") or ""),
-            "status": "pending",
+            "adapter_id": adapter_package,
+            "status": "compatible" if adapter_package else "pending",
+            "availability_note": "独立 MIT 兼容实现，参数沿用 CapCraft 原生控件；并非来源效果逐像素复刻。" if adapter_package else "渲染适配尚未完成",
         })
 
     if len(seen) != 1991:
@@ -263,15 +292,20 @@ def main() -> int:
     )
     patch_picker(capcraft / UI_RELATIVE)
 
+    pending_entries = len(browser_entries) - len(linked_adapters)
     report = {
         "source_entries": len(entries),
         "excluded_nonvisual_controllers": len(excluded),
         "unique_source_ids": len(seen),
         "browser_entries": len(browser_entries),
         "categories": len({item["category"] for item in browser_entries}),
-        "executable_wgsl_packages_created": 0,
+        "native_wgsl_adapter_links": len(linked_adapters),
+        "native_wgsl_adapter_source_ids": linked_adapters,
+        "metadata_only_effects": pending_entries,
+        "new_wgsl_packages_created": 0,
+        "reused_native_wgsl_packages": len(linked_adapters),
         "asset": ASSET_RELATIVE.as_posix(),
-        "status": "metadata-only; not applicable until a native WGSL backend is separately implemented and validated",
+        "status": "mixed: mapped cards call existing CapCraft-native WGSL packages; unmatched cards remain metadata-only",
     }
     (capcraft / REPORT_NAME).write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
