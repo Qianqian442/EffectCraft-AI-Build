@@ -80,8 +80,8 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
 
 """
         trait_method = """    /// Visible interval of this layer in its own time domain, after in/out points and stretch.
-    /// Returns an ordered start/end pair in seconds; unavailable when the host cannot
-    /// provide a reliable interval (progress-driven effects then use their safe zero default).
+    /// Returns the in-point to out-point interval in layer seconds; the end may be
+    /// less than the start for reverse stretch. None means the host cannot provide it.
     fn layer_time_range(&self) -> Option<(f64, f64)> {
         None
     }
@@ -102,8 +102,9 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
     method = """    fn layer_time_range(&self) -> Option<(f64, f64)> {
         let start = self.layer.layer_time(self.layer.in_point).seconds();
         let end = self.layer.layer_time(self.layer.out_point).seconds();
-        (start.is_finite() && end.is_finite() && (end - start).abs() > 1e-9)
-            .then_some((start.min(end), start.max(end)))
+        let span = end - start;
+        (start.is_finite() && end.is_finite() && span.is_finite() && span.abs() > 1e-9)
+            .then_some((start, end))
     }
 
 """
@@ -111,8 +112,9 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
         required = (
             "self.layer.layer_time(self.layer.in_point).seconds()",
             "self.layer.layer_time(self.layer.out_point).seconds()",
-            "start.min(end)",
-            "start.max(end)",
+            "let span = end - start;",
+            "span.abs() > 1e-9",
+            ".then_some((start, end))",
         )
         missing = [token for token in required if token not in host_source]
         if missing:
