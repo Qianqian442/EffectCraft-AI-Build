@@ -184,6 +184,11 @@ jobs:
           """
           viewport_normalized = module.normalize_nodevideo_viewport_ratio(viewport_source)
           assert "vec2(acAspect, 1.0)" in viewport_normalized, viewport_normalized
+          viewport_yx = module.normalize_nodevideo_viewport_ratio("""
+          #define _viewport_ratio acAspect
+          void main() { vec2 direction = _viewport_ratio.yx; }
+          """)
+          assert "vec2(1.0, acAspect)" in viewport_yx, viewport_yx
           assert "_viewport_ratio.x" not in viewport_normalized and "_viewport_ratio.y" not in viewport_normalized, viewport_normalized
           length_parameter_source = "uniform float novaLength; void main() { float t = novaLength * 0.5; float d = length(vec2(1.0)); }"
           length_parameter_normalized = module.normalize_gles_parameter_symbols(
