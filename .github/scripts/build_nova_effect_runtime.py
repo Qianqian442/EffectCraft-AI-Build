@@ -805,7 +805,7 @@ def add_sblurmocurves_endpoint_controls(effect_id: str, xml_root: ET.Element | N
     }
     added: list[str] = []
     for endpoint_id, start_id, label in endpoint_specs:
-        if not re.search(rf"\\b{re.escape(endpoint_id)}\\b", shader_source):
+        if not re.search(rf"\b{re.escape(endpoint_id)}\b", shader_source):
             continue
         if endpoint_id in by_id:
             continue
