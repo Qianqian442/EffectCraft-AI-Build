@@ -46,6 +46,33 @@ jobs:
       - name: Compile the importer
         run: python -m py_compile .github/scripts/build_nova_effect_runtime.py
 
+      - name: Test vec3 Euler orientation becomes a valid mat4 operand
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import importlib.util
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          spec = importlib.util.spec_from_file_location(
+              "nova_runtime_builder", Path(".github/scripts/build_nova_effect_runtime.py")
+          )
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          xml = ET.fromstring('<effect><params><orient id="orient"/></params></effect>')
+          source = """
+          uniform vec3 orient;
+          void main() {
+              vec3 norm = vec3(0.0, 0.0, 1.0);
+              norm = normalize((vec4(norm, 1.0) * orient).xyz);
+          }
+          """
+          normalized = module.normalize_reorient_sphere_orientation(source, xml)
+          assert "vec4(norm, 1.0) * novaOrientMatrix" in normalized, normalized
+          assert "mat4 novaOrientMatrix" in normalized, normalized
+          assert "novaOrientRotX" in normalized and "novaOrientRotY" in normalized and "novaOrientRotZ" in normalized, normalized
+          print("vec3 Euler orientation is converted into a local Z-X-Y mat4 while preserving its native controls.")
+          PY
+
       - name: Test legacy Nova texture wrapper normalization
         run: |
           python - <<'PY'
