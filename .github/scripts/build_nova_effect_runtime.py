@@ -148,10 +148,10 @@ def strip_glsl_comments(shader_source: str) -> str:
     Preserve line breaks so preprocessor directive checks retain their meaning.
     """
     def blank(match: re.Match[str]) -> str:
-        return re.sub(r"[^\\r\\n]", " ", match.group(0))
+        return re.sub(r"[^\r\n]", " ", match.group(0))
 
-    shader_source = re.sub(r"/\\*[\\s\\S]*?\\*/", blank, shader_source)
-    return re.sub(r"//[^\\r\\n]*", "", shader_source)
+    shader_source = re.sub(r"/\*[\s\S]*?\*/", blank, shader_source)
+    return re.sub(r"//[^\r\n]*", "", shader_source)
 
 def is_vertex_stage_shader_source(shader_source: str) -> bool:
     """Identify vertex-stage snippets that cannot be compiled as fragment shaders."""
