@@ -81,7 +81,7 @@ jobs:
           readme = root / "README.md"
           source = readme.read_text(encoding="utf-8")
           updated, n = re.subn(
-              r"(?<![\\w.])[0-9]+(?=\\s+(?:effects\\b|built-in\\s+effects\\b))",
+              r"(?<![\w.])[0-9]+(?=\s+(?:effects\b|built-in\s+effects\b))",
               count,
               source,
           )
