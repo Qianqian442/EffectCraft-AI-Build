@@ -65,14 +65,40 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
 
 
 def patch_effect_host_time_range(effectcraft: Path) -> None:
-    """Expose the actual layer-time interval to Nova's normalized progress uniforms.
+    """Expose a real, stretch-aware visible layer-time interval to Nova progress effects.
 
-    The upstream EffectHost default returns None. Nova's fade/countdown effects
-    need the visible in/out interval converted through the layer's time stretch,
-    including reverse playback, rather than an invented comp-time duration.
+    EffectCraft v0.21.1 does not declare this optional EffectHost capability.
+    Add the default trait method first, then implement it in the real render host.
     """
-    path = effectcraft / "crates/render/src/fx_host.rs"
-    source = path.read_text(encoding="utf-8")
+    trait_path = effectcraft / "crates/effects/src/lib.rs"
+    trait_source = trait_path.read_text(encoding="utf-8")
+    trait_signature = "fn layer_time_range(&self) -> Option<(f64, f64)>"
+    if trait_signature not in trait_source:
+        trait_anchor = """    fn original(&self) -> Option<&Buf> {
+        None
+    }
+
+"""
+        trait_method = """    /// Visible interval of this layer in its own time domain, after in/out points and stretch.
+    /// Returns an ordered start/end pair in seconds; unavailable when the host cannot
+    /// provide a reliable interval (progress-driven effects then use their safe zero default).
+    fn layer_time_range(&self) -> Option<(f64, f64)> {
+        None
+    }
+
+"""
+        trait_source = replace_once(
+            trait_source,
+            trait_anchor,
+            trait_anchor + trait_method,
+            "EffectHost layer-time capability declaration",
+        )
+        trait_path.write_text(trait_source, encoding="utf-8")
+    elif not all(token in trait_source for token in ("pub trait EffectHost", "fn layer_time_range(&self) -> Option<(f64, f64)>", "None")):
+        raise SystemExit("Existing EffectHost layer_time_range trait declaration is incompatible")
+
+    host_path = effectcraft / "crates/render/src/fx_host.rs"
+    host_source = host_path.read_text(encoding="utf-8")
     method = """    fn layer_time_range(&self) -> Option<(f64, f64)> {
         let start = self.layer.layer_time(self.layer.in_point).seconds();
         let end = self.layer.layer_time(self.layer.out_point).seconds();
@@ -81,30 +107,35 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
     }
 
 """
-    if "fn layer_time_range(&self) -> Option<(f64, f64)>" in source:
+    if trait_signature in host_source:
         required = (
             "self.layer.layer_time(self.layer.in_point).seconds()",
             "self.layer.layer_time(self.layer.out_point).seconds()",
             "start.min(end)",
             "start.max(end)",
         )
-        missing = [token for token in required if token not in source]
+        missing = [token for token in required if token not in host_source]
         if missing:
             raise SystemExit("Existing EffectHost layer_time_range implementation is incompatible: " + "; ".join(missing))
         return
 
-    old = """    fn original(&self) -> Option<&Buf> {
+    host_anchor = """    fn original(&self) -> Option<&Buf> {
         self.original
     }
 
     fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {"""
-    new = """    fn original(&self) -> Option<&Buf> {
+    host_replacement = """    fn original(&self) -> Option<&Buf> {
         self.original
     }
 
 """ + method + """    fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {"""
-    source = replace_once(source, old, new, "EffectHost visible layer-time interval")
-    path.write_text(source, encoding="utf-8")
+    host_source = replace_once(
+        host_source,
+        host_anchor,
+        host_replacement,
+        "EffectHost visible layer-time interval implementation",
+    )
+    host_path.write_text(host_source, encoding="utf-8")
 
 
 def patch_workspace_lints(effectcraft: Path) -> None:
