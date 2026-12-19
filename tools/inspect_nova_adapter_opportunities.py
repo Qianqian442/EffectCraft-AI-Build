@@ -20,6 +20,8 @@ builder = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = builder
 spec.loader.exec_module(builder)
 report = json.loads(report_path.read_text(encoding="utf-8"))
+plan_path = report_path.with_name("nova-effect-execution-plan.json")
+execution_plan = json.loads(plan_path.read_text(encoding="utf-8"))
 rejected = report.get("single_pass_gles_rejection_ids", {})
 catalog_only = set()
 for ids in rejected.values():
@@ -185,7 +187,7 @@ multipass_runnable = []
 with zipfile.ZipFile(archive_path) as zf:
     catalog = json.loads(zf.read("effects_catalog.json"))
     by_id = {item.get("id"): item for item in catalog}
-    for row in report.get("execution_plan", []):
+    for row in execution_plan.get("effects", []):
         if row.get("execution_class") != "glsl_image_multipass":
             continue
         effect_id = row.get("source_id")
@@ -198,7 +200,7 @@ with zipfile.ZipFile(archive_path) as zf:
             if len(multipass_examples[reason]) < 20:
                 multipass_examples[reason].append(effect_id)
 out["multipass"] = {
-    "total_candidates": len(report.get("runnable_multipass_source_ids", [])) + sum(multipass_groups.values()),
+    "total_candidates": sum(1 for row in execution_plan.get("effects", []) if row.get("execution_class") == "glsl_image_multipass"),
     "currently_runnable": len(multipass_runnable),
     "currently_runnable_ids": multipass_runnable,
     "rejection_counts": dict(multipass_groups.most_common()),
