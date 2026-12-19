@@ -693,6 +693,8 @@ impl GlesState {
                     "acTime" => glUniform1f(location, time as f32),
                     "acFrameDuration" => glUniform1f(location, (1.0 / frame_rate.max(1.0)) as f32),
                     "acIterationCount" => glUniform1i(location, 1),
+                    "acEntradaDePe" => glUniform1i(location, if height > width { 1 } else { 0 }),
+                    "acShowGuides" => glUniform1i(location, 0),
                     "acProgress" => {
                         let progress = binding.params.first().map(|id| params.f(id)).unwrap_or(0.0);
                         glUniform1f(location, progress as f32);
