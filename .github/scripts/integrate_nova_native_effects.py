@@ -208,6 +208,21 @@ def patch_effect_browser(path: Path, manifest_path: Path) -> None:
         if end < 0:
             raise SystemExit("Could not isolate existing Nova effect cover lookup")
         source = source[:start] + generated + "\n" + source[end:]
+        # Some prior cover manifests left orphaned cfg attributes immediately before the
+        # wildcard arm. Those cfg attributes unintentionally made the fallback conditional,
+        # so unknown effect IDs failed Rust's exhaustive-match check on builds without covers.
+        match_start = source.find("match id {", start)
+        match_end = source.find("\n    }\n}", match_start)
+        if match_start < 0 or match_end < 0:
+            raise SystemExit("Could not isolate the Nova effect cover match")
+        fallback = re.search(r"(?m)^\s*_ => None,", source[match_start:match_end])
+        if fallback is None:
+            source = source[:match_end] + "\n        _ => None," + source[match_end:]
+        else:
+            fallback_start = match_start + fallback.start()
+            prefix = source[match_start:fallback_start]
+            prefix = re.sub(r"(?:\s*#\[cfg\([^\]]+\)\]\s*)+$", "\n", prefix)
+            source = source[:match_start] + prefix + source[fallback_start:]
     else:
         anchor = 'pub(crate) const REVEAL_PRESETS_ID: &str = "fx-reveal-presets";\n'
         painter = COVER_HELPER[COVER_HELPER.index("/// Draw a processed reference-photo cover"):]
