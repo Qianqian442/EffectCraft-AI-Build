@@ -141,6 +141,11 @@ jobs:
               "expected_source_ids": len(expected_source_ids),
               "historical_tagged_source_ids": sorted(historical_tagged_source_ids),
           }, ensure_ascii=False))
+          assert not duplicate_source_definition_groups, {
+              "duplicate_source_ids": duplicate_source_definition_groups,
+              "indexed_definitions": len(linked),
+              "unique_source_ids": len(set(linked_source_ids)),
+          }
           from collections import defaultdict
           source_id_keys = defaultdict(list)
           for key, definition in linked_definitions.items():
