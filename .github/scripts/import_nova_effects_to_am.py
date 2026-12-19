@@ -321,37 +321,62 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
         if not adapter.get("sksl") or not isinstance(adapter.get("params"), list):
             raise SystemExit(f"Native AM adapter has no SkSL renderer/parameter schema: {adapter_path}")
 
+        catalog_item = next(
+            item for item in catalog_items
+            if str(item.get("source_id", "")).strip() == source_id
+        )
+        catalog_id = str(catalog_item.get("id", "")).strip()
+        catalog_key = str(catalog_item.get("key", "")).strip()
+        source_name = str(catalog_item.get("source_name") or source_id)
+
         matches = []
-        for path in effects_dir.glob("*.json"):
-            if path == adapter_path:
+        for definition_path in effects_dir.glob("*.json"):
+            if definition_path == adapter_path:
                 continue
             try:
-                definition = json.loads(path.read_text(encoding="utf-8"))
+                definition = json.loads(definition_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 continue
-            if isinstance(definition, dict) and str(definition.get("novaSourceId", "")).strip() == source_id:
-                matches.append((path, definition))
+            if not isinstance(definition, dict):
+                continue
+            aliases = {
+                norm(str(value))
+                for value in definition.get("aliases", [])
+                if value
+            }
+            same_source_id = norm(str(definition.get("novaSourceId", ""))) == norm(source_id)
+            same_catalog_id = bool(catalog_id) and str(definition.get("novaCatalogId", "")).strip() == catalog_id
+            source_alias = norm(source_id) in aliases
+            catalog_alias = bool(catalog_key) and norm(catalog_key) in aliases
+            if same_source_id or same_catalog_id or source_alias or catalog_alias:
+                matches.append((definition_path, definition))
 
-        # Some legacy effects were already imported by display-name/alias before
-        # the immutable Nova source ID was attached. Reuse only one unambiguous
-        # native definition; never create a duplicate entry or overwrite its renderer.
+        # Legacy native definitions can predate the Nova source identity. Try
+        # exact normalized source/display names only after all immutable Nova
+        # identities and aliases have been exhausted.
         if not matches:
-            candidate_keys = [path.stem for path in effects_dir.glob("*.json") if path != adapter_path]
-            legacy_matches = find_legacy_name_matches(
-                effects_dir,
-                candidate_keys,
-                str(next((item.get("source_name") for item in catalog_items
-                          if str(item.get("source_id", "")).strip() == source_id), source_id)),
-                source_id,
-            )
+            candidate_keys = [
+                definition_path.stem
+                for definition_path in effects_dir.glob("*.json")
+                if definition_path != adapter_path
+            ]
+            legacy_names = [
+                source_name,
+                str(catalog_item.get("name") or ""),
+                str(mapping.get("name_zh") or ""),
+                str(adapter.get("name") or ""),
+            ] + [str(value) for value in adapter.get("aliases", []) if value]
+            legacy_matches = set()
+            for legacy_name in legacy_names:
+                legacy_matches.update(
+                    find_legacy_name_matches(effects_dir, candidate_keys, legacy_name, source_id)
+                )
             if len(legacy_matches) == 1:
-                legacy_path = effects_dir / f"{legacy_matches[0]}.json"
+                legacy_path = effects_dir / f"{next(iter(legacy_matches))}.json"
                 legacy_definition = json.loads(legacy_path.read_text(encoding="utf-8"))
                 legacy_definition["novaSourceId"] = source_id
-                catalog_item = next(item for item in catalog_items
-                                     if str(item.get("source_id", "")).strip() == source_id)
-                legacy_definition["novaCatalogId"] = str(catalog_item.get("id", ""))
-                legacy_definition["novaSourceName"] = str(catalog_item.get("source_name") or source_id)
+                legacy_definition["novaCatalogId"] = catalog_id
+                legacy_definition["novaSourceName"] = source_name
                 legacy_definition["novaSourceCategory"] = str(catalog_item.get("source_category") or "other")
                 legacy_definition["novaReuse"] = "exact-name-or-alias"
                 legacy_path.write_text(
@@ -361,49 +386,8 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
                 matches = [(legacy_path, legacy_definition)]
             elif legacy_matches:
                 raise SystemExit(
-                    f"{source_id}: legacy reuse is ambiguous across {legacy_matches!r}"
+                    f"{source_id}: legacy reuse is ambiguous across {sorted(legacy_matches)!r}"
                 )
-
-        catalog_item = next(
-            (item for item in catalog_items if str(item.get("source_id", "")).strip() == source_id),
-            {},
-        )
-        catalog_id = str(catalog_item.get("id", "")).strip()
-        # Historical definitions can keep a normalized Nova ID while the
-        # current source catalog uses punctuation-preserving IDs. Prefer the
-        # immutable catalog entry ID, then accept only a unique normalized ID.
-        if not matches and catalog_id:
-            catalog_matches = []
-            for path in effects_dir.glob("*.json"):
-                if path == adapter_path:
-                    continue
-                try:
-                    definition = json.loads(path.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError):
-                    continue
-                if isinstance(definition, dict) and str(definition.get("novaCatalogId", "")).strip() == catalog_id:
-                    catalog_matches.append((path, definition))
-            if len(catalog_matches) == 1:
-                matches = catalog_matches
-            elif len(catalog_matches) > 1:
-                raise SystemExit(f"{source_id}: ambiguous immutable catalogue ID {catalog_id!r}")
-        if not matches:
-            normalized_matches = []
-            wanted_source = norm(source_id)
-            for path in effects_dir.glob("*.json"):
-                if path == adapter_path:
-                    continue
-                try:
-                    definition = json.loads(path.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError):
-                    continue
-                previous_id = str(definition.get("novaSourceId", "")).strip() if isinstance(definition, dict) else ""
-                if previous_id and norm(previous_id) == wanted_source:
-                    normalized_matches.append((path, definition))
-            if len(normalized_matches) == 1:
-                matches = normalized_matches
-            elif len(normalized_matches) > 1:
-                raise SystemExit(f"{source_id}: ambiguous punctuation-normalized source ID")
 
         if len(matches) != 1:
             raise SystemExit(f"{source_id}: expected one Nova or exact legacy definition, found {len(matches)}")
