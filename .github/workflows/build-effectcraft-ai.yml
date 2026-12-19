@@ -130,6 +130,8 @@ on:
       - '.github/scripts/wire_native_layout_ui.py'
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/scripts/install_nova_android_effect_runtime.py'
+      - '.github/scripts/integrate_nova_native_effects.py'
+      - '.github/scripts/generate_nova_effect_covers.py'
       - 'tools/verify_nova_archive_semantic.py'
       - '.github/scripts/import_nova_effects_to_am.py'
       - '.github/scripts/import_nova_effects_to_capcraft.py'
@@ -962,6 +964,30 @@ jobs:
           grep -Eq '^[[:space:]]*240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255$' "$EFFECTCRAFT_DIR/crates/effects/src/plugin.rs"
 
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for this source-only APK rebuild.
+
+      - name: Integrate audited Nova native renderers into the shared Ae engine
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          BUILD_ASSETS_DIR: ${{ github.workspace }}/build-assets
+          AE_DOG_REFERENCE_IMAGE_B64: ${{ secrets.AE_DOG_REFERENCE_IMAGE_B64 }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/integrate_nova_native_effects.py build-assets/.github/scripts/generate_nova_effect_covers.py
+          if [[ -n "${AE_DOG_REFERENCE_IMAGE_B64:-}" ]]; then
+            python3 build-assets/.github/scripts/generate_nova_effect_covers.py
+            test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/manifest.json"
+          else
+            echo "Private dog reference photo is not configured; preserve native renderer glyphs instead of substituting placeholder artwork."
+          fi
+          python3 build-assets/.github/scripts/integrate_nova_native_effects.py
+          for module in nova_native city_sdf point_cloud3d stylize_port vox_advanced sdf3d; do
+            grep -Fq "mod ${module};" "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
+            grep -Fq "v.extend(${module}::specs());" "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
+            test -s "$EFFECTCRAFT_DIR/crates/effects/src/${module}.rs"
+          done
+          grep -Fq 'pub(crate) fn bcc_image_shatter' "$EFFECTCRAFT_DIR/crates/effects/src/sim2.rs"
+          grep -Fq 'nova.effect.bcc3dimageshatter' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
+          echo "Installed audited native Nova renderers, parameters, and cache declarations into the real Android EffectCraft engine."
 
       - name: Add native editor Activity handoff to the Ae Android builder
         env:
