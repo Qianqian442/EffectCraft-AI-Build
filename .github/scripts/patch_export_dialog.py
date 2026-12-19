@@ -854,14 +854,6 @@ if open_patch not in saf_text:
         raise SystemExit("Could not find Android SAF project-open staging point.")
     saf_text = saf_text.replace(open_marker, open_patch, 1)
 
-incoming_old = """                try {
-                    File stage = newStageFile(displayName(uri), uri);
-                    copyUriToFile(uri, stage);
-                    rememberUri(stage, uri);
-                    intentPaths.offer(stage.getAbsolutePath());
-                } catch (Exception e) {
-                    Log.e(TAG, "Could not open the file the system handed the app: " + uri, e);
-                }"""
 incoming_new = """                try {
                     File directProject = directSharedProject(uri);
                     if (directProject != null) {
@@ -873,12 +865,34 @@ incoming_new = """                try {
                     rememberUri(stage, uri);
                     intentPaths.offer(stage.getAbsolutePath());
                 } catch (Exception e) {
-                    Log.e(TAG, "Could not open the file the system handed the app: " + uri, e);
+                    ALogger.e(TAG, "Could not open the file the system handed the app: " + uri, e);
                 }"""
+incoming_old_variants = (
+    """                try {
+                    File stage = newStageFile(displayName(uri), uri);
+                    copyUriToFile(uri, stage);
+                    rememberUri(stage, uri);
+                    intentPaths.offer(stage.getAbsolutePath());
+                } catch (Exception e) {
+                    ALogger.e(TAG, "Could not open the file the system handed the app: " + uri, e);
+                }""",
+    """                try {
+                    File stage = newStageFile(displayName(uri), uri);
+                    copyUriToFile(uri, stage);
+                    rememberUri(stage, uri);
+                    intentPaths.offer(stage.getAbsolutePath());
+                } catch (Exception e) {
+                    Log.e(TAG, "Could not open the file the system handed the app: " + uri, e);
+                }""",
+)
 if incoming_new not in saf_text:
-    if incoming_old not in saf_text:
+    for incoming_old in incoming_old_variants:
+        if incoming_old in saf_text:
+            saf_text = saf_text.replace(incoming_old, incoming_new, 1)
+            break
+    else:
         raise SystemExit("Could not find Android incoming-project staging point.")
-    saf_text = saf_text.replace(incoming_old, incoming_new, 1)
+
 saf_template.write_text(saf_text)
 
 # Stream-copy native footage instead of loading entire files into RAM during Collect Files.
