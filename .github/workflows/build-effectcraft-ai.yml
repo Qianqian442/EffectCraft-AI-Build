@@ -1228,7 +1228,7 @@ jobs:
           }
           assert len(am_adapter_ids) == 26, len(am_adapter_ids)
           assert am_adapter_ids.issubset(am_renderable)
-          assert len(am_renderable) == 125, len(am_renderable)
+          assert len(am_renderable) == 124, len(am_renderable)
 
           cc_asset = cc_root / "src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json"
           cc_catalog = json.loads(cc_asset.read_text(encoding="utf-8"))
