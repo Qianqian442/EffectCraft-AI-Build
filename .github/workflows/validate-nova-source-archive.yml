@@ -1,0 +1,94 @@
+name: Validate Nova source archive before any integration
+
+on:
+  push:
+    branches:
+      - Qianqian442-patch-1
+    paths:
+      - 'vendor/nova-effects-source/Nova效果库-完整提取.zip'
+      - '.github/workflows/validate-nova-source-archive.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-source-archive-validation
+  cancel-in-progress: false
+
+jobs:
+  inspect-archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out uploaded archive
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            vendor/nova-effects-source/Nova效果库-完整提取.zip
+
+      - name: Validate archive and inspect redistribution terms and catalog metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import collections
+          import pathlib
+          import re
+          import zipfile
+          import xml.etree.ElementTree as ET
+
+          archive = pathlib.Path("vendor/nova-effects-source/Nova效果库-完整提取.zip")
+          if not archive.is_file():
+              raise SystemExit("ERROR: source archive is missing")
+          with zipfile.ZipFile(archive) as zf:
+              bad = zf.testzip()
+              if bad:
+                  raise SystemExit(f"ERROR: corrupt ZIP member: {bad}")
+              infos = [i for i in zf.infolist() if not i.is_dir()]
+              unsafe = [i.filename for i in infos if pathlib.PurePosixPath(i.filename).is_absolute() or ".." in pathlib.PurePosixPath(i.filename).parts]
+              if unsafe:
+                  raise SystemExit("ERROR: unsafe archive paths detected")
+              extensions = collections.Counter(pathlib.PurePosixPath(i.filename).suffix.lower() or "[no extension]" for i in infos)
+              print("ZIP_INTEGRITY=PASS")
+              print(f"FILE_COUNT={len(infos)}")
+              print(f"UNCOMPRESSED_BYTES={sum(i.file_size for i in infos)}")
+              print("EXTENSION_COUNTS:")
+              for ext, count in extensions.most_common(30):
+                  print(f"  {ext}: {count}")
+
+              for wanted in ("LICENSE", "README.md"):
+                  matches = [i for i in infos if pathlib.PurePosixPath(i.filename).name.lower() == wanted.lower()]
+                  print(f"\n===== {wanted} ({len(matches)} candidate(s)) =====")
+                  for item in matches[:3]:
+                      raw = zf.read(item)
+                      text = raw.decode("utf-8", errors="replace")
+                      print(f"--- {item.filename} ---")
+                      print(text[:12000])
+                      if len(text) > 12000:
+                          print("[TRUNCATED]")
+
+              xml_files = [i for i in infos if pathlib.PurePosixPath(i.filename).suffix.lower() == ".xml"]
+              ids = set()
+              tag_counts = collections.Counter()
+              parse_errors = []
+              for item in xml_files:
+                  try:
+                      root = ET.fromstring(zf.read(item))
+                      for node in root.iter():
+                          tag_counts[node.tag.split("}")[-1]] += 1
+                          for key in ("id", "effectId", "effect_id", "name"):
+                              value = node.attrib.get(key)
+                              if value and key.lower() in ("id", "effectid", "effect_id"):
+                                  ids.add(value.strip())
+                  except Exception as exc:
+                      parse_errors.append((item.filename, str(exc)))
+              print("\n===== XML CATALOG SUMMARY =====")
+              print(f"XML_FILES={len(xml_files)}")
+              print(f"PARSE_ERRORS={len(parse_errors)}")
+              print(f"DISTINCT_ID_ATTRIBUTES={len(ids)}")
+              print(f"TOP_XML_TAGS={tag_counts.most_common(25)}")
+              for name, error in parse_errors[:20]:
+                  print(f"XML_PARSE_ERROR {name}: {error}")
+              print("\nNOTICE: this workflow audits structure and licence metadata only. No proprietary source, shaders, binaries, or assets are copied into Ae.")
+          PY

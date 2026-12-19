@@ -1,0 +1,208 @@
+name: Validate Nova effects in native AM browser
+
+on:
+  push:
+    branches:
+      - Qianqian442-patch-1
+    paths:
+      - '.github/scripts/import_nova_effects_to_am.py'
+      - '.github/scripts/import_kadro_effects_to_am.py'
+      - '.github/scripts/nova-native-cleanroom-crosswalk.json'
+      - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/workflows/validate-nova-am-catalog.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
+      - 'vendor/nova-effects-source/**'
+  pull_request:
+    branches:
+      - main
+      - Qianqian442-patch-1
+    paths:
+      - '.github/scripts/import_nova_effects_to_am.py'
+      - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/workflows/validate-nova-am-catalog.yml'
+      - '.github/workflows/build-effectcraft-ai.yml'
+      - 'vendor/nova-effects-source/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-am-catalog-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  import-and-check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out importer and source archive
+        uses: actions/checkout@v4
+      - name: Parse the complete Android build workflow
+        run: ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/build-effectcraft-ai.yml"); puts "Build workflow YAML parses successfully."'
+      - name: Check out pinned native AM source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+      - name: Check out pinned MIT clean-room SkSL adapter source
+        uses: actions/checkout@v4
+        with:
+          repository: kadro-studio/kadro
+          ref: 4074a1e84d81f3b0c1b0b8d97376ad12bdcac31a
+          path: kadro-source
+      - name: Build the canonical AM-native SkSL adapter catalogue
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          KADRO_DIR: ${{ github.workspace }}/kadro-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_kadro_effects_to_am.py
+          python3 .github/scripts/import_kadro_effects_to_am.py
+          test "$(find absentmotion/shared/assets/effects -maxdepth 1 -name 'kadro-*.json' | wc -l)" -eq 26
+          test -s absentmotion/shared/assets/effects/licenses/KADRO-MIT.txt
+
+      - name: Generate the shared Nova metadata catalogue
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/build_nova_effect_runtime.py
+          python3 .github/scripts/build_nova_effect_runtime.py \
+            'vendor/nova-effects-source/Nova效果库-完整提取.zip' \
+            "$RUNNER_TEMP/nova-catalog"
+      - name: Import the shared catalogue into AM
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_nova_effects_to_am.py
+          python3 .github/scripts/import_nova_effects_to_am.py
+          cp absentmotion/NOVA-EFFECTS-IMPORT-REPORT.json "$RUNNER_TEMP/nova-first-import-report.json"
+          cp absentmotion/shared/assets/effects/index.json "$RUNNER_TEMP/nova-index-before.json"
+          python3 .github/scripts/import_nova_effects_to_am.py
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path("absentmotion/shared/assets/effects")
+          before = json.loads((Path(os.environ["RUNNER_TEMP"]) / "nova-index-before.json").read_text())
+          after = json.loads((root / "index.json").read_text())
+          added = [key for key in after if key not in set(before)]
+          if added:
+              print("Unexpected index entries after second import:")
+              for key in added:
+                  path = root / f"{key}.json"
+                  try:
+                      definition = json.loads(path.read_text())
+                      print(json.dumps({"key": key, "novaSourceId": definition.get("novaSourceId"), "novaCatalogId": definition.get("novaCatalogId"), "name": definition.get("name")}, ensure_ascii=False))
+                  except Exception as exc:
+                      print(json.dumps({"key": key, "error": str(exc)}))
+              raise SystemExit("Second import changed the index; see the entry identity diagnostics above.")
+          PY
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path('absentmotion')
+          effects = root / 'shared/assets/effects'
+          report = json.loads((root / 'NOVA-EFFECTS-IMPORT-REPORT.json').read_text())
+          first = json.loads((Path(__import__('os').environ['RUNNER_TEMP']) / 'nova-first-import-report.json').read_text())
+          index = json.loads((effects / 'index.json').read_text())
+          shared = json.loads((Path(__import__('os').environ['RUNNER_TEMP']) / 'nova-catalog' / 'nova-effects-catalog.json').read_text())
+          expected_source_ids = {str(item['source_id']).casefold() for item in shared['entries']}
+          all_tagged_definitions = {}
+          for key in index:
+              definition = json.loads((effects / f'{key}.json').read_text())
+              if isinstance(definition, dict) and definition.get('novaSourceId'):
+                  all_tagged_definitions[key] = definition
+          # Historical Nova-tagged definitions outside this ZIP are preserved,
+          # but only this archive's immutable source IDs count toward its 1,991 rows.
+          historical_tagged_source_ids = {
+              str(item.get('novaSourceId', '')).casefold()
+              for item in all_tagged_definitions.values()
+              if str(item.get('novaSourceId', '')).casefold() not in expected_source_ids
+          }
+          linked_definitions = {
+              key: item for key, item in all_tagged_definitions.items()
+              if str(item.get('novaSourceId', '')).casefold() in expected_source_ids
+          }
+          linked = list(linked_definitions)
+          linked_source_ids = [str(item.get('novaSourceId', '')).casefold() for item in linked_definitions.values()]
+          source_id_keys = {}
+          for key, item in linked_definitions.items():
+              source_id_keys.setdefault(str(item.get("novaSourceId", "")).casefold(), []).append(key)
+          duplicate_source_definition_groups = {
+              source_id: sorted(keys)
+              for source_id, keys in source_id_keys.items()
+              if len(keys) > 1
+          }
+          print("AM_NOVA_DUPLICATE_SOURCE_DIAGNOSTIC_V2:", json.dumps(duplicate_source_definition_groups, ensure_ascii=False, sort_keys=True))
+          print("AM_NOVA_INDEXED_SOURCE_DIAGNOSTIC_V2:", json.dumps({
+              "indexed_definitions": len(linked),
+              "unique_source_ids": len(set(linked_source_ids)),
+              "expected_source_ids": len(expected_source_ids),
+              "historical_tagged_source_ids": sorted(historical_tagged_source_ids),
+          }, ensure_ascii=False))
+          assert not duplicate_source_definition_groups, {
+              "duplicate_source_ids": duplicate_source_definition_groups,
+              "indexed_definitions": len(linked),
+              "unique_source_ids": len(set(linked_source_ids)),
+          }
+          from collections import defaultdict
+          source_id_keys = defaultdict(list)
+          for key, definition in linked_definitions.items():
+              source_id_keys[str(definition.get('novaSourceId', '')).casefold()].append(key)
+          duplicate_am_source_id_keys = {source_id: keys for source_id, keys in source_id_keys.items() if len(keys) > 1}
+          print('Duplicate AM Nova source-ID definitions:', json.dumps(duplicate_am_source_id_keys, ensure_ascii=False, sort_keys=True))
+          assert first['source_catalog_entries'] == 1991, first
+          assert first['new_entries'] + first['already_imported_from_nova'] + first.get('reused_legacy_entries', 0) == 1991, first
+          assert report['new_entries'] == 0, report
+          assert report['total_nova_entries'] == 1991, report
+          assert len(linked) == 1991, (len(linked), report)
+          assert len(linked_source_ids) == 1991 and len(set(linked_source_ids)) == 1991, (len(linked_source_ids), report)
+          assert set(linked_source_ids) == expected_source_ids, {
+              'missing_source_ids': sorted(expected_source_ids - set(linked_source_ids)),
+              'unexpected_source_ids': sorted(set(linked_source_ids) - expected_source_ids),
+          }
+          # IDs that differ only by punctuation must still get distinct AM definitions.
+          for identity, source_ids in report.get('source_identity_collision_groups', {}).items():
+              keys = [key for key, definition in linked_definitions.items()
+                      if str(definition.get('novaSourceId', '')).casefold() in {value.casefold() for value in source_ids}]
+              assert len(keys) == len(source_ids) and len(set(keys)) == len(source_ids), (identity, source_ids, keys)
+          categories = json.loads((effects / 'i18n/zh-CN.json').read_text())['categories']
+          assert all(json.loads((effects / f'{key}.json').read_text())['category'] in categories for key in linked)
+          adapter_defs = {
+              key: item for key, item in linked_definitions.items()
+              if item.get("novaCompatibleAdapter")
+          }
+          assert first["native_adapter_links"] == 45, first
+          assert report["native_adapter_links"] == 45, report
+          assert len(adapter_defs) == 45, len(adapter_defs)
+          assert all(item.get("novaSourceId") and item.get("novaCompatibleAdapter")
+                     for item in adapter_defs.values())
+          print("AM native adapter kinds:", {
+              kind: sum(1 for item in adapter_defs.values() if item.get("novaCompatibilityKind") == kind)
+              for kind in ("clean-room-mit-approximation", "reused-existing-native")
+          })
+          assert all(
+              item.get("status") == "ok"
+              and (item.get("native") is True or item.get("sksl"))
+              and item.get("params")
+              and item.get("novaCompatibilityKind") in {
+                  "clean-room-mit-approximation", "reused-existing-native"
+              }
+              for item in adapter_defs.values()
+          )
+          pending = [key for key in linked if json.loads((effects / f'{key}.json').read_text()).get('status', 'ok') == 'pending']
+          renderable = [
+              key for key in linked
+              if json.loads((effects / f'{key}.json').read_text()).get('status', 'ok') != 'pending'
+              and (json.loads((effects / f'{key}.json').read_text()).get('native') is True
+                   or bool(json.loads((effects / f'{key}.json').read_text()).get('sksl')))
+          ]
+          assert len(renderable) == report["native_renderable_entries"], (len(renderable), report)
+          assert report["native_renderable_entries"] >= 139, report
+          assert report["native_renderable_entries"] + report["pending_not_runnable_in_am_yet"] == 1991, report
+          assert len(pending) >= first["new_entries"] - len(adapter_defs), (len(pending), first, adapter_defs)
+          print(json.dumps({"first_import": first, "idempotent_second_import": report, "linked_entries": len(linked), "native_adapter_links": len(adapter_defs), "pending_entries": len(pending)}, ensure_ascii=False, indent=2))
+          print('AM browser catalogue verified: 1,991 visual effects, six non-visual expression controls excluded.')
+          PY
+          git -C absentmotion diff --check

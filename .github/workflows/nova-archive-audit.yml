@@ -1,0 +1,31 @@
+name: Nova archive structural audit
+
+on:
+  pull_request:
+    paths:
+      - "vendor/nova-effects-source/Nova效果库-完整提取.zip"
+      - "tools/audit_nova_effect_archive.py"
+      - ".github/workflows/nova-archive-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out PR source
+        uses: actions/checkout@v4
+      - name: Audit archive structure (read-only)
+        run: |
+          python3 tools/audit_nova_effect_archive.py \
+            "vendor/nova-effects-source/Nova效果库-完整提取.zip" \
+            "nova-archive-audit.json"
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-archive-structural-audit
+          path: nova-archive-audit.json
+          if-no-files-found: error

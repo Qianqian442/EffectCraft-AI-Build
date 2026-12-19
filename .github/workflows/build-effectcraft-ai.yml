@@ -902,8 +902,10 @@ jobs:
           ARCHIVE_DIR="build-assets/vendor/nova-effects-source"
           ARCHIVE="$ARCHIVE_DIR/Nova效果库-完整提取.zip"
           mkdir -p "$ARCHIVE_DIR"
-          git -C build-assets fetch --no-tags --depth=1 origin Qianqian442-patch-1
-          git -C build-assets show "FETCH_HEAD:vendor/nova-effects-source/Nova效果库-完整提取.zip" > "$ARCHIVE"
+          test -s "$ARCHIVE" || {
+            echo "The Nova source archive must be present in the checked-out repository." >&2
+            exit 1
+          }
           python3 -m py_compile \
             build-assets/tools/verify_nova_archive_semantic.py \
             build-assets/.github/scripts/build_nova_effect_runtime.py

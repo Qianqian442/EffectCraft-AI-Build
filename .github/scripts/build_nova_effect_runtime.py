@@ -1,4 +1,3 @@
-# [reuse-runtime-artifacts] Reuse the five previously verified Android compatibility runtime artifacts; rebuild the APK from current source.
 #!/usr/bin/env python3
 """Build the shared Nova catalogue and the explicitly allowlisted Android GLES runtime batch.
 
@@ -79,63 +78,7 @@ RUNNABLE_PARAM_CONTRACTS = {
 }
 RUNNABLE_SOURCE_IDS = frozenset(RUNNABLE_PARAM_CONTRACTS)
 
-# Reviewed two-pass effects: one content texture, one same-size intermediate buffer,
-# one target in pass 0, and a final pass 1. This is intentionally a pinned subset.
-RUNNABLE_MULTIPASS_SOURCE_IDS = frozenset({
-    "nova.effect.bccfastfilmglow",
-    "nova.effect.gaussianblur",
-    "nova.effect.blurrr.box",
-    "nova.effect.blurrr.channel",
-    "nova.effect.blurrr.defocus",
-    "nova.effect.blurrr.dream",
-    "nova.effect.blurrr.edgesoftness",
-    "nova.effect.blurrr.focuspull",
-    "nova.effect.blurrr.frostedglass",
-    "nova.effect.blurrr.grain",
-    "nova.effect.blurrr.highpass",
-    "nova.effect.blurrr.mirror",
-    "nova.effect.blurrr.tilt",
-    "nova.effect.blurrr.usm",
-    "nova.effect.ultramotion.anamorphic",
-    "nova.effect.ultramotion.circularmaskgauss",
-    "nova.effect.ultramotion.deepbloom",
-    "nova.effect.ultramotion.dreambloom",
-    "nova.effect.ultramotion.fakehdr",
-    "nova.effect.ultramotion.glowclassic",
-    "nova.effect.ultramotion.halation",
-    "nova.effect.ultramotion.chromaticglow",
-    "nova.effect.ultramotion.edgeblur",
-    "nova.effect.aeradialblur",
-    "nova.effect.bccpyramidblur",
-    "nova.effect.bccultraglow",
-    "nova.effect.dropshadow",
-    "nova.effect.glow",
-    "nova.effect.sglow",
-    "nova.effect.sultraglow",
-    "nova.effect.szglow",
-    "nova.effect.ultramotion.hexagonblur",
-    "nova.effect.vegasunsharpmask",
-})
 
-# Control types map to the actual GLSL type and the GLES uniform setter.
-GLSL_CONTROL_UNIFORMS = {
-    "slider": ("float", "Float"),
-    "spinner": ("float", "Float"),
-    "float": ("float", "Float"),
-    "switch": ("bool", "Bool"),
-    "selector": ("int", "Int"),
-    "color": ("vec4", "Vec4"),
-    "point": ("vec2", "Vec2"),
-    # hue-disc remains catalog-only: its shader contract is a two-component
-    # (hue, saturation) vector, while PluginParams currently stores it as a
-    # scalar angle. Do not emit a broken scalar uniform until that value type
-    # is represented end-to-end in the editor and renderer.
-    "xyz": ("vec3", "Vec3"),
-    "orient": ("vec3", "Vec3"),
-}
-
-# GLSL ES reserved words cannot be emitted as generated uniform identifiers.
-# Keep the public effect parameter IDs stable and alias only the shader-side name.
 GLSL_RESERVED_IDENTIFIERS = frozenset({
     "attribute", "const", "uniform", "varying", "buffer", "shared",
     "coherent", "volatile", "restrict", "readonly", "writeonly",
@@ -160,22 +103,6 @@ def rename_glsl_identifiers(source: str, aliases: dict[str, str]) -> str:
             pattern = rf"\b{re.escape(original)}\b(?!\s*\()"
             source = re.sub(pattern, replacement, source)
     return source
-
-
-GLSL_HOST_UNIFORMS = {
-    "acScreenSize": ("vec2", "Vec2"),
-    "acResolution": ("vec2", "Vec2"),
-    "iResolution": ("vec2", "Vec2"),
-    "acTexelSize": ("vec2", "Vec2"),
-    "acTime": ("float", "Float"),
-    "acAspect": ("float", "Float"),
-    "acEscalaDePixel": ("float", "Float"),
-    "acPass": ("int", "Int"),
-    "acRascunho": ("int", "Int"),
-    "acLayerSize": ("vec2", "Vec2"),
-    "acLayerCenter": ("vec2", "Vec2"),
-    "acLayerToScreen": ("mat4", "Mat4"),
-}
 
 def has_compatible_source_uniform_declarations(xml_root: ET.Element | None, shader_source: str) -> bool:
     """Accept only source uniforms that exactly mirror the XML/host bindings we generate."""
@@ -384,9 +311,13 @@ def normalize_gles_shader_source(shader_source: str) -> str | None:
         normalized = normalized[:main_match.start()] + helpers + normalized[main_match.start():]
     return normalized
 
+def texture_source_type(node: ET.Element) -> str | None:
+    """Read both legacy Nova `src` and Alight Motion `srcType` texture attributes."""
+    return node.get("src") or node.get("srcType")
+
 
 def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | None:
-    """Return sampler IDs when every declared input aliases the current content frame."""
+    """Return sampler IDs only when every declared input aliases the current content frame."""
     if not textures:
         return None
     ids = [node.get("id", "") for node in textures]
@@ -395,7 +326,6 @@ def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | N
         or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in ids)
     ):
         return None
-
     for node in textures:
         source = node.get("src")
         source_type = node.get("srcType")
@@ -404,8 +334,6 @@ def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | N
         effective_source = source if source is not None else source_type
         if effective_source != "content":
             return None
-        # The legacy one-texture path already accepted extra XML attributes.
-        # For new multi-sampler and srcType-only paths, only UI labels are ignored.
         extra = set(node.attrib) - {"id", "src", "srcType", "label"}
         if len(textures) > 1 and extra:
             return None
@@ -414,6 +342,371 @@ def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | N
     return ids
 
 
+def normalize_gles_reserved_identifiers(shader_source: str) -> str:
+    """Rename reserved GLSL identifiers while preserving interpolation qualifiers."""
+    # 'smooth' is also a valid interpolation qualifier in declarations such as
+    # 'smooth in vec2 uv'; preserve that exact qualifier form.
+    shader_source = re.sub(r"\bsmooth\b(?!\s+(?:in|out)\b)", "novaSmooth", shader_source)
+    # GLSL reserves several legacy/common identifiers for language extensions.
+    # Rename them consistently in declarations and all references.
+    shader_source = re.sub(r"\bfilter\b", "novaFilter", shader_source)
+    # `active` is rejected as a reserved identifier by the GLES 3.00 compiler.
+    shader_source = re.sub(r"\bactive\b", "novaActive", shader_source)
+    # `flat` is a reserved interpolation qualifier; preserve legal qualifier declarations.
+    shader_source = re.sub(r"\bflat\b(?!\s+(?:in|out)\b)", "novaFlat", shader_source)
+    # "centroid" is also a reserved fragment interpolation qualifier. Preserve
+    # legal declarations such as "centroid in vec2 uv", but rename plain
+    # variable/function identifiers across declarations and references.
+    shader_source = re.sub(r"\bcentroid\b(?!\s+(?:in|out)\b)", "novaCentroid", shader_source)
+    # `sample` is reserved in GLES 3.00. Preserve sample interpolation qualifiers,
+    # but rename ordinary uniforms, locals and function identifiers.
+    shader_source = re.sub(r"\bsample\b(?!\s+(?:in|out)\b)", "novaSample", shader_source)
+    return shader_source
+
+
+GLSL_RESERVED_PARAMETER_SYMBOLS = {
+    "sample": "novaSample",
+    "smooth": "novaSmooth",
+    "length": "novaLength",
+    "filter": "novaFilter",
+    "active": "novaActive",
+    "flat": "novaFlat",
+    "centroid": "novaCentroid",
+}
+
+
+def normalize_gles_parameter_symbol(identifier: str) -> str:
+    """Return a legal GLES symbol while leaving the visible native parameter ID unchanged."""
+    return GLSL_RESERVED_PARAMETER_SYMBOLS.get(identifier, identifier)
+
+
+def normalize_gles_parameter_symbols(shader_source: str, parameter_ids: set[str]) -> str:
+    """Rename XML parameters whose source names are reserved GLSL identifiers."""
+    for identifier in sorted(parameter_ids, key=len, reverse=True):
+        replacement = normalize_gles_parameter_symbol(identifier)
+        if replacement != identifier:
+            if identifier == "length":
+                # Preserve GLSL's built-in length(vec*) call while renaming the
+                # source parameter uniform and its bare variable references.
+                shader_source = re.sub(
+                    r"\blength\b(?!\s*\()",
+                    replacement,
+                    shader_source,
+                )
+            else:
+                shader_source = re.sub(rf"\b{re.escape(identifier)}\b", replacement, shader_source)
+    return shader_source
+
+
+def strip_glsl_comments(shader_source: str) -> str:
+    """Remove GLSL comments before structural capability checks.
+
+    Archive comments often document host variables from another renderer. They
+    are not shader inputs and must never make an otherwise valid GLES shader
+    look as though it depends on an unavailable uniform or vertex stage.
+    Preserve line breaks so preprocessor directive checks retain their meaning.
+    """
+    def blank(match: re.Match[str]) -> str:
+        return re.sub(r"[^\r\n]", " ", match.group(0))
+
+    shader_source = re.sub(r"/\*[\s\S]*?\*/", blank, shader_source)
+    return re.sub(r"//[^\r\n]*", "", shader_source)
+
+def unresolved_gles_host_tokens(shader_source: str) -> set[str]:
+    """Return host-style identifiers that are referenced but not locally declared.
+
+    Local intermediates in Nova/AM shaders can share the ``ac`` prefix used by
+    injected host uniforms. Exclude typed local declarations; leave unresolved
+    symbols to this structural gate and the GLES compiler.
+    """
+    source = normalize_gles_host_symbols(strip_glsl_comments(shader_source))
+    used = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", source))
+    declared = set(re.findall(
+        r"\b(?:float|double|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler[A-Za-z0-9_]*|AC_ImageInfo)\s+(ac[A-Z][A-Za-z0-9_]*)\b",
+        source,
+    ))
+    return used - declared - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}
+
+def normalize_reorient_sphere_orientation(shader_source: str, xml_root: ET.Element | None) -> str:
+    """Convert a native three-axis Euler control into a real GLSL mat4 expression.
+
+    Some source shaders multiply a vec4 by a vec3 orient control. That is
+    invalid GLSL; retain the original three-axis UI contract and build the
+    equivalent rotation matrix inside main instead of changing the control type.
+    """
+    if xml_root is None:
+        return shader_source
+    params = xml_root.find("params")
+    if not any(node.tag.lower() == "orient" and node.get("id") == "orient"
+               for node in (list(params) if params is not None else [])):
+        return shader_source
+    operand = re.compile(r"(\bvec4\s*\([^)]*\)\s*)\*\s*orient\b", re.DOTALL)
+    if not operand.search(shader_source):
+        return shader_source
+    main = re.search(r"\bvoid\s+main\s*\(\s*\)\s*\{", shader_source)
+    if not main:
+        return shader_source
+    # A source effect may use the same Euler control for multiple branches
+    # (for example flat and perspective projections); replace every vec4 operand.
+    shader_source = operand.sub(r"\1* novaOrientMatrix", shader_source)
+
+    if "rotationAxisAngle" in shader_source:
+        matrix = (
+            "mat4 novaOrientMatrix = "
+            "rotationAxisAngle(vec3(0.0, 0.0, 1.0), radians(orient.z)) * "
+            "rotationAxisAngle(vec3(1.0, 0.0, 0.0), radians(orient.x)) * "
+            "rotationAxisAngle(vec3(0.0, 1.0, 0.0), radians(orient.y));"
+        )
+    else:
+        # GLSL constructors are column-major. Keep the same Z-X-Y application
+        # order used by the rotationAxisAngle-backed 360-degree shader adapter.
+        matrix = """float novaOrientX = radians(orient.x);
+    float novaOrientY = radians(orient.y);
+    float novaOrientZ = radians(orient.z);
+    float novaOrientCx = cos(novaOrientX);
+    float novaOrientSx = sin(novaOrientX);
+    float novaOrientCy = cos(novaOrientY);
+    float novaOrientSy = sin(novaOrientY);
+    float novaOrientCz = cos(novaOrientZ);
+    float novaOrientSz = sin(novaOrientZ);
+    mat4 novaOrientRotX = mat4(
+        1.0, 0.0, 0.0, 0.0,
+        0.0, novaOrientCx, novaOrientSx, 0.0,
+        0.0, -novaOrientSx, novaOrientCx, 0.0,
+        0.0, 0.0, 0.0, 1.0);
+    mat4 novaOrientRotY = mat4(
+        novaOrientCy, 0.0, -novaOrientSy, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        novaOrientSy, 0.0, novaOrientCy, 0.0,
+        0.0, 0.0, 0.0, 1.0);
+    mat4 novaOrientRotZ = mat4(
+        novaOrientCz, novaOrientSz, 0.0, 0.0,
+        -novaOrientSz, novaOrientCz, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 1.0);
+    mat4 novaOrientMatrix = novaOrientRotZ * novaOrientRotX * novaOrientRotY;"""
+    local = "\n    " + matrix.replace("\n", "\n    ")
+    return shader_source[:main.end()] + local + shader_source[main.end():]
+
+def is_vertex_stage_shader_source(shader_source: str) -> bool:
+    """Identify vertex-stage snippets that cannot be compiled as fragment shaders."""
+    shader_source = strip_glsl_comments(shader_source)
+    return bool(
+        re.search(r"\bvertShaderInit\s*\(", shader_source)
+        or re.search(r"\bgl_Position\b", shader_source)
+        or re.search(r"^\s*attribute\s+", shader_source, re.MULTILINE)
+        or re.search(r"^\s*varying\s+", shader_source, re.MULTILINE)
+    )
+
+
+def normalize_single_pass_gles_shader_source(shader_source: str, texture_ids: set[str] | None = None) -> str:
+    """Translate the reviewed Alight Motion content-image dialect to GLES3."""
+    texture_ids = texture_ids or {"inputImg"}
+    # GLSL ES has no C-style (void)value expression used to silence unused-variable warnings.
+    # Drop only standalone casts of a simple identifier; the variable declaration and
+    # all effect calculations remain unchanged, and GLSL does not require this cast.
+    shader_source = re.sub(
+        r"(?m)^[ \t]*\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;[ \t]*(?://[^\n]*)?$",
+        "",
+        shader_source,
+    )
+    # Some legacy Alight Motion helpers accept AC_ImageInfo while this
+    # adapter binds the content image as a plain sampler2D. In the reviewed
+    # dialect the only consumed field is texture, so lower the type and
+    # its texture sampling expression without inventing an image-size contract.
+    if re.search(r"\bAC_ImageInfo\b", shader_source):
+        shader_source = re.sub(r"\bAC_ImageInfo\b", "sampler2D", shader_source)
+        shader_source = re.sub(
+            r"\btexture2DCv\s*\(\s*([A-Za-z_]\w*)\s*\.\s*texture\s*,",
+            r"texture(\1,",
+            shader_source,
+        )
+        shader_source = re.sub(
+            r"\btexture2D\s*\(\s*([A-Za-z_]\w*)\s*\.\s*texture\s*,",
+            r"texture(\1,",
+            shader_source,
+        )
+    # Only adapt the single content input. Intermediate/multipass textures
+    # must use their separately reviewed FBO binding contract.
+    for texture_id in sorted(texture_ids, key=len, reverse=True):
+        escaped = re.escape(texture_id)
+        shader_source = re.sub(
+            rf"\btexture2DCv\s*\(\s*{escaped}\s*\.\s*texture\s*,",
+            f"texture({texture_id},",
+            shader_source,
+        )
+        shader_source = re.sub(
+            rf"\btexture2D\s*\(\s*{escaped}\s*\.\s*texture\s*,",
+            f"texture({texture_id},",
+            shader_source,
+        )
+    # Legacy helper calls also occur inside functions that accept a sampler2D
+    # parameter (for example BlurH(sampler2D source, ...)). Normalize those
+    # sampler arguments too, rather than assuming every call names inputImg.
+    shader_source = re.sub(
+        r"\btexture2DCv\s*\(\s*([A-Za-z_]\w*)\s*,",
+        r"texture(\1,",
+        shader_source,
+    )
+    # \`sample\` is reserved by GLSL ES 3.00; rename the legacy helper and calls.
+    # Translate declared content-alias dimensions to GLES3 sampler queries.
+    # All aliases resolve to the same current frame and therefore share dimensions.
+    for texture_id in sorted(texture_ids, key=len, reverse=True):
+        escaped = re.escape(texture_id)
+        shader_source = re.sub(
+            rf"\bgetTexSize\s*\(\s*{escaped}\s*\.\s*size\s*\)",
+            f"vec2(textureSize({texture_id}, 0))",
+            shader_source,
+        )
+        shader_source = re.sub(
+            rf"\b{escaped}\s*\.\s*size\b",
+            f"vec2(textureSize({texture_id}, 0))",
+            shader_source,
+        )
+    # GLES 3 uses texture() for both ordinary and wrapped 2D inputs.
+    shader_source = re.sub(r"\btexture2D\s*\(", "texture(", shader_source)
+    # Nova legacy shaders use saturate(x); GLSL ES provides clamp() instead.
+    # Keep an effect's own saturate() helper intact rather than macro-expanding
+    # its function declaration (for example: float saturate(float x)).
+    has_saturate_function = re.search(
+        r"\b(?:float|double|int|uint|bool|vec[234]|ivec[234]|uvec[234])\s+saturate\s*\(",
+        shader_source,
+    )
+    if re.search(r"\bsaturate\s*\(", shader_source) and not has_saturate_function:
+        shader_source = "#define saturate(x) clamp((x), 0.0, 1.0)\n" + shader_source
+    shader_source = re.sub(r"\bsample\b", "novaSample", shader_source)
+    # `smooth` is a reserved interpolation qualifier in GLSL ES.
+    # Rename only the exact identifier, leaving smoothstep() untouched.
+    shader_source = re.sub(r"\bsmooth\b", "novaSmooth", shader_source)
+    # A small subset of imported custom effects calls gmLum(vec3) without
+    # shipping its helper definition. Supply the conventional Rec.601 luma
+    # helper only for that unresolved call; preserve any native definition.
+    if re.search(r"\bgmLum\s*\(", shader_source) and not re.search(
+        r"\bfloat\s+gmLum\s*\(", shader_source
+    ):
+        shader_source = (
+            "float gmLum(vec3 color) { return dot(color, vec3(0.299, 0.587, 0.114)); }\n"
+            + shader_source
+        )
+    # GLES 3.00 requires an explicitly declared fragment output.
+    shader_source = re.sub(r"\bgl_FragColor\b", "fragColor", shader_source)
+    return shader_source
+
+# Reviewed two-pass effects: one content texture, one same-size intermediate buffer,
+# one target in pass 0, and a final pass 1. This is intentionally a pinned subset.
+RUNNABLE_MULTIPASS_SOURCE_IDS = frozenset({
+    "nova.effect.bccfastfilmglow",
+    "nova.effect.gaussianblur",
+    "nova.effect.blurrr.box",
+    "nova.effect.blurrr.channel",
+    "nova.effect.blurrr.defocus",
+    "nova.effect.blurrr.dream",
+    "nova.effect.blurrr.edgesoftness",
+    "nova.effect.blurrr.focuspull",
+    "nova.effect.blurrr.frostedglass",
+    "nova.effect.blurrr.grain",
+    "nova.effect.blurrr.highpass",
+    "nova.effect.blurrr.mirror",
+    "nova.effect.blurrr.tilt",
+    "nova.effect.blurrr.usm",
+    "nova.effect.ultramotion.anamorphic",
+    "nova.effect.ultramotion.circularmaskgauss",
+    "nova.effect.ultramotion.deepbloom",
+    "nova.effect.ultramotion.dreambloom",
+    "nova.effect.ultramotion.fakehdr",
+    "nova.effect.ultramotion.glowclassic",
+    "nova.effect.ultramotion.halation",
+    "nova.effect.ultramotion.chromaticglow",
+    "nova.effect.ultramotion.edgeblur",
+    "nova.effect.aeradialblur",
+    "nova.effect.bccpyramidblur",
+    "nova.effect.bccultraglow",
+    "nova.effect.dropshadow",
+    "nova.effect.glow",
+    "nova.effect.sglow",
+    "nova.effect.sultraglow",
+    "nova.effect.szglow",
+    "nova.effect.ultramotion.hexagonblur",
+    "nova.effect.vegasunsharpmask",
+})
+
+# Control types map to the actual GLSL type and the GLES uniform setter.
+GLSL_CONTROL_UNIFORMS = {
+    "slider": ("float", "Float"),
+    "spinner": ("float", "Float"),
+    "float": ("float", "Float"),
+    "switch": ("bool", "Bool"),
+    "selector": ("int", "Int"),
+    "color": ("vec4", "Vec4"),
+    "point": ("vec2", "Vec2"),
+    # hue-disc remains catalog-only: its shader contract is a two-component
+    # (hue, saturation) vector, while PluginParams currently stores it as a
+    # scalar angle. Do not emit a broken scalar uniform until that value type
+    # is represented end-to-end in the editor and renderer.
+    "xyz": ("vec3", "Vec3"),
+    "orient": ("vec3", "Vec3"),
+}
+
+GLSL_HOST_UNIFORMS = {
+    "acScreenSize": ("vec2", "Vec2"),
+    "acResolution": ("vec2", "Vec2"),
+    "iResolution": ("vec2", "Vec2"),
+    "acTexelSize": ("vec2", "Vec2"),
+    "acTime": ("float", "Float"),
+    "acFrameDuration": ("float", "Float"),
+    "acIterationCount": ("int", "Int"),
+    "acAspect": ("float", "Float"),
+    "acEscalaDePixel": ("float", "Float"),
+    "acPass": ("int", "Int"),
+    "acRascunho": ("int", "Int"),
+    "acLayerSize": ("vec2", "Vec2"),
+    "acLayerCenter": ("vec2", "Vec2"),
+    "acLayerToScreen": ("mat4", "Mat4"),
+    # Host values with a well-defined 2D GLES meaning in the shared image pipeline.
+    "acEntradaDePe": ("int", "Int"),
+    "acShowGuides": ("bool", "Bool"),
+}
+
+# These source-SDK names are exact aliases of values already provided by the Ae GLES host.
+# Normalize identifiers before classification and source generation so no fake uniforms are emitted.
+GLSL_HOST_ALIASES = {
+    "acLayerNorm": "acScreenNorm",
+    "acTamanhoDaTela": "acScreenSize",
+    "acProporcaoDoNode": "acAspect",
+    "acTamanhoDaCamada": "acLayerSize",
+    # Source SDK iteration index is the current GLES pass index.
+    "acIteration": "acPass",
+}
+
+def normalize_nodevideo_viewport_ratio(shader_source: str) -> str:
+    """Lower NodeVideo's scalar aspect alias to its 2D viewport-ratio contract.
+
+    The host exposes acAspect as a scalar width/height ratio. NodeVideo sources
+    may still swizzle the alias as a vec2 (for example .xy or .yx). Lower only
+    x/y swizzles to the corresponding scalar components; unsupported z/w
+    swizzles remain unchanged and will fail the GLES compiler instead of being
+    silently assigned fabricated values.
+    """
+    if not re.search(r"(?m)^\s*#\s*define\s+_viewport_ratio\s+acAspect\s*$", shader_source):
+        return shader_source
+    if not re.search(r"\b_viewport_ratio\.[xy]{1,4}\b", shader_source):
+        return shader_source
+
+    def lower_swizzle(match: re.Match[str]) -> str:
+        swizzle = match.group(1)
+        components = ["acAspect" if component == "x" else "1.0" for component in swizzle]
+        if len(components) == 1:
+            return components[0]
+        return f"vec{len(components)}({', '.join(components)})"
+
+    return re.sub(r"\b_viewport_ratio\.([xy]{1,4})\b", lower_swizzle, shader_source)
+
+
+def normalize_gles_host_symbols(shader_source: str) -> str:
+    for source_name, host_name in GLSL_HOST_ALIASES.items():
+        shader_source = re.sub(rf"\b{re.escape(source_name)}\b", host_name, shader_source)
+    return shader_source
+
 def is_auto_gles_candidate(
     source_stage: str,
     source_impl: str,
@@ -421,40 +714,24 @@ def is_auto_gles_candidate(
     xml_root: ET.Element | None,
     shader_source: str,
 ) -> bool:
-    """Conservative gate for one-pass GLES3 shaders with same-frame content aliases."""
+    """Conservative structural gate for one-input, one-pass GLES3 image shaders."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return False
-    original_shader_source = shader_source
-    shader_source = normalize_gles_shader_source(shader_source)
-    if shader_source is None:
+    shader_source = normalize_gles_host_symbols(strip_glsl_comments(shader_source))
+    # Some catalogue rows are tagged as image effects but embed vertex-stage code.
+    # The Android renderer currently compiles only fragment-stage image shaders.
+    if is_vertex_stage_shader_source(shader_source):
         return False
-    # The fullscreen GLES adapter does not provide the source engine's vertex-stage
-    # initialization helpers. Do not silently compile these as fragment-only effects.
-    if re.search(r"\bvertShaderInit\s*\(", _mask_glsl_comments(shader_source)):
-        return False
-    # Keep true read-only stage varyings out of the fullscreen fragment path.
-    # Writable legacy globals are normalized away by normalize_gles_shader_source.
-    original_code = _mask_glsl_comments(original_shader_source)
-    for match in re.finditer(
-        r"\\bvarying\\s+(?:(?:lowp|mediump|highp)\\s+)?(?:mat[234]|vec[234]|float|int|bool)\\s+([A-Za-z_]\\w*)\\s*;",
-        original_code,
-    ):
-        identifier = match.group(1)
-        if not re.search(
-            rf"\\b{re.escape(identifier)}\\b\\s*(?:=(?!=)|\\+=|-=|\\*=|/=|\\+\\+|--)",
-            original_code[match.end():],
-        ):
-            return False
     if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
         return False
     params_node = xml_root.find("params") if xml_root is not None else None
     nodes = list(params_node) if params_node is not None else []
     textures = [node for node in nodes if node.tag.lower() == "texture"]
-    texture_ids = single_pass_content_texture_ids(textures)
     controls = [
         node for node in nodes
         if node.tag.lower() not in ("texture", "section", "tip")
     ]
+    texture_ids = single_pass_content_texture_ids(textures)
     if texture_ids is None:
         return False
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
@@ -464,29 +741,31 @@ def is_auto_gles_candidate(
         return False
     if len(set(ids)) != len(ids):
         return False
-    if normalize_legacy_texture2dcv(xml_root, shader_source) is None:
-        return False
-    if not has_compatible_source_uniform_declarations(xml_root, shader_source):
+    # This runtime generates the host and parameter uniform declarations itself.
+    # Extension/version directives would be placed after generated precision declarations.
+    if re.search(r"\buniform\b", shader_source):
         return False
     if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
         return False
+    # 3D mesh vertex attributes are not present in the 2D fullscreen-quad path.
     if re.search(r"\bvs_(?:COLOR\d+|TEXCOORD[1-9]\d*)\b", shader_source):
         return False
-    # The Android fullscreen quad cannot provide custom varying/attribute interfaces.
-    if re.search(r"\b(?:varying|attribute)\b", shader_source):
-        return False
-    host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
+    host_tokens = unresolved_gles_host_tokens(shader_source)
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return False
     sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
     if sampler_names - set(texture_ids):
         return False
-    # All aliases resolve to the same content frame; reject non-2D sampler coordinates.
+    # Every declared sampler is an alias of the same 2D current-frame input.
     for texture_id in texture_ids:
-        for call in re.finditer(rf"\btexture\s*\(\s*{re.escape(texture_id)}\s*,([^;]+?)\)", shader_source):
+        for call in re.finditer(
+            rf"\btexture\s*\(\s*{re.escape(texture_id)}\s*,([^;]+?)\)",
+            shader_source,
+        ):
             coordinate = call.group(1)
             if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", coordinate):
                 return False
+    # Reject source globals that are not declared in the shader or XML controls.
     declared_private = set(re.findall(
         r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler2D)\s+(_[A-Za-z]\w*)",
         shader_source,
@@ -496,6 +775,7 @@ def is_auto_gles_candidate(
     unknown_private = set(re.findall(r"\b_[A-Za-z]\w*\b", shader_source)) - declared_private - macro_private - parameter_ids
     if unknown_private:
         return False
+    # Some NodeVideo snippets depend on host-injected Unity matrix globals.
     if re.search(r"\bhlslcc_mtx[A-Za-z0-9_]*\b", shader_source):
         return False
     return True
@@ -511,18 +791,19 @@ def auto_gles_candidate_rejection_reason(
     """Explain why a single-pass image GLSL candidate is not in the GLES runtime."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return "not_single_pass_image_glsl"
-    normalized_shader = normalize_gles_shader_source(shader_source)
-    if normalized_shader is None:
-        return "unsupported_legacy_shader_wrapper"
-    if re.search(r"\bvertShaderInit\s*\(", _mask_glsl_comments(normalized_shader)):
+    shader_source = normalize_gles_host_symbols(strip_glsl_comments(shader_source))
+    if re.search(r"\bvertShaderInit\s*\(", shader_source):
         return "unsupported_vertex_stage_helper"
+    if is_vertex_stage_shader_source(shader_source):
+        return "unsupported_vertex_interface"
     if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
         return "missing_or_disabled_xml_catalog"
     params_node = xml_root.find("params")
     nodes = list(params_node) if params_node is not None else []
     textures = [node for node in nodes if node.tag.lower() == "texture"]
     controls = [node for node in nodes if node.tag.lower() not in ("texture", "section", "tip")]
-    if single_pass_content_texture_ids(textures) is None:
+    texture_ids = single_pass_content_texture_ids(textures)
+    if texture_ids is None:
         return "texture_contract_not_content_alias_inputs"
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
         return "unsupported_parameter_control_type"
@@ -531,23 +812,23 @@ def auto_gles_candidate_rejection_reason(
         return "invalid_parameter_id"
     if len(set(ids)) != len(ids):
         return "duplicate_parameter_id"
-    if not has_compatible_source_uniform_declarations(xml_root, shader_source):
+    if re.search(r"\buniform\b", shader_source):
         return "source_declares_uniforms"
     if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
         return "shader_version_or_extension_directive"
     if re.search(r"\bvs_(?:COLOR\d+|TEXCOORD[1-9]\d*)\b", shader_source):
         return "mesh_vertex_attribute_dependency"
-    if re.search(r"\b(?:varying|attribute)\b", shader_source):
-        return "unsupported_vertex_interface"
-    host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
+    host_tokens = unresolved_gles_host_tokens(shader_source)
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return "unsupported_host_uniform"
-    texture_ids = single_pass_content_texture_ids(textures) or []
     sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
     if sampler_names - set(texture_ids):
         return "undeclared_external_sampler"
     for texture_id in texture_ids:
-        for call in re.finditer(rf"\btexture\s*\(\s*{re.escape(texture_id)}\s*,([^;]+?)\)", shader_source):
+        for call in re.finditer(
+            rf"\btexture\s*\(\s*{re.escape(texture_id)}\s*,([^;]+?)\)",
+            shader_source,
+        ):
             if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", call.group(1)):
                 return "unsupported_texture_coordinate_shape"
     declared_private = set(re.findall(
@@ -572,7 +853,7 @@ def is_auto_gles_multipass_candidate(
     xml_root: ET.Element | None,
     shader_source: str,
 ) -> bool:
-    """Strict structural adapter gate for any supported multi-pass/single-buffer GLES chain."""
+    """Strict adapter gate for the pinned two-pass/single-buffer GLES subset."""
     if (
         source_stage != "image"
         or source_impl != "glsl"
@@ -583,6 +864,7 @@ def is_auto_gles_multipass_candidate(
     ):
         return False
 
+    shader_source = normalize_gles_host_symbols(strip_glsl_comments(shader_source))
     params_node = xml_root.find("params")
     nodes = list(params_node) if params_node is not None else []
     textures = [node for node in nodes if node.tag.lower() == "texture"]
@@ -601,7 +883,7 @@ def is_auto_gles_multipass_candidate(
         return False
     input_nodes = [node for node in textures if node.get("id") == "inputImg"]
     buffer_nodes = [node for node in textures if node.get("id") != "inputImg"]
-    if len(input_nodes) != 1 or input_nodes[0].get("src") != "content":
+    if len(input_nodes) != 1 or texture_source_type(input_nodes[0]) != "content":
         return False
     if not buffer_nodes or any(node.get("src") != "buffer" for node in buffer_nodes):
         return False
@@ -646,8 +928,6 @@ def is_auto_gles_multipass_candidate(
 
     if "acPass" not in shader_source:
         return False
-    if normalize_legacy_texture2dcv(xml_root, shader_source) is None:
-        return False
     if re.search(r"\buniform\b", shader_source):
         return False
     if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
@@ -659,7 +939,7 @@ def is_auto_gles_multipass_candidate(
     if re.search(r"\b(?:samplerCube|sampler2DArray|imageStore|imageLoad)\b", shader_source):
         return False
 
-    host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
+    host_tokens = unresolved_gles_host_tokens(shader_source)
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return False
     sampler_calls = set(re.findall(
@@ -760,6 +1040,54 @@ def parse_options(node: ET.Element) -> list[str]:
         (child.get("label-en") or child.get("label") or child.get("value"))
     ]
 
+def add_sblurmocurves_endpoint_controls(effect_id: str, xml_root: ET.Element | None, shader_source: str) -> list[str]:
+    """Expose independent end-of-shutter controls required by the S_BlurMoCurves shader.
+
+    The bundled XML snapshot contains the start controls but the shader consumes
+    matching *Fim uniforms for the shutter end. Clone the source control schema,
+    including bounds/defaults, while giving every endpoint its own parameter ID
+    and localized label. This preserves real start/end motion instead of aliasing
+    the end values to the start values.
+    """
+    if effect_id != "nova.effect.sblurmocurves" or xml_root is None:
+        return []
+    params = xml_root.find("params")
+    if params is None:
+        raise ValueError(f"{effect_id}: missing params node for shutter endpoint controls")
+
+    endpoint_specs = (
+        ("centerFim", "center", "中心（结束）"),
+        ("zDistFim", "zDist", "缩放距离（结束）"),
+        ("rotateFim", "rotate", "旋转角度（结束）"),
+        ("shiftXFim", "shiftX", "水平偏移（结束）"),
+        ("shiftYFim", "shiftY", "垂直偏移（结束）"),
+    )
+    by_id = {
+        node.get("id"): node
+        for node in list(params)
+        if node.get("id")
+    }
+    added: list[str] = []
+    for endpoint_id, start_id, label in endpoint_specs:
+        if not re.search(rf"\b{re.escape(endpoint_id)}\b", shader_source):
+            continue
+        if endpoint_id in by_id:
+            continue
+        source = by_id.get(start_id)
+        if source is None or source.tag.lower() not in ("point", "slider", "spinner", "float"):
+            raise ValueError(
+                f"{effect_id}: cannot create {endpoint_id}; native start control {start_id} is missing"
+            )
+        attrs = dict(source.attrib)
+        attrs["id"] = endpoint_id
+        attrs["label"] = label
+        attrs["label-en"] = label
+        clone = ET.SubElement(params, source.tag, attrs)
+        by_id[endpoint_id] = clone
+        added.append(endpoint_id)
+    return added
+
+
 def parse_param(node: ET.Element):
     tag = node.tag.lower()
     ident = node.get("id")
@@ -833,8 +1161,6 @@ def main() -> int:
     runnable_multipass_source_ids: list[str] = []
     single_pass_rejection_counts: dict[str, int] = {}
     single_pass_rejection_ids: dict[str, list[str]] = {}
-    texture_contract_rejection_groups: dict[str, int] = {}
-    texture_contract_rejection_ids: dict[str, list[str]] = {}
     shared_entries: list[dict] = []
     excluded_controllers: list[dict] = []
     execution_plan: list[dict] = []
@@ -872,8 +1198,27 @@ def main() -> int:
                     try:
                         xml_root = ET.fromstring(archive.read("effects_xml/" + xml_name))
                         shader_source = (xml_root.findtext("shader") or "").strip()
+                        add_sblurmocurves_endpoint_controls(effect_id, xml_root, shader_source)
+                        if shader_source:
+                            shader_source = normalize_gles_reserved_identifiers(shader_source)
+                            shader_source = normalize_gles_host_symbols(shader_source)
+                            shader_source = normalize_nodevideo_viewport_ratio(shader_source)
+                            shader_source = normalize_reorient_sphere_orientation(shader_source, xml_root)
                         passes_node = xml_root.find("passes")
                         pass_count = len(list(passes_node)) if passes_node is not None else 0
+                        # Normalize only the single-pass, one-content-input contract.
+                        # Never rewrite intermediate-buffer or multipass sampler calls here.
+                        if pass_count == 0:
+                            params_for_textures = xml_root.find("params")
+                            texture_inputs = [
+                                node for node in (list(params_for_textures) if params_for_textures is not None else [])
+                                if node.tag.lower() == "texture"
+                            ]
+                            alias_ids = single_pass_content_texture_ids(texture_inputs)
+                            if alias_ids is not None:
+                                shader_source = normalize_single_pass_gles_shader_source(
+                                    shader_source, set(alias_ids)
+                                )
                         params_node = xml_root.find("params")
                         for node in list(params_node) if params_node is not None else []:
                             if node.tag.lower() not in KNOWN_PARAM_TAGS:
@@ -898,11 +1243,6 @@ def main() -> int:
                 raw_category = (item.get("category") or "other").strip().lower()
                 source_stage = (item.get("stage") or "image").strip().lower()
                 source_impl = (item.get("impl") or "none").strip().lower()
-                if source_impl == "glsl" and source_stage == "image" and shader_source:
-                    shader_source = normalize_legacy_glsl_reserved_identifiers(shader_source)
-                    normalized_shader = normalize_legacy_texture2dcv(xml_root, shader_source)
-                    if normalized_shader is not None:
-                        shader_source = normalized_shader
                 category_label = "Nova · " + CATEGORY_ZH.get(raw_category, "其他效果")
                 if source_impl == "glsl" and source_stage == "image" and pass_count <= 1 and shader_source:
                     execution_class = "glsl_image_single_pass_candidates"
@@ -961,29 +1301,6 @@ def main() -> int:
                     )
                     single_pass_rejection_counts[rejection_reason] = single_pass_rejection_counts.get(rejection_reason, 0) + 1
                     single_pass_rejection_ids.setdefault(rejection_reason, []).append(effect_id)
-                    if rejection_reason == "texture_contract_not_content_alias_inputs":
-                        params_node = xml_root.find("params") if xml_root is not None else None
-                        texture_nodes = [node for node in list(params_node) if node.tag.lower() == "texture"] if params_node is not None else []
-                        source_counts: dict[str, int] = {}
-                        extra_attributes: set[str] = set()
-                        extra_attribute_values: dict[str, set[str]] = {}
-                        for texture_node in texture_nodes:
-                            source = texture_node.get("src", "<missing>")
-                            source_counts[source] = source_counts.get(source, 0) + 1
-                            for attribute, value in texture_node.attrib.items():
-                                if attribute not in {"id", "src"}:
-                                    extra_attributes.add(attribute)
-                                    extra_attribute_values.setdefault(attribute, set()).add(value)
-                        signature = json.dumps({
-                            "texture_count": len(texture_nodes),
-                            "sources": dict(sorted(source_counts.items())),
-                            "extra_attributes": sorted(extra_attributes),
-                            "extra_attribute_values": {
-                                key: sorted(values) for key, values in sorted(extra_attribute_values.items())
-                            },
-                        }, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-                        texture_contract_rejection_groups[signature] = texture_contract_rejection_groups.get(signature, 0) + 1
-                        texture_contract_rejection_ids.setdefault(signature, []).append(effect_id)
                 if effect_id in RUNNABLE_SOURCE_IDS or is_single_pass_runtime or is_multipass_runtime:
                     if not shader_source or execution_class not in (
                         "glsl_image_single_pass_candidates", "glsl_image_multipass"
@@ -994,10 +1311,6 @@ def main() -> int:
                     if not is_multipass_runtime and execution_class != "glsl_image_single_pass_candidates":
                         raise ValueError(f"{effect_id}: only the pinned two-pass adapter accepts multipass effects")
 
-                    normalized_shader_source = normalize_gles_shader_source(shader_source)
-                    if normalized_shader_source is None:
-                        raise ValueError(f"{effect_id}: unsupported legacy shader wrapper")
-                    shader_source = normalized_shader_source
                     param_node = xml_root.find("params") if xml_root is not None else None
                     param_nodes = list(param_node) if param_node is not None else []
                     texture_nodes = [node for node in param_nodes if node.tag.lower() == "texture"]
@@ -1017,7 +1330,7 @@ def main() -> int:
                     if is_multipass_runtime:
                         input_texture_nodes = [
                             node for node in texture_nodes
-                            if node.get("id") == "inputImg" and node.get("src") == "content"
+                            if node.get("id") == "inputImg" and texture_source_type(node) == "content"
                         ]
                         buffer_texture_nodes = [
                             node for node in texture_nodes
@@ -1041,44 +1354,42 @@ def main() -> int:
                     if [p["id"] for p in params] != expected_param_ids:
                         raise ValueError(f"{effect_id}: parsed UI parameter list does not match its GLES uniform contract")
 
+                    shader_source = normalize_gles_host_symbols(shader_source)
+                    shader_source = normalize_gles_parameter_symbols(
+                        shader_source, {node.get("id", "") for node in control_nodes}
+                    )
                     declarations = []
                     uniform_rows = []
-                    shader_identifier_aliases = {}
                     for texture_node in texture_nodes:
                         texture_name = texture_node.get("id")
-                        shader_texture_name = glsl_uniform_name(texture_name)
-                        shader_identifier_aliases[texture_name] = shader_texture_name
-                        declarations.append(f"uniform sampler2D {shader_texture_name};")
+                        declarations.append(f"uniform sampler2D {texture_name};")
                         uniform_rows.append(
-                            f'UniformBinding {{ name: "{shader_texture_name}", kind: UniformKind::Sampler2D, texture_source: Some(TextureSource::Buffer), params: &[] }}'
+                            f'UniformBinding {{ name: "{texture_name}", kind: UniformKind::Sampler2D, texture_source: Some(TextureSource::Buffer), params: &[] }}'
                         )
                     for node in control_nodes:
                         control_type = node.tag.lower()
                         glsl_type, rust_kind = GLSL_CONTROL_UNIFORMS[control_type]
                         ident = node.get("id")
-                        shader_ident = glsl_uniform_name(ident)
-                        shader_identifier_aliases[ident] = shader_ident
-                        declarations.append(f"uniform {glsl_type} {shader_ident};")
+                        # Keep the public parameter id unchanged for the UI, but
+                        # use the normalized GLSL symbol in the shader/uniform binding.
+                        uniform_ident = normalize_gles_parameter_symbol(ident)
+                        declarations.append(f"uniform {glsl_type} {uniform_ident};")
                         if control_type in ("xyz", "orient"):
                             vector_params = [f"{ident}_{axis}" for axis in ("x", "y", "z")]
                             params_source = ", ".join(rust_str(value) for value in vector_params)
                             uniform_rows.append(
-                                f'UniformBinding {{ name: "{shader_ident}", kind: UniformKind::Vec3, texture_source: None, params: &[{params_source}] }}'
+                                f'UniformBinding {{ name: "{uniform_ident}", kind: UniformKind::Vec3, texture_source: None, params: &[{params_source}] }}'
                             )
                         else:
                             uniform_rows.append(
-                                f'UniformBinding {{ name: "{shader_ident}", kind: UniformKind::{rust_kind}, texture_source: None, params: &["{ident}"] }}'
+                                f'UniformBinding {{ name: "{uniform_ident}", kind: UniformKind::{rust_kind}, texture_source: None, params: &["{ident}"] }}'
                             )
 
                     host_names = [
                         name for name in GLSL_HOST_UNIFORMS
                         if re.search(rf"\b{re.escape(name)}\b", shader_source)
                     ]
-                    unknown_host_uniforms = sorted(
-                        set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
-                        - set(GLSL_HOST_UNIFORMS)
-                        - {"acScreenNorm"}
-                    )
+                    unknown_host_uniforms = sorted(unresolved_gles_host_tokens(shader_source) - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"})
                     if unknown_host_uniforms:
                         raise ValueError(
                             f"{effect_id}: unsupported host uniforms {unknown_host_uniforms!r}"
@@ -1090,10 +1401,6 @@ def main() -> int:
                             f'UniformBinding {{ name: "{name}", kind: UniformKind::{rust_kind}, texture_source: None, params: &[] }}'
                         )
 
-                    if not has_compatible_source_uniform_declarations(xml_root, shader_source):
-                        raise ValueError(f"{effect_id}: source uniform declarations do not match the XML/host contract")
-                    # Keep manifest/parameter IDs unchanged; only the GLES uniform namespace is aliased.
-                    shader_source = rename_glsl_identifiers(shader_source, shader_identifier_aliases)
                     manifest["description"] = (
                         "GLES3 双 Pass 执行入口已接入；仍需设备像素验收。"
                         if is_multipass_runtime
@@ -1108,7 +1415,7 @@ def main() -> int:
                         "in vec2 acScreenNorm;",
                         "out vec4 fragColor;",
                         *declarations,
-                        strip_compatible_source_uniform_declarations(shader_source),
+                        shader_source,
                         "",
                     ])
                     shader_dir = out / "nova-runnable-shaders"
@@ -1140,8 +1447,6 @@ def main() -> int:
                             f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, scale: 1.0 }}'
                             for node in texture_nodes
                         ]
-                        # Structural validation above is the allowlist: accept any archive ID
-                        # whose complete texture/pass/uniform contract matches this executor.
                         runnable_multipass_source_ids.append(effect_id)
                     else:
                         pass_source = "    passes: &[PassSpec { scale: 1.0, targets: &[], skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[] }],\n"
@@ -1224,9 +1529,9 @@ def main() -> int:
         )
     if len(runnable_manifests) < 616 or len(runnable_multipass_source_ids) < 33:
         raise SystemExit(
-            "Nova GLES runtime fell below the reviewed baseline of 583 single-pass + 33 multipass effects; "
+            "Nova GLES runtime fell below the reviewed baseline of at least 583 single-pass + 33 multipass effects; "
             f"got total={len(runnable_manifests)}, single-pass={len(runnable_manifests) - len(runnable_multipass_source_ids)}, "
-            f"multipass={len(runnable_multipass_source_ids)}, runnable_ids={runnable_source_ids!r}, skipped={skipped!r}"
+            f"multipass={len(runnable_multipass_source_ids)}"
         )
     (out / "nova-effects-catalog.json").write_text(
         json.dumps({
@@ -1277,23 +1582,12 @@ def main() -> int:
         "execution_groups": dict(sorted(execution_groups.items())),
         "single_pass_gles_rejection_counts": dict(sorted(single_pass_rejection_counts.items())),
         "single_pass_gles_rejection_ids": {key: sorted(value) for key, value in sorted(single_pass_rejection_ids.items())},
-        "texture_contract_rejection_groups": dict(sorted(texture_contract_rejection_groups.items())),
-        "texture_contract_rejection_ids": {key: sorted(value) for key, value in sorted(texture_contract_rejection_ids.items())},
         "skipped": dict(sorted(skipped.items())),
     }
     (out / "nova-import-report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    print("Nova metadata catalogue import:", json.dumps({
-        "catalog_entries": report["catalog_entries"],
-        "visual_effect_entries": report["discoverable_effect_entries"],
-        "runnable_effects": report["runnable_effects"],
-        "single_pass": report["runnable_single_pass_effects"],
-        "multi_pass": report["runnable_multipass_effects"],
-        "catalog_only": report["catalog_only_effects"],
-        "excluded_nonvisual_controls": report["excluded_controller_effects"],
-        "execution_groups": report["execution_groups"],
-    }, ensure_ascii=False))
+    print("Nova metadata catalogue import:", json.dumps(report, ensure_ascii=False))
     return 0
 
 if __name__ == "__main__":
