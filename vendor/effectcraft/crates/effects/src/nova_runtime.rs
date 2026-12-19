@@ -220,6 +220,36 @@ fn layer_progress(ctx: &EffectCtx) -> f64 {
     )
 }
 
+/// Layer rectangle and origin normalized to the current input texture.
+fn layer_buffer_geometry(
+    layer_size: [f64; 2],
+    offset: [f64; 2],
+    scale: f64,
+    width: u32,
+    height: u32,
+) -> ([f32; 2], [f32; 2]) {
+    if width == 0 || height == 0 || !scale.is_finite() || scale <= 0.0 {
+        return ([1.0, 1.0], [0.0, 0.0]);
+    }
+    let dimensions = [
+        layer_size[0] * scale / f64::from(width),
+        layer_size[1] * scale / f64::from(height),
+    ];
+    let origin = [
+        offset[0] / f64::from(width),
+        offset[1] / f64::from(height),
+    ];
+    if dimensions.iter().any(|v| !v.is_finite() || *v <= 0.0 || *v > 4.0)
+        || origin.iter().any(|v| !v.is_finite() || v.abs() > 4.0)
+    {
+        return ([1.0, 1.0], [0.0, 0.0]);
+    }
+    (
+        [dimensions[0] as f32, dimensions[1] as f32],
+        [origin[0] as f32, origin[1] as f32],
+    )
+}
+
 fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let (Some(definition), Some(manifest)) =
         (NOVA_DEFINITIONS.get(index), runnable_manifests().get(index))
@@ -233,17 +263,11 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let width = buf.img.width;
     let height = buf.img.height;
     let progress = layer_progress(ctx);
-    let layer_size = [
-        (ctx.layer_size[0] * buf.scale / f64::from(width)).clamp(0.0, 1.0) as f32,
-        (ctx.layer_size[1] * buf.scale / f64::from(height)).clamp(0.0, 1.0) as f32,
-    ];
     // Buf.offset is the authoritative mapping from layer-space origin to the
     // current effect buffer; cover/rebase/padding operations update it together
     // with the pixel storage, including non-centered left/top growth.
-    let layer_origin = [
-        (buf.offset[0] / f64::from(width)).clamp(-4.0, 4.0) as f32,
-        (buf.offset[1] / f64::from(height)).clamp(-4.0, 4.0) as f32,
-    ];
+    let (layer_size, layer_origin) =
+        layer_buffer_geometry(ctx.layer_size, buf.offset, buf.scale, width, height);
     let result = {
         let mut frame = PluginFrame {
             width,
@@ -348,6 +372,35 @@ mod tests {
         assert!(!nova_multipass_allocation_is_safe(320, 180, 9, 4));
         // Single-pass effects retain the existing allocation path.
         assert!(nova_multipass_allocation_is_safe(3840, 2160, 1, 16));
+    }
+
+    #[test]
+    fn layer_geometry_uniforms_follow_real_buffer_offset_and_scale() {
+        let (size, origin) = layer_buffer_geometry([100.0, 50.0], [20.0, 10.0], 1.0, 200, 100);
+        assert_eq!(size, [0.5, 0.5]);
+        assert_eq!(origin, [0.1, 0.1]);
+
+        // Rebased/padded buffers move the layer origin with their pixel storage.
+        let (padded_size, padded_origin) = layer_buffer_geometry([100.0, 50.0], [40.0, 30.0], 1.0, 220, 120);
+        assert!((padded_size[0] - 100.0 / 220.0).abs() < 1e-6);
+        assert!((padded_origin[0] - 40.0 / 220.0).abs() < 1e-6);
+        assert!((padded_origin[1] - 30.0 / 120.0).abs() < 1e-6);
+
+        // Preview scale is applied before normalizing the source layer rectangle.
+        let (preview_size, preview_origin) = layer_buffer_geometry([200.0, 100.0], [10.0, 5.0], 0.5, 120, 70);
+        assert!((preview_size[0] - 100.0 / 120.0).abs() < 1e-6);
+        assert!((preview_size[1] - 50.0 / 70.0).abs() < 1e-6);
+        assert!((preview_origin[0] - 10.0 / 120.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn layer_geometry_uniforms_fail_safe_for_invalid_dimensions() {
+        let (size, origin) = layer_buffer_geometry([100.0, 50.0], [0.0, 0.0], f64::NAN, 200, 100);
+        assert_eq!(size, [1.0, 1.0]);
+        assert_eq!(origin, [0.0, 0.0]);
+        let (size, origin) = layer_buffer_geometry([f64::INFINITY, 50.0], [0.0, 0.0], 1.0, 200, 100);
+        assert_eq!(size, [1.0, 1.0]);
+        assert_eq!(origin, [0.0, 0.0]);
     }
 
     #[test]
