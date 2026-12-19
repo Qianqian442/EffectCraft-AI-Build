@@ -139,6 +139,12 @@ jobs:
           assert first["native_adapter_links"] == 21, first
           assert report["native_adapter_links"] == 21, report
           assert len(adapter_defs) == 21, len(adapter_defs)
+          assert all(item.get("novaSourceId") and item.get("novaCompatibleAdapter")
+                     for item in adapter_defs.values())
+          print("AM native adapter kinds:", {
+              kind: sum(1 for item in adapter_defs.values() if item.get("novaCompatibilityKind") == kind)
+              for kind in ("clean-room-mit-approximation", "reused-existing-native")
+          })
           assert all(
               item.get("status") == "ok"
               and (item.get("native") is True or item.get("sksl"))
