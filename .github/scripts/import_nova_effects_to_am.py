@@ -641,6 +641,82 @@ def main() -> int:
     # All unmatched Nova definitions remain non-applicable/pending.
     native_adapter_report = apply_cleanroom_native_crosswalk(effects, items)
 
+    # Crosswalk reuse can attach one Nova source ID to an existing native Kadro
+    # definition while the metadata importer has already created a pending Nova
+    # card for the same source ID. Keep the real native definition in the browser
+    # index and leave the duplicate JSON file untouched for data recovery.
+    current_index = json.loads(index_path.read_text(encoding="utf-8"))
+    if not isinstance(current_index, list):
+        raise SystemExit("AbsentMotion effect index is not a JSON array after import")
+    source_groups: dict[str, list[tuple[int, str, dict]]] = {}
+    for position, key_value in enumerate(current_index):
+        key = str(key_value)
+        definition_path = effects / f"{key}.json"
+        if not definition_path.is_file():
+            continue
+        try:
+            definition = json.loads(definition_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(definition, dict):
+            continue
+        source_identity = str(definition.get("novaSourceId", "")).strip().casefold()
+        if source_identity:
+            source_groups.setdefault(source_identity, []).append((position, key, definition))
+
+    duplicate_keys_to_unindex: set[str] = set()
+    for source_identity, group in source_groups.items():
+        if len(group) <= 1:
+            continue
+        renderable = [
+            entry for entry in group
+            if (entry[2].get("native") is True or bool(entry[2].get("sksl")))
+            and entry[2].get("status", "ok") != "pending"
+        ]
+        if len(renderable) != 1:
+            candidates = [
+                {"key": key, "native": definition.get("native") is True,
+                 "has_sksl": bool(definition.get("sksl")),
+                 "status": definition.get("status", "ok"),
+                 "adapter": definition.get("novaCompatibleAdapter")}
+                for _, key, definition in group
+            ]
+            raise SystemExit(
+                f"Duplicate Nova source ID {source_identity!r} has no unique verified native keeper: {candidates!r}"
+            )
+        keeper_key = renderable[0][1]
+        duplicate_keys_to_unindex.update(key for _, key, _ in group if key != keeper_key)
+
+    if duplicate_keys_to_unindex:
+        current_index = [key for key in current_index if str(key) not in duplicate_keys_to_unindex]
+        index_path.write_text(json.dumps(current_index, ensure_ascii=False, indent=1) + "\\n", encoding="utf-8")
+        print(json.dumps({
+            "deduplicated_nova_index_keys": sorted(duplicate_keys_to_unindex),
+            "preserved_native_json_files": True,
+            "unique_nova_index_source_ids": sum(1 for group in source_groups.values() if group),
+        }, ensure_ascii=False))
+
+    # Re-read the final index: adapters may have appended native definitions,
+    # and the dedupe above must be reflected in the import report.
+    merged = json.loads(index_path.read_text(encoding="utf-8"))
+    indexed_source_ids: list[str] = []
+    for key_value in merged:
+        definition_path = effects / f"{key_value}.json"
+        if not definition_path.is_file():
+            continue
+        try:
+            definition = json.loads(definition_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(definition, dict) and definition.get("novaSourceId"):
+            indexed_source_ids.append(str(definition["novaSourceId"]).strip().casefold())
+    expected_source_ids = {str(item.get("source_id", "")).strip().casefold() for item in items if item.get("source_id")}
+    indexed_expected = [value for value in indexed_source_ids if value in expected_source_ids]
+    if len(indexed_expected) != len(expected_source_ids) or set(indexed_expected) != expected_source_ids:
+        raise SystemExit(
+            f"Final AM index Nova identity mismatch: expected={len(expected_source_ids)}, indexed={len(indexed_expected)}, unique={len(set(indexed_expected))}"
+        )
+
     total_imported = len(already_imported) + len(new_defs)
     report = {
         "source_catalog_entries": len(items),
