@@ -1,4 +1,4 @@
-# [reuse-runtime-artifacts] Diagnose and fix AI assistant source-header anchor after successful effect imports.
+# [reuse-runtime-artifacts] Rebuild Ae APK with Export button integrated into native layout toolbar patch.
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for the Ae native-timeline touch fix.
 # [reuse-runtime-artifacts] Keep packaging retries on the pinned verified runtime bundle; avoid rebuilding Box64/FEXCore/QEMU/AEX.
 # AM portrait workspace is part of the Android validation/build path.
