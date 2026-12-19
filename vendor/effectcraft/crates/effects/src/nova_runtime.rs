@@ -237,12 +237,12 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
         (ctx.layer_size[0] * buf.scale / f64::from(width)).clamp(0.0, 1.0) as f32,
         (ctx.layer_size[1] * buf.scale / f64::from(height)).clamp(0.0, 1.0) as f32,
     ];
-    let effect_origin = ctx.env.host
-        .and_then(|host| host.layer_effect_origin())
-        .unwrap_or([0.0, 0.0]);
+    // Buf.offset is the authoritative mapping from layer-space origin to the
+    // current effect buffer; cover/rebase/padding operations update it together
+    // with the pixel storage, including non-centered left/top growth.
     let layer_origin = [
-        ((effect_origin[0] * buf.scale + buf.offset[0]) / f64::from(width)).clamp(-4.0, 4.0) as f32,
-        ((effect_origin[1] * buf.scale + buf.offset[1]) / f64::from(height)).clamp(-4.0, 4.0) as f32,
+        (buf.offset[0] / f64::from(width)).clamp(-4.0, 4.0) as f32,
+        (buf.offset[1] / f64::from(height)).clamp(-4.0, 4.0) as f32,
     ];
     let result = {
         let mut frame = PluginFrame {
