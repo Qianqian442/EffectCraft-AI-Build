@@ -43,8 +43,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y glslang-tools
 
-      - name: Compile the importer
-        run: python -m py_compile .github/scripts/build_nova_effect_runtime.py
+      - name: Compile the importer and run structural adapter regression tests
+        run: |
+          python -m py_compile .github/scripts/build_nova_effect_runtime.py
+          python -m unittest discover -s tests -p 'test_nova_*_adapter.py' -v
 
       - name: Test vec3 Euler orientation becomes a valid mat4 operand
         run: |
