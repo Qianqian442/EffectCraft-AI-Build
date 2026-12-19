@@ -150,7 +150,16 @@ def normalize_gles_parameter_symbols(shader_source: str, parameter_ids: set[str]
     for identifier in sorted(parameter_ids, key=len, reverse=True):
         replacement = normalize_gles_parameter_symbol(identifier)
         if replacement != identifier:
-            shader_source = re.sub(rf"\b{re.escape(identifier)}\b", replacement, shader_source)
+            if identifier == "length":
+                # Preserve GLSL's built-in length(vec*) call while renaming the
+                # source parameter uniform and its bare variable references.
+                shader_source = re.sub(
+                    r"\blength\b(?!\s*\()",
+                    replacement,
+                    shader_source,
+                )
+            else:
+                shader_source = re.sub(rf"\b{re.escape(identifier)}\b", replacement, shader_source)
     return shader_source
 
 
