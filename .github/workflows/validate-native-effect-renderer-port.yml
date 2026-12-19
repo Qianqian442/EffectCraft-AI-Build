@@ -58,7 +58,7 @@ jobs:
             grep -Fq "mod ${module};" target/effectcraft/crates/effects/src/lib.rs
             grep -Fq "v.extend(${module}::specs());" target/effectcraft/crates/effects/src/lib.rs
           done
-          grep -Fq 'nova.effect.bcc3dimageshatter' target/effectcraft/crates/effects/src/sim2.rs
+          grep -Fq 'pub(crate) fn bcc_image_shatter' target/effectcraft/crates/effects/src/sim2.rs
           grep -Fq 'name: "Card Dance（三维卡片舞）"' target/effectcraft/crates/effects/src/sim2/registry.rs
           grep -Fq 'nova.effect.bcc3dimageshatter' target/effectcraft/crates/effects/src/lib.rs
           grep -Fq 'No private dog reference photo supplied' target/effectcraft/crates/effects/src/lib.rs || true
