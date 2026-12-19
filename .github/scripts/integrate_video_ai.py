@@ -729,10 +729,8 @@ if "EFFECTCRAFT_AI_VIDEO_WORKER_V1" not in shell_text:
     insert_at = native_call.end()
     shell_text = shell_text[:insert_at] + "\n\n" + worker_block + "\n" + shell_text[insert_at:]
 
-shell_file.write_text(shell_text)if "EFFECTCRAFT_AI_VIDEO_WORKER_V1" not in shell_text:
-    if shell_text.count(shell_marker) != 1:
-        raise SystemExit("Could not uniquely locate the native-library/Gradle packaging boundary")
-    shell_text = shell_text.replace(shell_marker, shell_patch, 1)
+shell_file.write_text(shell_text)
+
 
 builder_file.write_text(builder_text)
 shell_file.write_text(shell_text)
