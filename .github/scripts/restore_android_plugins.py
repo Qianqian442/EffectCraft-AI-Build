@@ -99,7 +99,7 @@ def main() -> None:
         # Patch the EffectCraft persistence recipe. This is the source template from which
         # apps/effectcraft-android/src/lib.rs is generated on every build.
         anchor = (
-            '    inner.session.config = Some(std::sync::Arc::new(@ENGINE@::config::DirConfig::new(dir)));\\n'
+            '    inner.session.config = Some(std::sync::Arc::new(@ENGINE@::config::DirConfig::new(dir)));\n'
             '    inner.session.load_settings();'
         )
         if generator.count(anchor) != 1:
