@@ -6,6 +6,9 @@ on:
       - integration/novaeditor-source-parts-audit-20261219
     paths:
       - "tools/audit_novaeditor_source_parts.py"
+      - "tools/package_novaeditor_effect_engine_slice.py"
+      - "tools/inspect_nova_adapter_opportunities.py"
+      - ".github/scripts/build_nova_effect_runtime.py"
       - ".github/workflows/novaeditor-source-parts-audit.yml"
   pull_request:
     branches:
