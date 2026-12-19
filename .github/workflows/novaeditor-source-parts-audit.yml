@@ -1,0 +1,104 @@
+name: Audit and reconstruct NovaEditor 0.1128.0 source parts
+
+on:
+  push:
+    branches:
+      - integration/novaeditor-source-parts-audit-20261219
+    paths:
+      - "tools/audit_novaeditor_source_parts.py"
+      - ".github/workflows/novaeditor-source-parts-audit.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "tools/audit_novaeditor_source_parts.py"
+      - ".github/workflows/novaeditor-source-parts-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: novaeditor-source-parts-audit
+  cancel-in-progress: false
+
+jobs:
+  audit-and-reconstruct:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out audit tools
+        uses: actions/checkout@v4
+        with:
+          ref: integration/novaeditor-source-parts-audit-20261219
+          path: project
+          persist-credentials: false
+
+      - name: Fetch uploaded source part 01
+        uses: actions/checkout@v4
+        with:
+          ref: Qianqian442-patch-2
+          path: _nova_parts/part01
+          persist-credentials: false
+
+      - name: Fetch uploaded source part 02
+        uses: actions/checkout@v4
+        with:
+          ref: Qianqian442-patch-3
+          path: _nova_parts/part02
+          persist-credentials: false
+
+      - name: Fetch uploaded source part 03
+        uses: actions/checkout@v4
+        with:
+          ref: Qianqian442-patch-4
+          path: _nova_parts/part03
+          persist-credentials: false
+
+      - name: Fetch uploaded source part 04
+        uses: actions/checkout@v4
+        with:
+          ref: Qianqian442-patch-5
+          path: _nova_parts/part04
+          persist-credentials: false
+
+      - name: Fetch uploaded source part 05
+        uses: actions/checkout@v4
+        with:
+          ref: Qianqian442-patch-6
+          path: _nova_parts/part05
+          persist-credentials: false
+
+      - name: Fetch uploaded source part 06
+        uses: actions/checkout@v4
+        with:
+          ref: Qianqian442-patch-7
+          path: _nova_parts/part06
+          persist-credentials: false
+
+      - name: Fetch uploaded source part 07
+        uses: actions/checkout@v4
+        with:
+          ref: Qianqian442-patch-8
+          path: _nova_parts/part07
+          persist-credentials: false
+
+      - name: Fetch uploaded source part 08
+        uses: actions/checkout@v4
+        with:
+          ref: Qianqian442-patch-9
+          path: _nova_parts/part08
+          persist-credentials: false
+
+      - name: Audit ZIP CRCs and reconstruct the source tree
+        run: |
+          python3 project/tools/audit_novaeditor_source_parts.py \
+            --parts-root _nova_parts \
+            --output novaeditor-source-parts-audit.json
+
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: novaeditor-0.1128.0-source-parts-audit
+          path: novaeditor-source-parts-audit.json
+          if-no-files-found: error
