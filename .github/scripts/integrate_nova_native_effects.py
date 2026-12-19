@@ -208,6 +208,21 @@ def patch_effect_browser(path: Path, manifest_path: Path) -> None:
         if end < 0:
             raise SystemExit("Could not isolate existing Nova effect cover lookup")
         source = source[:start] + generated + "\n" + source[end:]
+        # Some prior cover manifests left orphaned cfg attributes immediately before the
+        # wildcard arm. Those cfg attributes unintentionally made the fallback conditional,
+        # so unknown effect IDs failed Rust's exhaustive-match check on builds without covers.
+        match_start = source.find("match id {", start)
+        match_end = source.find("\n    }\n}", match_start)
+        if match_start < 0 or match_end < 0:
+            raise SystemExit("Could not isolate the Nova effect cover match")
+        fallback = re.search(r"(?m)^\s*_ => None,", source[match_start:match_end])
+        if fallback is None:
+            source = source[:match_end] + "\n        _ => None," + source[match_end:]
+        else:
+            fallback_start = match_start + fallback.start()
+            prefix = source[match_start:fallback_start]
+            prefix = re.sub(r"(?:\s*#\[cfg\([^\]]+\)\]\s*)+$", "\n", prefix)
+            source = source[:match_start] + prefix + source[fallback_start:]
     else:
         anchor = 'pub(crate) const REVEAL_PRESETS_ID: &str = "fx-reveal-presets";\n'
         painter = COVER_HELPER[COVER_HELPER.index("/// Draw a processed reference-photo cover"):]
@@ -551,7 +566,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if time_end < 0:
         raise SystemExit("EffectCraft TIME_DEPENDENT list is malformed")
     time_block = current[time_start:time_end]
-    for effect_id in ("nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch", "nova.effect.ultramotion.hyperspace_3d", "nova.effect.ultramotion.vhsscanline", "nova.effect.ultramotion.starfield", "com.alightcreative.effects.star_tunnel_camera", "nova.effect.ultramotion.holomatrix_ii", "nova.effect.ultramotion.synthwave"):
+    for effect_id in ("com.alightcreative.effects.city_sdf", "nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch", "nova.effect.ultramotion.hyperspace_3d", "nova.effect.ultramotion.vhsscanline", "nova.effect.ultramotion.starfield", "com.alightcreative.effects.star_tunnel_camera", "nova.effect.ultramotion.holomatrix_ii", "nova.effect.ultramotion.synthwave"):
         line = f'    "{effect_id}",\n'
         if line not in time_block:
             time_block += line
