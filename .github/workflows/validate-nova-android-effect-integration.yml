@@ -133,6 +133,8 @@ jobs:
           """
           assert "acMissingHost" not in module.strip_glsl_comments(comment_source)
           assert not module.is_vertex_stage_shader_source(comment_source)
+          assert module.unresolved_gles_host_tokens("void main() { vec2 acLayerNorm = acScreenNorm; fragColor = vec4(acLayerNorm, 0.0, 1.0); }") == set()
+          assert module.unresolved_gles_host_tokens("void main() { float v = acMissingHost; }") == {"acMissingHost"}
           import xml.etree.ElementTree as ET
           comment_root = ET.fromstring("""
           <effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>
