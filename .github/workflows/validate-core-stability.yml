@@ -35,6 +35,11 @@ jobs:
         env:
           CARGO_BUILD_JOBS: '2'
         run: cargo test -p effectcraft-plugin --features wasm
+      - name: Test renderer and adaptive layer-cache budget
+        working-directory: vendor/effectcraft
+        env:
+          CARGO_BUILD_JOBS: '2'
+        run: cargo test -p effectcraft-render
       - name: Test export pipeline
         working-directory: vendor/effectcraft
         env:

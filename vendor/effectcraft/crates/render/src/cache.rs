@@ -50,7 +50,11 @@ struct Entry {
 struct Inner {
     map: HashMap<u64, Entry>,
     bytes: usize,
+    /// Current cache ceiling after applying Android memory pressure.
     budget: usize,
+    /// User/build-configured ceiling; Android's available-memory policy never exceeds it.
+    configured_budget: usize,
+    last_budget_check: web_time::Instant,
     clock: u64,
     hits: u64,
     misses: u64,
@@ -67,6 +71,28 @@ pub struct CacheStats {
     pub misses: u64,
 }
 
+
+fn parse_mem_available_bytes(meminfo: &str) -> Option<usize> {
+    let kb = meminfo.lines().find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        if key.trim() != "MemAvailable" {
+            return None;
+        }
+        value.split_whitespace().next()?.parse::<usize>().ok()
+    })?;
+    kb.checked_mul(1024)
+}
+
+fn budget_for_available_memory(configured: usize, available: usize) -> usize {
+    configured.min(available / 4)
+}
+
+#[cfg(target_os = "android")]
+fn system_available_memory_bytes() -> Option<usize> {
+    let meminfo = std::fs::read_to_string("/proc/meminfo").ok()?;
+    parse_mem_available_bytes(&meminfo)
+}
+
 impl Default for LayerCache {
     fn default() -> Self {
         LayerCache::new(1 << 30)
@@ -77,7 +103,17 @@ impl LayerCache {
     /// A cache holding at most `budget` bytes of pixels.
     pub fn new(budget: usize) -> LayerCache {
         LayerCache {
-            inner: Mutex::new(Inner { map: HashMap::new(), bytes: 0, budget, clock: 0, hits: 0, misses: 0, missed_at: HashMap::new() }),
+            inner: Mutex::new(Inner {
+                map: HashMap::new(),
+                bytes: 0,
+                budget,
+                configured_budget: budget,
+                last_budget_check: web_time::Instant::now(),
+                clock: 0,
+                hits: 0,
+                misses: 0,
+                missed_at: HashMap::new(),
+            }),
             disk: Mutex::new(None),
             store: Mutex::new(None),
             gate: Mutex::new(None),
@@ -96,6 +132,39 @@ impl LayerCache {
 
     fn gated(&self) -> bool {
         self.gate.lock().ok().and_then(|g| g.as_ref().map(|g| g.load(std::sync::atomic::Ordering::Relaxed))).unwrap_or(false)
+    }
+
+    /// Re-evaluate the Android RAM cache ceiling at most once every two seconds.
+    /// The disk cache remains available when memory pressure shrinks this in-memory cache.
+    fn refresh_memory_budget(&self) {
+        #[cfg(target_os = "android")]
+        {
+            let configured = {
+                let Ok(mut g) = self.inner.lock() else { return };
+                let now = web_time::Instant::now();
+                if now.duration_since(g.last_budget_check).as_secs() < 2 {
+                    return;
+                }
+                g.last_budget_check = now;
+                g.configured_budget
+            };
+            let Some(available) = system_available_memory_bytes() else { return };
+            let target = budget_for_available_memory(configured, available);
+            let Ok(mut g) = self.inner.lock() else { return };
+            g.budget = target;
+            if g.bytes > target {
+                let mut by_age: Vec<(u64, u64)> = g.map.iter().map(|(k, e)| (e.last_use, *k)).collect();
+                by_age.sort_unstable();
+                for (_, key) in by_age {
+                    if g.bytes <= target {
+                        break;
+                    }
+                    if let Some(entry) = g.map.remove(&key) {
+                        g.bytes -= entry.bytes;
+                    }
+                }
+            }
+        }
     }
 
     /// Attach (or detach) the disk cache. `salt` separates projects and footage versions (see
@@ -148,6 +217,7 @@ impl LayerCache {
     }
 
     pub fn get(&self, key: u64) -> Option<Arc<Buf>> {
+        self.refresh_memory_budget();
         let mut g = self.inner.lock().ok()?;
         g.clock += 1;
         let now = g.clock;
@@ -199,6 +269,7 @@ impl LayerCache {
     /// See [`LayerCache::insert`]: the buffer kept under `key` (`buf`, unless one was kept first
     /// or `buf` is too large to keep).
     fn insert_mem(&self, key: u64, buf: Arc<Buf>) -> Arc<Buf> {
+        self.refresh_memory_budget();
         let bytes = buf.img.data.len() * std::mem::size_of::<effectcraft_raster::Px>();
         let Ok(mut g) = self.inner.lock() else { return buf };
         if bytes > g.budget / 4 {
@@ -237,6 +308,7 @@ impl LayerCache {
     /// Change the memory budget (evicts least-recently used entries when shrinking).
     pub fn set_budget(&self, budget: usize) {
         let Ok(mut g) = self.inner.lock() else { return };
+        g.configured_budget = budget;
         g.budget = budget;
         if g.bytes > budget {
             let mut by_age: Vec<(u64, u64)> = g.map.iter().map(|(k, e)| (e.last_use, *k)).collect();
@@ -789,5 +861,25 @@ mod shared_insert_tests {
         assert!(Arc::ptr_eq(&cache.insert(3, a.clone()), &a));
         assert!(Arc::ptr_eq(&cache.insert(3, b), &a), "the later render gets the first buffer");
         assert!(Arc::ptr_eq(&cache.get(3).unwrap(), &a));
+    }
+}
+
+
+#[cfg(test)]
+mod adaptive_memory_budget_tests {
+    use super::{budget_for_available_memory, parse_mem_available_bytes};
+
+    #[test]
+    fn parses_linux_mem_available_in_bytes() {
+        let info = "MemTotal:       4096000 kB\nMemFree:         120000 kB\nMemAvailable:  1536000 kB\n";
+        assert_eq!(parse_mem_available_bytes(info), Some(1_572_864_000));
+    }
+
+    #[test]
+    fn cache_budget_tracks_available_ram_without_exceeding_configured_limit() {
+        let configured = 1024 * 1024 * 1024;
+        assert_eq!(budget_for_available_memory(configured, 2 * 1024 * 1024 * 1024), 512 * 1024 * 1024);
+        assert_eq!(budget_for_available_memory(configured, 512 * 1024 * 1024), 128 * 1024 * 1024);
+        assert_eq!(budget_for_available_memory(configured, 8 * 1024 * 1024 * 1024), configured);
     }
 }
