@@ -62,7 +62,7 @@ void main() {
         self.assertIn("vec2 nova_acBufferNoPonto(vec2 p)", normalized)
         self.assertIn("(p - acCamadaOrigem) / max(acCamada, vec2(1e-6))", normalized)
         self.assertIn("if (acEntradaDePe != 0) q.y = 1.0 - q.y;", normalized)
-        self.assertNotRegex(normalized, r"(?<![A-Za-z0-9_])acBufferNoPonto\\s*\\(")
+        self.assertNotIn("acBufferNoPonto(", normalized)
 
     def test_buffer_point_adapter_is_idempotent(self):
         source = "void main(){ vec2 p = acBufferNoPonto(acScreenNorm); }"
