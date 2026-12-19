@@ -858,6 +858,7 @@ def is_auto_gles_multipass_candidate(
         source_stage != "image"
         or source_impl != "glsl"
         or pass_count < 2
+        or pass_count > 8
         or not shader_source
         or xml_root is None
         or xml_root.get("catalog", "true").strip().lower() == "false"
