@@ -411,7 +411,7 @@ impl GlesState {
         }
         let pass_dimensions: Vec<(u32, u32)> = definition.passes.iter().map(|pass| {
             let fixed_dimensions = pass.targets.first().and_then(|target| {
-                definition.textures.iter().find(|texture| texture.name == **target)
+                definition.textures.iter().find(|texture| texture.name == *target)
             });
             if let Some(texture) = fixed_dimensions {
                 if texture.width > 0 && texture.height > 0 {
@@ -480,7 +480,7 @@ impl GlesState {
 
             let (pass_width, pass_height) = pass_dimensions[pass_index];
             let target_texture = pass.targets.first().and_then(|target| {
-                definition.textures.iter().find(|texture| texture.name == **target)
+                definition.textures.iter().find(|texture| texture.name == *target)
             });
             let filter = target_texture.map(|texture| texture.filter).unwrap_or(super::TextureFilter::Default);
             let requires_float = target_texture.map(|texture| texture.requires_float).unwrap_or(false);
