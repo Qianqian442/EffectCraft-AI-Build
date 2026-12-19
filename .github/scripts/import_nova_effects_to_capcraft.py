@@ -273,8 +273,13 @@ def main() -> int:
             "parameter_count": len(item.get("params", [])),
             "implementation": str(item.get("source_implementation") or ""),
             "adapter_id": adapter_package,
+            "compatibility_license": str(mapping.get("capcraft_license") or "MIT") if mapping else None,
+            "compatibility_kind": str(mapping.get("compatibility_kind") or "kadro-mit-clean-room") if mapping else None,
             "status": "compatible" if adapter_package else "pending",
-            "availability_note": "独立 MIT 兼容实现，参数沿用 CapCraft 原生控件；并非来源效果逐像素复刻。" if adapter_package else "渲染适配尚未完成",
+            "availability_note": (
+                str(mapping.get("notice_zh") or "独立 MIT 兼容实现，参数沿用 CapCraft 原生控件；并非来源效果逐像素复刻。")
+                if adapter_package else "渲染适配尚未完成"
+            ),
         })
 
     if len(seen) != 1991:
