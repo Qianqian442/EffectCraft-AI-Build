@@ -115,6 +115,14 @@ jobs:
           python3 project/.github/scripts/build_nova_effect_runtime.py \
             "$ARCHIVE" nova-runtime-analysis
 
+      - name: Inspect rejected effects and rank safe adapter batches
+        run: |
+          set -euo pipefail
+          python3 -m py_compile project/tools/inspect_nova_adapter_opportunities.py
+          python3 project/tools/inspect_nova_adapter_opportunities.py \
+            project/vendor/nova-effects-source/Nova效果库-完整提取.zip \
+            nova-runtime-analysis/nova-import-report.json
+
 
       - name: Upload source audit and architecture inventory
         uses: actions/upload-artifact@v4
@@ -131,4 +139,5 @@ jobs:
             nova-runtime-analysis/nova_effects_generated.rs
             nova-runtime-analysis/nova_catalog_only_generated.rs
             nova-runtime-analysis/nova-runnable-shaders/**
+            nova-adapter-opportunity-report.json
           if-no-files-found: error
