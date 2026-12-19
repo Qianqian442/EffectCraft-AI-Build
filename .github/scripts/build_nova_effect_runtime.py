@@ -139,8 +139,23 @@ def normalize_gles_parameter_symbols(shader_source: str, parameter_ids: set[str]
     return shader_source
 
 
+def strip_glsl_comments(shader_source: str) -> str:
+    """Remove GLSL comments before structural capability checks.
+
+    Archive comments often document host variables from another renderer. They
+    are not shader inputs and must never make an otherwise valid GLES shader
+    look as though it depends on an unavailable uniform or vertex stage.
+    Preserve line breaks so preprocessor directive checks retain their meaning.
+    """
+    def blank(match: re.Match[str]) -> str:
+        return re.sub(r"[^\\r\\n]", " ", match.group(0))
+
+    shader_source = re.sub(r"/\\*[\\s\\S]*?\\*/", blank, shader_source)
+    return re.sub(r"//[^\\r\\n]*", "", shader_source)
+
 def is_vertex_stage_shader_source(shader_source: str) -> bool:
     """Identify vertex-stage snippets that cannot be compiled as fragment shaders."""
+    shader_source = strip_glsl_comments(shader_source)
     return bool(
         re.search(r"\bvertShaderInit\s*\(", shader_source)
         or re.search(r"\bgl_Position\b", shader_source)
@@ -323,6 +338,7 @@ def is_auto_gles_candidate(
     """Conservative structural gate for one-input, one-pass GLES3 image shaders."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return False
+    shader_source = strip_glsl_comments(shader_source)
     # Some catalogue rows are tagged as image effects but embed vertex-stage code.
     # The Android renderer currently compiles only fragment-stage image shaders.
     if is_vertex_stage_shader_source(shader_source):
@@ -396,6 +412,7 @@ def auto_gles_candidate_rejection_reason(
     """Explain why a single-pass image GLSL candidate is not in the GLES runtime."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return "not_single_pass_image_glsl"
+    shader_source = strip_glsl_comments(shader_source)
     if is_vertex_stage_shader_source(shader_source):
         return "vertex_stage_shader_source"
     if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
@@ -466,6 +483,7 @@ def is_auto_gles_multipass_candidate(
     ):
         return False
 
+    shader_source = strip_glsl_comments(shader_source)
     params_node = xml_root.find("params")
     nodes = list(params_node) if params_node is not None else []
     textures = [node for node in nodes if node.tag.lower() == "texture"]
