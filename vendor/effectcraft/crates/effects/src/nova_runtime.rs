@@ -250,6 +250,14 @@ fn layer_buffer_geometry(
     )
 }
 
+/// Convert the input-buffer layer rectangle to the source SDK's normalized center (Y-up).
+pub(super) fn normalized_layer_center(layer_size: [f32; 2], layer_origin: [f32; 2]) -> [f32; 2] {
+    [
+        layer_origin[0] + layer_size[0] * 0.5,
+        1.0 - (layer_origin[1] + layer_size[1] * 0.5),
+    ]
+}
+
 fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let (Some(definition), Some(manifest)) =
         (NOVA_DEFINITIONS.get(index), runnable_manifests().get(index))
