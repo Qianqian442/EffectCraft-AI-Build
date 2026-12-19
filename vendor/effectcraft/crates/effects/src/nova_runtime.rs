@@ -402,6 +402,18 @@ mod tests {
     }
 
     #[test]
+    fn normalized_layer_center_uses_buffer_offset_and_source_y_up_convention() {
+        let center = normalized_layer_center([0.5, 0.4], [0.2, 0.25]);
+        assert!((center[0] - 0.45).abs() < 1e-6);
+        assert!((center[1] - 0.55).abs() < 1e-6);
+
+        // A padded buffer shifts the source-space center without changing the layer size.
+        let padded_center = normalized_layer_center([0.5, 0.4], [0.3, 0.1]);
+        assert!((padded_center[0] - 0.55).abs() < 1e-6);
+        assert!((padded_center[1] - 0.7).abs() < 1e-6);
+    }
+
+    #[test]
     fn layer_geometry_uniforms_fail_safe_for_invalid_dimensions() {
         let (size, origin) = layer_buffer_geometry([100.0, 50.0], [0.0, 0.0], f64::NAN, 200, 100);
         assert_eq!(size, [1.0, 1.0]);
