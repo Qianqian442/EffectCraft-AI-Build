@@ -183,13 +183,13 @@ pub(crate) fn start_windows_compat_aex_test_with_backend(
         vm_anchor = "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());"
         launcher_source = replace_once(
             launcher_source, vm_anchor,
-            vm_anchor + "\\n    effectcraft_ui_egui::init_android_windows_compat_bridge(android_app.vm_as_ptr());",
+            vm_anchor + "\n    effectcraft_ui_egui::init_android_windows_compat_bridge(android_app.vm_as_ptr());",
             "Windows runtime JNI VM initialization", count=2
         )
         launcher_generator.write_text(launcher_source, encoding="utf-8")
 
     native_anchor = (
-        "# Package and sign APK with Gradle, verify file bridge\\n"
+        "# Package and sign APK with Gradle, verify file bridge\n"
         "package_and_sign_apk"
     )
     native_block = '''# EFFECTCRAFT_ANDROID_WINDOWS_COMPAT_NATIVE_V1
