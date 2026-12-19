@@ -443,6 +443,24 @@ GLSL_HOST_ALIASES = {
     "acTamanhoDaCamada": "acLayerSize",
 }
 
+def normalize_nodevideo_viewport_ratio(shader_source: str) -> str:
+    """Lower NodeVideo's scalar aspect alias to its 2D viewport-ratio contract.
+
+    The NodeVideo shader uses ``_viewport_ratio.x`` for width/height and
+    ``_viewport_ratio.y`` for the normalized vertical axis. The Ae GLES host
+    exposes ``acAspect`` as a scalar width/height ratio, so do not swizzle the
+    scalar: lower the two components to ``acAspect`` and ``1.0`` respectively.
+    Only apply this adapter when the source explicitly aliases the viewport
+    ratio to the scalar host aspect uniform.
+    """
+    if not re.search(r"(?m)^\\s*#\\s*define\\s+_viewport_ratio\\s+acAspect\\s*$", shader_source):
+        return shader_source
+    if not re.search(r"\\b_viewport_ratio\\.(?:x|y)\\b", shader_source):
+        return shader_source
+    shader_source = re.sub(r"\\b_viewport_ratio\\.x\\b", "acAspect", shader_source)
+    shader_source = re.sub(r"\\b_viewport_ratio\\.y\\b", "1.0", shader_source)
+    return shader_source
+
 def normalize_gles_host_symbols(shader_source: str) -> str:
     for source_name, host_name in GLSL_HOST_ALIASES.items():
         shader_source = re.sub(rf"\b{re.escape(source_name)}\b", host_name, shader_source)
@@ -941,6 +959,7 @@ def main() -> int:
                         if shader_source:
                             shader_source = normalize_gles_reserved_identifiers(shader_source)
                             shader_source = normalize_gles_host_symbols(shader_source)
+                            shader_source = normalize_nodevideo_viewport_ratio(shader_source)
                             shader_source = normalize_reorient_sphere_orientation(shader_source, xml_root)
                         passes_node = xml_root.find("passes")
                         pass_count = len(list(passes_node)) if passes_node is not None else 0
