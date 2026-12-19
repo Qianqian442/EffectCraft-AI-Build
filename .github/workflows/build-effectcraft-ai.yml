@@ -1185,6 +1185,84 @@ jobs:
           PY
           echo "Mapped Nova IDs call existing CapCraft-native WGSL packages and retain native controls."
 
+      - name: Verify shared Nova identities and native render routes across all layouts
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          am_root = Path(os.environ["ABSENTMOTION_DIR"])
+          cc_root = Path(os.environ["CAPCRAFT_DIR"])
+          shared = json.loads(Path(os.environ["NOVA_CATALOG_JSON"]).read_text(encoding="utf-8"))
+          expected = {str(row["source_id"]).casefold() for row in shared["entries"]}
+          assert len(expected) == 1991 and len(shared["entries"]) == 1991
+
+          am_index = json.loads((am_root / "shared/assets/effects/index.json").read_text(encoding="utf-8"))
+          am_defs = {}
+          for key in am_index:
+              definition = json.loads((am_root / "shared/assets/effects" / f"{key}.json").read_text(encoding="utf-8"))
+              if isinstance(definition, dict) and definition.get("novaSourceId"):
+                  source_id = str(definition["novaSourceId"]).casefold()
+                  if source_id in expected:
+                      am_defs.setdefault(source_id, []).append((key, definition))
+          am_duplicates = {source_id: [key for key, _ in rows] for source_id, rows in am_defs.items() if len(rows) != 1}
+          assert not am_duplicates, am_duplicates
+          assert set(am_defs) == expected, {
+              "missing_am_ids": sorted(expected - set(am_defs)),
+              "unexpected_am_ids": sorted(set(am_defs) - expected),
+          }
+          am_renderable = {
+              source_id for source_id, rows in am_defs.items()
+              if rows[0][1].get("status", "ok") != "pending"
+              and (rows[0][1].get("native") is True or bool(rows[0][1].get("sksl")))
+          }
+          am_adapter_ids = {
+              source_id for source_id, rows in am_defs.items()
+              if rows[0][1].get("novaCompatibleAdapter")
+          }
+          assert len(am_adapter_ids) == 21, len(am_adapter_ids)
+          assert am_adapter_ids.issubset(am_renderable)
+          assert len(am_renderable) == 120, len(am_renderable)
+
+          cc_asset = cc_root / "src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json"
+          cc_catalog = json.loads(cc_asset.read_text(encoding="utf-8"))
+          cc_rows = cc_catalog["entries"]
+          cc_ids = [str(row["source_id"]).casefold() for row in cc_rows]
+          assert len(cc_rows) == 1991 and len(set(cc_ids)) == 1991
+          cc_adapter_ids = {str(row["source_id"]).casefold() for row in cc_rows if row.get("adapter_id")}
+          assert cc_adapter_ids == am_adapter_ids, {
+              "AM_only": sorted(am_adapter_ids - cc_adapter_ids),
+              "CapCraft_only": sorted(cc_adapter_ids - am_adapter_ids),
+          }
+          for row in cc_rows:
+              if not row.get("adapter_id"):
+                  continue
+              package = cc_root / "src/crates/concat-effects/packages" / row["adapter_id"]
+              assert (package / "effect.toml").is_file(), row
+              assert (package / "effect.wgsl").is_file(), row
+              assert row.get("status") == "compatible", row
+          picker = (cc_root / "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/editor/panels/Pickers.kt").read_text(encoding="utf-8")
+          assert "NOVA_SHARED_EFFECT_CATALOG_V2" in picker
+          assert "apply(adapter)" in picker
+
+          print(json.dumps({
+              "shared_visual_effects": len(expected),
+              "am_indexed": len(am_defs),
+              "am_renderable": len(am_renderable),
+              "am_native_adapter_links": len(am_adapter_ids),
+              "capcraft_indexed": len(cc_rows),
+              "capcraft_native_adapter_links": len(cc_adapter_ids),
+              "pending_in_am": len(expected - am_renderable),
+              "pending_in_capcraft": len(expected - cc_adapter_ids),
+          }, ensure_ascii=False, indent=2))
+          PY
+
       - name: Check out pinned CraftPlugins prebuilt WASM effects
         uses: actions/checkout@v4
         with:
