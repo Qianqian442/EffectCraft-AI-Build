@@ -161,12 +161,12 @@
     {
       "source_id": "nova.effect.ae.exposure",
       "adapter_key": "exposure",
-      "adapter_package_id": "gpuimage.exposure",
+      "adapter_package_id": "concat.exposure",
       "name_zh": "曝光",
-      "adapter_family": "gpuimage",
-      "capcraft_license": "Apache-2.0",
-      "compatibility_kind": "gpuimage-apache2-wgsl-port",
-      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+      "adapter_family": "capcraft-native",
+      "capcraft_license": "AGPL-3.0",
+      "compatibility_kind": "reused-capcraft-native-agpl3-package",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 复用其原生 concat.exposure WGSL 包（AGPL-3.0），并非 GPUImage 移植或来源效果逐像素复刻。"
     },
     {
       "source_id": "nova.effect.am-hue-shift",
