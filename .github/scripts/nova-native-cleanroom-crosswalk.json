@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "notice": "These are explicit links to independently authored MIT-licensed Kadro clean-room renderers. They provide compatible approximations, not source-code copies or pixel-identical ports. Each layout retains its own native parameter controls and renderer.",
+  "notice": "Each cross-layout adapter records its own renderer origin and license. Kadro entries use independently authored MIT-compatible clean-room implementations; GPUImage entries use independent Apache-2.0-compatible WGSL ports. Every layout retains its native parameter controls.",
   "entries": [
     {
       "source_id": "nova.effect.ae.mirror",
@@ -157,6 +157,196 @@
       "adapter_key": "kadro-doublevision",
       "adapter_package_id": "capcraft.kadro-doublevision",
       "name_zh": "动态重影"
+    },
+    {
+      "source_id": "nova.effect.ae.exposure",
+      "adapter_key": "exposure",
+      "adapter_package_id": "gpuimage.exposure",
+      "name_zh": "曝光",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.am-hue-shift",
+      "adapter_key": "hueshift",
+      "adapter_package_id": "gpuimage.hue",
+      "name_zh": "色相偏移",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.am-vibrance-saturation",
+      "adapter_key": "saturationvibrance",
+      "adapter_package_id": "gpuimage.saturation",
+      "name_zh": "饱和度与自然饱和度",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.channelmixer",
+      "adapter_key": "channelmixer",
+      "adapter_package_id": "gpuimage.rgb",
+      "name_zh": "RGB通道混合",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.am-color-temperature",
+      "adapter_key": "temperature",
+      "adapter_package_id": "gpuimage.white-balance",
+      "name_zh": "色温",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.aelevels",
+      "adapter_key": "levels",
+      "adapter_package_id": "gpuimage.levels",
+      "name_zh": "色阶",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.shadowhighlight",
+      "adapter_key": "highlightshadow",
+      "adapter_package_id": "gpuimage.highlight-shadow",
+      "name_zh": "阴影与高光",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.vignette",
+      "adapter_key": "vignette",
+      "adapter_package_id": "gpuimage.vignette",
+      "name_zh": "暗角",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.sharpen",
+      "adapter_key": "sharpen",
+      "adapter_package_id": "gpuimage.sharpen",
+      "name_zh": "锐化",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.ae.fastboxblur",
+      "adapter_key": "boxblur",
+      "adapter_package_id": "gpuimage.box-blur",
+      "name_zh": "方框模糊",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.ae.fastblur",
+      "adapter_key": "gaussianblur",
+      "adapter_package_id": "gpuimage.gaussian-blur",
+      "name_zh": "高斯模糊",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.ae.findedges",
+      "adapter_key": "edgedetect",
+      "adapter_package_id": "gpuimage.sobel",
+      "name_zh": "边缘检测",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.capcut.sepia",
+      "adapter_key": "sepia",
+      "adapter_package_id": "gpuimage.sepia",
+      "name_zh": "棕褐色调",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.capcut.posterize",
+      "adapter_key": "posterize",
+      "adapter_package_id": "gpuimage.posterize",
+      "name_zh": "色调分离",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.capcut.pixelate",
+      "adapter_key": "pixelate",
+      "adapter_package_id": "gpuimage.pixelation",
+      "name_zh": "像素化",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.emboss",
+      "adapter_key": "emboss",
+      "adapter_package_id": "gpuimage.emboss",
+      "name_zh": "浮雕",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.capcut.halftone",
+      "adapter_key": "halftone",
+      "adapter_package_id": "gpuimage.halftone",
+      "name_zh": "半调网点",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.ae.spherize",
+      "adapter_key": "spherize",
+      "adapter_package_id": "gpuimage.sphere-refraction",
+      "name_zh": "球面折射",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
+    },
+    {
+      "source_id": "nova.effect.capcut.threshold",
+      "adapter_key": "threshold",
+      "adapter_package_id": "gpuimage.luminance-threshold",
+      "name_zh": "亮度阈值",
+      "adapter_family": "gpuimage",
+      "capcraft_license": "Apache-2.0",
+      "compatibility_kind": "gpuimage-apache2-wgsl-port",
+      "notice_zh": "AM 使用现有原生参数与渲染定义；CapCraft 使用基于 Apache-2.0 GPUImage 的独立 WGSL 兼容实现，不代表来源效果逐像素复刻。"
     }
   ]
 }
