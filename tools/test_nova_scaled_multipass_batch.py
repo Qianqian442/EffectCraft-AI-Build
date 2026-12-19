@@ -75,7 +75,7 @@ for xml in (
     '<texture id="a" src="buffer" width="64"/>',
     '<texture id="a" src="buffer" width="64.5" height="65"/>',
     '<texture id="a" src="buffer" width="4097" height="1"/>',
-    '<texture id="a" src="buffer" width="2048" height="2048"/>',
+    '<texture id="a" src="buffer" width="2048" height="2049"/>',
     '<texture id="a" src="buffer" width="64" height="65" scale="0.5"/>',
 ):
     try:
