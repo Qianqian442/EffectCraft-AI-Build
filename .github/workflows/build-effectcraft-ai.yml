@@ -1187,6 +1187,16 @@ jobs:
           test -s capcraft-source/LICENSE-KADRO-MIT.txt
           test -s capcraft-source/KADRO-EFFECTS-NOTICE.txt
           test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.kadro-*' | wc -l)" -eq 26
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          crosswalk = json.loads(Path("workflow-source/.github/scripts/nova-native-cleanroom-crosswalk.json").read_text(encoding="utf-8"))
+          packages = Path("capcraft-source/src/crates/concat-effects/packages")
+          mapped = [row for row in crosswalk["entries"] if str(row.get("adapter_package_id", "")).startswith("capcraft.kadro-")]
+          missing = [row["adapter_package_id"] for row in mapped if not (packages / row["adapter_package_id"] / "effect.toml").is_file() or not (packages / row["adapter_package_id"] / "effect.wgsl").is_file()]
+          assert not missing, f"Missing Kadro WGSL crosswalk packages: {missing}"
+          print(f"Validated {len(mapped)} mapped Kadro packages exist before Nova CapCraft crosswalk import.")
+          PY
           echo "Generated 26 CapCraft-native WGSL packages; Naga validation is performed by the dedicated validator."
 
       - name: Import all 1,991 shared Nova effects into the native CapCraft browser
