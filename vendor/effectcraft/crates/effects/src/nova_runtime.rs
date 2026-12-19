@@ -152,10 +152,13 @@ fn normalized_layer_progress(time: f64, range: Option<(f64, f64)>) -> f64 {
     let Some((start, end)) = range else {
         return 0.0;
     };
-    if !start.is_finite() || !end.is_finite() || end <= start || !time.is_finite() {
+    let span = end - start;
+    if !start.is_finite() || !end.is_finite() || !span.is_finite() || span.abs() <= 1e-9 || !time.is_finite() {
         return 0.0;
     }
-    let progress = ((time - start) / (end - start)).clamp(0.0, 1.0);
+    // Preserve in-point to out-point direction: a reversed clip has a negative span,
+    // but progress still advances from 0 at the visible in-point to 1 at the out-point.
+    let progress = ((time - start) / span).clamp(0.0, 1.0);
     if progress.is_finite() { progress } else { 0.0 }
 }
 
@@ -284,6 +287,16 @@ mod tests {
         assert_eq!(normalized_layer_progress(6.0, range), 1.0);
         assert_eq!(normalized_layer_progress(1.0, range), 0.0);
         assert_eq!(normalized_layer_progress(7.0, range), 1.0);
+    }
+
+    #[test]
+    fn normalized_layer_progress_follows_reverse_stretched_layer_direction() {
+        let range = Some((6.0, 2.0));
+        assert_eq!(normalized_layer_progress(6.0, range), 0.0);
+        assert!((normalized_layer_progress(4.0, range) - 0.5).abs() < 1e-9);
+        assert_eq!(normalized_layer_progress(2.0, range), 1.0);
+        assert_eq!(normalized_layer_progress(7.0, range), 0.0);
+        assert_eq!(normalized_layer_progress(1.0, range), 1.0);
     }
 
     #[test]
