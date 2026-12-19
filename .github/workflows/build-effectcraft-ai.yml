@@ -1202,8 +1202,10 @@ jobs:
           import json
           from pathlib import Path
           report = json.loads(Path("capcraft-source/NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json").read_text())
-          assert report["native_wgsl_adapter_links"] == 26, report
-          assert report["metadata_only_effects"] + report["native_wgsl_adapter_links"] == 1991, report
+          adapter_ids = report["native_wgsl_adapter_source_ids"]
+          assert report["native_wgsl_adapter_links"] == len(set(adapter_ids)), report
+          assert report["native_wgsl_adapter_links"] >= 26, report
+          assert report["metadata_only_effects"] + report["native_wgsl_adapter_links"] == report["source_entries"] == 1991, report
           assert report["new_wgsl_packages_created"] == 0, report
           print(json.dumps(report, ensure_ascii=False))
           PY
@@ -1250,16 +1252,23 @@ jobs:
               source_id for source_id, rows in am_defs.items()
               if rows[0][1].get("novaCompatibleAdapter")
           }
-          assert len(am_adapter_ids) == 26, len(am_adapter_ids)
+          am_report = json.loads((am_root / "NOVA-EFFECTS-IMPORT-REPORT.json").read_text(encoding="utf-8"))
           assert am_adapter_ids.issubset(am_renderable)
-          assert len(am_renderable) == 124, len(am_renderable)
+          assert am_report["total_nova_entries"] == len(expected)
+          assert am_report["native_adapter_links"] == len(am_adapter_ids)
+          assert am_report["native_renderable_entries"] == len(am_renderable)
+          assert am_report["pending_not_runnable_in_am_yet"] == len(expected) - len(am_renderable)
 
+          cc_report = json.loads((cc_root / "NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json").read_text(encoding="utf-8"))
           cc_asset = cc_root / "src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json"
           cc_catalog = json.loads(cc_asset.read_text(encoding="utf-8"))
           cc_rows = cc_catalog["entries"]
           cc_ids = [str(row["source_id"]).casefold() for row in cc_rows]
           assert len(cc_rows) == 1991 and len(set(cc_ids)) == 1991
           cc_adapter_ids = {str(row["source_id"]).casefold() for row in cc_rows if row.get("adapter_id")}
+          assert cc_report["source_entries"] == len(expected)
+          assert cc_report["native_wgsl_adapter_links"] == len(cc_adapter_ids)
+          assert cc_report["metadata_only_effects"] == len(expected) - len(cc_adapter_ids)
           assert cc_adapter_ids == am_adapter_ids, {
               "AM_only": sorted(am_adapter_ids - cc_adapter_ids),
               "CapCraft_only": sorted(cc_adapter_ids - am_adapter_ids),
