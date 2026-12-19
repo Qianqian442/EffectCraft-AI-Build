@@ -584,7 +584,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     source_time_block = source_registry[source_time_start:source_time_end]
     # Preserve the complete source list so time-driven native effects cannot reuse stale frames.
     for effect_id in re.findall(r'"([^"]+)"', source_time_block):
-        line = f'    "{effect_id}",\\n'
+        line = f'    "{effect_id}",\n'
         if line not in time_block:
             time_block += line
     current = current[:time_start] + time_block + current[time_end:]
