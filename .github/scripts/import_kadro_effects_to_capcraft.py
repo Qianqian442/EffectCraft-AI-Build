@@ -457,10 +457,10 @@ def main() -> None:
         )
         if "let source_pixel = sample(uv);" not in shader:
             raise SystemExit(f"{record.stem}: could not install transparent-pixel guard")
+        fixtures += (
             '\n[[probe]]\nname = "透明像素默认值"\nat = "default"\ninput = [0.0, 0.0, 0.0, 0.0]\nexpect = [0.0, 0.0, 0.0, 0.0]\ntolerance = 0.004\n'
             '\n[[probe]]\nname = "透明像素最小参数"\nat = "min"\ninput = [0.0, 0.0, 0.0, 0.0]\nexpect = [0.0, 0.0, 0.0, 0.0]\ntolerance = 0.004\n'
             '\n[[probe]]\nname = "透明像素最大参数"\nat = "max"\ninput = [0.0, 0.0, 0.0, 0.0]\nexpect = [0.0, 0.0, 0.0, 0.0]\ntolerance = 0.004\n'
-            '\\n[[probe]]\\nname = "透明像素最大参数"\\nat = "max"\\ninput = [0.0, 0.0, 0.0, 0.0]\\nexpect = [0.0, 0.0, 0.0, 0.0]\\ntolerance = 0.004\\n'
         )
         # Built-in IDs are owned by CapCraft's namespace. Preserve both source spellings
         # as aliases so existing AM/Kadro project links still resolve.
