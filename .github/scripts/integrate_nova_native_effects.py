@@ -493,13 +493,13 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     current = replace_once(
         current,
         "mod noise3;\n",
-        "mod noise3;\nmod nova_native;\nmod city_sdf;\nmod point_cloud3d;\nmod stylize_port;\nmod vox_advanced;\n",
+        "mod noise3;\nmod nova_native;\nmod city_sdf;\nmod point_cloud3d;\nmod stylize_port;\nmod vox_advanced;\nmod sdf3d;\n",
         "declare Nova native and 3D City effect modules",
     )
     current = replace_once(
         current,
         "        v.extend(noise3::specs());\n",
-        "        v.extend(noise3::specs());\n        v.extend(nova_native::specs());\n        v.extend(city_sdf::specs());\n        v.extend(point_cloud3d::specs());\n        v.extend(stylize_port::specs());\n        v.extend(vox_advanced::specs());\n",
+        "        v.extend(noise3::specs());\n        v.extend(nova_native::specs());\n        v.extend(city_sdf::specs());\n        v.extend(point_cloud3d::specs());\n        v.extend(stylize_port::specs());\n        v.extend(vox_advanced::specs());\n        v.extend(sdf3d::specs());\n",
         "register Nova native and 3D City effects",
     )
 
