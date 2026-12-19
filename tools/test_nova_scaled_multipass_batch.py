@@ -91,6 +91,17 @@ assert builder.texture_runtime_filter(ET.fromstring('<texture id="a" src="buffer
 assert builder.texture_runtime_requires_float(ET.fromstring('<texture id="a" src="buffer" precision="highp"/>'))
 assert not builder.texture_runtime_requires_float(ET.fromstring('<texture id="a" src="buffer" precision="mediump"/>'))
 
+for xml, helper in (
+    ('<texture id="a" src="buffer" filter="cubic"/>', builder.texture_runtime_filter),
+    ('<texture id="a" src="buffer" precision="fp64"/>', builder.texture_runtime_requires_float),
+):
+    try:
+        helper(ET.fromstring(xml))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"unsupported sampler metadata was accepted: {xml}")
+
 for xml in (
     '<texture id="a" src="buffer" scale="0"/>',
     '<texture id="a" src="buffer" scale="2"/>',
