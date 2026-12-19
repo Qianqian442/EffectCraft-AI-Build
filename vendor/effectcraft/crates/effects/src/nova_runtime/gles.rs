@@ -196,6 +196,7 @@ pub(super) fn render(
     params: &PluginParams,
     time: f64,
     frame_rate: f64,
+    progress: f64,
 ) -> Result<(), String> {
     GLES_STATE.with(|cell| {
         let mut slot = cell
@@ -207,7 +208,7 @@ pub(super) fn render(
         let state = slot
             .as_mut()
             .ok_or_else(|| "Nova GLES context could not be initialized".to_string())?;
-        state.render(definition, frame, params, time, frame_rate)
+        state.render(definition, frame, params, time, frame_rate, progress)
     })
 }
 
@@ -383,6 +384,7 @@ impl GlesState {
         params: &PluginParams,
         time: f64,
         frame_rate: f64,
+        progress: f64,
     ) -> Result<(), String> {
         let width = frame.width;
         let height = frame.height;
@@ -481,6 +483,7 @@ impl GlesState {
                 frame_rate,
                 pass_index as i32,
                 frame.scale,
+                progress,
             );
 
             unsafe {
@@ -681,6 +684,7 @@ impl GlesState {
         frame_rate: f64,
         pass_index: i32,
         scale: f64,
+        progress: f64,
     ) {
         for binding in definition.uniforms {
             if matches!(binding.kind, UniformKind::Sampler2D) {
@@ -699,16 +703,13 @@ impl GlesState {
             let out_height = pass_height as f32;
             unsafe {
                 match binding.name {
-                    "acScreenSize" => glUniform2f(location, width, height),
+                    "acScreenSize" | "acPreviewSize" => glUniform2f(location, width, height),
                     "acResolution" | "iResolution" => glUniform2f(location, out_width, out_height),
                     "acTexelSize" => glUniform2f(location, 1.0 / out_width, 1.0 / out_height),
                     "acTime" => glUniform1f(location, time as f32),
                     "acFrameDuration" => glUniform1f(location, (1.0 / frame_rate.max(1.0)) as f32),
                     "acIterationCount" => glUniform1i(location, 1),
-                    "acProgress" => {
-                        let progress = binding.params.first().map(|id| params.f(id)).unwrap_or(0.0);
-                        glUniform1f(location, progress as f32);
-                    },
+                    "acProgress" => glUniform1f(location, progress.clamp(0.0, 1.0) as f32),
                     "acAspect" => glUniform1f(location, width / height.max(1.0)),
                     "acEscalaDePixel" => glUniform1f(location, scale as f32),
                     "acPass" => glUniform1i(location, pass_index),
