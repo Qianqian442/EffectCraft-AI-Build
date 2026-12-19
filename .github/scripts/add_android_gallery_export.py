@@ -330,7 +330,7 @@ fn saf_video_gallery_stage_path(default: &str) -> Result<Option<String>, String>
         )
         source = source[:state_body_start] + state_body + source[state_body_end:]
 
-    old_save = '            FileDialog::Save { default, .. } => saf_save_path(&bridge, &state, &default).into_iter().collect(),'
+    old_save = '            FileDialog::Save { default, .. } | FileDialog::ScriptSave { default, .. } => saf_save_path(&bridge, &state, &default).into_iter().collect(),'
     new_save = r'''            FileDialog::Save { default, .. } => {
                 match saf_video_gallery_stage_path(&default) {
                     Ok(Some(path)) => vec![path],
