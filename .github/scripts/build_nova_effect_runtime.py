@@ -736,6 +736,9 @@ GLSL_HOST_UNIFORMS = {
     "acLayerSize": ("vec2", "Vec2"),
     "acLayerCenter": ("vec2", "Vec2"),
     "acLayerToScreen": ("mat4", "Mat4"),
+    # Nova CC effects use the layer rectangle within the current input buffer.
+    "acCamada": ("vec2", "Vec2"),
+    "acCamadaOrigem": ("vec2", "Vec2"),
     # Host values with a well-defined 2D GLES meaning in the shared image pipeline.
     "acEntradaDePe": ("int", "Int"),
     "acShowGuides": ("bool", "Bool"),
@@ -779,6 +782,28 @@ def normalize_nodevideo_viewport_ratio(shader_source: str) -> str:
 def normalize_gles_host_symbols(shader_source: str) -> str:
     for source_name, host_name in GLSL_HOST_ALIASES.items():
         shader_source = re.sub(rf"\b{re.escape(source_name)}\b", host_name, shader_source)
+
+    # Nova's CC effects accept points in normalized layer space. Map them into
+    # the actual current input buffer using the effect-space origin and layer
+    # size supplied by the Android EffectHost, including non-centered padding.
+    if re.search(r"\bacPontoNoBuffer\s*\(", shader_source):
+        shader_source = re.sub(r"\bacPontoNoBuffer\s*\(", "nova_acPontoNoBuffer(", shader_source)
+        helper = """
+vec2 nova_acPontoNoBuffer(vec2 p) {
+    vec2 q = p;
+    if (acEntradaDePe != 0) q.y = 1.0 - q.y;
+    return acCamadaOrigem + q * acCamada;
+}
+"""
+        if "vec2 nova_acPontoNoBuffer(vec2 p)" not in shader_source:
+            shader_source = helper + "\n" + shader_source
+
+    if "nova_acPontoNoBuffer" in shader_source or re.search(r"\bacCamada\b", shader_source):
+        shader_source = re.sub(
+            r"(?m)^([ \t]*)inicio\s*=\s*\(\s*buf\s*-\s*tam\s*\)\s*/\s*2\s*;",
+            r"\1inicio = ivec2(floor(acCamadaOrigem * vec2(buf) + 0.5));",
+            shader_source,
+        )
     return shader_source
 
 def is_auto_gles_candidate(
