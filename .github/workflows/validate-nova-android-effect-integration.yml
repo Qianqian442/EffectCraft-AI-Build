@@ -76,6 +76,45 @@ jobs:
           print("vec3 Euler orientation is converted into a local Z-X-Y mat4 while preserving its native controls.")
           PY
 
+      - name: Test S_BlurMoCurves independent shutter endpoint controls
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import importlib.util
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          spec = importlib.util.spec_from_file_location(
+              "nova_runtime_builder", Path(".github/scripts/build_nova_effect_runtime.py")
+          )
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          root = ET.fromstring("""
+          <effect><params>
+            <point id="center" defaultX="0.5" defaultY="0.5"/>
+            <slider id="zDist" default="1" min="0.1" max="5"/>
+            <slider id="rotate" default="0" min="-180" max="180"/>
+            <slider id="shiftX" default="0" min="-100" max="100"/>
+            <slider id="shiftY" default="0" min="-100" max="100"/>
+          </params></effect>
+          """)
+          shader = """
+          void main() {
+            vec2 c = mix(center, centerFim, 0.5);
+            float z = mix(zDist, zDistFim, 0.5);
+            float a = mix(rotate, rotateFim, 0.5);
+            vec2 shift = mix(vec2(shiftX, shiftY), vec2(shiftXFim, shiftYFim), 0.5);
+          }
+          """
+          added = module.add_sblurmocurves_endpoint_controls("nova.effect.sblurmocurves", root, shader)
+          assert set(added) == {"centerFim", "zDistFim", "rotateFim", "shiftXFim", "shiftYFim"}, added
+          controls = {node.get("id"): node for node in root.find("params")}
+          assert controls["centerFim"].tag == "point"
+          assert controls["centerFim"].get("defaultX") == "0.5"
+          assert all(controls[key].get("label") for key in added)
+          assert module.add_sblurmocurves_endpoint_controls("nova.effect.sblurmocurves", root, shader) == []
+          print("Five independently editable end-of-shutter controls are synthesized from the matching start controls.")
+          PY
+
       - name: Test legacy Nova texture wrapper normalization
         run: |
           python - <<'PY'
