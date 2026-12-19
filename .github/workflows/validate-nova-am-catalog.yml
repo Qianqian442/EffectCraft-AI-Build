@@ -173,9 +173,9 @@ jobs:
               key: item for key, item in linked_definitions.items()
               if item.get("novaCompatibleAdapter")
           }
-          assert first["native_adapter_links"] == 24, first
-          assert report["native_adapter_links"] == 24, report
-          assert len(adapter_defs) == 24, len(adapter_defs)
+          assert first["native_adapter_links"] == 26, first
+          assert report["native_adapter_links"] == 26, report
+          assert len(adapter_defs) == 26, len(adapter_defs)
           assert all(item.get("novaSourceId") and item.get("novaCompatibleAdapter")
                      for item in adapter_defs.values())
           print("AM native adapter kinds:", {
