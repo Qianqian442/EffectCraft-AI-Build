@@ -62,11 +62,13 @@ class LayerTimeRangeInstallerTests(unittest.TestCase):
         source = (root / "crates/render/src/fx_host.rs").read_text(encoding="utf-8")
         self.assertIn("self.layer.layer_time(self.layer.in_point).seconds()", source)
         self.assertIn("self.layer.layer_time(self.layer.out_point).seconds()", source)
-        self.assertIn("(start.min(end), start.max(end))", source)
+        self.assertIn("let span = end - start;", source)
+        self.assertIn(".then_some((start, end))", source)
+        self.assertIn("span.abs() > 1e-9", source)
         self.assertEqual(source.count("fn layer_time_range(&self)"), 1)
         trait = (root / "crates/effects/src/lib.rs").read_text(encoding="utf-8")
         self.assertIn("fn layer_time_range(&self) -> Option<(f64, f64)>", trait)
-        self.assertIn("Returns an ordered start/end pair in seconds", trait)
+        self.assertIn("Returns the in-point to out-point interval in layer seconds", trait)
 
     def test_patch_is_idempotent(self):
         root = self.make_tree(UPSTREAM_FIXTURE)
