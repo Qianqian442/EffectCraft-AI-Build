@@ -331,31 +331,68 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
                 continue
             if isinstance(definition, dict) and str(definition.get("novaSourceId", "")).strip() == source_id:
                 matches.append((path, definition))
+
+        # Some legacy effects were already imported by display-name/alias before
+        # the immutable Nova source ID was attached. Reuse only one unambiguous
+        # native definition; never create a duplicate entry or overwrite its renderer.
+        if not matches:
+            candidate_keys = [path.stem for path in effects_dir.glob("*.json") if path != adapter_path]
+            legacy_matches = find_legacy_name_matches(
+                effects_dir,
+                candidate_keys,
+                str(next((item.get("source_name") for item in catalog_items
+                          if str(item.get("source_id", "")).strip() == source_id), source_id)),
+                source_id,
+            )
+            if len(legacy_matches) == 1:
+                legacy_path = effects_dir / f"{legacy_matches[0]}.json"
+                legacy_definition = json.loads(legacy_path.read_text(encoding="utf-8"))
+                legacy_definition["novaSourceId"] = source_id
+                catalog_item = next(item for item in catalog_items
+                                     if str(item.get("source_id", "")).strip() == source_id)
+                legacy_definition["novaCatalogId"] = str(catalog_item.get("id", ""))
+                legacy_definition["novaSourceName"] = str(catalog_item.get("source_name") or source_id)
+                legacy_definition["novaSourceCategory"] = str(catalog_item.get("source_category") or "other")
+                legacy_definition["novaReuse"] = "exact-name-or-alias"
+                legacy_path.write_text(
+                    json.dumps(legacy_definition, ensure_ascii=False, indent=1) + "\n",
+                    encoding="utf-8",
+                )
+                matches = [(legacy_path, legacy_definition)]
+            elif legacy_matches:
+                raise SystemExit(
+                    f"{source_id}: legacy reuse is ambiguous across {legacy_matches!r}"
+                )
+
         if len(matches) != 1:
-            raise SystemExit(f"{source_id}: expected exactly one indexed Nova definition, found {len(matches)}")
+            raise SystemExit(f"{source_id}: expected one Nova or exact legacy definition, found {len(matches)}")
         target_path, target = matches[0]
 
-        # Copy only the native renderer contract and native UI fields. Keep the
-        # Nova file key/id and its source identity so imported projects remain stable.
-        for key in ("category", "params", "sksl", "author", "licence", "source", "sourceCommit"):
-            if key in adapter:
-                target[key] = adapter[key]
+        # Keep a pre-existing native renderer/parameter schema when one exists.
+        # Otherwise use the explicit clean-room MIT SkSL adapter. In both cases
+        # retain the stable Nova source identity and expose the layout-native UI.
+        already_native = bool(target.get("native") is True or target.get("sksl"))
+        if not already_native:
+            for key in ("category", "params", "sksl", "author", "licence", "source", "sourceCommit"):
+                if key in adapter:
+                    target[key] = adapter[key]
         target["name"] = str(mapping.get("name_zh") or adapter.get("name") or target.get("name"))
         target["description"] = (
-            str(adapter.get("description") or "")
-            + " 此入口使用独立 MIT 兼容实现及 AM 原生参数，不代表与来源效果逐像素一致。"
+            str(target.get("description") or adapter.get("description") or "")
+            + " 此入口沿用 AM 原生渲染器与参数；兼容映射并非来源效果逐像素复刻。"
         )
         target["status"] = "ok"
-        target["native"] = False
         target["novaSourceId"] = source_id
         target["novaCompatibleAdapter"] = adapter_key
-        target["novaCompatibilityKind"] = "clean-room-mit-approximation"
+        target["novaCompatibilityKind"] = (
+            "reused-existing-native" if already_native else "clean-room-mit-approximation"
+        )
         target["aliases"] = list(dict.fromkeys(
             [str(x) for x in target.get("aliases", []) if x]
             + [str(x) for x in adapter.get("aliases", []) if x]
             + [source_id]
         ))[:50]
-        if not target.get("sksl") or not target.get("params"):
+        if not target.get("native") and (not target.get("sksl") or not target.get("params")):
             raise SystemExit(f"{source_id}: native AM adapter did not provide renderer and controls")
         target_path.write_text(json.dumps(target, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         linked.append(source_id)
