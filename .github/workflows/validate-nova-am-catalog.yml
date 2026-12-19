@@ -134,8 +134,13 @@ jobs:
               for source_id, keys in source_id_keys.items()
               if len(keys) > 1
           }
-          print("Duplicate Nova source-ID definitions:", json.dumps(duplicate_source_definition_groups, ensure_ascii=False))
-          print("Indexed Nova definitions:", len(linked), "unique source IDs:", len(set(linked_source_ids)))
+          print("AM_NOVA_DUPLICATE_SOURCE_DIAGNOSTIC_V2:", json.dumps(duplicate_source_definition_groups, ensure_ascii=False, sort_keys=True))
+          print("AM_NOVA_INDEXED_SOURCE_DIAGNOSTIC_V2:", json.dumps({
+              "indexed_definitions": len(linked),
+              "unique_source_ids": len(set(linked_source_ids)),
+              "expected_source_ids": len(expected_source_ids),
+              "historical_tagged_source_ids": sorted(historical_tagged_source_ids),
+          }, ensure_ascii=False))
           from collections import defaultdict
           source_id_keys = defaultdict(list)
           for key, definition in linked_definitions.items():
