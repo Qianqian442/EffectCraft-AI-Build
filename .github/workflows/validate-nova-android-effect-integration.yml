@@ -43,8 +43,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y glslang-tools
 
-      - name: Compile the importer
-        run: python -m py_compile .github/scripts/build_nova_effect_runtime.py
+      - name: Compile the importer and run structural adapter regression tests
+        run: |
+          python -m py_compile .github/scripts/build_nova_effect_runtime.py
+          python -m unittest discover -s tests -p 'test_nova_*_adapter.py' -v
 
       - name: Test vec3 Euler orientation becomes a valid mat4 operand
         run: |
@@ -324,7 +326,7 @@ jobs:
               'nova.effect.glow',
               'nova.effect.sglow',
               'nova.effect.sultraglow',
-              'nova.effect.szglow',
+
               'nova.effect.ultramotion.hexagonblur',
               'nova.effect.vegasunsharpmask',
           ]
@@ -336,6 +338,7 @@ jobs:
           assert set(expected_runnable).issubset(set(report['runnable_source_ids'])), report
           assert len(report['runnable_multipass_source_ids']) >= 33, report
           assert set(expected_two_pass).issubset(set(report['runnable_multipass_source_ids'])), report
+          assert 'nova.effect.szglow' not in report['runnable_multipass_source_ids'], '10-pass effect must remain catalog-only under the Android memory guard'
           assert report['catalog_only_effects'] == 1991 - report['runnable_effects'], report
           assert report['discoverable_effect_entries'] == 1991, report
           assert report['excluded_controller_effects'] == 6, report

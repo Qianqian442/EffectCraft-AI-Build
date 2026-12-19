@@ -401,6 +401,18 @@ impl GlesState {
         if should_skip(definition.passes.last().ok_or_else(|| "missing final pass".to_string())?, params) {
             return Ok(());
         }
+        let bytes_per_pixel = if self.float_fbo { 16 } else { 4 };
+        if !super::nova_multipass_allocation_is_safe(
+            width,
+            height,
+            definition.passes.len(),
+            bytes_per_pixel,
+        ) {
+            return Err(
+                "Nova multi-pass effect exceeds the safe Android GPU-memory budget at this resolution; lower the preview resolution."
+                    .to_string(),
+            );
+        }
 
         unsafe {
             if eglMakeCurrent(self.display, self.surface, self.surface, self.context) == 0 {
