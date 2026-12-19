@@ -1,0 +1,415 @@
+name: Validate Nova Android effect integration
+
+on:
+  push:
+    branches:
+      - Qianqian442-patch-1
+    paths:
+      - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/workflows/validate-nova-android-effect-integration.yml'
+      - 'vendor/nova-effects-source/**'
+      - 'vendor/effectcraft/crates/effects/**'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/workflows/validate-nova-android-effect-integration.yml'
+      - 'vendor/nova-effects-source/**'
+      - 'vendor/effectcraft/crates/effects/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-android-effect-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  import-and-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out source archive and importer
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install GLSL compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools
+
+      - name: Compile the importer
+        run: python -m py_compile .github/scripts/build_nova_effect_runtime.py
+
+      - name: Test vec3 Euler orientation becomes a valid mat4 operand
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import importlib.util
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          spec = importlib.util.spec_from_file_location(
+              "nova_runtime_builder", Path(".github/scripts/build_nova_effect_runtime.py")
+          )
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          xml = ET.fromstring('<effect><params><orient id="orient"/></params></effect>')
+          source = """
+          uniform vec3 orient;
+          void main() {
+              vec3 norm = vec3(0.0, 0.0, 1.0);
+              norm = normalize((vec4(norm, 1.0) * orient).xyz);
+              vec3 second = (vec4(norm, 0.0) * orient).xyz;
+          }
+          """
+          normalized = module.normalize_reorient_sphere_orientation(source, xml)
+          assert "vec4(norm, 1.0) * novaOrientMatrix" in normalized, normalized
+          assert "vec4(norm, 0.0) * novaOrientMatrix" in normalized, normalized
+          assert "orient).xyz" not in normalized, normalized
+          assert "mat4 novaOrientMatrix" in normalized, normalized
+          assert "novaOrientRotX" in normalized and "novaOrientRotY" in normalized and "novaOrientRotZ" in normalized, normalized
+          print("vec3 Euler orientation is converted into a local Z-X-Y mat4 while preserving its native controls.")
+          PY
+
+      - name: Test S_BlurMoCurves independent shutter endpoint controls
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import importlib.util
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          spec = importlib.util.spec_from_file_location(
+              "nova_runtime_builder", Path(".github/scripts/build_nova_effect_runtime.py")
+          )
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          root = ET.fromstring("""
+          <effect><params>
+            <point id="center" defaultX="0.5" defaultY="0.5"/>
+            <slider id="zDist" default="1" min="0.1" max="5"/>
+            <slider id="rotate" default="0" min="-180" max="180"/>
+            <slider id="shiftX" default="0" min="-100" max="100"/>
+            <slider id="shiftY" default="0" min="-100" max="100"/>
+          </params></effect>
+          """)
+          shader = """
+          void main() {
+            vec2 c = mix(center, centerFim, 0.5);
+            float z = mix(zDist, zDistFim, 0.5);
+            float a = mix(rotate, rotateFim, 0.5);
+            vec2 shift = mix(vec2(shiftX, shiftY), vec2(shiftXFim, shiftYFim), 0.5);
+          }
+          """
+          added = module.add_sblurmocurves_endpoint_controls("nova.effect.sblurmocurves", root, shader)
+          assert set(added) == {"centerFim", "zDistFim", "rotateFim", "shiftXFim", "shiftYFim"}, added
+          controls = {node.get("id"): node for node in root.find("params")}
+          assert controls["centerFim"].tag == "point"
+          assert controls["centerFim"].get("defaultX") == "0.5"
+          assert all(controls[key].get("label") for key in added)
+          assert module.add_sblurmocurves_endpoint_controls("nova.effect.sblurmocurves", root, shader) == []
+          print("Five independently editable end-of-shutter controls are synthesized from the matching start controls.")
+          PY
+
+      - name: Test legacy Nova texture wrapper normalization
+        run: |
+          python - <<'PY'
+          import importlib.util
+          from pathlib import Path
+          spec = importlib.util.spec_from_file_location(
+              "nova_runtime_builder", Path(".github/scripts/build_nova_effect_runtime.py")
+          )
+          module = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          source = """
+          vec2 texel = 1.0/getTexSize(inputImg.size);
+          vec2 directSize = inputImg.size;
+          vec4 c = texture2DCv(inputImg.texture, uv);
+          vec4 old = sample(uv);
+          float sat = saturate(uv.x);
+          float timeB = time / max(timeScale, 0.0001);
+          (void)timeB; // legacy C-style unused-value suppression
+          """
+          normalized = module.normalize_single_pass_gles_shader_source(source)
+          assert "vec2(textureSize(inputImg, 0))" in normalized, normalized
+          assert "getTexSize(inputImg.size)" not in normalized, normalized
+          assert "vec2 directSize = vec2(textureSize(inputImg, 0));" in normalized, normalized
+          assert "inputImg.size" not in normalized, normalized
+          assert "texture(inputImg, uv)" in normalized, normalized
+          assert "novaSample(uv)" in normalized, normalized
+          assert "float timeB = time / max(timeScale, 0.0001);" in normalized, normalized
+          assert "(void)timeB" not in normalized, normalized
+          gm_luma_source = "void main() { vec3 rgb = vec3(1.0); float l = gmLum(rgb); }"
+          gm_luma_normalized = module.normalize_single_pass_gles_shader_source(gm_luma_source)
+          assert "float gmLum(vec3 color)" in gm_luma_normalized, gm_luma_normalized
+          assert "dot(color, vec3(0.299, 0.587, 0.114))" in gm_luma_normalized, gm_luma_normalized
+          native_gm_luma = "float gmLum(vec3 c) { return c.r; } void main() { float l = gmLum(vec3(1.0)); }"
+          assert module.normalize_single_pass_gles_shader_source(native_gm_luma).count("float gmLum(") == 1
+          image_info_source = """
+          vec4 sampleImg(AC_ImageInfo img, vec2 uv) { return texture2DCv(img.texture, uv); }
+          vec4 fetchMain(sampler2D inputImg, vec2 uv) { return sampleImg(inputImg, uv); }
+          """
+          image_info_normalized = module.normalize_single_pass_gles_shader_source(image_info_source)
+          assert "AC_ImageInfo" not in image_info_normalized, image_info_normalized
+          assert "sampleImg(sampler2D img" in image_info_normalized, image_info_normalized
+          assert "texture(img, uv)" in image_info_normalized, image_info_normalized
+          assert "#define saturate(x) clamp((x), 0.0, 1.0)" in normalized, normalized
+          assert "#define saturate(x) clamp((x), 0.0, 1.0)\n" in normalized, normalized
+          function_source = """
+          float saturate(float x) { return clamp(x, 0.0, 1.0); }
+          void main() { float sampleValue = saturate(0.5); }
+          """
+          function_normalized = module.normalize_single_pass_gles_shader_source(function_source)
+          assert "float saturate(float x)" in function_normalized, function_normalized
+          assert "#define saturate(x)" not in function_normalized, function_normalized
+          assert "textureSize(otherTexture, 0)" not in normalized
+          stage_source = "uniform float smooth;\nsmooth in vec2 uv;\nfloat x = smooth;\nvec2 centroid;\ncentroid in vec2 uv2;"
+          stage_normalized = module.normalize_gles_reserved_identifiers(stage_source)
+          assert "uniform float novaSmooth;" in stage_normalized, stage_normalized
+          assert "smooth in vec2 uv;" in stage_normalized, stage_normalized
+          assert "float x = novaSmooth;" in stage_normalized, stage_normalized
+          assert "vec2 novaCentroid;" in stage_normalized, stage_normalized
+          assert "centroid in vec2 uv2;" in stage_normalized, stage_normalized
+          sample_source = module.normalize_gles_reserved_identifiers("uniform int sample; void main() { int count = sample; }")
+          assert "uniform int novaSample;" in sample_source and "count = novaSample;" in sample_source, sample_source
+          viewport_source = """
+          #define _viewport_ratio acAspect
+          void main() {
+              vec2 direction = vec2(_viewport_ratio.x, _viewport_ratio.y);
+          }
+          """
+          viewport_normalized = module.normalize_nodevideo_viewport_ratio(viewport_source)
+          assert "vec2(acAspect, 1.0)" in viewport_normalized, viewport_normalized
+          viewport_yx = module.normalize_nodevideo_viewport_ratio("""
+          #define _viewport_ratio acAspect
+          void main() { vec2 direction = _viewport_ratio.yx; }
+          """)
+          assert "vec2(1.0, acAspect)" in viewport_yx, viewport_yx
+          assert "_viewport_ratio.x" not in viewport_normalized and "_viewport_ratio.y" not in viewport_normalized, viewport_normalized
+          length_parameter_source = "uniform float novaLength; void main() { float t = novaLength * 0.5; float d = length(vec2(1.0)); }"
+          length_parameter_normalized = module.normalize_gles_parameter_symbols(
+              length_parameter_source, {"length"}
+          )
+          assert "float novaLength;" in length_parameter_normalized, length_parameter_normalized
+          assert "novaLength * 0.5" in length_parameter_normalized, length_parameter_normalized
+          assert "length(vec2(1.0))" in length_parameter_normalized, length_parameter_normalized
+          sample_parameter_source = "uniform int sample; void main() { if (sample == 0) { fragColor = vec4(1.0); } }"
+          sample_parameter_normalized = module.normalize_gles_parameter_symbols(
+              sample_parameter_source, {"sample"}
+          )
+          assert "uniform int novaSample;" in sample_parameter_normalized, sample_parameter_normalized
+          assert "if (novaSample == 0)" in sample_parameter_normalized, sample_parameter_normalized
+          assert module.normalize_gles_parameter_symbol("sample") == "novaSample"
+          vertex_stage_source = """
+          varying mat4 invOrient;
+          void main() {
+              vertShaderInit();
+              gl_Position = vec4(0.0);
+          }
+          """
+          assert module.is_vertex_stage_shader_source(vertex_stage_source)
+          fragment_source = "void main() { fragColor = vec4(1.0); }"
+          assert not module.is_vertex_stage_shader_source(fragment_source)
+          comment_source = """
+          /* Comment-only references must not be treated as shader inputs:
+             uniform float acMissingHost;
+             vec4 position = gl_Position;
+             float privateValue = _missingPrivate;
+          */
+          // nor should a line comment make this look like a vertex shader: attribute vec2 position;
+          void main() { vec2 uv = acScreenNorm; vec4 c = texture(inputImg, uv); }
+          """
+          assert "acMissingHost" not in module.strip_glsl_comments(comment_source)
+          assert not module.is_vertex_stage_shader_source(comment_source)
+          assert module.unresolved_gles_host_tokens("void main() { vec2 acLayerNorm = vec2(0.5); fragColor = vec4(acLayerNorm, 0.0, 1.0); }") == set()
+          aliases = module.normalize_gles_host_symbols("vec2 uv = acLayerNorm; vec2 size = acTamanhoDaTela; float ratio = acProporcaoDoNode;")
+          assert "acLayerNorm" not in aliases and "acTamanhoDaTela" not in aliases and "acProporcaoDoNode" not in aliases, aliases
+          iteration_alias = module.normalize_gles_host_symbols("int iteration = acIteration;")
+          assert "int iteration = acPass;" in iteration_alias, iteration_alias
+          assert module.unresolved_gles_host_tokens("void main() { float v = acMissingHost; }") == {"acMissingHost"}
+          import xml.etree.ElementTree as ET
+          orient_root = ET.fromstring("<effect><params><orient id=\"orient\"/></params></effect>")
+          orient_source = """
+          mat4 rotationAxisAngle(vec3 v, float angle) { return mat4(1.0); }
+          void main() { vec4 p = vec4(1.0) * orient * mat4(1.0); }
+          """
+          oriented = module.normalize_reorient_sphere_orientation(orient_source, orient_root)
+          assert "vec4(1.0) * novaOrientMatrix * mat4(1.0)" in oriented, oriented
+          assert "mat4 novaOrientMatrix =" in oriented and "radians(orient.x)" in oriented, oriented
+          comment_root = ET.fromstring("""
+          <effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>
+          """)
+          assert module.is_auto_gles_candidate("image", "glsl", 0, comment_root, comment_source)
+          alias_root = ET.fromstring("""
+          <effect catalog="true"><params>
+            <texture id="inputImg" src="content"/>
+            <texture id="maskImg" srcType="content"/>
+          </params></effect>
+          """)
+          alias_nodes = list(alias_root.find("params"))
+          alias_ids = module.single_pass_content_texture_ids(alias_nodes)
+          assert alias_ids == ["inputImg", "maskImg"], alias_ids
+          alias_shader = "void main() { vec2 uv = acScreenNorm; vec4 a = texture(inputImg, uv); vec4 b = texture2DCv(maskImg.texture, uv); vec2 sz = getTexSize(maskImg.size); fragColor = mix(a, b, 0.5); }"
+          alias_normalized = module.normalize_single_pass_gles_shader_source(alias_shader, set(alias_ids))
+          assert "texture(maskImg, uv)" in alias_normalized, alias_normalized
+          assert "vec2(textureSize(maskImg, 0))" in alias_normalized, alias_normalized
+          assert module.is_auto_gles_candidate("image", "glsl", 0, alias_root, alias_normalized)
+          buffer_root = ET.fromstring("""
+          <effect><params><texture id="inputImg" src="content"/>
+            <texture id="maskImg" src="buffer"/></params></effect>
+          """)
+          assert module.single_pass_content_texture_ids(list(buffer_root.find("params"))) is None
+          print("Legacy normalization, multi-sampler content aliases, reserved identifiers, and vertex-stage detection passed.")
+          PY
+
+      - name: Import the bundled GLSL effect catalog
+        run: |
+          rm -rf /tmp/nova-effect-import
+          mkdir -p /tmp/nova-effect-import
+          python .github/scripts/build_nova_effect_runtime.py \
+            'vendor/nova-effects-source/Nova效果库-完整提取.zip' \
+            /tmp/nova-effect-import
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path('/tmp/nova-effect-import/nova-import-report.json').read_text())
+          assert report['catalog_entries'] == 1997, report
+          expected_runnable = [
+              'nova.effect.ae.alphafrommax',
+              'nova.effect.ae.alphaadd',
+              'nova.effect.ae.alphalevels',
+              'nova.effect.ae.exposure',
+              'nova.effect.ae.extract',
+              'nova.effect.ae.posterize',
+              'nova.effect.ae.emboss',
+              'nova.effect.ae.noisealpha',
+              'nova.effect.ae.noisehls',
+              'nova.effect.ae.mosaic',
+              'nova.effect.ae.colorbalancehls',
+              'nova.effect.ae.brightnesscontrast',
+              'nova.effect.aeblackandwhite',
+          ]
+          expected_two_pass = [
+              'nova.effect.bccfastfilmglow',
+              'nova.effect.gaussianblur',
+              'nova.effect.blurrr.box',
+              'nova.effect.blurrr.channel',
+              'nova.effect.blurrr.defocus',
+              'nova.effect.blurrr.dream',
+              'nova.effect.blurrr.edgesoftness',
+              'nova.effect.blurrr.focuspull',
+              'nova.effect.blurrr.frostedglass',
+              'nova.effect.blurrr.grain',
+              'nova.effect.blurrr.highpass',
+              'nova.effect.blurrr.mirror',
+              'nova.effect.blurrr.tilt',
+              'nova.effect.blurrr.usm',
+              'nova.effect.ultramotion.anamorphic',
+              'nova.effect.ultramotion.circularmaskgauss',
+              'nova.effect.ultramotion.deepbloom',
+              'nova.effect.ultramotion.dreambloom',
+              'nova.effect.ultramotion.fakehdr',
+              'nova.effect.ultramotion.glowclassic',
+              'nova.effect.ultramotion.halation',
+              'nova.effect.ultramotion.chromaticglow',
+              'nova.effect.ultramotion.edgeblur',
+              'nova.effect.aeradialblur',
+              'nova.effect.bccpyramidblur',
+              'nova.effect.bccultraglow',
+              'nova.effect.dropshadow',
+              'nova.effect.glow',
+              'nova.effect.sglow',
+              'nova.effect.sultraglow',
+              'nova.effect.szglow',
+              'nova.effect.ultramotion.hexagonblur',
+              'nova.effect.vegasunsharpmask',
+          ]
+          assert report['embedded_source_shaders'] >= 616, report
+          assert report['runnable_effects'] >= 616, report
+          assert report['runnable_single_pass_effects'] >= 583, report
+          assert report['runnable_multipass_effects'] >= 33, report
+          assert len(report['runnable_source_ids']) == report['runnable_effects'], report
+          assert set(expected_runnable).issubset(set(report['runnable_source_ids'])), report
+          assert len(report['runnable_multipass_source_ids']) >= 33, report
+          assert set(expected_two_pass).issubset(set(report['runnable_multipass_source_ids'])), report
+          assert report['catalog_only_effects'] == 1991 - report['runnable_effects'], report
+          assert report['discoverable_effect_entries'] == 1991, report
+          assert report['excluded_controller_effects'] == 6, report
+          assert len(report['excluded_controller_ids']) == 6, report
+          assert Path('/tmp/nova-effect-import/nova_effects_generated.rs').is_file()
+          assert Path('/tmp/nova-effect-import/nova_catalog_only_generated.rs').is_file()
+          generated = Path('/tmp/nova-effect-import/nova_catalog_only_generated.rs').read_text(encoding='utf-8')
+          runtime_generated = Path('/tmp/nova-effect-import/nova_effects_generated.rs').read_text(encoding='utf-8')
+          assert 'NOVA_CATALOG_ONLY_MANIFESTS' in generated
+          assert 'NOVA_RUNNABLE_MANIFESTS' in runtime_generated
+          assert 'NOVA_DEFINITIONS' in runtime_generated
+          assert 'nova_render_0' in runtime_generated
+          assert f"nova_render_{report['runnable_effects'] - 1}" in runtime_generated
+          shader_files = sorted(Path('/tmp/nova-effect-import/nova-runnable-shaders').glob('*.frag'))
+          assert len(shader_files) == report['runnable_effects'], (len(shader_files), report['runnable_effects'])
+          assert not any('com-alightcreative-effects-box' in path.name for path in shader_files), shader_files
+          assert report['single_pass_gles_rejection_counts'].get('vertex_stage_shader_source', 0) >= 1, report
+          shared = json.loads(Path('/tmp/nova-effect-import/nova-effects-catalog.json').read_text())
+          assert len(shared['entries']) == 1991, report
+          assert len(shared.get('excluded_nonvisual_controllers', [])) == 6, report
+          assert len({item['id'] for item in shared['entries']}) == len(shared['entries'])
+          assert all(item['status'] == 'pending' for item in shared['entries'])
+          print('Android shared Nova metadata catalogue contains 1,991 visual effects; six controls are excluded.')
+          print(f"Generated {len(shader_files)} GLES shaders ({report['runnable_single_pass_effects']} single-pass + {report['runnable_multipass_effects']} multipass) for GLES3 validation.")
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          PY
+          set -euo pipefail
+          for shader in /tmp/nova-effect-import/nova-runnable-shaders/*.frag; do
+            echo "Validating GLES3 shader: $(basename "$shader")"
+            if ! glslangValidator -S frag "$shader"; then
+              echo "----- failing generated shader source: $(basename "$shader") -----"
+              nl -ba "$shader" | sed -n '1,180p'
+              exit 1
+            fi
+          done
+
+      - name: Preserve full per-effect runtime triage report
+        run: |
+          set -euo pipefail
+          cp /tmp/nova-effect-import/nova-import-report.json nova-android-effect-runtime-triage.json
+          cp /tmp/nova-effect-import/nova-effect-execution-plan.json nova-effect-execution-plan.json
+          cp /tmp/nova-effect-import/nova-effects-catalog.json nova-effects-catalog.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("nova-android-effect-runtime-triage.json").read_text())
+          print("Runnable effects:", report["runnable_effects"])
+          print("Single-pass:", report["runnable_single_pass_effects"])
+          print("Multipass:", report["runnable_multipass_effects"])
+          print("Catalog-only:", report["catalog_only_effects"])
+          print("Execution groups:", report.get("execution_groups", {}))
+          print("Single-pass rejection counts:", report.get("single_pass_gles_rejection_counts", {}))
+          PY
+      - name: Upload full per-effect runtime triage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-android-effect-runtime-triage
+          path: |
+            nova-android-effect-runtime-triage.json
+            nova-effect-execution-plan.json
+            nova-effects-catalog.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Preserve original Nova shader source archive for native layout adapters
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-effects-original-source
+          path: vendor/nova-effects-source/Nova效果库-完整提取.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Install Android Rust target
+        run: rustup target add aarch64-linux-android
+
+      - name: Type-check the Android effect crate
+        run: cargo check --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-effects --target aarch64-linux-android
