@@ -351,46 +351,59 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
             if same_source_id or same_catalog_id or source_alias or catalog_alias:
                 matches.append((definition_path, definition))
 
-        # Legacy native definitions can predate the Nova source identity. Try
-        # exact normalized source/display names only after all immutable Nova
-        # identities and aliases have been exhausted.
+        # If all immutable identities and source aliases are absent, create a
+        # dedicated stable Nova definition instead of fuzzy-matching unrelated
+        # legacy cards (many Kadro definitions share generic aliases).
+        created_definition = False
         if not matches:
-            candidate_keys = [
-                definition_path.stem
-                for definition_path in effects_dir.glob("*.json")
-                if definition_path != adapter_path
-            ]
-            legacy_names = [
-                source_name,
-                str(catalog_item.get("name") or ""),
-                str(mapping.get("name_zh") or ""),
-                str(adapter.get("name") or ""),
-            ] + [str(value) for value in adapter.get("aliases", []) if value]
-            legacy_matches = set()
-            for legacy_name in legacy_names:
-                legacy_matches.update(
-                    find_legacy_name_matches(effects_dir, candidate_keys, legacy_name, source_id)
-                )
-            if len(legacy_matches) == 1:
-                legacy_path = effects_dir / f"{next(iter(legacy_matches))}.json"
-                legacy_definition = json.loads(legacy_path.read_text(encoding="utf-8"))
-                legacy_definition["novaSourceId"] = source_id
-                legacy_definition["novaCatalogId"] = catalog_id
-                legacy_definition["novaSourceName"] = source_name
-                legacy_definition["novaSourceCategory"] = str(catalog_item.get("source_category") or "other")
-                legacy_definition["novaReuse"] = "exact-name-or-alias"
-                legacy_path.write_text(
-                    json.dumps(legacy_definition, ensure_ascii=False, indent=1) + "\n",
+            base_key = catalog_key or (
+                "nova_" + re.sub(r"[^a-zA-Z0-9]+", "_", source_id).strip("_").lower()
+            )
+            target_key = base_key
+            target_path = effects_dir / f"{target_key}.json"
+            if target_path.exists():
+                import hashlib
+                digest = hashlib.sha1(source_id.encode("utf-8")).hexdigest()[:10]
+                target_key = f"{base_key}_{digest}"
+                target_path = effects_dir / f"{target_key}.json"
+                suffix = 1
+                while target_path.exists():
+                    suffix += 1
+                    target_key = f"{base_key}_{digest}_{suffix}"
+                    target_path = effects_dir / f"{target_key}.json"
+
+            target = {
+                "id": target_key,
+                "name": str(mapping.get("name_zh") or catalog_item.get("name") or source_id),
+                "category": str(catalog_item.get("category_id") or "nova_other"),
+                "description": "独立 MIT 兼容渲染实现；使用 AM 原生参数，不代表与来源效果逐像素一致。",
+                "params": convert_shared_params(catalog_item.get("params", [])),
+                "status": "pending",
+                "aliases": list(dict.fromkeys(
+                    [source_name, str(catalog_item.get("name") or ""), source_id]
+                ))[:40],
+                "novaSourceId": source_id,
+                "novaCatalogId": catalog_id,
+                "novaSourceName": source_name,
+                "novaSourceCategory": str(catalog_item.get("source_category") or "other"),
+            }
+            target_path.write_text(
+                json.dumps(target, ensure_ascii=False, indent=1) + "\n",
+                encoding="utf-8",
+            )
+            index_path = effects_dir / "index.json"
+            index = json.loads(index_path.read_text(encoding="utf-8"))
+            if target_key not in index:
+                index.append(target_key)
+                index_path.write_text(
+                    json.dumps(index, ensure_ascii=False, indent=1) + "\n",
                     encoding="utf-8",
                 )
-                matches = [(legacy_path, legacy_definition)]
-            elif legacy_matches:
-                raise SystemExit(
-                    f"{source_id}: legacy reuse is ambiguous across {sorted(legacy_matches)!r}"
-                )
+            matches = [(target_path, target)]
+            created_definition = True
 
         if len(matches) != 1:
-            raise SystemExit(f"{source_id}: expected one Nova or exact legacy definition, found {len(matches)}")
+            raise SystemExit(f"{source_id}: expected one Nova definition, found {len(matches)}")
         target_path, target = matches[0]
 
         # Keep a pre-existing native renderer/parameter schema when one exists.
