@@ -672,6 +672,10 @@ GLSL_CONTROL_UNIFORMS = {
 
 GLSL_HOST_UNIFORMS = {
     "acScreenSize": ("vec2", "Vec2"),
+    # The shared GLES host renders the current preview/export buffer directly, so its
+    # dimensions are the source SDK's preview-size contract.
+    "acPreviewSize": ("vec2", "Vec2"),
+    "acProgress": ("float", "Float"),
     "acResolution": ("vec2", "Vec2"),
     "iResolution": ("vec2", "Vec2"),
     "acTexelSize": ("vec2", "Vec2"),
