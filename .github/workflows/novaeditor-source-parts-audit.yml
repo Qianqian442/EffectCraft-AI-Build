@@ -8,6 +8,7 @@ on:
       - "tools/audit_novaeditor_source_parts.py"
       - "tools/package_novaeditor_effect_engine_slice.py"
       - "tools/inspect_nova_adapter_opportunities.py"
+      - "tools/test_nova_scaled_multipass_batch.py"
       - ".github/scripts/build_nova_effect_runtime.py"
       - ".github/workflows/novaeditor-source-parts-audit.yml"
   pull_request:
@@ -117,6 +118,29 @@ jobs:
           python3 -m py_compile project/.github/scripts/build_nova_effect_runtime.py
           python3 project/.github/scripts/build_nova_effect_runtime.py \
             "$ARCHIVE" nova-runtime-analysis
+
+      - name: Verify scale-aware multipass batch and blocked-resource safeguards
+        run: |
+          set -euo pipefail
+          python3 -m py_compile project/tools/test_nova_scaled_multipass_batch.py
+          python3 project/tools/test_nova_scaled_multipass_batch.py \
+            project/vendor/nova-effects-source/Nova效果库-完整提取.zip
+
+      - name: Compile every generated GLES fragment shader
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools
+          count=0
+          for shader in nova-runtime-analysis/nova-runnable-shaders/*.frag; do
+            if ! glslangValidator -S frag "$shader"; then
+              echo "::error file=$shader::GLES fragment shader compilation failed"
+              exit 1
+            fi
+            count=$((count + 1))
+          done
+          test "$count" -eq "$(find nova-runtime-analysis/nova-runnable-shaders -maxdepth 1 -name '*.frag' | wc -l)"
+          echo "Compiled $count generated GLES3 fragment shaders."
 
       - name: Inspect rejected effects and rank safe adapter batches
         run: |
