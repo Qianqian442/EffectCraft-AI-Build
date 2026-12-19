@@ -58,6 +58,36 @@ pub(super) struct NovaDefinition {
 include!(concat!(env!("OUT_DIR"), "/nova_effects_generated.rs"));
 include!(concat!(env!("OUT_DIR"), "/nova_catalog_only_generated.rs"));
 
+/// Bound the worst-case GLES multi-pass texture allocation before asking mobile drivers for FBOs.
+/// Each render pass owns one output texture; the extra slot accounts for the input texture.
+pub(super) fn nova_multipass_allocation_is_safe(
+    width: u32,
+    height: u32,
+    pass_count: usize,
+    bytes_per_pixel: u64,
+) -> bool {
+    const MAX_PASSES: usize = 8;
+    const MAX_GPU_BYTES: u64 = 128 * 1024 * 1024;
+
+    if pass_count <= 1 {
+        return true;
+    }
+    if width == 0 || height == 0 || pass_count > MAX_PASSES {
+        return false;
+    }
+    let Some(texture_count) = u64::try_from(pass_count).ok().and_then(|count| count.checked_add(1)) else {
+        return false;
+    };
+    let Some(estimated_bytes) = u64::from(width)
+        .checked_mul(u64::from(height))
+        .and_then(|pixels| pixels.checked_mul(bytes_per_pixel))
+        .and_then(|one_texture| one_texture.checked_mul(texture_count))
+    else {
+        return false;
+    };
+    estimated_bytes <= MAX_GPU_BYTES
+}
+
 fn leak(value: String) -> &'static str {
     Box::leak(value.into_boxed_str())
 }
@@ -213,6 +243,18 @@ pub(super) fn register_bundled() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn multipass_allocations_are_bounded_for_mobile_gpu_memory() {
+        // 1080p with two passes plus the input texture is within the float-FBO budget.
+        assert!(nova_multipass_allocation_is_safe(1920, 1080, 2, 16));
+        // 4K float FBO chains are rejected before allocating textures.
+        assert!(!nova_multipass_allocation_is_safe(3840, 2160, 2, 16));
+        // Very long chains are never admitted, even at thumbnail resolution.
+        assert!(!nova_multipass_allocation_is_safe(320, 180, 9, 4));
+        // Single-pass effects retain the existing allocation path.
+        assert!(nova_multipass_allocation_is_safe(3840, 2160, 1, 16));
+    }
 
     #[test]
     fn alpha_from_max_is_registered_as_a_runnable_gles_effect() {
