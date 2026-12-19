@@ -695,27 +695,11 @@ if 'android:extractNativeLibs="true"' not in gradle_text:
         raise SystemExit("Could not uniquely locate the generated Android application attributes")
     gradle_text = gradle_text.replace(manifest_app_anchor, manifest_app_patch, 1)
 
-# Older Android OEM package installers can be less tolerant of APKs signed only with v2.
-# Explicitly include v1, v2 and v3 signatures while keeping the same persistent certificate.
-# AGP 8.7.3 exposes these exact SigningConfig DSL properties.
-signing_anchor = """                keyPassword System.getenv('ARTCRAFT_KEY_PASSWORD')
-            }}
-        }}
-    }}
-"""
-signing_replacement = """                keyPassword System.getenv('ARTCRAFT_KEY_PASSWORD')
-                enableV1Signing = true
-                enableV2Signing = true
-                enableV3Signing = true
-                enableV4Signing = false
-            }}
-        }}
-    }}"""
-if "enableV1Signing = true" not in gradle_text:
-    if gradle_text.count(signing_anchor) != 1:
-        raise SystemExit("Could not uniquely locate Gradle APK signing configuration")
-    gradle_text = gradle_text.replace(signing_anchor, signing_replacement, 1)
-gradle_generator.write_text(gradle_text)
+# The pinned ArtCraft generator already enables v1, v2 and v3 signing.
+# Validate its actual Groovy DSL instead of patching an obsolete signing-config template.
+for signing_token in ("v1SigningEnabled true", "v2SigningEnabled true", "enableV3Signing true"):
+    if signing_token not in gradle_text:
+        raise SystemExit(f"Pinned Android builder is missing required APK signature scheme: {signing_token}")
 
 # Android 10+ W^X: package the standalone PIE worker in the builder's
 # supported extra-jniLibs tree. android_project.py detects this directory and
