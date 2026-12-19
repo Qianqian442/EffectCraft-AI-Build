@@ -715,7 +715,7 @@ pub fn import_incoming_project(app: &mut EffectcraftApp, path: &str) -> Result<(
         pattern = re.compile(r"""(?ms)^    "effectcraft": '''.*?^''',\n(?=    "filmcraft":)""")
         generator, count = pattern.subn(lambda _match: new_open, generator, count=1)
         if count != 1:
-            raise SystemExit("Could not locate the EffectCraft INTENT_OPEN entry in build-common.sh")
+            raise SystemExit("Could not locate the EffectCraft INTENT_OPEN entry in launcher_generator.py")
         builder_file.write_text(generator, encoding="utf-8")
 
     frontend_check = frontend.read_text(encoding="utf-8")
