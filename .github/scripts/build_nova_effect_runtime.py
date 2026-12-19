@@ -357,7 +357,7 @@ GLSL_HOST_ALIASES = {
 
 def normalize_gles_host_symbols(shader_source: str) -> str:
     for source_name, host_name in GLSL_HOST_ALIASES.items():
-        shader_source = re.sub(rf"\\b{re.escape(source_name)}\\b", host_name, shader_source)
+        shader_source = re.sub(rf"\b{re.escape(source_name)}\b", host_name, shader_source)
     return shader_source
 
 def is_auto_gles_candidate(
