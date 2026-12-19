@@ -9,6 +9,8 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path("project/.github/scripts/install_nova_android_effect_runtime.py")
+if not SCRIPT.is_file():
+    SCRIPT = Path(".github/scripts/install_nova_android_effect_runtime.py")
 spec = importlib.util.spec_from_file_location("nova_android_installer", SCRIPT)
 installer = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = installer
