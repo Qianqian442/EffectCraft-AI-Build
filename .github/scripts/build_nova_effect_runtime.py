@@ -800,7 +800,19 @@ vec2 nova_acPontoNoBuffer(vec2 p) {
         if "vec2 nova_acPontoNoBuffer(vec2 p)" not in shader_source:
             shader_source = helper + "\n" + shader_source
 
-    if "nova_acPontoNoBuffer" in shader_source or re.search(r"\bacCamada\b", shader_source):
+    if re.search(r"\bacBufferNoPonto\s*\(", shader_source):
+        shader_source = re.sub(r"\bacBufferNoPonto\s*\(", "nova_acBufferNoPonto(", shader_source)
+        helper = """
+vec2 nova_acBufferNoPonto(vec2 p) {
+    vec2 q = (p - acCamadaOrigem) / max(acCamada, vec2(1e-6));
+    if (acEntradaDePe != 0) q.y = 1.0 - q.y;
+    return q;
+}
+"""
+        if "vec2 nova_acBufferNoPonto(vec2 p)" not in shader_source:
+            shader_source = helper + "\n" + shader_source
+
+    if "nova_acPontoNoBuffer" in shader_source or "nova_acBufferNoPonto" in shader_source or re.search(r"\bacCamada\b", shader_source):
         shader_source = re.sub(
             r"(?m)^([ \t]*)inicio\s*=\s*\(\s*buf\s*-\s*tam\s*\)\s*/\s*2\s*;",
             r"\1inicio = ivec2(floor(acCamadaOrigem * vec2(buf) + 0.5));",
