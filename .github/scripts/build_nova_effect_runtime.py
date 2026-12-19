@@ -160,13 +160,13 @@ def unresolved_gles_host_tokens(shader_source: str) -> set[str]:
     injected host uniforms. Exclude typed local declarations; leave unresolved
     symbols to this structural gate and the GLES compiler.
     """
-    source = strip_glsl_comments(shader_source)
+    source = normalize_gles_host_symbols(strip_glsl_comments(shader_source))
     used = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", source))
     declared = set(re.findall(
         r"\b(?:float|double|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler[A-Za-z0-9_]*|AC_ImageInfo)\s+(ac[A-Z][A-Za-z0-9_]*)\b",
         source,
     ))
-    return used - declared
+    return used - declared - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}
 
 def is_vertex_stage_shader_source(shader_source: str) -> bool:
     """Identify vertex-stage snippets that cannot be compiled as fragment shaders."""
@@ -803,6 +803,7 @@ def main() -> int:
                         shader_source = (xml_root.findtext("shader") or "").strip()
                         if shader_source:
                             shader_source = normalize_gles_reserved_identifiers(shader_source)
+                            shader_source = normalize_gles_host_symbols(shader_source)
                         passes_node = xml_root.find("passes")
                         pass_count = len(list(passes_node)) if passes_node is not None else 0
                         # Normalize only the single-pass, one-content-input contract.
