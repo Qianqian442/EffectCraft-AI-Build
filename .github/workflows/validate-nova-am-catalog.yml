@@ -139,9 +139,15 @@ jobs:
           assert first["native_adapter_links"] == 21, first
           assert report["native_adapter_links"] == 21, report
           assert len(adapter_defs) == 21, len(adapter_defs)
-          assert all(item.get("status") == "ok" and item.get("sksl") and item.get("params")
-                     and item.get("novaCompatibilityKind") == "clean-room-mit-approximation"
-                     for item in adapter_defs.values())
+          assert all(
+              item.get("status") == "ok"
+              and (item.get("native") is True or item.get("sksl"))
+              and item.get("params")
+              and item.get("novaCompatibilityKind") in {
+                  "clean-room-mit-approximation", "reused-existing-native"
+              }
+              for item in adapter_defs.values()
+          )
           pending = [key for key in linked if json.loads((effects / f'{key}.json').read_text()).get('status', 'ok') == 'pending']
           renderable = [
               key for key in linked
