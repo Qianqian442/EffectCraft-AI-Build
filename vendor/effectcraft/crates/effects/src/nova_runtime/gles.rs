@@ -762,11 +762,10 @@ impl GlesState {
                     "acLayerSize" => glUniform2f(location, width, height),
                     "acLayerCenter" => glUniform2f(location, width * 0.5, height * 0.5),
                     // Source SDK center is normalized to the current buffer, with Y pointing up.
-                    "acLayerCenterNorm" => glUniform2f(
-                        location,
-                        layer_origin[0] + layer_size[0] * 0.5,
-                        1.0 - (layer_origin[1] + layer_size[1] * 0.5),
-                    ),
+                    "acLayerCenterNorm" => {
+                        let center = super::normalized_layer_center(layer_size, layer_origin);
+                        glUniform2f(location, center[0], center[1]);
+                    },
                     "acLayerSizeNorm" => glUniform2f(location, layer_size[0], layer_size[1]),
                     "acCamada" => glUniform2f(location, layer_size[0], layer_size[1]),
                     "acCamadaOrigem" => glUniform2f(location, layer_origin[0], layer_origin[1]),
