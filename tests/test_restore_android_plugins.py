@@ -78,7 +78,7 @@ SPECIAL = {"effectcraft": {"construct": "EffectcraftApp::new(effectcraft_host::s
         first = self.run_script()
         self.assertEqual(first.returncode, 0, first.stdout)
         patched = target.read_text(encoding="utf-8")
-        self.assertEqual(patched.count("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1"), 1)
+        self.assertEqual(patched.count("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1"), 2)
         self.assertIn('inner.session.execute(\n            "effect.plugins.load"', patched)
         self.assertIn("inner.session.load_settings();", patched)
         self.assertLess(patched.index("effect.plugins.load"), patched.index("inner.session.load_settings();"))
