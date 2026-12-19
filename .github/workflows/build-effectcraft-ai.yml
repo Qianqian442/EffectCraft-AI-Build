@@ -149,6 +149,7 @@ on:
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/scripts/import_nova_effects_to_am.py'
       - '.github/workflows/validate-nova-capcraft-catalog.yml'
+      - '.github/workflows/validate-nova-android-effect-integration.yml'
       - '.github/workflows/validate-kadro-capcraft-import.yml'
       - '.github/workflows/validate-kadro-effect-import.yml'
       - '.github/scripts/pin_android_signing_certificate.py'
