@@ -176,6 +176,15 @@ jobs:
           assert "centroid in vec2 uv2;" in stage_normalized, stage_normalized
           sample_source = module.normalize_gles_reserved_identifiers("uniform int sample; void main() { int count = sample; }")
           assert "uniform int novaSample;" in sample_source and "count = novaSample;" in sample_source, sample_source
+          viewport_source = """
+          #define _viewport_ratio acAspect
+          void main() {
+              vec2 direction = vec2(_viewport_ratio.x, _viewport_ratio.y);
+          }
+          """
+          viewport_normalized = module.normalize_nodevideo_viewport_ratio(viewport_source)
+          assert "vec2(acAspect, 1.0)" in viewport_normalized, viewport_normalized
+          assert "_viewport_ratio.x" not in viewport_normalized and "_viewport_ratio.y" not in viewport_normalized, viewport_normalized
           length_parameter_source = "uniform float novaLength; void main() { float t = novaLength * 0.5; float d = length(vec2(1.0)); }"
           length_parameter_normalized = module.normalize_gles_parameter_symbols(
               length_parameter_source, {"length"}
