@@ -705,27 +705,11 @@ for signing_token in ("v1SigningEnabled true", "v2SigningEnabled true", "enableV
 # supported extra-jniLibs tree. android_project.py detects this directory and
 # sets useLegacyPackaging=true; the generated manifest above enables extraction.
 shell_file = root.parents[1] / "lib/build-common.sh"
-shell_text = shell_file.read_text()
-shell_marker = "build_native_library\n\n# Package and sign APK with Gradle, verify file bridge\npackage_and_sign_apk"
-shell_patch = """build_native_library
+from video_ai_packaging import patch_worker_package_boundary
+patch_worker_package_boundary(shell_file)
 
-# EFFECTCRAFT_AI_VIDEO_WORKER_V1
-VIDEO_WORKER_SOURCE="$ROOT/$SRC/native/effectcraft-ai-video-worker"
-if [[ ! -s "$VIDEO_WORKER_SOURCE" ]]; then
-    fail "The local RIFE/Real-ESRGAN worker is missing: $VIDEO_WORKER_SOURCE"
-fi
-mkdir -p "$ANDROID_DIR/extra-jniLibs/arm64-v8a"
-install -m 0755 "$VIDEO_WORKER_SOURCE" "$ANDROID_DIR/extra-jniLibs/arm64-v8a/libeffectcraft-ai-video-worker.so"
-
-# Package and sign APK with Gradle, verify file bridge
-package_and_sign_apk"""
-if "EFFECTCRAFT_AI_VIDEO_WORKER_V1" not in shell_text:
-    if shell_text.count(shell_marker) != 1:
-        raise SystemExit("Could not uniquely locate the native-library/Gradle packaging boundary")
-    shell_text = shell_text.replace(shell_marker, shell_patch, 1)
 
 builder_file.write_text(builder_text)
-shell_file.write_text(shell_text)
 
 
 print("Integrated persistent local RIFE 4.6 / Real-ESRGAN x4 inference into the EffectCraft export frame pipeline.")

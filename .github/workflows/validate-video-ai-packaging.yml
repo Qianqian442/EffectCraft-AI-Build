@@ -1,0 +1,32 @@
+name: Validate AI video worker packaging boundary
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/integrate_video_ai.py"
+      - ".github/scripts/video_ai_packaging.py"
+      - ".github/scripts/test_video_ai_packaging.py"
+      - ".github/workflows/validate-video-ai-packaging.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  boundary:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile integration scripts
+        run: |
+          python -m py_compile \
+            .github/scripts/integrate_video_ai.py \
+            .github/scripts/video_ai_packaging.py \
+            .github/scripts/test_video_ai_packaging.py
+      - name: Test build boundary matching and idempotency
+        run: python .github/scripts/test_video_ai_packaging.py
