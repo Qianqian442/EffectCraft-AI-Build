@@ -128,11 +128,23 @@ def multipass_rejection_reason(effect_id, item, zf):
     if len(set(texture_ids)) != len(texture_ids) or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", x) for x in texture_ids):
         return "invalid_or_duplicate_texture_ids"
     inputs = [n for n in textures if n.get("id") == "inputImg" and builder.texture_source_type(n) == "content"]
-    buffers = [n for n in textures if n.get("id") != "inputImg" and n.get("src") == "buffer"]
+    buffers = [n for n in textures if n.get("id") != "inputImg" and builder.texture_source_type(n) == "buffer"]
     if len(inputs) != 1 or len(buffers) != len(textures) - 1 or not buffers:
         return "external_or_nonbuffer_texture"
-    if any(set(n.attrib) - {"id", "src"} for n in textures):
+    allowed_texture_attrs = {
+        "id", "src", "srcType", "scale", "downsample", "width", "height",
+        "filter", "precision", "label", "group", "empty",
+    }
+    if any(set(n.attrib) - allowed_texture_attrs for n in textures):
         return "texture_attributes_need_runtime_mapping"
+    try:
+        for node in textures:
+            builder.texture_runtime_scale(node)
+            builder.texture_runtime_dimensions(node)
+            builder.texture_runtime_filter(node)
+            builder.texture_runtime_requires_float(node)
+    except (ValueError, TypeError):
+        return "invalid_texture_metadata"
     if any(set(n.attrib) - {"target", "skipIfZero", "skipIfEqual", "skipIfDifferent"} for n in passes):
         return "pass_attributes_need_runtime_mapping"
     buffer_ids = {n.get("id") for n in buffers}
