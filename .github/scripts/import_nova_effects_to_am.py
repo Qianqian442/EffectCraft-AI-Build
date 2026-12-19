@@ -1645,7 +1645,7 @@ half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb)
         "sksl":f"""// {MARKER}: red and cyan duotone.
 uniform shader image; uniform float intensity;
 half4 main(float2 coord) {{ half4 s=image.eval(coord); float y=dot(float3(s.rgb),float3(0.299,0.587,0.114)); float3 c=mix(float3(0.70,0.10,0.15),float3(0.30,0.95,1.0),y); return half4(mix(float3(s.rgb),c,clamp(intensity,0.0,1.0)),s.a); }}""",
-        "cover_file":"nova-effect-capcut-duotone-redcyan.png"
+        "cover_file":"nova-effect-capcut-duotone-red-cyan.png"
     },
 
 
