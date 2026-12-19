@@ -287,6 +287,202 @@ def patch_browser_source(path: Path) -> None:
         raise SystemExit("AM EffectTile anchor changed")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
+
+
+def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict]) -> dict:
+    """Attach explicitly mapped, license-aware native renderers to Nova IDs.
+
+    Each entry reuses an existing AbsentMotion SkSL/native effect definition.
+    The paired CapCraft package has its own WGSL implementation and license.
+    """
+    crosswalk_path = Path(__file__).with_name("nova-native-cleanroom-crosswalk.json")
+    crosswalk = json.loads(crosswalk_path.read_text(encoding="utf-8"))
+    mappings = crosswalk.get("entries", [])
+    source_ids = {str(item.get("source_id", "")).strip() for item in catalog_items}
+    if not isinstance(mappings, list):
+        raise SystemExit("Nova native crosswalk has no entries array")
+    seen_source_ids: set[str] = set()
+    seen_adapter_keys: set[str] = set()
+    linked: list[str] = []
+    for mapping in mappings:
+        source_id = str(mapping.get("source_id", "")).strip()
+        adapter_key = str(mapping.get("adapter_key", "")).strip()
+        if not source_id or not adapter_key or source_id in seen_source_ids or adapter_key in seen_adapter_keys:
+            raise SystemExit(f"Invalid or duplicate Nova native crosswalk entry: {mapping!r}")
+        seen_source_ids.add(source_id)
+        seen_adapter_keys.add(adapter_key)
+        if source_id not in source_ids:
+            raise SystemExit(f"Crosswalk source ID is missing from the Nova catalogue: {source_id}")
+        adapter_path = effects_dir / f"{adapter_key}.json"
+        if not adapter_path.is_file():
+            raise SystemExit(f"Native AM adapter definition is missing: {adapter_path}")
+        adapter = json.loads(adapter_path.read_text(encoding="utf-8"))
+        if not (adapter.get("sksl") or adapter.get("native") is True) or not isinstance(adapter.get("params"), list):
+            raise SystemExit(f"Native AM adapter has no SkSL/native renderer/parameter schema: {adapter_path}")
+
+        catalog_item = next(
+            item for item in catalog_items
+            if str(item.get("source_id", "")).strip() == source_id
+        )
+        catalog_id = str(catalog_item.get("id", "")).strip()
+        catalog_key = str(catalog_item.get("key", "")).strip()
+        source_name = str(catalog_item.get("source_name") or source_id)
+
+        matches = []
+        # A mapped Kadro file can itself be the legacy AM definition reused by
+        # the earlier Nova import pass. In that case it is both the adapter
+        # package and the exact target; do not exclude it and create a duplicate.
+        adapter_has_source_identity = (
+            norm(str(adapter.get("novaSourceId", ""))) == norm(source_id)
+            or (
+                bool(catalog_id)
+                and str(adapter.get("novaCatalogId", "")).strip() == catalog_id
+            )
+        )
+        if adapter_has_source_identity:
+            matches.append((adapter_path, adapter))
+
+        for definition_path in effects_dir.glob("*.json"):
+            if definition_path == adapter_path:
+                continue
+            try:
+                definition = json.loads(definition_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if not isinstance(definition, dict):
+                continue
+            aliases = {
+                norm(str(value))
+                for value in definition.get("aliases", [])
+                if value
+            }
+            same_source_id = norm(str(definition.get("novaSourceId", ""))) == norm(source_id)
+            same_catalog_id = bool(catalog_id) and str(definition.get("novaCatalogId", "")).strip() == catalog_id
+            source_alias = norm(source_id) in aliases
+            catalog_alias = bool(catalog_key) and norm(catalog_key) in aliases
+            if same_source_id or same_catalog_id or source_alias or catalog_alias:
+                matches.append((definition_path, definition))
+
+        # If all immutable identities and source aliases are absent, create a
+        # dedicated stable Nova definition instead of fuzzy-matching unrelated
+        # legacy cards (many Kadro definitions share generic aliases).
+        created_definition = False
+        if not matches:
+            base_key = catalog_key or (
+                "nova_" + re.sub(r"[^a-zA-Z0-9]+", "_", source_id).strip("_").lower()
+            )
+            target_key = base_key
+            target_path = effects_dir / f"{target_key}.json"
+            if target_path.exists():
+                import hashlib
+                digest = hashlib.sha1(source_id.encode("utf-8")).hexdigest()[:10]
+                target_key = f"{base_key}_{digest}"
+                target_path = effects_dir / f"{target_key}.json"
+                suffix = 1
+                while target_path.exists():
+                    suffix += 1
+                    target_key = f"{base_key}_{digest}_{suffix}"
+                    target_path = effects_dir / f"{target_key}.json"
+
+            target = {
+                "id": target_key,
+                "name": str(mapping.get("name_zh") or catalog_item.get("name") or source_id),
+                "category": str(catalog_item.get("category_id") or "nova_other"),
+                "description": str(mapping.get("notice_zh") or "使用 AM 原生参数与渲染实现；不代表与来源效果逐像素一致。"),
+                "params": convert_shared_params(catalog_item.get("params", [])),
+                "status": "pending",
+                "aliases": list(dict.fromkeys(
+                    [source_name, str(catalog_item.get("name") or ""), source_id]
+                ))[:40],
+                "novaSourceId": source_id,
+                "novaCatalogId": catalog_id,
+                "novaSourceName": source_name,
+                "novaSourceCategory": str(catalog_item.get("source_category") or "other"),
+            }
+            target_path.write_text(
+                json.dumps(target, ensure_ascii=False, indent=1) + "\n",
+                encoding="utf-8",
+            )
+            index_path = effects_dir / "index.json"
+            index = json.loads(index_path.read_text(encoding="utf-8"))
+            if target_key not in index:
+                index.append(target_key)
+                index_path.write_text(
+                    json.dumps(index, ensure_ascii=False, indent=1) + "\n",
+                    encoding="utf-8",
+                )
+            matches = [(target_path, target)]
+            created_definition = True
+
+        if len(matches) != 1:
+            raise SystemExit(f"{source_id}: expected one Nova definition, found {len(matches)}")
+        target_path, target = matches[0]
+
+        # Keep a pre-existing native renderer/parameter schema when one exists.
+        # Otherwise use the explicit clean-room MIT SkSL adapter. In both cases
+        # retain the stable Nova source identity and expose the layout-native UI.
+        already_native = bool(target.get("native") is True or target.get("sksl"))
+        if not already_native:
+            for key in ("category", "params", "sksl", "native", "author", "licence", "license", "source", "sourceCommit"):
+                if key in adapter:
+                    target[key] = adapter[key]
+        target["name"] = str(mapping.get("name_zh") or adapter.get("name") or target.get("name"))
+        target["description"] = (
+            str(target.get("description") or adapter.get("description") or "")
+            + " "
+            + str(mapping.get("notice_zh") or "此入口沿用 AM 原生渲染器与参数；兼容映射并非来源效果逐像素复刻。")
+        )
+        target["status"] = "ok"
+        previous_source_id = str(target.get("novaSourceId", "")).strip()
+        target["novaSourceId"] = source_id
+        target["novaCompatibleAdapter"] = adapter_key
+        target["novaCompatibilityKind"] = (
+            "reused-existing-native"
+            if already_native
+            else str(mapping.get("compatibility_kind") or "clean-room-mit-approximation")
+        )
+        target["novaAdapterFamily"] = str(mapping.get("adapter_family") or "kadro")
+        target["novaCapCraftLicense"] = str(mapping.get("capcraft_license") or "MIT")
+        target["novaAmRendererOrigin"] = (
+            "existing-absentmotion-native" if already_native else "crosswalk-adapter"
+        )
+        target["aliases"] = list(dict.fromkeys(
+            [str(x) for x in target.get("aliases", []) if x]
+            + [str(x) for x in adapter.get("aliases", []) if x]
+            + ([previous_source_id] if previous_source_id and previous_source_id != source_id else [])
+            + [source_id]
+        ))[:50]
+        if not target.get("native") and (not target.get("sksl") or not target.get("params")):
+            raise SystemExit(f"{source_id}: native AM adapter did not provide renderer and controls")
+        target_path.write_text(json.dumps(target, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        linked.append(source_id)
+
+    source_id_set = set(source_ids)
+    native_renderable_source_ids: set[str] = set()
+    for path in effects_dir.glob("*.json"):
+        try:
+            definition = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(definition, dict):
+            continue
+        source_id = str(definition.get("novaSourceId", "")).strip()
+        if (
+            source_id in source_id_set
+            and definition.get("status", "ok") != "pending"
+            and (definition.get("native") is True or bool(definition.get("sksl")))
+        ):
+            native_renderable_source_ids.add(source_id)
+
+    return {
+        "native_adapter_links": len(linked),
+        "native_adapter_source_ids": linked,
+        "native_renderable_entries": len(native_renderable_source_ids),
+        "reused_existing_native_entries": len(native_renderable_source_ids - set(linked)),
+        "pending_not_runnable_in_am_yet": len(source_id_set - native_renderable_source_ids),
+        "crosswalk_file": crosswalk_path.name,
+    }
+
 def main() -> int:
     root = Path(os.environ.get("ABSENTMOTION_DIR", "")).resolve()
     shared_path = Path(os.environ.get("NOVA_CATALOG_JSON", "")).resolve()
@@ -461,6 +657,86 @@ def main() -> int:
     ))
     index_path.write_text(json.dumps(merged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
+    # Link only source IDs with an explicit, existing AM-native SkSL adapter.
+    # All unmatched Nova definitions remain non-applicable/pending.
+    native_adapter_report = apply_cleanroom_native_crosswalk(effects, items)
+
+    # Crosswalk reuse can attach one Nova source ID to an existing native Kadro
+    # definition while the metadata importer has already created a pending Nova
+    # card for the same source ID. Keep the real native definition in the browser
+    # index and leave the duplicate JSON file untouched for data recovery.
+    current_index = json.loads(index_path.read_text(encoding="utf-8"))
+    if not isinstance(current_index, list):
+        raise SystemExit("AbsentMotion effect index is not a JSON array after import")
+    expected_source_ids = {str(item.get("source_id", "")).strip().casefold() for item in items if item.get("source_id")}
+    source_groups: dict[str, list[tuple[int, str, dict]]] = {}
+    for position, key_value in enumerate(current_index):
+        key = str(key_value)
+        definition_path = effects / f"{key}.json"
+        if not definition_path.is_file():
+            continue
+        try:
+            definition = json.loads(definition_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(definition, dict):
+            continue
+        source_identity = str(definition.get("novaSourceId", "")).strip().casefold()
+        if source_identity in expected_source_ids:
+            source_groups.setdefault(source_identity, []).append((position, key, definition))
+
+    duplicate_keys_to_unindex: set[str] = set()
+    for source_identity, group in source_groups.items():
+        if len(group) <= 1:
+            continue
+        renderable = [
+            entry for entry in group
+            if (entry[2].get("native") is True or bool(entry[2].get("sksl")))
+            and entry[2].get("status", "ok") != "pending"
+        ]
+        if len(renderable) != 1:
+            candidates = [
+                {"key": key, "native": definition.get("native") is True,
+                 "has_sksl": bool(definition.get("sksl")),
+                 "status": definition.get("status", "ok"),
+                 "adapter": definition.get("novaCompatibleAdapter")}
+                for _, key, definition in group
+            ]
+            raise SystemExit(
+                f"Duplicate Nova source ID {source_identity!r} has no unique verified native keeper: {candidates!r}"
+            )
+        keeper_key = renderable[0][1]
+        duplicate_keys_to_unindex.update(key for _, key, _ in group if key != keeper_key)
+
+    if duplicate_keys_to_unindex:
+        current_index = [key for key in current_index if str(key) not in duplicate_keys_to_unindex]
+        index_path.write_text(json.dumps(current_index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        print(json.dumps({
+            "deduplicated_nova_index_keys": sorted(duplicate_keys_to_unindex),
+            "preserved_native_json_files": True,
+            "unique_nova_index_source_ids": sum(1 for group in source_groups.values() if group),
+        }, ensure_ascii=False))
+
+    # Re-read the final index: adapters may have appended native definitions,
+    # and the dedupe above must be reflected in the import report.
+    merged = json.loads(index_path.read_text(encoding="utf-8"))
+    indexed_source_ids: list[str] = []
+    for key_value in merged:
+        definition_path = effects / f"{key_value}.json"
+        if not definition_path.is_file():
+            continue
+        try:
+            definition = json.loads(definition_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(definition, dict) and definition.get("novaSourceId"):
+            indexed_source_ids.append(str(definition["novaSourceId"]).strip().casefold())
+    indexed_expected = [value for value in indexed_source_ids if value in expected_source_ids]
+    if len(indexed_expected) != len(expected_source_ids) or set(indexed_expected) != expected_source_ids:
+        raise SystemExit(
+            f"Final AM index Nova identity mismatch: expected={len(expected_source_ids)}, indexed={len(indexed_expected)}, unique={len(set(indexed_expected))}"
+        )
+
     total_imported = len(already_imported) + len(new_defs)
     report = {
         "source_catalog_entries": len(items),
@@ -475,7 +751,7 @@ def main() -> int:
         "already_imported_from_nova": len(already_imported) - len(reused_legacy),
         "total_nova_entries": total_imported,
         "new_categories": len(categories),
-        "pending_not_runnable_in_am_yet": total_imported,
+        **native_adapter_report,
         "total_am_catalog": len(merged),
         "shared_catalog_file": shared_path.name,
     }
