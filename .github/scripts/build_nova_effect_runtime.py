@@ -776,6 +776,54 @@ def parse_options(node: ET.Element) -> list[str]:
         (child.get("label-en") or child.get("label") or child.get("value"))
     ]
 
+def add_sblurmocurves_endpoint_controls(effect_id: str, xml_root: ET.Element | None, shader_source: str) -> list[str]:
+    """Expose independent end-of-shutter controls required by the S_BlurMoCurves shader.
+
+    The bundled XML snapshot contains the start controls but the shader consumes
+    matching *Fim uniforms for the shutter end. Clone the source control schema,
+    including bounds/defaults, while giving every endpoint its own parameter ID
+    and localized label. This preserves real start/end motion instead of aliasing
+    the end values to the start values.
+    """
+    if effect_id != "nova.effect.sblurmocurves" or xml_root is None:
+        return []
+    params = xml_root.find("params")
+    if params is None:
+        raise ValueError(f"{effect_id}: missing params node for shutter endpoint controls")
+
+    endpoint_specs = (
+        ("centerFim", "center", "中心（结束）"),
+        ("zDistFim", "zDist", "缩放距离（结束）"),
+        ("rotateFim", "rotate", "旋转角度（结束）"),
+        ("shiftXFim", "shiftX", "水平偏移（结束）"),
+        ("shiftYFim", "shiftY", "垂直偏移（结束）"),
+    )
+    by_id = {
+        node.get("id"): node
+        for node in list(params)
+        if node.get("id")
+    }
+    added: list[str] = []
+    for endpoint_id, start_id, label in endpoint_specs:
+        if not re.search(rf"\\b{re.escape(endpoint_id)}\\b", shader_source):
+            continue
+        if endpoint_id in by_id:
+            continue
+        source = by_id.get(start_id)
+        if source is None or source.tag.lower() not in ("point", "slider", "spinner", "float"):
+            raise ValueError(
+                f"{effect_id}: cannot create {endpoint_id}; native start control {start_id} is missing"
+            )
+        attrs = dict(source.attrib)
+        attrs["id"] = endpoint_id
+        attrs["label"] = label
+        attrs["label-en"] = label
+        clone = ET.SubElement(params, source.tag, attrs)
+        by_id[endpoint_id] = clone
+        added.append(endpoint_id)
+    return added
+
+
 def parse_param(node: ET.Element):
     tag = node.tag.lower()
     ident = node.get("id")
@@ -886,6 +934,7 @@ def main() -> int:
                     try:
                         xml_root = ET.fromstring(archive.read("effects_xml/" + xml_name))
                         shader_source = (xml_root.findtext("shader") or "").strip()
+                        add_sblurmocurves_endpoint_controls(effect_id, xml_root, shader_source)
                         if shader_source:
                             shader_source = normalize_gles_reserved_identifiers(shader_source)
                             shader_source = normalize_gles_host_symbols(shader_source)
