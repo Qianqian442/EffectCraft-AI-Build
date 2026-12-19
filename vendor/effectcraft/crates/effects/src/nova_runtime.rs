@@ -216,13 +216,13 @@ mod tests {
 
     #[test]
     fn alpha_from_max_is_registered_as_a_runnable_gles_effect() {
-        assert!(NOVA_DEFINITIONS.len() >= 616);
+        assert!(NOVA_DEFINITIONS.len() >= 954);
         assert_eq!(NOVA_RENDERERS.len(), NOVA_DEFINITIONS.len());
         assert_eq!(runnable_manifests().len(), NOVA_DEFINITIONS.len());
         assert_eq!(runnable().len(), NOVA_DEFINITIONS.len());
         assert!(
-            NOVA_DEFINITIONS.iter().filter(|definition| definition.passes.len() > 1).count() >= 33,
-            "the structural multipass adapter must preserve the original 33-effect baseline",
+            NOVA_DEFINITIONS.iter().filter(|definition| definition.passes.len() > 1).count() >= 36,
+            "the structural multipass adapter must preserve the validated 36-effect baseline",
         );
         for expected in [
             "Alpha from Max Color",
