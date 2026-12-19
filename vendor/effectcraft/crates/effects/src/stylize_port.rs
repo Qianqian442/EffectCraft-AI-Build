@@ -559,7 +559,7 @@ fn cross_hatch(ctx: &EffectCtx, mut buf: Buf) -> Buf {
             let px = x as f64 / width as f64 * (width as f64 / height as f64);
             let py = y as f64 / height as f64;
             let mut hatch = 0.0f64;
-            for (threshold, degrees) in [(0.75, 0.0), (0.55, 45.0), (0.35, 90.0), (0.15, 135.0)] {
+            for (threshold, degrees) in [(0.75f64, 0.0f64), (0.55f64, 45.0f64), (0.35f64, 90.0f64), (0.15f64, 135.0f64)] {
                 if luma < threshold {
                     let angle = degrees.to_radians();
                     let axis = px * angle.cos() - py * angle.sin();
