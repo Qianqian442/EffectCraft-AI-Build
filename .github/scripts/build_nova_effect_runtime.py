@@ -153,6 +153,21 @@ def strip_glsl_comments(shader_source: str) -> str:
     shader_source = re.sub(r"/\*[\s\S]*?\*/", blank, shader_source)
     return re.sub(r"//[^\r\n]*", "", shader_source)
 
+def unresolved_gles_host_tokens(shader_source: str) -> set[str]:
+    """Return host-style identifiers that are referenced but not locally declared.
+
+    Local intermediates in Nova/AM shaders can share the ``ac`` prefix used by
+    injected host uniforms. Exclude typed local declarations; leave unresolved
+    symbols to this structural gate and the GLES compiler.
+    """
+    source = strip_glsl_comments(shader_source)
+    used = set(re.findall(r"\\bac[A-Z][A-Za-z0-9_]*\\b", source))
+    declared = set(re.findall(
+        r"\\b(?:float|double|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler[A-Za-z0-9_]*|AC_ImageInfo)\\s+(ac[A-Z][A-Za-z0-9_]*)\\b",
+        source,
+    ))
+    return used - declared
+
 def is_vertex_stage_shader_source(shader_source: str) -> bool:
     """Identify vertex-stage snippets that cannot be compiled as fragment shaders."""
     shader_source = strip_glsl_comments(shader_source)
@@ -388,7 +403,7 @@ def is_auto_gles_candidate(
     # 3D mesh vertex attributes are not present in the 2D fullscreen-quad path.
     if re.search(r"\bvs_(?:COLOR\d+|TEXCOORD[1-9]\d*)\b", shader_source):
         return False
-    host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
+    host_tokens = unresolved_gles_host_tokens(shader_source)
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return False
     sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
@@ -454,7 +469,7 @@ def auto_gles_candidate_rejection_reason(
         return "shader_version_or_extension_directive"
     if re.search(r"\bvs_(?:COLOR\d+|TEXCOORD[1-9]\d*)\b", shader_source):
         return "mesh_vertex_attribute_dependency"
-    host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
+    host_tokens = unresolved_gles_host_tokens(shader_source)
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return "unsupported_host_uniform"
     sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
@@ -575,7 +590,7 @@ def is_auto_gles_multipass_candidate(
     if re.search(r"\b(?:samplerCube|sampler2DArray|imageStore|imageLoad)\b", shader_source):
         return False
 
-    host_tokens = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
+    host_tokens = unresolved_gles_host_tokens(shader_source)
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return False
     sampler_calls = set(re.findall(
