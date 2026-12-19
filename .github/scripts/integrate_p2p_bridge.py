@@ -126,10 +126,18 @@ fi
 
 '''
     if native_marker not in source:
+        # ArtCraft Android builder ff30d899 uses the explicit build order
+        # `build_native_library` -> `package_and_sign_apk`; it has no
+        # GRADLE_JDK assignment. Insert P2P after the launcher build so the
+        # builder cannot erase the library while generating jniLibs.
+        post_build_anchor = (
+            "# Package and sign APK with Gradle, verify file bridge\n"
+            "package_and_sign_apk"
+        )
         source = replace_once(
             source,
-            'GRADLE_JDK="$(find_gradle_jdk || true)"',
-            native_block + 'GRADLE_JDK="$(find_gradle_jdk || true)"',
+            post_build_anchor,
+            native_block + post_build_anchor,
             "P2P native library post-launcher insertion point",
         )
         builder_script.write_text(source, encoding="utf-8")
