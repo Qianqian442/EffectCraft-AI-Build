@@ -161,9 +161,9 @@ def unresolved_gles_host_tokens(shader_source: str) -> set[str]:
     symbols to this structural gate and the GLES compiler.
     """
     source = strip_glsl_comments(shader_source)
-    used = set(re.findall(r"\\bac[A-Z][A-Za-z0-9_]*\\b", source))
+    used = set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", source))
     declared = set(re.findall(
-        r"\\b(?:float|double|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler[A-Za-z0-9_]*|AC_ImageInfo)\\s+(ac[A-Z][A-Za-z0-9_]*)\\b",
+        r"\b(?:float|double|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234]|sampler[A-Za-z0-9_]*|AC_ImageInfo)\s+(ac[A-Z][A-Za-z0-9_]*)\b",
         source,
     ))
     return used - declared
