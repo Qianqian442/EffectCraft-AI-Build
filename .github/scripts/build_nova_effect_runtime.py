@@ -129,13 +129,28 @@ def normalize_gles_reserved_identifiers(shader_source: str) -> str:
     return shader_source
 
 
+GLSL_RESERVED_PARAMETER_SYMBOLS = {
+    "sample": "novaSample",
+    "smooth": "novaSmooth",
+    "length": "novaLength",
+    "filter": "novaFilter",
+    "active": "novaActive",
+    "flat": "novaFlat",
+    "centroid": "novaCentroid",
+}
+
+
+def normalize_gles_parameter_symbol(identifier: str) -> str:
+    """Return a legal GLES symbol while leaving the visible native parameter ID unchanged."""
+    return GLSL_RESERVED_PARAMETER_SYMBOLS.get(identifier, identifier)
+
+
 def normalize_gles_parameter_symbols(shader_source: str, parameter_ids: set[str]) -> str:
-    """Avoid collisions between XML parameter uniforms and GLSL built-in functions."""
-    # GLSL has a built-in length() function; a uniform named length conflicts
-    # with that built-in even when the shader only intends a scalar parameter.
-    # Rename bare variable references while preserving actual length(...) calls.
-    if "length" in parameter_ids:
-        shader_source = re.sub(r"\blength\b(?!\s*\()", "novaLength", shader_source)
+    """Rename XML parameters whose source names are reserved GLSL identifiers."""
+    for identifier in sorted(parameter_ids, key=len, reverse=True):
+        replacement = normalize_gles_parameter_symbol(identifier)
+        if replacement != identifier:
+            shader_source = re.sub(rf"\b{re.escape(identifier)}\b", replacement, shader_source)
     return shader_source
 
 
@@ -1032,7 +1047,7 @@ def main() -> int:
                         ident = node.get("id")
                         # Keep the public parameter id unchanged for the UI, but
                         # use the normalized GLSL symbol in the shader/uniform binding.
-                        uniform_ident = {"smooth": "novaSmooth", "length": "novaLength"}.get(ident, ident)
+                        uniform_ident = normalize_gles_parameter_symbol(ident)
                         declarations.append(f"uniform {glsl_type} {uniform_ident};")
                         if control_type in ("xyz", "orient"):
                             vector_params = [f"{ident}_{axis}" for axis in ("x", "y", "z")]
