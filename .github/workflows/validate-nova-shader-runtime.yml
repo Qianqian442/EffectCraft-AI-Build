@@ -754,8 +754,8 @@ jobs:
             nova.effect.ae.posterize nova.effect.ae.threshold nova.effect.capcut.cold.fade \
             nova.effect.capcut.pastel nova.effect.capcut.silver nova.effect.ae.alphafrommax nova.effect.capcut.warm.fade \
             nova.effect.aefill nova.effect.capcut.gradient.map nova.effect.ae.emboss \
-            nova.effect.ae.fastboxblur nova.effect.ae.sharpen nova.effect.ultramotion.galaxy \
-            nova.effect.ultramotion.neon_grid nova.effect.ultramotion.neonedges nova.effect.capcut.bleach-bypass \
+            nova.effect.ae.fastboxblur nova.effect.ae.sharpen nova.effect.ultramotion.height_displace \
+            nova.effect.ultramotion.gradient_flow nova.effect.ultramotion.luminance_fog nova.effect.capcut.bleach-bypass \
             nova.effect.capcut.cross.process nova.effect.capcut.clean nova.effect.capcut.cinema.bars \
             nova.effect.capcut.thermal nova.effect.capcut.duotone.pinkteal nova.effect.capcut.duotone.redcyan \
             nova.effect.capcut.pop.art nova.effect.ae.alphalevels; do
