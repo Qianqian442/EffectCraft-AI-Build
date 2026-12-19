@@ -43,12 +43,12 @@ fn producer_params(k: u32, amp: f64, pos: (f64, f64)) -> Vec<crate::ParamSpec> {
 
 fn card_dance_params() -> Vec<crate::ParamSpec> {
     let mut v = vec![
-        p("rowsColumns", "Rows & Columns", Value::Enum(0), popup(&["Independent", "Columns Follows Rows"])),
-        p("rows", "Rows", num(10.0), slider(1.0, 1000.0, 1.0, 100.0, 0)),
-        p("columns", "Columns", num(10.0), slider(1.0, 1000.0, 1.0, 100.0, 0)),
-        p("backLayer", "Back Layer", Value::Layer(None), ParamUi::Layer),
-        p("gradientLayer1", "Gradient Layer 1", Value::Layer(None), ParamUi::Layer),
-        p("gradientLayer2", "Gradient Layer 2", Value::Layer(None), ParamUi::Layer),
+        p("rowsColumns", "行列模式", Value::Enum(0), popup(&["独立设置", "列数跟随行数"])),
+        p("rows", "行数", num(10.0), slider(1.0, 1000.0, 1.0, 100.0, 0)),
+        p("columns", "列数", num(10.0), slider(1.0, 1000.0, 1.0, 100.0, 0)),
+        p("backLayer", "背面图层", Value::Layer(None), ParamUi::Layer),
+        p("gradientLayer1", "渐变图层 1", Value::Layer(None), ParamUi::Layer),
+        p("gradientLayer2", "渐变图层 2", Value::Layer(None), ParamUi::Layer),
     ];
     let names: [[&'static str; 4]; 8] = [
         ["xPosition/xPosSource", "xPosition/xPosMultiplier", "xPosition/xPosOffset", "X Position"],
@@ -65,13 +65,63 @@ fn card_dance_params() -> Vec<crate::ParamSpec> {
         let rot = (3..6).contains(&i);
         let scale = i >= 6;
         let (lo, hi) = if rot { (-3600.0, 3600.0) } else { (-100.0, 100.0) };
-        v.push(p(n[0], "Source", Value::Enum(0), popup(CD_SOURCES)));
-        v.push(p(n[1], "Multiplier", num(0.0), slider(lo, hi, if rot { -360.0 } else { -10.0 }, if rot { 360.0 } else { 10.0 }, 2)));
-        v.push(p(n[2], "Offset", num(if scale { 1.0 } else { 0.0 }), slider(lo, hi, if rot { -360.0 } else { -10.0 }, if rot { 360.0 } else { 10.0 }, 2)));
+        let labels = match i {
+            0 => ["X 位置来源", "X 位置倍率", "X 位置偏移"],
+            1 => ["Y 位置来源", "Y 位置倍率", "Y 位置偏移"],
+            2 => ["Z 位置来源", "Z 位置倍率", "Z 位置偏移"],
+            3 => ["X 旋转来源", "X 旋转倍率", "X 旋转偏移"],
+            4 => ["Y 旋转来源", "Y 旋转倍率", "Y 旋转偏移"],
+            5 => ["Z 旋转来源", "Z 旋转倍率", "Z 旋转偏移"],
+            6 => ["X 缩放来源", "X 缩放倍率", "X 缩放偏移"],
+            _ => ["Y 缩放来源", "Y 缩放倍率", "Y 缩放偏移"],
+        };
+        v.push(p(n[0], labels[0], Value::Enum(0), popup(CD_SOURCES)));
+        v.push(p(n[1], labels[1], num(0.0), slider(lo, hi, if rot { -360.0 } else { -10.0 }, if rot { 360.0 } else { 10.0 }, 2)));
+        v.push(p(n[2], labels[2], num(if scale { 1.0 } else { 0.0 }), slider(lo, hi, if rot { -360.0 } else { -10.0 }, if rot { 360.0 } else { 10.0 }, 2)));
     }
     v.extend(crate::card3d::camera_params(2.0));
     v.extend(crate::card3d::lighting_params(1.0, 0.25));
     v.extend(crate::card3d::material_params(0.75));
+    for param in &mut v {
+        param.name = match param.id {
+            "cameraSystem" => "相机系统",
+            "cameraPosition/xRotation" => "相机 X 旋转",
+            "cameraPosition/yRotation" => "相机 Y 旋转",
+            "cameraPosition/zRotation" => "相机 Z 旋转",
+            "cameraPosition/xyPosition" => "相机 XY 位置",
+            "cameraPosition/cameraZ" => "相机距离",
+            "cameraPosition/focalLength" => "焦距",
+            "cameraPosition/transformOrder" => "相机变换顺序",
+            "cornerPins/upperLeftCorner" => "左上角定位",
+            "cornerPins/upperRightCorner" => "右上角定位",
+            "cornerPins/lowerLeftCorner" => "左下角定位",
+            "cornerPins/lowerRightCorner" => "右下角定位",
+            "cornerPins/autoFocalLength" => "自动焦距",
+            "cornerPins/focalLength" => "定位焦距",
+            "lighting/lightType" => "光源类型",
+            "lighting/lightIntensity" => "光照强度",
+            "lighting/lightColor" => "光照颜色",
+            "lighting/lightPosition" => "光源位置",
+            "lighting/lightDepth" => "光源深度",
+            "lighting/ambientLight" => "环境光",
+            "material/diffuse" => "漫反射",
+            "material/specular" => "镜面反射",
+            "material/highlightSharpness" => "高光锐度",
+            _ => param.name,
+        };
+        if param.id == "cameraSystem" {
+            param.ui = ParamUi::Popup { options: vec!["相机位置".into(), "角点定位".into(), "合成相机".into()] };
+        } else if param.id == "cameraPosition/transformOrder" {
+            param.ui = ParamUi::Popup { options: vec![
+                "旋转 XYZ 后定位".into(), "旋转 XZY 后定位".into(), "旋转 YXZ 后定位".into(),
+                "旋转 YZX 后定位".into(), "旋转 ZXY 后定位".into(), "旋转 ZYX 后定位".into(),
+                "先定位再旋转 XYZ".into(), "先定位再旋转 XZY".into(), "先定位再旋转 YXZ".into(),
+                "先定位再旋转 YZX".into(), "先定位再旋转 ZXY".into(), "先定位再旋转 ZYX".into(),
+            ] };
+        } else if param.id == "lighting/lightType" {
+            param.ui = ParamUi::Popup { options: vec!["平行光".into(), "点光源".into(), "合成第一盏灯".into()] };
+        }
+    }
     v
 }
 
@@ -120,7 +170,15 @@ pub fn specs() -> Vec<EffectSpec> {
             ],
             scatterize,
         ),
-        spec("ec.sim.carddance", "Card Dance", card_dance_params(), card_dance),
+        EffectSpec {
+            id: "ec.sim.carddance",
+            name: "Card Dance（三维卡片舞）",
+            category: "三维",
+            params: card_dance_params(),
+            render: card_dance,
+            gpu: false,
+            float: true,
+        },
         spec(
             "ec.sim.caustics",
             "Caustics",
