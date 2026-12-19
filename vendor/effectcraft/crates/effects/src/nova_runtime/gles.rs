@@ -403,11 +403,28 @@ impl GlesState {
         if should_skip(definition.passes.last().ok_or_else(|| "missing final pass".to_string())?, params) {
             return Ok(());
         }
+        if definition.textures.iter().any(|texture| texture.requires_float) && !self.float_fbo {
+            return Err(
+                "Nova effect requires a high-precision intermediate texture, but this device does not support a float render target."
+                    .to_string(),
+            );
+        }
+        let pass_dimensions: Vec<(u32, u32)> = definition.passes.iter().map(|pass| {
+            let fixed_dimensions = pass.targets.first().and_then(|target| {
+                definition.textures.iter().find(|texture| texture.name == **target)
+            });
+            if let Some(texture) = fixed_dimensions {
+                if texture.width > 0 && texture.height > 0 {
+                    return (texture.width, texture.height);
+                }
+            }
+            (scaled_dimension(width, pass.scale), scaled_dimension(height, pass.scale))
+        }).collect();
         let bytes_per_pixel = if self.float_fbo { 16 } else { 4 };
-        if !super::nova_multipass_allocation_is_safe(
+        if !super::nova_texture_allocation_is_safe(
             width,
             height,
-            definition.passes.len(),
+            &pass_dimensions,
             bytes_per_pixel,
         ) {
             return Err(
@@ -438,7 +455,11 @@ impl GlesState {
             }
         }
 
-        let input_texture = self.create_input_texture(width, height, &straight, &mut temp)?;
+        let input_filter = definition.textures.iter()
+            .find(|texture| texture.name == "inputImg")
+            .map(|texture| texture.filter)
+            .unwrap_or(super::TextureFilter::Default);
+        let input_texture = self.create_input_texture(width, height, &straight, input_filter, &mut temp)?;
         let mut buffers: HashMap<&'static str, GLuint> = HashMap::new();
         for texture in definition.textures {
             let resolved = match texture.source {
@@ -457,9 +478,19 @@ impl GlesState {
                 continue;
             }
 
-            let pass_width = scaled_dimension(width, pass.scale);
-            let pass_height = scaled_dimension(height, pass.scale);
-            let output_texture = self.create_empty_texture(pass_width, pass_height, &mut temp)?;
+            let (pass_width, pass_height) = pass_dimensions[pass_index];
+            let target_texture = pass.targets.first().and_then(|target| {
+                definition.textures.iter().find(|texture| texture.name == **target)
+            });
+            let filter = target_texture.map(|texture| texture.filter).unwrap_or(super::TextureFilter::Default);
+            let requires_float = target_texture.map(|texture| texture.requires_float).unwrap_or(false);
+            let output_texture = self.create_empty_texture(
+                pass_width,
+                pass_height,
+                filter,
+                requires_float,
+                &mut temp,
+            )?;
             let framebuffer = self.create_framebuffer(output_texture, pass_width, pass_height, &mut temp)?;
 
             unsafe {
@@ -548,6 +579,7 @@ impl GlesState {
         width: u32,
         height: u32,
         pixels: &[f32],
+        filter: super::TextureFilter,
         temp: &mut TempObjects,
     ) -> Result<GLuint, String> {
         unsafe {
@@ -558,8 +590,8 @@ impl GlesState {
             }
             temp.textures.push(texture);
             glBindTexture(GL_TEXTURE_2D, texture);
-            let filter = if self.float_linear { GL_LINEAR } else { GL_NEAREST };
-            texture_parameters(filter);
+            let fallback_filter = if self.float_linear { GL_LINEAR } else { GL_NEAREST };
+            texture_parameters(resolve_texture_filter(filter, fallback_filter));
             glTexImage2D(
                 GL_TEXTURE_2D,
                 0,
@@ -580,8 +612,13 @@ impl GlesState {
         &self,
         width: u32,
         height: u32,
+        filter: super::TextureFilter,
+        requires_float: bool,
         temp: &mut TempObjects,
     ) -> Result<GLuint, String> {
+        if requires_float && !self.float_fbo {
+            return Err("Nova intermediate texture explicitly requires float precision".to_string());
+        }
         unsafe {
             let mut texture = 0;
             glGenTextures(1, &mut texture);
@@ -590,8 +627,8 @@ impl GlesState {
             }
             temp.textures.push(texture);
             glBindTexture(GL_TEXTURE_2D, texture);
-            let filter = if self.float_fbo && self.float_linear { GL_LINEAR } else { GL_NEAREST };
-            texture_parameters(filter);
+            let fallback_filter = if self.float_fbo && self.float_linear { GL_LINEAR } else { GL_NEAREST };
+            texture_parameters(resolve_texture_filter(filter, fallback_filter));
             let internal = if self.float_fbo { GL_RGBA32F } else { GL_RGBA8 };
             let pixel_type = if self.float_fbo { GL_FLOAT } else { GL_UNSIGNED_BYTE };
             glTexImage2D(
@@ -841,6 +878,14 @@ fn should_skip(pass: &PassSpec, params: &PluginParams) -> bool {
         }
     }
     false
+}
+
+fn resolve_texture_filter(filter: super::TextureFilter, fallback: GLint) -> GLint {
+    match filter {
+        super::TextureFilter::Default => fallback,
+        super::TextureFilter::Nearest => GL_NEAREST,
+        super::TextureFilter::Linear => GL_LINEAR,
+    }
 }
 
 fn texture_parameters(filter: GLint) {
