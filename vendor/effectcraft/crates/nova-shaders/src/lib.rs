@@ -29,6 +29,101 @@ impl std::error::Error for ShaderImportError {}
 
 /// Normalize common Nova archive fragment syntax into a standalone GLSL 450 module.
 /// This prepares a shader for Naga; it does not allocate GPU resources or schedule passes.
+fn is_glsl_identifier_char(ch: char) -> bool {
+    ch.is_ascii_alphanumeric() || ch == '_'
+}
+
+fn replace_glsl_identifier(source: &str, identifier: &str, replacement: &str) -> String {
+    let mut output = String::with_capacity(source.len() + replacement.len());
+    let mut token = String::new();
+    for ch in source.chars() {
+        if is_glsl_identifier_char(ch) {
+            token.push(ch);
+        } else {
+            if !token.is_empty() {
+                if token == identifier {
+                    output.push_str(replacement);
+                } else {
+                    output.push_str(&token);
+                }
+                token.clear();
+            }
+            output.push(ch);
+        }
+    }
+    if !token.is_empty() {
+        if token == identifier {
+            output.push_str(replacement);
+        } else {
+            output.push_str(&token);
+        }
+    }
+    output
+}
+
+fn replace_glsl_call_first_argument(
+    source: &str,
+    function: &str,
+    identifier: &str,
+    replacement: &str,
+) -> String {
+    let mut output = String::with_capacity(source.len() + replacement.len());
+    let mut cursor = 0;
+    while let Some(relative) = source[cursor..].find(function) {
+        let start = cursor + relative;
+        let before_is_identifier = source[..start]
+            .chars()
+            .next_back()
+            .map(is_glsl_identifier_char)
+            .unwrap_or(false);
+        let mut open = start + function.len();
+        if before_is_identifier {
+            cursor = open;
+            continue;
+        }
+        let bytes = source.as_bytes();
+        while open < bytes.len() && bytes[open].is_ascii_whitespace() {
+            open += 1;
+        }
+        if open >= bytes.len() || bytes[open] != b'(' {
+            cursor = start + function.len();
+            continue;
+        }
+        let mut arg_start = open + 1;
+        while arg_start < bytes.len() && bytes[arg_start].is_ascii_whitespace() {
+            arg_start += 1;
+        }
+        let mut arg_end = arg_start;
+        while arg_end < bytes.len()
+            && (bytes[arg_end].is_ascii_alphanumeric() || bytes[arg_end] == b'_')
+        {
+            arg_end += 1;
+        }
+        if arg_end > arg_start && &source[arg_start..arg_end] == identifier {
+            output.push_str(&source[cursor..arg_start]);
+            output.push_str(replacement);
+            cursor = arg_end;
+        } else {
+            cursor = start + function.len();
+        }
+    }
+    output.push_str(&source[cursor..]);
+    output
+}
+
+fn glsl_type_from_parameter_kind(kind: &str) -> Option<&'static str> {
+    match kind {
+        "slider" | "spinner" | "angle" => Some("float"),
+        "selector" | "checkbox" => Some("int"),
+        "point" | "position" => Some("vec2"),
+        "color" => Some("vec4"),
+        _ => None,
+    }
+}
+
+/// Normalize common Nova archive fragment syntax into a standalone Vulkan-style GLSL 450 module.
+/// Naga consumes separate texture/sampler resources and a uniform parameter block; this function
+/// prepares those declarations without pretending to implement host-side stages or scheduling.
 pub fn normalize_archive_fragment_glsl(
     effect: &NovaEffectDefinition,
 ) -> Result<String, ShaderImportError> {
@@ -41,13 +136,16 @@ pub fn normalize_archive_fragment_glsl(
     let source = effect.shader_source.as_deref()
         .ok_or_else(|| ShaderImportError::Parse(format!("effect {} has no shader source", effect.id)))?;
 
-    let mut body = String::new();
+    let mut raw_body = String::new();
     let mut has_version = false;
+    let mut texture_parameters: Vec<(String, String)> = Vec::new();
+    let mut value_fields: Vec<(String, String)> = Vec::new();
+
     for line in source.lines() {
         let trimmed = line.trim();
         if trimmed.starts_with("#version") {
             if !has_version {
-                body.push_str("#version 450\n");
+                raw_body.push_str("#version 450\n");
                 has_version = true;
             }
             continue;
@@ -55,44 +153,58 @@ pub fn normalize_archive_fragment_glsl(
         if trimmed.starts_with("precision ") && trimmed.ends_with(';') {
             continue;
         }
-        body.push_str(line);
-        body.push('\n');
-    }
-    if !has_version {
-        body.insert_str(0, "#version 450\n");
-    }
-    body = body.replace("texture2D(", "texture(");
-    body = body.replace("gl_FragColor", "fragColor");
 
-    let has_uniform = |name: &str| -> bool {
-        body.lines().any(|line| {
-            let t = line.trim();
-            t.starts_with("uniform ") && t.split_whitespace()
-                .last().unwrap_or("").trim_end_matches(';') == name
-        })
-    };
-    let mut declarations = String::new();
-    let mut binding = 0u32;
-    let mut add_uniform = |ty: &str, name: &str| {
-        if !has_uniform(name) {
-            declarations.push_str(&format!("layout(set = 0, binding = {binding}) uniform {ty} {name};\n"));
-            binding += 1;
+        // Move simple global uniforms into the generated resource declarations. Complex
+        // declarations remain in place and are allowed to fail validation rather than being
+        // silently rewritten incorrectly.
+        if trimmed.starts_with("uniform ") && trimmed.ends_with(';') {
+            let parts: Vec<&str> = trimmed.trim_end_matches(';').split_whitespace().collect();
+            if parts.len() == 3 {
+                let ty = parts[1];
+                let name = parts[2];
+                if !name.is_empty() && name.chars().all(is_glsl_identifier_char) {
+                    if ty.starts_with("sampler") {
+                        if !texture_parameters.iter().any(|(id, _)| id == name) {
+                            texture_parameters.push((name.to_owned(), ty.to_owned()));
+                        }
+                        continue;
+                    }
+                    if matches!(ty, "float" | "int" | "uint" | "bool" | "vec2" | "vec3" | "vec4" | "ivec2" | "ivec3" | "ivec4" | "mat2" | "mat3" | "mat4") {
+                        if !value_fields.iter().any(|(id, _)| id == name) {
+                            value_fields.push((name.to_owned(), ty.to_owned()));
+                        }
+                        continue;
+                    }
+                }
+            }
         }
-    };
+
+        raw_body.push_str(line);
+        raw_body.push('\n');
+    }
+
+    if !has_version {
+        raw_body.insert_str(0, "#version 450\n");
+    }
+    raw_body = raw_body.replace("texture2D(", "texture(");
+    raw_body = raw_body.replace("textureCube(", "texture(");
+    raw_body = raw_body.replace("gl_FragColor", "fragColor");
 
     for param in &effect.parameters {
-        if param.id.is_empty() || !param.id.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
+        if param.id.is_empty() || !param.id.chars().all(is_glsl_identifier_char) {
             continue;
         }
-        match param.kind.as_str() {
-            "texture" => add_uniform("sampler2D", &param.id),
-            "slider" | "spinner" | "angle" => add_uniform("float", &param.id),
-            "selector" | "checkbox" => add_uniform("int", &param.id),
-            "point" | "position" => add_uniform("vec2", &param.id),
-            "color" => add_uniform("vec4", &param.id),
-            _ => {}
+        if param.kind == "texture" {
+            if !texture_parameters.iter().any(|(id, _)| id == &param.id) {
+                texture_parameters.push((param.id.clone(), "sampler2D".to_owned()));
+            }
+        } else if let Some(ty) = glsl_type_from_parameter_kind(&param.kind) {
+            if !value_fields.iter().any(|(id, _)| id == &param.id) {
+                value_fields.push((param.id.clone(), ty.to_owned()));
+            }
         }
     }
+
     for (ty, name) in [
         ("vec2", "acScreenNorm"),
         ("vec2", "acTexelSize"),
@@ -101,7 +213,77 @@ pub fn normalize_archive_fragment_glsl(
         ("float", "acEscalaDePixel"),
         ("int", "acPass"),
     ] {
-        add_uniform(ty, name);
+        if !value_fields.iter().any(|(id, _)| id == name) {
+            value_fields.push((name.to_owned(), ty.to_owned()));
+        }
+    }
+
+    let mut body = raw_body;
+    for (id, sampler_type) in &texture_parameters {
+        let texture_type = if sampler_type.contains("Cube") {
+            "textureCube"
+        } else if sampler_type.contains("3D") {
+            "texture3D"
+        } else {
+            "texture2D"
+        };
+        let texture_name = format!("{id}_tex");
+        let sampler_name = format!("{id}_sampler");
+        let combined_sampler_type = if texture_type == "textureCube" {
+            "samplerCube"
+        } else if texture_type == "texture3D" {
+            "sampler3D"
+        } else {
+            "sampler2D"
+        };
+        for function in [
+            "textureGradOffset", "textureProjGradOffset", "textureProjLodOffset",
+            "textureProjGrad", "textureProjLod", "textureProjOffset", "textureGrad",
+            "textureLodOffset", "textureLod", "textureOffset", "textureProj", "texture",
+        ] {
+            let combined = format!("{combined_sampler_type}({texture_name}, {sampler_name})");
+            body = replace_glsl_call_first_argument(&body, function, id, &combined);
+        }
+        for function in ["textureSize", "textureQueryLevels", "texelFetch"] {
+            body = replace_glsl_call_first_argument(&body, function, id, &texture_name);
+        }
+    }
+
+    for (id, _) in &value_fields {
+        body = replace_glsl_identifier(&body, id, &format!("aeParams.{id}"));
+    }
+
+    let mut declarations = String::new();
+    let mut binding = 0u32;
+    if !value_fields.is_empty() {
+        declarations.push_str(&format!(
+            "layout(set = 0, binding = {binding}) uniform AeEffectParams {{\n"
+        ));
+        for (id, ty) in &value_fields {
+            declarations.push_str(&format!("    {ty} {id};\n"));
+        }
+        declarations.push_str("} aeParams;\n");
+        binding += 1;
+    }
+
+    for (id, sampler_type) in &texture_parameters {
+        let texture_type = if sampler_type.contains("Cube") {
+            "textureCube"
+        } else if sampler_type.contains("3D") {
+            "texture3D"
+        } else {
+            "texture2D"
+        };
+        let texture_name = format!("{id}_tex");
+        let sampler_name = format!("{id}_sampler");
+        declarations.push_str(&format!(
+            "layout(set = 0, binding = {binding}) uniform {texture_type} {texture_name};\n"
+        ));
+        binding += 1;
+        declarations.push_str(&format!(
+            "layout(set = 0, binding = {binding}) uniform sampler {sampler_name};\n"
+        ));
+        binding += 1;
     }
 
     if !body.contains("fragColor") {
@@ -113,9 +295,13 @@ pub fn normalize_archive_fragment_glsl(
     if !body.contains("out vec4 fragColor") && !body.contains("out highp vec4 fragColor") {
         declarations.push_str("layout(location = 0) out vec4 fragColor;\n");
     }
-    Ok(format!("#version 450\n{declarations}{}", body.lines()
-        .filter(|line| !line.trim().starts_with("#version"))
-        .collect::<Vec<_>>().join("\n")))
+    Ok(format!(
+        "#version 450\n{declarations}{}",
+        body.lines()
+            .filter(|line| !line.trim().starts_with("#version"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    ))
 }
 
 /// Translate one self-contained GLSL fragment shader to validated WGSL.
@@ -419,11 +605,14 @@ mod catalog_tests {
         let effect = parse_effect_xml(xml).unwrap();
         let normalized = normalize_archive_fragment_glsl(&effect).unwrap();
         assert!(normalized.starts_with("#version 450"));
-        assert!(normalized.contains("uniform sampler2D inputImg"));
-        assert!(normalized.contains("uniform vec4 glowColor"));
-        assert!(normalized.contains("uniform float strength"));
+        assert!(normalized.contains("uniform texture2D inputImg_tex"));
+        assert!(normalized.contains("uniform sampler inputImg_sampler"));
+        assert!(normalized.contains("uniform AeEffectParams"));
+        assert!(normalized.contains("vec4 glowColor;"));
+        assert!(normalized.contains("float strength;"));
         assert!(normalized.contains("layout(location = 0) out vec4 fragColor"));
-        assert!(normalized.contains("texture(inputImg"));
+        assert!(normalized.contains("texture(sampler2D(inputImg_tex, inputImg_sampler)"));
+        assert!(normalized.contains("aeParams.strength"));
         assert!(!normalized.contains("precision highp"));
         let translated = fragment_glsl_to_wgsl(&normalized).expect("normalized archive shader should validate");
         assert!(translated.contains("@fragment"));
