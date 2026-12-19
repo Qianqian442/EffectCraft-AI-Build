@@ -1106,7 +1106,7 @@ jobs:
           import json
           from pathlib import Path
           report = json.loads(Path("absentmotion/NOVA-EFFECTS-IMPORT-REPORT.json").read_text())
-          assert report["native_adapter_links"] == 24, report
+          assert report["native_adapter_links"] == 26, report
           assert report["native_renderable_entries"] >= 21, report
           assert report["native_renderable_entries"] + report["pending_not_runnable_in_am_yet"] == 1991, report
           print(json.dumps(report, ensure_ascii=False))
@@ -1178,7 +1178,7 @@ jobs:
           import json
           from pathlib import Path
           report = json.loads(Path("capcraft-source/NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json").read_text())
-          assert report["native_wgsl_adapter_links"] == 24, report
+          assert report["native_wgsl_adapter_links"] == 26, report
           assert report["metadata_only_effects"] + report["native_wgsl_adapter_links"] == 1991, report
           assert report["new_wgsl_packages_created"] == 0, report
           print(json.dumps(report, ensure_ascii=False))
@@ -1226,9 +1226,9 @@ jobs:
               source_id for source_id, rows in am_defs.items()
               if rows[0][1].get("novaCompatibleAdapter")
           }
-          assert len(am_adapter_ids) == 24, len(am_adapter_ids)
+          assert len(am_adapter_ids) == 26, len(am_adapter_ids)
           assert am_adapter_ids.issubset(am_renderable)
-          assert len(am_renderable) == 123, len(am_renderable)
+          assert len(am_renderable) == 125, len(am_renderable)
 
           cc_asset = cc_root / "src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json"
           cc_catalog = json.loads(cc_asset.read_text(encoding="utf-8"))
