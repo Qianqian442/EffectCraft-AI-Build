@@ -1,0 +1,73 @@
+name: Validate clean native Nova renderer port
+
+on:
+  push:
+    branches: [ae/native-effects-clean-port-20261219]
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/scripts/integrate_nova_native_effects.py'
+      - '.github/scripts/generate_nova_effect_covers.py'
+      - 'vendor/effectcraft/crates/effects/src/**'
+      - '.github/workflows/validate-native-effect-renderer-port.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate-native-renderers:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - name: Check out clean native renderer port
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Check out pinned EffectCraft v0.21.1 integration target
+        uses: actions/checkout@v4
+        with:
+          repository: storytold/effectcraft
+          ref: v0.21.1
+          path: target/effectcraft
+
+      - name: Validate renderer cover generator without substituting production artwork
+        run: |
+          set -euo pipefail
+          python3 -m pip install --disable-pip-version-check numpy pillow
+          python3 -m py_compile .github/scripts/generate_nova_effect_covers.py .github/scripts/integrate_nova_native_effects.py
+          python3 .github/scripts/generate_nova_effect_covers.py --self-test
+
+      - name: Integrate audited native renderers into the pinned engine
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/target/effectcraft
+          BUILD_ASSETS_DIR: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/integrate_nova_native_effects.py
+          for module in nova_native city_sdf point_cloud3d stylize_port vox_advanced sdf3d; do
+            test -s "target/effectcraft/crates/effects/src/${module}.rs"
+            grep -Fq "mod ${module};" target/effectcraft/crates/effects/src/lib.rs
+            grep -Fq "v.extend(${module}::specs());" target/effectcraft/crates/effects/src/lib.rs
+          done
+          grep -Fq 'nova.effect.bcc3dimageshatter' target/effectcraft/crates/effects/src/sim2.rs
+          grep -Fq 'name: "Card Dance（三维卡片舞）"' target/effectcraft/crates/effects/src/sim2/registry.rs
+          grep -Fq 'nova.effect.bcc3dimageshatter' target/effectcraft/crates/effects/src/lib.rs
+          grep -Fq 'No private dog reference photo supplied' target/effectcraft/crates/effects/src/lib.rs || true
+          echo "Native Nova CPU renderers are registered; production cover images remain optional until the private dog reference is configured."
+
+      - name: Run native EffectCraft renderer tests
+        working-directory: target/effectcraft
+        run: cargo test -p effectcraft-effects --lib
+
+      - name: Compile the Effects and Presets UI
+        working-directory: target/effectcraft
+        run: cargo check -p effectcraft-ui-egui --lib
