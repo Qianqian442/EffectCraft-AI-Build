@@ -705,31 +705,8 @@ for signing_token in ("v1SigningEnabled true", "v2SigningEnabled true", "enableV
 # supported extra-jniLibs tree. android_project.py detects this directory and
 # sets useLegacyPackaging=true; the generated manifest above enables extraction.
 shell_file = root.parents[1] / "lib/build-common.sh"
-shell_text = shell_file.read_text()
-package_marker = "# Package and sign APK with Gradle, verify file bridge\npackage_and_sign_apk"
-worker_block = """# EFFECTCRAFT_AI_VIDEO_WORKER_V1
-VIDEO_WORKER_SOURCE="$ROOT/$SRC/native/effectcraft-ai-video-worker"
-if [[ ! -s "$VIDEO_WORKER_SOURCE" ]]; then
-    fail "The local RIFE/Real-ESRGAN worker is missing: $VIDEO_WORKER_SOURCE"
-fi
-mkdir -p "$ANDROID_DIR/extra-jniLibs/arm64-v8a"
-install -m 0755 "$VIDEO_WORKER_SOURCE" "$ANDROID_DIR/extra-jniLibs/arm64-v8a/libeffectcraft-ai-video-worker.so"
-"""
-if "EFFECTCRAFT_AI_VIDEO_WORKER_V1" not in shell_text:
-    if shell_text.count(package_marker) != 1:
-        raise SystemExit("Could not uniquely locate the final APK packaging call")
-    package_at = shell_text.index(package_marker)
-    import re
-    build_calls = list(re.finditer(r"(?m)^build_native_library[ \t]*$", shell_text[:package_at]))
-    if not build_calls:
-        raise SystemExit("Could not locate build_native_library before APK packaging")
-    # Use the last executable call before the single package invocation.
-    # References in helper functions or comments cannot make this insertion ambiguous.
-    native_call = build_calls[-1]
-    insert_at = native_call.end()
-    shell_text = shell_text[:insert_at] + "\n\n" + worker_block + "\n" + shell_text[insert_at:]
-
-shell_file.write_text(shell_text)
+from video_ai_packaging import patch_worker_package_boundary
+patch_worker_package_boundary(shell_file)
 
 
 builder_file.write_text(builder_text)
