@@ -7,6 +7,9 @@ on:
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/scripts/import_nova_effects_to_capcraft.py'
+      - '.github/scripts/import_kadro_effects_to_am.py'
+      - '.github/scripts/import_kadro_effects_to_capcraft.py'
+      - '.github/scripts/nova-native-cleanroom-crosswalk.json'
       - '.github/workflows/validate-nova-capcraft-catalog.yml'
       - 'vendor/nova-effects-source/**'
   pull_request:
@@ -38,6 +41,31 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+
+      - name: Check out pinned native AbsentMotion source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+
+      - name: Check out pinned Kadro MIT shader source
+        uses: actions/checkout@v4
+        with:
+          repository: kadro-studio/kadro
+          ref: 4074a1e84d81f3b0c1b0b8d97376ad12bdcac31a
+          path: kadro-source
+
+      - name: Generate canonical AM-native SkSL adapter definitions
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          KADRO_DIR: ${{ github.workspace }}/kadro-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_kadro_effects_to_am.py
+          python3 .github/scripts/import_kadro_effects_to_am.py
+          test "$(find absentmotion/shared/assets/effects -maxdepth 1 -name 'kadro-*.json' | wc -l)" -eq 26
+          test -s absentmotion/shared/assets/effects/licenses/KADRO-MIT.txt
 
       - name: Parse the main Android build workflow
         run: ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/build-effectcraft-ai.yml"); puts "Main Android workflow YAML parses successfully."'
@@ -72,6 +100,17 @@ jobs:
           ref: 7980a5af89407a95957570f3a0262aabfb9e0f26
           path: capcraft-source
 
+      - name: Generate canonical CapCraft-native WGSL adapter packages
+        env:
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_kadro_effects_to_capcraft.py
+          python3 .github/scripts/import_kadro_effects_to_capcraft.py
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.kadro-*' | wc -l)" -eq 26
+          test -s capcraft-source/LICENSE-KADRO-MIT.txt
+
       - name: Import metadata into the CapCraft effects browser
         env:
           CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
@@ -103,17 +142,27 @@ jobs:
           assert report["unique_source_ids"] == 1991, report
           assert len(entries) == 1991 and len(set(ids)) == 1991, report
           assert len({row["category"] for row in entries}) >= 29, report
-          assert all(row["status"] == "pending" for row in entries)
           assert all(row["name"] and row["category"] for row in entries)
+          compatible = [row for row in entries if row.get("status") == "compatible"]
+          pending = [row for row in entries if row.get("status") == "pending"]
+          assert len(compatible) == 21, (len(compatible), report)
+          assert len(pending) == report["metadata_only_effects"], (len(pending), report)
+          assert report["native_wgsl_adapter_links"] == 21, report
+          assert report["reused_native_wgsl_packages"] == 21, report
+          assert report["new_wgsl_packages_created"] == 0, report
+          for row in compatible:
+              package = root / "src/crates/concat-effects/packages" / row["adapter_id"]
+              assert (package / "effect.toml").is_file(), row
+              assert (package / "effect.wgsl").is_file(), row
           picker = (root / "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/editor/panels/Pickers.kt").read_text(encoding="utf-8")
-          assert "NOVA_SHARED_EFFECT_CATALOG_V1" in picker
+          assert "NOVA_SHARED_EFFECT_CATALOG_V2" in picker
           assert "novaShown" in picker
-          assert "该效果已收录，渲染器尚未接入，暂不可应用。" in picker
+          assert "apply(adapter)" in picker
+          assert "原生渲染适配尚未完成" in picker
           packages = root / "src/crates/concat-effects/packages"
           generated = [p.name for p in packages.glob("nova-*") if (p / "effect.toml").is_file()]
           assert generated == [], generated
-          assert report["executable_wgsl_packages_created"] == 0, report
           print(json.dumps(report, ensure_ascii=False, indent=2))
-          print("CapCraft exposes 1,991 searchable, categorized, explicitly non-applicable Nova cards.")
+          print("CapCraft routes 21 matched Nova cards through existing native WGSL packages; unmatched rows remain non-applicable.")
           PY
           git -C capcraft-source diff --check
