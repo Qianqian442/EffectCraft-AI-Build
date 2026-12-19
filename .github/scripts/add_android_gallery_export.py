@@ -271,9 +271,10 @@ def patch_android_activity(builder: Path) -> None:
 
 
 def patch_builder(builder: Path) -> None:
-    path = builder / "lib/build-common.sh"
+    # The pinned ArtCraft Android builder owns SAF_RECIPES in launcher_generator.py.
+    # build-common.sh only invokes that generator and does not contain the recipe table.
+    path = builder / "lib/launcher_generator.py"
     source = path.read_text(encoding="utf-8")
-
     recipe_anchor = "/// Open the picker allowing several files at once (imports take a list); empty on cancel or error.\n"
     stage_fn = r'''
 /// Route movie exports to a private staging file. The completed file is later published through
@@ -301,7 +302,7 @@ fn saf_video_gallery_stage_path(default: &str) -> Result<Option<String>, String>
 '''
     if "fn saf_video_gallery_stage_path(" not in source:
         # Locate the EffectCraft entry inside SAF_RECIPES, not the unrelated SPECIAL map
-        # near the top of build-common.sh. Restrict the insertion to that entry's state
+        # in launcher_generator.py. Restrict the insertion to the EffectCraft entry's state
         # literal so the same comment in LightCraft is not counted as a second match.
         recipes_marker = "SAF_RECIPES = {"
         if recipes_marker not in source:
