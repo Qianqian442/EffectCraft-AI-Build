@@ -255,6 +255,8 @@ jobs:
         run: |
           set -euo pipefail
           cp /tmp/nova-effect-import/nova-import-report.json nova-android-effect-runtime-triage.json
+          cp /tmp/nova-effect-import/nova-effect-execution-plan.json nova-effect-execution-plan.json
+          cp /tmp/nova-effect-import/nova-effects-catalog.json nova-effects-catalog.json
           python - <<'PY'
           import json
           from pathlib import Path
@@ -270,7 +272,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nova-android-effect-runtime-triage
-          path: nova-android-effect-runtime-triage.json
+          path: |
+            nova-android-effect-runtime-triage.json
+            nova-effect-execution-plan.json
+            nova-effects-catalog.json
           if-no-files-found: error
           retention-days: 30
 
