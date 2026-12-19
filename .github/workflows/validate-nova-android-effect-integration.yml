@@ -6,6 +6,10 @@ on:
       - Qianqian442-patch-1
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
+      - 'tools/test_nova_scaled_multipass_batch.py'
+      - 'tests/test_nova_layer_geometry_adapter.py'
+      - 'tests/test_nova_hue_disc_adapter.py'
+      - 'vendor/effectcraft/crates/render/**'
       - '.github/workflows/validate-nova-android-effect-integration.yml'
       - 'vendor/nova-effects-source/**'
       - 'vendor/effectcraft/crates/effects/**'
@@ -14,6 +18,8 @@ on:
       - main
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
+      - 'tests/test_nova_layer_geometry_adapter.py'
+      - 'vendor/effectcraft/crates/render/**'
       - '.github/workflows/validate-nova-android-effect-integration.yml'
       - 'vendor/nova-effects-source/**'
       - 'vendor/effectcraft/crates/effects/**'
@@ -47,6 +53,12 @@ jobs:
         run: |
           python -m py_compile .github/scripts/build_nova_effect_runtime.py
           python -m unittest discover -s tests -p 'test_nova_*_adapter.py' -v
+
+      - name: Verify scaled and fixed-size multipass effect batches
+        run: |
+          python -m py_compile tools/test_nova_scaled_multipass_batch.py
+          python tools/test_nova_scaled_multipass_batch.py \
+            vendor/nova-effects-source/Nova效果库-完整提取.zip
 
       - name: Test vec3 Euler orientation becomes a valid mat4 operand
         run: |
@@ -294,6 +306,29 @@ jobs:
               'nova.effect.ae.colorbalancehls',
               'nova.effect.ae.brightnesscontrast',
               'nova.effect.aeblackandwhite',
+              'nova.effect.capcut.countdown.ring',
+              'nova.effect.capcut.fade.in',
+              'nova.effect.capcut.fade.out',
+              'nova.effect.aefractalnoise',
+              'nova.effect.ccburnfilm',
+              'nova.effect.cclens',
+              'nova.effect.ccplastic',
+              'nova.effect.ccradialblur',
+              'nova.effect.ccsmear',
+
+
+
+
+
+              'nova.effect.lightning',
+              'nova.effect.turbulentdisplace',
+              'com.alightcreative.effects.colorhot',
+              'com.alightcreative.effects.colorhot2',
+              'com.alightcreative.effects.colorize',
+              'com.alightcreative.effects.colortint',
+              'com.alightcreative.effects.colortune',
+              'com.alightcreative.effects.colortune2',
+              'nova.effect.am-colorize',
           ]
           expected_two_pass = [
               'nova.effect.bccfastfilmglow',
@@ -329,14 +364,22 @@ jobs:
 
               'nova.effect.ultramotion.hexagonblur',
               'nova.effect.vegasunsharpmask',
+              'nova.effect.aefractalnoise',
+
+
+
+
+
+              'nova.effect.lightning',
+              'nova.effect.turbulentdisplace',
           ]
           assert report['embedded_source_shaders'] >= 616, report
-          assert report['runnable_effects'] >= 616, report
-          assert report['runnable_single_pass_effects'] >= 583, report
-          assert report['runnable_multipass_effects'] >= 33, report
+          assert report['runnable_effects'] >= 988, report
+          assert report['runnable_single_pass_effects'] >= 928, report
+          assert report['runnable_multipass_effects'] >= 60, report
           assert len(report['runnable_source_ids']) == report['runnable_effects'], report
           assert set(expected_runnable).issubset(set(report['runnable_source_ids'])), report
-          assert len(report['runnable_multipass_source_ids']) >= 33, report
+          assert len(report['runnable_multipass_source_ids']) >= 60, report
           assert set(expected_two_pass).issubset(set(report['runnable_multipass_source_ids'])), report
           assert 'nova.effect.szglow' not in report['runnable_multipass_source_ids'], '10-pass effect must remain catalog-only under the Android memory guard'
           assert report['catalog_only_effects'] == 1991 - report['runnable_effects'], report
@@ -420,3 +463,9 @@ jobs:
 
       - name: Type-check the Android effect crate
         run: cargo check --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-effects --target aarch64-linux-android
+
+      - name: Compile Android-only Nova timeline progress unit tests
+        run: cargo check --tests --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-effects --target aarch64-linux-android
+
+      - name: Type-check the Android render host and Nova layer geometry bridge
+        run: cargo check --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-render --target aarch64-linux-android

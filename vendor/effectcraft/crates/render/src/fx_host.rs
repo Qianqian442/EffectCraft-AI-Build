@@ -66,8 +66,9 @@ impl EffectHost for FxHost<'_, '_, '_> {
     fn layer_time_range(&self) -> Option<(f64, f64)> {
         let start = self.layer.layer_time(self.layer.in_point).seconds();
         let end = self.layer.layer_time(self.layer.out_point).seconds();
-        (start.is_finite() && end.is_finite() && (end - start).abs() > 1e-9)
-            .then_some((start.min(end), start.max(end)))
+        let span = end - start;
+        (start.is_finite() && end.is_finite() && span.is_finite() && span.abs() > 1e-9)
+            .then_some((start, end))
     }
 
     fn layer_to_screen(&self) -> Option<[[f64; 3]; 3]> {

@@ -15,6 +15,13 @@ enum TextureSource {
 }
 
 #[derive(Clone, Copy)]
+enum TextureFilter {
+    Default,
+    Nearest,
+    Linear,
+}
+
+#[derive(Clone, Copy)]
 #[allow(dead_code)]
 enum UniformKind {
     Float,
@@ -39,6 +46,10 @@ struct TextureSpec {
     name: &'static str,
     source: TextureSource,
     scale: f32,
+    width: u32,
+    height: u32,
+    filter: TextureFilter,
+    requires_float: bool,
 }
 
 struct UniformBinding {
@@ -57,6 +68,46 @@ pub(super) struct NovaDefinition {
 
 include!(concat!(env!("OUT_DIR"), "/nova_effects_generated.rs"));
 include!(concat!(env!("OUT_DIR"), "/nova_catalog_only_generated.rs"));
+
+/// Bound actual input and intermediate texture allocations, including fixed-size data buffers.
+pub(super) fn nova_texture_allocation_is_safe(
+    input_width: u32,
+    input_height: u32,
+    output_dimensions: &[(u32, u32)],
+    bytes_per_pixel: u64,
+) -> bool {
+    const MAX_PASSES: usize = 8;
+    const MAX_GPU_BYTES: u64 = 128 * 1024 * 1024;
+    if input_width == 0 || input_height == 0 || output_dimensions.is_empty() || output_dimensions.len() > MAX_PASSES {
+        return false;
+    }
+    let Some(input_bytes) = u64::from(input_width)
+        .checked_mul(u64::from(input_height))
+        .and_then(|pixels| pixels.checked_mul(bytes_per_pixel))
+    else {
+        return false;
+    };
+    let mut total = input_bytes;
+    for (width, height) in output_dimensions {
+        if *width == 0 || *height == 0 {
+            return false;
+        }
+        let Some(bytes) = u64::from(*width)
+            .checked_mul(u64::from(*height))
+            .and_then(|pixels| pixels.checked_mul(bytes_per_pixel))
+        else {
+            return false;
+        };
+        let Some(next) = total.checked_add(bytes) else {
+            return false;
+        };
+        total = next;
+        if total > MAX_GPU_BYTES {
+            return false;
+        }
+    }
+    total <= MAX_GPU_BYTES
+}
 
 /// Bound the worst-case GLES multi-pass texture allocation before asking mobile drivers for FBOs.
 /// Each render pass owns one output texture; the extra slot accounts for the input texture.
@@ -147,6 +198,58 @@ pub(super) fn runnable() -> &'static [EffectSpec] {
     }).as_slice()
 }
 
+/// Normalized visible-layer progress for source effects that animate over a clip's duration.
+fn normalized_layer_progress(time: f64, range: Option<(f64, f64)>) -> f64 {
+    let Some((start, end)) = range else {
+        return 0.0;
+    };
+    let span = end - start;
+    if !start.is_finite() || !end.is_finite() || !span.is_finite() || span.abs() <= 1e-9 || !time.is_finite() {
+        return 0.0;
+    }
+    // Preserve in-point to out-point direction: a reversed clip has a negative span,
+    // but progress still advances from 0 at the visible in-point to 1 at the out-point.
+    let progress = ((time - start) / span).clamp(0.0, 1.0);
+    if progress.is_finite() { progress } else { 0.0 }
+}
+
+fn layer_progress(ctx: &EffectCtx) -> f64 {
+    normalized_layer_progress(
+        ctx.time,
+        ctx.env.host.and_then(|host| host.layer_time_range()),
+    )
+}
+
+/// Layer rectangle and origin normalized to the current input texture.
+fn layer_buffer_geometry(
+    layer_size: [f64; 2],
+    offset: [f64; 2],
+    scale: f64,
+    width: u32,
+    height: u32,
+) -> ([f32; 2], [f32; 2]) {
+    if width == 0 || height == 0 || !scale.is_finite() || scale <= 0.0 {
+        return ([1.0, 1.0], [0.0, 0.0]);
+    }
+    let dimensions = [
+        layer_size[0] * scale / f64::from(width),
+        layer_size[1] * scale / f64::from(height),
+    ];
+    let origin = [
+        offset[0] / f64::from(width),
+        offset[1] / f64::from(height),
+    ];
+    if dimensions.iter().any(|v| !v.is_finite() || *v <= 0.0 || *v > 4.0)
+        || origin.iter().any(|v| !v.is_finite() || v.abs() > 4.0)
+    {
+        return ([1.0, 1.0], [0.0, 0.0]);
+    }
+    (
+        [dimensions[0] as f32, dimensions[1] as f32],
+        [origin[0] as f32, origin[1] as f32],
+    )
+}
+
 fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let (Some(definition), Some(manifest)) =
         (NOVA_DEFINITIONS.get(index), runnable_manifests().get(index))
@@ -159,6 +262,12 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let original = buf.img.data.clone();
     let width = buf.img.width;
     let height = buf.img.height;
+    let progress = layer_progress(ctx);
+    // Buf.offset is the authoritative mapping from layer-space origin to the
+    // current effect buffer; cover/rebase/padding operations update it together
+    // with the pixel storage, including non-centered left/top growth.
+    let (layer_size, layer_origin) =
+        layer_buffer_geometry(ctx.layer_size, buf.offset, buf.scale, width, height);
     let result = {
         let mut frame = PluginFrame {
             width,
@@ -166,7 +275,16 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
             pixels: &mut buf.img.data,
             scale: buf.scale,
         };
-        gles::render(definition, &mut frame, &params, ctx.time, ctx.fps())
+        gles::render(
+            definition,
+            &mut frame,
+            &params,
+            ctx.time,
+            ctx.fps(),
+            progress,
+            layer_size,
+            layer_origin,
+        )
     };
     if let Err(error) = result {
         buf.img.data = original;
@@ -254,6 +372,71 @@ mod tests {
         assert!(!nova_multipass_allocation_is_safe(320, 180, 9, 4));
         // Single-pass effects retain the existing allocation path.
         assert!(nova_multipass_allocation_is_safe(3840, 2160, 1, 16));
+    }
+
+    #[test]
+    fn layer_geometry_uniforms_follow_real_buffer_offset_and_scale() {
+        let (size, origin) = layer_buffer_geometry([100.0, 50.0], [20.0, 10.0], 1.0, 200, 100);
+        assert_eq!(size, [0.5, 0.5]);
+        assert_eq!(origin, [0.1, 0.1]);
+
+        // Rebased/padded buffers move the layer origin with their pixel storage.
+        let (padded_size, padded_origin) = layer_buffer_geometry([100.0, 50.0], [40.0, 30.0], 1.0, 220, 120);
+        assert!((padded_size[0] - 100.0 / 220.0).abs() < 1e-6);
+        assert!((padded_origin[0] - 40.0 / 220.0).abs() < 1e-6);
+        assert!((padded_origin[1] - 30.0 / 120.0).abs() < 1e-6);
+
+        // Preview scale is applied before normalizing the source layer rectangle.
+        let (preview_size, preview_origin) = layer_buffer_geometry([200.0, 100.0], [10.0, 5.0], 0.5, 120, 70);
+        assert!((preview_size[0] - 100.0 / 120.0).abs() < 1e-6);
+        assert!((preview_size[1] - 50.0 / 70.0).abs() < 1e-6);
+        assert!((preview_origin[0] - 10.0 / 120.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn layer_geometry_uniforms_fail_safe_for_invalid_dimensions() {
+        let (size, origin) = layer_buffer_geometry([100.0, 50.0], [0.0, 0.0], f64::NAN, 200, 100);
+        assert_eq!(size, [1.0, 1.0]);
+        assert_eq!(origin, [0.0, 0.0]);
+        let (size, origin) = layer_buffer_geometry([f64::INFINITY, 50.0], [0.0, 0.0], 1.0, 200, 100);
+        assert_eq!(size, [1.0, 1.0]);
+        assert_eq!(origin, [0.0, 0.0]);
+    }
+
+    #[test]
+    fn normalized_layer_progress_uses_visible_trimmed_interval() {
+        let range = Some((2.0, 6.0));
+        assert_eq!(normalized_layer_progress(2.0, range), 0.0);
+        assert!((normalized_layer_progress(4.0, range) - 0.5).abs() < 1e-9);
+        assert_eq!(normalized_layer_progress(6.0, range), 1.0);
+        assert_eq!(normalized_layer_progress(1.0, range), 0.0);
+        assert_eq!(normalized_layer_progress(7.0, range), 1.0);
+    }
+
+    #[test]
+    fn normalized_layer_progress_follows_reverse_stretched_layer_direction() {
+        let range = Some((6.0, 2.0));
+        assert_eq!(normalized_layer_progress(6.0, range), 0.0);
+        assert!((normalized_layer_progress(4.0, range) - 0.5).abs() < 1e-9);
+        assert_eq!(normalized_layer_progress(2.0, range), 1.0);
+        assert_eq!(normalized_layer_progress(7.0, range), 0.0);
+        assert_eq!(normalized_layer_progress(1.0, range), 1.0);
+    }
+
+    #[test]
+    fn normalized_layer_progress_is_safe_without_reliable_timing() {
+        assert_eq!(normalized_layer_progress(3.0, None), 0.0);
+        assert_eq!(normalized_layer_progress(3.0, Some((2.0, 2.0))), 0.0);
+        assert_eq!(normalized_layer_progress(f64::NAN, Some((0.0, 5.0))), 0.0);
+        assert_eq!(normalized_layer_progress(3.0, Some((f64::NAN, 5.0))), 0.0);
+    }
+
+    #[test]
+    fn fixed_and_scaled_texture_allocations_are_bounded_by_actual_dimensions() {
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 65), (960, 540)], 4));
+        assert!(!nova_texture_allocation_is_safe(4096, 4096, &[(4096, 4096); 8], 16));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(0, 64)], 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 9], 4));
     }
 
     #[test]

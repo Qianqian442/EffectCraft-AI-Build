@@ -316,6 +316,76 @@ def texture_source_type(node: ET.Element) -> str | None:
     return node.get("src") or node.get("srcType")
 
 
+def texture_runtime_scale(node: ET.Element) -> float:
+    """Resolve a declared intermediate-buffer scale or downsample factor.
+
+    The GLES executor already sizes pass FBOs by PassSpec.scale. This helper
+    only accepts explicit, bounded buffer scales and rejects padding, external
+    resources, and ambiguous/conflicting scale metadata at the caller.
+    """
+    raw_scale = node.get("scale")
+    raw_downsample = node.get("downsample")
+    scale = number(raw_scale, 1.0) if raw_scale is not None else 1.0
+    if raw_downsample is not None:
+        downsample = number(raw_downsample, 0.0)
+        if downsample < 1.0 or downsample > 256.0 or not downsample.is_integer():
+            raise ValueError("downsample must be an integer from 1 to 256")
+        downsample_scale = 1.0 / downsample
+        if raw_scale is not None and abs(scale - downsample_scale) > 1e-6:
+            raise ValueError("scale and downsample declarations conflict")
+        scale = downsample_scale
+    if not math.isfinite(scale) or scale <= 0.0 or scale > 1.0:
+        raise ValueError("intermediate texture scale must be finite and in (0, 1]")
+    return scale
+
+
+def texture_runtime_dimensions(node: ET.Element) -> tuple[int, int]:
+    """Read an explicitly fixed-size pass texture, bounded for mobile GPUs."""
+    raw_width = node.get("width")
+    raw_height = node.get("height")
+    if raw_width is None and raw_height is None:
+        return 0, 0
+    if raw_width is None or raw_height is None:
+        raise ValueError("fixed texture requires both width and height")
+    if node.get("scale") is not None or node.get("downsample") is not None:
+        raise ValueError("fixed width/height cannot be combined with scale/downsample")
+    width_value = number(raw_width, 0.0)
+    height_value = number(raw_height, 0.0)
+    if (
+        not width_value.is_integer()
+        or not height_value.is_integer()
+        or width_value < 1
+        or height_value < 1
+        or width_value > 4096
+        or height_value > 4096
+        or width_value * height_value > 4_194_304
+    ):
+        raise ValueError("fixed texture dimensions exceed the safe mobile bounds")
+    return int(width_value), int(height_value)
+
+
+def texture_runtime_filter(node: ET.Element) -> str:
+    raw = (node.get("filter") or "").strip().lower()
+    if not raw:
+        return "Default"
+    if raw in {"nearest", "point"}:
+        return "Nearest"
+    if raw in {"linear", "bilinear"}:
+        return "Linear"
+    raise ValueError(f"unsupported texture filter {raw!r}")
+
+
+def texture_runtime_requires_float(node: ET.Element) -> bool:
+    raw = (node.get("precision") or "").strip().lower()
+    if not raw:
+        return False
+    if raw == "highp":
+        return True
+    if raw in {"mediump", "lowp"}:
+        return False
+    raise ValueError(f"unsupported texture precision {raw!r}")
+
+
 def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | None:
     """Return sampler IDs only when every declared input aliases the current content frame."""
     if not textures:
@@ -639,16 +709,19 @@ GLSL_CONTROL_UNIFORMS = {
     "selector": ("int", "Int"),
     "color": ("vec4", "Vec4"),
     "point": ("vec2", "Vec2"),
-    # hue-disc remains catalog-only: its shader contract is a two-component
-    # (hue, saturation) vector, while PluginParams currently stores it as a
-    # scalar angle. Do not emit a broken scalar uniform until that value type
-    # is represented end-to-end in the editor and renderer.
+    # Hue-disc values are lowered to three native animatable sliders
+    # (hue, saturation, strength) and rebound as a source-compatible vec3.
+    "hue-disc": ("vec3", "Vec3"),
     "xyz": ("vec3", "Vec3"),
     "orient": ("vec3", "Vec3"),
 }
 
 GLSL_HOST_UNIFORMS = {
     "acScreenSize": ("vec2", "Vec2"),
+    # The shared GLES host renders the current preview/export buffer directly, so its
+    # dimensions are the source SDK's preview-size contract.
+    "acPreviewSize": ("vec2", "Vec2"),
+    "acProgress": ("float", "Float"),
     "acResolution": ("vec2", "Vec2"),
     "iResolution": ("vec2", "Vec2"),
     "acTexelSize": ("vec2", "Vec2"),
@@ -662,6 +735,9 @@ GLSL_HOST_UNIFORMS = {
     "acLayerSize": ("vec2", "Vec2"),
     "acLayerCenter": ("vec2", "Vec2"),
     "acLayerToScreen": ("mat4", "Mat4"),
+    # Nova CC effects use the layer rectangle within the current input buffer.
+    "acCamada": ("vec2", "Vec2"),
+    "acCamadaOrigem": ("vec2", "Vec2"),
     # Host values with a well-defined 2D GLES meaning in the shared image pipeline.
     "acEntradaDePe": ("int", "Int"),
     "acShowGuides": ("bool", "Bool"),
@@ -705,6 +781,28 @@ def normalize_nodevideo_viewport_ratio(shader_source: str) -> str:
 def normalize_gles_host_symbols(shader_source: str) -> str:
     for source_name, host_name in GLSL_HOST_ALIASES.items():
         shader_source = re.sub(rf"\b{re.escape(source_name)}\b", host_name, shader_source)
+
+    # Nova's CC effects accept points in normalized layer space. Map them into
+    # the actual current input buffer using the layer size and Buf.offset,
+    # which is updated together with cover/rebase/padding, including non-centered growth.
+    if re.search(r"\bacPontoNoBuffer\s*\(", shader_source):
+        shader_source = re.sub(r"\bacPontoNoBuffer\s*\(", "nova_acPontoNoBuffer(", shader_source)
+        helper = """
+vec2 nova_acPontoNoBuffer(vec2 p) {
+    vec2 q = p;
+    if (acEntradaDePe != 0) q.y = 1.0 - q.y;
+    return acCamadaOrigem + q * acCamada;
+}
+"""
+        if "vec2 nova_acPontoNoBuffer(vec2 p)" not in shader_source:
+            shader_source = helper + "\n" + shader_source
+
+    if "nova_acPontoNoBuffer" in shader_source or re.search(r"\bacCamada\b", shader_source):
+        shader_source = re.sub(
+            r"(?m)^([ \t]*)inicio\s*=\s*\(\s*buf\s*-\s*tam\s*\)\s*/\s*2\s*;",
+            r"\1inicio = ivec2(floor(acCamadaOrigem * vec2(buf) + 0.5));",
+            shader_source,
+        )
     return shader_source
 
 def is_auto_gles_candidate(
@@ -886,12 +984,36 @@ def is_auto_gles_multipass_candidate(
     buffer_nodes = [node for node in textures if node.get("id") != "inputImg"]
     if len(input_nodes) != 1 or texture_source_type(input_nodes[0]) != "content":
         return False
-    if not buffer_nodes or any(node.get("src") != "buffer" for node in buffer_nodes):
+    if not buffer_nodes or any(texture_source_type(node) != "buffer" for node in buffer_nodes):
         return False
-    # Current FBO executor is full-resolution and has no margin/array/cubemap allocator.
+
+    # The executor supports one content input, bounded scaled/fixed-size
+    # intermediate buffers, and nearest/linear filtering. Layer/history/image/file
+    # textures, margins, array/cubemap resources, formats, and MRT remain blocked.
+    allowed_texture_attrs = {
+        "id", "src", "srcType", "scale", "downsample", "width", "height",
+        "filter", "precision", "label", "group", "empty",
+    }
     for node in textures:
-        if set(node.attrib) - {"id", "src"}:
+        if node.get("src") and node.get("srcType") and node.get("src") != node.get("srcType"):
             return False
+        if set(node.attrib) - allowed_texture_attrs:
+            return False
+    try:
+        if texture_runtime_scale(input_nodes[0]) != 1.0:
+            return False
+        if texture_runtime_dimensions(input_nodes[0]) != (0, 0):
+            return False
+        texture_scales = {
+            node.get("id", ""): texture_runtime_scale(node)
+            for node in buffer_nodes
+        }
+        for node in textures:
+            texture_runtime_dimensions(node)
+            texture_runtime_filter(node)
+            texture_runtime_requires_float(node)
+    except (ValueError, TypeError):
+        return False
 
     passes_node = xml_root.find("passes")
     pass_nodes = list(passes_node) if passes_node is not None else []
@@ -1131,8 +1253,30 @@ def parse_param(node: ET.Element):
         return [{"id": ident, "name": label, "type": "color",
                  "default": parse_color(node.get("default", node.get("color")))}]
     if tag == "hue-disc":
-        return [{"id": ident, "name": label, "type": "angle",
-                 "default": number(node.get("default"), 0.0)}]
+        raw = node.get("default")
+        if raw is None or not raw.strip():
+            defaults = [0.0, 1.0, 0.0]
+        else:
+            parts = [part for part in re.split(r"[\s,;]+", raw.strip()) if part]
+            if len(parts) != 3:
+                raise ValueError("hue-disc default must contain hue, saturation, and strength")
+            defaults = [number(part, 0.0) for part in parts]
+        ranges = ((0.0, 360.0), (0.0, 1.0), (-1.0, 1.0))
+        suffixes = ("色相", "饱和度", "强度")
+        return [
+            {
+                "id": f"{ident}_{axis}",
+                "name": f"{label} {suffix}",
+                "type": "slider",
+                "default": min(max(value, low), high),
+                "min": low,
+                "max": high,
+                "decimals": 2 if index else 1,
+            }
+            for index, (axis, suffix, value, (low, high)) in enumerate(zip(
+                ("hue", "saturation", "strength"), suffixes, defaults, ranges
+            ))
+        ]
     if tag in ("xyz", "orient"):
         defaults = [number(node.get("defaultX"), 0.0),
                     number(node.get("defaultY"), 0.0),
@@ -1328,6 +1472,19 @@ def main() -> int:
                             f"{effect_id}: parameter contract changed; "
                             f"expected {expected_contract!r}, got {actual_contract!r}"
                         )
+                    texture_scale_by_id = {}
+                    texture_dimensions_by_id = {
+                        node.get("id", ""): texture_runtime_dimensions(node)
+                        for node in texture_nodes
+                    }
+                    texture_filter_by_id = {
+                        node.get("id", ""): texture_runtime_filter(node)
+                        for node in texture_nodes
+                    }
+                    texture_requires_float_by_id = {
+                        node.get("id", ""): texture_runtime_requires_float(node)
+                        for node in texture_nodes
+                    }
                     if is_multipass_runtime:
                         input_texture_nodes = [
                             node for node in texture_nodes
@@ -1335,7 +1492,7 @@ def main() -> int:
                         ]
                         buffer_texture_nodes = [
                             node for node in texture_nodes
-                            if node.get("id") != "inputImg" and node.get("src") == "buffer"
+                            if node.get("id") != "inputImg" and texture_source_type(node) == "buffer"
                         ]
                         if (
                             len(texture_nodes) < 2
@@ -1343,6 +1500,17 @@ def main() -> int:
                             or len(buffer_texture_nodes) != len(texture_nodes) - 1
                         ):
                             raise ValueError(f"{effect_id}: reviewed multipass buffer-texture contract changed")
+                        if any(
+                            node.get("src") and node.get("srcType") and node.get("src") != node.get("srcType")
+                            for node in texture_nodes
+                        ):
+                            raise ValueError(f"{effect_id}: conflicting src/srcType texture declarations")
+                        texture_scale_by_id = {
+                            node.get("id", ""): texture_runtime_scale(node)
+                            for node in buffer_texture_nodes
+                        }
+                        if texture_runtime_scale(input_texture_nodes[0]) != 1.0:
+                            raise ValueError(f"{effect_id}: scaled content input is not supported")
                     elif single_pass_content_texture_ids(texture_nodes) is None:
                         raise ValueError(f"{effect_id}: single-pass textures must be unique aliases of the current content frame")
                     expected_param_ids = []
@@ -1350,6 +1518,8 @@ def main() -> int:
                         ident = node.get("id", "")
                         if node.tag.lower() in ("xyz", "orient"):
                             expected_param_ids.extend(f"{ident}_{axis}" for axis in ("x", "y", "z"))
+                        elif node.tag.lower() == "hue-disc":
+                            expected_param_ids.extend(f"{ident}_{axis}" for axis in ("hue", "saturation", "strength"))
                         else:
                             expected_param_ids.append(ident)
                     if [p["id"] for p in params] != expected_param_ids:
@@ -1377,6 +1547,12 @@ def main() -> int:
                         declarations.append(f"uniform {glsl_type} {uniform_ident};")
                         if control_type in ("xyz", "orient"):
                             vector_params = [f"{ident}_{axis}" for axis in ("x", "y", "z")]
+                            params_source = ", ".join(rust_str(value) for value in vector_params)
+                            uniform_rows.append(
+                                f'UniformBinding {{ name: "{uniform_ident}", kind: UniformKind::Vec3, texture_source: None, params: &[{params_source}] }}'
+                            )
+                        elif control_type == "hue-disc":
+                            vector_params = [f"{ident}_{axis}" for axis in ("hue", "saturation", "strength")]
                             params_source = ", ".join(rust_str(value) for value in vector_params)
                             uniform_rows.append(
                                 f'UniformBinding {{ name: "{uniform_ident}", kind: UniformKind::Vec3, texture_source: None, params: &[{params_source}] }}'
@@ -1436,8 +1612,13 @@ def main() -> int:
                             def pass_ids(attribute):
                                 raw = pass_node.get(attribute, "")
                                 return [value.strip() for value in re.split(r"[,|]", raw) if value.strip()]
+                            # An intermediate FBO inherits the scale declared by
+                            # its target texture. The final pass remains full-resolution.
+                            pass_scale = texture_scale_by_id.get(targets[0], 1.0) if targets else 1.0
+                            if targets and texture_dimensions_by_id.get(targets[0], (0, 0)) != (0, 0):
+                                pass_scale = 1.0
                             pass_rows.append(
-                                "PassSpec { scale: 1.0, "
+                                f"PassSpec {{ scale: {pass_scale!r}, "
                                 f"targets: &[{', '.join(rust_str(value) for value in targets)}], "
                                 f"skip_if_zero: &[{', '.join(rust_str(value) for value in pass_ids('skipIfZero'))}], "
                                 f"skip_if_equal: &[{', '.join(rust_str(value) for value in pass_ids('skipIfEqual'))}], "
@@ -1445,14 +1626,20 @@ def main() -> int:
                             )
                         pass_source = "    passes: &[\n" + "".join(f"        {row},\n" for row in pass_rows) + "    ],\n"
                         texture_rows = [
-                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, scale: 1.0 }}'
+                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, '
+                            f'scale: {texture_scale_by_id.get(node.get("id", ""), 1.0)!r}, '
+                            f'width: {texture_dimensions_by_id.get(node.get("id", ""), (0, 0))[0]}, '
+                            f'height: {texture_dimensions_by_id.get(node.get("id", ""), (0, 0))[1]}, '
+                            f'filter: TextureFilter::{texture_filter_by_id.get(node.get("id", ""), "Default")}, '
+                            f'requires_float: {str(texture_requires_float_by_id.get(node.get("id", ""), False)).lower()} }}'
                             for node in texture_nodes
                         ]
                         runnable_multipass_source_ids.append(effect_id)
                     else:
                         pass_source = "    passes: &[PassSpec { scale: 1.0, targets: &[], skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[] }],\n"
                         texture_rows = [
-                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, scale: 1.0 }}'
+                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, '
+                            f'scale: 1.0, width: 0, height: 0, filter: TextureFilter::Default, requires_float: false }}'
                             for node in texture_nodes
                         ]
 

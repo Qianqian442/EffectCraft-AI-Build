@@ -64,6 +64,68 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
     (archive_dir / ARCHIVE_NAME).write_bytes(archive.read_bytes())
 
 
+def patch_effect_host_time_range(effectcraft: Path) -> None:
+    """Expose the real visible layer-time interval to Nova progress effects."""
+    trait_path = effectcraft / "crates/effects/src/lib.rs"
+    trait_source = trait_path.read_text(encoding="utf-8")
+    signature = "fn layer_time_range(&self) -> Option<(f64, f64)>"
+    if signature not in trait_source:
+        anchor = """    fn original(&self) -> Option<&Buf> {
+        None
+    }
+
+"""
+        method = """    /// Returns the in-point to out-point interval in layer seconds, preserving stretch direction.
+    fn layer_time_range(&self) -> Option<(f64, f64)> {
+        None
+    }
+
+"""
+        trait_source = replace_once(
+            trait_source, anchor, anchor + method, "EffectHost layer-time capability declaration"
+        )
+        trait_path.write_text(trait_source, encoding="utf-8")
+    elif "pub trait EffectHost" not in trait_source:
+        raise SystemExit("Existing EffectHost layer_time_range declaration is incompatible")
+
+    host_path = effectcraft / "crates/render/src/fx_host.rs"
+    host_source = host_path.read_text(encoding="utf-8")
+    required = (
+        "self.layer.layer_time(self.layer.in_point).seconds()",
+        "self.layer.layer_time(self.layer.out_point).seconds()",
+        "let span = end - start;",
+        "span.abs() > 1e-9",
+        ".then_some((start, end))",
+    )
+    if signature in host_source:
+        missing = [token for token in required if token not in host_source]
+        if missing:
+            raise SystemExit("Existing layer_time_range implementation is incompatible: " + "; ".join(missing))
+        return
+
+    method = """    fn layer_time_range(&self) -> Option<(f64, f64)> {
+        let start = self.layer.layer_time(self.layer.in_point).seconds();
+        let end = self.layer.layer_time(self.layer.out_point).seconds();
+        let span = end - start;
+        (start.is_finite() && end.is_finite() && span.is_finite() && span.abs() > 1e-9)
+            .then_some((start, end))
+    }
+
+"""
+    anchor = """    fn original(&self) -> Option<&Buf> {
+        self.original
+    }
+
+    fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {"""
+    replacement = """    fn original(&self) -> Option<&Buf> {
+        self.original
+    }
+
+""" + method + """    fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {"""
+    host_source = replace_once(host_source, anchor, replacement, "EffectHost visible layer-time interval")
+    host_path.write_text(host_source, encoding="utf-8")
+
+
 def patch_workspace_lints(effectcraft: Path) -> None:
     path = effectcraft / "Cargo.toml"
     source = path.read_text(encoding="utf-8")
@@ -176,11 +238,13 @@ def main() -> None:
         raise SystemExit(f"The actual EffectCraft Android source is missing: {effectcraft}")
 
     install_runtime(root, effectcraft)
+    patch_effect_host_time_range(effectcraft)
     patch_workspace_lints(effectcraft)
     patch_effect_registry(effectcraft)
 
     lib = (effectcraft / "crates/effects/src/lib.rs").read_text(encoding="utf-8")
     runtime = (effectcraft / "crates/effects/src/nova_runtime.rs").read_text(encoding="utf-8")
+    host = (effectcraft / "crates/render/src/fx_host.rs").read_text(encoding="utf-8")
     build = (effectcraft / "crates/effects/build.rs").read_text(encoding="utf-8")
     required = (
         "mod nova_runtime;",
@@ -188,6 +252,22 @@ def main() -> None:
         "fn find(id: &str)",
         "AE_NOVA_ANDROID_GLES_RUNTIME_V1",
     )
+    trait_requirements = (
+        "pub trait EffectHost",
+        "fn layer_time_range(&self) -> Option<(f64, f64)>",
+        "fn layer(&self, id: u64, masks_and_effects: bool)",
+    )
+    missing_trait = [token for token in trait_requirements if token not in lib]
+    if missing_trait:
+        raise SystemExit("Nova EffectHost progress capability is missing from the trait: " + "; ".join(missing_trait))
+    host_requirements = (
+        "fn layer_time_range(&self) -> Option<(f64, f64)>",
+        "self.layer.layer_time(self.layer.in_point).seconds()",
+        "self.layer.layer_time(self.layer.out_point).seconds()",
+    )
+    missing_host = [token for token in host_requirements if token not in host]
+    if missing_host:
+        raise SystemExit("Nova timeline progress host integration is incomplete: " + "; ".join(missing_host))
     if "AE_NOVA_ANDROID_GLES_RUNTIME_V1" not in build:
         build = build.replace(
             "fn main() -> Result<(), Box<dyn std::error::Error>> {",
