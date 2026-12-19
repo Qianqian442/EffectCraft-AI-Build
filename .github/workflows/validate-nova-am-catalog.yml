@@ -126,6 +126,16 @@ jobs:
           }
           linked = list(linked_definitions)
           linked_source_ids = [str(item.get('novaSourceId', '')).casefold() for item in linked_definitions.values()]
+          source_id_keys = {}
+          for key, item in linked_definitions.items():
+              source_id_keys.setdefault(str(item.get("novaSourceId", "")).casefold(), []).append(key)
+          duplicate_source_definition_groups = {
+              source_id: sorted(keys)
+              for source_id, keys in source_id_keys.items()
+              if len(keys) > 1
+          }
+          print("Duplicate Nova source-ID definitions:", json.dumps(duplicate_source_definition_groups, ensure_ascii=False))
+          print("Indexed Nova definitions:", len(linked), "unique source IDs:", len(set(linked_source_ids)))
           from collections import defaultdict
           source_id_keys = defaultdict(list)
           for key, definition in linked_definitions.items():
