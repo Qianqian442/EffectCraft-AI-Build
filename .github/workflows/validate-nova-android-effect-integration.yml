@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
       - 'tools/test_nova_scaled_multipass_batch.py'
+      - 'tests/test_nova_layer_geometry_adapter.py'
+      - 'vendor/effectcraft/crates/render/**'
       - '.github/workflows/validate-nova-android-effect-integration.yml'
       - 'vendor/nova-effects-source/**'
       - 'vendor/effectcraft/crates/effects/**'
@@ -15,6 +17,8 @@ on:
       - main
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
+      - 'tests/test_nova_layer_geometry_adapter.py'
+      - 'vendor/effectcraft/crates/render/**'
       - '.github/workflows/validate-nova-android-effect-integration.yml'
       - 'vendor/nova-effects-source/**'
       - 'vendor/effectcraft/crates/effects/**'
@@ -449,3 +453,6 @@ jobs:
 
       - name: Compile Android-only Nova timeline progress unit tests
         run: cargo check --tests --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-effects --target aarch64-linux-android
+
+      - name: Type-check the Android render host and Nova layer geometry bridge
+        run: cargo check --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-render --target aarch64-linux-android
