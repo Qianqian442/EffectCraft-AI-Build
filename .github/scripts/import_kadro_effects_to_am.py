@@ -153,6 +153,13 @@ def parse_source(source: str) -> list[tuple[str, dict]]:
         if source_id not in NAME_ZH or source_id not in CATEGORY:
             continue
         params = parse_param_expr(m.group("params"), amount)
+        # The pinned Double Vision shader reads a speed uniform even when the
+        # canonical source metadata snapshot omits it from the parameter list.
+        if source_id == "fx.doubleVision" and not any(p.get("id") == "speed" for p in params):
+            params.append({
+                "id": "speed", "label": "速度", "type": "float",
+                "min": 0.0, "max": 10.0, "default": 3.0, "step": 0.1
+            })
         if len(params) > 8:
             raise SystemExit(f"{source_id}: exceeds AM's eight-parameter limit")
         if len({p["id"] for p in params}) != len(params):
