@@ -39,17 +39,17 @@ expected_new_batch = {
 }
 expected_fixed_texture_batch = {
     "nova.effect.aefractalnoise",
-    "nova.effect.ccburnfilm",
-    "nova.effect.cclens",
-    "nova.effect.ccplastic",
-    "nova.effect.ccradialblur",
-    "nova.effect.ccsmear",
     "nova.effect.lightning",
     "nova.effect.turbulentdisplace",
 }
 blocked_examples = {
     "nova.effect.addgrain",          # requires an external layer/mask input and margin padding
     "nova.effect.bcccrossglitch",    # requires image resources and fixed-size auxiliary textures
+    "nova.effect.ccburnfilm",        # fixed buffers are valid, but its AE layer-rectangle host is not yet available
+    "nova.effect.cclens",            # needs acCamada and acPontoNoBuffer host transforms
+    "nova.effect.ccplastic",         # needs native AE layer geometry
+    "nova.effect.ccradialblur",      # needs native AE layer geometry
+    "nova.effect.ccsmear",           # needs native AE layer geometry
     "nova.effect.szglow",            # exceeds the current eight-pass mobile bound
     "nova.effect.ao",                # source XML is explicitly catalog-disabled
 }
