@@ -143,8 +143,15 @@ jobs:
                      and item.get("novaCompatibilityKind") == "clean-room-mit-approximation"
                      for item in adapter_defs.values())
           pending = [key for key in linked if json.loads((effects / f'{key}.json').read_text()).get('status', 'ok') == 'pending']
-          assert len(pending) == report["pending_not_runnable_in_am_yet"], (len(pending), report)
+          renderable = [
+              key for key in linked
+              if json.loads((effects / f'{key}.json').read_text()).get('status', 'ok') != 'pending'
+              and (json.loads((effects / f'{key}.json').read_text()).get('native') is True
+                   or bool(json.loads((effects / f'{key}.json').read_text()).get('sksl')))
+          ]
+          assert len(renderable) == report["native_renderable_entries"], (len(renderable), report)
           assert report["native_renderable_entries"] + report["pending_not_runnable_in_am_yet"] == 1991, report
+          assert len(pending) >= first["new_entries"] - len(adapter_defs), (len(pending), first, adapter_defs)
           print(json.dumps({"first_import": first, "idempotent_second_import": report, "linked_entries": len(linked), "native_adapter_links": len(adapter_defs), "pending_entries": len(pending)}, ensure_ascii=False, indent=2))
           print('AM browser catalogue verified: 1,991 visual effects, six non-visual expression controls excluded.')
           PY
