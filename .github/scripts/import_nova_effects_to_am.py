@@ -364,6 +364,47 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
                     f"{source_id}: legacy reuse is ambiguous across {legacy_matches!r}"
                 )
 
+        catalog_item = next(
+            (item for item in catalog_items if str(item.get("source_id", "")).strip() == source_id),
+            {},
+        )
+        catalog_id = str(catalog_item.get("id", "")).strip()
+        # Historical definitions can keep a normalized Nova ID while the
+        # current source catalog uses punctuation-preserving IDs. Prefer the
+        # immutable catalog entry ID, then accept only a unique normalized ID.
+        if not matches and catalog_id:
+            catalog_matches = []
+            for path in effects_dir.glob("*.json"):
+                if path == adapter_path:
+                    continue
+                try:
+                    definition = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if isinstance(definition, dict) and str(definition.get("novaCatalogId", "")).strip() == catalog_id:
+                    catalog_matches.append((path, definition))
+            if len(catalog_matches) == 1:
+                matches = catalog_matches
+            elif len(catalog_matches) > 1:
+                raise SystemExit(f"{source_id}: ambiguous immutable catalogue ID {catalog_id!r}")
+        if not matches:
+            normalized_matches = []
+            wanted_source = norm(source_id)
+            for path in effects_dir.glob("*.json"):
+                if path == adapter_path:
+                    continue
+                try:
+                    definition = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    continue
+                previous_id = str(definition.get("novaSourceId", "")).strip() if isinstance(definition, dict) else ""
+                if previous_id and norm(previous_id) == wanted_source:
+                    normalized_matches.append((path, definition))
+            if len(normalized_matches) == 1:
+                matches = normalized_matches
+            elif len(normalized_matches) > 1:
+                raise SystemExit(f"{source_id}: ambiguous punctuation-normalized source ID")
+
         if len(matches) != 1:
             raise SystemExit(f"{source_id}: expected one Nova or exact legacy definition, found {len(matches)}")
         target_path, target = matches[0]
@@ -382,6 +423,7 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
             + " 此入口沿用 AM 原生渲染器与参数；兼容映射并非来源效果逐像素复刻。"
         )
         target["status"] = "ok"
+        previous_source_id = str(target.get("novaSourceId", "")).strip()
         target["novaSourceId"] = source_id
         target["novaCompatibleAdapter"] = adapter_key
         target["novaCompatibilityKind"] = (
@@ -390,6 +432,7 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
         target["aliases"] = list(dict.fromkeys(
             [str(x) for x in target.get("aliases", []) if x]
             + [str(x) for x in adapter.get("aliases", []) if x]
+            + ([previous_source_id] if previous_source_id and previous_source_id != source_id else [])
             + [source_id]
         ))[:50]
         if not target.get("native") and (not target.get("sksl") or not target.get("params")):
