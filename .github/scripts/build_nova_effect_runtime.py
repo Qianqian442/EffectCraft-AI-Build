@@ -441,6 +441,8 @@ GLSL_HOST_ALIASES = {
     "acTamanhoDaTela": "acScreenSize",
     "acProporcaoDoNode": "acAspect",
     "acTamanhoDaCamada": "acLayerSize",
+    # Source SDK iteration index is the current GLES pass index.
+    "acIteration": "acPass",
 }
 
 def normalize_nodevideo_viewport_ratio(shader_source: str) -> str:
