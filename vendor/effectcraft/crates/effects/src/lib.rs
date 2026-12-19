@@ -515,6 +515,11 @@ pub trait EffectHost: Sync {
     fn layer_time_range(&self) -> Option<(f64, f64)> {
         None
     }
+    /// Origin of this layer's effect-space rectangle, in layer pixels.
+    /// Used to map normalized source points into padded effect buffers.
+    fn layer_effect_origin(&self) -> Option<[f64; 2]> {
+        None
+    }
     /// The effect-space to composition-pixel transform used by Alight Motion's
     /// `acLayerToScreen` matrix uniform. Hosts without a reliable transform leave it unavailable.
     fn layer_to_screen(&self) -> Option<[[f64; 3]; 3]> {
