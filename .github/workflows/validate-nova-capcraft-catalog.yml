@@ -150,6 +150,8 @@ jobs:
           assert report["native_wgsl_adapter_links"] == 21, report
           assert report["reused_native_wgsl_packages"] == 21, report
           assert report["new_wgsl_packages_created"] == 0, report
+          assert len({row["adapter_id"] for row in compatible}) == 21, compatible
+          assert all(row["availability_note"].startswith("独立 MIT 兼容实现") for row in compatible)
           for row in compatible:
               package = root / "src/crates/concat-effects/packages" / row["adapter_id"]
               assert (package / "effect.toml").is_file(), row
