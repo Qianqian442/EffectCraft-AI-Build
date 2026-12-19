@@ -2,29 +2,161 @@
   "schema_version": 1,
   "notice": "These are explicit links to independently authored MIT-licensed Kadro clean-room renderers. They provide compatible approximations, not source-code copies or pixel-identical ports. Each layout retains its own native parameter controls and renderer.",
   "entries": [
-    {"source_id":"nova.effect.ae.mirror","adapter_key":"kadro-mirror","adapter_package_id":"capcraft.kadro-mirror","name_zh":"镜像"},
-    {"source_id":"nova.effect.glow","adapter_key":"kadro-glow","adapter_package_id":"capcraft.kadro-glow","name_zh":"辉光"},
-    {"source_id":"gm.custom.pixelate","adapter_key":"kadro-pixelate","adapter_package_id":"capcraft.kadro-pixelate","name_zh":"像素化"},
-    {"source_id":"nova.effect.rgbsplit","adapter_key":"kadro-rgbsplit","adapter_package_id":"capcraft.kadro-rgbsplit","name_zh":"RGB色散"},
-    {"source_id":"nova.effect.glitch","adapter_key":"kadro-glitch","adapter_package_id":"capcraft.kadro-glitch","name_zh":"数字故障"},
-    {"source_id":"nova.effect.grain","adapter_key":"kadro-grain","adapter_package_id":"capcraft.kadro-grain","name_zh":"胶片颗粒"},
-    {"source_id":"nova.effect.old-film","adapter_key":"kadro-oldfilm","adapter_package_id":"capcraft.kadro-oldfilm","name_zh":"老电影"},
-    {"source_id":"nova.effect.capcut.vhs","adapter_key":"kadro-vhs","adapter_package_id":"capcraft.kadro-vhs","name_zh":"VHS磁带"},
-    {"source_id":"nova.effect.kaleidoscope","adapter_key":"kadro-kaleidoscope","adapter_package_id":"capcraft.kadro-kaleidoscope","name_zh":"万花筒"},
-    {"source_id":"nova.effect.fisheye","adapter_key":"kadro-fisheye","adapter_package_id":"capcraft.kadro-fisheye","name_zh":"鱼眼"},
-    {"source_id":"nova.effect.capcut.wave","adapter_key":"kadro-wave","adapter_package_id":"capcraft.kadro-wave","name_zh":"波浪扭曲"},
-    {"source_id":"nova.effect.camera-shake","adapter_key":"kadro-shake","adapter_package_id":"capcraft.kadro-shake","name_zh":"镜头抖动"},
-    {"source_id":"nova.effect.ae.posterize","adapter_key":"kadro-posterize","adapter_package_id":"capcraft.kadro-posterize","name_zh":"色调分离"},
-    {"source_id":"gm.custom.pencil","adapter_key":"kadro-sketch","adapter_package_id":"capcraft.kadro-sketch","name_zh":"素描"},
-    {"source_id":"nova.effect.halftone","adapter_key":"kadro-halftone","adapter_package_id":"capcraft.kadro-halftone","name_zh":"半调网点"},
-    {"source_id":"nova.effect.aeinvert","adapter_key":"kadro-invert","adapter_package_id":"capcraft.kadro-invert","name_zh":"反相"},
-    {"source_id":"nova.effect.ae.threshold","adapter_key":"kadro-threshold","adapter_package_id":"capcraft.kadro-threshold","name_zh":"黑白阈值"},
-    {"source_id":"nova.effect.ae.emboss","adapter_key":"kadro-emboss","adapter_package_id":"capcraft.kadro-emboss","name_zh":"浮雕"},
-    {"source_id":"gm.custom.tilt_shift","adapter_key":"kadro-tiltshift","adapter_package_id":"capcraft.kadro-tiltshift","name_zh":"移轴模糊"},
-    {"source_id":"nova.effect.capcut.prism","adapter_key":"kadro-prism","adapter_package_id":"capcraft.kadro-prism","name_zh":"棱镜色散"},
-    {"source_id":"nova.effect.capcut.rainbow","adapter_key":"kadro-rainbow","adapter_package_id":"capcraft.kadro-rainbow","name_zh":"彩虹色偏"},
-    {"source_id":"nova.effect.aetwirl","adapter_key":"kadro-swirl","adapter_package_id":"capcraft.kadro-swirl","name_zh":"漩涡扭曲"},
-    {"source_id":"gm.custom.zoom_blur","adapter_key":"kadro-zoomblur","adapter_package_id":"capcraft.kadro-zoomblur","name_zh":"缩放模糊"},
-    {"source_id":"nova.effect.ultramotion.rgb_flicker","adapter_key":"kadro-flicker","adapter_package_id":"capcraft.kadro-flicker","name_zh":"RGB闪烁"}
+    {
+      "source_id": "nova.effect.ae.mirror",
+      "adapter_key": "kadro-mirror",
+      "adapter_package_id": "capcraft.kadro-mirror",
+      "name_zh": "镜像"
+    },
+    {
+      "source_id": "nova.effect.glow",
+      "adapter_key": "kadro-glow",
+      "adapter_package_id": "capcraft.kadro-glow",
+      "name_zh": "辉光"
+    },
+    {
+      "source_id": "gm.custom.pixelate",
+      "adapter_key": "kadro-pixelate",
+      "adapter_package_id": "capcraft.kadro-pixelate",
+      "name_zh": "像素化"
+    },
+    {
+      "source_id": "nova.effect.rgbsplit",
+      "adapter_key": "kadro-rgbsplit",
+      "adapter_package_id": "capcraft.kadro-rgbsplit",
+      "name_zh": "RGB色散"
+    },
+    {
+      "source_id": "nova.effect.glitch",
+      "adapter_key": "kadro-glitch",
+      "adapter_package_id": "capcraft.kadro-glitch",
+      "name_zh": "数字故障"
+    },
+    {
+      "source_id": "nova.effect.grain",
+      "adapter_key": "kadro-grain",
+      "adapter_package_id": "capcraft.kadro-grain",
+      "name_zh": "胶片颗粒"
+    },
+    {
+      "source_id": "nova.effect.old-film",
+      "adapter_key": "kadro-oldfilm",
+      "adapter_package_id": "capcraft.kadro-oldfilm",
+      "name_zh": "老电影"
+    },
+    {
+      "source_id": "nova.effect.capcut.vhs",
+      "adapter_key": "kadro-vhs",
+      "adapter_package_id": "capcraft.kadro-vhs",
+      "name_zh": "VHS磁带"
+    },
+    {
+      "source_id": "nova.effect.kaleidoscope",
+      "adapter_key": "kadro-kaleidoscope",
+      "adapter_package_id": "capcraft.kadro-kaleidoscope",
+      "name_zh": "万花筒"
+    },
+    {
+      "source_id": "nova.effect.fisheye",
+      "adapter_key": "kadro-fisheye",
+      "adapter_package_id": "capcraft.kadro-fisheye",
+      "name_zh": "鱼眼"
+    },
+    {
+      "source_id": "nova.effect.capcut.wave",
+      "adapter_key": "kadro-wave",
+      "adapter_package_id": "capcraft.kadro-wave",
+      "name_zh": "波浪扭曲"
+    },
+    {
+      "source_id": "nova.effect.camera-shake",
+      "adapter_key": "kadro-shake",
+      "adapter_package_id": "capcraft.kadro-shake",
+      "name_zh": "镜头抖动"
+    },
+    {
+      "source_id": "nova.effect.ae.posterize",
+      "adapter_key": "kadro-posterize",
+      "adapter_package_id": "capcraft.kadro-posterize",
+      "name_zh": "色调分离"
+    },
+    {
+      "source_id": "gm.custom.pencil",
+      "adapter_key": "kadro-sketch",
+      "adapter_package_id": "capcraft.kadro-sketch",
+      "name_zh": "素描"
+    },
+    {
+      "source_id": "nova.effect.halftone",
+      "adapter_key": "kadro-halftone",
+      "adapter_package_id": "capcraft.kadro-halftone",
+      "name_zh": "半调网点"
+    },
+    {
+      "source_id": "nova.effect.aeinvert",
+      "adapter_key": "kadro-invert",
+      "adapter_package_id": "capcraft.kadro-invert",
+      "name_zh": "反相"
+    },
+    {
+      "source_id": "nova.effect.ae.threshold",
+      "adapter_key": "kadro-threshold",
+      "adapter_package_id": "capcraft.kadro-threshold",
+      "name_zh": "黑白阈值"
+    },
+    {
+      "source_id": "nova.effect.ae.emboss",
+      "adapter_key": "kadro-emboss",
+      "adapter_package_id": "capcraft.kadro-emboss",
+      "name_zh": "浮雕"
+    },
+    {
+      "source_id": "gm.custom.tilt_shift",
+      "adapter_key": "kadro-tiltshift",
+      "adapter_package_id": "capcraft.kadro-tiltshift",
+      "name_zh": "移轴模糊"
+    },
+    {
+      "source_id": "nova.effect.capcut.prism",
+      "adapter_key": "kadro-prism",
+      "adapter_package_id": "capcraft.kadro-prism",
+      "name_zh": "棱镜色散"
+    },
+    {
+      "source_id": "nova.effect.capcut.rainbow",
+      "adapter_key": "kadro-rainbow",
+      "adapter_package_id": "capcraft.kadro-rainbow",
+      "name_zh": "彩虹色偏"
+    },
+    {
+      "source_id": "nova.effect.aetwirl",
+      "adapter_key": "kadro-swirl",
+      "adapter_package_id": "capcraft.kadro-swirl",
+      "name_zh": "漩涡扭曲"
+    },
+    {
+      "source_id": "gm.custom.zoom_blur",
+      "adapter_key": "kadro-zoomblur",
+      "adapter_package_id": "capcraft.kadro-zoomblur",
+      "name_zh": "缩放模糊"
+    },
+    {
+      "source_id": "nova.effect.ultramotion.rgb_flicker",
+      "adapter_key": "kadro-flicker",
+      "adapter_package_id": "capcraft.kadro-flicker",
+      "name_zh": "RGB闪烁"
+    },
+    {
+      "source_id": "nova.effect.directionalblur",
+      "adapter_key": "kadro-motionblur",
+      "adapter_package_id": "capcraft.kadro-motionblur",
+      "name_zh": "方向模糊"
+    },
+    {
+      "source_id": "nova.effect.capcut.ghost",
+      "adapter_key": "kadro-doublevision",
+      "adapter_package_id": "capcraft.kadro-doublevision",
+      "name_zh": "动态重影"
+    }
   ]
 }
