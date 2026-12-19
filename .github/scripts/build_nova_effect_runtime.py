@@ -191,8 +191,7 @@ def normalize_reorient_sphere_orientation(shader_source: str, xml_root: ET.Eleme
         return shader_source
     shader_source = operand.sub(r"\1* novaOrientMatrix\2", shader_source, count=1)
     local = (
-        "
-    mat4 novaOrientMatrix = "
+        "\n    mat4 novaOrientMatrix = "
         "rotationAxisAngle(vec3(0.0, 0.0, 1.0), radians(orient.z)) * "
         "rotationAxisAngle(vec3(1.0, 0.0, 0.0), radians(orient.x)) * "
         "rotationAxisAngle(vec3(0.0, 1.0, 0.0), radians(orient.y));"
