@@ -539,14 +539,19 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
             "纹理", "细节", "色彩", "色彩校正", "节奏效果", "转场", "键控",
             "镜头效果", "镜头运动", "阴影", "降噪", "风格化",
         )
-        category_anchor = '    "Utility",\n];'
-        if category_anchor in current:
-            category_block = '    "Utility",\n' + "".join(f'    "{name}",\n' for name in extra_categories) + '];'
-            current = replace_once(current, category_anchor, category_block, "register Chinese effect categories")
-        else:
-            missing_categories = [name for name in extra_categories if f'"{name}"' not in current]
-            if missing_categories:
-                raise SystemExit(f"Could not extend EffectCraft categories: {missing_categories}")
+        category_start = current.find("pub const CATEGORIES:")
+        category_end = current.find("];", category_start)
+        if category_start < 0 or category_end < 0:
+            raise SystemExit("EffectCraft CATEGORIES declaration is malformed")
+        category_block = current[category_start:category_end]
+        missing_categories = [name for name in extra_categories if f'"{name}"' not in category_block]
+        if missing_categories:
+            utility_anchor = '    "Utility",\n'
+            insert_at = category_start + len(category_block)
+            if utility_anchor in category_block:
+                insert_at = category_start + category_block.index(utility_anchor) + len(utility_anchor)
+            addition = "".join(f'    "{name}",\n' for name in missing_categories)
+            current = current[:insert_at] + addition + current[insert_at:]
 
     # Galaxy and Neon Grid read EffectCtx.time directly; keep the layer cache time-aware.
     time_start = current.find("pub const TIME_DEPENDENT:")
