@@ -70,6 +70,10 @@ impl EffectHost for FxHost<'_, '_, '_> {
         (start.is_finite() && end.is_finite() && span.is_finite() && span.abs() > 1e-9)
             .then_some((start, end))
     }
+    fn layer_effect_origin(&self) -> Option<[f64; 2]> {
+        let (origin, _) = self.ctx.effect_bounds(self.layer);
+        (origin[0].is_finite() && origin[1].is_finite()).then_some(origin)
+    }
 
     fn layer_to_screen(&self) -> Option<[[f64; 3]; 3]> {
         if self.layer.switches.adjustment {
