@@ -30,7 +30,7 @@ void main() {
         self.assertIn("return acCamadaOrigem + q * acCamada;", normalized)
         self.assertIn("if (acEntradaDePe != 0) q.y = 1.0 - q.y;", normalized)
         self.assertIn("inicio = ivec2(floor(acCamadaOrigem * vec2(buf) + 0.5));", normalized)
-        self.assertNotRegex(normalized, r"(?<![A-Za-z0-9_])acPontoNoBuffer\\s*\\(")
+        self.assertNotRegex(normalized, r"(?<![A-Za-z0-9_])acPontoNoBuffer\s*\(")
 
     def test_layer_point_adapter_is_idempotent(self):
         source = "void main(){ inicio = (buf - tam) / 2; vec2 p = acPontoNoBuffer(center); }"
