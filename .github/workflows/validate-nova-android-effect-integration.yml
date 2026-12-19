@@ -423,3 +423,6 @@ jobs:
 
       - name: Type-check the Android effect crate
         run: cargo check --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-effects --target aarch64-linux-android
+
+      - name: Compile Android-only Nova timeline progress unit tests
+        run: cargo check --tests --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-effects --target aarch64-linux-android
