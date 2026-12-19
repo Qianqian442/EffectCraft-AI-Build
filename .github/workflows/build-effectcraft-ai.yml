@@ -4,7 +4,7 @@
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for this source-only APK retry.
 # [reuse-runtime-artifacts] Keep packaging retries on the pinned verified runtime bundle; avoid rebuilding Box64/FEXCore/QEMU/AEX.
 # AM portrait workspace is part of the Android validation/build path.
-# Rebuild request: publish a fresh signed APK against the current account-service backend.
+# [reuse-runtime-artifacts] Rebuild the current 26-effect cross-layout integration APK and run the shared identity-parity gate using the verified compatibility runtime bundle from 49714859989.
 # [reuse-runtime-artifacts] Reuse verified runtime artifacts from run 49714859989; rebuild only the Ae APK.
 # Manual reuse trigger: 2026-11-23 PR #59 validated; reuse runtime artifacts from run 49714859989.
 # Android toolbar placement: Export is in the rightmost lane after the community pill.
