@@ -53,8 +53,20 @@ def patch_header(root: Path) -> None:
     s = once(
         s,
         "    let rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);\n    let mut rx = appearance_button(app, ui, rx, cy);\n",
-        "    let mut rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);\n    rx = native_layout_buttons(app, ui, p, rx, cy);\n    rx = appearance_button(app, ui, rx, cy);\n",
-        "native layout button placement",
+        """    // Keep Export visible on compact Android screens without replacing native layout controls.
+    let export_rect = Rect::from_min_max(pos2(rect.max.x - 58.0, cy - 13.0), pos2(rect.max.x - 6.0, cy + 13.0));
+    let export_response = ui.interact(export_rect, egui::Id::new("header-export-render-queue"), Sense::click());
+    p.rect_filled(export_rect, 7.0, if export_response.hovered() { t.accent.gamma_multiply(1.15) } else { t.accent });
+    p.text(export_rect.center(), Align2::CENTER_CENTER, tr("Export"), Tokens::semibold(12.0), Color32::WHITE);
+    app.auto.add_response("header.export", &export_response, "Export");
+    if export_response.clicked() {
+        app.show_panel(crate::dock::PanelKind::RenderQueue);
+    }
+    let mut rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);
+    rx = native_layout_buttons(app, ui, p, rx, cy);
+    rx = appearance_button(app, ui, rx, cy);
+""",
+        "native layout and Export button placement",
     )
     anchor = "/// The Discord pill and the GitHub and website buttons, right to left from `rx`; returns the new `rx`.\n"
     helper = r'''/// Native Android editor layouts. The selected Ae surface remains the current host;
