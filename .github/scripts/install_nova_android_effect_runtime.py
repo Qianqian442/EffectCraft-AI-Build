@@ -86,6 +86,12 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
         None
     }
 
+    /// Origin of this layer's effect-space rectangle, in layer pixels.
+    /// Used to map normalized source points into padded effect buffers.
+    fn layer_effect_origin(&self) -> Option<[f64; 2]> {
+        None
+    }
+
     /// Origin of the current layer's effect-space rectangle, in layer pixels.
     /// Used to map normalized source points into a padded effect buffer.
     fn layer_effect_origin(&self) -> Option<[f64; 2]> {
@@ -111,6 +117,11 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
         let span = end - start;
         (start.is_finite() && end.is_finite() && span.is_finite() && span.abs() > 1e-9)
             .then_some((start, end))
+    }
+
+    fn layer_effect_origin(&self) -> Option<[f64; 2]> {
+        let (origin, _) = self.ctx.effect_bounds(self.layer);
+        (origin[0].is_finite() && origin[1].is_finite()).then_some(origin)
     }
 
     fn layer_effect_origin(&self) -> Option<[f64; 2]> {
@@ -293,6 +304,13 @@ def main() -> None:
     missing_host = [token for token in host_requirements if token not in host]
     if missing_host:
         raise SystemExit("Nova timeline progress host integration is incomplete: " + "; ".join(missing_host))
+    geometry_requirements = (
+        "fn layer_effect_origin(&self) -> Option<[f64; 2]>",
+        "let (origin, _) = self.ctx.effect_bounds(self.layer);",
+    )
+    missing_geometry = [token for token in geometry_requirements if token not in host]
+    if missing_geometry:
+        raise SystemExit("Nova layer geometry host integration is incomplete: " + "; ".join(missing_geometry))
     if "AE_NOVA_ANDROID_GLES_RUNTIME_V1" not in build:
         build = build.replace(
             "fn main() -> Result<(), Box<dyn std::error::Error>> {",
