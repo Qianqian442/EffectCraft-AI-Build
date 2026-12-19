@@ -90,9 +90,16 @@ a.output.write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding
 print(json.dumps({
  "files":report["file_count"],
  "android_module_present":report["android_module_present"],
+ "gradle":report["gradle"],
  "cpp":len(cpp),"headers":len(headers),"shaders":len(shaders),"java_or_kotlin":len(java),
- "engine_cpp_and_headers":len(engine),"jni_cpp_and_headers":len(jni),
- "jni_entry_source_present":report["native"]["jni_entry_source_present"],
- "permissions":permissions,
+ "engine_cpp_and_headers":len(engine),"engine_files":engine,
+ "jni_cpp_and_headers":len(jni),"jni_entry_source_present":report["native"]["jni_entry_source_present"],
+ "cmake_libraries":report["native"]["cmake_libraries"],
+ "manifest":{
+  "package":report["manifest"]["package"],
+  "has_camera_permission":report["manifest"]["has_camera_permission"],
+  "has_record_audio_permission":report["manifest"]["has_record_audio_permission"],
+  "permissions":permissions
+ },
  "main_entry_candidates":main_candidates[:25]
 },ensure_ascii=False,indent=2))
