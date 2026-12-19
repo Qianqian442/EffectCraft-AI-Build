@@ -173,7 +173,10 @@ def patch_saf_activity(builder: Path) -> None:
 
 
 def patch_android_shell(builder: Path) -> None:
-    path = builder / "lib/build-common.sh"
+    # The pinned builder generates the NativeActivity Rust source in this file;
+    # build-common.sh only calls the launcher generator and does not contain
+    # the effectcraft_ui_egui SAF dialog implementation.
+    path = builder / "lib/launcher_generator.py"
     source = path.read_text(encoding="utf-8")
     marker = "EFFECTCRAFT_ANDROID_QQ_PLUGIN_IMPORT_V1"
     if marker in source:
