@@ -709,10 +709,9 @@ GLSL_CONTROL_UNIFORMS = {
     "selector": ("int", "Int"),
     "color": ("vec4", "Vec4"),
     "point": ("vec2", "Vec2"),
-    # hue-disc remains catalog-only: its shader contract is a two-component
-    # (hue, saturation) vector, while PluginParams currently stores it as a
-    # scalar angle. Do not emit a broken scalar uniform until that value type
-    # is represented end-to-end in the editor and renderer.
+    # Hue-disc values are lowered to three native animatable sliders
+    # (hue, saturation, strength) and rebound as a source-compatible vec3.
+    "hue-disc": ("vec3", "Vec3"),
     "xyz": ("vec3", "Vec3"),
     "orient": ("vec3", "Vec3"),
 }
@@ -1254,8 +1253,30 @@ def parse_param(node: ET.Element):
         return [{"id": ident, "name": label, "type": "color",
                  "default": parse_color(node.get("default", node.get("color")))}]
     if tag == "hue-disc":
-        return [{"id": ident, "name": label, "type": "angle",
-                 "default": number(node.get("default"), 0.0)}]
+        raw = node.get("default")
+        if raw is None or not raw.strip():
+            defaults = [0.0, 1.0, 0.0]
+        else:
+            parts = [part for part in re.split(r"[\\s,;]+", raw.strip()) if part]
+            if len(parts) != 3:
+                raise ValueError("hue-disc default must contain hue, saturation, and strength")
+            defaults = [number(part, 0.0) for part in parts]
+        ranges = ((0.0, 360.0), (0.0, 1.0), (-1.0, 1.0))
+        suffixes = ("色相", "饱和度", "强度")
+        return [
+            {
+                "id": f"{ident}_{axis}",
+                "name": f"{label} {suffix}",
+                "type": "slider",
+                "default": min(max(value, low), high),
+                "min": low,
+                "max": high,
+                "decimals": 2 if index else 1,
+            }
+            for index, (axis, suffix, value, (low, high)) in enumerate(zip(
+                ("hue", "saturation", "strength"), suffixes, defaults, ranges
+            ))
+        ]
     if tag in ("xyz", "orient"):
         defaults = [number(node.get("defaultX"), 0.0),
                     number(node.get("defaultY"), 0.0),
@@ -1497,6 +1518,8 @@ def main() -> int:
                         ident = node.get("id", "")
                         if node.tag.lower() in ("xyz", "orient"):
                             expected_param_ids.extend(f"{ident}_{axis}" for axis in ("x", "y", "z"))
+                        elif node.tag.lower() == "hue-disc":
+                            expected_param_ids.extend(f"{ident}_{axis}" for axis in ("hue", "saturation", "strength"))
                         else:
                             expected_param_ids.append(ident)
                     if [p["id"] for p in params] != expected_param_ids:
@@ -1524,6 +1547,12 @@ def main() -> int:
                         declarations.append(f"uniform {glsl_type} {uniform_ident};")
                         if control_type in ("xyz", "orient"):
                             vector_params = [f"{ident}_{axis}" for axis in ("x", "y", "z")]
+                            params_source = ", ".join(rust_str(value) for value in vector_params)
+                            uniform_rows.append(
+                                f'UniformBinding {{ name: "{uniform_ident}", kind: UniformKind::Vec3, texture_source: None, params: &[{params_source}] }}'
+                            )
+                        elif control_type == "hue-disc":
+                            vector_params = [f"{ident}_{axis}" for axis in ("hue", "saturation", "strength")]
                             params_source = ", ".join(rust_str(value) for value in vector_params)
                             uniform_rows.append(
                                 f'UniformBinding {{ name: "{uniform_ident}", kind: UniformKind::Vec3, texture_source: None, params: &[{params_source}] }}'
