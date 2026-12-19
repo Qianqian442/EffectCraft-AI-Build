@@ -14,6 +14,15 @@ installer = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = installer
 spec.loader.exec_module(installer)
 
+TRAIT_FIXTURE = """pub trait EffectHost: Sync {
+    fn original(&self) -> Option<&Buf> {
+        None
+    }
+
+    fn layer(&self, id: u64, masks_and_effects: bool) -> Option<LayerPixels>;
+}
+"""
+
 UPSTREAM_FIXTURE = """use crate::{Buf, EffectHost};
 
 impl EffectHost for FxHost<'_, '_, '_> {
@@ -37,6 +46,9 @@ class LayerTimeRangeInstallerTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
+        trait = root / "crates/effects/src/lib.rs"
+        trait.parent.mkdir(parents=True)
+        trait.write_text(TRAIT_FIXTURE, encoding="utf-8")
         target = root / "crates/render/src/fx_host.rs"
         target.parent.mkdir(parents=True)
         target.write_text(source, encoding="utf-8")
@@ -50,6 +62,9 @@ class LayerTimeRangeInstallerTests(unittest.TestCase):
         self.assertIn("self.layer.layer_time(self.layer.out_point).seconds()", source)
         self.assertIn("(start.min(end), start.max(end))", source)
         self.assertEqual(source.count("fn layer_time_range(&self)"), 1)
+        trait = (root / "crates/effects/src/lib.rs").read_text(encoding="utf-8")
+        self.assertIn("fn layer_time_range(&self) -> Option<(f64, f64)>", trait)
+        self.assertIn("Returns an ordered start/end pair in seconds", trait)
 
     def test_patch_is_idempotent(self):
         root = self.make_tree(UPSTREAM_FIXTURE)
