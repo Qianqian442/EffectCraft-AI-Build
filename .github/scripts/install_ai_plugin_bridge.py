@@ -78,13 +78,17 @@ pub(crate) fn open_ai_plugin_import_from_toolbar() -> Result<(), String> {
                  "AI assistant app state initialization")
         app_source.write_text(c, encoding="utf-8")
 
-    build_common = builder / "lib/build-common.sh"
-    c = build_common.read_text(encoding="utf-8")
+    # The pinned builder keeps generated NativeActivity Rust templates in
+    # launcher_generator.py; build-common.sh invokes that generator but does
+    # not contain the VM setup calls. Patch both app-template variants before
+    # they are emitted, so each launcher initializes the bridge once.
+    launcher_generator = builder / "lib/launcher_generator.py"
+    c = launcher_generator.read_text(encoding="utf-8")
     anchor = "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());"
-    if "init_android_ai_bridge" not in c:
-        c = once(c, anchor, anchor + "\n    effectcraft_ui_egui::init_android_ai_bridge(android_app.vm_as_ptr());",
-                 "Android launcher VM setup", 2)
-        build_common.write_text(c, encoding="utf-8")
+    bridge_call = anchor + "\n    effectcraft_ui_egui::init_android_ai_bridge(android_app.vm_as_ptr());"
+    if "effectcraft_ui_egui::init_android_ai_bridge" not in c:
+        c = once(c, anchor, bridge_call, "Android launcher VM setup", 2)
+        launcher_generator.write_text(c, encoding="utf-8")
 
     # Android 11+ package visibility, Android package-installer permission,
     # and a signature-level permission guarding the companion service.
