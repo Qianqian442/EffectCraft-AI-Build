@@ -352,7 +352,11 @@ jobs:
           shader_files = sorted(Path('/tmp/nova-effect-import/nova-runnable-shaders').glob('*.frag'))
           assert len(shader_files) == report['runnable_effects'], (len(shader_files), report['runnable_effects'])
           assert not any('com-alightcreative-effects-box' in path.name for path in shader_files), shader_files
-          assert report['single_pass_gles_rejection_counts'].get('vertex_stage_shader_source', 0) >= 1, report
+          vertex_stage_rejections = (
+              report['single_pass_gles_rejection_counts'].get('unsupported_vertex_stage_helper', 0)
+              + report['single_pass_gles_rejection_counts'].get('unsupported_vertex_interface', 0)
+          )
+          assert vertex_stage_rejections >= 1, report
           shared = json.loads(Path('/tmp/nova-effect-import/nova-effects-catalog.json').read_text())
           assert len(shared['entries']) == 1991, report
           assert len(shared.get('excluded_nonvisual_controllers', [])) == 6, report
