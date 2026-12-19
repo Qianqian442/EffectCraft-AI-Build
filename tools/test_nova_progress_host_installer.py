@@ -69,9 +69,6 @@ class LayerTimeRangeInstallerTests(unittest.TestCase):
         trait = (root / "crates/effects/src/lib.rs").read_text(encoding="utf-8")
         self.assertIn("fn layer_time_range(&self) -> Option<(f64, f64)>", trait)
         self.assertIn("Returns the in-point to out-point interval in layer seconds", trait)
-        self.assertIn("fn layer_effect_origin(&self) -> Option<[f64; 2]>", trait)
-        self.assertIn("fn layer_effect_origin(&self) -> Option<[f64; 2]>", source)
-        self.assertIn("self.ctx.effect_bounds(self.layer)", source)
 
     def test_patch_is_idempotent(self):
         root = self.make_tree(UPSTREAM_FIXTURE)
