@@ -9,6 +9,8 @@ on:
       - "tools/package_novaeditor_effect_engine_slice.py"
       - "tools/inspect_nova_adapter_opportunities.py"
       - "tools/test_nova_scaled_multipass_batch.py"
+      - "tools/test_nova_progress_host_installer.py"
+      - ".github/scripts/install_nova_android_effect_runtime.py"
       - ".github/scripts/build_nova_effect_runtime.py"
       - ".github/workflows/novaeditor-source-parts-audit.yml"
   pull_request:
@@ -16,6 +18,8 @@ on:
       - main
     paths:
       - "tools/audit_novaeditor_source_parts.py"
+      - "tools/test_nova_progress_host_installer.py"
+      - ".github/scripts/install_nova_android_effect_runtime.py"
       - ".github/workflows/novaeditor-source-parts-audit.yml"
   workflow_dispatch:
 
@@ -105,6 +109,14 @@ jobs:
           python3 project/tools/inspect_novaeditor_source_layout.py \
             --source-root novaeditor-source-reconstructed/NovaEditor-0.1128.0 \
             --output novaeditor-source-layout.json
+
+      - name: Verify time-progress host installer is safe and idempotent
+        run: |
+          set -euo pipefail
+          python3 -m py_compile project/.github/scripts/install_nova_android_effect_runtime.py
+          python3 -m py_compile project/tools/test_nova_progress_host_installer.py
+          python3 project/tools/test_nova_progress_host_installer.py
+
 
       - name: Package original C++ engine, effect XML, shaders and controller sources
         run: |
