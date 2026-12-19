@@ -47,11 +47,11 @@ jobs:
       - name: Check out compatibility adapter
         uses: actions/checkout@v4
 
-      - name: Check out ArtCraft Android builder v0.5.0
+      - name: Check out the exact pinned ArtCraft Android builder used by the APK workflow
         uses: actions/checkout@v4
         with:
           repository: MostafaXS1/artcraft-android
-          ref: v0.5.0
+          ref: ff30d8999efe7ba40b74bd593ff9ddc5a1978fb4
           path: artcraft
 
       - name: Check out EffectCraft v0.21.1
