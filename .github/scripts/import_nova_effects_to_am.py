@@ -330,6 +330,19 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
         source_name = str(catalog_item.get("source_name") or source_id)
 
         matches = []
+        # A mapped Kadro file can itself be the legacy AM definition reused by
+        # the earlier Nova import pass. In that case it is both the adapter
+        # package and the exact target; do not exclude it and create a duplicate.
+        adapter_has_source_identity = (
+            norm(str(adapter.get("novaSourceId", ""))) == norm(source_id)
+            or (
+                bool(catalog_id)
+                and str(adapter.get("novaCatalogId", "")).strip() == catalog_id
+            )
+        )
+        if adapter_has_source_identity:
+            matches.append((adapter_path, adapter))
+
         for definition_path in effects_dir.glob("*.json"):
             if definition_path == adapter_path:
                 continue
