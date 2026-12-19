@@ -290,11 +290,10 @@ def patch_browser_source(path: Path) -> None:
 
 
 def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict]) -> dict:
-    """Attach explicitly mapped MIT clean-room SkSL implementations to Nova IDs.
+    """Attach explicitly mapped, license-aware native renderers to Nova IDs.
 
-    The Nova card keeps its own stable ID, but uses the AbsentMotion-native
-    parameter controls and renderer from the separately authored Kadro port.
-    This is an approximation, not a pixel-identical implementation of Nova.
+    Each entry reuses an existing AbsentMotion SkSL/native effect definition.
+    The paired CapCraft package has its own WGSL implementation and license.
     """
     crosswalk_path = Path(__file__).with_name("nova-native-cleanroom-crosswalk.json")
     crosswalk = json.loads(crosswalk_path.read_text(encoding="utf-8"))
@@ -318,8 +317,8 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
         if not adapter_path.is_file():
             raise SystemExit(f"Native AM adapter definition is missing: {adapter_path}")
         adapter = json.loads(adapter_path.read_text(encoding="utf-8"))
-        if not adapter.get("sksl") or not isinstance(adapter.get("params"), list):
-            raise SystemExit(f"Native AM adapter has no SkSL renderer/parameter schema: {adapter_path}")
+        if not (adapter.get("sksl") or adapter.get("native") is True) or not isinstance(adapter.get("params"), list):
+            raise SystemExit(f"Native AM adapter has no SkSL/native renderer/parameter schema: {adapter_path}")
 
         catalog_item = next(
             item for item in catalog_items
@@ -389,7 +388,7 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
                 "id": target_key,
                 "name": str(mapping.get("name_zh") or catalog_item.get("name") or source_id),
                 "category": str(catalog_item.get("category_id") or "nova_other"),
-                "description": "独立 MIT 兼容渲染实现；使用 AM 原生参数，不代表与来源效果逐像素一致。",
+                "description": str(mapping.get("notice_zh") or "使用 AM 原生参数与渲染实现；不代表与来源效果逐像素一致。"),
                 "params": convert_shared_params(catalog_item.get("params", [])),
                 "status": "pending",
                 "aliases": list(dict.fromkeys(
@@ -424,20 +423,28 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
         # retain the stable Nova source identity and expose the layout-native UI.
         already_native = bool(target.get("native") is True or target.get("sksl"))
         if not already_native:
-            for key in ("category", "params", "sksl", "author", "licence", "source", "sourceCommit"):
+            for key in ("category", "params", "sksl", "native", "author", "licence", "license", "source", "sourceCommit"):
                 if key in adapter:
                     target[key] = adapter[key]
         target["name"] = str(mapping.get("name_zh") or adapter.get("name") or target.get("name"))
         target["description"] = (
             str(target.get("description") or adapter.get("description") or "")
-            + " 此入口沿用 AM 原生渲染器与参数；兼容映射并非来源效果逐像素复刻。"
+            + " "
+            + str(mapping.get("notice_zh") or "此入口沿用 AM 原生渲染器与参数；兼容映射并非来源效果逐像素复刻。")
         )
         target["status"] = "ok"
         previous_source_id = str(target.get("novaSourceId", "")).strip()
         target["novaSourceId"] = source_id
         target["novaCompatibleAdapter"] = adapter_key
         target["novaCompatibilityKind"] = (
-            "reused-existing-native" if already_native else "clean-room-mit-approximation"
+            "reused-existing-native"
+            if already_native
+            else str(mapping.get("compatibility_kind") or "clean-room-mit-approximation")
+        )
+        target["novaAdapterFamily"] = str(mapping.get("adapter_family") or "kadro")
+        target["novaCapCraftLicense"] = str(mapping.get("capcraft_license") or "MIT")
+        target["novaAmRendererOrigin"] = (
+            "existing-absentmotion-native" if already_native else "crosswalk-adapter"
         )
         target["aliases"] = list(dict.fromkeys(
             [str(x) for x in target.get("aliases", []) if x]
