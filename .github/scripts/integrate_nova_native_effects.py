@@ -561,7 +561,7 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if time_end < 0:
         raise SystemExit("EffectCraft TIME_DEPENDENT list is malformed")
     time_block = current[time_start:time_end]
-    for effect_id in ("nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch", "nova.effect.ultramotion.hyperspace_3d", "nova.effect.ultramotion.vhsscanline", "nova.effect.ultramotion.starfield", "com.alightcreative.effects.star_tunnel_camera", "nova.effect.ultramotion.holomatrix_ii", "nova.effect.ultramotion.synthwave"):
+    for effect_id in ("com.alightcreative.effects.city_sdf", "nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch", "nova.effect.ultramotion.hyperspace_3d", "nova.effect.ultramotion.vhsscanline", "nova.effect.ultramotion.starfield", "com.alightcreative.effects.star_tunnel_camera", "nova.effect.ultramotion.holomatrix_ii", "nova.effect.ultramotion.synthwave"):
         line = f'    "{effect_id}",\n'
         if line not in time_block:
             time_block += line
