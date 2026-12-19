@@ -228,6 +228,8 @@ jobs:
           assert module.unresolved_gles_host_tokens("void main() { vec2 acLayerNorm = vec2(0.5); fragColor = vec4(acLayerNorm, 0.0, 1.0); }") == set()
           aliases = module.normalize_gles_host_symbols("vec2 uv = acLayerNorm; vec2 size = acTamanhoDaTela; float ratio = acProporcaoDoNode;")
           assert "acLayerNorm" not in aliases and "acTamanhoDaTela" not in aliases and "acProporcaoDoNode" not in aliases, aliases
+          iteration_alias = module.normalize_gles_host_symbols("int iteration = acIteration;")
+          assert "int iteration = acPass;" in iteration_alias, iteration_alias
           assert module.unresolved_gles_host_tokens("void main() { float v = acMissingHost; }") == {"acMissingHost"}
           import xml.etree.ElementTree as ET
           orient_root = ET.fromstring("<effect><params><orient id=\"orient\"/></params></effect>")
