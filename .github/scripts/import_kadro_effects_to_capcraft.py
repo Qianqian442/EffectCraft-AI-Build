@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
-import shutil
 from pathlib import Path
 
 KADRO_COMMIT = "4074a1e84d81f3b0c1b0b8d97376ad12bdcac31a"
@@ -313,6 +313,11 @@ fn effect(uv: vec2<f32>) -> vec4<f32> {
 """),
 }
 
+# Actual Mesa Vulkan GPU outputs captured from the 26 imported WGSL shaders.
+# Every package has default/min/max probes for the same fixed RGBA input.
+GPU_PROBE_EXPECTED = json.loads(r'''{"capcraft.kadro-doublevision":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-emboss":{"default":[0.18945313,0.18945313,0.18945313,1],"min":[0.18945313,0.18945313,0.18945313,1],"max":[0.18945313,0.18945313,0.18945313,1]},"capcraft.kadro-fisheye":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-flicker":{"default":[0.52685547,0.30737305,0.21960449,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.4814453,0.28076172,0.20056152,1]},"capcraft.kadro-glitch":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-glow":{"default":[1.6269531,0.48120117,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-grain":{"default":[0.5136719,0.2878418,0.19934082,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.40820313,0.21386719,0.14038086,1]},"capcraft.kadro-halftone":{"default":[1,1,1,1],"min":[0,0,0,1],"max":[1,1,1,1]},"capcraft.kadro-invert":{"default":[0.018966675,0.08282471,0.13842773,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.018966675,0.08282471,0.13842773,1]},"capcraft.kadro-kaleidoscope":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-mirror":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-motionblur":{"default":[0.5996094,0.34985352,0.24987793,1],"min":[0.5996094,0.34985352,0.24987793,1],"max":[0.5996094,0.34985352,0.24987793,1]},"capcraft.kadro-oldfilm":{"default":[0.56884766,0.35424805,0.2220459,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.55859375,0.3557129,0.21325684,1]},"capcraft.kadro-pixelate":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-posterize":{"default":[1,0.50097656,0.18945313,1],"min":[1,1,1,1],"max":[0.58496094,0.37768555,0.2211914,1]},"capcraft.kadro-prism":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-rainbow":{"default":[0.40722656,0.49829102,0.2697754,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.30200195,0.6147461,0.28344727,1]},"capcraft.kadro-rgbsplit":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-shake":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-sketch":{"default":[0.8256836,0.6928711,0.62890625,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.9995117,0.9995117,0.9995117,1]},"capcraft.kadro-swirl":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-threshold":{"default":[1,1,1,1],"min":[1,1,1,1],"max":[0.0030708313,0.0030708313,0.0030708313,1]},"capcraft.kadro-tiltshift":{"default":[0.65625,0.33740234,0.21813965,1],"min":[0.5996094,0.35009766,0.25,1],"max":[0.65625,0.33740234,0.21813965,1]},"capcraft.kadro-vhs":{"default":[0.3659668,0.22851563,0.17150879,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.28759766,0.18493652,0.14172363,1]},"capcraft.kadro-wave":{"default":[0.5996094,0.35009766,0.24987793,1],"min":[0.5996094,0.35009766,0.24987793,1],"max":[0.5996094,0.35009766,0.24987793,1]},"capcraft.kadro-zoomblur":{"default":[0.5996094,0.34985352,0.24987793,1],"min":[0.5996094,0.34985352,0.24987793,1],"max":[0.5996094,0.34985352,0.24987793,1]}}''')
+GPU_PROBE_INPUT = [0.6, 0.35, 0.25, 1.0]
+
 PARAM_RU_TO_ZH = {
     "Сила":"强度","Смещение":"偏移","Угол":"角度","Скорость":"速度",
     "Размер":"尺寸","Порог":"阈值","Радиус":"半径","Режим":"模式",
@@ -326,17 +331,43 @@ PARAM_RU_TO_ZH = {
 def toml_quote(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
-def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
+def make_package(key: str, definition: dict, order: int) -> tuple[str, str, str]:
     source_id = next((a for a in definition["aliases"] if a.startswith("fx.")), None)
     if source_id not in PACKS:
         raise ValueError(f"No native WGSL port exists for {key} ({source_id})")
     name, category, description, wgsl = PACKS[source_id]
+    suffix = key.removeprefix("kadro-")
+    effect_id = "capcraft.kadro-" + suffix
+    legacy_id = "kadro." + suffix
+    # CapCraft requires aliases to use the same lowercase ID grammar as package IDs.
+    source_alias = source_id.lower()
+    # Derive the WGSL parameter contract from the actual shader. Double Vision
+    # has a speed uniform in the pinned upstream source; older AM snapshots may
+    # omit that control, so restore it whenever the shader requires it.
+    referenced = set(re.findall(r"params\.([A-Za-z_][A-Za-z0-9_]*)", wgsl))
+    # CapCraft's typed parameter struct is limited to eight fields. Retain only
+    # controls actually consumed by this WGSL package before restoring any
+    # missing shader controls; unused legacy AM controls must not crowd them out.
+    definition["params"] = [
+        parameter for parameter in definition["params"]
+        if parameter.get("id") in referenced
+    ]
+    declared = {p["id"] for p in definition["params"]}
+    if "speed" in referenced and "speed" not in declared:
+        definition["params"].append({
+            "id": "speed", "label": "速度", "type": "float",
+            "min": 0.0, "max": 10.0, "default": 3.0, "step": 0.1
+        })
+        declared.add("speed")
+    missing = sorted(referenced - declared)
+    if missing:
+        raise ValueError(f"{key}: WGSL references undeclared parameters: {missing}")
     lines = [
         "format = 2", "",
         "[effect]",
-        f"id = {toml_quote('capcraft.kadro-' + key.removeprefix('kadro-'))}",
+        f"id = {toml_quote(effect_id)}",
+        f"aliases = [{toml_quote(legacy_id)}, {toml_quote(source_alias)}]",
         f"name = {toml_quote(name)}",
-        "aliases = [" + toml_quote("kadro." + key.removeprefix("kadro-")) + "]",
         "version = 1",
         'kind = "effect"',
         f"category = {toml_quote(category)}",
@@ -360,14 +391,31 @@ def make_package(key: str, definition: dict, order: int) -> tuple[str, str]:
             "animate = true",
         ])
     lines.extend(["", "[wgsl]", 'entry = "effect.wgsl"', 'space = "display"', ""])
-    # The CapCraft WGSL contract requires an explicit Params struct for every
-    # manifest knob; defining params only in effect.toml is not sufficient.
-    params = definition["params"]
-    if not params:
-        raise ValueError(f"{key}: the native WGSL port has no declared parameters")
-    fields = ", ".join(f"{p['id']}: f32" for p in params)
-    params_struct = f"struct Params {{ {fields} }}\n"
-    return "\n".join(lines), params_struct + wgsl.strip() + "\n"
+    # CapCraft's shader compiler reads the WGSL Params struct directly; TOML
+    # declarations alone do not create uniform fields. Emit the exact typed
+    # contract from the manifest so every params.<key> accessor is valid.
+    params_fields = ", ".join(f"{parameter['id']}: f32" for parameter in definition["params"])
+    params_struct = f"struct Params {{ {params_fields} }}\n" if params_fields else "struct Params { _unused: f32 }\n"
+    shader_source = params_struct + wgsl.strip() + "\n"
+    samples = GPU_PROBE_EXPECTED.get(effect_id)
+    if samples is None:
+        raise ValueError(f"{effect_id}: no GPU-calibrated regression samples")
+    fixture_lines = []
+    for label in ("default", "min", "max"):
+        rgba = samples[label]
+        if len(rgba) != 4 or not all(math.isfinite(float(channel)) for channel in rgba):
+            raise ValueError(f"{effect_id}: invalid {label} GPU reference sample")
+        fixture_lines.extend([
+            "[[probe]]",
+            f"name = {toml_quote('gpu-' + label)}",
+            *([f"at = {toml_quote(label)}"] if label != "default" else []),
+            "input = [" + ", ".join(f"{value:.9g}" for value in GPU_PROBE_INPUT) + "]",
+            "expect = [" + ", ".join(f"{float(value):.9g}" for value in rgba) + "]",
+            "tolerance = 0.004",
+            "",
+        ])
+    fixtures_source = "\n".join(fixture_lines) + "\n"
+    return "\n".join(lines), shader_source, fixtures_source
 
 def main() -> None:
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
@@ -376,8 +424,7 @@ def main() -> None:
     package_root = capcraft / "src/crates/concat-effects/packages"
     package_root.mkdir(parents=True, exist_ok=True)
     # Remove obsolete generated packages from the former three-part namespace.
-    # CapCraft accepts only author.name IDs; leaving these stale folders in its
-    # built-in package tree makes the whole catalogue fail before tests run.
+    # CapCraft accepts only author.name IDs; stale folders can invalidate the built-in catalogue.
     for pattern in ("capcraft.kadro.*", "kadro.*"):
         for stale in package_root.glob(pattern):
             if stale.is_dir():
@@ -385,6 +432,9 @@ def main() -> None:
     records = sorted(assets.glob("kadro-*.json"))
     if len(records) != 26:
         raise SystemExit(f"AM canonical Kadro inventory not ready: expected 26 definitions, found {len(records)}")
+    expected_package_ids = {"capcraft.kadro-" + record.stem.removeprefix("kadro-") for record in records}
+    if set(GPU_PROBE_EXPECTED) != expected_package_ids:
+        raise SystemExit("GPU regression sample inventory does not match the 26 canonical Kadro packages")
     notice_lines = [
         "Kadro shader effects ported to CapCraft WGSL.",
         "Source: https://github.com/kadro-studio/kadro",
@@ -396,27 +446,32 @@ def main() -> None:
     ]
     for order, record in enumerate(records, start=900):
         definition = json.loads(record.read_text(encoding="utf-8"))
-        manifest, shader = make_package(record.stem, definition, order)
-        package_id = 'capcraft.kadro-' + record.stem.removeprefix('kadro-')
-        folder = package_root / package_id
-        folder.mkdir(parents=True, exist_ok=True)
-        # Preserve fully transparent pixels exactly, and pin that invariant
-        # at default/min/max parameter values on the real GPU shader path.
+        manifest, shader, fixtures = make_package(record.stem, definition, order)
+        # Preserve fully transparent pixels exactly, in addition to the calibrated
+        # opaque-pixel GPU probes generated by make_package().
         shader = re.sub(
-            r"(fn effect\([^)]*\)\s*->\s*vec4<f32>\s*\{)",
-            r"\1\n    let source_pixel = sample(uv);\n    if (source_pixel.a <= 0.0) { return source_pixel; }",
+            r"(fn effect\([^)]*\)\\s*->\\s*vec4<f32>\\s*\\{)",
+            r"\\1\\n    let source_pixel = sample(uv);\\n    if (source_pixel.a <= 0.0) { return source_pixel; }",
             shader,
             count=1,
         )
+        if "let source_pixel = sample(uv);" not in shader:
+            raise SystemExit(f"{record.stem}: could not install transparent-pixel guard")
+        fixtures += (
+            '\\n[[probe]]\\nname = "透明像素默认值"\\nat = "default"\\ninput = [0.0, 0.0, 0.0, 0.0]\\nexpect = [0.0, 0.0, 0.0, 0.0]\\ntolerance = 0.004\\n'
+            '\\n[[probe]]\\nname = "透明像素最小参数"\\nat = "min"\\ninput = [0.0, 0.0, 0.0, 0.0]\\nexpect = [0.0, 0.0, 0.0, 0.0]\\ntolerance = 0.004\\n'
+            '\\n[[probe]]\\nname = "透明像素最大参数"\\nat = "max"\\ninput = [0.0, 0.0, 0.0, 0.0]\\nexpect = [0.0, 0.0, 0.0, 0.0]\\ntolerance = 0.004\\n'
+        )
+        # Built-in IDs are owned by CapCraft's namespace. Preserve both source spellings
+        # as aliases so existing AM/Kadro project links still resolve.
+        package_id = "capcraft.kadro-" + record.stem.removeprefix("kadro-")
+        folder = package_root / package_id
+        folder.mkdir(parents=True, exist_ok=True)
         (folder / "effect.toml").write_text(manifest, encoding="utf-8")
         (folder / "effect.wgsl").write_text(shader, encoding="utf-8")
-        fixture = (
-            '[[probe]]\nname = "透明像素默认值"\nat = "default"\ninput = [0.0, 0.0, 0.0, 0.0]\nexpect = [0.0, 0.0, 0.0, 0.0]\n\n'
-            '[[probe]]\nname = "透明像素最小参数"\nat = "min"\ninput = [0.0, 0.0, 0.0, 0.0]\nexpect = [0.0, 0.0, 0.0, 0.0]\n\n'
-            '[[probe]]\nname = "透明像素最大参数"\nat = "max"\ninput = [0.0, 0.0, 0.0, 0.0]\nexpect = [0.0, 0.0, 0.0, 0.0]\n'
-        )
-        (folder / "fixtures.toml").write_text(fixture, encoding="utf-8")
-
+        (folder / "fixtures.toml").write_text(fixtures, encoding="utf-8")
+        if folder.name != package_id:
+            raise SystemExit(f"CapCraft package folder does not match manifest ID: {folder} != {package_id}")
     cap_licence = capcraft / "LICENSE"
     if not cap_licence.is_file():
         raise SystemExit("CapCraft licence file is missing")
