@@ -211,7 +211,9 @@ def normalize_reorient_sphere_orientation(shader_source: str, xml_root: ET.Eleme
     main = re.search(r"\bvoid\s+main\s*\(\s*\)\s*\{", shader_source)
     if not main:
         return shader_source
-    shader_source = operand.sub(r"\1* novaOrientMatrix", shader_source, count=1)
+    # A source effect may use the same Euler control for multiple branches
+    # (for example flat and perspective projections); replace every vec4 operand.
+    shader_source = operand.sub(r"\1* novaOrientMatrix", shader_source)
 
     if "rotationAxisAngle" in shader_source:
         matrix = (
