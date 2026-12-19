@@ -698,8 +698,8 @@ pub fn import_incoming_project(app: &mut EffectcraftApp, path: &str) -> Result<(
 
     # The final File > Import menu is generated later by
     # add_five_project_import_buttons.py; it adds the archive command there.
-    builder_file = builder / "lib" / "build-common.sh"
-    shell = builder_file.read_text(encoding="utf-8")
+    builder_file = builder / "lib" / "launcher_generator.py"
+    generator = builder_file.read_text(encoding="utf-8")
     old_open = """    "effectcraft": '''        if let Err(error) = self.inner.session.execute("file.open", serde_json::json!({ "path": path })) {
             log::error!("Could not open the incoming file {path}: {error}");
         }
@@ -710,13 +710,13 @@ pub fn import_incoming_project(app: &mut EffectcraftApp, path: &str) -> Result<(
         }
 ''',
 """
-    if "effectcraft_ui_egui::menus::import_incoming_project(&mut self.inner, path)" not in shell:
+    if "effectcraft_ui_egui::menus::import_incoming_project(&mut self.inner, path)" not in generator:
         # Match the EffectCraft INTENT_OPEN entry by key and closing delimiter.
         pattern = re.compile(r"""(?ms)^    "effectcraft": '''.*?^''',\n(?=    "filmcraft":)""")
-        shell, count = pattern.subn(lambda _match: new_open, shell, count=1)
+        generator, count = pattern.subn(lambda _match: new_open, generator, count=1)
         if count != 1:
             raise SystemExit("Could not locate the EffectCraft INTENT_OPEN entry in build-common.sh")
-        builder_file.write_text(shell, encoding="utf-8")
+        builder_file.write_text(generator, encoding="utf-8")
 
     frontend_check = frontend.read_text(encoding="utf-8")
     menus_check = menus.read_text(encoding="utf-8")
@@ -736,8 +736,8 @@ pub fn import_incoming_project(app: &mut EffectcraftApp, path: &str) -> Result<(
     missing = [command for command in required if command not in menus_check]
     if missing:
         raise SystemExit("The incoming-project router is missing: " + ", ".join(missing))
-    if "effectcraft_ui_egui::menus::import_incoming_project(&mut self.inner, path)" not in shell:
-        raise SystemExit("The Android shell still bypasses the automatic project importer.")
+    if "effectcraft_ui_egui::menus::import_incoming_project(&mut self.inner, path)" not in generator:
+        raise SystemExit("The Android generator still bypasses the automatic project importer.")
     print("Registered automatic external project import routing for AE, EffectCraft, AM, NodeVideo, CapCut, Lottie and timeline formats.")
 
 
