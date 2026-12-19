@@ -75,7 +75,7 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
     }
 
 """
-        method = """    /// Visible interval in layer seconds, preserving in-point to out-point direction.
+        method = """    /// Returns the in-point to out-point interval in layer seconds, preserving stretch direction.
     fn layer_time_range(&self) -> Option<(f64, f64)> {
         None
     }
