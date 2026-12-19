@@ -148,6 +148,7 @@ on:
       - '.github/scripts/import_nova_effects_to_capcraft.py'
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/scripts/import_nova_effects_to_am.py'
+      - '.github/scripts/nova-native-cleanroom-crosswalk.json'
       - '.github/workflows/validate-nova-capcraft-catalog.yml'
       - '.github/workflows/validate-nova-android-effect-integration.yml'
       - '.github/workflows/validate-kadro-capcraft-import.yml'
@@ -1053,6 +1054,17 @@ jobs:
           ref: 4074a1e84d81f3b0c1b0b8d97376ad12bdcac31a
           path: kadro-source
 
+      - name: Generate shared Nova source catalogue for native layout adapters
+        env:
+          NOVA_SOURCE_ARCHIVE: ${{ github.workspace }}/workflow-source/vendor/nova-effects-source/Nova效果库-完整提取.zip
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/build_nova_effect_runtime.py
+          python3 workflow-source/.github/scripts/build_nova_effect_runtime.py \
+            "$NOVA_SOURCE_ARCHIVE" "$RUNNER_TEMP/nova-catalog"
+          test -s "$RUNNER_TEMP/nova-catalog/nova-effects-catalog.json"
+          test -s "$RUNNER_TEMP/nova-catalog/nova-import-report.json"
+
       - name: Import licensed Kadro effects into AM native EffectCatalog
         env:
           ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
@@ -1081,6 +1093,25 @@ jobs:
           print("Validated 26 indexed Kadro-to-AM effect definitions and MIT notices.")
           PY
           echo "Kadro effects are now real AM EffectCatalog entries; SkSL compilation and render verification remain required."
+
+      - name: Route matched Nova cards to existing AM-native SkSL renderers
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_am.py
+          python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("absentmotion/NOVA-EFFECTS-IMPORT-REPORT.json").read_text())
+          assert report["native_adapter_links"] == 21, report
+          assert report["native_renderable_entries"] >= 21, report
+          assert report["native_renderable_entries"] + report["pending_not_runnable_in_am_yet"] == 1991, report
+          print(json.dumps(report, ensure_ascii=False))
+          PY
+          echo "Mapped Nova IDs use independent MIT SkSL adapters and AbsentMotion-native controls."
 
       - name: Patch native AM external navigation and trim home navigation
         env:
@@ -1134,6 +1165,25 @@ jobs:
           test -s capcraft-source/KADRO-EFFECTS-NOTICE.txt
           test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.kadro-*' | wc -l)" -eq 26
           echo "Generated 26 CapCraft-native WGSL packages; Naga validation is performed by the dedicated validator."
+
+      - name: Route matched Nova cards to existing CapCraft-native WGSL packages
+        env:
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_capcraft.py
+          python3 workflow-source/.github/scripts/import_nova_effects_to_capcraft.py
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("capcraft-source/NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json").read_text())
+          assert report["native_wgsl_adapter_links"] == 21, report
+          assert report["metadata_only_effects"] + report["native_wgsl_adapter_links"] == 1991, report
+          assert report["new_wgsl_packages_created"] == 0, report
+          print(json.dumps(report, ensure_ascii=False))
+          PY
+          echo "Mapped Nova IDs call existing CapCraft-native WGSL packages and retain native controls."
 
       - name: Check out pinned CraftPlugins prebuilt WASM effects
         uses: actions/checkout@v4
