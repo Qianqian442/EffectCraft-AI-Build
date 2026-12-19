@@ -1257,7 +1257,7 @@ def parse_param(node: ET.Element):
         if raw is None or not raw.strip():
             defaults = [0.0, 1.0, 0.0]
         else:
-            parts = [part for part in re.split(r"[\\s,;]+", raw.strip()) if part]
+            parts = [part for part in re.split(r"[\s,;]+", raw.strip()) if part]
             if len(parts) != 3:
                 raise ValueError("hue-disc default must contain hue, saturation, and strength")
             defaults = [number(part, 0.0) for part in parts]
