@@ -78,10 +78,8 @@ jobs:
           mkdir -p "$TMP/engine/crates/effects/src"
           cat > "$TMP/engine/crates/effects/src/lib.rs" <<'RS'
           mod noise3;
-          mod sdf3d;
           fn register(v: &mut Vec<EffectSpec>) {
                   v.extend(noise3::specs());
-                  v.extend(sdf3d::specs());
           }
           pub const GPU_EFFECTS: &[&str] = &[
               "com.alightcreative.effects.city_sdf",
