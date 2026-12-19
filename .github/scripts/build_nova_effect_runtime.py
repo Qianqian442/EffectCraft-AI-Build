@@ -446,20 +446,26 @@ GLSL_HOST_ALIASES = {
 def normalize_nodevideo_viewport_ratio(shader_source: str) -> str:
     """Lower NodeVideo's scalar aspect alias to its 2D viewport-ratio contract.
 
-    The NodeVideo shader uses ``_viewport_ratio.x`` for width/height and
-    ``_viewport_ratio.y`` for the normalized vertical axis. The Ae GLES host
-    exposes ``acAspect`` as a scalar width/height ratio, so do not swizzle the
-    scalar: lower the two components to ``acAspect`` and ``1.0`` respectively.
-    Only apply this adapter when the source explicitly aliases the viewport
-    ratio to the scalar host aspect uniform.
+    The host exposes acAspect as a scalar width/height ratio. NodeVideo sources
+    may still swizzle the alias as a vec2 (for example .xy or .yx). Lower only
+    x/y swizzles to the corresponding scalar components; unsupported z/w
+    swizzles remain unchanged and will fail the GLES compiler instead of being
+    silently assigned fabricated values.
     """
     if not re.search(r"(?m)^\s*#\s*define\s+_viewport_ratio\s+acAspect\s*$", shader_source):
         return shader_source
-    if not re.search(r"\b_viewport_ratio\.(?:x|y)\b", shader_source):
+    if not re.search(r"\b_viewport_ratio\.[xy]{1,4}\b", shader_source):
         return shader_source
-    shader_source = re.sub(r"\b_viewport_ratio\.x\b", "acAspect", shader_source)
-    shader_source = re.sub(r"\b_viewport_ratio\.y\b", "1.0", shader_source)
-    return shader_source
+
+    def lower_swizzle(match: re.Match[str]) -> str:
+        swizzle = match.group(1)
+        components = ["acAspect" if component == "x" else "1.0" for component in swizzle]
+        if len(components) == 1:
+            return components[0]
+        return f"vec{len(components)}({', '.join(components)})"
+
+    return re.sub(r"\b_viewport_ratio\.([xy]{1,4})\b", lower_swizzle, shader_source)
+
 
 def normalize_gles_host_symbols(shader_source: str) -> str:
     for source_name, host_name in GLSL_HOST_ALIASES.items():
