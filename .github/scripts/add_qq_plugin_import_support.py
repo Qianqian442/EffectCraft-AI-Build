@@ -223,8 +223,21 @@ fn saf_open_plugin_paths(bridge: &saf::Bridge, state: &SafState) -> Vec<String> 
     # variants. Do not anchor this closing edit to the final Save arm: locate the
     # actual close immediately before done(paths), and wrap the existing match in
     # the plug-in/non-plug-in conditional without changing any original match arms.
-    done_anchor = "        done(paths);\n    });"
-    done_at = source.find(done_anchor, source.find("fn saf_dialog_async("))
+    # ArtCraft v0.21.1 completes DialogDone with Result<Vec<String>, _>,
+    # while earlier builder revisions used a plain Vec<String>. Accept both APIs.
+    done_anchors = (
+        "        done(Ok(paths));\\n    });",
+        "        done(paths);\\n    });",
+    )
+    function_at = source.find("fn saf_dialog_async(")
+    done_at = -1
+    done_anchor = ""
+    for candidate in done_anchors:
+        candidate_at = source.find(candidate, function_at)
+        if candidate_at >= 0:
+            done_at = candidate_at
+            done_anchor = candidate
+            break
     if done_at < 0:
         raise SystemExit("Could not locate the end of Android SAF dialog dispatch")
     function_start = source.rfind("fn saf_dialog_async(", 0, done_at)
