@@ -1174,6 +1174,7 @@ jobs:
           ref: 7980a5af89407a95957570f3a0262aabfb9e0f26
           path: capcraft-source
 
+      # Must precede the Nova CapCraft crosswalk: it verifies/reuses these 26 WGSL packages.
       - name: Import licensed Kadro effects into CapCraft native WGSL package catalogue
         env:
           CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
