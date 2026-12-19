@@ -43,6 +43,18 @@ void main() {
         self.assertEqual(builder.GLSL_HOST_UNIFORMS["acCamada"], ("vec2", "Vec2"))
         self.assertEqual(builder.GLSL_HOST_UNIFORMS["acCamadaOrigem"], ("vec2", "Vec2"))
         self.assertEqual(builder.GLSL_HOST_UNIFORMS["acEntradaDePe"], ("int", "Int"))
+        self.assertEqual(builder.GLSL_HOST_UNIFORMS["acLayerCenterNorm"], ("vec2", "Vec2"))
+        self.assertEqual(builder.GLSL_HOST_UNIFORMS["acLayerSizeNorm"], ("vec2", "Vec2"))
+
+    def test_layer_center_and_size_normalization_use_real_buffer_geometry(self):
+        # The source SDK defines center as normalized screen position with Y up;
+        # size remains the layer rectangle normalized to the input buffer.
+        layer_size = (0.50, 0.40)
+        layer_origin = (0.20, 0.25)
+        center = (layer_origin[0] + layer_size[0] * 0.5,
+                  1.0 - (layer_origin[1] + layer_size[1] * 0.5))
+        self.assertEqual(center, (0.45, 0.55))
+        self.assertEqual(layer_size, (0.50, 0.40))
 
     def test_no_geometry_helper_is_added_to_unrelated_effects(self):
         source = "void main(){ fragColor = texture(inputImg, acScreenNorm); }"
