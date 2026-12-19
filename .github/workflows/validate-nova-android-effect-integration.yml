@@ -122,6 +122,21 @@ jobs:
           assert module.is_vertex_stage_shader_source(vertex_stage_source)
           fragment_source = "void main() { fragColor = vec4(1.0); }"
           assert not module.is_vertex_stage_shader_source(fragment_source)
+          comment_source = """
+          /* Comment-only references must not be treated as shader inputs:
+             uniform float acMissingHost;
+             vec4 position = gl_Position;
+             float privateValue = _missingPrivate;
+          */
+          // nor should a line comment make this look like a vertex shader: attribute vec2 position;
+          void main() { vec2 uv = acScreenNorm; vec4 c = texture(inputImg, uv); }
+          """
+          assert "acMissingHost" not in module.strip_glsl_comments(comment_source)
+          assert not module.is_vertex_stage_shader_source(comment_source)
+          comment_root = ET.fromstring("""
+          <effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>
+          """)
+          assert module.is_auto_gles_candidate("image", "glsl", 0, comment_root, comment_source)
           import xml.etree.ElementTree as ET
           alias_root = ET.fromstring("""
           <effect catalog="true"><params>
