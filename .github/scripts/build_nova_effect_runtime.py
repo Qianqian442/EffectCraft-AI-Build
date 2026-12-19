@@ -169,11 +169,11 @@ def unresolved_gles_host_tokens(shader_source: str) -> set[str]:
     return used - declared - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}
 
 def normalize_reorient_sphere_orientation(shader_source: str, xml_root: ET.Element | None) -> str:
-    """Build the matrix expected by the 360° sphere shader from its native Euler control.
+    """Convert a native three-axis Euler control into a real GLSL mat4 expression.
 
-    The source exposes ``orient`` as an <orient> control (three degree values),
-    but its fragment code multiplies a vec4 by that value as though it were a
-    mat4. Keep the native three-axis control and construct the matrix in-shader.
+    Some source shaders multiply a vec4 by a vec3 orient control. That is
+    invalid GLSL; retain the original three-axis UI contract and build the
+    equivalent rotation matrix inside main instead of changing the control type.
     """
     if xml_root is None:
         return shader_source
@@ -181,21 +181,50 @@ def normalize_reorient_sphere_orientation(shader_source: str, xml_root: ET.Eleme
     if not any(node.tag.lower() == "orient" and node.get("id") == "orient"
                for node in (list(params) if params is not None else [])):
         return shader_source
-    if "rotationAxisAngle" not in shader_source:
-        return shader_source
-    operand = re.compile(r"(\bvec4\s*\([^)]*\)\s*)\*\s*orient(\s*\*)", re.DOTALL)
+    operand = re.compile(r"(\bvec4\s*\([^)]*\)\s*)\*\s*orient\b", re.DOTALL)
     if not operand.search(shader_source):
         return shader_source
     main = re.search(r"\bvoid\s+main\s*\(\s*\)\s*\{", shader_source)
     if not main:
         return shader_source
-    shader_source = operand.sub(r"\1* novaOrientMatrix\2", shader_source, count=1)
-    local = (
-        "\n    mat4 novaOrientMatrix = "
-        "rotationAxisAngle(vec3(0.0, 0.0, 1.0), radians(orient.z)) * "
-        "rotationAxisAngle(vec3(1.0, 0.0, 0.0), radians(orient.x)) * "
-        "rotationAxisAngle(vec3(0.0, 1.0, 0.0), radians(orient.y));"
-    )
+    shader_source = operand.sub(r"\1* novaOrientMatrix", shader_source, count=1)
+
+    if "rotationAxisAngle" in shader_source:
+        matrix = (
+            "mat4 novaOrientMatrix = "
+            "rotationAxisAngle(vec3(0.0, 0.0, 1.0), radians(orient.z)) * "
+            "rotationAxisAngle(vec3(1.0, 0.0, 0.0), radians(orient.x)) * "
+            "rotationAxisAngle(vec3(0.0, 1.0, 0.0), radians(orient.y));"
+        )
+    else:
+        # GLSL constructors are column-major. Keep the same Z-X-Y application
+        # order used by the rotationAxisAngle-backed 360-degree shader adapter.
+        matrix = """float novaOrientX = radians(orient.x);
+    float novaOrientY = radians(orient.y);
+    float novaOrientZ = radians(orient.z);
+    float novaOrientCx = cos(novaOrientX);
+    float novaOrientSx = sin(novaOrientX);
+    float novaOrientCy = cos(novaOrientY);
+    float novaOrientSy = sin(novaOrientY);
+    float novaOrientCz = cos(novaOrientZ);
+    float novaOrientSz = sin(novaOrientZ);
+    mat4 novaOrientRotX = mat4(
+        1.0, 0.0, 0.0, 0.0,
+        0.0, novaOrientCx, novaOrientSx, 0.0,
+        0.0, -novaOrientSx, novaOrientCx, 0.0,
+        0.0, 0.0, 0.0, 1.0);
+    mat4 novaOrientRotY = mat4(
+        novaOrientCy, 0.0, -novaOrientSy, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        novaOrientSy, 0.0, novaOrientCy, 0.0,
+        0.0, 0.0, 0.0, 1.0);
+    mat4 novaOrientRotZ = mat4(
+        novaOrientCz, novaOrientSz, 0.0, 0.0,
+        -novaOrientSz, novaOrientCz, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 1.0);
+    mat4 novaOrientMatrix = novaOrientRotZ * novaOrientRotX * novaOrientRotY;"""
+    local = "\n    " + matrix.replace("\n", "\n    ")
     return shader_source[:main.end()] + local + shader_source[main.end():]
 
 def is_vertex_stage_shader_source(shader_source: str) -> bool:
