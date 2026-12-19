@@ -14,7 +14,7 @@ if len(sys.argv) != 3:
     raise SystemExit("usage: inspect_nova_adapter_opportunities.py <archive.zip> <runtime-report.json>")
 archive_path = Path(sys.argv[1])
 report_path = Path(sys.argv[2])
-module_path = Path(".github/scripts/build_nova_effect_runtime.py")
+module_path = Path("project/.github/scripts/build_nova_effect_runtime.py")
 spec = importlib.util.spec_from_file_location("nova_runtime_builder", module_path)
 builder = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = builder
