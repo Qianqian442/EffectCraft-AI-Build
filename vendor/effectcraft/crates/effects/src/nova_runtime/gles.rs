@@ -197,6 +197,8 @@ pub(super) fn render(
     time: f64,
     frame_rate: f64,
     progress: f64,
+    layer_size: [f32; 2],
+    layer_origin: [f32; 2],
 ) -> Result<(), String> {
     GLES_STATE.with(|cell| {
         let mut slot = cell
@@ -208,7 +210,7 @@ pub(super) fn render(
         let state = slot
             .as_mut()
             .ok_or_else(|| "Nova GLES context could not be initialized".to_string())?;
-        state.render(definition, frame, params, time, frame_rate, progress)
+        state.render(definition, frame, params, time, frame_rate, progress, layer_size, layer_origin)
     })
 }
 
@@ -385,6 +387,8 @@ impl GlesState {
         time: f64,
         frame_rate: f64,
         progress: f64,
+        layer_size: [f32; 2],
+        layer_origin: [f32; 2],
     ) -> Result<(), String> {
         let width = frame.width;
         let height = frame.height;
@@ -515,6 +519,8 @@ impl GlesState {
                 pass_index as i32,
                 frame.scale,
                 progress,
+                layer_size,
+                layer_origin,
             );
 
             unsafe {
@@ -722,6 +728,8 @@ impl GlesState {
         pass_index: i32,
         scale: f64,
         progress: f64,
+        layer_size: [f32; 2],
+        layer_origin: [f32; 2],
     ) {
         for binding in definition.uniforms {
             if matches!(binding.kind, UniformKind::Sampler2D) {
@@ -753,6 +761,8 @@ impl GlesState {
                     "acRascunho" => glUniform1i(location, 0),
                     "acLayerSize" => glUniform2f(location, width, height),
                     "acLayerCenter" => glUniform2f(location, width * 0.5, height * 0.5),
+                    "acCamada" => glUniform2f(location, layer_size[0], layer_size[1]),
+                    "acCamadaOrigem" => glUniform2f(location, layer_origin[0], layer_origin[1]),
                     "acLayerToScreen" => {
                         let identity = [
                             1.0, 0.0, 0.0, 0.0,
