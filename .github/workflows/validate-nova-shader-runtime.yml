@@ -732,7 +732,7 @@ jobs:
           root = Path("crates/ui-egui/assets/nova-effect-covers")
           import re
           source = Path("crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
-names = sorted(set(re.findall(r"nova-effect-covers/([^"']+\.png)", source)))
+names = sorted(set(re.findall(r"nova-effect-covers/([^\"']+\.png)", source)))
           assert names, "no embedded Nova cover assets found"
           for name in names:
               Image.new("RGB", (4, 4), (120, 80, 40)).save(root / name)
