@@ -64,6 +64,33 @@ jobs:
           grep -Fq 'No private dog reference photo supplied' target/effectcraft/crates/effects/src/lib.rs || true
           echo "Native Nova CPU renderers are registered; production cover images remain optional until the private dog reference is configured."
 
+      - name: Regenerate effect docs and synchronize README counts
+        working-directory: target/effectcraft
+        run: |
+          set -euo pipefail
+          UPDATE_DOCS=1 cargo test -p effectcraft-effects --lib catalog::tests::effects_doc_is_current
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path(".")
+          docs = (root / "docs/effects.md").read_text(encoding="utf-8")
+          match = re.search(r"EffectCraft ships ([0-9]+) effects", docs)
+          if not match:
+              raise SystemExit("Could not read generated effect count from docs/effects.md")
+          count = match.group(1)
+          readme = root / "README.md"
+          source = readme.read_text(encoding="utf-8")
+          updated, n = re.subn(
+              r"(?<![\\w.])[0-9]+(?=\\s+(?:effects\\b|built-in\\s+effects\\b))",
+              count,
+              source,
+          )
+          if n == 0:
+              raise SystemExit("README has no effect-count statements to synchronize")
+          readme.write_text(updated, encoding="utf-8")
+          print(f"Synchronized {n} README effect count(s) to {count}.")
+          PY
+
       - name: Run native EffectCraft renderer tests
         working-directory: target/effectcraft
         run: cargo test -p effectcraft-effects --lib
