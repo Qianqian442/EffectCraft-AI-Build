@@ -1583,7 +1583,7 @@ def main() -> int:
                         ]
                         runnable_multipass_source_ids.append(effect_id)
                     else:
-                        pass_source = "    passes: &[PassSpec { scale: 1.0, targets: &[], skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[] }],\\n"
+                        pass_source = "    passes: &[PassSpec { scale: 1.0, targets: &[], skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[] }],\n"
                         texture_rows = [
                             f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, '
                             f'scale: 1.0, width: 0, height: 0, filter: TextureFilter::Default, requires_float: false }}'
