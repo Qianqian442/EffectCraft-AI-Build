@@ -175,16 +175,41 @@ pub(crate) fn start_windows_compat_aex_test_with_backend(
 """
     lib.write_text(lib_source, encoding="utf-8")
 
-    # Set the JVM pointer after android-activity/egui-winit installs its VM. The builder has
-    # two code paths (generated NativeActivity and adapter); patch both to keep them consistent.
-    if "init_android_windows_compat_bridge" not in common:
+    # The pinned ArtCraft builder generates both NativeActivity templates from
+    # launcher_generator.py; build-common.sh invokes the generator but has no VM setup.
+    launcher_generator = builder / "lib/launcher_generator.py"
+    launcher_source = launcher_generator.read_text(encoding="utf-8")
+    if "init_android_windows_compat_bridge" not in launcher_source:
         vm_anchor = "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());"
-        common = replace_once(
-            common, vm_anchor,
-            vm_anchor + "\n    effectcraft_ui_egui::init_android_windows_compat_bridge(android_app.vm_as_ptr());",
+        launcher_source = replace_once(
+            launcher_source, vm_anchor,
+            vm_anchor + "\\n    effectcraft_ui_egui::init_android_windows_compat_bridge(android_app.vm_as_ptr());",
             "Windows runtime JNI VM initialization", count=2
         )
+        launcher_generator.write_text(launcher_source, encoding="utf-8")
+
+    native_anchor = (
+        "# Package and sign APK with Gradle, verify file bridge\\n"
+        "package_and_sign_apk"
+    )
+    native_block = '''# EFFECTCRAFT_ANDROID_WINDOWS_COMPAT_NATIVE_V1
+if [[ "$APP" == "effectcraft" ]]; then
+    WINDOWS_COMPAT_NATIVE_SOURCE="$ROOT/templates/windows-compat-native/arm64-v8a/libeffectcraft-exec.so"
+    [[ -s "$WINDOWS_COMPAT_NATIVE_SOURCE" ]] || fail "The ARM64 Windows compatibility exec bridge is missing."
+    mkdir -p "$ANDROID_DIR/jniLibs/arm64-v8a"
+    install -m 0755 "$WINDOWS_COMPAT_NATIVE_SOURCE" "$ANDROID_DIR/jniLibs/arm64-v8a/libeffectcraft-exec.so"
+    echo "  -> installed the Android ARM64 Bionic exec interception bridge"
+fi
+
+# Package and sign APK with Gradle, verify file bridge
+package_and_sign_apk'''
+    if "EFFECTCRAFT_ANDROID_WINDOWS_COMPAT_NATIVE_V1" not in common:
+        common = replace_once(
+            common, native_anchor, native_block,
+            "Android Bionic exec bridge copy hook"
+        )
         build_common.write_text(common, encoding="utf-8")
+
 
     native_anchor = 'GRADLE_JDK="$(find_gradle_jdk || true)"'
     native_block = '''# EFFECTCRAFT_ANDROID_WINDOWS_COMPAT_NATIVE_V1
