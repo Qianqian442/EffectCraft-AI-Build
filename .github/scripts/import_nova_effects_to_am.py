@@ -360,11 +360,27 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
         target_path.write_text(json.dumps(target, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         linked.append(source_id)
 
+    source_id_set = set(source_ids)
+    native_renderable_source_ids: set[str] = set()
+    for path in effects_dir.glob("*.json"):
+        try:
+            definition = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        source_id = str(definition.get("novaSourceId", "")).strip()
+        if (
+            source_id in source_id_set
+            and definition.get("status", "ok") != "pending"
+            and (definition.get("native") is True or bool(definition.get("sksl")))
+        ):
+            native_renderable_source_ids.add(source_id)
+
     return {
         "native_adapter_links": len(linked),
         "native_adapter_source_ids": linked,
-        "native_renderable_entries": len(linked),
-        "pending_not_runnable_in_am_yet": len(catalog_items) - len(linked),
+        "native_renderable_entries": len(native_renderable_source_ids),
+        "reused_existing_native_entries": len(native_renderable_source_ids - set(linked)),
+        "pending_not_runnable_in_am_yet": len(source_id_set - native_renderable_source_ids),
         "crosswalk_file": crosswalk_path.name,
     }
 
