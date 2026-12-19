@@ -102,6 +102,11 @@ jobs:
             --source-root novaeditor-source-reconstructed/NovaEditor-0.1128.0 \
             --output novaeditor-source-layout.json
 
+      - name: Package original C++ engine, effect XML, shaders and controller sources
+        run: |
+          python3 project/tools/package_novaeditor_effect_engine_slice.py
+
+
       - name: Upload source audit and architecture inventory
         uses: actions/upload-artifact@v4
         with:
@@ -109,4 +114,6 @@ jobs:
           path: |
             novaeditor-source-parts-audit.json
             novaeditor-source-layout.json
+            novaeditor-effect-source-index.json
+            novaeditor-effect-engine-source-slice.zip
           if-no-files-found: error
