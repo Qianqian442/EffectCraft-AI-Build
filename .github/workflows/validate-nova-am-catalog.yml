@@ -126,6 +126,12 @@ jobs:
           }
           linked = list(linked_definitions)
           linked_source_ids = [str(item.get('novaSourceId', '')).casefold() for item in linked_definitions.values()]
+          from collections import defaultdict
+          source_id_keys = defaultdict(list)
+          for key, definition in linked_definitions.items():
+              source_id_keys[str(definition.get('novaSourceId', '')).casefold()].append(key)
+          duplicate_am_source_id_keys = {source_id: keys for source_id, keys in source_id_keys.items() if len(keys) > 1}
+          print('Duplicate AM Nova source-ID definitions:', json.dumps(duplicate_am_source_id_keys, ensure_ascii=False, sort_keys=True))
           assert first['source_catalog_entries'] == 1991, first
           assert first['new_entries'] + first['already_imported_from_nova'] + first.get('reused_legacy_entries', 0) == 1991, first
           assert report['new_entries'] == 0, report
