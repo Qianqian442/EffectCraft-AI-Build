@@ -86,6 +86,12 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
         None
     }
 
+    /// Origin of the current layer's effect-space rectangle, in layer pixels.
+    /// Used to map normalized source points into a padded effect buffer.
+    fn layer_effect_origin(&self) -> Option<[f64; 2]> {
+        None
+    }
+
 """
         trait_source = replace_once(
             trait_source,
@@ -105,6 +111,11 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
         let span = end - start;
         (start.is_finite() && end.is_finite() && span.is_finite() && span.abs() > 1e-9)
             .then_some((start, end))
+    }
+
+    fn layer_effect_origin(&self) -> Option<[f64; 2]> {
+        let (origin, _) = self.ctx.effect_bounds(self.layer);
+        (origin[0].is_finite() && origin[1].is_finite()).then_some(origin)
     }
 
 """
