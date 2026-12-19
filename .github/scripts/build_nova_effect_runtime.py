@@ -453,12 +453,12 @@ def normalize_nodevideo_viewport_ratio(shader_source: str) -> str:
     Only apply this adapter when the source explicitly aliases the viewport
     ratio to the scalar host aspect uniform.
     """
-    if not re.search(r"(?m)^\\s*#\\s*define\\s+_viewport_ratio\\s+acAspect\\s*$", shader_source):
+    if not re.search(r"(?m)^\s*#\s*define\s+_viewport_ratio\s+acAspect\s*$", shader_source):
         return shader_source
-    if not re.search(r"\\b_viewport_ratio\\.(?:x|y)\\b", shader_source):
+    if not re.search(r"\b_viewport_ratio\.(?:x|y)\b", shader_source):
         return shader_source
-    shader_source = re.sub(r"\\b_viewport_ratio\\.x\\b", "acAspect", shader_source)
-    shader_source = re.sub(r"\\b_viewport_ratio\\.y\\b", "1.0", shader_source)
+    shader_source = re.sub(r"\b_viewport_ratio\.x\b", "acAspect", shader_source)
+    shader_source = re.sub(r"\b_viewport_ratio\.y\b", "1.0", shader_source)
     return shader_source
 
 def normalize_gles_host_symbols(shader_source: str) -> str:
