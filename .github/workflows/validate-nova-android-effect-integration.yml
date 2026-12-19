@@ -294,6 +294,9 @@ jobs:
               'nova.effect.ae.colorbalancehls',
               'nova.effect.ae.brightnesscontrast',
               'nova.effect.aeblackandwhite',
+              'nova.effect.capcut.countdown.ring',
+              'nova.effect.capcut.fade.in',
+              'nova.effect.capcut.fade.out',
           ]
           expected_two_pass = [
               'nova.effect.bccfastfilmglow',
@@ -331,7 +334,7 @@ jobs:
               'nova.effect.vegasunsharpmask',
           ]
           assert report['embedded_source_shaders'] >= 616, report
-          assert report['runnable_effects'] >= 616, report
+          assert report['runnable_effects'] >= 973, report
           assert report['runnable_single_pass_effects'] >= 583, report
           assert report['runnable_multipass_effects'] >= 33, report
           assert len(report['runnable_source_ids']) == report['runnable_effects'], report
