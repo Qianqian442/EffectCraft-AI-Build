@@ -79,6 +79,238 @@ RUNNABLE_PARAM_CONTRACTS = {
 RUNNABLE_SOURCE_IDS = frozenset(RUNNABLE_PARAM_CONTRACTS)
 
 
+GLSL_RESERVED_IDENTIFIERS = frozenset({
+    "attribute", "const", "uniform", "varying", "buffer", "shared",
+    "coherent", "volatile", "restrict", "readonly", "writeonly",
+    "atomic_uint", "layout", "centroid", "flat", "smooth",
+    "noperspective", "patch", "sample", "break", "continue", "do",
+    "for", "while", "switch", "case", "default", "if", "else",
+    "subroutine", "in", "out", "inout", "float", "double", "int",
+    "void", "bool", "true", "false", "invariant", "precise", "length", "active",
+})
+
+
+def glsl_uniform_name(identifier: str) -> str:
+    return f"acParam_{identifier}" if identifier in GLSL_RESERVED_IDENTIFIERS else identifier
+
+
+def rename_glsl_identifiers(source: str, aliases: dict[str, str]) -> str:
+    for original, replacement in sorted(aliases.items(), key=lambda item: -len(item[0])):
+        if original != replacement:
+            # A parameter may share a spelling with a GLSL builtin function
+            # (for example the uniform "length"). Alias value references and
+            # declarations, but leave function-call tokens such as length(vec2).
+            pattern = rf"\b{re.escape(original)}\b(?!\s*\()"
+            source = re.sub(pattern, replacement, source)
+    return source
+
+def has_compatible_source_uniform_declarations(xml_root: ET.Element | None, shader_source: str) -> bool:
+    """Accept only source uniforms that exactly mirror the XML/host bindings we generate."""
+    lines = re.findall(r"(?m)^[ \t]*uniform\b[^\n]*$", shader_source)
+    if not lines:
+        return True
+    expected = {"acScreenNorm": "vec2"}
+    params_node = xml_root.find("params") if xml_root is not None else None
+    for node in list(params_node) if params_node is not None else []:
+        tag = node.tag.lower()
+        ident = node.get("id", "")
+        if tag == "texture":
+            expected[ident] = "sampler2D"
+        elif tag in GLSL_CONTROL_UNIFORMS:
+            expected[ident] = GLSL_CONTROL_UNIFORMS[tag][0]
+    expected.update({name: value[0] for name, value in GLSL_HOST_UNIFORMS.items()})
+    seen: set[str] = set()
+    for line in lines:
+        match = re.fullmatch(
+            r"\s*uniform\s+([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*)\s*;\s*(?://.*)?",
+            line,
+        )
+        if not match:
+            return False
+        glsl_type, ident = match.groups()
+        if ident in seen or expected.get(ident) != glsl_type:
+            return False
+        seen.add(ident)
+    return True
+
+
+def strip_compatible_source_uniform_declarations(shader_source: str) -> str:
+    """Remove declarations already regenerated from the reviewed XML/host contract."""
+    return re.sub(r"(?m)^[ \t]*uniform\b[^\n]*(?:\n|$)", "", shader_source)
+
+def _mask_glsl_comments(source: str) -> str:
+    """Replace comments with spaces while preserving offsets for safe source rewrites."""
+    return re.sub(r"//[^\n]*|/\*.*?\*/", lambda m: " " * len(m.group(0)), source, flags=re.DOTALL)
+
+
+def normalize_legacy_glsl_reserved_identifiers(shader_source: str) -> str:
+    """Rename legacy user identifiers that are reserved by GLES 3.0."""
+    code = _mask_glsl_comments(shader_source)
+    replacements = {"sample": "sampleColor", "active": "activeValue"}
+    matches = []
+    for original, renamed in replacements.items():
+        matches.extend(
+            (match.start(), match.end(), renamed)
+            for match in re.finditer(rf"\b{re.escape(original)}\b", code)
+        )
+    normalized = shader_source
+    for match_start, match_end, renamed in sorted(matches, reverse=True):
+        normalized = normalized[:match_start] + renamed + normalized[match_end:]
+    return normalized
+
+
+def _split_glsl_call_arguments(source: str) -> list[str]:
+    arguments: list[str] = []
+    start = 0
+    depth = 0
+    for index, char in enumerate(source):
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+        elif char == "," and depth == 0:
+            arguments.append(source[start:index].strip())
+            start = index + 1
+    arguments.append(source[start:].strip())
+    return arguments
+
+
+def normalize_legacy_texture2dcv(xml_root: ET.Element | None, shader_source: str) -> str | None:
+    """Translate legacy Alight sampler wrappers only when their sampler bindings are declared."""
+    code = _mask_glsl_comments(shader_source)
+    calls = list(re.finditer(r"\btexture2DCv\s*\(", code))
+    if not calls:
+        return shader_source
+    params_node = xml_root.find("params") if xml_root is not None else None
+    declared = {
+        node.get("id", "")
+        for node in list(params_node) if params_node is not None
+        if node.tag.lower() == "texture"
+    }
+    declared.update(re.findall(
+        r"\b(?:uniform\s+)?(?:lowp\s+|mediump\s+|highp\s+)?sampler2D\s+([A-Za-z_][A-Za-z0-9_]*)\b",
+        code,
+    ))
+    rewrites: list[tuple[int, int, str]] = []
+    for call in calls:
+        open_paren = code.find("(", call.start(), call.end())
+        depth = 1
+        close_paren = open_paren + 1
+        while close_paren < len(code) and depth:
+            if code[close_paren] == "(":
+                depth += 1
+            elif code[close_paren] == ")":
+                depth -= 1
+            close_paren += 1
+        if depth != 0:
+            return None
+        args = _split_glsl_call_arguments(code[open_paren + 1:close_paren - 1])
+        if len(args) != 2:
+            return None
+        sampler_match = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)(?:\.texture)?", args[0])
+        if not sampler_match:
+            return None
+        sampler = sampler_match.group(1)
+        if sampler not in declared:
+            return None
+        rewrites.append((call.start(), close_paren, f"texture({sampler}, {args[1]})"))
+    normalized = shader_source
+    for start, end, replacement in reversed(rewrites):
+        normalized = normalized[:start] + replacement + normalized[end:]
+    if re.search(r"\btexture2DCv\s*\(|\b[A-Za-z_][A-Za-z0-9_]*\.texture\b", _mask_glsl_comments(normalized)):
+        return None
+    return normalized
+
+
+
+def normalize_gles_shader_source(shader_source: str) -> str | None:
+    """Translate a small, semantics-preserving legacy sampler/output dialect to GLES 3."""
+    normalized = re.sub(
+        r"\btexture2DCv\s*\(\s*([A-Za-z_]\w*)\.texture\s*,",
+        r"texture(\1,",
+        shader_source,
+    )
+    if "texture2DCv" in normalized or re.search(r"\b[A-Za-z_]\w*\.texture\b", normalized):
+        return None
+    normalized = re.sub(
+        r"\bgetTexSize\s*\(\s*([A-Za-z_]\w*)\.size\s*\)",
+        r"vec2(textureSize(\1, 0))",
+        normalized,
+    )
+    if "getTexSize" in normalized or re.search(r"\b[A-Za-z_]\w*\.size\b", normalized):
+        return None
+    normalized = re.sub(r"\btexture2D\s*\(", "texture(", normalized)
+    normalized = re.sub(r"\bgl_FragColor\b", "fragColor", normalized)
+    # C-style unused-value casts are not valid GLSL expressions. Removing the
+    # standalone `(void)identifier;` statement is semantics-preserving.
+    normalized = re.sub(r"(?<![A-Za-z0-9_])\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", normalized)
+    # GLSL ES 3.00 reserves inverse as a built-in; rename only when the source
+    # declares its own inverse function so its calls keep targeting that helper.
+    if re.search(r"\b(?:mat[234]|float|vec[234])\s+inverse\s*\(", normalized):
+        normalized = re.sub(r"\binverse\b", "inverseMatrix", normalized)
+    # A legacy varying may be a fragment-local writable global or a true
+    # vertex-to-fragment input. Strip the qualifier only when this shader writes
+    # the declared identifier; leave read-only varyings for the interface gate.
+    varying_pattern = re.compile(
+        r"(?m)^(?P<indent>\s*)varying(?P<space>\s+)"
+        r"(?P<type>mat[234]|vec[234]|float|int|bool)\s+"
+        r"(?P<name>[A-Za-z_]\w*)\s*;"
+    )
+
+    def normalize_varying(match: re.Match[str]) -> str:
+        identifier = match.group("name")
+        assignment = re.search(
+            rf"\b{re.escape(identifier)}\s*(?:=(?!=)|\+=|-=|\*=|/=|\+\+|--)",
+            normalized[match.end():],
+        )
+        if assignment is None:
+            return match.group(0)
+        return f"{match.group('indent')}{match.group('type')} {identifier};"
+
+    normalized = varying_pattern.sub(normalize_varying, normalized)
+    # sample and filter are reserved in GLSL ES 3.00; rename standalone
+    # identifiers while preserving all call sites and local-variable references.
+    normalized = re.sub(r"\bsample\b", "sampleValue", normalized)
+    normalized = re.sub(r"\bactive\b", "activeValue", normalized)
+    # flat is a GLES interpolation qualifier; preserve `flat in` but alias legacy locals.
+    normalized = re.sub(r"\bflat\b(?!\s+in\b)", "flatValue", normalized)
+    normalized = re.sub(r"\bfilter\b", "filterValue", normalized)
+    # centroid is a GLES interpolation qualifier and cannot be used as a local identifier.
+    # Preserve the legal `centroid in` interface qualifier, but rename variable uses.
+    normalized = re.sub(r"\bcentroid\b(?!\s+(?:in|varying)\b)", "centroidValue", normalized)
+    # Nova's gmLum helper is part of the host shader convention, not a GLSL builtin.
+    # The source archive omits this shared helper from individual XML shaders.
+    masked = _mask_glsl_comments(normalized)
+    if re.search(r"\bgmLum\s*\(", masked) and not re.search(
+        r"\bfloat\s+gmLum\s*\(\s*vec3\b", masked
+    ):
+        helper = (
+            "float gmLum(vec3 c) { "
+            "return dot(c, vec3(0.2126, 0.7152, 0.0722)); "
+            "}\n"
+        )
+        main_match = re.search(r"\bvoid\s+main\s*\(", normalized)
+        if main_match is None:
+            return None
+        normalized = normalized[:main_match.start()] + helper + normalized[main_match.start():]
+    # saturate is common in legacy shader dialects but is not a GLSL ES builtin.
+    # Supply type-correct overloads only when the source has calls but no helper.
+    masked = _mask_glsl_comments(normalized)
+    if re.search(r"\bsaturate\s*\(", masked) and not re.search(
+        r"\b(?:float|vec[234])\s+saturate\s*\(", masked
+    ):
+        helpers = (
+            "float saturate(float x) { return clamp(x, 0.0, 1.0); }\n"
+            "vec2 saturate(vec2 x) { return clamp(x, 0.0, 1.0); }\n"
+            "vec3 saturate(vec3 x) { return clamp(x, 0.0, 1.0); }\n"
+            "vec4 saturate(vec4 x) { return clamp(x, 0.0, 1.0); }\n"
+        )
+        main_match = re.search(r"\bvoid\s+main\s*\(", normalized)
+        if main_match is None:
+            return None
+        normalized = normalized[:main_match.start()] + helpers + normalized[main_match.start():]
+    return normalized
+
 def texture_source_type(node: ET.Element) -> str | None:
     """Read both legacy Nova `src` and Alight Motion `srcType` texture attributes."""
     return node.get("src") or node.get("srcType")
@@ -263,6 +495,7 @@ def is_vertex_stage_shader_source(shader_source: str) -> bool:
         re.search(r"\bvertShaderInit\s*\(", shader_source)
         or re.search(r"\bgl_Position\b", shader_source)
         or re.search(r"^\s*attribute\s+", shader_source, re.MULTILINE)
+        or re.search(r"^\s*varying\s+", shader_source, re.MULTILINE)
     )
 
 
@@ -559,8 +792,10 @@ def auto_gles_candidate_rejection_reason(
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return "not_single_pass_image_glsl"
     shader_source = normalize_gles_host_symbols(strip_glsl_comments(shader_source))
+    if re.search(r"\bvertShaderInit\s*\(", shader_source):
+        return "unsupported_vertex_stage_helper"
     if is_vertex_stage_shader_source(shader_source):
-        return "vertex_stage_shader_source"
+        return "unsupported_vertex_interface"
     if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
         return "missing_or_disabled_xml_catalog"
     params_node = xml_root.find("params")
