@@ -15,6 +15,13 @@ enum TextureSource {
 }
 
 #[derive(Clone, Copy)]
+enum TextureFilter {
+    Default,
+    Nearest,
+    Linear,
+}
+
+#[derive(Clone, Copy)]
 #[allow(dead_code)]
 enum UniformKind {
     Float,
@@ -39,6 +46,10 @@ struct TextureSpec {
     name: &'static str,
     source: TextureSource,
     scale: f32,
+    width: u32,
+    height: u32,
+    filter: TextureFilter,
+    requires_float: bool,
 }
 
 struct UniformBinding {
@@ -57,6 +68,46 @@ pub(super) struct NovaDefinition {
 
 include!(concat!(env!("OUT_DIR"), "/nova_effects_generated.rs"));
 include!(concat!(env!("OUT_DIR"), "/nova_catalog_only_generated.rs"));
+
+/// Bound actual input and intermediate texture allocations, including fixed-size data buffers.
+pub(super) fn nova_texture_allocation_is_safe(
+    input_width: u32,
+    input_height: u32,
+    output_dimensions: &[(u32, u32)],
+    bytes_per_pixel: u64,
+) -> bool {
+    const MAX_PASSES: usize = 8;
+    const MAX_GPU_BYTES: u64 = 128 * 1024 * 1024;
+    if input_width == 0 || input_height == 0 || output_dimensions.is_empty() || output_dimensions.len() > MAX_PASSES {
+        return false;
+    }
+    let Some(input_bytes) = u64::from(input_width)
+        .checked_mul(u64::from(input_height))
+        .and_then(|pixels| pixels.checked_mul(bytes_per_pixel))
+    else {
+        return false;
+    };
+    let mut total = input_bytes;
+    for (width, height) in output_dimensions {
+        if *width == 0 || *height == 0 {
+            return false;
+        }
+        let Some(bytes) = u64::from(*width)
+            .checked_mul(u64::from(*height))
+            .and_then(|pixels| pixels.checked_mul(bytes_per_pixel))
+        else {
+            return false;
+        };
+        let Some(next) = total.checked_add(bytes) else {
+            return false;
+        };
+        total = next;
+        if total > MAX_GPU_BYTES {
+            return false;
+        }
+    }
+    total <= MAX_GPU_BYTES
+}
 
 /// Bound the worst-case GLES multi-pass texture allocation before asking mobile drivers for FBOs.
 /// Each render pass owns one output texture; the extra slot accounts for the input texture.
@@ -305,6 +356,14 @@ mod tests {
         assert_eq!(normalized_layer_progress(3.0, Some((2.0, 2.0))), 0.0);
         assert_eq!(normalized_layer_progress(f64::NAN, Some((0.0, 5.0))), 0.0);
         assert_eq!(normalized_layer_progress(3.0, Some((f64::NAN, 5.0))), 0.0);
+    }
+
+    #[test]
+    fn fixed_and_scaled_texture_allocations_are_bounded_by_actual_dimensions() {
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 65), (960, 540)], 4));
+        assert!(!nova_texture_allocation_is_safe(4096, 4096, &[(4096, 4096); 8], 16));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(0, 64)], 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 9], 4));
     }
 
     #[test]
