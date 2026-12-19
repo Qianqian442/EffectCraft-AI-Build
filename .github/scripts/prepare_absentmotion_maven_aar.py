@@ -54,13 +54,13 @@ def main() -> None:
     # plugin repositories in CI. Pin the published 2.5.0 KGP + Compose pair.
     rg = once(
         rg,
-        'buildscript {\\n    dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21") }\\n}\\n',
-        'buildscript {\\n    repositories { google(); mavenCentral(); gradlePluginPortal() }\\n    dependencies {\\n        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")\\n        classpath("org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin:2.5.0")\\n    }\\n}\\n',
+        'buildscript {\n    dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21") }\n}\n',
+        'buildscript {\n    repositories { google(); mavenCentral(); gradlePluginPortal() }\n    dependencies {\n        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")\n        classpath("org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin:2.5.0")\n    }\n}\n',
         "direct Kotlin and Compose buildscript classpath",
     )
     rg = once(
         rg,
-        '    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false\\n',
+        '    id("org.jetbrains.kotlin.plugin.compose") version "2.4.21" apply false\n',
         '',
         "remove Compose marker from root plugins DSL",
     )
