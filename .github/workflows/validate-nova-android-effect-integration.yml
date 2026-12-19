@@ -138,6 +138,14 @@ jobs:
           assert "acLayerNorm" not in aliases and "acTamanhoDaTela" not in aliases and "acProporcaoDoNode" not in aliases, aliases
           assert module.unresolved_gles_host_tokens("void main() { float v = acMissingHost; }") == {"acMissingHost"}
           import xml.etree.ElementTree as ET
+          orient_root = ET.fromstring("<effect><params><orient id=\"orient\"/></params></effect>")
+          orient_source = """
+          mat4 rotationAxisAngle(vec3 v, float angle) { return mat4(1.0); }
+          void main() { vec4 p = vec4(1.0) * orient * mat4(1.0); }
+          """
+          oriented = module.normalize_reorient_sphere_orientation(orient_source, orient_root)
+          assert "vec4(1.0) * novaOrientMatrix * mat4(1.0)" in oriented, oriented
+          assert "mat4 novaOrientMatrix =" in oriented and "radians(orient.x)" in oriented, oriented
           comment_root = ET.fromstring("""
           <effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>
           """)
