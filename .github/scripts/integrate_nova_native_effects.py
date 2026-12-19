@@ -477,10 +477,10 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     for relative in ("crates/ui-egui/src/panels/effects_presets.rs", "crates/ui-egui/build.rs"):
         from_path = assets_repo / "vendor/effectcraft" / relative
         to_path = effectcraft / relative
-        if not from_path.is_file():
-            raise SystemExit(f"Nova effect cover source is missing: {from_path}")
-        to_path.parent.mkdir(parents=True, exist_ok=True)
         if not to_path.exists():
+            if not from_path.is_file():
+                raise SystemExit(f"Nova effect cover source is missing: {from_path}")
+            to_path.parent.mkdir(parents=True, exist_ok=True)
             to_path.write_text(from_path.read_text(encoding="utf-8"), encoding="utf-8")
     cover_manifest = effectcraft / "crates/ui-egui/assets/nova-effect-covers/manifest.json"
     patch_bcc_adapter(effectcraft, assets_repo)
