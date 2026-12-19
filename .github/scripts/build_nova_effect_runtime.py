@@ -339,6 +339,53 @@ def texture_runtime_scale(node: ET.Element) -> float:
     return scale
 
 
+def texture_runtime_dimensions(node: ET.Element) -> tuple[int, int]:
+    """Read an explicitly fixed-size pass texture, bounded for mobile GPUs."""
+    raw_width = node.get("width")
+    raw_height = node.get("height")
+    if raw_width is None and raw_height is None:
+        return 0, 0
+    if raw_width is None or raw_height is None:
+        raise ValueError("fixed texture requires both width and height")
+    if node.get("scale") is not None or node.get("downsample") is not None:
+        raise ValueError("fixed width/height cannot be combined with scale/downsample")
+    width_value = number(raw_width, 0.0)
+    height_value = number(raw_height, 0.0)
+    if (
+        not width_value.is_integer()
+        or not height_value.is_integer()
+        or width_value < 1
+        or height_value < 1
+        or width_value > 4096
+        or height_value > 4096
+        or width_value * height_value > 4_194_304
+    ):
+        raise ValueError("fixed texture dimensions exceed the safe mobile bounds")
+    return int(width_value), int(height_value)
+
+
+def texture_runtime_filter(node: ET.Element) -> str:
+    raw = (node.get("filter") or "").strip().lower()
+    if not raw:
+        return "Default"
+    if raw in {"nearest", "point"}:
+        return "Nearest"
+    if raw in {"linear", "bilinear"}:
+        return "Linear"
+    raise ValueError(f"unsupported texture filter {raw!r}")
+
+
+def texture_runtime_requires_float(node: ET.Element) -> bool:
+    raw = (node.get("precision") or "").strip().lower()
+    if not raw:
+        return False
+    if raw == "highp":
+        return True
+    if raw in {"mediump", "lowp"}:
+        return False
+    raise ValueError(f"unsupported texture precision {raw!r}")
+
+
 def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | None:
     """Return sampler IDs only when every declared input aliases the current content frame."""
     if not textures:
@@ -921,7 +968,8 @@ def is_auto_gles_multipass_candidate(
     # Layer/history/image/file textures, margins, fixed-size LUTs, precision and
     # format attributes remain blocked until their resources and semantics exist.
     allowed_texture_attrs = {
-        "id", "src", "srcType", "scale", "downsample", "label", "group", "empty",
+        "id", "src", "srcType", "scale", "downsample", "width", "height",
+        "filter", "precision", "label", "group", "empty",
     }
     for node in textures:
         if node.get("src") and node.get("srcType") and node.get("src") != node.get("srcType"):
@@ -931,10 +979,16 @@ def is_auto_gles_multipass_candidate(
     try:
         if texture_runtime_scale(input_nodes[0]) != 1.0:
             return False
+        if texture_runtime_dimensions(input_nodes[0]) != (0, 0):
+            return False
         texture_scales = {
             node.get("id", ""): texture_runtime_scale(node)
             for node in buffer_nodes
         }
+        for node in textures:
+            texture_runtime_dimensions(node)
+            texture_runtime_filter(node)
+            texture_runtime_requires_float(node)
     except (ValueError, TypeError):
         return False
 
@@ -1374,6 +1428,18 @@ def main() -> int:
                             f"expected {expected_contract!r}, got {actual_contract!r}"
                         )
                     texture_scale_by_id = {}
+                    texture_dimensions_by_id = {
+                        node.get("id", ""): texture_runtime_dimensions(node)
+                        for node in texture_nodes
+                    }
+                    texture_filter_by_id = {
+                        node.get("id", ""): texture_runtime_filter(node)
+                        for node in texture_nodes
+                    }
+                    texture_requires_float_by_id = {
+                        node.get("id", ""): texture_runtime_requires_float(node)
+                        for node in texture_nodes
+                    }
                     if is_multipass_runtime:
                         input_texture_nodes = [
                             node for node in texture_nodes
@@ -1496,6 +1562,8 @@ def main() -> int:
                             # An intermediate FBO inherits the scale declared by
                             # its target texture. The final pass remains full-resolution.
                             pass_scale = texture_scale_by_id.get(targets[0], 1.0) if targets else 1.0
+                            if targets and texture_dimensions_by_id.get(targets[0], (0, 0)) != (0, 0):
+                                pass_scale = 1.0
                             pass_rows.append(
                                 f"PassSpec {{ scale: {pass_scale!r}, "
                                 f"targets: &[{', '.join(rust_str(value) for value in targets)}], "
@@ -1505,14 +1573,20 @@ def main() -> int:
                             )
                         pass_source = "    passes: &[\n" + "".join(f"        {row},\n" for row in pass_rows) + "    ],\n"
                         texture_rows = [
-                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, scale: {texture_scale_by_id.get(node.get("id", ""), 1.0)!r} }}'
+                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, '
+                            f'scale: {texture_scale_by_id.get(node.get("id", ""), 1.0)!r}, '
+                            f'width: {texture_dimensions_by_id.get(node.get("id", ""), (0, 0))[0]}, '
+                            f'height: {texture_dimensions_by_id.get(node.get("id", ""), (0, 0))[1]}, '
+                            f'filter: TextureFilter::{texture_filter_by_id.get(node.get("id", ""), "Default")}, '
+                            f'requires_float: {str(texture_requires_float_by_id.get(node.get("id", ""), False)).lower()} }}'
                             for node in texture_nodes
                         ]
                         runnable_multipass_source_ids.append(effect_id)
                     else:
-                        pass_source = "    passes: &[PassSpec { scale: 1.0, targets: &[], skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[] }],\n"
+                        pass_source = "    passes: &[PassSpec { scale: 1.0, targets: &[], skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[] }],\\n"
                         texture_rows = [
-                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, scale: 1.0 }}'
+                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, '
+                            f'scale: 1.0, width: 0, height: 0, filter: TextureFilter::Default, requires_float: false }}'
                             for node in texture_nodes
                         ]
 
