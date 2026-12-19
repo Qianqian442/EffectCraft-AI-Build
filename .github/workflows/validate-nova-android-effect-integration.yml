@@ -6,6 +6,7 @@ on:
       - Qianqian442-patch-1
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
+      - 'tools/test_nova_scaled_multipass_batch.py'
       - '.github/workflows/validate-nova-android-effect-integration.yml'
       - 'vendor/nova-effects-source/**'
       - 'vendor/effectcraft/crates/effects/**'
@@ -47,6 +48,12 @@ jobs:
         run: |
           python -m py_compile .github/scripts/build_nova_effect_runtime.py
           python -m unittest discover -s tests -p 'test_nova_*_adapter.py' -v
+
+      - name: Verify scaled and fixed-size multipass effect batches
+        run: |
+          python -m py_compile tools/test_nova_scaled_multipass_batch.py
+          python tools/test_nova_scaled_multipass_batch.py \
+            vendor/nova-effects-source/Nova效果库-完整提取.zip
 
       - name: Test vec3 Euler orientation becomes a valid mat4 operand
         run: |
