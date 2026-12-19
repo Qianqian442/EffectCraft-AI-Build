@@ -147,6 +147,25 @@ pub(super) fn runnable() -> &'static [EffectSpec] {
     }).as_slice()
 }
 
+/// Normalized visible-layer progress for source effects that animate over a clip's duration.
+fn normalized_layer_progress(time: f64, range: Option<(f64, f64)>) -> f64 {
+    let Some((start, end)) = range else {
+        return 0.0;
+    };
+    if !start.is_finite() || !end.is_finite() || end <= start || !time.is_finite() {
+        return 0.0;
+    }
+    let progress = ((time - start) / (end - start)).clamp(0.0, 1.0);
+    if progress.is_finite() { progress } else { 0.0 }
+}
+
+fn layer_progress(ctx: &EffectCtx) -> f64 {
+    normalized_layer_progress(
+        ctx.time,
+        ctx.env.host.and_then(|host| host.layer_time_range()),
+    )
+}
+
 fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let (Some(definition), Some(manifest)) =
         (NOVA_DEFINITIONS.get(index), runnable_manifests().get(index))
@@ -159,6 +178,7 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let original = buf.img.data.clone();
     let width = buf.img.width;
     let height = buf.img.height;
+    let progress = layer_progress(ctx);
     let result = {
         let mut frame = PluginFrame {
             width,
@@ -166,7 +186,7 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
             pixels: &mut buf.img.data,
             scale: buf.scale,
         };
-        gles::render(definition, &mut frame, &params, ctx.time, ctx.fps())
+        gles::render(definition, &mut frame, &params, ctx.time, ctx.fps(), progress)
     };
     if let Err(error) = result {
         buf.img.data = original;
@@ -254,6 +274,24 @@ mod tests {
         assert!(!nova_multipass_allocation_is_safe(320, 180, 9, 4));
         // Single-pass effects retain the existing allocation path.
         assert!(nova_multipass_allocation_is_safe(3840, 2160, 1, 16));
+    }
+
+    #[test]
+    fn normalized_layer_progress_uses_visible_trimmed_interval() {
+        let range = Some((2.0, 6.0));
+        assert_eq!(normalized_layer_progress(2.0, range), 0.0);
+        assert!((normalized_layer_progress(4.0, range) - 0.5).abs() < 1e-9);
+        assert_eq!(normalized_layer_progress(6.0, range), 1.0);
+        assert_eq!(normalized_layer_progress(1.0, range), 0.0);
+        assert_eq!(normalized_layer_progress(7.0, range), 1.0);
+    }
+
+    #[test]
+    fn normalized_layer_progress_is_safe_without_reliable_timing() {
+        assert_eq!(normalized_layer_progress(3.0, None), 0.0);
+        assert_eq!(normalized_layer_progress(3.0, Some((2.0, 2.0))), 0.0);
+        assert_eq!(normalized_layer_progress(f64::NAN, Some((0.0, 5.0))), 0.0);
+        assert_eq!(normalized_layer_progress(3.0, Some((f64::NAN, 5.0))), 0.0);
     }
 
     #[test]
