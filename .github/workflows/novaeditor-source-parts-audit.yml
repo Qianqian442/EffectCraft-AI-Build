@@ -106,6 +106,15 @@ jobs:
         run: |
           python3 project/tools/package_novaeditor_effect_engine_slice.py
 
+      - name: Generate the 1,991-effect execution plan and runnable shader baseline
+        run: |
+          set -euo pipefail
+          ARCHIVE="project/vendor/nova-effects-source/Nova效果库-完整提取.zip"
+          test -s "$ARCHIVE"
+          python3 -m py_compile project/.github/scripts/build_nova_effect_runtime.py
+          python3 project/.github/scripts/build_nova_effect_runtime.py \
+            "$ARCHIVE" nova-runtime-analysis
+
 
       - name: Upload source audit and architecture inventory
         uses: actions/upload-artifact@v4
@@ -116,4 +125,10 @@ jobs:
             novaeditor-source-layout.json
             novaeditor-effect-source-index.json
             novaeditor-effect-engine-source-slice.zip
+            nova-runtime-analysis/nova-import-report.json
+            nova-runtime-analysis/nova-effect-execution-plan.json
+            nova-runtime-analysis/nova-effects-catalog.json
+            nova-runtime-analysis/nova_effects_generated.rs
+            nova-runtime-analysis/nova_catalog_only_generated.rs
+            nova-runtime-analysis/nova-runnable-shaders/**
           if-no-files-found: error
