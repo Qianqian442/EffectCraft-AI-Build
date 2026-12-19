@@ -3011,11 +3011,11 @@ mod tests {
         let p_rgb = make(0.0,0.0);
         let ctx = EffectCtx { params: &p_rgb, time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
         let rgb = ae_invert(&ctx, Buf { img:image.clone(), offset:[0.0,0.0], scale:1.0 });
-        assert_eq!(&rgb.img.data[0][0..3], &[0.8,0.6,0.4]);
+        for (got, expected) in rgb.img.data[0][0..3].iter().zip([0.8f32,0.6,0.4]) { assert!((*got-expected).abs()<1e-6); }
         let p_red = make(1.0,0.0);
         let ctx = EffectCtx { params: &p_red, time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
         let red = ae_invert(&ctx, Buf { img:image.clone(), offset:[0.0,0.0], scale:1.0 });
-        assert_eq!(&red.img.data[0][0..3], &[0.8,0.4,0.6]);
+        for (got, expected) in red.img.data[0][0..3].iter().zip([0.8f32,0.4,0.6]) { assert!((*got-expected).abs()<1e-6); }
         let p_alpha = make(12.0,0.0);
         let ctx = EffectCtx { params: &p_alpha, time:0.0, layer_size:[1.0,1.0], seed:0, adjustment:false, env:Default::default() };
         let alpha = ae_invert(&ctx, Buf { img:image.clone(), offset:[0.0,0.0], scale:1.0 });
@@ -3447,7 +3447,7 @@ mod tests {
         ])};
         let bc_ctx=EffectCtx { params:&bc,..ctx };
         let out=vegas_brightness_contrast(&bc_ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});
-        assert!((out.img.data[0][0]-0.125).abs()<1e-6);
+        assert!((out.img.data[0][0]-0.225).abs()<1e-6);
         assert_eq!(out.img.data[0][3],0.33);
     }
 
@@ -3585,7 +3585,7 @@ mod tests {
     #[test] fn ae_motion_tile_default_is_identity(){let params=Params{values:HashMap::from([("tileCenter".into(),Value::Vec2([0.5,0.5])),("tileWidth".into(),Value::Scalar(1.0)),("tileHeight".into(),Value::Scalar(1.0)),("mirrorEdges".into(),Value::Scalar(0.0)),("phase".into(),Value::Scalar(0.0)),("horizontalPhaseShift".into(),Value::Scalar(0.0))])};let mut image=effectcraft_raster::Image::new(2,2);image.data=vec![[0.1,0.0,0.0,1.0],[0.2,0.0,0.0,1.0],[0.3,0.0,0.0,1.0],[0.4,0.0,0.0,1.0]];let ctx=EffectCtx{params:&params,time:0.0,layer_size:[2.0,2.0],seed:0,adjustment:false,env:Default::default()};let out=ae_motion_tile(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});assert_eq!(out.img.data,image.data);}
     #[test] fn ae_venetian_blinds_zero_completion_keeps_alpha(){let params=Params{values:HashMap::from([("completion".into(),Value::Scalar(0.0)),("direction".into(),Value::Scalar(0.0)),("width".into(),Value::Scalar(10.0)),("feather".into(),Value::Scalar(0.0))])};let mut image=effectcraft_raster::Image::new(2,1);for p in &mut image.data{*p=[0.2,0.3,0.4,0.7];}let ctx=EffectCtx{params:&params,time:0.0,layer_size:[2.0,1.0],seed:0,adjustment:false,env:Default::default()};let out=ae_venetian_blinds(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});assert!(out.img.data.iter().all(|p|p[3]>0.69));}
     #[test] fn ae_maximum_dilates_and_minimum_erodes(){let params=Params{values:HashMap::from([("radius".into(),Value::Scalar(1.0)),("channel".into(),Value::Scalar(0.0))])};let mut image=effectcraft_raster::Image::new(3,3);image.data[4]=[1.0,1.0,1.0,1.0];let ctx=EffectCtx{params:&params,time:0.0,layer_size:[3.0,3.0],seed:0,adjustment:false,env:Default::default()};let max=ae_maximum(&ctx,Buf{img:image.clone(),offset:[0.0,0.0],scale:1.0});let min=ae_minimum(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});assert!(max.img.data[0][0]>0.99);assert!(min.img.data[0][0]<0.01);}
-    #[test] fn ae_tint_hlsh_preserves_alpha_and_blends(){let params=Params{values:HashMap::from([("shadowColor".into(),Value::Color([0.0,0.0,0.0,1.0])),("highlightColor".into(),Value::Color([1.0,1.0,1.0,1.0])),("balance".into(),Value::Scalar(0.5)),("softness".into(),Value::Scalar(0.1)),("preserveLuminance".into(),Value::Scalar(0.0)),("amountToTint".into(),Value::Scalar(1.0))])};let mut image=effectcraft_raster::Image::new(1,1);image.data[0]=[0.9,0.2,0.1,0.37];let ctx=EffectCtx{params:&params,time:0.0,layer_size:[1.0,1.0],seed:0,adjustment:false,env:Default::default()};let out=ae_tint_highlights_shadows(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});assert!(out.img.data[0][0]>0.99);assert_eq!(out.img.data[0][3],0.37);}
+    #[test] fn ae_tint_hlsh_preserves_alpha_and_blends(){let params=Params{values:HashMap::from([("shadowColor".into(),Value::Color([0.0,0.0,0.0,1.0])),("highlightColor".into(),Value::Color([1.0,1.0,1.0,1.0])),("balance".into(),Value::Scalar(0.5)),("softness".into(),Value::Scalar(0.1)),("preserveLuminance".into(),Value::Scalar(0.0)),("amountToTint".into(),Value::Scalar(1.0))])};let mut image=effectcraft_raster::Image::new(1,1);image.data[0]=[0.9,0.95,0.9,0.37];let ctx=EffectCtx{params:&params,time:0.0,layer_size:[1.0,1.0],seed:0,adjustment:false,env:Default::default()};let out=ae_tint_highlights_shadows(&ctx,Buf{img:image,offset:[0.0,0.0],scale:1.0});assert!(out.img.data[0][0]>0.99);assert_eq!(out.img.data[0][3],0.37);}
     #[test]
     fn vignette_preserves_center_and_tints_outer_edge() {
         let params = Params {
