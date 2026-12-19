@@ -7,7 +7,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 if len(sys.argv) != 3:
