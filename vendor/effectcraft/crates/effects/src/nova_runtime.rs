@@ -220,6 +220,20 @@ fn layer_progress(ctx: &EffectCtx) -> f64 {
     )
 }
 
+fn normalized_layer_duration(range: Option<(f64, f64)>) -> f64 {
+    let Some((start, end)) = range else { return 0.0 };
+    let span = end - start;
+    if start.is_finite() && end.is_finite() && span.is_finite() {
+        span.abs()
+    } else {
+        0.0
+    }
+}
+
+fn layer_duration(ctx: &EffectCtx) -> f64 {
+    normalized_layer_duration(ctx.env.host.and_then(|host| host.layer_time_range()))
+}
+
 /// Layer rectangle and origin normalized to the current input texture.
 fn layer_buffer_geometry(
     layer_size: [f64; 2],
@@ -271,6 +285,7 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let width = buf.img.width;
     let height = buf.img.height;
     let progress = layer_progress(ctx);
+    let layer_duration = layer_duration(ctx);
     // Buf.offset is the authoritative mapping from layer-space origin to the
     // current effect buffer; cover/rebase/padding operations update it together
     // with the pixel storage, including non-centered left/top growth.
@@ -289,6 +304,7 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
             &params,
             ctx.time,
             ctx.fps(),
+            layer_duration,
             progress,
             layer_size,
             layer_origin,
@@ -421,6 +437,16 @@ mod tests {
         let (size, origin) = layer_buffer_geometry([f64::INFINITY, 50.0], [0.0, 0.0], 1.0, 200, 100);
         assert_eq!(size, [1.0, 1.0]);
         assert_eq!(origin, [0.0, 0.0]);
+    }
+
+    #[test]
+    fn normalized_layer_duration_uses_visible_span_and_reverse_stretch() {
+        assert_eq!(normalized_layer_duration(Some((2.0, 6.0))), 4.0);
+        assert_eq!(normalized_layer_duration(Some((6.0, 2.0))), 4.0);
+        assert_eq!(normalized_layer_duration(None), 0.0);
+        assert_eq!(normalized_layer_duration(Some((2.0, 2.0))), 0.0);
+        assert_eq!(normalized_layer_duration(Some((f64::NAN, 5.0))), 0.0);
+        assert_eq!(normalized_layer_duration(Some((f64::MAX, -f64::MAX))), 0.0);
     }
 
     #[test]

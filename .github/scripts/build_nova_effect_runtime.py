@@ -727,6 +727,8 @@ GLSL_HOST_UNIFORMS = {
     "acTexelSize": ("vec2", "Vec2"),
     "acTime": ("float", "Float"),
     "acFrameDuration": ("float", "Float"),
+    # Visible layer duration in source-layer seconds, including reverse-stretched clips.
+    "acDuracaoDaCamada": ("float", "Float"),
     "acIterationCount": ("int", "Int"),
     "acAspect": ("float", "Float"),
     "acEscalaDePixel": ("float", "Float"),

@@ -196,6 +196,7 @@ pub(super) fn render(
     params: &PluginParams,
     time: f64,
     frame_rate: f64,
+    layer_duration: f64,
     progress: f64,
     layer_size: [f32; 2],
     layer_origin: [f32; 2],
@@ -210,7 +211,7 @@ pub(super) fn render(
         let state = slot
             .as_mut()
             .ok_or_else(|| "Nova GLES context could not be initialized".to_string())?;
-        state.render(definition, frame, params, time, frame_rate, progress, layer_size, layer_origin)
+        state.render(definition, frame, params, time, frame_rate, layer_duration, progress, layer_size, layer_origin)
     })
 }
 
@@ -386,6 +387,7 @@ impl GlesState {
         params: &PluginParams,
         time: f64,
         frame_rate: f64,
+        layer_duration: f64,
         progress: f64,
         layer_size: [f32; 2],
         layer_origin: [f32; 2],
@@ -516,6 +518,7 @@ impl GlesState {
                 pass_height,
                 time,
                 frame_rate,
+                layer_duration,
                 pass_index as i32,
                 frame.scale,
                 progress,
@@ -725,6 +728,7 @@ impl GlesState {
         pass_height: u32,
         time: f64,
         frame_rate: f64,
+        layer_duration: f64,
         pass_index: i32,
         scale: f64,
         progress: f64,
@@ -753,6 +757,7 @@ impl GlesState {
                     "acTexelSize" => glUniform2f(location, 1.0 / out_width, 1.0 / out_height),
                     "acTime" => glUniform1f(location, time as f32),
                     "acFrameDuration" => glUniform1f(location, (1.0 / frame_rate.max(1.0)) as f32),
+                    "acDuracaoDaCamada" => glUniform1f(location, layer_duration as f32),
                     "acIterationCount" => glUniform1i(location, 1),
                     "acProgress" => glUniform1f(location, progress.clamp(0.0, 1.0) as f32),
                     "acAspect" => glUniform1f(location, width / height.max(1.0)),

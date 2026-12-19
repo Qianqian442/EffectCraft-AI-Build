@@ -46,6 +46,9 @@ void main() {
         self.assertEqual(builder.GLSL_HOST_UNIFORMS["acLayerCenterNorm"], ("vec2", "Vec2"))
         self.assertEqual(builder.GLSL_HOST_UNIFORMS["acLayerSizeNorm"], ("vec2", "Vec2"))
 
+    def test_layer_duration_is_a_source_sdk_float_uniform(self):
+        self.assertEqual(builder.GLSL_HOST_UNIFORMS["acDuracaoDaCamada"], ("float", "Float"))
+
     def test_layer_center_and_size_normalization_use_real_buffer_geometry(self):
         # The source SDK defines center as normalized screen position with Y up;
         # size remains the layer rectangle normalized to the input buffer.
