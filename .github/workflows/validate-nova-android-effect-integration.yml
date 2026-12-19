@@ -139,6 +139,13 @@ jobs:
           assert "float novaLength;" in length_parameter_normalized, length_parameter_normalized
           assert "novaLength * 0.5" in length_parameter_normalized, length_parameter_normalized
           assert "length(vec2(1.0))" in length_parameter_normalized, length_parameter_normalized
+          sample_parameter_source = "uniform int sample; void main() { if (sample == 0) { fragColor = vec4(1.0); } }"
+          sample_parameter_normalized = module.normalize_gles_parameter_symbols(
+              sample_parameter_source, {"sample"}
+          )
+          assert "uniform int novaSample;" in sample_parameter_normalized, sample_parameter_normalized
+          assert "if (novaSample == 0)" in sample_parameter_normalized, sample_parameter_normalized
+          assert module.normalize_gles_parameter_symbol("sample") == "novaSample"
           vertex_stage_source = """
           varying mat4 invOrient;
           void main() {
