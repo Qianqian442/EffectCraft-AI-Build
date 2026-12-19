@@ -1166,6 +1166,27 @@ jobs:
           test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.kadro-*' | wc -l)" -eq 26
           echo "Generated 26 CapCraft-native WGSL packages; Naga validation is performed by the dedicated validator."
 
+      - name: Check out pinned Apache-2.0 GPUImage filter sources
+        uses: actions/checkout@v4
+        with:
+          repository: wasabeef/android-gpuimage
+          ref: ceea576ec931c2968431ad46f1fb2e6d68a542e2
+          path: android-gpuimage-source
+
+      - name: Import GPUImage filters into CapCraft native WGSL catalogue
+        env:
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          GPUIMAGE_DIR: ${{ github.workspace }}/android-gpuimage-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
+          python3 workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
+          python3 workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)" -eq 42
+          test -s capcraft-source/LICENSE-GPUIMAGE-REFERENCE.txt
+          test -s capcraft-source/GPUIMAGE-CAPCRAFT-NOTICE.txt
+          echo "Generated 42 distinct native WGSL GPUImage-compatible packages in CapCraft's effect catalogue."
+
       - name: Route matched Nova cards to existing CapCraft-native WGSL packages
         env:
           CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
@@ -1270,12 +1291,7 @@ jobs:
           ref: c50a4b51e58dbfac3aa0a9cfd945d023aeb011e6
           path: craft-plugins-source
 
-      - name: Check out pinned Apache-2.0 GPUImage filter sources
-        uses: actions/checkout@v4
-        with:
-          repository: wasabeef/android-gpuimage
-          ref: ceea576ec931c2968431ad46f1fb2e6d68a542e2
-          path: android-gpuimage-source
+
 
       - name: Import GPUImage names and missing native SkSL effects into AM
         env:
@@ -1294,19 +1310,7 @@ jobs:
           done
           echo "GPUImage-compatible names are searchable in AM's native EffectCatalog; eight missing filters use native SkSL renderers."
 
-      - name: Import GPUImage filters into CapCraft native WGSL catalogue
-        env:
-          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
-          GPUIMAGE_DIR: ${{ github.workspace }}/android-gpuimage-source
-        run: |
-          set -euo pipefail
-          python3 -m py_compile workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
-          python3 workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
-          python3 workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
-          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)" -eq 42
-          test -s capcraft-source/LICENSE-GPUIMAGE-REFERENCE.txt
-          test -s capcraft-source/GPUIMAGE-CAPCRAFT-NOTICE.txt
-          echo "Generated 42 distinct native WGSL GPUImage-compatible packages in CapCraft's effect catalogue."
+
 
       - name: Check out pinned MIT purzOS OFX effect source
         uses: actions/checkout@v4

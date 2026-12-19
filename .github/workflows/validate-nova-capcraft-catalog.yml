@@ -111,6 +111,26 @@ jobs:
           test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.kadro-*' | wc -l)" -eq 26
           test -s capcraft-source/LICENSE-KADRO-MIT.txt
 
+      - name: Check out pinned Apache-2.0 GPUImage filter sources
+        uses: actions/checkout@v4
+        with:
+          repository: wasabeef/android-gpuimage
+          ref: ceea576ec931c2968431ad46f1fb2e6d68a542e2
+          path: android-gpuimage-source
+
+      - name: Generate 42 native GPUImage WGSL packages before Nova routing
+        env:
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          GPUIMAGE_DIR: ${{ github.workspace }}/android-gpuimage-source
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_gpuimage_effects_to_capcraft.py
+          python3 .github/scripts/import_gpuimage_effects_to_capcraft.py
+          python3 .github/scripts/import_gpuimage_effects_to_capcraft.py
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)" -eq 42
+          test -s capcraft-source/LICENSE-GPUIMAGE-REFERENCE.txt
+          test -s capcraft-source/GPUIMAGE-CAPCRAFT-NOTICE.txt
+          echo "Generated all 42 native GPUImage packages before Nova crosswalk resolution."
       - name: Import metadata into the CapCraft effects browser
         env:
           CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
