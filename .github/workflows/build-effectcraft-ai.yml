@@ -1174,6 +1174,31 @@ jobs:
           ref: 7980a5af89407a95957570f3a0262aabfb9e0f26
           path: capcraft-source
 
+      # Must precede the Nova CapCraft crosswalk: it verifies/reuses these 26 WGSL packages.
+      - name: Import licensed Kadro effects into CapCraft native WGSL package catalogue
+        env:
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/import_kadro_effects_to_capcraft.py
+          python3 workflow-source/.github/scripts/import_kadro_effects_to_capcraft.py
+          python3 workflow-source/.github/scripts/import_kadro_effects_to_capcraft.py
+          test -s capcraft-source/LICENSE-KADRO-MIT.txt
+          test -s capcraft-source/KADRO-EFFECTS-NOTICE.txt
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.kadro-*' | wc -l)" -eq 26
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          crosswalk = json.loads(Path("workflow-source/.github/scripts/nova-native-cleanroom-crosswalk.json").read_text(encoding="utf-8"))
+          packages = Path("capcraft-source/src/crates/concat-effects/packages")
+          mapped = [row for row in crosswalk["entries"] if str(row.get("adapter_package_id", "")).startswith("capcraft.kadro-")]
+          missing = [row["adapter_package_id"] for row in mapped if not (packages / row["adapter_package_id"] / "effect.toml").is_file() or not (packages / row["adapter_package_id"] / "effect.wgsl").is_file()]
+          assert not missing, f"Missing Kadro WGSL crosswalk packages: {missing}"
+          print(f"Validated {len(mapped)} mapped Kadro packages exist before Nova CapCraft crosswalk import.")
+          PY
+          echo "Generated 26 CapCraft-native WGSL packages; Naga validation is performed by the dedicated validator."
+
       - name: Import all 1,991 shared Nova effects into the native CapCraft browser
         env:
           CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
@@ -1217,20 +1242,6 @@ jobs:
           test -s capcraft-source/LICENSE
           git -C capcraft-source diff --check
           echo "CapCraft native Home patch applied and idempotency checked; host routing and APK embedding remain separate integration work."
-
-      - name: Import licensed Kadro effects into CapCraft native WGSL package catalogue
-        env:
-          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
-          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
-        run: |
-          set -euo pipefail
-          python3 -m py_compile workflow-source/.github/scripts/import_kadro_effects_to_capcraft.py
-          python3 workflow-source/.github/scripts/import_kadro_effects_to_capcraft.py
-          python3 workflow-source/.github/scripts/import_kadro_effects_to_capcraft.py
-          test -s capcraft-source/LICENSE-KADRO-MIT.txt
-          test -s capcraft-source/KADRO-EFFECTS-NOTICE.txt
-          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.kadro-*' | wc -l)" -eq 26
-          echo "Generated 26 CapCraft-native WGSL packages; Naga validation is performed by the dedicated validator."
 
       - name: Check out pinned CraftPlugins prebuilt WASM effects
         uses: actions/checkout@v4
