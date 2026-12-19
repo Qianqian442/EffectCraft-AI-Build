@@ -963,10 +963,9 @@ def is_auto_gles_multipass_candidate(
     if not buffer_nodes or any(texture_source_type(node) != "buffer" for node in buffer_nodes):
         return False
 
-    # Metadata labels are harmless, and explicit scale/downsample declarations
-    # are safe because the renderer already allocates each pass FBO at a scale.
-    # Layer/history/image/file textures, margins, fixed-size LUTs, precision and
-    # format attributes remain blocked until their resources and semantics exist.
+    # The executor supports one content input, bounded scaled/fixed-size
+    # intermediate buffers, and nearest/linear filtering. Layer/history/image/file
+    # textures, margins, array/cubemap resources, formats, and MRT remain blocked.
     allowed_texture_attrs = {
         "id", "src", "srcType", "scale", "downsample", "width", "height",
         "filter", "precision", "label", "group", "empty",
