@@ -275,8 +275,19 @@ def prepare_absentmotion(root: Path) -> None:
         }
     }
 """
-    s = once(s, "    androidComponents {", build_types + "    androidComponents {",
-             "AbsentMotion AAR build variants")
+    # Build variants belong inside the Android extension, not in the top-level
+    # androidComponents callback. The pinned AbsentMotion revision declares
+    # androidComponents at column zero, so the old indentation-based anchor
+    # failed before AAR creation.
+    android_match = re.search(r"(?m)^android\s*\{", s)
+    if not android_match:
+        raise SystemExit("AbsentMotion Android DSL block was not found")
+    android_open = s.find("{", android_match.start())
+    android_end = _block_end(s, android_open)
+    android_close = android_end - 1
+    if android_close < android_open or s[android_close] != "}":
+        raise SystemExit("AbsentMotion Android DSL block boundary is invalid")
+    s = s[:android_close].rstrip() + "\n\n" + build_types + s[android_close:]
     if 'id("com.android.application")' in s or "applicationId =" in s:
         raise SystemExit("AbsentMotion still has application-only Gradle configuration.")
     if "buildConfig = true" not in s:
