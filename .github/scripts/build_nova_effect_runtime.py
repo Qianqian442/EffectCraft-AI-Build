@@ -126,6 +126,9 @@ def normalize_gles_reserved_identifiers(shader_source: str) -> str:
     # legal declarations such as "centroid in vec2 uv", but rename plain
     # variable/function identifiers across declarations and references.
     shader_source = re.sub(r"\bcentroid\b(?!\s+(?:in|out)\b)", "novaCentroid", shader_source)
+    # `sample` is reserved in GLES 3.00. Preserve sample interpolation qualifiers,
+    # but rename ordinary uniforms, locals and function identifiers.
+    shader_source = re.sub(r"\bsample\b(?!\s+(?:in|out)\b)", "novaSample", shader_source)
     return shader_source
 
 
