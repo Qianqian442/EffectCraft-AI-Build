@@ -576,8 +576,15 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     if time_end < 0:
         raise SystemExit("EffectCraft TIME_DEPENDENT list is malformed")
     time_block = current[time_start:time_end]
-    for effect_id in ("com.alightcreative.effects.city_sdf", "nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch", "nova.effect.ultramotion.hyperspace_3d", "nova.effect.ultramotion.vhsscanline", "nova.effect.ultramotion.starfield", "com.alightcreative.effects.star_tunnel_camera", "nova.effect.ultramotion.holomatrix_ii", "nova.effect.ultramotion.synthwave"):
-        line = f'    "{effect_id}",\n'
+    source_registry = (assets_repo / "vendor/effectcraft/crates/effects/src/lib.rs").read_text(encoding="utf-8")
+    source_time_start = source_registry.find("pub const TIME_DEPENDENT:")
+    source_time_end = source_registry.find("];", source_time_start)
+    if source_time_start < 0 or source_time_end < 0:
+        raise SystemExit("Audited Nova source TIME_DEPENDENT registry is missing or malformed")
+    source_time_block = source_registry[source_time_start:source_time_end]
+    # Preserve the complete source list so time-driven native effects cannot reuse stale frames.
+    for effect_id in re.findall(r'"([^"]+)"', source_time_block):
+        line = f'    "{effect_id}",\\n'
         if line not in time_block:
             time_block += line
     current = current[:time_start] + time_block + current[time_end:]
