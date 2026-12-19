@@ -97,6 +97,18 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
             "nova.effect.unlisted.safechain", "image", "glsl", 2, self.xml, self.shader
         ))
 
+    def test_rejects_chains_longer_than_eight_passes(self):
+        xml = ET.fromstring(ET.tostring(self.xml, encoding="unicode"))
+        passes = xml.find("passes")
+        passes.clear()
+        for target in ["blurA", "blurB"] * 4:
+            ET.SubElement(passes, "pass", target=target)
+        ET.SubElement(passes, "pass")
+        self.assertEqual(len(list(passes)), 9)
+        self.assertFalse(MODULE.is_auto_gles_multipass_candidate(
+            "nova.effect.unlisted.longchain", "image", "glsl", 9, xml, self.shader
+        ))
+
     def test_rejects_undeclared_sampler(self):
         shader = self.shader.replace(
             "fragColor = color;", "color *= texture(externalTex, uv); fragColor = color;"
