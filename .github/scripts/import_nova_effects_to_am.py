@@ -661,6 +661,7 @@ def main() -> int:
     current_index = json.loads(index_path.read_text(encoding="utf-8"))
     if not isinstance(current_index, list):
         raise SystemExit("AbsentMotion effect index is not a JSON array after import")
+    expected_source_ids = {str(item.get("source_id", "")).strip().casefold() for item in items if item.get("source_id")}
     source_groups: dict[str, list[tuple[int, str, dict]]] = {}
     for position, key_value in enumerate(current_index):
         key = str(key_value)
@@ -674,7 +675,7 @@ def main() -> int:
         if not isinstance(definition, dict):
             continue
         source_identity = str(definition.get("novaSourceId", "")).strip().casefold()
-        if source_identity:
+        if source_identity in expected_source_ids:
             source_groups.setdefault(source_identity, []).append((position, key, definition))
 
     duplicate_keys_to_unindex: set[str] = set()
@@ -702,7 +703,7 @@ def main() -> int:
 
     if duplicate_keys_to_unindex:
         current_index = [key for key in current_index if str(key) not in duplicate_keys_to_unindex]
-        index_path.write_text(json.dumps(current_index, ensure_ascii=False, indent=1) + "\\n", encoding="utf-8")
+        index_path.write_text(json.dumps(current_index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         print(json.dumps({
             "deduplicated_nova_index_keys": sorted(duplicate_keys_to_unindex),
             "preserved_native_json_files": True,
@@ -723,7 +724,6 @@ def main() -> int:
             continue
         if isinstance(definition, dict) and definition.get("novaSourceId"):
             indexed_source_ids.append(str(definition["novaSourceId"]).strip().casefold())
-    expected_source_ids = {str(item.get("source_id", "")).strip().casefold() for item in items if item.get("source_id")}
     indexed_expected = [value for value in indexed_source_ids if value in expected_source_ids]
     if len(indexed_expected) != len(expected_source_ids) or set(indexed_expected) != expected_source_ids:
         raise SystemExit(
