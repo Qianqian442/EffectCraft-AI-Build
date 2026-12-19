@@ -988,11 +988,7 @@ def main() -> int:
                         name for name in GLSL_HOST_UNIFORMS
                         if re.search(rf"\b{re.escape(name)}\b", shader_source)
                     ]
-                    unknown_host_uniforms = sorted(
-                        set(re.findall(r"\bac[A-Z][A-Za-z0-9_]*\b", shader_source))
-                        - set(GLSL_HOST_UNIFORMS)
-                        - {"acScreenNorm"}
-                    )
+                    unknown_host_uniforms = sorted(unresolved_gles_host_tokens(shader_source) - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"})
                     if unknown_host_uniforms:
                         raise ValueError(
                             f"{effect_id}: unsupported host uniforms {unknown_host_uniforms!r}"
