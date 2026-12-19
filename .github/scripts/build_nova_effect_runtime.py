@@ -168,6 +168,36 @@ def unresolved_gles_host_tokens(shader_source: str) -> set[str]:
     ))
     return used - declared - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}
 
+def normalize_reorient_sphere_orientation(shader_source: str, xml_root: ET.Element | None) -> str:
+    """Build the matrix expected by the 360° sphere shader from its native Euler control.
+
+    The source exposes ``orient`` as an <orient> control (three degree values),
+    but its fragment code multiplies a vec4 by that value as though it were a
+    mat4. Keep the native three-axis control and construct the matrix in-shader.
+    """
+    if xml_root is None:
+        return shader_source
+    params = xml_root.find("params")
+    if not any(node.tag.lower() == "orient" and node.get("id") == "orient"
+               for node in (list(params) if params is not None else [])):
+        return shader_source
+    if "rotationAxisAngle" not in shader_source:
+        return shader_source
+    operand = re.compile(r"(\\bvec4\\s*\\([^)]*\\)\\s*)\\*\\s*orient(\\s*\\*)", re.DOTALL)
+    if not operand.search(shader_source):
+        return shader_source
+    main = re.search(r"\\bvoid\\s+main\\s*\\(\\s*\\)\\s*\\{", shader_source)
+    if not main:
+        return shader_source
+    shader_source = operand.sub(r"\\1* novaOrientMatrix\\2", shader_source, count=1)
+    local = (
+        "\\n    mat4 novaOrientMatrix = "
+        "rotationAxisAngle(vec3(0.0, 0.0, 1.0), radians(orient.z)) * "
+        "rotationAxisAngle(vec3(1.0, 0.0, 0.0), radians(orient.x)) * "
+        "rotationAxisAngle(vec3(0.0, 1.0, 0.0), radians(orient.y));"
+    )
+    return shader_source[:main.end()] + local + shader_source[main.end():]
+
 def is_vertex_stage_shader_source(shader_source: str) -> bool:
     """Identify vertex-stage snippets that cannot be compiled as fragment shaders."""
     shader_source = strip_glsl_comments(shader_source)
@@ -804,6 +834,7 @@ def main() -> int:
                         if shader_source:
                             shader_source = normalize_gles_reserved_identifiers(shader_source)
                             shader_source = normalize_gles_host_symbols(shader_source)
+                            shader_source = normalize_reorient_sphere_orientation(shader_source, xml_root)
                         passes_node = xml_root.find("passes")
                         pass_count = len(list(passes_node)) if passes_node is not None else 0
                         # Normalize only the single-pass, one-content-input contract.
