@@ -1,3 +1,4 @@
+# [reuse-runtime-artifacts] Reuse run 47494206870 after the P2P JNI insertion-point correction; rebuild and sign only the Ae APK.
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for the Ae native-timeline touch fix.
 # [reuse-runtime-artifacts] Keep packaging retries on the pinned verified runtime bundle; avoid rebuilding Box64/FEXCore/QEMU/AEX.
 # AM portrait workspace is part of the Android validation/build path.
