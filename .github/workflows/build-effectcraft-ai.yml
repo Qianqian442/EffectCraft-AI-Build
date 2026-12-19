@@ -2517,6 +2517,7 @@ jobs:
           test -s "build-assets/vendor/nova-effects-source/Nova效果库-完整提取.zip"
           python3 -m py_compile build-assets/.github/scripts/install_nova_android_effect_runtime.py
           python3 build-assets/.github/scripts/install_nova_android_effect_runtime.py
+          grep -Fq 'fn layer_time_range(&self) -> Option<(f64, f64)>' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
           grep -Fq 'fn layer_time_range(&self) -> Option<(f64, f64)>' "$EFFECTCRAFT_DIR/crates/render/src/fx_host.rs"
           grep -Fq 'self.layer.layer_time(self.layer.in_point).seconds()' "$EFFECTCRAFT_DIR/crates/render/src/fx_host.rs"
           grep -Fq 'self.layer.layer_time(self.layer.out_point).seconds()' "$EFFECTCRAFT_DIR/crates/render/src/fx_host.rs"
