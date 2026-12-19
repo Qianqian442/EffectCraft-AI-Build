@@ -133,11 +133,11 @@ jobs:
           """
           assert "acMissingHost" not in module.strip_glsl_comments(comment_source)
           assert not module.is_vertex_stage_shader_source(comment_source)
+          import xml.etree.ElementTree as ET
           comment_root = ET.fromstring("""
           <effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>
           """)
           assert module.is_auto_gles_candidate("image", "glsl", 0, comment_root, comment_source)
-          import xml.etree.ElementTree as ET
           alias_root = ET.fromstring("""
           <effect catalog="true"><params>
             <texture id="inputImg" src="content"/>
