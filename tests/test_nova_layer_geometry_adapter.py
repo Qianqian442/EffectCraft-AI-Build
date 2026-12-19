@@ -56,6 +56,20 @@ void main() {
         self.assertEqual(center, (0.45, 0.55))
         self.assertEqual(layer_size, (0.50, 0.40))
 
+    def test_buffer_to_layer_point_adapter_is_the_inverse_geometry_mapping(self):
+        source = "void main(){ vec2 p = acBufferNoPonto(acScreenNorm); fragColor = texture(inputImg, p); }"
+        normalized = builder.normalize_gles_host_symbols(source)
+        self.assertIn("vec2 nova_acBufferNoPonto(vec2 p)", normalized)
+        self.assertIn("(p - acCamadaOrigem) / max(acCamada, vec2(1e-6))", normalized)
+        self.assertIn("if (acEntradaDePe != 0) q.y = 1.0 - q.y;", normalized)
+        self.assertNotRegex(normalized, r"(?<![A-Za-z0-9_])acBufferNoPonto\\s*\\(")
+
+    def test_buffer_point_adapter_is_idempotent(self):
+        source = "void main(){ vec2 p = acBufferNoPonto(acScreenNorm); }"
+        once = builder.normalize_gles_host_symbols(source)
+        self.assertEqual(once, builder.normalize_gles_host_symbols(once))
+        self.assertEqual(once.count("vec2 nova_acBufferNoPonto(vec2 p)"), 1)
+
     def test_no_geometry_helper_is_added_to_unrelated_effects(self):
         source = "void main(){ fragColor = texture(inputImg, acScreenNorm); }"
         self.assertEqual(builder.normalize_gles_host_symbols(source), source)
