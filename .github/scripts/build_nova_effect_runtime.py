@@ -784,8 +784,8 @@ def normalize_gles_host_symbols(shader_source: str) -> str:
         shader_source = re.sub(rf"\b{re.escape(source_name)}\b", host_name, shader_source)
 
     # Nova's CC effects accept points in normalized layer space. Map them into
-    # the actual current input buffer using the effect-space origin and layer
-    # size supplied by the Android EffectHost, including non-centered padding.
+    # the actual current input buffer using the layer size and Buf.offset,
+    # which is updated together with cover/rebase/padding, including non-centered growth.
     if re.search(r"\bacPontoNoBuffer\s*\(", shader_source):
         shader_source = re.sub(r"\bacPontoNoBuffer\s*\(", "nova_acPontoNoBuffer(", shader_source)
         helper = """
