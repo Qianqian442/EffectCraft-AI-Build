@@ -304,6 +304,14 @@ jobs:
               'nova.effect.capcut.countdown.ring',
               'nova.effect.capcut.fade.in',
               'nova.effect.capcut.fade.out',
+              'nova.effect.aefractalnoise',
+              'nova.effect.ccburnfilm',
+              'nova.effect.cclens',
+              'nova.effect.ccplastic',
+              'nova.effect.ccradialblur',
+              'nova.effect.ccsmear',
+              'nova.effect.lightning',
+              'nova.effect.turbulentdisplace',
           ]
           expected_two_pass = [
               'nova.effect.bccfastfilmglow',
@@ -339,14 +347,22 @@ jobs:
 
               'nova.effect.ultramotion.hexagonblur',
               'nova.effect.vegasunsharpmask',
+              'nova.effect.aefractalnoise',
+              'nova.effect.ccburnfilm',
+              'nova.effect.cclens',
+              'nova.effect.ccplastic',
+              'nova.effect.ccradialblur',
+              'nova.effect.ccsmear',
+              'nova.effect.lightning',
+              'nova.effect.turbulentdisplace',
           ]
           assert report['embedded_source_shaders'] >= 616, report
-          assert report['runnable_effects'] >= 973, report
+          assert report['runnable_effects'] >= 981, report
           assert report['runnable_single_pass_effects'] >= 583, report
-          assert report['runnable_multipass_effects'] >= 33, report
+          assert report['runnable_multipass_effects'] >= 60, report
           assert len(report['runnable_source_ids']) == report['runnable_effects'], report
           assert set(expected_runnable).issubset(set(report['runnable_source_ids'])), report
-          assert len(report['runnable_multipass_source_ids']) >= 33, report
+          assert len(report['runnable_multipass_source_ids']) >= 60, report
           assert set(expected_two_pass).issubset(set(report['runnable_multipass_source_ids'])), report
           assert 'nova.effect.szglow' not in report['runnable_multipass_source_ids'], '10-pass effect must remain catalog-only under the Android memory guard'
           assert report['catalog_only_effects'] == 1991 - report['runnable_effects'], report
