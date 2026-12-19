@@ -65,52 +65,44 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
 
 
 def patch_effect_host_time_range(effectcraft: Path) -> None:
-    """Expose a real, stretch-aware visible layer-time interval to Nova progress effects.
-
-    EffectCraft v0.21.1 does not declare this optional EffectHost capability.
-    Add the default trait method first, then implement it in the real render host.
-    """
+    """Expose the real visible layer-time interval to Nova progress effects."""
     trait_path = effectcraft / "crates/effects/src/lib.rs"
     trait_source = trait_path.read_text(encoding="utf-8")
-    trait_signature = "fn layer_time_range(&self) -> Option<(f64, f64)>"
-    if trait_signature not in trait_source:
-        trait_anchor = """    fn original(&self) -> Option<&Buf> {
+    signature = "fn layer_time_range(&self) -> Option<(f64, f64)>"
+    if signature not in trait_source:
+        anchor = """    fn original(&self) -> Option<&Buf> {
         None
     }
 
 """
-        trait_method = """    /// Visible interval of this layer in its own time domain, after in/out points and stretch.
-    /// Returns the in-point to out-point interval in layer seconds; the end may be
-    /// less than the start for reverse stretch. None means the host cannot provide it.
+        method = """    /// Visible interval in layer seconds, preserving in-point to out-point direction.
     fn layer_time_range(&self) -> Option<(f64, f64)> {
-        None
-    }
-
-    /// Origin of this layer's effect-space rectangle, in layer pixels.
-    /// Used to map normalized source points into padded effect buffers.
-    fn layer_effect_origin(&self) -> Option<[f64; 2]> {
-        None
-    }
-
-    /// Origin of the current layer's effect-space rectangle, in layer pixels.
-    /// Used to map normalized source points into a padded effect buffer.
-    fn layer_effect_origin(&self) -> Option<[f64; 2]> {
         None
     }
 
 """
         trait_source = replace_once(
-            trait_source,
-            trait_anchor,
-            trait_anchor + trait_method,
-            "EffectHost layer-time capability declaration",
+            trait_source, anchor, anchor + method, "EffectHost layer-time capability declaration"
         )
         trait_path.write_text(trait_source, encoding="utf-8")
-    elif not all(token in trait_source for token in ("pub trait EffectHost", "fn layer_time_range(&self) -> Option<(f64, f64)>", "None")):
-        raise SystemExit("Existing EffectHost layer_time_range trait declaration is incompatible")
+    elif "pub trait EffectHost" not in trait_source:
+        raise SystemExit("Existing EffectHost layer_time_range declaration is incompatible")
 
     host_path = effectcraft / "crates/render/src/fx_host.rs"
     host_source = host_path.read_text(encoding="utf-8")
+    required = (
+        "self.layer.layer_time(self.layer.in_point).seconds()",
+        "self.layer.layer_time(self.layer.out_point).seconds()",
+        "let span = end - start;",
+        "span.abs() > 1e-9",
+        ".then_some((start, end))",
+    )
+    if signature in host_source:
+        missing = [token for token in required if token not in host_source]
+        if missing:
+            raise SystemExit("Existing layer_time_range implementation is incompatible: " + "; ".join(missing))
+        return
+
     method = """    fn layer_time_range(&self) -> Option<(f64, f64)> {
         let start = self.layer.layer_time(self.layer.in_point).seconds();
         let end = self.layer.layer_time(self.layer.out_point).seconds();
@@ -119,46 +111,18 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
             .then_some((start, end))
     }
 
-    fn layer_effect_origin(&self) -> Option<[f64; 2]> {
-        let (origin, _) = self.ctx.effect_bounds(self.layer);
-        (origin[0].is_finite() && origin[1].is_finite()).then_some(origin)
-    }
-
-    fn layer_effect_origin(&self) -> Option<[f64; 2]> {
-        let (origin, _) = self.ctx.effect_bounds(self.layer);
-        (origin[0].is_finite() && origin[1].is_finite()).then_some(origin)
-    }
-
 """
-    if trait_signature in host_source:
-        required = (
-            "self.layer.layer_time(self.layer.in_point).seconds()",
-            "self.layer.layer_time(self.layer.out_point).seconds()",
-            "let span = end - start;",
-            "span.abs() > 1e-9",
-            ".then_some((start, end))",
-        )
-        missing = [token for token in required if token not in host_source]
-        if missing:
-            raise SystemExit("Existing EffectHost layer_time_range implementation is incompatible: " + "; ".join(missing))
-        return
-
-    host_anchor = """    fn original(&self) -> Option<&Buf> {
+    anchor = """    fn original(&self) -> Option<&Buf> {
         self.original
     }
 
     fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {"""
-    host_replacement = """    fn original(&self) -> Option<&Buf> {
+    replacement = """    fn original(&self) -> Option<&Buf> {
         self.original
     }
 
 """ + method + """    fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {"""
-    host_source = replace_once(
-        host_source,
-        host_anchor,
-        host_replacement,
-        "EffectHost visible layer-time interval implementation",
-    )
+    host_source = replace_once(host_source, anchor, replacement, "EffectHost visible layer-time interval")
     host_path.write_text(host_source, encoding="utf-8")
 
 
@@ -304,13 +268,6 @@ def main() -> None:
     missing_host = [token for token in host_requirements if token not in host]
     if missing_host:
         raise SystemExit("Nova timeline progress host integration is incomplete: " + "; ".join(missing_host))
-    geometry_requirements = (
-        "fn layer_effect_origin(&self) -> Option<[f64; 2]>",
-        "let (origin, _) = self.ctx.effect_bounds(self.layer);",
-    )
-    missing_geometry = [token for token in geometry_requirements if token not in host]
-    if missing_geometry:
-        raise SystemExit("Nova layer geometry host integration is incomplete: " + "; ".join(missing_geometry))
     if "AE_NOVA_ANDROID_GLES_RUNTIME_V1" not in build:
         build = build.replace(
             "fn main() -> Result<(), Box<dyn std::error::Error>> {",
