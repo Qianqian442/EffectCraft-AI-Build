@@ -316,6 +316,29 @@ def texture_source_type(node: ET.Element) -> str | None:
     return node.get("src") or node.get("srcType")
 
 
+def texture_runtime_scale(node: ET.Element) -> float:
+    """Resolve a declared intermediate-buffer scale or downsample factor.
+
+    The GLES executor already sizes pass FBOs by PassSpec.scale. This helper
+    only accepts explicit, bounded buffer scales and rejects padding, external
+    resources, and ambiguous/conflicting scale metadata at the caller.
+    """
+    raw_scale = node.get("scale")
+    raw_downsample = node.get("downsample")
+    scale = number(raw_scale, 1.0) if raw_scale is not None else 1.0
+    if raw_downsample is not None:
+        downsample = number(raw_downsample, 0.0)
+        if downsample < 1.0 or downsample > 256.0 or not downsample.is_integer():
+            raise ValueError("downsample must be an integer from 1 to 256")
+        downsample_scale = 1.0 / downsample
+        if raw_scale is not None and abs(scale - downsample_scale) > 1e-6:
+            raise ValueError("scale and downsample declarations conflict")
+        scale = downsample_scale
+    if not math.isfinite(scale) or scale <= 0.0 or scale > 1.0:
+        raise ValueError("intermediate texture scale must be finite and in (0, 1]")
+    return scale
+
+
 def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | None:
     """Return sampler IDs only when every declared input aliases the current content frame."""
     if not textures:
@@ -886,12 +909,30 @@ def is_auto_gles_multipass_candidate(
     buffer_nodes = [node for node in textures if node.get("id") != "inputImg"]
     if len(input_nodes) != 1 or texture_source_type(input_nodes[0]) != "content":
         return False
-    if not buffer_nodes or any(node.get("src") != "buffer" for node in buffer_nodes):
+    if not buffer_nodes or any(texture_source_type(node) != "buffer" for node in buffer_nodes):
         return False
-    # Current FBO executor is full-resolution and has no margin/array/cubemap allocator.
+
+    # Metadata labels are harmless, and explicit scale/downsample declarations
+    # are safe because the renderer already allocates each pass FBO at a scale.
+    # Layer/history/image/file textures, margins, fixed-size LUTs, precision and
+    # format attributes remain blocked until their resources and semantics exist.
+    allowed_texture_attrs = {
+        "id", "src", "srcType", "scale", "downsample", "label", "group", "empty",
+    }
     for node in textures:
-        if set(node.attrib) - {"id", "src"}:
+        if node.get("src") and node.get("srcType") and node.get("src") != node.get("srcType"):
             return False
+        if set(node.attrib) - allowed_texture_attrs:
+            return False
+    try:
+        if texture_runtime_scale(input_nodes[0]) != 1.0:
+            return False
+        texture_scales = {
+            node.get("id", ""): texture_runtime_scale(node)
+            for node in buffer_nodes
+        }
+    except (ValueError, TypeError):
+        return False
 
     passes_node = xml_root.find("passes")
     pass_nodes = list(passes_node) if passes_node is not None else []
@@ -1328,6 +1369,7 @@ def main() -> int:
                             f"{effect_id}: parameter contract changed; "
                             f"expected {expected_contract!r}, got {actual_contract!r}"
                         )
+                    texture_scale_by_id = {}
                     if is_multipass_runtime:
                         input_texture_nodes = [
                             node for node in texture_nodes
@@ -1335,7 +1377,7 @@ def main() -> int:
                         ]
                         buffer_texture_nodes = [
                             node for node in texture_nodes
-                            if node.get("id") != "inputImg" and node.get("src") == "buffer"
+                            if node.get("id") != "inputImg" and texture_source_type(node) == "buffer"
                         ]
                         if (
                             len(texture_nodes) < 2
@@ -1343,6 +1385,17 @@ def main() -> int:
                             or len(buffer_texture_nodes) != len(texture_nodes) - 1
                         ):
                             raise ValueError(f"{effect_id}: reviewed multipass buffer-texture contract changed")
+                        if any(
+                            node.get("src") and node.get("srcType") and node.get("src") != node.get("srcType")
+                            for node in texture_nodes
+                        ):
+                            raise ValueError(f"{effect_id}: conflicting src/srcType texture declarations")
+                        texture_scale_by_id = {
+                            node.get("id", ""): texture_runtime_scale(node)
+                            for node in buffer_texture_nodes
+                        }
+                        if texture_runtime_scale(input_texture_nodes[0]) != 1.0:
+                            raise ValueError(f"{effect_id}: scaled content input is not supported")
                     elif single_pass_content_texture_ids(texture_nodes) is None:
                         raise ValueError(f"{effect_id}: single-pass textures must be unique aliases of the current content frame")
                     expected_param_ids = []
@@ -1436,8 +1489,11 @@ def main() -> int:
                             def pass_ids(attribute):
                                 raw = pass_node.get(attribute, "")
                                 return [value.strip() for value in re.split(r"[,|]", raw) if value.strip()]
+                            # An intermediate FBO inherits the scale declared by
+                            # its target texture. The final pass remains full-resolution.
+                            pass_scale = texture_scale_by_id.get(targets[0], 1.0) if targets else 1.0
                             pass_rows.append(
-                                "PassSpec { scale: 1.0, "
+                                f"PassSpec {{ scale: {pass_scale!r}, "
                                 f"targets: &[{', '.join(rust_str(value) for value in targets)}], "
                                 f"skip_if_zero: &[{', '.join(rust_str(value) for value in pass_ids('skipIfZero'))}], "
                                 f"skip_if_equal: &[{', '.join(rust_str(value) for value in pass_ids('skipIfEqual'))}], "
@@ -1445,7 +1501,7 @@ def main() -> int:
                             )
                         pass_source = "    passes: &[\n" + "".join(f"        {row},\n" for row in pass_rows) + "    ],\n"
                         texture_rows = [
-                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, scale: 1.0 }}'
+                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, scale: {texture_scale_by_id.get(node.get("id", ""), 1.0)!r} }}'
                             for node in texture_nodes
                         ]
                         runnable_multipass_source_ids.append(effect_id)
