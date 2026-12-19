@@ -264,6 +264,14 @@ def main() -> None:
         "fn find(id: &str)",
         "AE_NOVA_ANDROID_GLES_RUNTIME_V1",
     )
+    trait_requirements = (
+        "pub trait EffectHost",
+        "fn layer_time_range(&self) -> Option<(f64, f64)>",
+        "fn layer(&self, id: u64, masks_and_effects: bool)",
+    )
+    missing_trait = [token for token in trait_requirements if token not in lib]
+    if missing_trait:
+        raise SystemExit("Nova EffectHost progress capability is missing from the trait: " + "; ".join(missing_trait))
     host_requirements = (
         "fn layer_time_range(&self) -> Option<(f64, f64)>",
         "self.layer.layer_time(self.layer.in_point).seconds()",
