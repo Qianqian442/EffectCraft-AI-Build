@@ -1078,41 +1078,6 @@ jobs:
           ref: ${{ github.sha }}
           path: workflow-source
 
-      - name: Import all 1,991 shared Nova effects into the native AM browser
-        env:
-          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
-          NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_am.py
-          python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
-          cp absentmotion/NOVA-EFFECTS-IMPORT-REPORT.json "$RUNNER_TEMP/nova-am-first-import.json"
-          python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          root = Path("absentmotion")
-          effects = root / "shared/assets/effects"
-          first = json.loads((Path(__import__("os").environ["RUNNER_TEMP"]) / "nova-am-first-import.json").read_text())
-          report = json.loads((root / "NOVA-EFFECTS-IMPORT-REPORT.json").read_text())
-          index = json.loads((effects / "index.json").read_text())
-          linked = []
-          for key in index:
-              definition = json.loads((effects / f"{key}.json").read_text())
-              if definition.get("novaSourceId"):
-                  linked.append(definition)
-          source_ids = [str(item["novaSourceId"]).casefold() for item in linked]
-          assert first["source_catalog_entries"] == 1991, first
-          assert first["new_entries"] + first["already_imported_from_nova"] + first.get("reused_legacy_entries", 0) == 1991, first
-          assert report["new_entries"] == 0, report
-          assert report["total_nova_entries"] == 1991, report
-          assert len(linked) == 1991 and len(set(source_ids)) == 1991, (len(linked), report)
-          print("AM browser verified: 1,991 unique Nova entries, native AM parameter metadata, idempotent import.")
-          print("New entries remain explicitly pending until the corresponding AM SkSL renderer is implemented.")
-          PY
-          git -C absentmotion diff --check
-
       - name: Check out pinned Kadro MIT shader effects
         uses: actions/checkout@v4
         with:
@@ -1148,6 +1113,41 @@ jobs:
           print("Validated 26 indexed Kadro-to-AM effect definitions and MIT notices.")
           PY
           echo "Kadro effects are now real AM EffectCatalog entries; SkSL compilation and render verification remain required."
+
+      - name: Import all 1,991 shared Nova effects into the native AM browser
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_am.py
+          python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
+          cp absentmotion/NOVA-EFFECTS-IMPORT-REPORT.json "$RUNNER_TEMP/nova-am-first-import.json"
+          python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("absentmotion")
+          effects = root / "shared/assets/effects"
+          first = json.loads((Path(__import__("os").environ["RUNNER_TEMP"]) / "nova-am-first-import.json").read_text())
+          report = json.loads((root / "NOVA-EFFECTS-IMPORT-REPORT.json").read_text())
+          index = json.loads((effects / "index.json").read_text())
+          linked = []
+          for key in index:
+              definition = json.loads((effects / f"{key}.json").read_text())
+              if definition.get("novaSourceId"):
+                  linked.append(definition)
+          source_ids = [str(item["novaSourceId"]).casefold() for item in linked]
+          assert first["source_catalog_entries"] == 1991, first
+          assert first["new_entries"] + first["already_imported_from_nova"] + first.get("reused_legacy_entries", 0) == 1991, first
+          assert report["new_entries"] == 0, report
+          assert report["total_nova_entries"] == 1991, report
+          assert len(linked) == 1991 and len(set(source_ids)) == 1991, (len(linked), report)
+          print("AM browser verified: 1,991 unique Nova entries, native AM parameter metadata, idempotent import.")
+          print("New entries remain explicitly pending until the corresponding AM SkSL renderer is implemented.")
+          PY
+          git -C absentmotion diff --check
 
       - name: Patch native AM external navigation and trim home navigation
         env:
