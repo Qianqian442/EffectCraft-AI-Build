@@ -1106,9 +1106,12 @@ jobs:
           import json
           from pathlib import Path
           report = json.loads(Path("absentmotion/NOVA-EFFECTS-IMPORT-REPORT.json").read_text())
-          assert report["native_adapter_links"] == 26, report
+          linked_ids = report["native_adapter_source_ids"]
+          assert report["native_adapter_links"] == len(set(linked_ids)), report
+          assert report["native_adapter_links"] >= 26, report
           assert report["native_renderable_entries"] >= 21, report
-          assert report["native_renderable_entries"] + report["pending_not_runnable_in_am_yet"] == 1991, report
+          assert report["total_nova_entries"] == 1991, report
+          assert report["native_renderable_entries"] + report["pending_not_runnable_in_am_yet"] == report["total_nova_entries"], report
           print(json.dumps(report, ensure_ascii=False))
           PY
           echo "Mapped Nova IDs use independent MIT SkSL adapters and AbsentMotion-native controls."
