@@ -22,6 +22,9 @@
     {"source_id":"nova.effect.ae.emboss","adapter_key":"kadro-emboss","adapter_package_id":"capcraft.kadro-emboss","name_zh":"浮雕"},
     {"source_id":"gm.custom.tilt_shift","adapter_key":"kadro-tiltshift","adapter_package_id":"capcraft.kadro-tiltshift","name_zh":"移轴模糊"},
     {"source_id":"nova.effect.capcut.prism","adapter_key":"kadro-prism","adapter_package_id":"capcraft.kadro-prism","name_zh":"棱镜色散"},
-    {"source_id":"nova.effect.capcut.rainbow","adapter_key":"kadro-rainbow","adapter_package_id":"capcraft.kadro-rainbow","name_zh":"彩虹色偏"}
+    {"source_id":"nova.effect.capcut.rainbow","adapter_key":"kadro-rainbow","adapter_package_id":"capcraft.kadro-rainbow","name_zh":"彩虹色偏"},
+    {"source_id":"nova.effect.aetwirl","adapter_key":"kadro-swirl","adapter_package_id":"capcraft.kadro-swirl","name_zh":"漩涡扭曲"},
+    {"source_id":"gm.custom.zoom_blur","adapter_key":"kadro-zoomblur","adapter_package_id":"capcraft.kadro-zoomblur","name_zh":"缩放模糊"},
+    {"source_id":"nova.effect.ultramotion.rgb_flicker","adapter_key":"kadro-flicker","adapter_package_id":"capcraft.kadro-flicker","name_zh":"RGB闪烁"}
   ]
 }
