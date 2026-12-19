@@ -444,6 +444,8 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
             definition = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
+            if not isinstance(definition, dict):
+                continue
         source_id = str(definition.get("novaSourceId", "")).strip()
         if (
             source_id in source_id_set
