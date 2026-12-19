@@ -596,7 +596,7 @@ header.write_text(h)
 
 # Copy only neural model weights into app-private storage. Android 10+ blocks execve()
 # from the writable app data directory, so the worker itself must be packaged under jniLibs.
-builder_file = root.parents[1] / "lib/build-common.sh"
+builder_file = root.parents[1] / "lib/launcher_generator.py"
 builder_text = builder_file.read_text()
 persist_marker = '    }\n    log::info!("settings directory: {}", config.display());'
 persist_code = """        let bundled_models = [
@@ -681,14 +681,19 @@ if persist_marker not in builder_text:
 if builder_text.count(persist_marker) != 1:
     raise SystemExit("Expected exactly one persistent-storage insertion point")
 builder_text = builder_text.replace(persist_marker, persist_code + persist_marker, 1)
-# Gradle otherwise stores native libraries uncompressed inside the APK. Turn on legacy
-# extraction so PackageManager installs the worker under the app's read-only nativeLibraryDir.
+# The pinned Android project generator supports extra-jniLibs and automatically
+# enables legacy extraction when that directory contains our executable worker.
 gradle_generator = root.parents[1] / "lib/android_project.py"
 gradle_text = gradle_generator.read_text()
-if "useLegacyPackaging = true" not in gradle_text:
-    if "useLegacyPackaging = false" not in gradle_text:
-        raise SystemExit("Could not locate Gradle jniLibs packaging configuration")
-    gradle_text = gradle_text.replace("useLegacyPackaging = false", "useLegacyPackaging = true", 1)
+manifest_app_anchor = '    if "hardware_accelerated" in application:\n'
+manifest_app_patch = '''    if android_meta.get("package") == "com.artcraft.effectcraft":
+        app_attrs.append('android:extractNativeLibs="true"')
+    if "hardware_accelerated" in application:
+'''
+if 'android:extractNativeLibs="true"' not in gradle_text:
+    if gradle_text.count(manifest_app_anchor) != 1:
+        raise SystemExit("Could not uniquely locate the generated Android application attributes")
+    gradle_text = gradle_text.replace(manifest_app_anchor, manifest_app_patch, 1)
 
 # Older Android OEM package installers can be less tolerant of APKs signed only with v2.
 # Explicitly include v1, v2 and v3 signatures while keeping the same persistent certificate.
@@ -712,46 +717,31 @@ if "enableV1Signing = true" not in gradle_text:
     gradle_text = gradle_text.replace(signing_anchor, signing_replacement, 1)
 gradle_generator.write_text(gradle_text)
 
-# Android 10+ W^X requires executable native code to be installed from the APK's native library
-# directory. Force PackageManager extraction so the worker can be execve'd from nativeLibraryDir.
-manifest_marker = 'python3 "$ROOT/lib/android_project.py" "$ROOT" "$ANDROID_DIR" "$APP" "$APP_VERSION"\n'
-manifest_patch = manifest_marker + """python3 - "$ANDROID_DIR/AndroidManifest.xml" <<'PY'
-import sys
-from pathlib import Path
-path = Path(sys.argv[1])
-text = path.read_text()
-if "android:extractNativeLibs=" not in text:
-    marker = "<application"
-    index = text.find(marker)
-    if index < 0:
-        raise SystemExit("Generated AndroidManifest.xml has no application element")
-    index += len(marker)
-    text = text[:index] + ' android:extractNativeLibs="true"' + text[index:]
-    path.write_text(text)
-PY
-"""
-if 'android:extractNativeLibs="true"' not in builder_text:
-    if manifest_marker not in builder_text:
-        raise SystemExit("Could not find generated AndroidManifest.xml insertion point")
-    builder_text = builder_text.replace(manifest_marker, manifest_patch, 1)
+# Android 10+ W^X: package the standalone PIE worker in the builder's
+# supported extra-jniLibs tree. android_project.py detects this directory and
+# sets useLegacyPackaging=true; the generated manifest above enables extraction.
+shell_file = root.parents[1] / "lib/build-common.sh"
+shell_text = shell_file.read_text()
+shell_marker = "build_native_library\n\n# Package and sign APK with Gradle, verify file bridge\npackage_and_sign_apk"
+shell_patch = """build_native_library
 
-# cargo-ndk recreates jniLibs for the Rust app. Place the standalone PIE worker beside the app's
-# own .so after that step and before Gradle packages the APK.
-cargo_marker = '\nGRADLE_JDK="$(find_gradle_jdk || true)"'
-cargo_patch = """
+# EFFECTCRAFT_AI_VIDEO_WORKER_V1
 VIDEO_WORKER_SOURCE="$ROOT/$SRC/native/effectcraft-ai-video-worker"
 if [[ ! -s "$VIDEO_WORKER_SOURCE" ]]; then
-    fail "The local RIFE/Real-ESRGAN worker is missing: $VIDEO_WORKER_SOURCE (cwd=$PWD; ROOT=$ROOT; SRC=$SRC)"
+    fail "The local RIFE/Real-ESRGAN worker is missing: $VIDEO_WORKER_SOURCE"
 fi
-mkdir -p "$ANDROID_DIR/jniLibs/arm64-v8a"
-install -m 0755 "$VIDEO_WORKER_SOURCE" "$ANDROID_DIR/jniLibs/arm64-v8a/libeffectcraft-ai-video-worker.so"
-echo "Packaged the local video AI worker in jniLibs/arm64-v8a for Android 10+ execution."
-"""
-if "Packaged the local video AI worker in jniLibs/arm64-v8a" not in builder_text:
-    if cargo_marker not in builder_text:
-        raise SystemExit("Could not find cargo-ndk/Gradle insertion point")
-    builder_text = builder_text.replace(cargo_marker, "\n" + cargo_patch + cargo_marker, 1)
+mkdir -p "$ANDROID_DIR/extra-jniLibs/arm64-v8a"
+install -m 0755 "$VIDEO_WORKER_SOURCE" "$ANDROID_DIR/extra-jniLibs/arm64-v8a/libeffectcraft-ai-video-worker.so"
+
+# Package and sign APK with Gradle, verify file bridge
+package_and_sign_apk"""
+if "EFFECTCRAFT_AI_VIDEO_WORKER_V1" not in shell_text:
+    if shell_text.count(shell_marker) != 1:
+        raise SystemExit("Could not uniquely locate the native-library/Gradle packaging boundary")
+    shell_text = shell_text.replace(shell_marker, shell_patch, 1)
 
 builder_file.write_text(builder_text)
+shell_file.write_text(shell_text)
+
 
 print("Integrated persistent local RIFE 4.6 / Real-ESRGAN x4 inference into the EffectCraft export frame pipeline.")
