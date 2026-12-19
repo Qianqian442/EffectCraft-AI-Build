@@ -326,7 +326,24 @@ GLSL_HOST_UNIFORMS = {
     "acLayerSize": ("vec2", "Vec2"),
     "acLayerCenter": ("vec2", "Vec2"),
     "acLayerToScreen": ("mat4", "Mat4"),
+    # Host values with a well-defined 2D GLES meaning in the shared image pipeline.
+    "acEntradaDePe": ("int", "Int"),
+    "acShowGuides": ("bool", "Bool"),
 }
+
+# These source-SDK names are exact aliases of values already provided by the Ae GLES host.
+# Normalize identifiers before classification and source generation so no fake uniforms are emitted.
+GLSL_HOST_ALIASES = {
+    "acLayerNorm": "acScreenNorm",
+    "acTamanhoDaTela": "acScreenSize",
+    "acProporcaoDoNode": "acAspect",
+    "acTamanhoDaCamada": "acLayerSize",
+}
+
+def normalize_gles_host_symbols(shader_source: str) -> str:
+    for source_name, host_name in GLSL_HOST_ALIASES.items():
+        shader_source = re.sub(rf"\\b{re.escape(source_name)}\\b", host_name, shader_source)
+    return shader_source
 
 def is_auto_gles_candidate(
     source_stage: str,
@@ -338,7 +355,7 @@ def is_auto_gles_candidate(
     """Conservative structural gate for one-input, one-pass GLES3 image shaders."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return False
-    shader_source = strip_glsl_comments(shader_source)
+    shader_source = normalize_gles_host_symbols(strip_glsl_comments(shader_source))
     # Some catalogue rows are tagged as image effects but embed vertex-stage code.
     # The Android renderer currently compiles only fragment-stage image shaders.
     if is_vertex_stage_shader_source(shader_source):
@@ -412,7 +429,7 @@ def auto_gles_candidate_rejection_reason(
     """Explain why a single-pass image GLSL candidate is not in the GLES runtime."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return "not_single_pass_image_glsl"
-    shader_source = strip_glsl_comments(shader_source)
+    shader_source = normalize_gles_host_symbols(strip_glsl_comments(shader_source))
     if is_vertex_stage_shader_source(shader_source):
         return "vertex_stage_shader_source"
     if xml_root is None or xml_root.get("catalog", "true").strip().lower() == "false":
@@ -483,7 +500,7 @@ def is_auto_gles_multipass_candidate(
     ):
         return False
 
-    shader_source = strip_glsl_comments(shader_source)
+    shader_source = normalize_gles_host_symbols(strip_glsl_comments(shader_source))
     params_node = xml_root.find("params")
     nodes = list(params_node) if params_node is not None else []
     textures = [node for node in nodes if node.tag.lower() == "texture"]
@@ -921,6 +938,7 @@ def main() -> int:
                     if [p["id"] for p in params] != expected_param_ids:
                         raise ValueError(f"{effect_id}: parsed UI parameter list does not match its GLES uniform contract")
 
+                    shader_source = normalize_gles_host_symbols(shader_source)
                     shader_source = normalize_gles_parameter_symbols(
                         shader_source, {node.get("id", "") for node in control_nodes}
                     )
