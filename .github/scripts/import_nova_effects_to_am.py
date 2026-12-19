@@ -287,6 +287,87 @@ def patch_browser_source(path: Path) -> None:
         raise SystemExit("AM EffectTile anchor changed")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
+
+
+def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict]) -> dict:
+    """Attach explicitly mapped MIT clean-room SkSL implementations to Nova IDs.
+
+    The Nova card keeps its own stable ID, but uses the AbsentMotion-native
+    parameter controls and renderer from the separately authored Kadro port.
+    This is an approximation, not a pixel-identical implementation of Nova.
+    """
+    crosswalk_path = Path(__file__).with_name("nova-native-cleanroom-crosswalk.json")
+    crosswalk = json.loads(crosswalk_path.read_text(encoding="utf-8"))
+    mappings = crosswalk.get("entries", [])
+    source_ids = {str(item.get("source_id", "")).strip() for item in catalog_items}
+    if not isinstance(mappings, list):
+        raise SystemExit("Nova native crosswalk has no entries array")
+    seen_source_ids: set[str] = set()
+    seen_adapter_keys: set[str] = set()
+    linked: list[str] = []
+    for mapping in mappings:
+        source_id = str(mapping.get("source_id", "")).strip()
+        adapter_key = str(mapping.get("adapter_key", "")).strip()
+        if not source_id or not adapter_key or source_id in seen_source_ids or adapter_key in seen_adapter_keys:
+            raise SystemExit(f"Invalid or duplicate Nova native crosswalk entry: {mapping!r}")
+        seen_source_ids.add(source_id)
+        seen_adapter_keys.add(adapter_key)
+        if source_id not in source_ids:
+            raise SystemExit(f"Crosswalk source ID is missing from the Nova catalogue: {source_id}")
+        adapter_path = effects_dir / f"{adapter_key}.json"
+        if not adapter_path.is_file():
+            raise SystemExit(f"Native AM adapter definition is missing: {adapter_path}")
+        adapter = json.loads(adapter_path.read_text(encoding="utf-8"))
+        if not adapter.get("sksl") or not isinstance(adapter.get("params"), list):
+            raise SystemExit(f"Native AM adapter has no SkSL renderer/parameter schema: {adapter_path}")
+
+        matches = []
+        for path in effects_dir.glob("*.json"):
+            if path == adapter_path:
+                continue
+            try:
+                definition = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if isinstance(definition, dict) and str(definition.get("novaSourceId", "")).strip() == source_id:
+                matches.append((path, definition))
+        if len(matches) != 1:
+            raise SystemExit(f"{source_id}: expected exactly one indexed Nova definition, found {len(matches)}")
+        target_path, target = matches[0]
+
+        # Copy only the native renderer contract and native UI fields. Keep the
+        # Nova file key/id and its source identity so imported projects remain stable.
+        for key in ("category", "params", "sksl", "author", "licence", "source", "sourceCommit"):
+            if key in adapter:
+                target[key] = adapter[key]
+        target["name"] = str(mapping.get("name_zh") or adapter.get("name") or target.get("name"))
+        target["description"] = (
+            str(adapter.get("description") or "")
+            + " 此入口使用独立 MIT 兼容实现及 AM 原生参数，不代表与来源效果逐像素一致。"
+        )
+        target["status"] = "ok"
+        target["native"] = False
+        target["novaSourceId"] = source_id
+        target["novaCompatibleAdapter"] = adapter_key
+        target["novaCompatibilityKind"] = "clean-room-mit-approximation"
+        target["aliases"] = list(dict.fromkeys(
+            [str(x) for x in target.get("aliases", []) if x]
+            + [str(x) for x in adapter.get("aliases", []) if x]
+            + [source_id]
+        ))[:50]
+        if not target.get("sksl") or not target.get("params"):
+            raise SystemExit(f"{source_id}: native AM adapter did not provide renderer and controls")
+        target_path.write_text(json.dumps(target, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        linked.append(source_id)
+
+    return {
+        "native_adapter_links": len(linked),
+        "native_adapter_source_ids": linked,
+        "native_renderable_entries": len(linked),
+        "pending_not_runnable_in_am_yet": len(catalog_items) - len(linked),
+        "crosswalk_file": crosswalk_path.name,
+    }
+
 def main() -> int:
     root = Path(os.environ.get("ABSENTMOTION_DIR", "")).resolve()
     shared_path = Path(os.environ.get("NOVA_CATALOG_JSON", "")).resolve()
@@ -461,6 +542,10 @@ def main() -> int:
     ))
     index_path.write_text(json.dumps(merged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
+    # Link only source IDs with an explicit, existing AM-native SkSL adapter.
+    # All unmatched Nova definitions remain non-applicable/pending.
+    native_adapter_report = apply_cleanroom_native_crosswalk(effects, items)
+
     total_imported = len(already_imported) + len(new_defs)
     report = {
         "source_catalog_entries": len(items),
@@ -475,7 +560,7 @@ def main() -> int:
         "already_imported_from_nova": len(already_imported) - len(reused_legacy),
         "total_nova_entries": total_imported,
         "new_categories": len(categories),
-        "pending_not_runnable_in_am_yet": total_imported,
+        **native_adapter_report,
         "total_am_catalog": len(merged),
         "shared_catalog_file": shared_path.name,
     }
