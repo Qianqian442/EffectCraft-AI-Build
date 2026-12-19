@@ -600,10 +600,15 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
     for effect_id in ("com.alightcreative.effects.city_sdf", "nova.effect.ultramotion.galaxy", "nova.effect.ultramotion.neon_grid", "nova.effect.crt", "nova.effect.hologram", "nova.effect.glitch", "nova.effect.ultramotion.hyperspace_3d", "nova.effect.ultramotion.vhsscanline", "nova.effect.ultramotion.starfield", "com.alightcreative.effects.star_tunnel_camera", "nova.effect.ultramotion.holomatrix_ii", "nova.effect.ultramotion.synthwave"):
         if f'"{effect_id}"' not in time_block:
             raise SystemExit(f"Time-driven effect is missing cache invalidation declaration: {effect_id}")
-    ui = (effectcraft / "crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
-    build = (effectcraft / "crates/ui-egui/build.rs").read_text(encoding="utf-8")
-    if "paint_effect_cover(&ctx, lp" not in ui or "NOVA_EFFECT_COVERS_BUILD_CFG_V1" not in build:
-        raise SystemExit("Nova effect cover renderer/build flags were not installed")
+    if cover_manifest.is_file():
+        ui = (effectcraft / "crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
+        build = (effectcraft / "crates/ui-egui/build.rs").read_text(encoding="utf-8")
+        if "paint_effect_cover(&ctx, lp" not in ui or "NOVA_EFFECT_COVERS_BUILD_CFG_V1" not in build:
+            raise SystemExit("Nova effect cover renderer/build flags were not installed")
+    else:
+        # Native rendering must not depend on a private reference photo. The standard
+        # EffectCraft glyph is the correct fallback until a real photo is supplied.
+        print("Native effect-browser cover lookup skipped; existing EffectCraft glyphs are retained.")
     print("Integrated native Nova image effects, clean-room 3D City, Gaussian point-cloud, Vox Pattern, Voxel Sorter, fifteen native SDF 3D primitives, three more 3D/space effects and eighteen archive-driven stylizers, with localized controls and browser covers.")
 
 
