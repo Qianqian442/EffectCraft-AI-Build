@@ -734,6 +734,9 @@ GLSL_HOST_UNIFORMS = {
     "acRascunho": ("int", "Int"),
     "acLayerSize": ("vec2", "Vec2"),
     "acLayerCenter": ("vec2", "Vec2"),
+    # Normalized layer rectangle in the current input buffer (center uses source Y-up coordinates).
+    "acLayerCenterNorm": ("vec2", "Vec2"),
+    "acLayerSizeNorm": ("vec2", "Vec2"),
     "acLayerToScreen": ("mat4", "Mat4"),
     # Nova CC effects use the layer rectangle within the current input buffer.
     "acCamada": ("vec2", "Vec2"),
