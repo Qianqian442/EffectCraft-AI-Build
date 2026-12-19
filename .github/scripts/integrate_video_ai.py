@@ -710,7 +710,6 @@ patch_worker_package_boundary(shell_file)
 
 
 builder_file.write_text(builder_text)
-shell_file.write_text(shell_text)
 
 
 print("Integrated persistent local RIFE 4.6 / Real-ESRGAN x4 inference into the EffectCraft export frame pipeline.")
