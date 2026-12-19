@@ -1265,11 +1265,20 @@ jobs:
           catalog = json.loads(asset.read_text(encoding="utf-8"))
           ids = [item["source_id"] for item in catalog["entries"]]
           assert first["source_entries"] == 1991, first
+          assert first["native_wgsl_adapter_links"] == 45 and first["metadata_only_effects"] == 1946, first
           assert report["browser_entries"] == 1991 and report["unique_source_ids"] == 1991, report
+          assert report["native_wgsl_adapter_links"] == 45 and report["metadata_only_effects"] == 1946, report
+          assert report["new_wgsl_packages_created"] == 0 and report["reused_native_wgsl_packages"] == 45, report
           assert len(ids) == 1991 and len(set(ids)) == 1991, report
-          assert all(item["status"] == "pending" for item in catalog["entries"])
-          print("CapCraft browser verified: 1,991 unique searchable Nova entries; no unsupported WGSL packages were fabricated.")
-          print("New entries remain disabled until the corresponding native WGSL renderer is implemented.")
+          compatible = [item for item in catalog["entries"] if item["status"] == "compatible"]
+          pending = [item for item in catalog["entries"] if item["status"] == "pending"]
+          assert len(compatible) == 45, (len(compatible), report)
+          assert len(pending) == 1946, (len(pending), report)
+          assert {item["source_id"] for item in compatible} == set(report["native_wgsl_adapter_source_ids"]), report
+          assert all(item.get("adapter_id") for item in compatible), "Compatible entries must point to an existing native package."
+          assert all(not item.get("adapter_id") for item in pending), "Metadata-only entries must not claim a native package."
+          print("CapCraft browser verified: 1,991 unique Nova entries; 45 link to existing native WGSL packages and 1,946 remain explicitly pending.")
+          print("No placeholder WGSL packages were generated; metadata-only entries remain non-runnable.")
           PY
           git -C capcraft-source diff --check
 
