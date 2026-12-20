@@ -322,6 +322,20 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
             "undeclared_external_sampler",
         )
 
+    def test_does_not_treat_global_sampler_variables_as_forwarded_parameters(self):
+        xml = ET.fromstring(
+            '<effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>'
+        )
+        shader = (
+            "sampler2D externalTex, source; "
+            "void main() { fragColor = texture(externalTex, acScreenNorm); }"
+        )
+        self.assertFalse(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
+        self.assertEqual(
+            runtime.auto_gles_candidate_rejection_reason("image", "glsl", 0, xml, shader),
+            "undeclared_external_sampler",
+        )
+
     def test_preserves_legacy_single_input_attribute_handling(self):
         xml = ET.fromstring(
             '<effect><params><texture id="inputImg" src="content" scale="0.5"/>'
