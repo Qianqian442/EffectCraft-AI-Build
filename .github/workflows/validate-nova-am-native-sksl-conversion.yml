@@ -432,4 +432,5 @@ jobs:
           name: nova-1991-am-native-sksl-conversion-audit
           path: build-assets/.artifacts/
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 30
