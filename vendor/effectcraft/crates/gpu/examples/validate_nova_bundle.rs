@@ -113,10 +113,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             target.split(',').count()
                         ).unwrap_or(1);
                         match effectcraft_gpu::effect_bundle_shader::fragment_output_count(&pass.wgsl) {
-                            Some(actual_outputs) if actual_outputs >= declared_outputs => {
+                            Some(actual_outputs) if actual_outputs >= declared_outputs
+                                && actual_outputs <= MAX_EFFECT_COLOR_OUTPUTS => {
                                 transient_fragment_outputs += actual_outputs - declared_outputs;
                                 None
                             },
+                            Some(actual_outputs) if actual_outputs > MAX_EFFECT_COLOR_OUTPUTS => Some(format!(
+                                "{}:{}: shader exposes {} outputs, above the {}-attachment API limit",
+                                group.id, pass.id, actual_outputs, MAX_EFFECT_COLOR_OUTPUTS
+                            )),
                             Some(actual_outputs) => Some(format!(
                                 "{}:{}: manifest declares {} persistent output targets but shader exposes only {} fragment outputs",
                                 group.id, pass.id, declared_outputs, actual_outputs
