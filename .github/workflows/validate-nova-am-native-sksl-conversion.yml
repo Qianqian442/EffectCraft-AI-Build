@@ -75,7 +75,7 @@ jobs:
             "$RUNNER_TEMP/nova-am-sksl" \
             --author "ArtCraft Team and the EffectCraft contributors" \
             --licence "MIT"
-          test -s "$RUNNER_TEMP/nova-am-sksl/convert.json"
+          test -s "$RUNNER_TEMP/convert.json"
           test -s "$RUNNER_TEMP/nova-am-sksl/meta.json"
           cp "$RUNNER_TEMP/convert.json" build-assets/.artifacts/NOVA-AM-SKSL-CONVERT.json
           cp -a "$RUNNER_TEMP/nova-am-sksl" build-assets/.artifacts/nova-am-sksl
