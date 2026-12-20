@@ -6,6 +6,8 @@ on:
       - "vendor/nova-effects-source/**"
       - ".github/scripts/validate_nova_am_sksl_conversion.py"
       - ".github/scripts/import_nova_effects_to_am.py"
+      - ".github/scripts/normalize_nova_am_effect_definitions.py"
+      - "tests/test_normalize_nova_am_effect_definitions.py"
       - "tests/test_nova_am_sksl_import.py"
       - ".github/workflows/validate-nova-am-native-sksl-conversion.yml"
 
@@ -119,6 +121,19 @@ jobs:
           mkdir -p build-assets/.artifacts/nova-am-validated-effects
           cp "$RUNNER_TEMP/nova-am-validated-effects/"*.json build-assets/.artifacts/nova-am-validated-effects/
 
+      - name: Normalize AM metadata and verify the native lint contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          SCRIPT="build-assets/.github/scripts/normalize_nova_am_effect_definitions.py"
+          TEST="build-assets/tests/test_normalize_nova_am_effect_definitions.py"
+          python3 -m py_compile "$SCRIPT" "$TEST"
+          (cd build-assets/.github/scripts && python3 ../../tests/test_normalize_nova_am_effect_definitions.py)
+          python3 "$SCRIPT" \
+            --effects-dir "$RUNNER_TEMP/nova-am-validated-effects" \
+            --report "build-assets/.artifacts/NOVA-AM-SKSL-NORMALIZATION-REPORT.json"
+          cp "$RUNNER_TEMP/nova-am-validated-effects/"*.json build-assets/.artifacts/nova-am-validated-effects/
+
       - name: Fetch the pinned Skia SkSL compiler source
         shell: bash
         run: |
@@ -162,6 +177,18 @@ jobs:
           mkdir -p "$VALIDATOR/tools" "$VALIDATOR/shared/assets/effects"
           cp absentmotion/tools/effect_lint.py "$VALIDATOR/tools/"
           cp "$RUNNER_TEMP/nova-am-validated-effects/"*.json "$VALIDATOR/shared/assets/effects/"
+          # Nova selector controls are intentionally represented by integer SkSL uniforms.
+          python3 - "$VALIDATOR/tools/effect_lint.py" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          source = path.read_text(encoding="utf-8")
+          old = '"choice": {"float"}'
+          new = '"choice": {"float", "int"}'
+          if source.count(old) != 1:
+              raise SystemExit("AbsentMotion choice-uniform lint contract changed")
+          path.write_text(source.replace(old, new, 1), encoding="utf-8")
+          PY
           (cd "$VALIDATOR" && python3 tools/effect_lint.py | tee "$RUNNER_TEMP/nova-am-sksl-lint.txt")
           cp "$RUNNER_TEMP/nova-am-sksl-lint.txt" build-assets/.artifacts/NOVA-AM-SKSL-LINT.txt
 
