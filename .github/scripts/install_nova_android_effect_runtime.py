@@ -244,7 +244,7 @@ pub fn is_catalog_only(id: &str) -> bool {
 }
 """
     if "pub fn find_for_browser(" not in source:
-        source = source.rstrip() + "\\n" + browser_api
+        source = source.rstrip() + "\n" + browser_api
     elif "pub fn is_catalog_only(" not in source:
         raise SystemExit("Existing browser lookup API is incomplete; refusing to duplicate it")
     path.write_text(source, encoding="utf-8")
