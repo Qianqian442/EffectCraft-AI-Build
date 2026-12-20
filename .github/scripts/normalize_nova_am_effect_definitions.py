@@ -27,7 +27,7 @@ def normalize_sksl(source: str) -> tuple[str, dict]:
             "return dot(color, float3(0.2126, 0.7152, 0.0722)); "
             "}\n"
         )
-        source = source[:marker.start()] + helper + source[marker.start()]
+        source = source[:marker.start()] + helper + source[marker.start():]
         changes["gmLum_helper_added"] = True
 
     # RuntimeEffect has no discard statement. _ac_main is void and the host
