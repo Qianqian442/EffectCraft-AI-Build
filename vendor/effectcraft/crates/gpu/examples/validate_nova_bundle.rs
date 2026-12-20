@@ -124,20 +124,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }))
                     .collect();
+                let resources_supported = resource_binding_errors.is_empty();
                 let output_contract_ok = output_contract_errors.is_empty();
-                let mut binding_errors = resource_binding_errors;
-                binding_errors.extend(output_contract_errors);
                 if output_contract_ok {
                     fragment_output_contract_validated += 1;
                 } else {
                     fragment_output_contract_rejected += 1;
                 }
-                let bindings_supported = binding_errors.is_empty();
-                if bindings_supported {
+                if resources_supported {
                     binding_validated += 1;
                 } else {
                     binding_rejected += 1;
                 }
+                let bindings_supported = resources_supported && output_contract_ok;
                 let textures_supported = manifest.textures.iter().all(|texture| {
                     texture.asset.is_none() && (supported_host_source(&texture.source)
                         || (texture.id == "inputImg" && texture.source.is_empty()))
@@ -149,15 +148,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 {
                     bindable_candidates += 1;
                 } else {
+                    let reason = if !resources_supported {
+                        "shader compiled, but one or more resource/uniform bindings are unsupported"
+                    } else if !output_contract_ok {
+                        "shader compiled, but declared render targets do not match fragment color outputs"
+                    } else {
+                        "shader compiled, but stage/controller/texture source is not fully supported by the current GPU host"
+                    };
                     rejected.push(serde_json::json!({
                         "id": manifest.id,
                         "stage": manifest.stage,
-                        "binding_errors": binding_errors,
-                        "reason": if !bindings_supported {
-                            "shader compiled, but one or more resource/uniform bindings are unsupported"
-                        } else {
-                            "shader compiled, but stage/controller/texture source is not fully supported by the current GPU host"
-                        }
+                        "resource_binding_errors": resource_binding_errors,
+                        "fragment_output_contract_errors": output_contract_errors,
+                        "reason": reason
                     }));
                 }
             }
