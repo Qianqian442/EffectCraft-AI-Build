@@ -1078,6 +1078,67 @@ jobs:
           ref: ${{ github.sha }}
           path: workflow-source
 
+      - name: Convert and native-validate Nova visual effects as AM SkSL
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTER="$RUNNER_TEMP/nova-am-outer"
+          SOURCE="$RUNNER_TEMP/nova-source"
+          SKSL_OUT="$RUNNER_TEMP/nova-am-sksl"
+          mkdir -p "$OUTER" "$SOURCE"
+          unzip -q "workflow-source/vendor/nova-effects-source/Nova效果库-完整提取.zip" -d "$OUTER"
+          NESTED="$OUTER/Nova效果库-完整提取.zip"
+          test -s "$NESTED"
+          unzip -q "$NESTED" -d "$SOURCE"
+          test "$(find "$SOURCE/effects_xml" -maxdepth 1 -type f -name '*.xml' | wc -l)" -eq 1997
+          test -s "$SOURCE/effects_catalog.csv"
+          cp "$SOURCE/LICENSE" "$RUNNER_TEMP/NOVA-EFFECTS-MIT-LICENSE.txt"
+          echo "NOVA_SOURCE_ROOT=$SOURCE" >> "$GITHUB_ENV"
+          echo "NOVA_AM_SKSL_DIR=$SKSL_OUT" >> "$GITHUB_ENV"
+          echo "NOVA_AM_SKSL_VALIDATED=1" >> "$GITHUB_ENV"
+
+          sudo apt-get update
+          sudo apt-get install -y clang
+          python3 -m py_compile absentmotion/tools/alight_fx/convert.py
+          python3 absentmotion/tools/alight_fx/convert.py \
+            "$SOURCE/effects_xml" \
+            "$SKSL_OUT" \
+            --author "ArtCraft Team and the EffectCraft contributors" \
+            --licence "MIT"
+
+          VALIDATOR="workflow-source/.github/scripts/validate_nova_am_sksl_conversion.py"
+          python3 -m py_compile "$VALIDATOR"
+          python3 "$VALIDATOR" \
+            --source-root "$SOURCE" \
+            --conversion-report "$RUNNER_TEMP/convert.json" \
+            --converted-dir "$SKSL_OUT" \
+            --summary "$RUNNER_TEMP/NOVA-AM-SKSL-CONVERSION-REPORT.json" \
+            --validated-pack "$RUNNER_TEMP/nova-am-validated-effects"
+
+          # The upstream AAR build will reuse this same pinned Skia checkout.
+          SKIA="$GITHUB_WORKSPACE/absentmotion/third_party/skia"
+          mkdir -p "$(dirname "$SKIA")"
+          git init -q "$SKIA"
+          git -C "$SKIA" remote add origin https://skia.googlesource.com/skia
+          git -C "$SKIA" fetch -q --depth 1 origin 95ee33d7ec7791ab9c071675710a14fe6408ae4f
+          git -C "$SKIA" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$SKIA" rev-parse HEAD)" = "95ee33d7ec7791ab9c071675710a14fe6408ae4f"
+          bash absentmotion/tools/sksl_check/build.sh
+          test -x absentmotion/build/sksl_check/sksl_check
+
+          EFFECT_CHECK="$RUNNER_TEMP/nova-am-native-check"
+          mkdir -p "$EFFECT_CHECK/tools" "$EFFECT_CHECK/shared/assets/effects"
+          cp absentmotion/tools/effect_lint.py "$EFFECT_CHECK/tools/"
+          cp absentmotion/tools/effectcheck.sh "$EFFECT_CHECK/tools/"
+          cp "$RUNNER_TEMP/nova-am-validated-effects/"*.json "$EFFECT_CHECK/shared/assets/effects/"
+          (cd "$EFFECT_CHECK" && python3 tools/effect_lint.py | tee "$RUNNER_TEMP/NOVA-AM-SKSL-LINT.txt")
+          (cd "$EFFECT_CHECK" && \
+            SKSL_CHECK="$GITHUB_WORKSPACE/absentmotion/build/sksl_check/sksl_check" \
+            sh tools/effectcheck.sh | tee "$RUNNER_TEMP/NOVA-AM-SKSL-COMPILE.txt")
+          test -s "$RUNNER_TEMP/NOVA-AM-SKSL-CONVERSION-REPORT.json"
+          echo "Native AM SkSL conversion, parameter/uniform lint and shader compilation all passed."
+          cat "$RUNNER_TEMP/NOVA-AM-SKSL-CONVERSION-REPORT.json"
+
       - name: Check out pinned Kadro MIT shader effects
         uses: actions/checkout@v4
         with:
@@ -1118,6 +1179,9 @@ jobs:
         env:
           ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
           NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
+          NOVA_AM_SKSL_DIR: ${{ runner.temp }}/nova-am-sksl
+          NOVA_AM_SKSL_VALIDATED: "1"
+          NOVA_SOURCE_ROOT: ${{ runner.temp }}/nova-source
         shell: bash
         run: |
           set -euo pipefail
@@ -1141,11 +1205,19 @@ jobs:
           source_ids = [str(item["novaSourceId"]).casefold() for item in linked]
           assert first["source_catalog_entries"] == 1991, first
           assert first["new_entries"] + first["already_imported_from_nova"] + first.get("reused_legacy_entries", 0) == 1991, first
+          assert first["native_sksl_validation_gate"] == "passed", first
+          assert first["native_sksl_converted_entries"] >= 1, first
+          assert report["native_sksl_validation_gate"] == "passed", report
           assert report["new_entries"] == 0, report
           assert report["total_nova_entries"] == 1991, report
+          assert report["native_renderable_entries"] >= report["native_sksl_converted_entries"], report
           assert len(linked) == 1991 and len(set(source_ids)) == 1991, (len(linked), report)
-          print("AM browser verified: 1,991 unique Nova entries, native AM parameter metadata, idempotent import.")
-          print("New entries remain explicitly pending until the corresponding AM SkSL renderer is implemented.")
+          converted = [item for item in linked if item.get("novaCompatibilityKind") == "source-converted-sksl"]
+          assert len(converted) == first["native_sksl_converted_entries"], (len(converted), first)
+          assert all(item.get("novaSkSLValidated") is True and item.get("sksl") and item.get("params") for item in converted)
+          assert (effects / "licenses/NOVA-EFFECTS-MIT.txt").is_file()
+          print("AM browser verified: all 1,991 Nova IDs/categories are indexed; source-converted SkSL effects passed native compile/lint.")
+          print(f"AM native SkSL source conversions: {len(converted)}; remaining unmapped rows stay browseable and pending.")
           PY
           git -C absentmotion diff --check
 
