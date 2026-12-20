@@ -37,7 +37,7 @@ class NormalizeNovaAmDefinitionsTest(unittest.TestCase):
         source = "uniform shader image;\nvoid _ac_main() {\n    float l = gmLum(float3(0.2));\n    if (l < 0.1) { discard; }\n}\nhalf4 main(float2 coord) { _ac_main(); return half4(0.0); }\n"
         normalized, changes = normalize_sksl(source)
         self.assertIn("float gmLum(float3 color)", normalized)
-        self.assertIn("if (l < 0.1) { return; }", normalized)
+        self.assertRegex(normalized, r"if\s*\(l\s*<\s*0\.1\)\s*\{\s*return;\s*\}")
         self.assertNotIn("discard", normalized)
         self.assertTrue(changes["gmLum_helper_added"])
         self.assertEqual(changes["discard_to_transparent_return"], 1)
