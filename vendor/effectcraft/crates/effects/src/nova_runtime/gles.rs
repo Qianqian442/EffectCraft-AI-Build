@@ -505,8 +505,21 @@ impl GlesState {
         let input_texture = self.create_input_texture(width, height, &straight, input_filter, &mut temp)?;
         let mut buffers: HashMap<&'static str, GLuint> = HashMap::new();
         for texture in definition.textures {
-            let resolved = match texture.source {
-                TextureSource::Buffer => input_texture,
+            let resolved = if texture.empty_transparent {
+                // Nova XML explicitly declares this optional content input's empty state.
+                // Do not alias it to the current frame: that would turn a missing mask into
+                // a self-mask and change the effect's default output.
+                self.create_input_texture(
+                    1,
+                    1,
+                    &[0.0, 0.0, 0.0, 0.0],
+                    texture.filter,
+                    &mut temp,
+                )?
+            } else {
+                match texture.source {
+                    TextureSource::Buffer => input_texture,
+                }
             };
             let _ = texture.scale;
             buffers.entry(texture.name).or_insert(resolved);
