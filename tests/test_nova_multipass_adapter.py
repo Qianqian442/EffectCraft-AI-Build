@@ -101,12 +101,12 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
         xml = ET.fromstring(ET.tostring(self.xml, encoding="unicode"))
         passes = xml.find("passes")
         passes.clear()
-        for target in ["blurA", "blurB"] * 7:
+        for target in ["blurA", "blurB"] * 7 + ["blurA"]:
             ET.SubElement(passes, "pass", target=target)
         ET.SubElement(passes, "pass")
-        self.assertEqual(len(list(passes)), 15)
+        self.assertEqual(len(list(passes)), 16)
         self.assertTrue(MODULE.is_auto_gles_multipass_candidate(
-            "nova.effect.unlisted.longchain", "image", "glsl", 15, xml, self.shader
+            "nova.effect.unlisted.longchain", "image", "glsl", 16, xml, self.shader
         ))
 
     def test_rejects_chains_longer_than_sixteen_passes(self):
