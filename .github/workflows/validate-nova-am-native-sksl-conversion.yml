@@ -140,13 +140,13 @@ jobs:
           script = Path("absentmotion/tools/sksl_check/build.sh")
           text = script.read_text(encoding="utf-8")
           mac = "src/utils/SkGetExecutablePath_mac.cpp"
-          posix = "src/utils/SkGetExecutablePath_posix.cpp"
+          linux = "src/utils/SkGetExecutablePath_linux.cpp"
           skia = Path("absentmotion/third_party/skia")
           if mac not in text:
               raise SystemExit("pinned SkSL build script no longer contains the expected platform source")
-          if not (skia / posix).is_file():
+          if not (skia / linux).is_file():
               raise SystemExit("pinned Skia checkout has no POSIX executable-path implementation")
-          script.write_text(text.replace(mac, posix), encoding="utf-8")
+          script.write_text(text.replace(mac, linux), encoding="utf-8")
           PY
           bash absentmotion/tools/sksl_check/build.sh
           test -x absentmotion/build/sksl_check/sksl_check
