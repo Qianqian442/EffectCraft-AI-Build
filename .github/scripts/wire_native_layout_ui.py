@@ -34,7 +34,7 @@ def patch_header(root: Path) -> None:
     marker = "AE_NATIVE_LAYOUT_RESULT_POLLING_V1"
     if marker in source:
         return
-    anchor = "pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {\\n"
+    anchor = "pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {\n"
     polling = """pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     // AE_NATIVE_LAYOUT_RESULT_POLLING_V1
     // Returning from a genuine AM/CapCraft Activity may request another host layout.
