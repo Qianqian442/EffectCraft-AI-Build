@@ -91,6 +91,29 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile absentmotion/tools/alight_fx/convert.py
+          # The pinned converter lists GLSL's interpolation qualifier "smooth"
+          # among tokens to discard. Nova XML also uses "smooth" as an ordinary
+          # effect parameter (for example SDF geometry), so preserve identifier
+          # occurrences and strip it only in the GLSL qualifier position.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("absentmotion/tools/alight_fx/convert.py")
+          source = path.read_text(encoding="utf-8")
+          old = '''        if t in QUALIFIERS:
+            i += 1
+            continue
+'''
+          new = '''        if t in QUALIFIERS:
+            if t == "smooth" and (i + 1 >= len(toks) or toks[i + 1] not in {"in", "out", "varying"}):
+                out.append(t)
+            i += 1
+            continue
+'''
+          if source.count(old) != 1:
+              raise SystemExit("pinned converter qualifier-normalization anchor changed")
+          path.write_text(source.replace(old, new, 1), encoding="utf-8")
+          PY
+          python3 -m py_compile absentmotion/tools/alight_fx/convert.py
           TEXTURE_ARGS=()
           if [ -n "$NOVA_TEXTURE_ROOT" ]; then
             TEXTURE_ARGS+=(--textures "$NOVA_TEXTURE_ROOT")
