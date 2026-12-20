@@ -831,11 +831,6 @@ jobs:
             .github/scripts/add_ai_assistant_fullscreen_drag.py \
             .github/scripts/add_effect_controls_crash_guard.py \
             .github/scripts/add_am_style_undo_redo.py \
-            .github/scripts/add_am_mobile_layout.py \
-            .github/scripts/build_am_mobile_editing_page.py \
-            .github/scripts/add_mobile_camera_tracker_ui.py \
-            .github/scripts/add_am_motion_effect_editor.py \
-            .github/scripts/add_am_brand_label.py \
             .github/scripts/add_home_layout_switch.py \
             .github/scripts/pin_android_signing_certificate.py \
             .github/scripts/add_open_source_craft_plugins.py \
@@ -1017,10 +1012,11 @@ jobs:
           python3 build-assets/.github/scripts/wire_native_layout_ui.py
           python3 build-assets/.github/scripts/wire_native_layout_ui.py
           grep -Fq 'AE_NATIVE_LAYOUT_UI_WIRING_V1' "$EFFECTCRAFT_DIR/crates/ui-egui/src/hooks.rs"
-          grep -Fq 'native_layout_buttons' "$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
+          grep -Fq 'AE_NATIVE_LAYOUT_RESULT_POLLING_V1' "$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
+          ! grep -Fq 'native_layout_buttons' "$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
           grep -Fq 'open_native_layout: Some' artcraft/lib/launcher_generator.py
           grep -Fq 'poll_native_layout_result: Some' artcraft/lib/launcher_generator.py
-          echo "EffectCraft UI now issues native AM/CapCraft Activity requests and consumes returned layout requests."
+          echo "EffectCraft has native Activity launch/result hooks; existing editor toolbar positions are unchanged."
 
       - name: Download Box64 BOX32 Android ARM64 runtime
         uses: actions/download-artifact@v4
@@ -2214,85 +2210,48 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/add_am_style_undo_redo.py
           python3 build-assets/.github/scripts/add_am_style_undo_redo.py
 
-      - name: Add independent AM portrait editor while preserving native Ae editor
+      - name: Use genuine AM and CapCraft editor Activities, never a cloned AM page
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+        shell: bash
         run: |
-          python3 -m py_compile build-assets/.github/scripts/add_am_mobile_layout.py
-          python3 build-assets/.github/scripts/add_am_mobile_layout.py
-          # The main APK must install the same independent AM editor already compiled
-          # by the dedicated integration validation workflow; rotating the Ae DockArea
-          # is not an AM editing page.
-          python3 -m py_compile build-assets/.github/scripts/build_am_mobile_editing_page.py
-          python3 build-assets/.github/scripts/build_am_mobile_editing_page.py
-          python3 -m py_compile build-assets/.github/scripts/add_mobile_camera_tracker_ui.py
-          python3 build-assets/.github/scripts/add_mobile_camera_tracker_ui.py
-          python3 -m py_compile build-assets/.github/scripts/apply_ae_10gb_am_performance_profile.py
-          python3 build-assets/.github/scripts/apply_ae_10gb_am_performance_profile.py
-          python3 -m py_compile build-assets/.github/scripts/add_am_motion_effect_editor.py
-          python3 build-assets/.github/scripts/add_am_motion_effect_editor.py
-          python3 -m py_compile build-assets/.github/scripts/add_am_single_motion_surface.py
-          python3 build-assets/.github/scripts/add_am_single_motion_surface.py
-          python3 -m py_compile build-assets/.github/scripts/add_am_effect_stack_navigation.py
-          python3 build-assets/.github/scripts/add_am_effect_stack_navigation.py
-          python3 -m py_compile build-assets/.github/scripts/fix_am_effect_stack_reverse_transition.py
-          python3 build-assets/.github/scripts/fix_am_effect_stack_reverse_transition.py
-          python3 -m py_compile build-assets/.github/scripts/add_am_text_voice_tts.py
-          python3 build-assets/.github/scripts/add_am_text_voice_tts.py
-          # Bundle the pinned Sherpa-ONNX native AAR, matching JVM API JAR,
-          # Chinese VITS model and ARM64 SoundTouch DSP before Gradle/Cargo build.
-          # Synthesis remains on-device; validate the exact split dependency layout.
-          python3 -m py_compile build-assets/.github/scripts/install_sherpa_offline_tts.py
-          python3 build-assets/.github/scripts/install_sherpa_offline_tts.py
-          test -s "$ARTCRAFT_DIR/templates/gradle/libs/sherpa-onnx-2.0.3-native.aar"
-          test -s "$ARTCRAFT_DIR/templates/gradle/libs/sherpa-onnx-jvm-2.0.3.jar"
-          test -s "$ARTCRAFT_DIR/source/effectcraft/assets/ae-tts/sherpa-onnx-vits-zh-ll/model.onnx"
-          test -s "$ARTCRAFT_DIR/templates/android-extra-jniLibs/arm64-v8a/libAePitchShifter.so"
-          grep -Fq "AE_SHERPA_OFFLINE_TTS_JVM_API_V2" "$ARTCRAFT_DIR/lib/android_project.py"
-          grep -Fq "AE_SOUNDTOUCH_PITCH_DSP_V1" "$ARTCRAFT_DIR/lib/build-common.sh"
-          grep -Fq "EFFECTCRAFT_ANDROID_AM_TEXT_TO_SPEECH_V1" "$ARTCRAFT_DIR/templates/android/SafActivity.java"
-          grep -Fq "EFFECTCRAFT_AM_TEXT_VOICE_EDITOR_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/am_editor.rs"
-          HOME_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/home.rs"
+          set -euo pipefail
           FRAME_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/app/frame.rs"
-          HEADER_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
           DOCK_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/dock.rs"
           LIB_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/lib.rs"
-          AM_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/am_editor.rs"
-          grep -Fq "EFFECTCRAFT_AM_PORTRAIT_HOME_V1" "$HOME_RS"
-          grep -Fq 'let header_h = if self.ui.workspace == "AM 竖屏" { 0.0 } else { 40.0 };' "$FRAME_RS"
-          ! grep -Fq 'let header_h = 64.0;' "$FRAME_RS"
-          grep -Fq 'let rx = workspace_menu(app, ui, p, rx, cy);' "$HEADER_RS"
-          grep -Fq 'workspace_tabs(app, ui, p, rx, left, cy);' "$HEADER_RS"
-          ! grep -Fq 'EFFECTCRAFT_LAYOUT_SWITCH_RESERVED_ROW_V1' "$HEADER_RS"
-          grep -Fq 'FixedSecond(300.0)' "$DOCK_RS"
-          grep -Fq 'FixedFirst(300.0)' "$DOCK_RS"
-          grep -Fq 'if self.ui.workspace == "AM 竖屏" && !self.ui.start_screen {' "$FRAME_RS"
-          grep -Fq 'crate::am_editor::show(self, ui, full);' "$FRAME_RS"
-          grep -Fq 'pub mod am_editor;' "$LIB_RS"
-          grep -Fq 'EFFECTCRAFT_AM_INDEPENDENT_EDITOR_SURFACE_V1' "$AM_RS"
-          grep -Fq 'EFFECTCRAFT_AM_SINGLE_MOTION_WORKSPACE_V1' "$AM_RS"
-          grep -Fq '滑动此处以移动图层' "$AM_RS"
-          grep -Fq 'am.motion.effects.open' "$AM_RS"
-          grep -Fq 'EFFECTCRAFT_AM_TOUCH_DRAW_CONTEXT_V1' "$AM_RS"
-          echo "Verified AM routes to its own portrait editor while the original Ae DockArea remains intact."
+          SAF="$ARTCRAFT_DIR/templates/android/SafActivity.java"
+          ! grep -Fq 'AM 竖屏' "$DOCK_RS"
+          ! grep -Fq 'crate::am_editor::show(self, ui, full);' "$FRAME_RS"
+          ! grep -Fq 'pub mod am_editor;' "$LIB_RS"
+          grep -Fq 'app.absentmotion.MainActivity' "$SAF"
+          grep -Fq 'io.github.artcraftandroid.capcraft.MainActivity' "$SAF"
+          grep -Fq 'openNativeLayout' "$SAF"
+          grep -Fq "app.absentmotion:absentmotion-android:5.5.4" "$ARTCRAFT_DIR/lib/android_project.py"
+          grep -Fq "io.github.artcraftandroid:capcraft-android:0.0.10" "$ARTCRAFT_DIR/lib/android_project.py"
+          grep -Fq 'AE_NATIVE_LAYOUT_RESULT_POLLING_V1' "$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
+          echo "AM and CapCraft are separate genuine native AAR Activities; the custom AM 竖屏 imitation is excluded."
+          echo "AM/CapCraft source Activity and renderer behavior remain owned by their respective upstream projects."
 
-      - name: Keep layout switching in the editing toolbar, not on Home
+      - name: Put native layout selection on Ae Home, not the editing toolbar
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        shell: bash
         run: |
+          set -euo pipefail
           python3 -m py_compile build-assets/.github/scripts/add_home_layout_switch.py
           python3 build-assets/.github/scripts/add_home_layout_switch.py
           HOME_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/home.rs"
           HEADER_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
-          ! grep -Fq "EFFECTCRAFT_HOME_LAYOUT_SURFACE_MENU_V4" "$HOME_RS"
-          grep -Fq 'let rx = workspace_menu(app, ui, p, rx, cy);' "$HEADER_RS"
-          grep -Fq 'workspace_tabs(app, ui, p, rx, left, cy);' "$HEADER_RS"
-          ! grep -Fq "EFFECTCRAFT_LAYOUT_SWITCH_RESERVED_ROW_V1" "$HEADER_RS"
-          ! grep -Fq "layout_switch_row(" "$HEADER_RS"
+          grep -Fq 'EFFECTCRAFT_HOME_NATIVE_LAYOUT_SWITCHER_V1' "$HOME_RS"
+          grep -Fq 'native_layout_switcher(app, ui, p, x0, y, w)' "$HOME_RS"
+          grep -Fq 'am布局' "$HOME_RS"
+          grep -Fq 'CapCraft' "$HOME_RS"
+          grep -Fq '"NV", "NV", false' "$HOME_RS"
+          ! grep -Fq 'native_layout_buttons' "$HEADER_RS"
+          ! grep -Fq 'EFFECTCRAFT_HOME_LAYOUT_SURFACE_MENU_V4' "$HOME_RS"
           ! grep -Fq 'Icon::Code, "EffectCraft on GitHub", "help.github"' "$HOME_RS"
-          echo "Verified Ae/AM switching uses the existing workspace menu and Home has no extra layout row."
-
+          echo "Ae Home selects genuine AM/CapCraft AAR Activities; NV is disabled and the editor toolbar remains unchanged."
       - name: Rename all visible application branding to Ae
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
@@ -3078,9 +3037,10 @@ jobs:
           # not under apps/effectcraft-android. Verify the actual packaged .so below.
           echo "Verified the main EffectCraft Android launcher starts the native P2P transport."
           grep -Fq "EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1" "$LAUNCHER_SRC"
-          grep -Fq "EFFECTCRAFT_ANDROID_AM_PORTRAIT_WORKSPACE_V1" source/effectcraft/crates/ui-egui/src/app/window.rs
-          grep -Fq "AM 竖屏" source/effectcraft/crates/ui-egui/src/dock.rs
-          grep -Fq "setWorkspacePortrait" "$P2P_ACTIVITY_DIR"/*.java
+          grep -Fq "app.absentmotion.MainActivity" "$P2P_ACTIVITY_DIR"/*.java
+          grep -Fq "io.github.artcraftandroid.capcraft.MainActivity" "$P2P_ACTIVITY_DIR"/*.java
+          grep -Fq "openNativeLayout" "$P2P_ACTIVITY_DIR"/*.java
+          ! grep -Fq "AM 竖屏" source/effectcraft/crates/ui-egui/src/dock.rs
           grep -Eq 'EXPECTED_SIGNING_CERT_SHA256 = "[A-F0-9]{64}"' "$P2P_ACTIVITY_DIR"/*.java
           grep -Fq "EFFECTCRAFT_ANDROID_BUILTIN_EFFECTS_V1" "$LAUNCHER_SRC"
           grep -Fq "EFFECTCRAFT_ANDROID_FREE_MATERIALS_CC0_V1" "$LAUNCHER_SRC"
