@@ -72,20 +72,52 @@ android-library = { id = "com.android.library", version.ref = "agp" }
         versionName = appVersion
 """,
         """        minSdk = minApi
+        buildConfigField("int", "VERSION_CODE", appVersionCode.toString())
+        buildConfigField("String", "VERSION_NAME", "\\"$appVersion\\"")
+        buildConfigField("String", "FLAVOR", "\\"\\"")
 """,
-        "remove application-only SDK and package fields",
+        "convert application-only defaultConfig and preserve BuildConfig fields",
     )
-    source = sub_once(
+    source = once(
         source,
-        r"""
-    signingConfigs \{.*?
-    \}
+        """    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = providers.environmentVariable("CAPCRAFT_KEYSTORE_PASSWORD").orNull
+                keyAlias = providers.environmentVariable("CAPCRAFT_KEY_ALIAS").orNull
+                keyPassword = providers.environmentVariable("CAPCRAFT_KEY_PASSWORD").orNull
+            }
+        }
+    }
 
-    buildTypes \{.*?
-    \}
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = if (unsignedRelease) null else signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // reproducible builds: no record of the checkout in the APK
+            vcsInfo { include = false }
+        }
+    }
 """,
-        "\n",
+        "",
         "remove application signing and build types",
+    )
+    source = once(
+        source,
+        """    buildFeatures {
+        compose = true
+    }""",
+        """    buildFeatures {
+        compose = true
+        buildConfig = true
+    }""",
+        "enable BuildConfig for the Android library",
     )
     source = sub_once(
         source,
@@ -180,7 +212,7 @@ def prepare_runtime(root: Path) -> None:
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
-import android.os.Os
+import android.system.Os
 import io.github.artcraftandroid.capcraft.core.init
 import io.github.artcraftandroid.capcraft.core.trimMemory
 import java.io.File
