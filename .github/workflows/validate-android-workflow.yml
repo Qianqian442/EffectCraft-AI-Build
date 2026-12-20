@@ -20,7 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install and run actionlint against the APK workflow only
+      - name: Install and run actionlint against the APK workflow and Nova workflows
+        # Lint Nova integration workflows as part of this existing default-branch validator.
         shell: bash
         run: |
           set -euo pipefail
