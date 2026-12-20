@@ -107,8 +107,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .map(|error| format!("{}:{}: {}", group.id, pass.id, error))
                     }))
                     .collect();
-                let output_contract_errors: Vec<String> = groups.iter()
-                    .flat_map(|group| group.passes.iter().filter_map(|pass| {
+                let mut output_contract_errors: Vec<String> = Vec::new();
+                // Keep this as explicit loops: the valid-output branch updates the shared
+                // transient-output counter, which cannot be mutated from a returned flat_map
+                // iterator borrowing the FnMut closure environment.
+                for group in &groups {
+                    for pass in &group.passes {
                         let declared_outputs = pass.target.as_deref().map(|target|
                             target.split(',').count()
                         ).unwrap_or(1);
@@ -116,23 +120,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             Some(actual_outputs) if actual_outputs >= declared_outputs
                                 && actual_outputs <= MAX_EFFECT_COLOR_OUTPUTS => {
                                 transient_fragment_outputs += actual_outputs - declared_outputs;
-                                None
                             },
-                            Some(actual_outputs) if actual_outputs > MAX_EFFECT_COLOR_OUTPUTS => Some(format!(
-                                "{}:{}: shader exposes {} outputs, above the {}-attachment API limit",
-                                group.id, pass.id, actual_outputs, MAX_EFFECT_COLOR_OUTPUTS
-                            )),
-                            Some(actual_outputs) => Some(format!(
-                                "{}:{}: manifest declares {} persistent output targets but shader exposes only {} fragment outputs",
-                                group.id, pass.id, declared_outputs, actual_outputs
-                            )),
-                            None => Some(format!(
-                                "{}:{}: shader has no dense, supported fragment color output locations",
-                                group.id, pass.id
-                            )),
+                            Some(actual_outputs) if actual_outputs > MAX_EFFECT_COLOR_OUTPUTS => {
+                                output_contract_errors.push(format!(
+                                    "{}:{}: shader exposes {} outputs, above the {}-attachment API limit",
+                                    group.id, pass.id, actual_outputs, MAX_EFFECT_COLOR_OUTPUTS
+                                ));
+                            },
+                            Some(actual_outputs) => {
+                                output_contract_errors.push(format!(
+                                    "{}:{}: manifest declares {} persistent output targets but shader exposes only {} fragment outputs",
+                                    group.id, pass.id, declared_outputs, actual_outputs
+                                ));
+                            },
+                            None => {
+                                output_contract_errors.push(format!(
+                                    "{}:{}: shader has no dense, supported fragment color output locations",
+                                    group.id, pass.id
+                                ));
+                            },
                         }
-                    }))
-                    .collect();
+                    }
+                }
                 let resources_supported = resource_binding_errors.is_empty();
                 let output_contract_ok = output_contract_errors.is_empty();
                 if output_contract_ok {
