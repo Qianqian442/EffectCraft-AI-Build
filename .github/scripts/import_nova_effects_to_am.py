@@ -928,7 +928,7 @@ def main() -> int:
             # from the same source parameter schema. Runnable native adapters keep their own.
             definition["params"] = convert_shared_params(source_item.get("params", []))
         definition_path.write_text(
-            json.dumps(definition, ensure_ascii=False, indent=1) + "\\n",
+            json.dumps(definition, ensure_ascii=False, indent=1) + "\n",
             encoding="utf-8",
         )
         shared_source_metadata_entries += 1
