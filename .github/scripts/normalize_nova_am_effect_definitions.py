@@ -13,6 +13,37 @@ import re
 from pathlib import Path
 
 
+def normalize_sksl(source: str) -> tuple[str, dict]:
+    """Supply Nova host helpers omitted from individual XML shader files."""
+    changes = {"gmLum_helper_added": False, "discard_to_transparent_return": 0}
+    if re.search(r"\bgmLum\s*\(", source) and not re.search(
+        r"\bfloat\s+gmLum\s*\(\s*float3\b", source
+    ):
+        marker = re.search(r"\bvoid\s+_ac_main\s*\(", source)
+        if marker is None:
+            raise ValueError("gmLum call exists but generated _ac_main function is missing")
+        helper = (
+            "float gmLum(float3 color) { "
+            "return dot(color, float3(0.2126, 0.7152, 0.0722)); "
+            "}\n"
+        )
+        source = source[:marker.start()] + helper + source[marker.start()]
+        changes["gmLum_helper_added"] = True
+
+    # RuntimeEffect has no discard statement. _ac_main is void and the host
+    # clears its output target first, so an early return preserves transparency.
+    body_start = re.search(r"\bvoid\s+_ac_main\s*\([^)]*\)\s*\{", source)
+    if body_start:
+        end = source.find("}\n", body_start.end())
+        if end < 0:
+            end = len(source)
+        body = source[body_start.end():end]
+        body, count = re.subn(r"\bdiscard\s*;", "return;", body)
+        source = source[:body_start.end()] + body + source[end:]
+        changes["discard_to_transparent_return"] = count
+    return source, changes
+
+
 def normalize_pack(directory: Path) -> dict:
     paths = sorted(p for p in directory.glob("*.json")
                    if p.name not in {"index.json", "foreign.json", "releases.json", "meta.json"})
@@ -35,6 +66,8 @@ def normalize_pack(directory: Path) -> dict:
     descriptions_added = 0
     names_disambiguated = 0
     defaults_clamped = 0
+    sksl_helpers_added = 0
+    discard_rewrites = 0
     for group in name_groups.values():
         for path, effect in group:
             name = str(effect["name"]).strip()
@@ -44,6 +77,10 @@ def normalize_pack(directory: Path) -> dict:
             if len(group) > 1:
                 effect["name"] = f"{name} · {effect['id']}"
                 names_disambiguated += 1
+            if isinstance(effect.get("sksl"), str):
+                effect["sksl"], shader_changes = normalize_sksl(effect["sksl"])
+                sksl_helpers_added += int(shader_changes["gmLum_helper_added"])
+                discard_rewrites += int(shader_changes["discard_to_transparent_return"])
             params = effect.get("params", [])
             if not isinstance(params, list):
                 raise ValueError(f"{path.name}: params must be a list")
@@ -73,7 +110,9 @@ def normalize_pack(directory: Path) -> dict:
         "descriptions_added": descriptions_added,
         "names_disambiguated": names_disambiguated,
         "parameter_defaults_clamped": defaults_clamped,
-        "shader_sources_modified": 0,
+        "shader_sources_modified": sksl_helpers_added + discard_rewrites,
+        "sksl_gmLum_helpers_added": sksl_helpers_added,
+        "sksl_discard_transparent_returns": discard_rewrites,
         "choice_uniform_contract": "integer uniforms are valid for choice controls",
     }
 
