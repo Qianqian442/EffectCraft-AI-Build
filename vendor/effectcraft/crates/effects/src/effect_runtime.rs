@@ -111,6 +111,7 @@ impl PreparedEffect {
                 let mut prepared_groups = Vec::with_capacity(groups.len());
                 for group in groups {
                     let mut passes = Vec::with_capacity(group.passes.len());
+                    let mut previous_targets = HashSet::new();
                     for pass in &group.passes {
                         if pass.requires_multiple_render_targets() {
                             return Err(format!(
@@ -119,6 +120,16 @@ impl PreparedEffect {
                                 pass.id,
                                 pass.target.as_deref().unwrap_or_default()
                             ));
+                        }
+                        if let Some(target) = &pass.target {
+                            if !previous_targets.insert(target.as_str()) {
+                                return Err(format!(
+                                    "effect {} pass {} reuses render target {} within the same shader group; the current GPU host does not support target aliasing",
+                                    manifest.id,
+                                    pass.id,
+                                    target
+                                ));
+                            }
                         }
                         let source = assets.get(&pass.source).ok_or_else(|| {
                             format!(
@@ -423,6 +434,33 @@ mod tests {
             .expect_err("MRT must not be silently reduced to one output texture");
         assert!(error.contains("requires multiple render targets"));
         assert!(error.contains("scene,scene_aux"));
+    }
+
+    #[test]
+    fn refuses_sequential_render_target_reuse_until_the_gpu_host_supports_aliasing() {
+        let mut manifest = glsl_manifest();
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some("scene".to_string());
+            groups[0].passes[1].target = Some("scene".to_string());
+            groups[0].passes.push(crate::effect_bundle::EffectPass {
+                id: "finish".to_string(),
+                source: "shaders/compose.frag".to_string(),
+                target: None,
+                scale: 1.0,
+            });
+        }
+        let assets = BTreeMap::from([
+            ("shaders/city.frag".to_string(), Arc::<str>::from("void main() {}")),
+            ("shaders/compose.frag".to_string(), Arc::<str>::from("void main() {}")),
+        ]);
+        let capabilities = RuntimeCapabilities {
+            features: HashSet::from([EffectCapability::Gles30, EffectCapability::MultiPass]),
+            native_handlers: HashSet::new(),
+        };
+        let error = PreparedEffect::prepare(&manifest, &assets, &capabilities)
+            .expect_err("buffer aliasing must not be silently treated as separate targets");
+        assert!(error.contains("reuses render target scene"));
+        assert!(error.contains("does not support target aliasing"));
     }
 
     #[test]
