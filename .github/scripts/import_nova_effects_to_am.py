@@ -464,9 +464,13 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
         target["novaSourceId"] = source_id
         target["novaCompatibleAdapter"] = adapter_key
         target["novaCompatibilityKind"] = (
-            "reused-existing-native"
-            if already_native
-            else str(mapping.get("compatibility_kind") or "clean-room-mit-approximation")
+            "source-converted-sksl"
+            if target.get("novaSkSLValidated") is True
+            else (
+                "reused-existing-native"
+                if already_native
+                else str(mapping.get("compatibility_kind") or "clean-room-mit-approximation")
+            )
         )
         target["novaAdapterFamily"] = str(mapping.get("adapter_family") or "kadro")
         target["novaCapCraftLicense"] = str(mapping.get("capcraft_license") or "MIT")
@@ -610,9 +614,9 @@ def apply_native_am_sksl_conversion(
         converted += 1
         converted_ids.append(source_id)
 
-    licence_source = converter_dir.parent.parent / "NOVA-EFFECTS-MIT-LICENSE.txt"
+    licence_source = converter_dir.parent / "NOVA-EFFECTS-MIT-LICENSE.txt"
     if not licence_source.is_file():
-        # The main APK workflow may provide the archive root directly instead.
+        # The main APK workflow may provide the extracted source root directly.
         licence_source = Path(os.environ.get("NOVA_SOURCE_ROOT", "")) / "LICENSE"
     if not licence_source.is_file():
         raise SystemExit("The Nova archive MIT licence is missing from the AM import build.")
