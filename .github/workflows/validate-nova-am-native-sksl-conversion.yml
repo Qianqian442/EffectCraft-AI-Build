@@ -139,7 +139,7 @@ jobs:
 
           # Remove C-style unused-value suppression (a no-op in GLSL, unsupported by SkSL).
           old = "    toks, nls = preprocess(src)\n"
-          new = "    src = re.sub(r\"\\(\\s*void\\s*\\)\\s*[A-Za-z_]\\w*\\s*;\", \"\", src)\n    src = re.sub(r\"\\bgetTexSize\\s*\\(\\s*([A-Za-z_]\\w*)\\s*\\.\\s*size\\s*\\)\", r\"\\1.size\", src)\n    toks, nls = preprocess(src)\n"
+          new = "    src = re.sub(r\"\\(\\s*void\\s*\\)\\s*[A-Za-z_]\\w*\\s*;\", \"\", src)\n    src = re.sub(r\"\\bgetTexSize\\s*\\(\\s*([A-Za-z_]\\w*)\\s*\\.\\s*size\\s*\\)\", r\"\\1.size\", src)\n    src = re.sub(r\"\\binputImg\\s*\\.\\s*size\\b\", \"acScreenSize\", src)\n    toks, nls = preprocess(src)\n"
           if source.count(old) != 1:
               raise SystemExit("pinned converter translate preprocessing anchor changed")
           source = source.replace(old, new, 1)
@@ -277,6 +277,13 @@ jobs:
           )
           if "getTexSize" in nested_sizes.toks or "inputImg" in nested_sizes.toks or "acScreenSize" not in nested_sizes.toks:
               raise SystemExit(f"nested multi-pass content texture size was not normalized: {nested_sizes.toks}")
+
+          direct_sizes = convert.translate(
+              "void main() { float dx = 1.0 / inputImg.size.x; float dy = 1.0 / inputImg.size.y; }",
+              {}, {"inputImg"}, [], {},
+          )
+          if "inputImg" in direct_sizes.toks or "acScreenSize" not in direct_sizes.toks:
+              raise SystemExit(f"direct multi-pass input texture dimensions were not normalized: {direct_sizes.toks}")
 
           resolution = convert.translate("void main() { float2 px = acResolution; }", {}, set(), [], {})
           if "acResolution" in resolution.toks or "acScreenSize" not in resolution.toks:
