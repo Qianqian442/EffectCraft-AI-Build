@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from normalize_nova_am_effect_definitions import normalize_pack
+from normalize_nova_am_effect_definitions import normalize_pack, normalize_sksl
 
 
 class NormalizeNovaAmDefinitionsTest(unittest.TestCase):
@@ -33,6 +33,14 @@ class NormalizeNovaAmDefinitionsTest(unittest.TestCase):
             self.assertEqual(report["effects"], 2)
             self.assertEqual(report["shader_sources_modified"], 0)
 
+    def test_injects_host_luma_helper_and_rewrites_fragment_discard(self):
+        source = "uniform shader image;\nvoid _ac_main() {\n    float l = gmLum(float3(0.2));\n    if (l < 0.1) { discard; }\n}\nhalf4 main(float2 coord) { _ac_main(); return half4(0.0); }\n"
+        normalized, changes = normalize_sksl(source)
+        self.assertIn("float gmLum(float3 color)", normalized)
+        self.assertIn("if (l < 0.1) { return; }", normalized)
+        self.assertNotIn("discard", normalized)
+        self.assertTrue(changes["gmLum_helper_added"])
+        self.assertEqual(changes["discard_to_transparent_return"], 1)
 
 if __name__ == "__main__":
     unittest.main()
