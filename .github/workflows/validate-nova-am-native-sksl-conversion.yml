@@ -129,7 +129,14 @@ jobs:
           if source.count(old) != 1:
               raise SystemExit("pinned converter reserved-local rename anchor changed")
           source = source.replace(old, new, 1)
-          
+
+          # Parameter IDs that collide with GLSL/SkSL qualifiers must get safe uniform names too.
+          old = 'new = raw + "_" if raw in SKSL_RESERVED or raw in ENGINE_NAMES or raw in BUILTINS or raw.startswith("ac") and raw[2:3].isupper() else raw'
+          new = 'new = raw + "_" if raw in SKSL_RESERVED or raw in QUALIFIERS or raw in ENGINE_NAMES or raw in BUILTINS or raw.startswith("ac") and raw[2:3].isupper() else raw'
+          if source.count(old) != 1:
+              raise SystemExit("pinned converter parameter-ID rename anchor changed")
+          source = source.replace(old, new, 1)
+
           # Remove C-style unused-value suppression (a no-op in GLSL, unsupported by SkSL).
           old = "    toks, nls = preprocess(src)\n"
           new = "    src = re.sub(r\"\\(\\s*void\\s*\\)\\s*[A-Za-z_]\\w*\\s*;\", \"\", src)\n    toks, nls = preprocess(src)\n"
