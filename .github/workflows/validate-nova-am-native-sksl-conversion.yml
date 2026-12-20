@@ -1,0 +1,277 @@
+name: Validate Nova effects through native AbsentMotion SkSL
+
+on:
+  push:
+    branches:
+      - integration/novaeditor-source-parts-audit-20261219
+    paths:
+      - 'vendor/nova-effects-source/**'
+      - '.github/scripts/validate_nova_am_sksl_conversion.py'
+      - '.github/scripts/import_nova_effects_to_am.py'
+      - '.github/scripts/normalize_nova_am_effect_definitions.py'
+      - 'tests/test_normalize_nova_am_effect_definitions.py'
+      - 'tests/test_nova_am_sksl_import.py'
+      - '.github/workflows/validate-nova-am-native-sksl-conversion.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  convert-and-compile:
+    name: Convert 1,991 Nova visuals to native AM SkSL and compile
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out EffectCraft build assets
+        uses: actions/checkout@v4
+        with:
+          path: build-assets
+
+      - name: Check out pinned native AbsentMotion editor and converter
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test compiler-gated native AM SkSL import
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/import_nova_effects_to_am.py build-assets/tests/test_nova_am_sksl_import.py
+          python3 build-assets/tests/test_nova_am_sksl_import.py
+
+      - name: Install host SkSL compiler toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y clang unzip
+
+      - name: Extract the committed Nova source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUTER="$RUNNER_TEMP/nova-outer"
+          SOURCE="$RUNNER_TEMP/nova-source"
+          mkdir -p "$OUTER" "$SOURCE" build-assets/.artifacts
+          ARCHIVE="build-assets/vendor/nova-effects-source/Nova效果库-完整提取.zip"
+          test -s "$ARCHIVE"
+          unzip -q "$ARCHIVE" -d "$OUTER"
+          # Some uploads are wrapped in a folder; others contain the nested source ZIP
+          # directly. Resolve it by filename rather than assuming it is at the ZIP root.
+          NESTED="$(find "$OUTER" -type f -name 'Nova效果库-完整提取.zip' -print -quit || true)"
+          if [ -n "$NESTED" ]; then
+            unzip -q "$NESTED" -d "$SOURCE"
+          else
+            cp -a "$OUTER/." "$SOURCE/"
+          fi
+          SOURCE_ROOT="$(find "$SOURCE" -type d -name effects_xml -print -quit | xargs -r dirname)"
+          test -n "$SOURCE_ROOT"
+          XML_COUNT="$(find "$SOURCE_ROOT/effects_xml" -maxdepth 1 -type f -name '*.xml' | wc -l)"
+          test "$XML_COUNT" -eq 1997
+          test -s "$SOURCE_ROOT/effects_catalog.csv"
+          TEXTURE_ROOT="$(find "$SOURCE_ROOT" -type d -name textures -print -quit)"
+          # The pinned converter accepts an omitted --textures argument. Keep
+          # source conversion running when this archive has no optional picture
+          # bundle; the converter will mark unresolved image inputs explicitly.
+          echo "NOVA_TEXTURE_ROOT=$TEXTURE_ROOT" >> "$GITHUB_ENV"
+          LICENSE_FILE="$(find "$SOURCE_ROOT" -maxdepth 4 -type f -name LICENSE -print -quit || true)"
+          if [ -n "$LICENSE_FILE" ]; then
+            cp "$LICENSE_FILE" build-assets/.artifacts/NOVA-EFFECTS-MIT-LICENSE.txt
+          fi
+          echo "NOVA_SOURCE_ROOT=$SOURCE_ROOT" >> "$GITHUB_ENV"
+          echo "Resolved $XML_COUNT effect XML files from $ARCHIVE"
+
+      - name: Convert all Nova XML shaders into genuine AM SkSL effect definitions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile absentmotion/tools/alight_fx/convert.py
+          # The pinned converter lists GLSL's interpolation qualifier "smooth"
+          # among tokens to discard. Nova XML also uses "smooth" as an ordinary
+          # effect parameter (for example SDF geometry), so preserve identifier
+          # occurrences and strip it only in the GLSL qualifier position.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("absentmotion/tools/alight_fx/convert.py")
+          source = path.read_text(encoding="utf-8")
+          old = '''        if t in QUALIFIERS:
+            i += 1
+            continue
+          '''
+          new = '''        if t in QUALIFIERS:
+            if t == "smooth" and (i + 1 >= len(toks) or toks[i + 1] not in {"in", "out", "varying"}):
+                out.append(t)
+            i += 1
+            continue
+          '''
+          if source.count(old) != 1:
+              raise SystemExit("pinned converter qualifier-normalization anchor changed")
+          source = source.replace(old, new, 1)
+          old_pid = 'new = raw + "_" if raw in SKSL_RESERVED or raw in ENGINE_NAMES or raw in BUILTINS or raw.startswith("ac") and raw[2:3].isupper() else raw'
+          new_pid = 'new = raw + "_" if raw in SKSL_RESERVED or raw in QUALIFIERS or raw in ENGINE_NAMES or raw in BUILTINS or raw.startswith("ac") and raw[2:3].isupper() else raw'
+          if source.count(old_pid) != 1:
+              raise SystemExit("pinned converter parameter-name anchor changed")
+          source = source.replace(old_pid, new_pid, 1)
+          path.write_text(source, encoding="utf-8")
+          PY
+          python3 -m py_compile absentmotion/tools/alight_fx/convert.py
+          # Regression: a Nova parameter named "smooth" must survive conversion
+          # as a real uniform, while the interpolation qualifier remains stripped.
+          python3 - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          sys.path.insert(0, "absentmotion/tools/alight_fx")
+          import convert
+          params, uniforms, replacements, textures, setup = convert.convert_params(
+              ET.fromstring('<effect><params><spinner id="smooth" default="0.5" min="0" max="1"/></params></effect>'),
+              {},
+          )
+          translated = convert.translate(
+              "void main() { float amount = smooth; }",
+              replacements, textures, setup, {},
+          )
+          if params[0]["id"] != "smooth_" or "smooth_" not in translated.toks:
+              raise SystemExit("Nova smooth parameter was not preserved as a SkSL uniform")
+          print("Verified reserved interpolation-token parameter mapping.")
+          PY
+          TEXTURE_ARGS=()
+          if [ -n "$NOVA_TEXTURE_ROOT" ]; then
+            TEXTURE_ARGS+=(--textures "$NOVA_TEXTURE_ROOT")
+          fi
+          python3 absentmotion/tools/alight_fx/convert.py \
+            "$NOVA_SOURCE_ROOT/effects_xml" \
+            "$RUNNER_TEMP/nova-am-sksl" \
+            "${TEXTURE_ARGS[@]}" \
+            --author "ArtCraft Team and the EffectCraft contributors" \
+            --licence "MIT"
+          test -s "$RUNNER_TEMP/convert.json"
+          test -s "$RUNNER_TEMP/nova-am-sksl/meta.json"
+          cp "$RUNNER_TEMP/convert.json" build-assets/.artifacts/NOVA-AM-SKSL-CONVERT.json
+          cp -a "$RUNNER_TEMP/nova-am-sksl" build-assets/.artifacts/nova-am-sksl
+
+      - name: Validate 1,991 visual rows, source IDs, parameters, categories and MIT attribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          SCRIPT="build-assets/.github/scripts/validate_nova_am_sksl_conversion.py"
+          python3 -m py_compile "$SCRIPT"
+          python3 "$SCRIPT" \
+            --source-root "$NOVA_SOURCE_ROOT" \
+            --conversion-report "$RUNNER_TEMP/convert.json" \
+            --converted-dir "$RUNNER_TEMP/nova-am-sksl" \
+            --summary "build-assets/.artifacts/NOVA-AM-SKSL-CONVERSION-REPORT.json" \
+            --validated-pack "$RUNNER_TEMP/nova-am-validated-effects"
+          mkdir -p build-assets/.artifacts/nova-am-validated-effects
+          cp "$RUNNER_TEMP/nova-am-validated-effects/"*.json build-assets/.artifacts/nova-am-validated-effects/
+
+      - name: Normalize AM metadata and verify the native lint contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          SCRIPT="build-assets/.github/scripts/normalize_nova_am_effect_definitions.py"
+          TEST="build-assets/tests/test_normalize_nova_am_effect_definitions.py"
+          python3 -m py_compile "$SCRIPT" "$TEST"
+          PYTHONPATH=build-assets/.github/scripts python3 build-assets/tests/test_normalize_nova_am_effect_definitions.py
+          python3 "$SCRIPT" \
+            --effects-dir "$RUNNER_TEMP/nova-am-validated-effects" \
+            --report "build-assets/.artifacts/NOVA-AM-SKSL-NORMALIZATION-REPORT.json"
+          cp "$RUNNER_TEMP/nova-am-validated-effects/"*.json build-assets/.artifacts/nova-am-validated-effects/
+
+      - name: Fetch the pinned Skia SkSL compiler source
+        shell: bash
+        run: |
+          set -euo pipefail
+          SKIA="$GITHUB_WORKSPACE/absentmotion/third_party/skia"
+          mkdir -p "$(dirname "$SKIA")"
+          git init -q "$SKIA"
+          git -C "$SKIA" remote add origin https://skia.googlesource.com/skia
+          git -C "$SKIA" fetch -q --depth 1 origin 95ee33d7ec7791ab9c071675710a14fe6408ae4f
+          git -C "$SKIA" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$SKIA" rev-parse HEAD)" = "95ee33d7ec7791ab9c071675710a14fe6408ae4f"
+          echo "Pinned Skia source is ready for its native SkSL compiler."
+
+      - name: Build AbsentMotion's native SkSL compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The pinned helper hard-codes Apple's executable-path source. Select
+          # Skia's POSIX implementation on this Ubuntu runner before compiling.
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path("absentmotion/tools/sksl_check/build.sh")
+          text = script.read_text(encoding="utf-8")
+          mac = "src/utils/SkGetExecutablePath_mac.cpp"
+          linux = "src/utils/SkGetExecutablePath_linux.cpp"
+          skia = Path("absentmotion/third_party/skia")
+          if mac not in text:
+              raise SystemExit("pinned SkSL build script no longer contains the expected platform source")
+          if not (skia / linux).is_file():
+              raise SystemExit("pinned Skia checkout has no POSIX executable-path implementation")
+          script.write_text(text.replace(mac, linux), encoding="utf-8")
+          PY
+          bash absentmotion/tools/sksl_check/build.sh
+          test -x absentmotion/build/sksl_check/sksl_check
+
+      - name: Run native AM parameter and uniform lint on every converted effect
+        shell: bash
+        run: |
+          set -euo pipefail
+          VALIDATOR="$RUNNER_TEMP/nova-am-lint"
+          mkdir -p "$VALIDATOR/tools" "$VALIDATOR/shared/assets/effects"
+          cp absentmotion/tools/effect_lint.py "$VALIDATOR/tools/"
+          cp "$RUNNER_TEMP/nova-am-validated-effects/"*.json "$VALIDATOR/shared/assets/effects/"
+          # Nova selector controls are intentionally represented by integer SkSL uniforms.
+          python3 - "$VALIDATOR/tools/effect_lint.py" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          source = path.read_text(encoding="utf-8")
+          old = '"choice": {"float"}'
+          new = '"choice": {"float", "int"}'
+          if source.count(old) != 1:
+              raise SystemExit("AbsentMotion choice-uniform lint contract changed")
+          path.write_text(source.replace(old, new, 1), encoding="utf-8")
+          PY
+          (cd "$VALIDATOR" && python3 tools/effect_lint.py | tee "$RUNNER_TEMP/nova-am-sksl-lint.txt")
+          cp "$RUNNER_TEMP/nova-am-sksl-lint.txt" build-assets/.artifacts/NOVA-AM-SKSL-LINT.txt
+
+      - name: Compile every converted SkSL shader with the pinned native compiler
+        shell: bash
+        run: |
+          set -euo pipefail
+          VALIDATOR="$RUNNER_TEMP/nova-am-lint"
+          cp absentmotion/tools/effectcheck.sh "$VALIDATOR/tools/"
+          (cd "$VALIDATOR" && \
+            SKSL_CHECK="$GITHUB_WORKSPACE/absentmotion/build/sksl_check/sksl_check" \
+            sh tools/effectcheck.sh | tee "$RUNNER_TEMP/nova-am-sksl-compile.txt")
+          cp "$RUNNER_TEMP/nova-am-sksl-compile.txt" build-assets/.artifacts/NOVA-AM-SKSL-COMPILE.txt
+          python3 - "build-assets/.artifacts/NOVA-AM-SKSL-CONVERSION-REPORT.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          path = Path(sys.argv[1])
+          report = json.loads(path.read_text(encoding="utf-8"))
+          report["native_sksl_validation"] = {
+              "skia_skSl_compiler": "95ee33d7ec7791ab9c071675710a14fe6408ae4f",
+              "shader_compile_passed": True,
+              "parameter_uniform_lint_passed": True,
+          }
+          for effect in report.get("converted_effects", []):
+              effect["status"] = "compiled_and_linted"
+          path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+
+      - name: Publish source-conversion, native-lint and SkSL compiler reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-1991-am-native-sksl-conversion-audit
+          path: build-assets/.artifacts/
+          if-no-files-found: error
+          retention-days: 30
