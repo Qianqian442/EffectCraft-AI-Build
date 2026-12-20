@@ -103,14 +103,14 @@ jobs:
           path = Path("absentmotion/tools/alight_fx/convert.py")
           source = path.read_text(encoding="utf-8")
           old = '''        if t in QUALIFIERS:
-            i += 1
-            continue
+                      i += 1
+                      continue
           '''
           new = '''        if t in QUALIFIERS:
-            if t == "smooth" and (i + 1 >= len(toks) or toks[i + 1] not in {"in", "out", "varying"}):
-                out.append(t)
-            i += 1
-            continue
+                      if t == "smooth" and (i + 1 >= len(toks) or toks[i + 1] not in {"in", "out", "varying"}):
+                          out.append(t)
+                      i += 1
+                      continue
           '''
           if source.count(old) != 1:
               raise SystemExit("pinned converter qualifier-normalization anchor changed")
