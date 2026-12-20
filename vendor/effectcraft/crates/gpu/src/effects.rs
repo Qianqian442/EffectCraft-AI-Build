@@ -645,7 +645,7 @@ pub(crate) fn run_bundle(
                 &layout, &inputs, &uniform_refs,
             ).ok()?;
             uniform_buffers_per_pass.push(uniform_buffers);
-            let output_count = scheduled.output_target_names.len().max(1);
+            let output_count = scheduled.output_attachment_count;
             if output_count > e.g.device.limits().max_color_attachments as usize
                 || crate::effect_bundle_shader::fragment_output_count(&pass.wgsl)? != output_count
             {
