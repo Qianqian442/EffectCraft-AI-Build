@@ -54,7 +54,6 @@ expected_extended_pass_batch = {
     "nova.effect.sautopaint",
     "nova.effect.unsharpmask",
     "nova.effect.bcclensblur",
-    "nova.effect.datamoshpro",
     "nova.effect.sedgerays",
     "nova.effect.spsykoblobs",
     "nova.effect.szglow",
@@ -73,6 +72,7 @@ blocked_examples = {
     "nova.effect.addgrain",          # requires an external layer/mask input and margin padding
     "nova.effect.bcccrossglitch",    # requires image resources and fixed-size auxiliary textures
     "nova.effect.pedg",              # 29 passes exceed the bounded 16-pass mobile adapter
+    "nova.effect.datamoshpro",     # requires temporal history, audio texture, and persistent state inputs
     "nova.effect.ao",                # source XML is explicitly catalog-disabled
 }
 
