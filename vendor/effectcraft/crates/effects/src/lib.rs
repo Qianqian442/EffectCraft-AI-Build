@@ -536,6 +536,12 @@ pub trait EffectHost: Sync {
         None
     }
 
+    /// Current animated text glyph bounds in layer pixels [left, top, right, bottom]
+    /// and the largest active character font size. Unavailable for non-text/empty layers.
+    fn text_metrics(&self) -> Option<([f64; 4], f64)> {
+        None
+    }
+
     /// Layer `id` with its masks but none of its effects (a layer parameter's "Masks" choice).
     /// Defaults to the plain source.
     fn layer_masks(&self, id: u64) -> Option<LayerPixels> {

@@ -129,6 +129,23 @@ impl EffectHost for FxHost<'_, '_, '_> {
         velocity.iter().all(|v| v.is_finite() && v.abs() <= 1_000_000.0).then_some(velocity)
     }
 
+    fn text_metrics(&self) -> Option<([f64; 4], f64)> {
+        let geom = crate::text::text_geom(self.ctx, self.layer)?;
+        let paths: Vec<_> = geom.glyphs.iter().map(|glyph| glyph.path()).collect();
+        let bounds = effectcraft_path::bounds(&paths)?;
+        let font_size = geom.doc.runs().iter()
+            .map(|run| run.style.size)
+            .filter(|size| size.is_finite() && *size > 0.0)
+            .fold(0.0_f64, f64::max);
+        let rect = [bounds.x0, bounds.y0, bounds.x1, bounds.y1];
+        if font_size <= 0.0 || rect.iter().any(|v| !v.is_finite())
+            || rect[2] <= rect[0] || rect[3] <= rect[1]
+        {
+            return None;
+        }
+        Some((rect, font_size))
+    }
+
     fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {
         self.r.active_accel().and_then(|a| a.particles())
     }

@@ -753,6 +753,9 @@ GLSL_HOST_UNIFORMS = {
     "acCameraInvVP": ("mat4", "Mat4"),
     "acCameraOlho": ("vec3", "Vec3"),
     "acCameraOlhoNova": ("vec3", "Vec3"),
+    # MARKr uses current animated glyph paths, not a guessed text box.
+    "acCaixaDoTexto": ("vec4", "Vec4"),
+    "acTamanhoDoTexto": ("float", "Float"),
     "acLayerToScreen": ("mat4", "Mat4"),
     # Nova CC effects use the layer rectangle within the current input buffer.
     "acCamada": ("vec2", "Vec2"),

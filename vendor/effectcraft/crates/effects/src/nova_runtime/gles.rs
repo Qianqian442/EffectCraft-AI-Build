@@ -415,6 +415,7 @@ impl GlesState {
                 | "acTamanhoDaTela" | "acTamanhoDaCamada" | "acEntradaAlemDaTela"
                 | "acScreenSize" | "acLayerCenter" | "acLayerCenterNorm"
                 | "acLayerSize" | "acLayerSizeNorm" | "acCamera3D"
+                | "acCaixaDoTexto" | "acTamanhoDoTexto"
         ));
         if needs_screen_mapping && screen_geometry.is_none() {
             return Err("Nova screen-space effect requires the renderer's real layer-to-composition transform".to_string());
@@ -432,6 +433,15 @@ impl GlesState {
         let needs_vox_camera = definition.uniforms.iter().any(|binding| binding.name == "acCamera3D");
         if needs_vox_camera && screen_geometry.and_then(|g| g.active_camera_layer) != Some(false) {
             return Err("Vox Pattern currently supports its built-in camera only; an active or unknown composition camera requires a real inverse view-projection adapter".to_string());
+        }
+        let needs_markr_text = definition.uniforms.iter().any(|binding| matches!(
+            binding.name, "acCaixaDoTexto" | "acTamanhoDoTexto"
+        ));
+        if needs_markr_text && (
+            screen_geometry.and_then(|g| g.text_box_norm).is_none()
+                || screen_geometry.and_then(|g| g.text_size).is_none()
+        ) {
+            return Err("MARKr requires the current text layer's animated glyph bounds and font size".to_string());
         }
         if should_skip(definition.passes.last().ok_or_else(|| "missing final pass".to_string())?, params) {
             return Ok(());
@@ -838,6 +848,16 @@ impl GlesState {
                     },
                     "acCamada" => glUniform2f(location, layer_size[0], layer_size[1]),
                     "acCamadaOrigem" => glUniform2f(location, layer_origin[0], layer_origin[1]),
+                    "acCaixaDoTexto" => {
+                        if let Some(b) = screen_geometry.and_then(|g| g.text_box_norm) {
+                            glUniform4f(location, b[0], b[1], b[2], b[3]);
+                        }
+                    },
+                    "acTamanhoDoTexto" => {
+                        if let Some(size) = screen_geometry.and_then(|g| g.text_size) {
+                            glUniform1f(location, size);
+                        }
+                    },
                     "acCamera3D" => glUniform1i(location, 0),
                     "acCameraInvVP" => {
                         // This identity sentinel is never consumed while acCamera3D is zero.

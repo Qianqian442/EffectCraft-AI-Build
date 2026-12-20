@@ -30,6 +30,9 @@ pub(super) struct ScreenGeometry {
     pub layer_velocity: Option<[f32; 2]>,
     pub input_expansion: [f32; 2],
     pub input_upright: bool,
+    /// Current animated glyph bounds normalized to this input buffer: left, top, width, height.
+    pub text_box_norm: Option<[f32; 4]>,
+    pub text_size: Option<f32>,
     /// Whether the composition has an active camera layer; None means the host could not confirm.
     pub active_camera_layer: Option<bool>,
 }
@@ -328,6 +331,41 @@ fn screen_geometry(
     )
 }
 
+fn text_metrics_in_buffer(
+    bounds: [f64; 4],
+    font_size: f64,
+    offset: [f64; 2],
+    scale: f64,
+    buffer_size: [u32; 2],
+) -> Option<([f32; 4], f32)> {
+    let [width, height] = buffer_size;
+    let [left, top, right, bottom] = bounds;
+    if width == 0 || height == 0 || !scale.is_finite() || scale <= 0.0
+        || !font_size.is_finite() || font_size <= 0.0
+        || bounds.iter().chain(offset.iter()).any(|v| !v.is_finite())
+        || right <= left || bottom <= top
+    {
+        return None;
+    }
+    let box_norm = [
+        (left * scale + offset[0]) / f64::from(width),
+        (top * scale + offset[1]) / f64::from(height),
+        (right - left) * scale / f64::from(width),
+        (bottom - top) * scale / f64::from(height),
+    ];
+    let size = font_size * scale;
+    if box_norm.iter().any(|v| !v.is_finite() || v.abs() > 64.0)
+        || box_norm[2] <= 0.0 || box_norm[3] <= 0.0
+        || !size.is_finite() || size <= 0.0 || size > 65536.0
+    {
+        return None;
+    }
+    let out = box_norm.map(|v| v as f32);
+    let scaled_size = size as f32;
+    (out.iter().all(|v| v.is_finite()) && scaled_size.is_finite())
+        .then_some((out, scaled_size))
+}
+
 fn screen_geometry_with_motion(
     layer_to_screen: Option<[[f64; 3]; 3]>,
     composition_size: Option<[u32; 2]>,
@@ -428,6 +466,8 @@ fn screen_geometry_with_motion(
         layer_velocity: layer_velocity.map(|v| [v[0] as f32, v[1] as f32]),
         input_expansion: [input_expansion[0] as f32, input_expansion[1] as f32],
         input_upright,
+        text_box_norm: None,
+        text_size: None,
         active_camera_layer,
     })
 }
@@ -452,13 +492,16 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let (layer_size, layer_origin) =
         layer_buffer_geometry(ctx.layer_size, buf.offset, buf.scale, width, height);
     let needs_vox_camera = definition.uniforms.iter().any(|binding| binding.name == "acCamera3D");
+    let needs_markr_text = definition.uniforms.iter().any(|binding| matches!(
+        binding.name, "acCaixaDoTexto" | "acTamanhoDoTexto"
+    ));
     let screen_geometry = ctx.env.host.and_then(|host| {
         let active_camera_layer = if needs_vox_camera {
             host.comp_scene().map(|scene| scene.camera_layer)
         } else {
             None
         };
-        screen_geometry_with_motion(
+        let mut geometry = screen_geometry_with_motion(
             host.layer_to_screen(),
             host.comp_size(),
             ctx.layer_size,
@@ -468,7 +511,18 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
             host.layer_location(),
             host.layer_velocity(),
             active_camera_layer,
-        )
+        );
+        if needs_markr_text {
+            if let (Some(g), Some((bounds, font_size))) = (geometry.as_mut(), host.text_metrics()) {
+                if let Some((box_norm, size)) =
+                    text_metrics_in_buffer(bounds, font_size, buf.offset, buf.scale, [width, height])
+                {
+                    g.text_box_norm = Some(box_norm);
+                    g.text_size = Some(size);
+                }
+            }
+        }
+        geometry
     });
     let result = {
         let mut frame = PluginFrame {
@@ -659,6 +713,26 @@ mod tests {
         assert_eq!(geometry.layer_size_norm, [1.0, 1.0]);
         assert_eq!(geometry.layer_velocity, Some([2.0, -3.0]));
         assert_eq!(geometry.active_camera_layer, Some(false));
+    }
+
+    #[test]
+    fn text_metrics_map_animated_glyph_bounds_into_the_scaled_input_buffer() {
+        let mapped = text_metrics_in_buffer(
+            [10.0, 20.0, 110.0, 70.0],
+            40.0,
+            [5.0, 7.0],
+            0.5,
+            [200, 100],
+        ).expect("valid text geometry");
+        assert_eq!(mapped.0, [0.05, 0.17, 0.25, 0.25]);
+        assert_eq!(mapped.1, 20.0);
+    }
+
+    #[test]
+    fn text_metrics_reject_empty_nonfinite_and_oversized_geometry() {
+        assert!(text_metrics_in_buffer([1.0, 1.0, 1.0, 10.0], 20.0, [0.0; 2], 1.0, [100, 100]).is_none());
+        assert!(text_metrics_in_buffer([0.0, 0.0, 10.0, 10.0], f64::NAN, [0.0; 2], 1.0, [100, 100]).is_none());
+        assert!(text_metrics_in_buffer([0.0, 0.0, 10000.0, 10000.0], 20.0, [0.0; 2], 1.0, [100, 100]).is_none());
     }
 
     #[test]
