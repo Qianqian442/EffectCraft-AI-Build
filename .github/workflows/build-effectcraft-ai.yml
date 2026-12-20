@@ -3235,6 +3235,12 @@ jobs:
           unzip -Z1 "$APK" > "$APK_ENTRIES"
           grep -Fxq "AndroidManifest.xml" "$APK_ENTRIES"
           grep -Fxq "resources.arsc" "$APK_ENTRIES"
+          APK_PERMISSIONS="$(aapt dump permissions "$APK")"
+          if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO|FOREGROUND_SERVICE_MICROPHONE)' <<< "$APK_PERMISSIONS"; then
+            echo "The embedded Ae/AM/CapCraft APK must not request camera or microphone access." >&2
+            printf '%s\\n' "$APK_PERMISSIONS" >&2
+            exit 1
+          fi
           grep -Eq '^classes[0-9]*[.]dex$' "$APK_ENTRIES"
           # Keep ARM64 and x86 families; remove only legacy 32-bit ARM binaries.
           if grep -Eq '^lib/armeabi-v7a/' "$APK_ENTRIES"; then
@@ -3247,6 +3253,8 @@ jobs:
           grep -Fxq "lib/arm64-v8a/libeffectcraft-ai-video-worker.so" "$APK_ENTRIES"
           grep -Fxq "lib/arm64-v8a/libeffectcraft_p2p.so" "$APK_ENTRIES"
           grep -Fxq "lib/arm64-v8a/libamengine.so" "$APK_ENTRIES"
+          grep -Fxq "lib/arm64-v8a/libcapcraft_android.so" "$APK_ENTRIES"
+          grep -Fxq "lib/arm64-v8a/libc++_shared.so" "$APK_ENTRIES"
           if grep -Eq '^assets/models/DeepSeek-.*\.gguf$' "$APK_ENTRIES"; then
             echo "DeepSeek GGUF must remain excluded from the host APK." >&2
             exit 1
@@ -3259,6 +3267,7 @@ jobs:
           done < <(grep -E '^classes[0-9]*[.]dex$' "$APK_ENTRIES") > "$P2P_DEX_STRINGS"
           grep -Fq "NativeP2P" "$P2P_DEX_STRINGS"
           grep -Fq "app/absentmotion/MainActivity" "$P2P_DEX_STRINGS"
+          grep -Fq "io/github/artcraftandroid/capcraft/MainActivity" "$P2P_DEX_STRINGS"
           # Rust calls these Android Activity methods through JNI. R8 must retain their
           # exact names and signatures, or file handoff and album export fail at runtime.
           for JNI_METHOD in safRequestStoragePermission safRequestMicrophonePermission safRequestOpen safRequestSave safRequestFolder printDocument safPoll intentPoll intentPending safFilesDir safCommit createGalleryStagingPath startGalleryPublish pollGalleryPublish startTextToSpeech pollTextToSpeech cancelTextToSpeech shareProjectFile shareProjectPackage; do
