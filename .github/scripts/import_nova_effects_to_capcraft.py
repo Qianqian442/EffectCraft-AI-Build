@@ -38,6 +38,11 @@ def patch_picker(path: Path) -> None:
     val sourceId: String,
     val aliases: List<String>,
     val parameterCount: Int,
+    /** Complete canonical parameter schema copied from the shared Nova catalogue. */
+    val paramsJson: String,
+    val sourceStage: String,
+    val executionClass: String,
+    val passCount: Int,
     val implementation: String,
     val adapterId: String?,
 )
@@ -62,6 +67,10 @@ private fun rememberNovaEffectCards(): List<NovaEffectCard> {
                         sourceId = item.optString("source_id"),
                         aliases = List(aliases.length()) { aliases.optString(it) }.filter { it.isNotBlank() },
                         parameterCount = item.optInt("parameter_count"),
+                        paramsJson = (item.optJSONArray("params") ?: JSONArray()).toString(),
+                        sourceStage = item.optString("source_stage"),
+                        executionClass = item.optString("execution_class"),
+                        passCount = item.optInt("pass_count"),
                         implementation = item.optString("implementation"),
                         adapterId = item.optString("adapter_id").takeIf { it.isNotBlank() },
                     )
@@ -271,6 +280,10 @@ def main() -> int:
                 [str(item.get("source_name") or ""), source_id]
             ))[:40],
             "parameter_count": len(item.get("params", [])),
+            "params": item.get("params", []),
+            "source_stage": str(item.get("source_stage") or ""),
+            "execution_class": str(item.get("execution_class") or ""),
+            "pass_count": int(item.get("pass_count") or 0),
             "implementation": str(item.get("source_implementation") or ""),
             "adapter_id": adapter_package,
             "compatibility_license": str(mapping.get("capcraft_license") or "MIT") if mapping else None,
