@@ -95,7 +95,18 @@ class NativeAmNovaSkSLImportTests(unittest.TestCase):
             ]), encoding="utf-8")
 
             items = [
-                {"source_id": "nova.effect.a", "category_id": "nova_color", "notice_zh": "已转换"},
+                {
+                    "source_id": "nova.effect.a",
+                    "name": "源效果 A",
+                    "category_id": "nova_color",
+                    "category_label": "Nova · 颜色",
+                    "source_category": "color",
+                    "source_stage": "image",
+                    "source_implementation": "glsl",
+                    "pass_count": 1,
+                    "params": [{"id": "sourceAmount", "name": "Source Amount", "type": "slider"}],
+                    "notice_zh": "已转换",
+                },
                 {"source_id": "nova.effect.b", "category_id": "nova_blur"},
                 {"source_id": "nova.effect.c", "category_id": "nova_distort"},
             ]
@@ -117,6 +128,14 @@ class NativeAmNovaSkSLImportTests(unittest.TestCase):
             self.assertEqual(a["images"], definitions["converted_a"]["images"])
             self.assertEqual(a["category"], "nova_color")
             self.assertEqual(a["novaSourceId"], "nova.effect.a")
+            self.assertEqual(a["novaSourceName"], "源效果 A")
+            self.assertEqual(a["novaSourceCategoryId"], "nova_color")
+            self.assertEqual(a["novaSourceCategoryLabel"], "Nova · 颜色")
+            self.assertEqual(a["novaSourceCategory"], "color")
+            self.assertEqual(a["novaSourceStage"], "image")
+            self.assertEqual(a["novaSourceImplementation"], "glsl")
+            self.assertEqual(a["novaSourcePassCount"], 1)
+            self.assertEqual(a["novaSourceParams"], items[0]["params"])
             self.assertEqual(a["novaCompatibilityKind"], "source-converted-sksl")
             self.assertTrue(a["novaSkSLValidated"])
             self.assertEqual(b["status"], "pending")
