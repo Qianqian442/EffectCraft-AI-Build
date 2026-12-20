@@ -249,6 +249,40 @@ pub struct EffectRenderTarget {
     pub view: wgpu::TextureView,
 }
 
+const MAX_EFFECT_GROUP_TARGET_BYTES: u64 = 128 * 1024 * 1024;
+
+fn validate_effect_group_target_budget(
+    plan: &GroupExecutionPlan,
+    format: wgpu::TextureFormat,
+) -> Result<u64, String> {
+    let bytes_per_pixel = match format {
+        wgpu::TextureFormat::Rgba32Float => 16u64,
+        wgpu::TextureFormat::Rgba16Float => 8u64,
+        wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb => 4u64,
+        other => return Err(format!("effect group {} uses unsupported render target format {:?}", plan.group_id, other)),
+    };
+    let mut total = 0u64;
+    for pass in &plan.passes {
+        let attachment_count = pass.output_target_names.len().max(1) as u64;
+        let pixels = (pass.output_size.width as u64)
+            .checked_mul(pass.output_size.height as u64)
+            .ok_or_else(|| format!("effect group {} pass {} target size overflow", plan.group_id, pass.pass_id))?;
+        let bytes = pixels
+            .checked_mul(bytes_per_pixel)
+            .and_then(|value| value.checked_mul(attachment_count))
+            .ok_or_else(|| format!("effect group {} pass {} attachment memory overflow", plan.group_id, pass.pass_id))?;
+        total = total.checked_add(bytes)
+            .ok_or_else(|| format!("effect group {} target memory total overflow", plan.group_id))?;
+        if total > MAX_EFFECT_GROUP_TARGET_BYTES {
+            return Err(format!(
+                "effect group {} needs {} bytes of render targets, exceeding the 128 MiB mobile budget",
+                plan.group_id, total
+            ));
+        }
+    }
+    Ok(total)
+}
+
 /// Allocate every intermediate and final target for a planned group in pass order.
 /// Logical intermediate target IDs come from the manifest and may repeat; each pass occurrence
 /// still receives its own physical texture version. The final output gets a group-scoped ID.
@@ -257,6 +291,7 @@ pub fn allocate_effect_group_targets(
     plan: &GroupExecutionPlan,
     format: wgpu::TextureFormat,
 ) -> Result<Vec<Vec<EffectRenderTarget>>, String> {
+    validate_effect_group_target_budget(plan, format)?;
     let mut pass_targets = Vec::with_capacity(plan.passes.len());
     for scheduled in &plan.passes {
         let output_names = if scheduled.output_target_names.is_empty() {
@@ -524,6 +559,26 @@ pub fn encode_effect_pass_chain(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn enforces_mobile_render_target_budget_including_mrt_attachments() {
+        let plan = GroupExecutionPlan {
+            group_id: "budget".into(),
+            passes: vec![
+                crate::effect_bundle_plan::ScheduledPass {
+                    group_id: "budget".into(),
+                    pass_id: "mrt".into(),
+                    output_target: Some("left,right".into()),
+                    output_target_names: vec!["left".into(), "right".into()],
+                    output_size: crate::effect_bundle_plan::PassTargetSize { width: 3840, height: 2160 },
+                    is_final_output: false,
+                },
+            ],
+        };
+        let error = validate_effect_group_target_budget(&plan, wgpu::TextureFormat::Rgba32Float)
+            .expect_err("two full-resolution FP32 attachments exceed the mobile budget");
+        assert!(error.contains("128 MiB mobile budget"));
+    }
 
     #[test]
     fn rejects_texture_sampler_binding_collision() {
