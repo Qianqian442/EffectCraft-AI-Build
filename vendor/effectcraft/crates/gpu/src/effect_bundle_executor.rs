@@ -263,7 +263,7 @@ fn validate_effect_group_target_budget(
     };
     let mut total = 0u64;
     for pass in &plan.passes {
-        let attachment_count = pass.output_target_names.len().max(1) as u64;
+        let attachment_count = pass.output_attachment_count as u64;
         let pixels = (pass.output_size.width as u64)
             .checked_mul(pass.output_size.height as u64)
             .ok_or_else(|| format!("effect group {} pass {} target size overflow", plan.group_id, pass.pass_id))?;
@@ -294,11 +294,18 @@ pub fn allocate_effect_group_targets(
     validate_effect_group_target_budget(plan, format)?;
     let mut pass_targets = Vec::with_capacity(plan.passes.len());
     for scheduled in &plan.passes {
-        let output_names = if scheduled.output_target_names.is_empty() {
+        let mut output_names = if scheduled.output_target_names.is_empty() {
             vec![format!("{}::final", plan.group_id)]
         } else {
             scheduled.output_target_names.clone()
         };
+        if output_names.len() > scheduled.output_attachment_count {
+            return Err(format!("effect group {} pass {} declares more logical targets than shader attachments", plan.group_id, scheduled.pass_id));
+        }
+        while output_names.len() < scheduled.output_attachment_count {
+            let index = output_names.len();
+            output_names.push(format!("{}::{}::transient_{}", plan.group_id, scheduled.pass_id, index));
+        }
         let mut targets = Vec::with_capacity(output_names.len());
         for id in output_names {
             let texture = create_effect_render_target(
@@ -441,7 +448,7 @@ fn validate_planned_pass_order(plan: &GroupExecutionPlan, draws: &[EffectPassDra
                 plan.group_id, draw.id, scheduled.output_target, draw.output_target
             ));
         }
-        let expected_outputs = scheduled.output_target_names.len().max(1);
+        let expected_outputs = scheduled.output_attachment_count;
         if draw.outputs.len() != expected_outputs {
             return Err(format!(
                 "effect group {} pass {} planned {} color outputs but received {}",
@@ -570,6 +577,7 @@ mod tests {
                     pass_id: "mrt".into(),
                     output_target: Some("left,right".into()),
                     output_target_names: vec!["left".into(), "right".into()],
+                    output_attachment_count: 2,
                     output_size: crate::effect_bundle_plan::PassTargetSize { width: 3840, height: 2160 },
                     is_final_output: false,
                 },
@@ -621,6 +629,7 @@ mod tests {
                     group_id: "blur".into(), pass_id: "downsample".into(),
                     output_target: Some("half".into()),
                     output_target_names: vec!["half".into()],
+                    output_attachment_count: 1,
                     output_size: crate::effect_bundle_plan::PassTargetSize { width: 10, height: 10 },
                     is_final_output: false,
                 },
@@ -628,6 +637,7 @@ mod tests {
                     group_id: "blur".into(), pass_id: "finish".into(),
                     output_target: None,
                     output_target_names: vec![],
+                    output_attachment_count: 1,
                     output_size: crate::effect_bundle_plan::PassTargetSize { width: 20, height: 20 },
                     is_final_output: true,
                 },
@@ -686,6 +696,7 @@ mod gpu_texture_handoff_tests {
                         pass_id: "producer".into(),
                         output_target: Some("intermediate,metadata".into()),
                         output_target_names: vec!["intermediate".into(), "metadata".into()],
+                        output_attachment_count: 2,
                         output_size: PassTargetSize { width: 8, height: 8 },
                         is_final_output: false,
                     },
@@ -694,6 +705,7 @@ mod gpu_texture_handoff_tests {
                         pass_id: "consumer".into(),
                         output_target: None,
                         output_target_names: vec![],
+                        output_attachment_count: 1,
                         output_size: PassTargetSize { width: 8, height: 8 },
                         is_final_output: true,
                     },
