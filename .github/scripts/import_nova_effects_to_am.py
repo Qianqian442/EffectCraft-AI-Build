@@ -444,6 +444,14 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
             raise SystemExit(f"{source_id}: expected one Nova definition, found {len(matches)}")
         target_path, target = matches[0]
 
+        # Source-converted Nova SkSL already came from the original XML and passed
+        # the pinned AM compiler + uniform lint. Never overwrite it with a fallback
+        # approximation or count it as a clean-room crosswalk adapter.
+        if target.get("novaSkSLValidated") is True and target.get("novaCompatibilityKind") == "source-converted-sksl":
+            target["status"] = "ok"
+            target_path.write_text(json.dumps(target, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            continue
+
         # Keep a pre-existing native renderer/parameter schema when one exists.
         # Otherwise use the explicit clean-room MIT SkSL adapter. In both cases
         # retain the stable Nova source identity and expose the layout-native UI.
