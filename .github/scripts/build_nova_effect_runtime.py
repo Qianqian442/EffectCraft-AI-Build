@@ -997,7 +997,7 @@ def is_auto_gles_candidate(
     if sampler_names - set(texture_ids) - function_sampler_names:
         return False
     # Every declared sampler is an alias of the same 2D current-frame input.
-    for texture_id in texture_ids:
+    for texture_id in set(texture_ids) | function_sampler_names:
         for call in re.finditer(
             rf"\btexture\s*\(\s*{re.escape(texture_id)}\s*,([^;]+?)\)",
             shader_source,
@@ -1067,7 +1067,7 @@ def auto_gles_candidate_rejection_reason(
     ))
     if sampler_names - set(texture_ids) - function_sampler_names:
         return "undeclared_external_sampler"
-    for texture_id in texture_ids:
+    for texture_id in set(texture_ids) | function_sampler_names:
         for call in re.finditer(
             rf"\btexture\s*\(\s*{re.escape(texture_id)}\s*,([^;]+?)\)",
             shader_source,
