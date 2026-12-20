@@ -759,7 +759,12 @@ mod tests {
         });
         if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
             groups[0].passes[0].target = Some("buffer0".to_string());
-            groups[0].passes[1].target = Some("buffer0".to_string());
+            groups[0].passes.push(EffectPass {
+                id: "rewrite_buffer0".to_string(),
+                source: "shaders/second.frag".to_string(),
+                target: Some("buffer0".to_string()),
+                scale: 1.0,
+            });
             groups[0].passes.push(EffectPass {
                 id: "finish".to_string(),
                 source: "shaders/second.frag".to_string(),
