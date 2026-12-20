@@ -126,6 +126,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # The pinned helper hard-codes Apple's executable-path source. Select
+          # Skia's POSIX implementation on this Ubuntu runner before compiling.
+          python3 - <<'PY'
+          from pathlib import Path
+          script = Path("absentmotion/tools/sksl_check/build.sh")
+          text = script.read_text(encoding="utf-8")
+          mac = "src/utils/SkGetExecutablePath_mac.cpp"
+          posix = "src/utils/SkGetExecutablePath_posix.cpp"
+          skia = Path("absentmotion/third_party/skia")
+          if mac not in text:
+              raise SystemExit("pinned SkSL build script no longer contains the expected platform source")
+          if not (skia / posix).is_file():
+              raise SystemExit("pinned Skia checkout has no POSIX executable-path implementation")
+          script.write_text(text.replace(mac, posix), encoding="utf-8")
+          PY
           bash absentmotion/tools/sksl_check/build.sh
           test -x absentmotion/build/sksl_check/sksl_check
 
