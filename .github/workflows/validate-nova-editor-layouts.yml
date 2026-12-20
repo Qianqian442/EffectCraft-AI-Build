@@ -27,6 +27,12 @@ jobs:
           repository: storytold/effectcraft
           ref: v0.21.1
           path: upstream/effectcraft
+      - name: Check out the exact pinned Android builder used by the APK workflow
+        uses: actions/checkout@v4
+        with:
+          repository: MostafaXS1/artcraft-android
+          ref: ff30d8999efe7ba40b74bd593ff9ddc5a1978fb4
+          path: artcraft-builder
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -54,6 +60,7 @@ jobs:
       - name: Apply the same persistent layout switch and native UI bridge used by the APK workflow
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
+          ARTCRAFT_BUILDER_DIR: ${{ github.workspace }}/artcraft-builder
         run: |
           python3 .github/scripts/add_home_layout_switch.py
           python3 .github/scripts/wire_native_layout_ui.py
