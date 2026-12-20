@@ -72,6 +72,12 @@ jobs:
           XML_COUNT="$(find "$SOURCE_ROOT/effects_xml" -maxdepth 1 -type f -name '*.xml' | wc -l)"
           test "$XML_COUNT" -eq 1997
           test -s "$SOURCE_ROOT/effects_catalog.csv"
+          TEXTURE_ROOT="$(find "$SOURCE_ROOT" -type d -name textures -print -quit)"
+          if [ -z "$TEXTURE_ROOT" ]; then
+            echo "No textures directory was found beside the source XML; native conversion cannot resolve image inputs."
+            exit 1
+          fi
+          echo "NOVA_TEXTURE_ROOT=$TEXTURE_ROOT" >> "$GITHUB_ENV"
           LICENSE_FILE="$(find "$SOURCE_ROOT" -maxdepth 4 -type f -name LICENSE -print -quit || true)"
           if [ -n "$LICENSE_FILE" ]; then
             cp "$LICENSE_FILE" build-assets/.artifacts/NOVA-EFFECTS-MIT-LICENSE.txt
@@ -87,6 +93,7 @@ jobs:
           python3 absentmotion/tools/alight_fx/convert.py \
             "$NOVA_SOURCE_ROOT/effects_xml" \
             "$RUNNER_TEMP/nova-am-sksl" \
+            --textures "$NOVA_TEXTURE_ROOT" \
             --author "ArtCraft Team and the EffectCraft contributors" \
             --licence "MIT"
           test -s "$RUNNER_TEMP/convert.json"
