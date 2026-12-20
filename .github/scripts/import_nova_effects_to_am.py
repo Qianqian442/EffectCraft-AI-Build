@@ -546,14 +546,23 @@ def apply_native_am_sksl_conversion(
         raise SystemExit("The shared Nova visual catalogue contains missing or duplicate source IDs")
 
     linked: dict[str, Path] = {}
-    for path in effects_dir.glob("*.json"):
+    index_path = effects_dir / "index.json"
+    if not index_path.is_file():
+        raise SystemExit("AM EffectCatalog index is missing before native SkSL import")
+    indexed_keys = json.loads(index_path.read_text(encoding="utf-8"))
+    for key in indexed_keys:
+        path = effects_dir / f"{key}.json"
+        if not path.is_file():
+            continue
         try:
             definition = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
         source_id = str(definition.get("novaSourceId", "")).strip().casefold()
         if source_id and source_id in expected:
-            linked.setdefault(source_id, path)
+            if source_id in linked:
+                raise SystemExit(f"Duplicate indexed AM definitions exist for Nova source ID {source_id}")
+            linked[source_id] = path
 
     converted = 0
     preserved_native = 0
