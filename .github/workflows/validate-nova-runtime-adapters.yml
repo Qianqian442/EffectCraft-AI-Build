@@ -40,3 +40,7 @@ jobs:
       - name: Run structural multipass and multisampler regressions
         run: |
           python -m unittest discover -s tests -p 'test_nova_*_adapter.py' -v
+
+  am-native-sksl:
+    name: Validate all Nova visuals with native AM SkSL compiler
+    uses: ./.github/workflows/validate-nova-am-native-sksl-conversion.yml
