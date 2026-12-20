@@ -988,7 +988,13 @@ def is_auto_gles_candidate(
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return False
     sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
-    if sampler_names - set(texture_ids):
+    # Legacy helper functions may accept a sampler2D parameter and receive the
+    # already-bound content sampler (for example BlurH(inputImg, uv, ...)).
+    # Such local function parameters are not additional host textures.
+    function_sampler_names = set(re.findall(
+        r"\bsampler2D\s+([A-Za-z_]\w*)\s*(?=[,])", shader_source
+    ))
+    if sampler_names - set(texture_ids) - function_sampler_names:
         return False
     # Every declared sampler is an alias of the same 2D current-frame input.
     for texture_id in texture_ids:
@@ -1056,7 +1062,10 @@ def auto_gles_candidate_rejection_reason(
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
         return "unsupported_host_uniform"
     sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
-    if sampler_names - set(texture_ids):
+    function_sampler_names = set(re.findall(
+        r"\bsampler2D\s+([A-Za-z_]\w*)\s*(?=[,])", shader_source
+    ))
+    if sampler_names - set(texture_ids) - function_sampler_names:
         return "undeclared_external_sampler"
     for texture_id in texture_ids:
         for call in re.finditer(
