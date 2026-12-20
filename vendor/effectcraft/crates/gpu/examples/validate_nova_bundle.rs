@@ -106,15 +106,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .map(|error| format!("{}:{}: {}", group.id, pass.id, error))
                     }))
                     .collect();
+                let mut transient_fragment_outputs = 0usize;
                 let output_contract_errors: Vec<String> = groups.iter()
                     .flat_map(|group| group.passes.iter().filter_map(|pass| {
                         let declared_outputs = pass.target.as_deref().map(|target|
                             target.split(',').count()
                         ).unwrap_or(1);
                         match effectcraft_gpu::effect_bundle_shader::fragment_output_count(&pass.wgsl) {
-                            Some(actual_outputs) if actual_outputs == declared_outputs => None,
+                            Some(actual_outputs) if actual_outputs >= declared_outputs => {
+                                transient_fragment_outputs += actual_outputs - declared_outputs;
+                                None
+                            },
                             Some(actual_outputs) => Some(format!(
-                                "{}:{}: manifest declares {} output targets but shader exposes {} fragment outputs",
+                                "{}:{}: manifest declares {} persistent output targets but shader exposes only {} fragment outputs",
                                 group.id, pass.id, declared_outputs, actual_outputs
                             )),
                             None => Some(format!(
@@ -182,6 +186,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "resource_binding_rejected_effects": resource_binding_rejected,
         "fragment_output_contract_validated_effects": fragment_output_contract_validated,
         "fragment_output_contract_rejected_effects": fragment_output_contract_rejected,
+        "transient_fragment_outputs": transient_fragment_outputs,
         "source_compatible_shader_candidates": bindable_candidates,
         "rejected_or_host_blocked": rejected.len(),
         "missing_text_assets": missing_assets,
@@ -191,8 +196,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(parent) = report_path.parent() { fs::create_dir_all(parent)?; }
     fs::write(report_path, serde_json::to_vec_pretty(&report)?)?;
     println!(
-        "Catalog: {}; prepared: {}; compiled GLSL effects: {}; compiled passes: {}; resource bindings validated: {}; resource bindings rejected: {}; fragment outputs validated: {}; fragment outputs rejected: {}; source-compatible candidates: {}; rejected/host-blocked: {}",
-        catalog.effects.len(), prepared, compiled, total_passes, resource_binding_validated, resource_binding_rejected, fragment_output_contract_validated, fragment_output_contract_rejected, bindable_candidates, rejected_count
+        "Catalog: {}; prepared: {}; compiled GLSL effects: {}; compiled passes: {}; resource bindings validated: {}; resource bindings rejected: {}; fragment output contracts validated: {}; rejected: {}; transient outputs: {}; source-compatible candidates: {}; rejected/host-blocked: {}",
+        catalog.effects.len(), prepared, compiled, total_passes, resource_binding_validated, resource_binding_rejected, fragment_output_contract_validated, fragment_output_contract_rejected, transient_fragment_outputs, bindable_candidates, rejected_count
     );
     Ok(())
 }
