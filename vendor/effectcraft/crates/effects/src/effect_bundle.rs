@@ -127,9 +127,9 @@ pub struct EffectPass {
 }
 
 impl EffectPass {
-    /// The output texture names written by this pass. Nova source manifests can declare MRT
-    /// targets as a comma-separated list; this preserves that source metadata without implying
-    /// that the current single-attachment GPU host can execute it.
+    /// The logical output texture names written by this pass. Nova source manifests declare
+    /// MRT targets as a comma-separated list in fragment location order; extra shader outputs are
+    /// allocated as transient attachments by the GPU host.
     pub fn output_targets(&self) -> impl Iterator<Item = &str> {
         self.target
             .as_deref()
@@ -729,7 +729,7 @@ mod tests {
     }
 
     #[test]
-    fn preserves_multiple_render_target_names_without_claiming_host_support() {
+    fn validates_multiple_render_target_names_and_output_limits() {
         let mut manifest = valid_manifest();
         if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
             groups[0].passes[0].target = Some("agN0,agN1".to_string());
