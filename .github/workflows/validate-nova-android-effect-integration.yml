@@ -460,6 +460,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Run Nova ten-pass GPU memory guard regression on the host
+        run: cargo test --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-effects multipass_allocations_are_bounded_for_mobile_gpu_memory -- --nocapture
+
       - name: Install Android Rust target
         run: rustup target add aarch64-linux-android
 
