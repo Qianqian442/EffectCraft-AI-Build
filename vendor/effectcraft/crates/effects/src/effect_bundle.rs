@@ -125,6 +125,22 @@ pub struct EffectPass {
     pub scale: f32,
 }
 
+impl EffectPass {
+    /// The output texture names written by this pass. Nova source manifests can declare MRT
+    /// targets as a comma-separated list; this preserves that source metadata without implying
+    /// that the current single-attachment GPU host can execute it.
+    pub fn output_targets(&self) -> impl Iterator<Item = &str> {
+        self.target
+            .as_deref()
+            .into_iter()
+            .flat_map(|targets| targets.split(',').map(str::trim))
+    }
+
+    pub fn requires_multiple_render_targets(&self) -> bool {
+        self.output_targets().count() > 1
+    }
+}
+
 fn default_pass_scale() -> f32 {
     1.0
 }
@@ -479,8 +495,12 @@ impl EffectBundleManifest {
                         if !pass.scale.is_finite() || !(0.00390625..=1.0).contains(&pass.scale) {
                             return Err(format!("effect {} pass {} has an unsafe resolution scale", self.id, pass.id));
                         }
-                        if let Some(target) = &pass.target {
-                            if index + 1 == group.passes.len() || !valid_identifier(target) || !targets.insert(target.as_str()) {
+                        if pass.target.is_some() {
+                            if index + 1 == group.passes.len() {
+                                return Err(format!("effect {} pass {} has an invalid or repeated target", self.id, pass.id));
+                            }
+                            let output_targets: Vec<&str> = pass.output_targets().collect();
+                            if output_targets.is_empty() || output_targets.iter().any(|target| !valid_identifier(target) || !targets.insert(*target)) {
                                 return Err(format!("effect {} pass {} has an invalid or repeated target", self.id, pass.id));
                             }
                         } else if index + 1 != group.passes.len() {
@@ -702,6 +722,32 @@ mod tests {
             groups[0].passes[0].target = None;
         }
         assert!(manifest.validate().is_err());
+    }
+
+    #[test]
+    fn preserves_multiple_render_target_names_without_claiming_host_support() {
+        let mut manifest = valid_manifest();
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some("agN0,agN1".to_string());
+            groups[0].passes.push(EffectPass {
+                id: "finish".to_string(),
+                source: "shaders/test.frag".to_string(),
+                target: None,
+                scale: 1.0,
+            });
+        }
+        assert!(manifest.validate().is_ok());
+        let EffectRenderer::Glsl { groups, .. } = &manifest.runtime.renderer else {
+            panic!("test manifest must be GLSL");
+        };
+        let pass = &groups[0].passes[0];
+        assert!(pass.requires_multiple_render_targets());
+        assert_eq!(pass.output_targets().collect::<Vec<_>>(), vec!["agN0", "agN1"]);
+
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some("agN0,agN0".to_string());
+        }
+        assert!(manifest.validate().is_err(), "duplicate MRT target names must be rejected");
     }
 
     #[test]
