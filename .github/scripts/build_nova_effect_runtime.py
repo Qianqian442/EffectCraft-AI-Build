@@ -739,14 +739,6 @@ GLSL_HOST_UNIFORMS = {
     # Normalized layer rectangle in the current input buffer (center uses source Y-up coordinates).
     "acLayerCenterNorm": ("vec2", "Vec2"),
     "acLayerSizeNorm": ("vec2", "Vec2"),
-    # Effect-space and composition-space geometry, derived from the live renderer host.
-    "acTamanhoDaTela": ("vec2", "Vec2"),
-    "acTamanhoDaCamada": ("vec2", "Vec2"),
-    "acCentroDaCamada": ("vec2", "Vec2"),
-    "acCentroDaCamadaNorm": ("vec2", "Vec2"),
-    "acEntradaAlemDaTela": ("vec2", "Vec2"),
-    "acEntradaDePe": ("int", "Int"),
-    "acParaTela": ("mat3", "Mat3"),
     "acLayerToScreen": ("mat4", "Mat4"),
     # Nova CC effects use the layer rectangle within the current input buffer.
     "acCamada": ("vec2", "Vec2"),
@@ -760,7 +752,9 @@ GLSL_HOST_UNIFORMS = {
 # Normalize identifiers before classification and source generation so no fake uniforms are emitted.
 GLSL_HOST_ALIASES = {
     "acLayerNorm": "acScreenNorm",
+    "acTamanhoDaTela": "acScreenSize",
     "acProporcaoDoNode": "acAspect",
+    "acTamanhoDaCamada": "acLayerSize",
     # Source SDK iteration index is the current GLES pass index.
     "acIteration": "acPass",
 }
@@ -792,20 +786,6 @@ def normalize_nodevideo_viewport_ratio(shader_source: str) -> str:
 def normalize_gles_host_symbols(shader_source: str) -> str:
     for source_name, host_name in GLSL_HOST_ALIASES.items():
         shader_source = re.sub(rf"\b{re.escape(source_name)}\b", host_name, shader_source)
-
-    # Source SDK screen queries use a projective buffer-UV → composition-UV matrix.
-    # This helper is injected only where requested and never substitutes an identity transform.
-    if re.search(r"\bacTela\s*\(", shader_source):
-        shader_source = re.sub(r"\bacTela\s*\(", "nova_acTela(", shader_source)
-        helper = """
-vec2 nova_acTela(vec2 p) {
-    vec3 q = acParaTela * vec3(p, 1.0);
-    float w = abs(q.z) < 1e-6 ? -1e-6 : q.z;
-    return q.xy / w;
-}
-"""
-        if "vec2 nova_acTela(vec2 p)" not in shader_source:
-            shader_source = helper + "\n" + shader_source
 
     # Nova's CC effects accept points in normalized layer space. Map them into
     # the actual current input buffer using the layer size and Buf.offset,

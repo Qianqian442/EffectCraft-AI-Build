@@ -521,11 +521,6 @@ pub trait EffectHost: Sync {
         None
     }
 
-    /// Composition dimensions in pixels. Hosts that cannot provide a reliable size leave this unavailable.
-    fn comp_size(&self) -> Option<[u32; 2]> {
-        None
-    }
-
     /// Layer `id` with its masks but none of its effects (a layer parameter's "Masks" choice).
     /// Defaults to the plain source.
     fn layer_masks(&self, id: u64) -> Option<LayerPixels> {

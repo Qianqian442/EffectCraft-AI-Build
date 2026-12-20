@@ -24,6 +24,7 @@ pub(super) struct ScreenGeometry {
     pub layer_center_norm: [f32; 2],
     pub layer_size_pixels: [f32; 2],
     pub input_expansion: [f32; 2],
+    pub input_upright: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -350,9 +351,21 @@ fn screen_geometry(
         (offset[1] + layer_size[1] * scale * 0.5) / f64::from(height),
     ];
     let center_screen = transform_point_mat3(uv_matrix, layer_center_buffer)?;
+    // Measure the actual input-buffer footprint after the effect-to-composition
+    // transform. A source rectangle's size cannot reveal an upstream Tiles expansion.
+    let corners = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+    let mut min_screen = [f64::INFINITY; 2];
+    let mut max_screen = [f64::NEG_INFINITY; 2];
+    for corner in corners {
+        let point = transform_point_mat3(uv_matrix, corner)?;
+        for axis in 0..2 {
+            min_screen[axis] = min_screen[axis].min(point[axis]);
+            max_screen[axis] = max_screen[axis].max(point[axis]);
+        }
+    }
     let input_expansion = [
-        f64::from(width) / (layer_size[0] * scale),
-        f64::from(height) / (layer_size[1] * scale),
+        max_screen[0] - min_screen[0],
+        max_screen[1] - min_screen[1],
     ];
     if layer_center_buffer.iter().chain(input_expansion.iter()).any(|v| !v.is_finite())
         || input_expansion.iter().any(|v| *v <= 0.0 || *v > 64.0)
@@ -360,6 +373,11 @@ fn screen_geometry(
     {
         return None;
     }
+
+    // A unit mapping means the input is already aligned with the composition frame.
+    let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    let input_upright = uv_matrix.iter().flatten().zip(identity.iter().flatten())
+        .all(|(actual, expected)| (actual - expected).abs() <= 1e-6);
 
     // GLES consumes matrices in column-major order; keep the math above row-major.
     let gl_matrix = [
@@ -377,6 +395,7 @@ fn screen_geometry(
         layer_center_norm: [center_screen[0] as f32, (1.0 - center_screen[1]) as f32],
         layer_size_pixels: [layer_size[0] as f32, layer_size[1] as f32],
         input_expansion: [input_expansion[0] as f32, input_expansion[1] as f32],
+        input_upright,
     })
 }
 
@@ -575,8 +594,24 @@ mod tests {
         assert_eq!(geometry.composition_size, [100.0, 100.0]);
         assert_eq!(geometry.layer_size_pixels, [100.0, 100.0]);
         assert_eq!(geometry.input_expansion, [2.0, 2.0]);
+        assert!(!geometry.input_upright);
         assert!((geometry.transform[6] + 0.4).abs() < 1e-6);
         assert!((geometry.transform[7] + 0.3).abs() < 1e-6);
+    }
+
+    #[test]
+    fn screen_geometry_marks_an_already_aligned_composition_input_upright() {
+        let geometry = screen_geometry(
+            Some([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]),
+            Some([1920, 1080]),
+            [1920.0, 1080.0],
+            [0.0, 0.0],
+            1.0,
+            [1920, 1080],
+        ).expect("aligned composition input");
+        assert!(geometry.input_upright);
+        assert_eq!(geometry.input_expansion, [1.0, 1.0]);
+        assert_eq!(geometry.transform, [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
     }
 
     #[test]

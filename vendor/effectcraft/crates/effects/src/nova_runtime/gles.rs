@@ -794,7 +794,9 @@ impl GlesState {
                     "acEntradaAlemDaTela" => {
                         if let Some(g) = screen_geometry { glUniform2f(location, g.input_expansion[0], g.input_expansion[1]); }
                     },
-                    "acEntradaDePe" => glUniform1i(location, 1),
+                    "acEntradaDePe" => {
+                        if let Some(g) = screen_geometry { glUniform1i(location, if g.input_upright { 1 } else { 0 }); }
+                    },
                     "acParaTela" => {
                         if let Some(g) = screen_geometry { glUniformMatrix3fv(location, 1, 0, g.transform.as_ptr()); }
                     },
