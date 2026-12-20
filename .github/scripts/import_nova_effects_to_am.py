@@ -596,6 +596,18 @@ def apply_native_am_sksl_conversion(
             continue
 
         source_id = str(item["source_id"])
+        # Preserve the canonical NE schema/category beside the AM-native schema.
+        # AM params remain the actual SkSL uniform contract; source params are retained
+        # separately so Ae/AM/CapCraft can reconcile the same stable source ID.
+        target["novaSourceId"] = source_id
+        target["novaSourceName"] = str(item.get("name") or target.get("name") or "")
+        target["novaSourceCategoryId"] = str(item.get("category_id") or "nova_other")
+        target["novaSourceCategoryLabel"] = str(item.get("category_label") or "Nova · 其他")
+        target["novaSourceCategory"] = str(item.get("source_category") or "other")
+        target["novaSourceParams"] = item.get("params", [])
+        target["novaSourceStage"] = str(item.get("source_stage") or "")
+        target["novaSourceImplementation"] = str(item.get("source_implementation") or "")
+        target["novaSourcePassCount"] = int(item.get("pass_count") or 0)
         target["params"] = params
         target["sksl"] = shader
         target["category"] = str(item.get("category_id") or target.get("category") or "other")
