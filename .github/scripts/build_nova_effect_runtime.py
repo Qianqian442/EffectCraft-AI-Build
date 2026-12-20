@@ -316,6 +316,79 @@ def texture_source_type(node: ET.Element) -> str | None:
     return node.get("src") or node.get("srcType")
 
 
+def prune_unreferenced_pass_buffers(
+    source_stage: str,
+    source_impl: str,
+    xml_root: ET.Element | None,
+    shader_source: str,
+) -> list[str]:
+    """Remove dead buffer-only prepasses when the shader has no dependency on them.
+
+    This is deliberately narrower than general multipass support: every pass must
+    only write one declared buffer, no pass may invoke a nested effect or blend
+    mode, the shader must not branch on acPass, and none of the buffer names may
+    appear in executable shader text. Removing such writes preserves the final
+    image while allowing the remaining shader to use the normal single-pass path.
+    """
+    if source_stage != "image" or source_impl != "glsl" or xml_root is None or not shader_source:
+        return []
+    code = _mask_glsl_comments(shader_source)
+    if re.search(r"\\bacPass\\b", code):
+        return []
+    # The generated GLES wrapper owns the global fragColor output. Do not admit
+    # sources that declare a same-named local and then write gl_FragColor.
+    if re.search(r"\\b(?:vec4|float|int|bool)\\s+fragColor\\b", code):
+        return []
+
+    params_node = xml_root.find("params")
+    passes_node = xml_root.find("passes")
+    if params_node is None or passes_node is None:
+        return []
+    pass_nodes = list(passes_node)
+    if len(pass_nodes) < 2 or len(pass_nodes) > 16:
+        return []
+    textures = [node for node in list(params_node) if node.tag.lower() == "texture"]
+    texture_ids = [node.get("id", "") for node in textures]
+    if not texture_ids or len(set(texture_ids)) != len(texture_ids):
+        return []
+    input_nodes = [
+        node for node in textures
+        if node.get("id") == "inputImg" and texture_source_type(node) == "content"
+    ]
+    buffer_nodes = [
+        node for node in textures
+        if node.get("id") != "inputImg" and texture_source_type(node) == "buffer"
+    ]
+    if len(input_nodes) != 1 or len(buffer_nodes) != len(textures) - 1 or not buffer_nodes:
+        return []
+    if any(
+        node.get("src") and node.get("srcType") and node.get("src") != node.get("srcType")
+        for node in textures
+    ):
+        return []
+    if any(set(node.attrib) - {"id", "src", "srcType", "label", "group", "empty"} for node in buffer_nodes):
+        return []
+
+    buffer_ids = {node.get("id", "") for node in buffer_nodes}
+    targets = []
+    for node in pass_nodes:
+        if node.tag.lower() != "pass" or set(node.attrib) != {"target"} or list(node):
+            return []
+        target = (node.get("target") or "").strip()
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", target):
+            return []
+        targets.append(target)
+    if len(set(targets)) != len(targets) or set(targets) != buffer_ids:
+        return []
+    if any(re.search(rf"\\b{re.escape(ident)}\\b", code) for ident in buffer_ids):
+        return []
+
+    for node in buffer_nodes:
+        params_node.remove(node)
+    xml_root.remove(passes_node)
+    return sorted(buffer_ids)
+
+
 def texture_runtime_scale(node: ET.Element) -> float:
     """Resolve a declared intermediate-buffer scale or downsample factor.
 
@@ -1395,6 +1468,14 @@ def main() -> int:
                             shader_source = normalize_gles_host_symbols(shader_source)
                             shader_source = normalize_nodevideo_viewport_ratio(shader_source)
                             shader_source = normalize_reorient_sphere_orientation(shader_source, xml_root)
+                        # Delete only provably dead buffer prepasses. These passes are
+                        # never referenced by the shader and have no nested effect/blend side effects.
+                        prune_unreferenced_pass_buffers(
+                            (item.get("stage") or "image").strip().lower(),
+                            (item.get("impl") or "none").strip().lower(),
+                            xml_root,
+                            shader_source,
+                        )
                         passes_node = xml_root.find("passes")
                         pass_count = len(list(passes_node)) if passes_node is not None else 0
                         # Normalize only the single-pass, one-content-input contract.
