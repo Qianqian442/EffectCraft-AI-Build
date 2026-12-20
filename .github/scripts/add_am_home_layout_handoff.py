@@ -32,7 +32,7 @@ def patch_home(path: Path) -> None:
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    listOf("Ae", "AM", "CapCraft").forEach { layout ->
+                    listOf("Ae" to "Ae", "am布局" to "AM", "CapCraft" to "CapCraft").forEach { (label, layout) ->
                         val selected = layout == "AM"
                         Surface(
                             modifier = Modifier.weight(1f).height(38.dp)
@@ -42,7 +42,7 @@ def patch_home(path: Path) -> None:
                             shape = RoundedCornerShape(11.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text(layout, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
