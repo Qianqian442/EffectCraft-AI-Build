@@ -578,6 +578,17 @@ mod tests {
         let error = validate_effect_group_target_budget(&plan, wgpu::TextureFormat::Rgba32Float)
             .expect_err("two full-resolution FP32 attachments exceed the mobile budget");
         assert!(error.contains("128 MiB mobile budget"));
+
+        let mut safe_plan = plan;
+        safe_plan.passes[0].output_size = crate::effect_bundle_plan::PassTargetSize {
+            width: 1280,
+            height: 720,
+        };
+        let safe_bytes = validate_effect_group_target_budget(
+            &safe_plan,
+            wgpu::TextureFormat::Rgba32Float,
+        ).expect("two HD FP32 attachments fit the 128 MiB mobile budget");
+        assert_eq!(safe_bytes, 1280 * 720 * 16 * 2);
     }
 
     #[test]
