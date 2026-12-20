@@ -29,6 +29,27 @@ def safe_asset_path(value: str) -> PurePosixPath | None:
     return path
 
 
+def normalize_api_v2_shader_dialects(catalog: dict) -> dict:
+    """Normalize importer dialect spellings to the exact Rust API-v2 serde enum tags."""
+    aliases = {
+        "glsl_es_100": "glsl_es100",
+        "glsl_es_300": "glsl_es300",
+        "glsl_es_310": "glsl_es310",
+    }
+    changed: dict[str, int] = {}
+    for effect in catalog.get("effects", []):
+        runtime = effect.get("runtime")
+        renderer = runtime.get("renderer") if isinstance(runtime, dict) else None
+        if not isinstance(renderer, dict) or renderer.get("kind") != "glsl":
+            continue
+        dialect = renderer.get("dialect")
+        normalized = aliases.get(dialect)
+        if normalized is not None and normalized != dialect:
+            renderer["dialect"] = normalized
+            changed[dialect] = changed.get(dialect, 0) + 1
+    return changed
+
+
 def extract_declared_assets(archive_path: Path, catalog: dict, assets_dir: Path) -> dict:
     """Copy only manifest-declared assets from the ZIP; never extract arbitrary ZIP paths."""
     assets_dir.mkdir(parents=True, exist_ok=True)
@@ -99,6 +120,8 @@ def main() -> int:
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     catalog, report = importer.import_archive(str(args.archive))
+    dialect_normalization = normalize_api_v2_shader_dialects(catalog)
+    report["api_v2_dialect_normalization"] = dialect_normalization
     effects = catalog.get("effects", [])
     if len(effects) != args.expected_effects:
         raise SystemExit(
