@@ -185,7 +185,13 @@ def patch_effect_registry(effectcraft: Path) -> None:
     let mut v: Vec<&'static EffectSpec> = registry().iter().collect();
     v.extend(plugins);
     #[cfg(target_os = "android")]
-    v.extend(nova_runtime::runnable().iter());
+    {
+        // The browser receives the same 1,991-row Nova catalogue as AM and CapCraft.
+        // Only runnable() IDs are resolvable through find()/effect.apply; catalog_only()
+        // entries are discovery cards with their source parameters and categories.
+        v.extend(nova_runtime::runnable().iter());
+        v.extend(nova_runtime::catalog_only().iter());
+    }
     v.sort_by(|a, b| a.category.cmp(b.category).then(a.name.cmp(b.name)));
     v
 }"""
@@ -204,7 +210,10 @@ def patch_effect_registry(effectcraft: Path) -> None:
     let mut v: Vec<&'static str> = CATEGORIES.to_vec();
     let mut extra: Vec<&'static str> = plugin::plugins().iter().map(|s| s.category).filter(|c| !CATEGORIES.contains(c)).collect();
     #[cfg(target_os = "android")]
-    extra.extend(nova_runtime::runnable().iter().map(|s| s.category).filter(|c| !CATEGORIES.contains(c)));
+    {
+        extra.extend(nova_runtime::runnable().iter().map(|s| s.category).filter(|c| !CATEGORIES.contains(c)));
+        extra.extend(nova_runtime::catalog_only().iter().map(|s| s.category).filter(|c| !CATEGORIES.contains(c)));
+    }
     extra.sort_unstable();
     extra.dedup();
     v.extend(extra);
@@ -213,6 +222,31 @@ def patch_effect_registry(effectcraft: Path) -> None:
     if new_categories not in source:
         source = replace_once(source, old_categories, new_categories, "Android Nova effect categories")
 
+    browser_api = """
+
+/// Find an effect for display in the browser, including Nova catalogue-only entries.
+/// This is deliberately separate from find(): catalogue-only definitions must not be applied.
+pub fn find_for_browser(id: &str) -> Option<&'static EffectSpec> {
+    find(id).or_else(|| {
+        #[cfg(target_os = "android")]
+        { nova_runtime::catalog_only().iter().find(|spec| spec.id == id) }
+        #[cfg(not(target_os = "android"))]
+        { None }
+    })
+}
+
+/// True when an ID is visible in the shared catalogue but has no validated renderer yet.
+pub fn is_catalog_only(id: &str) -> bool {
+    #[cfg(target_os = "android")]
+    { nova_runtime::is_catalog_only(id) }
+    #[cfg(not(target_os = "android"))]
+    { false }
+}
+"""
+    if "pub fn find_for_browser(" not in source:
+        source = source.rstrip() + "\\n" + browser_api
+    elif "pub fn is_catalog_only(" not in source:
+        raise SystemExit("Existing browser lookup API is incomplete; refusing to duplicate it")
     path.write_text(source, encoding="utf-8")
 
     runtime = effectcraft / "crates/effects/src/nova_runtime.rs"
@@ -249,6 +283,9 @@ def main() -> None:
     required = (
         "mod nova_runtime;",
         "nova_runtime::runnable().iter()",
+        "nova_runtime::catalog_only().iter()",
+        "pub fn find_for_browser(",
+        "pub fn is_catalog_only(",
         "fn find(id: &str)",
         "AE_NOVA_ANDROID_GLES_RUNTIME_V1",
     )
@@ -278,15 +315,17 @@ def main() -> None:
     missing = [token for token in required if token not in lib and token != "AE_NOVA_ANDROID_GLES_RUNTIME_V1"]
     if missing:
         raise SystemExit("Nova runtime registry wiring is incomplete: " + "; ".join(missing))
-    if "nova_runtime::catalog_only()" in lib:
-        raise SystemExit("Metadata-only rows must not be exposed as applicable effects.")
+    if "nova_runtime::catalog_only().iter()" not in lib:
+        raise SystemExit("The Ae browser must expose all metadata-only Nova catalogue rows.")
+    if "pub fn find_for_browser(" not in lib or "pub fn is_catalog_only(" not in lib:
+        raise SystemExit("The Ae browser must distinguish catalogue cards from applicable renderers.")
     if not (effectcraft / ".ae-build/nova-source" / ARCHIVE_NAME).is_file():
         raise SystemExit("Nova source archive was not staged for the actual Android build.")
     if not (effectcraft / "tools/build_nova_effect_runtime.py").is_file():
         raise SystemExit("Nova runtime generator was not staged for the actual Android build.")
-    print("Installed the archive-backed Nova GLES runtime into the actual Android EffectCraft engine.")
-    print("The effect registry adds only runnable archive IDs not already present in native EffectCraft.")
-    print("Existing native effects and metadata-only archive rows are excluded from the new-effect count.")
+    print("Installed the archive-backed Nova GLES runtime and shared 1,991-effect browser catalogue into the actual Android EffectCraft engine.")
+    print("The effect browser lists runnable and metadata-only source IDs; find()/effect.apply still resolves only validated renderers.")
+    print("AM and CapCraft consume the same source IDs/category labels through their own native SkSL and WGSL adapters.")
 
 
 if __name__ == "__main__":
