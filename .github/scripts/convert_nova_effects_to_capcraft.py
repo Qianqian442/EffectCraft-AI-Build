@@ -194,8 +194,8 @@ layout(set = 1, binding = 0, std140) uniform Frame {{
 vec4 novaSample(vec2 coord) {{ return vec4(0.0); }}
 """
     shader = "#version 450 core\n" + prelude + "\n" + shader
-    if re.search(r"\b(?:uniform|sampler\w*)\b", shader):
-        raise ValueError("untranslated uniform/sampler remains")
+    if re.search(r"\buniform\s+(?!Params\b|Frame\b)|\bsampler\w*\b", shader):
+        raise ValueError("untranslated uniform/sampler remains outside the two host contract blocks")
     metadata = {
         "source_id": source_id,
         "source_file": xml_path.name,
