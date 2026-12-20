@@ -221,6 +221,7 @@ pub fn create_effect_render_target(
 /// An allocated target for one scheduled pass. Keeping the texture alongside its view
 /// guarantees the resource remains alive while later passes sample it.
 pub struct EffectRenderTarget {
+    /// Logical manifest target name (or group-scoped final name); later versions may share it.
     pub id: String,
     pub width: u32,
     pub height: u32,
@@ -229,7 +230,8 @@ pub struct EffectRenderTarget {
 }
 
 /// Allocate every intermediate and final target for a planned group in pass order.
-/// Intermediate target IDs come from the manifest; the final output gets a group-scoped ID.
+/// Logical intermediate target IDs come from the manifest and may repeat; each pass occurrence
+/// still receives its own physical texture version. The final output gets a group-scoped ID.
 pub fn allocate_effect_group_targets(
     device: &wgpu::Device,
     plan: &GroupExecutionPlan,
@@ -337,7 +339,8 @@ pub fn create_effect_bind_group_with_uniforms(
     }))
 }
 
-/// One concrete GPU render pass prepared for ordered command encoding.
+/// One concrete GPU render pass prepared for ordered command encoding. Output target names
+/// are logical buffer identities and may repeat across passes; each draw receives a separate view.
 pub struct EffectPassDraw<'a> {
     pub group_id: &'a str,
     pub id: &'a str,
