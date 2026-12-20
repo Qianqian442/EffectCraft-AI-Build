@@ -486,7 +486,6 @@ impl EffectBundleManifest {
                         return Err(format!("effect {} shader group {} exceeds the pass limit", self.id, group.id));
                     }
                     let mut pass_ids = HashSet::new();
-                    let mut targets = HashSet::new();
                     for (index, pass) in group.passes.iter().enumerate() {
                         if !valid_identifier(&pass.id) || !pass_ids.insert(pass.id.as_str()) {
                             return Err(format!("effect {} has an invalid or duplicate pass id {}", self.id, pass.id));
@@ -500,7 +499,8 @@ impl EffectBundleManifest {
                                 return Err(format!("effect {} pass {} has an invalid or repeated target", self.id, pass.id));
                             }
                             let output_targets: Vec<&str> = pass.output_targets().collect();
-                            if output_targets.is_empty() || output_targets.iter().any(|target| !valid_identifier(target) || !targets.insert(*target)) {
+                            let mut pass_targets = HashSet::new();
+                            if output_targets.is_empty() || output_targets.iter().any(|target| !valid_identifier(target) || !pass_targets.insert(*target)) {
                                 return Err(format!("effect {} pass {} has an invalid or repeated target", self.id, pass.id));
                             }
                         } else if index + 1 != group.passes.len() {
@@ -748,6 +748,33 @@ mod tests {
             groups[0].passes[0].target = Some("agN0,agN0".to_string());
         }
         assert!(manifest.validate().is_err(), "duplicate MRT target names must be rejected");
+    }
+
+    #[test]
+    fn preserves_repeated_target_names_between_sequential_passes() {
+        let mut manifest = valid_manifest();
+        manifest.assets.push(EffectAsset {
+            path: "shaders/second.frag".to_string(),
+            kind: EffectAssetKind::FragmentShader,
+        });
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some("buffer0".to_string());
+            groups[0].passes.push(EffectPass {
+                id: "rewrite_buffer0".to_string(),
+                source: "shaders/second.frag".to_string(),
+                target: None,
+                scale: 1.0,
+            });
+        }
+        // Source formats may intentionally write the same named buffer more than once.
+        // The API model preserves that information; the runtime host decides whether it
+        // knows how to allocate/alias such a target chain.
+        assert!(manifest.validate().is_ok());
+
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some("buffer0,buffer0".to_string());
+        }
+        assert!(manifest.validate().is_err(), "duplicate targets within one MRT pass are invalid");
     }
 
     #[test]
