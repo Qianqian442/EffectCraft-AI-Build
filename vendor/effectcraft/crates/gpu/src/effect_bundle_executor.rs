@@ -554,12 +554,14 @@ mod tests {
                 crate::effect_bundle_plan::ScheduledPass {
                     group_id: "blur".into(), pass_id: "downsample".into(),
                     output_target: Some("half".into()),
+                    output_target_names: vec!["half".into()],
                     output_size: crate::effect_bundle_plan::PassTargetSize { width: 10, height: 10 },
                     is_final_output: false,
                 },
                 crate::effect_bundle_plan::ScheduledPass {
                     group_id: "blur".into(), pass_id: "finish".into(),
                     output_target: None,
+                    output_target_names: vec![],
                     output_size: crate::effect_bundle_plan::PassTargetSize { width: 20, height: 20 },
                     is_final_output: true,
                 },
@@ -617,6 +619,7 @@ mod gpu_texture_handoff_tests {
                         group_id: "texture_handoff".into(),
                         pass_id: "producer".into(),
                         output_target: Some("intermediate".into()),
+                        output_target_names: vec!["intermediate".into()],
                         output_size: PassTargetSize { width: 8, height: 8 },
                         is_final_output: false,
                     },
@@ -624,6 +627,7 @@ mod gpu_texture_handoff_tests {
                         group_id: "texture_handoff".into(),
                         pass_id: "consumer".into(),
                         output_target: None,
+                        output_target_names: vec![],
                         output_size: PassTargetSize { width: 8, height: 8 },
                         is_final_output: true,
                     },
@@ -632,7 +636,7 @@ mod gpu_texture_handoff_tests {
             let targets = allocate_effect_group_targets(&device, &plan, format)
                 .expect("all planned render targets allocate");
             assert_eq!(targets.len(), 2);
-            assert_eq!(targets[0].id, "intermediate");
+            assert_eq!(targets[0][0].id, "intermediate");
 
             let producer_source = r#"
                 @fragment
@@ -669,7 +673,7 @@ mod gpu_texture_handoff_tests {
                 EffectTextureInput {
                     texture_binding: 0,
                     sampler_binding: 1,
-                    view: &targets[0].view,
+                    view: &targets[0][0].view,
                     sampler: &sampler,
                 },
                 EffectTextureInput {
@@ -692,6 +696,8 @@ mod gpu_texture_handoff_tests {
                 &handoff, &uniform_bindings,
             ).expect("the second pass binds both source textures and its parameter uniform");
 
+            let producer_outputs = [&targets[0][0].view];
+            let consumer_outputs = [&targets[1][0].view];
             let draws = [
                 EffectPassDraw {
                     group_id: "texture_handoff",
@@ -699,7 +705,7 @@ mod gpu_texture_handoff_tests {
                     output_target: Some("intermediate"),
                     pipeline: &producer,
                     bind_groups: &[],
-                    output: &targets[0].view,
+                    outputs: &producer_outputs,
                     clear: Some(wgpu::Color::BLACK),
                 },
                 EffectPassDraw {
@@ -708,7 +714,7 @@ mod gpu_texture_handoff_tests {
                     output_target: None,
                     pipeline: &consumer,
                     bind_groups: &[(0, &consumer_bind_group)],
-                    output: &targets[1].view,
+                    outputs: &consumer_outputs,
                     clear: Some(wgpu::Color::BLACK),
                 },
             ];
@@ -734,7 +740,7 @@ mod gpu_texture_handoff_tests {
             });
             copy_encoder.copy_texture_to_buffer(
                 wgpu::TexelCopyTextureInfo {
-                    texture: &targets[1].texture,
+                    texture: &targets[1][0].texture,
                     mip_level: 0,
                     origin: wgpu::Origin3d::ZERO,
                     aspect: wgpu::TextureAspect::All,
