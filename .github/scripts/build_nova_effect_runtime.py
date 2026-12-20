@@ -333,11 +333,11 @@ def prune_unreferenced_pass_buffers(
     if source_stage != "image" or source_impl != "glsl" or xml_root is None or not shader_source:
         return []
     code = _mask_glsl_comments(shader_source)
-    if re.search(r"\\bacPass\\b", code):
+    if re.search(r"\bacPass\b", code):
         return []
     # The generated GLES wrapper owns the global fragColor output. Do not admit
     # sources that declare a same-named local and then write gl_FragColor.
-    if re.search(r"\\b(?:vec4|float|int|bool)\\s+fragColor\\b", code):
+    if re.search(r"\b(?:vec4|float|int|bool)\s+fragColor\b", code):
         return []
 
     params_node = xml_root.find("params")
@@ -380,7 +380,7 @@ def prune_unreferenced_pass_buffers(
         targets.append(target)
     if len(set(targets)) != len(targets) or set(targets) != buffer_ids:
         return []
-    if any(re.search(rf"\\b{re.escape(ident)}\\b", code) for ident in buffer_ids):
+    if any(re.search(rf"\b{re.escape(ident)}\b", code) for ident in buffer_ids):
         return []
 
     for node in buffer_nodes:
