@@ -560,8 +560,12 @@ fn catalog_only_render(_ctx: &EffectCtx, buf: Buf) -> Buf {
 pub(super) fn catalog_only() -> &'static [EffectSpec] {
     static SPECS: OnceLock<Vec<EffectSpec>> = OnceLock::new();
     SPECS.get_or_init(|| {
-        let runnable_ids: std::collections::HashSet<&str> =
-            runnable().iter().map(|spec| spec.id).collect();
+        // Keep existing built-ins and registered plug-ins authoritative. A Nova metadata row
+        // must never shadow an already-renderable native effect with the same stable ID.
+        let mut registered_ids: std::collections::HashSet<&str> =
+            crate::registry().iter().map(|spec| spec.id).collect();
+        registered_ids.extend(plugin::plugins().into_iter().map(|spec| spec.id));
+        registered_ids.extend(runnable().iter().map(|spec| spec.id));
         let mut specs = Vec::new();
         let mut invalid = 0usize;
 
@@ -579,7 +583,7 @@ pub(super) fn catalog_only() -> &'static [EffectSpec] {
                 log::warn!("Nova catalogue metadata {} failed validation: {error}", manifest.id);
                 continue;
             }
-            if runnable_ids.contains(manifest.id.as_str()) {
+            if registered_ids.contains(manifest.id.as_str()) {
                 continue;
             }
 
@@ -619,6 +623,31 @@ pub(super) fn register_bundled() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn metadata_catalogue_never_shadows_native_or_runnable_effect_ids() {
+        for spec in crate::registry().iter() {
+            assert!(
+                !is_catalog_only(spec.id),
+                "metadata-only Nova rows must not shadow native EffectSpec {}",
+                spec.id
+            );
+        }
+        for spec in plugin::plugins() {
+            assert!(
+                !is_catalog_only(spec.id),
+                "metadata-only Nova rows must not shadow registered plug-in {}",
+                spec.id
+            );
+        }
+        for spec in runnable() {
+            assert!(
+                !is_catalog_only(spec.id),
+                "a runnable Nova effect must not also be marked catalogue-only: {}",
+                spec.id
+            );
+        }
+    }
 
     #[test]
     fn multipass_allocations_are_bounded_for_mobile_gpu_memory() {
