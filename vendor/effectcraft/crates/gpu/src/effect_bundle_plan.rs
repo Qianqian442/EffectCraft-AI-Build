@@ -212,6 +212,25 @@ mod tests {
     }
 
     #[test]
+    fn keeps_unmapped_shader_outputs_as_transient_attachments() {
+        let mut producer = pass("producer", Some("buffer0"), 1.0);
+        producer.output_count = 2;
+        let mut finish = pass("finish", None, 1.0);
+        finish.output_count = 4;
+        let groups = vec![CompiledEffectGroup {
+            id: "implicit_outputs".into(),
+            passes: vec![producer, finish],
+        }];
+        let plan = plan_effect_passes(&groups, 1280, 720)
+            .expect("extra shader outputs must be retained as transient attachments");
+        assert_eq!(plan[0].passes[0].output_target_names, vec!["buffer0"]);
+        assert_eq!(plan[0].passes[0].output_attachment_count, 2);
+        assert_eq!(plan[0].passes[1].output_target_names, Vec::<String>::new());
+        assert_eq!(plan[0].passes[1].output_attachment_count, 4);
+        assert_eq!(latest_prior_target_writer(&plan[0], "buffer0", 1), Some((0, 0)));
+    }
+
+    #[test]
     fn rejects_duplicate_names_inside_one_mrt_pass() {
         let groups = vec![CompiledEffectGroup {
             id: "bad".into(),
