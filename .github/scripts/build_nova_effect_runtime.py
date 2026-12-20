@@ -662,8 +662,8 @@ def normalize_single_pass_gles_shader_source(shader_source: str, texture_ids: se
     shader_source = re.sub(r"\bgl_FragColor\b", "fragColor", shader_source)
     return shader_source
 
-# Reviewed two-pass effects: one content texture, one same-size intermediate buffer,
-# one target in pass 0, and a final pass 1. This is intentionally a pinned subset.
+# Original reviewed multipass regression baseline. The structural gate below also
+# admits 2–16 pass chains only when texture, parameter, sampler, and mobile-memory contracts pass.
 RUNNABLE_MULTIPASS_SOURCE_IDS = frozenset({
     "nova.effect.bccfastfilmglow",
     "nova.effect.gaussianblur",
@@ -997,12 +997,12 @@ def is_auto_gles_multipass_candidate(
     xml_root: ET.Element | None,
     shader_source: str,
 ) -> bool:
-    """Strict adapter gate for the pinned two-pass/single-buffer GLES subset."""
+    """Strict adapter gate for bounded 2–16-pass, single-content/single-buffer GLES chains."""
     if (
         source_stage != "image"
         or source_impl != "glsl"
         or pass_count < 2
-        or pass_count > 8
+        or pass_count > 16
         or not shader_source
         or xml_root is None
         or xml_root.get("catalog", "true").strip().lower() == "false"
@@ -1498,9 +1498,9 @@ def main() -> int:
                     ):
                         raise ValueError(f"{effect_id}: runnable entry is not a supported image GLSL effect")
                     if is_multipass_runtime and execution_class != "glsl_image_multipass":
-                        raise ValueError(f"{effect_id}: two-pass entry has an unexpected execution class")
+                        raise ValueError(f"{effect_id}: multipass entry has an unexpected execution class")
                     if not is_multipass_runtime and execution_class != "glsl_image_single_pass_candidates":
-                        raise ValueError(f"{effect_id}: only the pinned two-pass adapter accepts multipass effects")
+                        raise ValueError(f"{effect_id}: only the bounded GLES multipass adapter accepts multipass effects")
 
                     param_node = xml_root.find("params") if xml_root is not None else None
                     param_nodes = list(param_node) if param_node is not None else []
