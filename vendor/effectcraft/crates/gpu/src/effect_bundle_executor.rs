@@ -292,8 +292,18 @@ pub fn allocate_effect_group_targets(
     format: wgpu::TextureFormat,
 ) -> Result<Vec<Vec<EffectRenderTarget>>, String> {
     validate_effect_group_target_budget(plan, format)?;
+    let max_color_attachments = device.limits().max_color_attachments as usize;
     let mut pass_targets = Vec::with_capacity(plan.passes.len());
     for scheduled in &plan.passes {
+        if scheduled.output_attachment_count == 0
+            || scheduled.output_attachment_count > max_color_attachments
+            || scheduled.output_attachment_count > effectcraft_effects::effect_bundle::MAX_EFFECT_COLOR_OUTPUTS
+        {
+            return Err(format!(
+                "effect group {} pass {} needs {} color attachments; this device supports at most {}",
+                plan.group_id, scheduled.pass_id, scheduled.output_attachment_count, max_color_attachments
+            ));
+        }
         let mut output_names = if scheduled.output_target_names.is_empty() {
             vec![format!("{}::final", plan.group_id)]
         } else {
