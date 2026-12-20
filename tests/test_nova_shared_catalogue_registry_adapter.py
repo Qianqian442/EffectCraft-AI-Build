@@ -84,7 +84,7 @@ class NovaSharedCatalogueRegistryTests(unittest.TestCase):
             INSTALLER.patch_effect_registry(root)
 
             source = (effects / "lib.rs").read_text(encoding="utf-8")
-            find_body = source.split("pub fn find(id: &str)", 1)[1].split("/// Find an effect for display", 1)[0]
+            find_body = source.split("pub fn find(id: &str)", 1)[1].split("pub fn all()", 1)[0]
             all_body = source.split("pub fn all()", 1)[1].split("/// Effects & Presets categories", 1)[0]
             categories_body = source.split("pub fn categories()", 1)[1].split("/// After Effects", 1)[0]
 
