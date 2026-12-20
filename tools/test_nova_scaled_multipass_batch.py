@@ -53,6 +53,7 @@ expected_extended_pass_batch = {
     "nova.effect.unsharpmask",
     "nova.effect.bcclensblur",
     "nova.effect.bleed",
+    "nova.effect.szglow",  # reviewed 10-pass chain; the renderer enforces the 128 MiB allocation cap
 }
 
 expected_dead_prepass_batch = {
@@ -63,7 +64,6 @@ blocked_examples = {
     "nova.effect.addgrain",          # requires an external layer/mask input and margin padding
     "nova.effect.bcccrossglitch",    # requires image resources and fixed-size auxiliary textures
     "nova.effect.pedg",              # 29 passes exceed the bounded 16-pass mobile adapter
-    "nova.effect.szglow",            # 10-pass chain remains catalog-only under the Android memory guard
     "nova.effect.sedgerays",         # multi-target FBO pass (MRT) is not supported
     "nova.effect.stextureflux",       # multi-target FBO pass (MRT) is not supported
     "nova.effect.stextureplasma",     # multi-target FBO pass (MRT) is not supported
@@ -195,6 +195,8 @@ with zipfile.ZipFile(archive) as zf:
             root,
             shader,
         )
+        if effect_id == "nova.effect.szglow":
+            assert pass_count == 10, f"szglow source pass count changed: {pass_count}"
         if effect_id in expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch:
             assert accepted, f"{effect_id} did not enter the scale/fixed-buffer multipass adapter"
             checked.add(effect_id)
