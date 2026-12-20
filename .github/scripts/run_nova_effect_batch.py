@@ -50,16 +50,20 @@ def normalize_api_v2_shader_dialects(catalog: dict) -> dict:
     return changed
 
 
-def normalize_api_v2_controller_tags(catalog: dict) -> int:
-    """Normalize controller discriminator spellings to the Rust API-v2 serde enum tags."""
-    normalized_count = 0
+def normalize_api_v2_controller_tags(catalog: dict) -> dict:
+    """Normalize JavaScript controller/asset tags to the Rust API-v2 serde enum names."""
+    normalized = {"controllers": 0, "javascript_assets": 0}
     for effect in catalog.get("effects", []):
         runtime = effect.get("runtime")
         controller = runtime.get("controller") if isinstance(runtime, dict) else None
         if isinstance(controller, dict) and controller.get("kind") == "javascript":
             controller["kind"] = "java_script"
-            normalized_count += 1
-    return normalized_count
+            normalized["controllers"] += 1
+        for asset in effect.get("assets", []):
+            if isinstance(asset, dict) and asset.get("kind") == "javascript":
+                asset["kind"] = "java_script"
+                normalized["javascript_assets"] += 1
+    return normalized
 
 
 def extract_declared_assets(archive_path: Path, catalog: dict, assets_dir: Path) -> dict:
