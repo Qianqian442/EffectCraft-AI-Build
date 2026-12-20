@@ -100,14 +100,14 @@ def main() -> int:
             raise SystemExit(f"{source['file']}: incorrect source attribution {definition.get('author')!r}")
         if not definition.get("category"):
             raise SystemExit(f"{source['file']}: converted definition has no AM native category")
-        converted.append((source, row, path))
+        converted.append((source, row, path, xml_id))
 
     if not converted:
         raise SystemExit("The native AM converter produced no visual SkSL effects")
 
     args.validated_pack.mkdir(parents=True, exist_ok=True)
     copied = []
-    for source, row, path in converted:
+    for source, row, path, xml_id in converted:
         target = args.validated_pack / path.name
         target.write_bytes(path.read_bytes())
         copied.append({
