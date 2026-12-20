@@ -618,8 +618,8 @@ mod gpu_texture_handoff_tests {
                     ScheduledPass {
                         group_id: "texture_handoff".into(),
                         pass_id: "producer".into(),
-                        output_target: Some("intermediate".into()),
-                        output_target_names: vec!["intermediate".into()],
+                        output_target: Some("intermediate,metadata".into()),
+                        output_target_names: vec!["intermediate".into(), "metadata".into()],
                         output_size: PassTargetSize { width: 8, height: 8 },
                         is_final_output: false,
                     },
@@ -636,12 +636,21 @@ mod gpu_texture_handoff_tests {
             let targets = allocate_effect_group_targets(&device, &plan, format)
                 .expect("all planned render targets allocate");
             assert_eq!(targets.len(), 2);
+            assert_eq!(targets[0].len(), 2);
             assert_eq!(targets[0][0].id, "intermediate");
+            assert_eq!(targets[0][1].id, "metadata");
 
             let producer_source = r#"
+                struct ProducerOutput {
+                    @location(0) primary: vec4<f32>,
+                    @location(1) metadata: vec4<f32>,
+                };
                 @fragment
-                fn main() -> @location(0) vec4<f32> {
-                    return vec4<f32>(0.25, 0.5, 0.75, 1.0);
+                fn main() -> ProducerOutput {
+                    var output: ProducerOutput;
+                    output.primary = vec4<f32>(0.25, 0.5, 0.75, 1.0);
+                    output.metadata = vec4<f32>(0.75, 0.25, 0.25, 1.0);
+                    return output;
                 }
             "#;
             let consumer_source = r#"
@@ -656,7 +665,10 @@ mod gpu_texture_handoff_tests {
                         + textureSample(second_texture, second_sampler, uv)) * 0.5) * tint;
                 }
             "#;
-            let producer = create_effect_render_pipeline(&device, "producer", producer_source, &[], format);
+            let producer_formats = [format, format];
+            let producer = create_effect_render_pipeline_with_targets(
+                &device, "producer", producer_source, &[], &producer_formats,
+            );
             let texture_slots = [
                 EffectTextureSlot { texture_binding: 0, sampler_binding: 1 },
                 EffectTextureSlot { texture_binding: 2, sampler_binding: 3 },
@@ -679,7 +691,7 @@ mod gpu_texture_handoff_tests {
                 EffectTextureInput {
                     texture_binding: 2,
                     sampler_binding: 3,
-                    view: &targets[0].view,
+                    view: &targets[0][1].view,
                     sampler: &sampler,
                 },
             ];
@@ -696,13 +708,13 @@ mod gpu_texture_handoff_tests {
                 &handoff, &uniform_bindings,
             ).expect("the second pass binds both source textures and its parameter uniform");
 
-            let producer_outputs = [&targets[0][0].view];
+            let producer_outputs = [&targets[0][0].view, &targets[0][1].view];
             let consumer_outputs = [&targets[1][0].view];
             let draws = [
                 EffectPassDraw {
                     group_id: "texture_handoff",
                     id: "producer",
-                    output_target: Some("intermediate"),
+                    output_target: Some("intermediate,metadata"),
                     pipeline: &producer,
                     bind_groups: &[],
                     outputs: &producer_outputs,
@@ -770,7 +782,7 @@ mod gpu_texture_handoff_tests {
                 let actual: Vec<f32> = pixels[0..16].chunks_exact(4)
                     .map(|bytes| f32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
                     .collect();
-                let expected = [0.25f32, 0.5, 0.75, 1.0];
+                let expected = [0.5f32, 0.375, 0.5, 1.0];
                 for (channel, (actual, expected)) in actual.iter().zip(expected).enumerate() {
                     assert!(
                         (actual - expected).abs() <= 0.001,
