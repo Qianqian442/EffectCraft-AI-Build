@@ -1,7 +1,7 @@
 # [reuse-runtime-artifacts] Rebuild after adapting QQ SAF callback and incoming project staging to pinned launcher.
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for the Ae native-timeline touch fix.
 # [reuse-runtime-artifacts] Keep packaging retries on the pinned verified runtime bundle; avoid rebuilding Box64/FEXCore/QEMU/AEX.
-# AM portrait workspace is part of the Android validation/build path.
+# The genuine AbsentMotion and CapCraft native AAR Activities are part of the Android build path.
 # Rebuild request: publish a fresh signed APK against the current account-service backend.
 # [reuse-runtime-artifacts] Reuse verified runtime artifacts from run 47494206870; rebuild only the Ae APK.
 # Manual reuse trigger: 2026-11-23 PR #59 validated; reuse runtime artifacts from run 47494206870.
@@ -31,7 +31,6 @@ on:
       - '.github/scripts/ai_assistant_plugin.rs'
       - '.github/scripts/upgrade_export_preflight.py'
       - '.github/scripts/verify_android_source_patches.py'
-      - '.github/scripts/fix_am_effect_stack_reverse_transition.py'
       - '.github/scripts/add_unified_project_import_toolbar_button.py'
       - '.github/scripts/brand_ae_visible_names.py'
       - '.github/scripts/add_ai_assistant_fullscreen_drag.py'
@@ -111,18 +110,7 @@ on:
       - '.github/scripts/add_mobile_rsmb_controls.py'
       - '.github/scripts/add_effect_controls_crash_guard.py'
       - '.github/scripts/add_am_style_undo_redo.py'
-      - '.github/scripts/add_am_mobile_layout.py'
-      - '.github/scripts/build_am_mobile_editing_page.py'
-      - '.github/scripts/add_mobile_camera_tracker_ui.py'
-      - '.github/scripts/apply_ae_10gb_am_performance_profile.py'
-      - '.github/scripts/add_am_motion_effect_editor.py'
-      - '.github/scripts/add_am_single_motion_surface.py'
-      - '.github/scripts/add_am_effect_stack_navigation.py'
-      - '.github/scripts/fix_am_effect_stack_reverse_transition.py'
-      - '.github/scripts/add_am_text_voice_tts.py'
       - '.github/scripts/add_purple_theme.py'
-      - '.github/scripts/install_sherpa_offline_tts.py'
-      - '.github/scripts/add_am_brand_label.py'
       - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/add_am_home_layout_handoff.py'
       - '.github/scripts/add_capcraft_home_layout_switcher.py'
