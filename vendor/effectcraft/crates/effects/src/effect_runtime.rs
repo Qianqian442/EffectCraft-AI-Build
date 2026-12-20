@@ -417,7 +417,6 @@ mod tests {
             panic!("GLSL manifest must prepare as GLSL");
         };
         assert_eq!(groups[0].passes[0].target.as_deref(), Some("scene,scene_aux"));
-        assert_eq!(groups[0].passes[0].target.as_deref(), Some("scene,scene_aux"));
     }
 
     #[test]
