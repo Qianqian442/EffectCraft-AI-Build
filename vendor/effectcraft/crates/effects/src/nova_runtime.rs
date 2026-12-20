@@ -100,7 +100,7 @@ pub(super) fn nova_texture_allocation_is_safe(
     output_dimensions: &[(u32, u32)],
     bytes_per_pixel: u64,
 ) -> bool {
-    const MAX_PASSES: usize = 8;
+    const MAX_PASSES: usize = 16;
     const MAX_GPU_BYTES: u64 = 128 * 1024 * 1024;
     if input_width == 0 || input_height == 0 || output_dimensions.is_empty() || output_dimensions.len() > MAX_PASSES {
         return false;
@@ -141,7 +141,7 @@ pub(super) fn nova_multipass_allocation_is_safe(
     pass_count: usize,
     bytes_per_pixel: u64,
 ) -> bool {
-    const MAX_PASSES: usize = 8;
+    const MAX_PASSES: usize = 16;
     const MAX_GPU_BYTES: u64 = 128 * 1024 * 1024;
 
     if pass_count <= 1 {
@@ -626,8 +626,10 @@ mod tests {
         assert!(nova_multipass_allocation_is_safe(1920, 1080, 2, 16));
         // 4K float FBO chains are rejected before allocating textures.
         assert!(!nova_multipass_allocation_is_safe(3840, 2160, 2, 16));
-        // Very long chains are never admitted, even at thumbnail resolution.
-        assert!(!nova_multipass_allocation_is_safe(320, 180, 9, 4));
+        // Sixteen-pass chains are admitted only under the explicit small-frame memory cap.
+        assert!(nova_multipass_allocation_is_safe(320, 180, 16, 4));
+        // Seventeen-pass chains remain blocked even at thumbnail resolution.
+        assert!(!nova_multipass_allocation_is_safe(320, 180, 17, 4));
         // Single-pass effects retain the existing allocation path.
         assert!(nova_multipass_allocation_is_safe(3840, 2160, 1, 16));
     }
@@ -822,7 +824,8 @@ mod tests {
         assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 65), (960, 540)], 4));
         assert!(!nova_texture_allocation_is_safe(4096, 4096, &[(4096, 4096); 8], 16));
         assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(0, 64)], 4));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 9], 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 16], 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 17], 4));
     }
 
     #[test]
