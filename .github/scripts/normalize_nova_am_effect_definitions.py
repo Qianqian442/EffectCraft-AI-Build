@@ -34,12 +34,19 @@ def normalize_sksl(source: str) -> tuple[str, dict]:
     # clears its output target first, so an early return preserves transparency.
     body_start = re.search(r"\bvoid\s+_ac_main\s*\([^)]*\)\s*\{", source)
     if body_start:
-        end = source.find("}\n", body_start.end())
-        if end < 0:
-            end = len(source)
-        body = source[body_start.end():end]
+        depth = 1
+        end = body_start.end()
+        while end < len(source) and depth:
+            if source[end] == "{":
+                depth += 1
+            elif source[end] == "}":
+                depth -= 1
+            end += 1
+        if depth:
+            raise ValueError("generated _ac_main function has unbalanced braces")
+        body = source[body_start.end():end - 1]
         body, count = re.subn(r"\bdiscard\s*;", "return;", body)
-        source = source[:body_start.end()] + body + source[end:]
+        source = source[:body_start.end()] + body + source[end - 1:]
         changes["discard_to_transparent_return"] = count
     return source, changes
 
