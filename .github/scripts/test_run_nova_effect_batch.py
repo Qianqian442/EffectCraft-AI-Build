@@ -26,18 +26,34 @@ class NovaBatchPackagingTests(unittest.TestCase):
             ["glsl_es100", "glsl_es300", "glsl_es310", None],
         )
 
-    def test_normalizes_javascript_controller_discriminator_for_rust_serde(self) -> None:
+    def test_normalizes_javascript_controller_and_asset_tags_for_rust_serde(self) -> None:
         catalog = {
             "effects": [
-                {"runtime": {"controller": {"kind": "javascript", "entry": "controls/main.js"}}},
-                {"runtime": {"controller": {"kind": "none"}}},
-                {"runtime": {"controller": {"kind": "java_script"}}},
+                {
+                    "runtime": {"controller": {"kind": "javascript", "entry": "controls/main.js"}},
+                    "assets": [{"kind": "javascript", "path": "controls/main.js"}],
+                },
+                {
+                    "runtime": {"controller": {"kind": "none"}},
+                    "assets": [{"kind": "fragment_shader", "path": "shaders/main.frag"}],
+                },
+                {
+                    "runtime": {"controller": {"kind": "java_script"}},
+                    "assets": [{"kind": "java_script", "path": "controls/old.js"}],
+                },
             ]
         }
-        self.assertEqual(normalize_api_v2_controller_tags(catalog), 1)
+        self.assertEqual(
+            normalize_api_v2_controller_tags(catalog),
+            {"controllers": 1, "javascript_assets": 1},
+        )
         self.assertEqual(
             [item["runtime"]["controller"]["kind"] for item in catalog["effects"]],
             ["java_script", "none", "java_script"],
+        )
+        self.assertEqual(
+            [item["assets"][0]["kind"] for item in catalog["effects"]],
+            ["java_script", "fragment_shader", "java_script"],
         )
 
     def test_extracts_only_declared_assets_and_reports_missing_or_unsafe_paths(self) -> None:
