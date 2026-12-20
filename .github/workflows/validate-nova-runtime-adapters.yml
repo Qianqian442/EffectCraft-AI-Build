@@ -28,7 +28,7 @@ concurrency:
 jobs:
   adapters:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,12 +40,6 @@ jobs:
       - name: Run structural multipass and multisampler regressions
         run: |
           python -m unittest discover -s tests -p 'test_nova_*_adapter.py' -v
-
-  am-native-sksl:
-    name: Convert 1,991 Nova visuals to native AM SkSL and compile
-    runs-on: ubuntu-22.04
-    timeout-minutes: 120
-    steps:
       - name: Check out EffectCraft build assets
         uses: actions/checkout@v4
         with:
