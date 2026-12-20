@@ -218,38 +218,6 @@ fn bundle_shader_bindings(wgsl: &str) -> Option<BundleShaderBindings> {
     Some(BundleShaderBindings { textures, uniforms })
 }
 
-/// Count dense @location fragment outputs in the translated WGSL. A bundle target list
-/// must map one-to-one to these outputs before a pipeline is constructed.
-fn bundle_fragment_output_count(wgsl: &str) -> Option<usize> {
-    let module = naga::front::wgsl::parse_str(wgsl).ok()?;
-    let entry = module.entry_points.iter().find(|entry|
-        entry.name == "main" && entry.stage == naga::ShaderStage::Fragment
-    )?;
-    let result = entry.function.result.as_ref()?;
-    let mut locations = Vec::<u32>::new();
-    if let Some(binding) = &result.binding {
-        if let naga::Binding::Location { location, .. } = binding {
-            locations.push(*location);
-        }
-    } else if let naga::TypeInner::Struct { members, .. } = &module.types[result.ty].inner {
-        for member in members {
-            if let Some(naga::Binding::Location { location, .. }) = &member.binding {
-                locations.push(*location);
-            }
-        }
-    }
-    if locations.is_empty() {
-        return None;
-    }
-    locations.sort_unstable();
-    locations.dedup();
-    let count = locations.len();
-    if locations.iter().copied().enumerate().any(|(index, location)| index as u32 != location) {
-        return None;
-    }
-    Some(count)
-}
-
 fn layer_to_screen_components(matrix: [[f64; 3]; 3]) -> Vec<f64> {
     vec![
         matrix[0][0], matrix[0][1], 0.0, matrix[0][2],
@@ -679,7 +647,7 @@ pub(crate) fn run_bundle(
             uniform_buffers_per_pass.push(uniform_buffers);
             let output_count = scheduled.output_target_names.len().max(1);
             if output_count > e.g.device.limits().max_color_attachments as usize
-                || bundle_fragment_output_count(&pass.wgsl)? != output_count
+                || crate::effect_bundle_shader::fragment_output_count(&pass.wgsl)? != output_count
             {
                 return None;
             }
@@ -1300,8 +1268,7 @@ mod glsl_texture_binding_translation_tests {
 #[cfg(test)]
 mod api_v2_bundle_binding_tests {
     use super::{
-        audio_spectrum_image, bundle_builtin_uniform_supported, bundle_fragment_output_count,
-        bundle_shader_bindings, encode_bundle_uniform_value, layer_to_screen_components,
+        audio_spectrum_image, bundle_builtin_uniform_supported, bundle_shader_bindings, encode_bundle_uniform_value, layer_to_screen_components,
         parse_audio_spectrum_texture_source, parse_layer_texture_source,
     };
 
@@ -1319,7 +1286,7 @@ mod api_v2_bundle_binding_tests {
         let wgsl = crate::effect_bundle_shader::compile_glsl_to_wgsl(
             source, crate::effect_bundle_shader::GlslStage::Fragment,
         ).expect("two declared GLSL outputs should translate to WGSL fragment outputs");
-        assert_eq!(bundle_fragment_output_count(&wgsl), Some(2), "translated WGSL: {wgsl}");
+        assert_eq!(crate::effect_bundle_shader::fragment_output_count(&wgsl), Some(2), "translated WGSL: {wgsl}");
     }
 
     #[test]
@@ -1337,7 +1304,7 @@ mod api_v2_bundle_binding_tests {
                 return output;
             }
         "#;
-        assert_eq!(bundle_fragment_output_count(wgsl), None);
+        assert_eq!(crate::effect_bundle_shader::fragment_output_count(wgsl), None);
     }
 
     #[test]
