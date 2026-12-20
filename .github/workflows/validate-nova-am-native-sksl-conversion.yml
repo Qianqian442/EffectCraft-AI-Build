@@ -99,92 +99,113 @@ jobs:
           # Patch only proven source-to-SkSL incompatibilities in the pinned converter.
           python3 - <<'PY'
           from pathlib import Path
+          import re
+          
           path = Path("absentmotion/tools/alight_fx/convert.py")
           source = path.read_text(encoding="utf-8")
-
-          # Keep GLSL interpolation qualifiers only before stage IO declarations;
-          # "smooth" and "flat" are also ordinary effect identifiers in Nova XML.
-          old = "        if t in QUALIFIERS:\n            i += 1\n            continue\n"
-          new = (
-              "        if t in QUALIFIERS:\n"
-              "            if t in {\"smooth\", \"flat\"} and (i + 1 >= len(toks) or toks[i + 1] not in {\"in\", \"out\", \"varying\"}):\n"
-              "                out.append(t)\n"
-              "            i += 1\n"
-              "            continue\n"
+          
+          # Only remove GLSL interpolation tokens when they precede stage IO declarations.
+          qualifier = re.compile(
+              r"(?m)^(?P<indent> *)if t in QUALIFIERS:\n"
+              r"(?P=indent)    i \+= 1\n"
+              r"(?P=indent)    continue\n"
           )
-          if source.count(old) != 1:
-              raise SystemExit("pinned converter qualifier-normalization anchor changed")
-          source = source.replace(old, new, 1)
-
-          # Rename local variables that collide with SkSL interpolation tokens.
+          def keep_identifier_tokens(match):
+              indent = match.group("indent")
+              return (
+                  f"{indent}if t in QUALIFIERS:\n"
+                  f"{indent}    if t in {{'smooth', 'flat'}} and (i + 1 >= len(toks) or toks[i + 1] not in {{'in', 'out', 'varying'}}):\n"
+                  f"{indent}        out.append(t)\n"
+                  f"{indent}    i += 1\n"
+                  f"{indent}    continue\n"
+              )
+          source, count = qualifier.subn(keep_identifier_tokens, source, count=1)
+          if count != 1:
+              raise SystemExit(f"pinned converter qualifier-normalization anchor mismatch: {count}")
+          
+          # Rename local declarations that collide with SkSL interpolation tokens.
           old = 'renames = {n: [n + "_"] for n in declared if n in SKSL_RESERVED and n != "main"}'
           new = 'renames = {n: [n + "_"] for n in declared if (n in SKSL_RESERVED or n in {"flat", "smooth", "noperspective"}) and n != "main"}'
           if source.count(old) != 1:
               raise SystemExit("pinned converter reserved-local rename anchor changed")
           source = source.replace(old, new, 1)
-
-          # C-style unused-value suppression is a no-op, but is not legal SkSL.
+          
+          # Remove C-style unused-value suppression (a no-op in GLSL, unsupported by SkSL).
           old = "    toks, nls = preprocess(src)\n"
           new = "    src = re.sub(r\"\\(\\s*void\\s*\\)\\s*[A-Za-z_]\\w*\\s*;\", \"\", src)\n    toks, nls = preprocess(src)\n"
           if source.count(old) != 1:
               raise SystemExit("pinned converter translate preprocessing anchor changed")
           source = source.replace(old, new, 1)
-
-          # Resolve getTexSize(texture.size) explicitly for content textures and buffers.
-          old = "        if t == \"getTexSize\" and i + 1 < len(toks) and toks[i + 1] == \"(\":\n            i += 1\n            continue\n"
-          new = (
-              "        if t == \"getTexSize\" and i + 1 < len(toks) and toks[i + 1] == \"(\":\n"
-              "            close = match_close(toks, i + 1)\n"
-              "            args = split_top(toks[i + 2:close], \",\")\n"
-              "            if len(args) != 1 or len(args[0]) != 3 or args[0][1:] != [\".\", \"size\"]:\n"
-              "                raise Unsupported(\"getTexSize requires a known texture size\")\n"
-              "            texture_name = args[0][0]\n"
-              "            if texture_name in others:\n"
-              "                out += others[texture_name][2]\n"
-              "            elif texture_name in textures:\n"
-              "                out += [\"acScreenSize\"]\n"
-              "            else:\n"
-              "                raise Unsupported(f\"cannot resolve texture size for {texture_name}\")\n"
-              "            i = close + 1\n"
-              "            continue\n"
+          
+          # Resolve getTexSize(texture.size) instead of leaving an invalid call in SkSL.
+          texture_size = re.compile(
+              r"(?m)^(?P<indent> *)if t == \"getTexSize\" and i \+ 1 < len\(toks\) and toks\[i \+ 1\] == \"\(\":\n"
+              r"(?P=indent)    i \+= 1\n"
+              r"(?P=indent)    continue\n"
           )
-          if source.count(old) != 1:
-              raise SystemExit("pinned converter getTexSize anchor changed")
-          source = source.replace(old, new, 1)
-
-          # The source SDK's acResolution alias is the native AM screen size.
-          old = "        elif t == \"acProjectSize\" and t not in declared:\n            out.append(\"acScreenSize\")\n"
-          new = "        elif t in {\"acProjectSize\", \"acResolution\"} and t not in declared:\n            out.append(\"acScreenSize\")\n"
-          if source.count(old) != 1:
-              raise SystemExit("pinned converter resolution alias anchor changed")
-          source = source.replace(old, new, 1)
-
-          # Supply layer-size-in-screen-space, derived from native layer geometry.
+          def resolve_texture_size(match):
+              indent = match.group("indent")
+              return (
+                  f'{indent}if t == "getTexSize" and i + 1 < len(toks) and toks[i + 1] == "(":\n'
+                  f"{indent}    close = match_close(toks, i + 1)\n"
+                  f'{indent}    args = split_top(toks[i + 2:close], ",")\n'
+                  f'{indent}    if len(args) != 1 or len(args[0]) != 3 or args[0][1:] != [".", "size"]:\n'
+                  f'{indent}        raise Unsupported("getTexSize requires a known texture size")\n'
+                  f'{indent}    texture_name = args[0][0]\n'
+                  f"{indent}    if texture_name in others:\n"
+                  f"{indent}        out += others[texture_name][2]\n"
+                  f"{indent}    elif texture_name in textures:\n"
+                  f'{indent}        out += ["acScreenSize"]\n'
+                  f"{indent}    else:\n"
+                  f'{indent}        raise Unsupported(f"cannot resolve texture size for {{texture_name}}")\n'
+                  f"{indent}    i = close + 1\n"
+                  f"{indent}    continue\n"
+              )
+          source, count = texture_size.subn(resolve_texture_size, source, count=1)
+          if count != 1:
+              raise SystemExit(f"pinned converter getTexSize anchor mismatch: {count}")
+          
+          # Map the source SDK resolution alias to the native AM screen-size input.
+          alias = re.compile(
+              r"(?m)^(?P<indent> *)elif t == \"acProjectSize\" and t not in declared:\n"
+              r"(?P=indent)    out\.append\(\"acScreenSize\"\)\n"
+          )
+          def map_resolution(match):
+              indent = match.group("indent")
+              return (
+                  f'{indent}elif t in {{"acProjectSize", "acResolution"}} and t not in declared:\n'
+                  f'{indent}    out.append("acScreenSize")\n'
+              )
+          source, count = alias.subn(map_resolution, source, count=1)
+          if count != 1:
+              raise SystemExit(f"pinned converter resolution alias anchor mismatch: {count}")
+          
+          # Add a normalized layer-size host input, derived from native layer geometry.
           old = '    "acLayerSize": "float2 acLayerSize;",\n'
           new = old + '    "acLayerSizeNorm": "float2 acLayerSizeNorm;",\n'
           if source.count(old) != 1:
               raise SystemExit("pinned converter AUTO layer-size anchor changed")
           source = source.replace(old, new, 1)
-
+          
           old = 'needs_layer = bool(used & {"acLayerSize", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen"})'
           new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen"})'
           if source.count(old) != 1:
               raise SystemExit("pinned converter layer-host detection anchor changed")
           source = source.replace(old, new, 1)
-
+          
           old = '                 "    acLayerSize = layer * _ac_scale;"]'
           new = old + '\n        if "acLayerSizeNorm" in used:\n            main.append("    acLayerSizeNorm = acLayerSize / max(acScreenSize, float2(1.0));")'
           if source.count(old) != 1:
               raise SystemExit("pinned converter layer-size assignment anchor changed")
           source = source.replace(old, new, 1)
-
-          # Do not silently fake motion vectors when the native AM host has no velocity contract.
+          
+          # The AM host does not expose motion velocity. Refuse these effects rather than inventing a value.
           old = '    if any(t in SAMPLERS for t in toks):\n'
           new = '    if "acVelocity" in toks and "acVelocity" not in declared_names(toks):\n        raise OutOfScope("needs motion-velocity host data not exposed by native AM")\n    if any(t in SAMPLERS for t in toks):\n'
           if source.count(old) != 1:
               raise SystemExit("pinned converter host-input validation anchor changed")
           source = source.replace(old, new, 1)
-
+          
           path.write_text(source, encoding="utf-8")
           PY
           PY
@@ -400,6 +421,8 @@ jobs:
           set +e
           if [ -f "$RUNNER_TEMP/nova-am-sksl-compile.txt" ]; then
             cp "$RUNNER_TEMP/nova-am-sksl-compile.txt" build-assets/.artifacts/NOVA-AM-SKSL-COMPILE.txt
+          else
+            printf '%s\n' "Native SkSL compilation did not start; inspect earlier failed workflow steps." > build-assets/.artifacts/NOVA-AM-SKSL-COMPILE.txt
           fi
 
       - name: Publish source-conversion, native-lint and SkSL compiler reports
