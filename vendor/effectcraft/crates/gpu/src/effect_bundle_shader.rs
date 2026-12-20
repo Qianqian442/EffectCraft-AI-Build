@@ -157,7 +157,16 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
     let mut next_input_location = 0u32;
     let mut next_output_location = 0u32;
     let max_frag_color_output = max_frag_color_suffix(source);
-    let mut declared_output_names = std::collections::HashSet::<String>::new();
+    let mut declared_output_names: std::collections::HashSet<String> = source.lines()
+        .filter_map(|line| {
+            let code = line.split("//").next()?.trim();
+            let declaration = code.strip_prefix("out ")?;
+            if !declaration.ends_with(';') || declaration.contains('=') {
+                return None;
+            }
+            declaration.trim_end_matches(';').split_whitespace().last().map(str::to_owned)
+        })
+        .collect();
     let mut next_texture_binding = 0u32;
     let mut sampler_names = Vec::new();
     let mut normalized = Vec::with_capacity(source.lines().count() + 4);
@@ -366,6 +375,24 @@ mod tests {
         let wgsl = compile_glsl_to_wgsl(source, GlslStage::Fragment)
             .expect("Nova's implicit secondary output must translate to WGSL");
         assert_eq!(fragment_output_count(&wgsl), Some(2), "translated WGSL: {wgsl}");
+    }
+
+    #[test]
+    fn does_not_duplicate_explicit_numbered_frag_color_declarations() {
+        let source = r#"#version 300 es
+            precision highp float;
+            out vec4 fragColor;
+            out vec4 fragColor1;
+            void main() {
+                fragColor = vec4(0.25);
+                fragColor1 = vec4(0.75);
+            }
+        "#;
+        let normalized = normalize_glsl_es300_for_naga(source);
+        assert_eq!(normalized.matches("out vec4 fragColor1;").count(), 1);
+        let wgsl = compile_glsl_to_wgsl(source, GlslStage::Fragment)
+            .expect("explicitly declared numbered outputs must remain valid");
+        assert_eq!(fragment_output_count(&wgsl), Some(2));
     }
 
     #[test]
