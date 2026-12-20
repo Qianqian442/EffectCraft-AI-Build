@@ -749,6 +749,19 @@ mod tests {
         assert_eq!(pass.output_targets().collect::<Vec<_>>(), vec!["agN0", "agN1"]);
 
         if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some(
+                (0..=MAX_EFFECT_COLOR_OUTPUTS)
+                    .map(|index| format!("target{index}"))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            );
+        }
+        assert!(
+            manifest.validate().unwrap_err().contains("must declare 1..8 output targets"),
+            "an effect must not request more color attachments than the API limit"
+        );
+
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
             groups[0].passes[0].target = Some("agN0,agN0".to_string());
         }
         assert!(manifest.validate().is_err(), "duplicate MRT target names must be rejected");
