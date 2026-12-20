@@ -1095,7 +1095,6 @@ jobs:
           cp "$SOURCE/LICENSE" "$RUNNER_TEMP/NOVA-EFFECTS-MIT-LICENSE.txt"
           echo "NOVA_SOURCE_ROOT=$SOURCE" >> "$GITHUB_ENV"
           echo "NOVA_AM_SKSL_DIR=$SKSL_OUT" >> "$GITHUB_ENV"
-          echo "NOVA_AM_SKSL_VALIDATED=1" >> "$GITHUB_ENV"
 
           sudo apt-get update
           sudo apt-get install -y clang
@@ -1136,6 +1135,7 @@ jobs:
             SKSL_CHECK="$GITHUB_WORKSPACE/absentmotion/build/sksl_check/sksl_check" \
             sh tools/effectcheck.sh | tee "$RUNNER_TEMP/NOVA-AM-SKSL-COMPILE.txt")
           test -s "$RUNNER_TEMP/NOVA-AM-SKSL-CONVERSION-REPORT.json"
+          echo "NOVA_AM_SKSL_VALIDATED=1" >> "$GITHUB_ENV"
           echo "Native AM SkSL conversion, parameter/uniform lint and shader compilation all passed."
           cat "$RUNNER_TEMP/NOVA-AM-SKSL-CONVERSION-REPORT.json"
 
