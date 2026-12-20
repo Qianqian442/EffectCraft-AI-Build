@@ -663,11 +663,11 @@ mod gpu_texture_handoff_tests {
     use super::*;
     use crate::effect_bundle_plan::{GroupExecutionPlan, PassTargetSize, ScheduledPass};
 
-    /// Exercises a real producer -> sampled texture -> consumer chain on an available adapter.
+    /// Exercises real MRT producer attachments -> sampled textures -> consumer on an available adapter.
     /// Headless machines without a wgpu adapter skip; CI can require hardware/software GPU by
     /// setting EFFECTCRAFT_REQUIRE_GPU=1.
     #[test]
-    fn second_pass_samples_the_first_pass_render_target() {
+    fn second_pass_samples_both_first_pass_mrt_outputs() {
         crate::tests::hold_gpu_lock();
         pollster::block_on(async {
             let instance = wgpu::Instance::new(
