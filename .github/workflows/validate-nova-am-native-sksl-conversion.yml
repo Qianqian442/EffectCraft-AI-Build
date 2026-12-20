@@ -208,7 +208,6 @@ jobs:
           
           path.write_text(source, encoding="utf-8")
           PY
-          PY
           python3 -m py_compile absentmotion/tools/alight_fx/convert.py
 
           # Repair a genuine identifier collision in two legacy SDF heart sources:
