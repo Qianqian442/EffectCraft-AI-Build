@@ -941,6 +941,27 @@ vec2 nova_acBufferNoPonto(vec2 p) {
         )
     return shader_source
 
+def has_non_2d_sampler_helper_coordinate(shader_source: str) -> bool:
+    """Reject sampler helpers that pass a vec3/vec4 parameter to texture()."""
+    code = _mask_glsl_comments(shader_source)
+    pattern = re.compile(r"\b[A-Za-z_]\w*\s*\((?P<params>[^{};]*)\)\s*\{(?P<body>[^{}]*)\}")
+    for function in pattern.finditer(code):
+        params = _split_glsl_call_arguments(function.group("params"))
+        sampler_names = set()
+        vector_types = {}
+        for param in params:
+            sampler = re.fullmatch(r"\s*(?:(?:in|const)\s+)?sampler2D\s+([A-Za-z_]\w*)\s*", param)
+            vector = re.fullmatch(r"\s*(?:(?:in|out|inout|const)\s+)?(vec[234])\s+([A-Za-z_]\w*)\s*", param)
+            if sampler:
+                sampler_names.add(sampler.group(1))
+            if vector:
+                vector_types[vector.group(2)] = vector.group(1)
+        for sampler_name in sampler_names:
+            calls = re.finditer(rf"\btexture\s*\(\s*{re.escape(sampler_name)}\s*,\s*([A-Za-z_]\w*)\s*\)", function.group("body"))
+            if any(vector_types.get(call.group(1)) in {"vec3", "vec4"} for call in calls):
+                return True
+    return False
+
 def is_auto_gles_candidate(
     source_stage: str,
     source_impl: str,
@@ -995,6 +1016,8 @@ def is_auto_gles_candidate(
         r"\b[A-Za-z_]\w*\s*\([^;{}]*?\bsampler2D\s+([A-Za-z_]\w*)\s*(?=[,)])", shader_source
     ))
     if sampler_names - set(texture_ids) - function_sampler_names:
+        return False
+    if has_non_2d_sampler_helper_coordinate(shader_source):
         return False
     # Every declared sampler is an alias of the same 2D current-frame input.
     for texture_id in set(texture_ids) | function_sampler_names:
@@ -1067,6 +1090,8 @@ def auto_gles_candidate_rejection_reason(
     ))
     if sampler_names - set(texture_ids) - function_sampler_names:
         return "undeclared_external_sampler"
+    if has_non_2d_sampler_helper_coordinate(shader_source):
+        return "unsupported_texture_coordinate_shape"
     for texture_id in set(texture_ids) | function_sampler_names:
         for call in re.finditer(
             rf"\btexture\s*\(\s*{re.escape(texture_id)}\s*,([^;]+?)\)",
