@@ -47,10 +47,28 @@ expected_fixed_texture_batch = {
     "nova.effect.lightning",
     "nova.effect.turbulentdisplace",
 }
+
+expected_extended_pass_batch = {
+    "nova.effect.deepglow",
+    "nova.effect.godrays",
+    "nova.effect.sautopaint",
+    "nova.effect.unsharpmask",
+    "nova.effect.bcclensblur",
+    "nova.effect.datamoshpro",
+    "nova.effect.sedgerays",
+    "nova.effect.spsykoblobs",
+    "nova.effect.szglow",
+    "nova.effect.sfilmdamage",
+    "nova.effect.heatdistortion",
+    "nova.effect.layerstyles",
+    "nova.effect.stextureflux",
+    "nova.effect.bleed",
+    "nova.effect.stextureplasma",
+}
 blocked_examples = {
     "nova.effect.addgrain",          # requires an external layer/mask input and margin padding
     "nova.effect.bcccrossglitch",    # requires image resources and fixed-size auxiliary textures
-    "nova.effect.szglow",            # exceeds the current eight-pass mobile bound
+    "nova.effect.pedg",              # 29 passes exceed the bounded 16-pass mobile adapter
     "nova.effect.ao",                # source XML is explicitly catalog-disabled
 }
 
@@ -125,7 +143,7 @@ with zipfile.ZipFile(archive) as zf:
     if missing:
         raise SystemExit(f"Expected source IDs missing from archive: {sorted(missing)}")
 
-    for effect_id in sorted(expected_new_batch | expected_fixed_texture_batch | blocked_examples):
+    for effect_id in sorted(expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch | blocked_examples):
         row = by_id[effect_id]
         xml_name = row.get("file")
         root = ET.fromstring(zf.read("effects_xml/" + xml_name))
@@ -140,14 +158,14 @@ with zipfile.ZipFile(archive) as zf:
             root,
             shader,
         )
-        if effect_id in expected_new_batch | expected_fixed_texture_batch:
+        if effect_id in expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch:
             assert accepted, f"{effect_id} did not enter the scale/fixed-buffer multipass adapter"
             checked.add(effect_id)
         else:
             assert not accepted, f"{effect_id} must remain blocked pending its missing runtime feature"
 
-expected_all = expected_new_batch | expected_fixed_texture_batch
+expected_all = expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch
 assert checked == expected_all
-print(f"PASS: {len(expected_new_batch)} scaled + {len(expected_fixed_texture_batch)} fixed-buffer effects satisfy the bounded GLES contract.")
+print(f"PASS: {len(expected_new_batch)} scaled + {len(expected_fixed_texture_batch)} fixed-buffer + {len(expected_extended_pass_batch)} extended-pass effects satisfy the bounded GLES contract.")
 print(f"PASS: {len(blocked_examples)} external-resource/MRT/over-limit cases remain blocked.")
 print("PASS: scale/downsample, fixed dimensions, sampler filters, and float precision declarations are bounded and validated.")
