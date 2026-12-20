@@ -351,6 +351,39 @@ pub fn compile_glsl_to_wgsl(source: &str, stage: GlslStage) -> Result<String, St
 mod tests {
     use super::*;
     #[test]
+    fn synthesizes_undeclared_numbered_frag_color_outputs_used_by_nova_passes() {
+        let source = r#"#version 300 es
+            precision highp float;
+            out vec4 fragColor;
+            void main() {
+                fragColor = vec4(0.25);
+                fragColor1 = vec4(0.75);
+            }
+        "#;
+        let normalized = normalize_glsl_es300_for_naga(source);
+        assert!(normalized.contains("layout(location = 0) out vec4 fragColor;"));
+        assert!(normalized.contains("layout(location = 1) out vec4 fragColor1;"));
+        let wgsl = compile_glsl_to_wgsl(source, GlslStage::Fragment)
+            .expect("Nova's implicit secondary output must translate to WGSL");
+        assert_eq!(fragment_output_count(&wgsl), Some(2), "translated WGSL: {wgsl}");
+    }
+
+    #[test]
+    fn ignores_numbered_frag_color_names_inside_comments() {
+        let source = r#"#version 300 es
+            precision highp float;
+            out vec4 fragColor;
+            // fragColor4 is only a documentation note, not an attachment.
+            void main() { fragColor = vec4(1.0); }
+        "#;
+        let normalized = normalize_glsl_es300_for_naga(source);
+        assert!(!normalized.contains("out vec4 fragColor4;"));
+        let wgsl = compile_glsl_to_wgsl(source, GlslStage::Fragment)
+            .expect("single-output shader with a numbered comment should compile");
+        assert_eq!(fragment_output_count(&wgsl), Some(1));
+    }
+
+    #[test]
     fn translates_a_valid_fragment_shader() {
         let source = r#"#version 450
             layout(location = 0) out vec4 out_color;
