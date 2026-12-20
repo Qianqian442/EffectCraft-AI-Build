@@ -739,6 +739,7 @@ GLSL_HOST_UNIFORMS = {
     # Normalized layer rectangle in the current input buffer (center uses source Y-up coordinates).
     "acLayerCenterNorm": ("vec2", "Vec2"),
     "acLayerSizeNorm": ("vec2", "Vec2"),
+    "acVelocity": ("vec2", "Vec2"),
     # Effect-space and composition-space geometry, derived from the live renderer host.
     "acTamanhoDaTela": ("vec2", "Vec2"),
     "acTamanhoDaCamada": ("vec2", "Vec2"),

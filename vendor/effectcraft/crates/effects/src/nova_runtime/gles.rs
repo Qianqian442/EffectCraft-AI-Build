@@ -413,9 +413,21 @@ impl GlesState {
             binding.name,
             "acParaTela" | "acCentroDaCamada" | "acCentroDaCamadaNorm"
                 | "acTamanhoDaTela" | "acTamanhoDaCamada" | "acEntradaAlemDaTela"
+                | "acScreenSize" | "acLayerCenter" | "acLayerCenterNorm"
+                | "acLayerSize" | "acLayerSizeNorm"
         ));
         if needs_screen_mapping && screen_geometry.is_none() {
             return Err("Nova screen-space effect requires the renderer's real layer-to-composition transform".to_string());
+        }
+        let needs_location = definition.uniforms.iter().any(|binding| matches!(
+            binding.name, "acCentroDaCamada" | "acCentroDaCamadaNorm" | "acLayerCenter" | "acLayerCenterNorm"
+        ));
+        if needs_location && screen_geometry.and_then(|g| g.layer_location_norm).is_none() {
+            return Err("Nova screen-space effect requires the layer's real animated anchor position".to_string());
+        }
+        let needs_velocity = definition.uniforms.iter().any(|binding| binding.name == "acVelocity");
+        if needs_velocity && screen_geometry.and_then(|g| g.layer_velocity).is_none() {
+            return Err("Nova motion effect requires the layer's real per-frame velocity".to_string());
         }
         if should_skip(definition.passes.last().ok_or_else(|| "missing final pass".to_string())?, params) {
             return Ok(());
@@ -765,7 +777,11 @@ impl GlesState {
             let out_height = pass_height as f32;
             unsafe {
                 match binding.name {
-                    "acScreenSize" | "acPreviewSize" => glUniform2f(location, width, height),
+                    "acScreenSize" => {
+                        if let Some(g) = screen_geometry { glUniform2f(location, g.composition_size[0], g.composition_size[1]); }
+                        else { glUniform2f(location, width, height); }
+                    },
+                    "acPreviewSize" => glUniform2f(location, width, height),
                     "acResolution" | "iResolution" => glUniform2f(location, out_width, out_height),
                     "acTexelSize" => glUniform2f(location, 1.0 / out_width, 1.0 / out_height),
                     "acTime" => glUniform1f(location, time as f32),
@@ -773,23 +789,31 @@ impl GlesState {
                     "acDuracaoDaCamada" => glUniform1f(location, layer_duration as f32),
                     "acIterationCount" => glUniform1i(location, 1),
                     "acProgress" => glUniform1f(location, progress.clamp(0.0, 1.0) as f32),
-                    "acAspect" => glUniform1f(location, width / height.max(1.0)),
+                    "acAspect" => {
+                        if let Some(g) = screen_geometry { glUniform1f(location, g.composition_size[0] / g.composition_size[1].max(1.0)); }
+                        else { glUniform1f(location, width / height.max(1.0)); }
+                    },
                     "acEscalaDePixel" => glUniform1f(location, scale as f32),
                     "acPass" => glUniform1i(location, pass_index),
                     "acRascunho" => glUniform1i(location, 0),
-                    "acLayerSize" => glUniform2f(location, width, height),
-                    "acLayerCenter" => glUniform2f(location, width * 0.5, height * 0.5),
+                    "acLayerSize" => {
+                        if let Some(g) = screen_geometry { glUniform2f(location, g.layer_size_pixels[0], g.layer_size_pixels[1]); }
+                        else { glUniform2f(location, width, height); }
+                    },
+                    "acLayerCenter" => {
+                        if let Some(p) = screen_geometry.and_then(|g| g.layer_location_pixels) { glUniform2f(location, p[0], p[1]); }
+                    },
                     "acTamanhoDaTela" => {
                         if let Some(g) = screen_geometry { glUniform2f(location, g.composition_size[0], g.composition_size[1]); }
                     },
                     "acTamanhoDaCamada" => {
                         if let Some(g) = screen_geometry { glUniform2f(location, g.layer_size_pixels[0], g.layer_size_pixels[1]); }
                     },
-                    "acCentroDaCamada" => {
-                        if let Some(g) = screen_geometry { glUniform2f(location, g.layer_center_buffer[0], g.layer_center_buffer[1]); }
+                    "acCentroDaCamada" | "acCentroDaCamadaNorm" => {
+                        if let Some(p) = screen_geometry.and_then(|g| g.layer_location_norm) { glUniform2f(location, p[0], p[1]); }
                     },
-                    "acCentroDaCamadaNorm" => {
-                        if let Some(g) = screen_geometry { glUniform2f(location, g.layer_center_norm[0], g.layer_center_norm[1]); }
+                    "acVelocity" => {
+                        if let Some(v) = screen_geometry.and_then(|g| g.layer_velocity) { glUniform2f(location, v[0], v[1]); }
                     },
                     "acEntradaAlemDaTela" => {
                         if let Some(g) = screen_geometry { glUniform2f(location, g.input_expansion[0], g.input_expansion[1]); }
@@ -802,10 +826,12 @@ impl GlesState {
                     },
                     // Source SDK center is normalized to the current buffer, with Y pointing up.
                     "acLayerCenterNorm" => {
-                        let center = super::normalized_layer_center(layer_size, layer_origin);
-                        glUniform2f(location, center[0], center[1]);
+                        if let Some(p) = screen_geometry.and_then(|g| g.layer_location_norm) { glUniform2f(location, p[0], p[1]); }
                     },
-                    "acLayerSizeNorm" => glUniform2f(location, layer_size[0], layer_size[1]),
+                    "acLayerSizeNorm" => {
+                        if let Some(g) = screen_geometry { glUniform2f(location, g.layer_size_norm[0], g.layer_size_norm[1]); }
+                        else { glUniform2f(location, layer_size[0], layer_size[1]); }
+                    },
                     "acCamada" => glUniform2f(location, layer_size[0], layer_size[1]),
                     "acCamadaOrigem" => glUniform2f(location, layer_origin[0], layer_origin[1]),
                     "acLayerToScreen" => {

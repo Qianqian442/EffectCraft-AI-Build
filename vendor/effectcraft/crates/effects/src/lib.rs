@@ -526,6 +526,16 @@ pub trait EffectHost: Sync {
         None
     }
 
+    /// The layer's animated anchor / location in composition pixels (Y down).
+    fn layer_location(&self) -> Option<[f64; 2]> {
+        None
+    }
+
+    /// Layer-anchor displacement over one composition frame in composition pixels (Y down).
+    fn layer_velocity(&self) -> Option<[f64; 2]> {
+        None
+    }
+
     /// Layer `id` with its masks but none of its effects (a layer parameter's "Masks" choice).
     /// Defaults to the plain source.
     fn layer_masks(&self, id: u64) -> Option<LayerPixels> {

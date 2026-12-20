@@ -21,8 +21,13 @@ pub(super) struct ScreenGeometry {
     pub transform: [f32; 9],
     pub composition_size: [f32; 2],
     pub layer_center_buffer: [f32; 2],
-    pub layer_center_norm: [f32; 2],
+    /// Animated anchor / location in composition pixels and normalized Y-up coordinates.
+    pub layer_location_pixels: Option<[f32; 2]>,
+    pub layer_location_norm: Option<[f32; 2]>,
     pub layer_size_pixels: [f32; 2],
+    pub layer_size_norm: [f32; 2],
+    /// Composition-pixel displacement of the anchor over one composition frame (Y down).
+    pub layer_velocity: Option<[f32; 2]>,
     pub input_expansion: [f32; 2],
     pub input_upright: bool,
 }
@@ -316,6 +321,21 @@ fn screen_geometry(
     scale: f64,
     buffer_size: [u32; 2],
 ) -> Option<ScreenGeometry> {
+    screen_geometry_with_motion(
+        layer_to_screen, composition_size, layer_size, offset, scale, buffer_size, None, None,
+    )
+}
+
+fn screen_geometry_with_motion(
+    layer_to_screen: Option<[[f64; 3]; 3]>,
+    composition_size: Option<[u32; 2]>,
+    layer_size: [f64; 2],
+    offset: [f64; 2],
+    scale: f64,
+    buffer_size: [u32; 2],
+    layer_location: Option<[f64; 2]>,
+    layer_velocity: Option<[f64; 2]>,
+) -> Option<ScreenGeometry> {
     let transform = layer_to_screen?;
     let comp = composition_size?;
     let [width, height] = buffer_size;
@@ -392,8 +412,17 @@ fn screen_geometry(
         transform: gl_matrix,
         composition_size: [comp_width as f32, comp_height as f32],
         layer_center_buffer: [layer_center_buffer[0] as f32, layer_center_buffer[1] as f32],
-        layer_center_norm: [center_screen[0] as f32, (1.0 - center_screen[1]) as f32],
+        layer_location_pixels: layer_location.map(|p| [p[0] as f32, (f64::from(comp_height) - p[1]) as f32]),
+        layer_location_norm: layer_location.map(|p| [
+            p[0] / f64::from(comp_width),
+            1.0 - p[1] / f64::from(comp_height),
+        ].map(|v| v as f32)),
         layer_size_pixels: [layer_size[0] as f32, layer_size[1] as f32],
+        layer_size_norm: [
+            (layer_size[0] / f64::from(comp_width)) as f32,
+            (layer_size[1] / f64::from(comp_height)) as f32,
+        ],
+        layer_velocity: layer_velocity.map(|v| [v[0] as f32, v[1] as f32]),
         input_expansion: [input_expansion[0] as f32, input_expansion[1] as f32],
         input_upright,
     })
@@ -419,13 +448,15 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let (layer_size, layer_origin) =
         layer_buffer_geometry(ctx.layer_size, buf.offset, buf.scale, width, height);
     let screen_geometry = ctx.env.host.and_then(|host| {
-        screen_geometry(
+        screen_geometry_with_motion(
             host.layer_to_screen(),
             host.comp_size(),
             ctx.layer_size,
             buf.offset,
             buf.scale,
             [width, height],
+            host.layer_location(),
+            host.layer_velocity(),
         )
     });
     let result = {
@@ -597,6 +628,24 @@ mod tests {
         assert!(!geometry.input_upright);
         assert!((geometry.transform[6] + 0.4).abs() < 1e-6);
         assert!((geometry.transform[7] + 0.3).abs() < 1e-6);
+    }
+
+    #[test]
+    fn screen_geometry_keeps_anchor_location_and_velocity_in_real_comp_space() {
+        let geometry = screen_geometry_with_motion(
+            Some([[1.0, 0.0, 10.0], [0.0, 1.0, 20.0], [0.0, 0.0, 1.0]]),
+            Some([100, 100]),
+            [100.0, 100.0],
+            [50.0, 50.0],
+            1.0,
+            [200, 200],
+            Some([40.0, 30.0]),
+            Some([2.0, -3.0]),
+        ).expect("valid host geometry");
+        assert_eq!(geometry.layer_location_pixels, Some([40.0, 70.0]));
+        assert_eq!(geometry.layer_location_norm, Some([0.4, 0.7]));
+        assert_eq!(geometry.layer_size_norm, [1.0, 1.0]);
+        assert_eq!(geometry.layer_velocity, Some([2.0, -3.0]));
     }
 
     #[test]
