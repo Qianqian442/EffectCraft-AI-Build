@@ -72,7 +72,9 @@ jobs:
           else
             cp -a "$OUTER/." "$SOURCE/"
           fi
-          SOURCE_ROOT="$(find "$SOURCE" -type d -name effects_xml -print -quit | xargs -r dirname)"
+          EFFECTS_XML_DIR="$(find "$SOURCE" -type d -name effects_xml -print -quit)"
+          test -n "$EFFECTS_XML_DIR"
+          SOURCE_ROOT="${EFFECTS_XML_DIR%/effects_xml}"
           test -n "$SOURCE_ROOT"
           XML_COUNT="$(find "$SOURCE_ROOT/effects_xml" -maxdepth 1 -type f -name '*.xml' | wc -l)"
           test "$XML_COUNT" -eq 1997
