@@ -128,6 +128,23 @@ pub fn create_effect_render_pipeline(
     bind_group_layouts: &[&wgpu::BindGroupLayout],
     target_format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
+    create_effect_render_pipeline_with_targets(
+        device,
+        label,
+        fragment_wgsl,
+        bind_group_layouts,
+        &[target_format],
+    )
+}
+
+/// Create a render pipeline with one color target for each declared GLSL fragment output.
+pub fn create_effect_render_pipeline_with_targets(
+    device: &wgpu::Device,
+    label: &str,
+    fragment_wgsl: &str,
+    bind_group_layouts: &[&wgpu::BindGroupLayout],
+    target_formats: &[wgpu::TextureFormat],
+) -> wgpu::RenderPipeline {
     const VERTEX: &str = r#"
         struct VertexOut {
             @builtin(position) position: vec4<f32>,
@@ -147,6 +164,7 @@ pub fn create_effect_render_pipeline(
             return output;
         }
     "#;
+    debug_assert!(!target_formats.is_empty(), "fragment pipeline needs at least one color target");
     let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("Nova effect fullscreen vertex"),
         source: wgpu::ShaderSource::Wgsl(VERTEX.into()),
@@ -162,11 +180,13 @@ pub fn create_effect_render_pipeline(
         bind_group_layouts: &layout_entries,
         immediate_size: 0,
     });
-    let targets = [Some(wgpu::ColorTargetState {
-        format: target_format,
-        blend: None,
-        write_mask: wgpu::ColorWrites::ALL,
-    })];
+    let targets: Vec<Option<wgpu::ColorTargetState>> = target_formats.iter().map(|format| {
+        Some(wgpu::ColorTargetState {
+            format: *format,
+            blend: None,
+            write_mask: wgpu::ColorWrites::ALL,
+        })
+    }).collect();
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(label),
         layout: Some(&layout),
@@ -236,27 +256,35 @@ pub fn allocate_effect_group_targets(
     device: &wgpu::Device,
     plan: &GroupExecutionPlan,
     format: wgpu::TextureFormat,
-) -> Result<Vec<EffectRenderTarget>, String> {
-    let mut targets = Vec::with_capacity(plan.passes.len());
+) -> Result<Vec<Vec<EffectRenderTarget>>, String> {
+    let mut pass_targets = Vec::with_capacity(plan.passes.len());
     for scheduled in &plan.passes {
-        let id = scheduled.output_target.clone().unwrap_or_else(|| format!("{}::final", plan.group_id));
-        let texture = create_effect_render_target(
-            device,
-            &format!("Nova effect {} target {}", plan.group_id, id),
-            scheduled.output_size.width,
-            scheduled.output_size.height,
-            format,
-        )?;
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        targets.push(EffectRenderTarget {
-            id,
-            width: scheduled.output_size.width,
-            height: scheduled.output_size.height,
-            texture,
-            view,
-        });
+        let output_names = if scheduled.output_target_names.is_empty() {
+            vec![format!("{}::final", plan.group_id)]
+        } else {
+            scheduled.output_target_names.clone()
+        };
+        let mut targets = Vec::with_capacity(output_names.len());
+        for id in output_names {
+            let texture = create_effect_render_target(
+                device,
+                &format!("Nova effect {} target {}", plan.group_id, id),
+                scheduled.output_size.width,
+                scheduled.output_size.height,
+                format,
+            )?;
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            targets.push(EffectRenderTarget {
+                id,
+                width: scheduled.output_size.width,
+                height: scheduled.output_size.height,
+                texture,
+                view,
+            });
+        }
+        pass_targets.push(targets);
     }
-    Ok(targets)
+    Ok(pass_targets)
 }
 
 /// Create a sampler suitable for the filterable texture binding layout.
@@ -347,7 +375,7 @@ pub struct EffectPassDraw<'a> {
     pub output_target: Option<&'a str>,
     pub pipeline: &'a wgpu::RenderPipeline,
     pub bind_groups: &'a [(u32, &'a wgpu::BindGroup)],
-    pub output: &'a wgpu::TextureView,
+    pub outputs: &'a [&'a wgpu::TextureView],
     pub clear: Option<wgpu::Color>,
 }
 
@@ -376,6 +404,13 @@ fn validate_planned_pass_order(plan: &GroupExecutionPlan, draws: &[EffectPassDra
             return Err(format!(
                 "effect group {} pass {} target mismatch: planned {:?}, received {:?}",
                 plan.group_id, draw.id, scheduled.output_target, draw.output_target
+            ));
+        }
+        let expected_outputs = scheduled.output_target_names.len().max(1);
+        if draw.outputs.len() != expected_outputs {
+            return Err(format!(
+                "effect group {} pass {} planned {} color outputs but received {}",
+                plan.group_id, draw.id, expected_outputs, draw.outputs.len()
             ));
         }
     }
@@ -444,6 +479,9 @@ pub fn encode_effect_pass_chain(
         if !ids.insert(pass.id) {
             return Err(format!("effect execution contains duplicate pass id {}", pass.id));
         }
+        if pass.outputs.is_empty() {
+            return Err(format!("effect pass {} has no color output attachments", pass.id));
+        }
         let mut groups = HashSet::new();
         for (index, _) in pass.bind_groups {
             if !groups.insert(*index) {
@@ -454,15 +492,17 @@ pub fn encode_effect_pass_chain(
 
     for pass in passes {
         {
-            let attachments = [Some(wgpu::RenderPassColorAttachment {
-                view: pass.output,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: pass.clear.map_or(wgpu::LoadOp::Load, wgpu::LoadOp::Clear),
-                    store: wgpu::StoreOp::Store,
-                },
-            })];
+            let attachments: Vec<Option<wgpu::RenderPassColorAttachment<'_>>> = pass.outputs.iter().map(|view| {
+                Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: pass.clear.map_or(wgpu::LoadOp::Load, wgpu::LoadOp::Clear),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })
+            }).collect();
             let mut render = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(pass.id),
                 color_attachments: &attachments,
