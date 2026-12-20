@@ -727,15 +727,15 @@ mod tests {
     #[test]
     fn shader_dialect_json_tags_match_the_compact_api_v2_names() {
         for (encoded, expected) in [
-            (r#"\"glsl_es100\""#, ShaderDialect::GlslEs100),
-            (r#"\"glsl_es300\""#, ShaderDialect::GlslEs300),
-            (r#"\"glsl_es310\""#, ShaderDialect::GlslEs310),
+            (r#""glsl_es100""#, ShaderDialect::GlslEs100),
+            (r#""glsl_es300""#, ShaderDialect::GlslEs300),
+            (r#""glsl_es310""#, ShaderDialect::GlslEs310),
         ] {
             let decoded = serde_json::from_str::<ShaderDialect>(encoded);
             assert_eq!(decoded, Ok(expected), "unexpected dialect encoding: {encoded}");
         }
         assert!(
-            serde_json::from_str::<ShaderDialect>(r#"\"glsl_es_300\""#).is_err(),
+            serde_json::from_str::<ShaderDialect>(r#""glsl_es_300""#).is_err(),
             "the importer-only spelling must be normalized before Rust deserialization"
         );
     }
