@@ -47,6 +47,8 @@ def main() -> int:
     for source in visual_rows:
         row = report_by_file[source["file"]]
         status = str(row.get("status", "missing"))
+        if str(row.get("source_id", "")).strip().casefold() != str(source["id"]).strip().casefold():
+            raise SystemExit(f"{source['file']}: source ID mismatch between XML catalogue and AM converter report")
         visual_status[status] += 1
         if row.get("reason"):
             visual_reasons[f"{status}: {row['reason']}"] += 1
