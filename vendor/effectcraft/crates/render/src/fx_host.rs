@@ -79,6 +79,10 @@ impl EffectHost for FxHost<'_, '_, '_> {
         }
     }
 
+    fn comp_size(&self) -> Option<[u32; 2]> {
+        Some([self.ctx.comp.width, self.ctx.comp.height])
+    }
+
     fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {
         self.r.active_accel().and_then(|a| a.particles())
     }
