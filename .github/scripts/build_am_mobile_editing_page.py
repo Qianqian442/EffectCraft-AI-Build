@@ -349,6 +349,15 @@ fn am_effect_card(
         Tokens::ui(10.0),
         app.tokens.text,
     );
+    if effectcraft_engine::effects::is_catalog_only(spec.id) {
+        p.text(
+            pos2(preview.max.x - 5.0, preview.min.y + 6.0),
+            Align2::RIGHT_TOP,
+            "待接入",
+            Tokens::semibold(8.0),
+            Color32::from_rgb(255, 210, 120),
+        );
+    }
     let response = ui.interact(rect, Id::new(("am-effect-card", spec.id)), Sense::click());
     app.auto.add(&format!("am.effects.item.{}", spec.id), rect, spec.name);
     if response.clicked() {
@@ -488,13 +497,17 @@ fn am_effect_category_card(
 }
 
 fn am_apply_effect_from_browser(app: &mut EffectcraftApp, ctx: &egui::Context, effect_id: &str) {
+    if effectcraft_engine::effects::is_catalog_only(effect_id) {
+        app.ui.status = "该效果已收录到共享 1,991 效果库，原生渲染适配尚未完成，暂不可应用。".into();
+        return;
+    }
     let target = ctx.data(|d| d.get_temp::<Option<u64>>(Id::new(AM_EFFECT_SOURCE_LAYER_ID))).flatten()
         .or_else(|| app.session.state.selected_layers.first().map(|id| id.0));
     let Some(layer_id) = target else {
         app.ui.status = "请先选择一个图层，再添加效果。".into();
         return;
     };
-    let name = effectcraft_engine::effects::find(effect_id)
+    let name = effectcraft_engine::effects::find_for_browser(effect_id)
         .map(|spec| crate::i18n::effects::name(spec.id, spec.name))
         .unwrap_or_else(|| effect_id.to_string());
     if let Err(error) = app.session.execute("layer.select", json!({"layer": layer_id})) {
@@ -576,10 +589,11 @@ fn am_effect_description(spec: &effectcraft_engine::effects::EffectSpec) -> &'st
 }
 
 fn am_effect_detail_sheet(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect, effect_id: &str) {
-    let Some(spec) = effectcraft_engine::effects::find(effect_id) else {
+    let Some(spec) = effectcraft_engine::effects::find_for_browser(effect_id) else {
         ui.ctx().data_mut(|d| d.remove::<String>(Id::new(AM_EFFECT_DETAIL_ID)));
         return;
     };
+    let catalog_only = effectcraft_engine::effects::is_catalog_only(effect_id);
     let t = app.tokens;
     let progress = am_bottom_sheet_progress(ui.ctx(), Some(format!("effect-detail:{effect_id}")));
     let p = ui.painter().with_clip_rect(rect);
@@ -614,6 +628,10 @@ fn am_effect_detail_sheet(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rec
     if spec.gpu { meta.push_str("  ·  GPU"); }
     if spec.float { meta.push_str("  ·  32位"); }
     p.text(pos2(preview.max.x + 13.0, preview.min.y + 59.0), Align2::LEFT_TOP, meta, Tokens::ui(10.0), t.text_dim);
+    if catalog_only {
+        p.text(pos2(preview.max.x + 13.0, preview.min.y + 78.0), Align2::LEFT_TOP,
+            "已收录 · 原生渲染适配待完成", Tokens::semibold(9.0), Color32::from_rgb(220, 164, 78));
+    }
     p.text(
         pos2(sheet.min.x + 18.0, preview.max.y + 13.0),
         Align2::LEFT_TOP,
@@ -635,8 +653,11 @@ fn am_effect_detail_sheet(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rec
         pos2(star_rect.max.x + 10.0, action_y),
         vec2((sheet.width() - 46.0 - star_rect.width()).max(80.0), 42.0),
     );
-    let add = ui.put(add_rect, egui::Button::new("＋ 标准设置").min_size(add_rect.size()));
-    app.auto.add_response("am.effects.detail.apply", &add, "添加效果标准设置");
+    let add = ui.add_enabled(
+        !catalog_only,
+        egui::Button::new(if catalog_only { "待接入" } else { "＋ 标准设置" }).min_size(add_rect.size()),
+    );
+    app.auto.add_response("am.effects.detail.apply", &add, if catalog_only { "效果待接入" } else { "添加效果标准设置" });
     if add.clicked() {
         am_apply_effect_from_browser(app, ui.ctx(), effect_id);
     }
