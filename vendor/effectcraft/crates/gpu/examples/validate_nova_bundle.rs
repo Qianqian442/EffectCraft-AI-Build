@@ -191,7 +191,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(parent) = report_path.parent() { fs::create_dir_all(parent)?; }
     fs::write(report_path, serde_json::to_vec_pretty(&report)?)?;
     println!(
-        "Catalog: {}; prepared: {}; compiled GLSL effects: {}; compiled passes: {}; binding validated: {}; binding rejected: {}; fragment outputs validated: {}; fragment outputs rejected: {}; source-compatible candidates: {}; rejected/host-blocked: {}",
+        "Catalog: {}; prepared: {}; compiled GLSL effects: {}; compiled passes: {}; resource bindings validated: {}; resource bindings rejected: {}; fragment outputs validated: {}; fragment outputs rejected: {}; source-compatible candidates: {}; rejected/host-blocked: {}",
         catalog.effects.len(), prepared, compiled, total_passes, resource_binding_validated, resource_binding_rejected, fragment_output_contract_validated, fragment_output_contract_rejected, bindable_candidates, rejected_count
     );
     Ok(())
