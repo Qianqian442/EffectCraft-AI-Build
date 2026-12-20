@@ -992,7 +992,7 @@ def is_auto_gles_candidate(
     # already-bound content sampler (for example BlurH(inputImg, uv, ...)).
     # Such local function parameters are not additional host textures.
     function_sampler_names = set(re.findall(
-        r"\bsampler2D\s+([A-Za-z_]\w*)\s*(?=[,)])", shader_source
+        r"\b[A-Za-z_]\w*\s*\([^;{}]*?\bsampler2D\s+([A-Za-z_]\w*)\s*(?=[,)])", shader_source
     ))
     if sampler_names - set(texture_ids) - function_sampler_names:
         return False
@@ -1063,7 +1063,7 @@ def auto_gles_candidate_rejection_reason(
         return "unsupported_host_uniform"
     sampler_names = set(re.findall(r"\btexture\s*\(\s*([A-Za-z_]\w*)\s*,", shader_source))
     function_sampler_names = set(re.findall(
-        r"\bsampler2D\s+([A-Za-z_]\w*)\s*(?=[,)])", shader_source
+        r"\b[A-Za-z_]\w*\s*\([^;{}]*?\bsampler2D\s+([A-Za-z_]\w*)\s*(?=[,)])", shader_source
     ))
     if sampler_names - set(texture_ids) - function_sampler_names:
         return "undeclared_external_sampler"
