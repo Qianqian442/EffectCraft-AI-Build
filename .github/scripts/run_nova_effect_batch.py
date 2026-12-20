@@ -50,6 +50,18 @@ def normalize_api_v2_shader_dialects(catalog: dict) -> dict:
     return changed
 
 
+def normalize_api_v2_controller_tags(catalog: dict) -> int:
+    """Normalize controller discriminator spellings to the Rust API-v2 serde enum tags."""
+    normalized_count = 0
+    for effect in catalog.get("effects", []):
+        runtime = effect.get("runtime")
+        controller = runtime.get("controller") if isinstance(runtime, dict) else None
+        if isinstance(controller, dict) and controller.get("kind") == "javascript":
+            controller["kind"] = "java_script"
+            normalized_count += 1
+    return normalized_count
+
+
 def extract_declared_assets(archive_path: Path, catalog: dict, assets_dir: Path) -> dict:
     """Copy only manifest-declared assets from the ZIP; never extract arbitrary ZIP paths."""
     assets_dir.mkdir(parents=True, exist_ok=True)
@@ -121,7 +133,9 @@ def main() -> int:
 
     catalog, report = importer.import_archive(str(args.archive))
     dialect_normalization = normalize_api_v2_shader_dialects(catalog)
+    controller_normalization = normalize_api_v2_controller_tags(catalog)
     report["api_v2_dialect_normalization"] = dialect_normalization
+    report["api_v2_controller_normalization"] = controller_normalization
     effects = catalog.get("effects", [])
     if len(effects) != args.expected_effects:
         raise SystemExit(
