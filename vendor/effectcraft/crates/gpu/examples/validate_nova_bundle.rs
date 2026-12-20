@@ -74,6 +74,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut resource_binding_rejected = 0usize;
     let mut fragment_output_contract_validated = 0usize;
     let mut fragment_output_contract_rejected = 0usize;
+    let mut transient_fragment_outputs = 0usize;
     let mut bindable_candidates = 0usize;
     let mut rejected = Vec::<serde_json::Value>::new();
 
@@ -106,7 +107,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .map(|error| format!("{}:{}: {}", group.id, pass.id, error))
                     }))
                     .collect();
-                let mut transient_fragment_outputs = 0usize;
                 let output_contract_errors: Vec<String> = groups.iter()
                     .flat_map(|group| group.passes.iter().filter_map(|pass| {
                         let declared_outputs = pass.target.as_deref().map(|target|
