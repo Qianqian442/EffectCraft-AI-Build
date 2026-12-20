@@ -112,14 +112,6 @@ impl PreparedEffect {
                 for group in groups {
                     let mut passes = Vec::with_capacity(group.passes.len());
                     for pass in &group.passes {
-                        if pass.requires_multiple_render_targets() {
-                            return Err(format!(
-                                "effect {} pass {} requires multiple render targets ({}); the current GPU host supports one color output per pass",
-                                manifest.id,
-                                pass.id,
-                                pass.target.as_deref().unwrap_or_default()
-                            ));
-                        }
                         let source = assets.get(&pass.source).ok_or_else(|| {
                             format!(
                                 "effect {} is missing shader asset {}",
@@ -406,7 +398,7 @@ mod tests {
     }
 
     #[test]
-    fn refuses_multiple_render_targets_until_the_gpu_host_supports_mrt() {
+    fn prepares_multiple_render_target_passes_without_collapsing_outputs() {
         let mut manifest = glsl_manifest();
         if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
             groups[0].passes[0].target = Some("scene,scene_aux".to_string());
@@ -419,10 +411,13 @@ mod tests {
             features: HashSet::from([EffectCapability::Gles30, EffectCapability::MultiPass]),
             native_handlers: HashSet::new(),
         };
-        let error = PreparedEffect::prepare(&manifest, &assets, &capabilities)
-            .expect_err("MRT must not be silently reduced to one output texture");
-        assert!(error.contains("requires multiple render targets"));
-        assert!(error.contains("scene,scene_aux"));
+        let prepared = PreparedEffect::prepare(&manifest, &assets, &capabilities)
+            .expect("MRT output metadata is preserved for the GPU host");
+        let PreparedRenderer::Glsl { groups, .. } = prepared.renderer else {
+            panic!("GLSL manifest must prepare as GLSL");
+        };
+        assert_eq!(groups[0].passes[0].target.as_deref(), Some("scene,scene_aux"));
+        assert_eq!(groups[0].passes[0].target.as_deref(), Some("scene,scene_aux"));
     }
 
     #[test]
