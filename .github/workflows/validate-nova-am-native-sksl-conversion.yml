@@ -1,6 +1,7 @@
 name: Validate Nova effects through native AbsentMotion SkSL
 
 on:
+  workflow_call:
   pull_request:
     paths:
       - "vendor/nova-effects-source/**"
