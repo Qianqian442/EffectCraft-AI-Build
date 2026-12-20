@@ -1191,11 +1191,18 @@ jobs:
           python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
           python3 - <<'PY'
           import json
+          import os
+          import sys
           from pathlib import Path
+          sys.path.insert(0, "workflow-source/.github/scripts")
+          from import_nova_effects_to_am import convert_shared_params
           root = Path("absentmotion")
           effects = root / "shared/assets/effects"
-          first = json.loads((Path(__import__("os").environ["RUNNER_TEMP"]) / "nova-am-first-import.json").read_text())
+          first = json.loads((Path(os.environ["RUNNER_TEMP"]) / "nova-am-first-import.json").read_text())
           report = json.loads((root / "NOVA-EFFECTS-IMPORT-REPORT.json").read_text())
+          shared = json.loads(Path(os.environ["NOVA_CATALOG_JSON"]).read_text())
+          shared_entries = shared["entries"]
+          shared_by_id = {item["source_id"].casefold(): item for item in shared_entries}
           index = json.loads((effects / "index.json").read_text())
           linked = []
           for key in index:
@@ -1203,6 +1210,7 @@ jobs:
               if definition.get("novaSourceId"):
                   linked.append(definition)
           source_ids = [str(item["novaSourceId"]).casefold() for item in linked]
+          assert len(shared_entries) == 1991 and len(shared_by_id) == 1991, "canonical Nova catalogue must have 1,991 unique source IDs"
           assert first["source_catalog_entries"] == 1991, first
           assert first["new_entries"] + first["already_imported_from_nova"] + first.get("reused_legacy_entries", 0) == 1991, first
           assert first["native_sksl_validation_gate"] == "passed", first
@@ -1212,6 +1220,28 @@ jobs:
           assert report["total_nova_entries"] == 1991, report
           assert report["native_renderable_entries"] >= report["native_sksl_converted_entries"], report
           assert len(linked) == 1991 and len(set(source_ids)) == 1991, (len(linked), report)
+          assert set(source_ids) == set(shared_by_id), "AM and the canonical shared catalogue must expose identical Nova source IDs"
+          assert report["shared_source_metadata_entries"] == 1991, report
+          assert report["shared_category_matches"] == 1991, report
+          assert report["shared_parameter_schema_matches"] == 1991, report
+          zh = json.loads((effects / "i18n/zh-CN.json").read_text())
+          categories = zh.get("categories", {})
+          for definition in linked:
+              source = shared_by_id[definition["novaSourceId"].casefold()]
+              source_id = source["source_id"]
+              assert definition["category"] == source["category_id"], (source_id, definition.get("category"), source["category_id"])
+              assert definition["novaSourceCategoryId"] == source["category_id"], source_id
+              assert definition["novaSourceCategoryLabel"] == source["category_label"], source_id
+              assert categories.get(source["category_id"]) == source["category_label"], (source_id, categories.get(source["category_id"]), source["category_label"])
+              assert definition["novaSourceParams"] == source["params"], f"{source_id}: canonical source parameter schema drift"
+              assert definition["novaSourceParameterCount"] == len(source["params"]), source_id
+              assert definition["novaSourceStage"] == source["source_stage"], source_id
+              assert definition["novaImplementation"] == source["source_implementation"], source_id
+              assert definition["novaSourcePassCount"] == source["pass_count"], source_id
+              if definition.get("status", "ok") == "pending":
+                  assert definition["params"] == convert_shared_params(source["params"]), f"{source_id}: pending AM controls differ from the shared source schema"
+              else:
+                  assert definition.get("native") is True or bool(definition.get("sksl")), f"{source_id}: non-pending AM effect has no native renderer"
           converted = [item for item in linked if item.get("novaCompatibilityKind") == "source-converted-sksl"]
           assert len(converted) == first["native_sksl_converted_entries"], (len(converted), first)
           assert all(item.get("novaSkSLValidated") is True and item.get("sksl") and item.get("params") for item in converted)
