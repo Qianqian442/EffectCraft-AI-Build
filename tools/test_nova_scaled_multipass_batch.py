@@ -65,6 +65,10 @@ expected_extended_pass_batch = {
     "nova.effect.bleed",
     "nova.effect.stextureplasma",
 }
+expected_dead_prepass_batch = {
+    "com.alightcreative.effects.lumakey",
+    "com.alightcreative.effects.lumakey2",
+}
 blocked_examples = {
     "nova.effect.addgrain",          # requires an external layer/mask input and margin padding
     "nova.effect.bcccrossglitch",    # requires image resources and fixed-size auxiliary textures
@@ -143,13 +147,38 @@ with zipfile.ZipFile(archive) as zf:
     if missing:
         raise SystemExit(f"Expected source IDs missing from archive: {sorted(missing)}")
 
-    for effect_id in sorted(expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch | blocked_examples):
+    for effect_id in sorted(expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch | expected_dead_prepass_batch | blocked_examples):
         row = by_id[effect_id]
         xml_name = row.get("file")
         root = ET.fromstring(zf.read("effects_xml/" + xml_name))
         shader = (root.findtext("shader") or "").strip()
-        params = root.find("params")
         pass_count = len(list(root.find("passes"))) if root.find("passes") is not None else 0
+        if effect_id in expected_dead_prepass_batch:
+            removed = builder.prune_unreferenced_pass_buffers(
+                (row.get("stage") or "image").strip().lower(),
+                (row.get("impl") or "none").strip().lower(),
+                root,
+                shader,
+            )
+            assert removed, f"{effect_id} did not prove its prepasses were dead"
+            assert root.find("passes") is None, f"{effect_id} retained dead multipass nodes"
+            assert pass_count >= 2
+            shader = builder.normalize_gles_reserved_identifiers(shader)
+            shader = builder.normalize_gles_host_symbols(shader)
+            texture_ids = builder.single_pass_content_texture_ids(
+                [n for n in list(root.find("params")) if n.tag.lower() == "texture"]
+            )
+            assert texture_ids is not None, f"{effect_id} has an unsupported input texture contract"
+            shader = builder.normalize_single_pass_gles_shader_source(shader, set(texture_ids))
+            accepted_single = builder.is_auto_gles_candidate(
+                (row.get("stage") or "image").strip().lower(),
+                (row.get("impl") or "none").strip().lower(),
+                0,
+                root,
+                shader,
+            )
+            assert accepted_single, f"{effect_id} dead-prepass shader failed the single-pass GLES contract"
+            continue
         accepted = builder.is_auto_gles_multipass_candidate(
             effect_id,
             (row.get("stage") or "image").strip().lower(),
@@ -167,5 +196,6 @@ with zipfile.ZipFile(archive) as zf:
 expected_all = expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch
 assert checked == expected_all
 print(f"PASS: {len(expected_new_batch)} scaled + {len(expected_fixed_texture_batch)} fixed-buffer + {len(expected_extended_pass_batch)} extended-pass effects satisfy the bounded GLES contract.")
+print(f"PASS: {len(expected_dead_prepass_batch)} source effects with provably dead prepasses pass the single-pass contract.")
 print(f"PASS: {len(blocked_examples)} external-resource/MRT/over-limit cases remain blocked.")
 print("PASS: scale/downsample, fixed dimensions, sampler filters, and float precision declarations are bounded and validated.")
