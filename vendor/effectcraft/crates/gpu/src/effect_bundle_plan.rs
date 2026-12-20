@@ -76,7 +76,7 @@ pub fn plan_effect_passes(
                     group.id, pass.id, required_named_outputs, pass.output_count
                 ));
             }
-            if pass.output_count == 0 || pass.output_count > 8 {
+            if pass.output_count == 0 || pass.output_count > effectcraft_effects::effect_bundle::MAX_EFFECT_COLOR_OUTPUTS {
                 return Err(format!(
                     "effect group {} pass {} has unsupported fragment output count {}",
                     group.id, pass.id, pass.output_count
@@ -209,6 +209,20 @@ mod tests {
         assert_eq!(latest_prior_target_writer(&plan[0], "color", 2), Some((1, 0)));
         assert_eq!(latest_prior_target_writer(&plan[0], "metadata", 2), Some((1, 1)));
         assert_eq!(plan[0].passes[1].output_size, PassTargetSize { width: 320, height: 240 });
+    }
+
+    #[test]
+    fn rejects_more_persistent_targets_than_shader_outputs() {
+        let mut producer = pass("producer", Some("first,second"), 1.0);
+        producer.output_count = 1;
+        let groups = vec![CompiledEffectGroup {
+            id: "mismatch".into(),
+            passes: vec![producer, pass("finish", None, 1.0)],
+        }];
+        let error = plan_effect_passes(&groups, 640, 480)
+            .expect_err("every persistent logical target needs a real fragment output");
+        assert!(error.contains("declares 2 persistent targets"));
+        assert!(error.contains("only writes 1 fragment outputs"));
     }
 
     #[test]
