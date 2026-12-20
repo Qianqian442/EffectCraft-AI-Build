@@ -1300,10 +1300,45 @@ mod glsl_texture_binding_translation_tests {
 #[cfg(test)]
 mod api_v2_bundle_binding_tests {
     use super::{
-        audio_spectrum_image, bundle_builtin_uniform_supported, bundle_shader_bindings,
-        encode_bundle_uniform_value, layer_to_screen_components,
+        audio_spectrum_image, bundle_builtin_uniform_supported, bundle_fragment_output_count,
+        bundle_shader_bindings, encode_bundle_uniform_value, layer_to_screen_components,
         parse_audio_spectrum_texture_source, parse_layer_texture_source,
     };
+
+    #[test]
+    fn reflects_two_dense_fragment_color_outputs() {
+        let source = r#"#version 300 es
+            precision highp float;
+            out vec4 primaryColor;
+            out vec4 auxiliaryColor;
+            void main() {
+                primaryColor = vec4(0.25, 0.5, 0.75, 1.0);
+                auxiliaryColor = vec4(0.75, 0.25, 0.25, 1.0);
+            }
+        "#;
+        let wgsl = crate::effect_bundle_shader::compile_glsl_to_wgsl(
+            source, crate::effect_bundle_shader::GlslStage::Fragment,
+        ).expect("two declared GLSL outputs should translate to WGSL fragment outputs");
+        assert_eq!(bundle_fragment_output_count(&wgsl), Some(2), "translated WGSL: {wgsl}");
+    }
+
+    #[test]
+    fn rejects_sparse_fragment_output_locations() {
+        let wgsl = r#"
+            struct FragmentOut {
+                @location(0) primary: vec4<f32>,
+                @location(2) auxiliary: vec4<f32>,
+            };
+            @fragment
+            fn main() -> FragmentOut {
+                var output: FragmentOut;
+                output.primary = vec4<f32>(0.0);
+                output.auxiliary = vec4<f32>(1.0);
+                return output;
+            }
+        "#;
+        assert_eq!(bundle_fragment_output_count(wgsl), None);
+    }
 
     #[test]
     fn rejects_non_finite_and_out_of_range_uniform_values() {
