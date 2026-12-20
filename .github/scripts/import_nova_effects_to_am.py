@@ -289,6 +289,32 @@ def patch_browser_source(path: Path) -> None:
 
 
 
+def attach_shared_source_metadata(definition: dict, catalog_item: dict) -> None:
+    """Keep the canonical shared Nova identity/category/schema beside each AM-native definition.
+
+    The AM ``params`` field remains the native control schema for runnable adapters. The
+    canonical source schema is retained separately for cross-layout catalogue verification.
+    """
+    source_id = str(catalog_item.get("source_id", "")).strip()
+    category_id = str(catalog_item.get("category_id") or ("nova_" + slug(str(catalog_item.get("source_category") or "other"))))
+    category_label = str(catalog_item.get("category_label") or "Nova · 其他")
+    source_params = catalog_item.get("params", [])
+    if not source_id or not isinstance(source_params, list):
+        raise SystemExit(f"Invalid shared Nova source metadata for {source_id!r}")
+    # All Nova cards use the canonical shared category; AM's native EffectCatalog supplies
+    # the visible localized label. The renderer-specific params are not overwritten here.
+    definition["category"] = category_id
+    definition["novaSourceId"] = source_id
+    definition["novaSourceCategory"] = str(catalog_item.get("source_category") or "other")
+    definition["novaSourceCategoryId"] = category_id
+    definition["novaSourceCategoryLabel"] = category_label
+    definition["novaSourceParams"] = source_params
+    definition["novaSourceParameterCount"] = len(source_params)
+    definition["novaSourceStage"] = str(catalog_item.get("source_stage") or "")
+    definition["novaImplementation"] = str(catalog_item.get("source_implementation") or "")
+    definition["novaSourcePassCount"] = int(catalog_item.get("pass_count") or 0)
+
+
 def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict]) -> dict:
     """Attach explicitly mapped, license-aware native renderers to Nova IDs.
 
@@ -427,6 +453,7 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
                 if key in adapter:
                     target[key] = adapter[key]
         target["name"] = str(mapping.get("name_zh") or adapter.get("name") or target.get("name"))
+        attach_shared_source_metadata(target, catalog_item)
         target["description"] = (
             str(target.get("description") or adapter.get("description") or "")
             + " "
@@ -539,6 +566,14 @@ def main() -> int:
     seen_source_ids_norm = {norm(str(value)) for value in already_imported}
     new_defs, seen_names, categories = [], set(), {}
     reused_legacy: dict[str, dict] = {}
+    # Populate the complete shared category set even on idempotent imports where every
+    # Nova ID already exists in the AM EffectCatalog.
+    for catalog_item in items:
+        source_category = str(catalog_item.get("source_category") or "other")
+        category_id = str(catalog_item.get("category_id") or ("nova_" + slug(source_category)))
+        categories[category_id] = str(catalog_item.get("category_label") or (
+            "Nova · " + CATEGORY_NAMES.get(source_category.lower(), CATEGORY_NAMES["other"])
+        ))
 
     for item in items:
         source_id = str(item.get("source_id", "")).strip()
@@ -572,7 +607,9 @@ def main() -> int:
             legacy_definition["novaSourceId"] = source_id
             legacy_definition["novaCatalogId"] = str(item.get("id", ""))
             legacy_definition["novaSourceName"] = source_name
-            legacy_definition["novaSourceCategory"] = str(item.get("source_category") or "other")
+            attach_shared_source_metadata(legacy_definition, item)
+            legacy_definition["novaCatalogId"] = str(item.get("id", ""))
+            legacy_definition["novaSourceName"] = source_name
             legacy_definition["novaReuse"] = "exact-name-or-alias"
             reused_legacy[legacy_key] = legacy_definition
             already_imported.add(source_id)
@@ -614,8 +651,13 @@ def main() -> int:
             "novaSourceId": source_id,
             "novaCatalogId": str(item.get("id", "")),
             "novaSourceCategory": raw_category,
+            "novaSourceCategoryId": category,
+            "novaSourceCategoryLabel": str(item.get("category_label") or categories[category]),
+            "novaSourceParams": item.get("params", []),
+            "novaSourceParameterCount": len(item.get("params", [])),
             "novaSourceStage": item.get("source_stage", ""),
             "novaImplementation": item.get("source_implementation", ""),
+            "novaSourcePassCount": int(item.get("pass_count") or 0),
         }))
         # Prevent duplicate source IDs within the same catalogue pass.
         seen_source_ids_exact.add(source_identity)
