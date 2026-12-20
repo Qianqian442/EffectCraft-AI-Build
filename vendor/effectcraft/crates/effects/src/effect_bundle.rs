@@ -13,6 +13,7 @@ pub const EFFECT_BUNDLE_API_VERSION: u32 = 2;
 pub const MAX_BUNDLE_EFFECTS: usize = 4096;
 pub const MAX_EFFECT_PARAMETERS: usize = 512;
 pub const MAX_EFFECT_PASSES: usize = 128;
+pub const MAX_EFFECT_COLOR_OUTPUTS: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EffectBundleCatalog {
@@ -499,8 +500,11 @@ impl EffectBundleManifest {
                                 return Err(format!("effect {} pass {} has an invalid or repeated target", self.id, pass.id));
                             }
                             let output_targets: Vec<&str> = pass.output_targets().collect();
+                            if output_targets.is_empty() || output_targets.len() > MAX_EFFECT_COLOR_OUTPUTS {
+                                return Err(format!("effect {} pass {} must declare 1..{} output targets", self.id, pass.id, MAX_EFFECT_COLOR_OUTPUTS));
+                            }
                             let mut pass_targets = HashSet::new();
-                            if output_targets.is_empty() || output_targets.iter().any(|target| !valid_identifier(target) || !pass_targets.insert(*target)) {
+                            if output_targets.iter().any(|target| !valid_identifier(target) || !pass_targets.insert(*target)) {
                                 return Err(format!("effect {} pass {} has an invalid or repeated target", self.id, pass.id));
                             }
                         } else if index + 1 != group.passes.len() {
