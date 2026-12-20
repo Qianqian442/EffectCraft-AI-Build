@@ -52,7 +52,6 @@ expected_extended_pass_batch = {
     "nova.effect.deepglow",
     "nova.effect.unsharpmask",
     "nova.effect.bcclensblur",
-    "nova.effect.szglow",
     "nova.effect.bleed",
 }
 
@@ -64,6 +63,7 @@ blocked_examples = {
     "nova.effect.addgrain",          # requires an external layer/mask input and margin padding
     "nova.effect.bcccrossglitch",    # requires image resources and fixed-size auxiliary textures
     "nova.effect.pedg",              # 29 passes exceed the bounded 16-pass mobile adapter
+    "nova.effect.szglow",            # 10-pass chain remains catalog-only under the Android memory guard
     "nova.effect.sedgerays",         # multi-target FBO pass (MRT) is not supported
     "nova.effect.stextureflux",       # multi-target FBO pass (MRT) is not supported
     "nova.effect.stextureplasma",     # multi-target FBO pass (MRT) is not supported
