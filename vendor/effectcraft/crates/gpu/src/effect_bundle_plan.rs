@@ -16,8 +16,10 @@ pub struct ScheduledPass {
     pub group_id: String,
     pub pass_id: String,
     pub output_target: Option<String>,
-    /// Individual logical output names, in the same order as fragment output locations.
+    /// Logical output names which later passes may sample; extra shader outputs are transient.
     pub output_target_names: Vec<String>,
+    /// Actual number of color attachments written by the translated fragment shader.
+    pub output_attachment_count: usize,
     pub output_size: PassTargetSize,
     pub is_final_output: bool,
 }
@@ -67,11 +69,25 @@ pub fn plan_effect_passes(
             let output_target_names = pass.target.as_deref().map(|target| {
                 target.split(',').map(str::trim).map(str::to_owned).collect::<Vec<_>>()
             }).unwrap_or_default();
+            let required_named_outputs = output_target_names.len().max(1);
+            if pass.output_count < required_named_outputs {
+                return Err(format!(
+                    "effect group {} pass {} declares {} persistent targets but its shader only writes {} fragment outputs",
+                    group.id, pass.id, required_named_outputs, pass.output_count
+                ));
+            }
+            if pass.output_count == 0 || pass.output_count > 8 {
+                return Err(format!(
+                    "effect group {} pass {} has unsupported fragment output count {}",
+                    group.id, pass.id, pass.output_count
+                ));
+            }
             scheduled.push(ScheduledPass {
                 group_id: group.id.clone(),
                 pass_id: pass.id.clone(),
                 output_target: pass.target.clone(),
                 output_target_names,
+                output_attachment_count: pass.output_count,
                 output_size: PassTargetSize {
                     width: scaled_width as u32,
                     height: scaled_height as u32,
@@ -129,7 +145,13 @@ mod tests {
     use crate::effect_bundle_shader::CompiledEffectPass;
 
     fn pass(id: &str, target: Option<&str>, scale: f32) -> CompiledEffectPass {
-        CompiledEffectPass { id: id.into(), target: target.map(str::to_owned), scale, wgsl: String::new() }
+        CompiledEffectPass {
+            id: id.into(),
+            target: target.map(str::to_owned),
+            output_count: target.map(|value| value.split(',').count()).unwrap_or(1),
+            scale,
+            wgsl: String::new(),
+        }
     }
 
     #[test]
