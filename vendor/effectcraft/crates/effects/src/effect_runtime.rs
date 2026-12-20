@@ -436,6 +436,7 @@ mod tests {
                 source: "shaders/compose.frag".to_string(),
                 target: None,
                 scale: 1.0,
+                skip_if_zero: None,
             });
         }
         let assets = BTreeMap::from([
