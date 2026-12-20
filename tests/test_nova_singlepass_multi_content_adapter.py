@@ -308,6 +308,20 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
             "void main() { fragColor = sampleMain(inputImg, acScreenNorm); }"
         )
         self.assertTrue(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
+    def test_rejects_non_2d_coordinates_inside_sampler_helper(self):
+        xml = ET.fromstring(
+            '<effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>'
+        )
+        shader = (
+            "vec4 sampleMain(sampler2D source, vec3 uv) { return texture(source, uv); } "
+            "void main() { fragColor = sampleMain(inputImg, vec3(acScreenNorm, 0.0)); }"
+        )
+        self.assertFalse(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
+        self.assertEqual(
+            runtime.auto_gles_candidate_rejection_reason("image", "glsl", 0, xml, shader),
+            "unsupported_texture_coordinate_shape",
+        )
+
     def test_rejects_sampler2d_function_parameter_when_external_texture_is_used_directly(self):
         xml = ET.fromstring(
             '<effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>'
