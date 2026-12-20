@@ -475,7 +475,9 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
         target["novaAdapterFamily"] = str(mapping.get("adapter_family") or "kadro")
         target["novaCapCraftLicense"] = str(mapping.get("capcraft_license") or "MIT")
         target["novaAmRendererOrigin"] = (
-            "existing-absentmotion-native" if already_native else "crosswalk-adapter"
+            "converted-native-sksl"
+            if target.get("novaSkSLValidated") is True
+            else ("existing-absentmotion-native" if already_native else "crosswalk-adapter")
         )
         target["aliases"] = list(dict.fromkeys(
             [str(x) for x in target.get("aliases", []) if x]
