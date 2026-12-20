@@ -47,6 +47,31 @@ BASE_RUNTIME = """pub(super) fn register_bundled() {
 """
 
 
+BASE_PANEL = """fn effect_row(
+    nav: &mut Nav,
+    e: &'static effectcraft_engine::effects::EffectSpec,
+) {
+    let selected = nav.push(id, *y, level, None, Some(Apply::Effect(e.id.to_string())));
+    if e.float {
+        lp.text(pos2(r.max.x - 10.0, r.center().y), Align2::RIGHT_CENTER, "32", Tokens::ui(9.5), t.text_faint);
+    }
+    if resp.clicked() {
+        if touch_device {
+            *apply = Some(Apply::Effect(e.id.to_string()));
+        } else {
+            nav_click(&ctx, app, id);
+        }
+    }
+    if resp.double_clicked() {
+        *apply = Some(Apply::Effect(e.id.to_string()));
+    }
+    if resp.drag_started() {
+        egui::DragAndDrop::set_payload(&ctx, DragPayload::Effect(e.id.to_string()));
+    }
+}
+"""
+
+
 class NovaSharedCatalogueRegistryTests(unittest.TestCase):
     def test_all_and_categories_include_all_1991_metadata_rows_but_find_remains_runnable_only(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -73,6 +98,26 @@ class NovaSharedCatalogueRegistryTests(unittest.TestCase):
             self.assertIn("nova_runtime::catalog_only().iter().find(|spec| spec.id == id)", source)
             self.assertIn("pub fn is_catalog_only(", source)
             self.assertIn("nova_runtime::is_catalog_only(id)", source)
+
+    def test_ae_effects_panel_marks_pending_and_disables_touch_apply_double_click_and_drag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            panel = root / "crates/ui-egui/src/panels/effects_presets.rs"
+            panel.parent.mkdir(parents=True)
+            panel.write_text(BASE_PANEL, encoding="utf-8")
+
+            INSTALLER.patch_effects_presets_browser(root)
+            first = panel.read_text(encoding="utf-8")
+            INSTALLER.patch_effects_presets_browser(root)
+            self.assertEqual(panel.read_text(encoding="utf-8"), first)
+
+            self.assertIn("AE_NOVA_SHARED_CATALOGUE_PENDING_ROW_V1", first)
+            self.assertIn("let catalogue_only = effectcraft_engine::effects::is_catalog_only(e.id);", first)
+            self.assertIn("(!catalogue_only).then(|| Apply::Effect(e.id.to_string()))", first)
+            self.assertIn('"待接入"', first)
+            self.assertIn("touch_device && !catalogue_only", first)
+            self.assertIn("resp.double_clicked() && !catalogue_only", first)
+            self.assertIn("resp.drag_started() && !catalogue_only", first)
 
     def test_registry_installer_is_idempotent_and_keeps_metadata_out_of_apply_lookup(self):
         with tempfile.TemporaryDirectory() as tmp:
