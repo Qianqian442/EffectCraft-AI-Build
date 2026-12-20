@@ -8,6 +8,7 @@ on:
       - '.github/workflows/validate-android-workflow.yml'
       - '.github/workflows/validate-nova-runtime-adapters.yml'
       - '.github/workflows/validate-nova-android-effect-integration.yml'
+      - '.github/workflows/validate-nova-am-native-sksl-conversion.yml'
   pull_request:
     paths:
       - '.github/workflows/build-effectcraft-ai.yml'
@@ -34,7 +35,8 @@ jobs:
             -ignore 'SC2251' \
             .github/workflows/build-effectcraft-ai.yml \
             .github/workflows/validate-nova-runtime-adapters.yml \
-            .github/workflows/validate-nova-android-effect-integration.yml
+            .github/workflows/validate-nova-android-effect-integration.yml \
+            .github/workflows/validate-nova-am-native-sksl-conversion.yml
       - name: Validate unique Android build job and step identifiers
         shell: bash
         run: |
