@@ -403,7 +403,7 @@ pub fn create_effect_bind_group_with_uniforms(
 }
 
 /// One concrete GPU render pass prepared for ordered command encoding. Output target names
-/// are logical buffer identities and may repeat across passes; each draw receives a separate view.
+/// are logical buffer identities and may repeat across passes; each draw receives one view per color output.
 pub struct EffectPassDraw<'a> {
     pub group_id: &'a str,
     pub id: &'a str,
@@ -529,7 +529,7 @@ pub fn encode_effect_pass_chain(
         {
             let attachments: Vec<Option<wgpu::RenderPassColorAttachment<'_>>> = pass.outputs.iter().map(|view| {
                 Some(wgpu::RenderPassColorAttachment {
-                    view,
+                    view: *view,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations {
