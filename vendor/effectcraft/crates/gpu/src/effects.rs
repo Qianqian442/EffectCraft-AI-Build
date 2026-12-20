@@ -218,6 +218,38 @@ fn bundle_shader_bindings(wgsl: &str) -> Option<BundleShaderBindings> {
     Some(BundleShaderBindings { textures, uniforms })
 }
 
+/// Count dense @location fragment outputs in the translated WGSL. A bundle target list
+/// must map one-to-one to these outputs before a pipeline is constructed.
+fn bundle_fragment_output_count(wgsl: &str) -> Option<usize> {
+    let module = naga::front::wgsl::parse_str(wgsl).ok()?;
+    let entry = module.entry_points.iter().find(|entry|
+        entry.name == "main" && entry.stage == naga::ShaderStage::Fragment
+    )?;
+    let result = entry.function.result.as_ref()?;
+    let mut locations = Vec::<u32>::new();
+    if let Some(binding) = &result.binding {
+        if let naga::Binding::Location { location, .. } = binding {
+            locations.push(*location);
+        }
+    } else if let naga::TypeInner::Struct { members, .. } = &module.types[result.ty].inner {
+        for member in members {
+            if let Some(naga::Binding::Location { location, .. }) = &member.binding {
+                locations.push(*location);
+            }
+        }
+    }
+    if locations.is_empty() {
+        return None;
+    }
+    locations.sort_unstable();
+    locations.dedup();
+    let count = locations.len();
+    if locations.iter().copied().enumerate().any(|(index, location)| index as u32 != location) {
+        return None;
+    }
+    Some(count)
+}
+
 fn layer_to_screen_components(matrix: [[f64; 3]; 3]) -> Vec<f64> {
     vec![
         matrix[0][0], matrix[0][1], 0.0, matrix[0][2],
@@ -612,12 +644,12 @@ pub(crate) fn run_bundle(
                 let view = match source {
                     "content" => &source_view,
                     "buffer" => {
-                        let target_index = crate::effect_bundle_plan::latest_prior_target_writer(
+                        let (target_index, attachment_index) = crate::effect_bundle_plan::latest_prior_target_writer(
                             plan,
                             texture.name.as_str(),
                             index,
                         )?;
-                        &targets.get(target_index)?.view
+                        &targets.get(target_index)?.get(attachment_index)?.view
                     }
                     "backdrop" | "history" => host_views.get(&texture.name)?,
                     source if parse_layer_texture_source(source).is_some()
@@ -645,15 +677,25 @@ pub(crate) fn run_bundle(
                 &layout, &inputs, &uniform_refs,
             ).ok()?;
             uniform_buffers_per_pass.push(uniform_buffers);
-            let pipeline = crate::effect_bundle_executor::create_effect_render_pipeline(
+            let output_count = scheduled.output_target_names.len().max(1);
+            if output_count > e.g.device.limits().max_color_attachments as usize
+                || bundle_fragment_output_count(&pass.wgsl)? != output_count
+            {
+                return None;
+            }
+            let target_formats = vec![crate::context::FORMAT; output_count];
+            let pipeline = crate::effect_bundle_executor::create_effect_render_pipeline_with_targets(
                 &e.g.device, &format!("{}:{} pipeline", effect.id, pass.id),
-                &pass.wgsl, &[&layout], crate::context::FORMAT,
+                &pass.wgsl, &[&layout], &target_formats,
             );
             bind_groups.push(bind_group);
             pipelines.push(pipeline);
         }
         let binding_refs: Vec<Vec<(u32, &wgpu::BindGroup)>> =
             bind_groups.iter().map(|group| vec![(0, group)]).collect();
+        let output_views: Vec<Vec<&wgpu::TextureView>> = targets.iter().map(|pass_targets|
+            pass_targets.iter().map(|target| &target.view).collect()
+        ).collect();
         let draws: Vec<crate::effect_bundle_executor::EffectPassDraw<'_>> =
             group.passes.iter().enumerate().map(|(index, pass)| {
                 let scheduled = &plan.passes[index];
@@ -663,14 +705,14 @@ pub(crate) fn run_bundle(
                     output_target: scheduled.output_target.as_deref(),
                     pipeline: &pipelines[index],
                     bind_groups: &binding_refs[index],
-                    output: &targets[index].view,
+                    outputs: &output_views[index],
                     clear: Some(wgpu::Color::TRANSPARENT),
                 }
             }).collect();
         crate::effect_bundle_executor::encode_planned_effect_group(
             e.record(&[&current.img]), plan, &draws,
         ).ok()?;
-        let final_target = targets.into_iter().last()?;
+        let final_target = targets.into_iter().last()?.into_iter().next()?;
         let output_scale = group.passes.last()?.scale as f64;
         current = GBuf {
             img: GpuImage::new(final_target.texture, final_target.width, final_target.height),
