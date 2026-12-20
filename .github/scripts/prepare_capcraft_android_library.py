@@ -15,6 +15,8 @@ def once(source: str, old: str, new: str, label: str) -> str:
 
 def sub_once(source: str, pattern: str, replacement: str, label: str) -> str:
     result, count = re.subn(pattern, replacement, source, count=1, flags=re.S)
+    if count == 0 and replacement and replacement in source:
+        return source
     if count != 1:
         raise SystemExit(f"{label}: expected one block, found {count}")
     return result
@@ -130,20 +132,21 @@ android-library = { id = "com.android.library", version.ref = "agp" }
 """,
         "remove application-only dependency metadata",
     )
-    source = once(
-        source,
-        """
+    if 'singleVariant("release")' not in source:
+        source = once(
+            source,
+            """
 androidComponents {
 """,
-        """
+            """
 android {
     publishing { singleVariant("release") }
 }
 
 androidComponents {
 """,
-        "publish release library variant",
-    )
+            "publish release library variant",
+        )
     publication = """
 // AE_CAPCRAFT_EMBEDDED_AAR_V1
 afterEvaluate {
