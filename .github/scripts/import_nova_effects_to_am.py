@@ -510,6 +510,127 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
         "crosswalk_file": crosswalk_path.name,
     }
 
+def apply_native_am_sksl_conversion(
+    effects_dir: Path,
+    catalog_items: list[dict],
+    converter_dir: Path,
+) -> dict:
+    """Attach only SkSL definitions that passed the pinned native AM compiler/lint job."""
+    if os.environ.get("NOVA_AM_SKSL_VALIDATED") != "1":
+        raise SystemExit("Refusing to mark Nova effects runnable without a successful native SkSL validation gate.")
+
+    report_path = converter_dir.parent / "convert.json"
+    if not report_path.is_file():
+        raise SystemExit(f"AM SkSL conversion report is missing: {report_path}")
+    report_rows = json.loads(report_path.read_text(encoding="utf-8"))
+    by_source = {
+        str(row.get("source_id", "")).strip().casefold(): row
+        for row in report_rows
+        if row.get("source_id")
+    }
+    if len(by_source) != len([row for row in report_rows if row.get("source_id")]):
+        raise SystemExit("AM SkSL converter produced duplicate source IDs")
+
+    expected = {
+        str(item.get("source_id", "")).strip().casefold(): item
+        for item in catalog_items
+        if item.get("source_id")
+    }
+    if len(expected) != len(catalog_items):
+        raise SystemExit("The shared Nova visual catalogue contains missing or duplicate source IDs")
+
+    linked: dict[str, Path] = {}
+    for path in effects_dir.glob("*.json"):
+        try:
+            definition = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        source_id = str(definition.get("novaSourceId", "")).strip().casefold()
+        if source_id and source_id in expected:
+            linked.setdefault(source_id, path)
+
+    converted = 0
+    preserved_native = 0
+    missing_conversion = 0
+    converted_ids: list[str] = []
+    for source_identity, item in expected.items():
+        row = by_source.get(source_identity)
+        if not row or row.get("status") != "converted":
+            missing_conversion += 1
+            continue
+
+        key = str(row.get("key", "")).strip()
+        source_definition = converter_dir / f"{key}.json"
+        if not key or not source_definition.is_file():
+            raise SystemExit(f"{item.get('source_id')}: validated AM SkSL definition is missing")
+        native = json.loads(source_definition.read_text(encoding="utf-8"))
+        shader = native.get("sksl")
+        params = native.get("params")
+        if not isinstance(shader, str) or not shader.strip() or not isinstance(params, list):
+            raise SystemExit(f"{item.get('source_id')}: converted AM definition has no SkSL or parameters")
+        if native.get("licence") != "MIT" or native.get("author") != "ArtCraft Team and the EffectCraft contributors":
+            raise SystemExit(f"{item.get('source_id')}: AM conversion lost the source archive's MIT attribution")
+
+        target_path = linked.get(source_identity)
+        if target_path is None:
+            raise SystemExit(f"{item.get('source_id')}: the shared AM metadata card was not indexed before renderer conversion")
+        target = json.loads(target_path.read_text(encoding="utf-8"))
+        if target.get("native") is True or (target.get("sksl") and target.get("status", "ok") != "pending"):
+            # A previously validated AM-native definition wins over a regenerated approximation.
+            preserved_native += 1
+            continue
+
+        source_id = str(item["source_id"])
+        target["params"] = params
+        target["sksl"] = shader
+        target["category"] = str(item.get("category_id") or target.get("category") or "other")
+        target["description"] = str(
+            item.get("notice_zh")
+            or target.get("description")
+            or "由 Nova 原始 GLSL 转换并通过 AM SkSL 编译验证。"
+        )
+        for field in ("passes", "images", "repeat", "when"):
+            if field in native:
+                target[field] = native[field]
+            else:
+                target.pop(field, None)
+        for field in ("presets", "also", "shortcuts"):
+            if field in native:
+                target[field] = native[field]
+        target["status"] = "ok"
+        target["author"] = native["author"]
+        target["licence"] = native["licence"]
+        target["novaSourceId"] = source_id
+        target["novaConversionDefinitionKey"] = key
+        target["novaCompatibilityKind"] = "source-converted-sksl"
+        target["novaAmRendererOrigin"] = "converted-native-sksl"
+        target["novaSkSLValidated"] = True
+        target["novaSourceLicense"] = "MIT"
+        target_path.write_text(json.dumps(target, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        converted += 1
+        converted_ids.append(source_id)
+
+    licence_source = converter_dir.parent.parent / "NOVA-EFFECTS-MIT-LICENSE.txt"
+    if not licence_source.is_file():
+        # The main APK workflow may provide the archive root directly instead.
+        licence_source = Path(os.environ.get("NOVA_SOURCE_ROOT", "")) / "LICENSE"
+    if not licence_source.is_file():
+        raise SystemExit("The Nova archive MIT licence is missing from the AM import build.")
+    licence_dir = effects_dir / "licenses"
+    licence_dir.mkdir(parents=True, exist_ok=True)
+    licence_target = licence_dir / "NOVA-EFFECTS-MIT.txt"
+    licence_target.write_bytes(licence_source.read_bytes())
+
+    return {
+        "native_sksl_converted_entries": converted,
+        "native_sksl_preserved_existing_entries": preserved_native,
+        "visual_rows_without_native_sksl_conversion": missing_conversion,
+        "native_sksl_source_ids": converted_ids,
+        "native_sksl_validation_gate": "passed",
+        "native_sksl_attribution": "MIT / ArtCraft Team and the EffectCraft contributors",
+    }
+
+
 def main() -> int:
     root = Path(os.environ.get("ABSENTMOTION_DIR", "")).resolve()
     shared_path = Path(os.environ.get("NOVA_CATALOG_JSON", "")).resolve()
@@ -699,8 +820,17 @@ def main() -> int:
     ))
     index_path.write_text(json.dumps(merged, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
-    # Link only source IDs with an explicit, existing AM-native SkSL adapter.
-    # All unmatched Nova definitions remain non-applicable/pending.
+    # First install effects translated to genuine AM SkSL and accepted by the native
+    # compiler + EffectCatalog uniform lint. All other rows remain browseable/pending.
+    converter_dir_raw = os.environ.get("NOVA_AM_SKSL_DIR", "").strip()
+    native_sksl_report = {}
+    if converter_dir_raw:
+        native_sksl_report = apply_native_am_sksl_conversion(
+            effects, items, Path(converter_dir_raw).resolve()
+        )
+
+    # Existing clean-room/native adapters fill remaining source IDs without
+    # replacing the validated source-converted SkSL definitions above.
     native_adapter_report = apply_cleanroom_native_crosswalk(effects, items)
 
     # Crosswalk reuse can attach one Nova source ID to an existing native Kadro
@@ -824,6 +954,7 @@ def main() -> int:
         "shared_source_metadata_entries": shared_source_metadata_entries,
         "shared_category_matches": shared_category_matches,
         "shared_parameter_schema_matches": shared_parameter_schema_matches,
+        **native_sksl_report,
         **native_adapter_report,
         "total_am_catalog": len(merged),
         "shared_catalog_file": shared_path.name,
