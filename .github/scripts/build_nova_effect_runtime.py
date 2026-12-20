@@ -466,8 +466,14 @@ def texture_runtime_requires_float(node: ET.Element) -> bool:
     raise ValueError(f"unsupported texture precision {raw!r}")
 
 
+def texture_uses_transparent_fallback(node: ET.Element) -> bool:
+    """Whether an explicitly optional content sampler must bind transparent pixels."""
+    source = node.get("src") if node.get("src") is not None else node.get("srcType")
+    return source == "content" and node.get("empty") == "transparent"
+
+
 def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | None:
-    """Return sampler IDs only when every declared input aliases the current content frame."""
+    """Return sampler IDs for content inputs with explicitly modeled empty fallbacks."""
     if not textures:
         return None
     ids = [node.get("id", "") for node in textures]
@@ -485,9 +491,13 @@ def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | N
         if effective_source != "content":
             return None
         extra = set(node.attrib) - {"id", "src", "srcType", "label"}
-        if len(textures) > 1 and extra:
+        # A content sampler with an explicit transparent empty fallback is a
+        # real, deterministic optional input. The GLES host binds a transparent
+        # 1x1 texture for that sampler instead of aliasing the main frame.
+        transparent_fallback = extra == {"empty"} and node.get("empty") == "transparent"
+        if len(textures) > 1 and extra and not transparent_fallback:
             return None
-        if source is None and extra:
+        if source is None and extra and not transparent_fallback:
             return None
     return ids
 
@@ -1765,7 +1775,8 @@ def main() -> int:
                             f'width: {texture_dimensions_by_id.get(node.get("id", ""), (0, 0))[0]}, '
                             f'height: {texture_dimensions_by_id.get(node.get("id", ""), (0, 0))[1]}, '
                             f'filter: TextureFilter::{texture_filter_by_id.get(node.get("id", ""), "Default")}, '
-                            f'requires_float: {str(texture_requires_float_by_id.get(node.get("id", ""), False)).lower()} }}'
+                            f'requires_float: {str(texture_requires_float_by_id.get(node.get("id", ""), False)).lower()}, '
+                            f'empty_transparent: {str(texture_uses_transparent_fallback(node)).lower()} }}'
                             for node in texture_nodes
                         ]
                         runnable_multipass_source_ids.append(effect_id)
@@ -1773,7 +1784,8 @@ def main() -> int:
                         pass_source = "    passes: &[PassSpec { scale: 1.0, targets: &[], skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[] }],\n"
                         texture_rows = [
                             f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, '
-                            f'scale: 1.0, width: 0, height: 0, filter: TextureFilter::Default, requires_float: false }}'
+                            f'scale: 1.0, width: 0, height: 0, filter: TextureFilter::Default, requires_float: false, '
+                            f'empty_transparent: {str(texture_uses_transparent_fallback(node)).lower()} }}'
                             for node in texture_nodes
                         ]
 
