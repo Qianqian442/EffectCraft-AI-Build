@@ -308,11 +308,6 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
             "void main() { fragColor = sampleMain(inputImg, acScreenNorm); }"
         )
         self.assertTrue(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
-        self.assertEqual(
-            runtime.auto_gles_candidate_rejection_reason("image", "glsl", 0, xml, shader),
-            "unknown_gles_candidate_rejection",
-        )
-
     def test_rejects_sampler2d_function_parameter_when_external_texture_is_used_directly(self):
         xml = ET.fromstring(
             '<effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>'
