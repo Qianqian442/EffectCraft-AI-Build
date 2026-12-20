@@ -265,6 +265,70 @@ pub fn is_catalog_only(id: &str) -> bool {
         runtime.write_text(runtime_source, encoding="utf-8")
 
 
+def patch_effects_presets_browser(effectcraft: Path) -> None:
+    """Show every Nova catalogue row in Ae, but never apply an unrenderable metadata row."""
+    path = effectcraft / "crates/ui-egui/src/panels/effects_presets.rs"
+    source = path.read_text(encoding="utf-8")
+    marker = "AE_NOVA_SHARED_CATALOGUE_PENDING_ROW_V1"
+    if marker in source:
+        return
+
+    source = replace_once(
+        source,
+        '    let selected = nav.push(id, *y, level, None, Some(Apply::Effect(e.id.to_string())));\\n',
+        '    // ' + marker + ': catalogue-only Nova rows remain browseable, never applicable.\\n'
+        '    let catalogue_only = effectcraft_engine::effects::is_catalog_only(e.id);\\n'
+        '    let selected = nav.push(id, *y, level, None, (!catalogue_only).then(|| Apply::Effect(e.id.to_string())));\\n',
+        "Ae Effects & Presets keyboard/apply row",
+    )
+
+    source = replace_once(
+        source,
+        '''    if e.float {
+        lp.text(pos2(r.max.x - 10.0, r.center().y), Align2::RIGHT_CENTER, "32", Tokens::ui(9.5), t.text_faint);
+    }''',
+        '''    if catalogue_only {
+        lp.text(pos2(r.max.x - 10.0, r.center().y), Align2::RIGHT_CENTER, "待接入", Tokens::semibold(9.0), Color32::from_rgb(220, 164, 78));
+    } else if e.float {
+        lp.text(pos2(r.max.x - 10.0, r.center().y), Align2::RIGHT_CENTER, "32", Tokens::ui(9.5), t.text_faint);
+    }''',
+        "Ae Effects & Presets pending status badge",
+    )
+
+    source = replace_once(
+        source,
+        '''    if resp.clicked() {
+        if touch_device {
+            *apply = Some(Apply::Effect(e.id.to_string()));
+        } else {
+            nav_click(&ctx, app, id);
+        }
+    }
+    if resp.double_clicked() {
+        *apply = Some(Apply::Effect(e.id.to_string()));
+    }
+    if resp.drag_started() {
+        egui::DragAndDrop::set_payload(&ctx, DragPayload::Effect(e.id.to_string()));
+    }''',
+        '''    if resp.clicked() {
+        if touch_device && !catalogue_only {
+            *apply = Some(Apply::Effect(e.id.to_string()));
+        } else {
+            nav_click(&ctx, app, id);
+        }
+    }
+    if resp.double_clicked() && !catalogue_only {
+        *apply = Some(Apply::Effect(e.id.to_string()));
+    }
+    if resp.drag_started() && !catalogue_only {
+        egui::DragAndDrop::set_payload(&ctx, DragPayload::Effect(e.id.to_string()));
+    }''',
+        "Ae Effects & Presets pending apply and drag protection",
+    )
+
+    path.write_text(source, encoding="utf-8")
+
+
 def main() -> None:
     root = Path(__file__).resolve().parents[2]
     effectcraft = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
@@ -275,12 +339,15 @@ def main() -> None:
     patch_effect_host_time_range(effectcraft)
     patch_workspace_lints(effectcraft)
     patch_effect_registry(effectcraft)
+    patch_effects_presets_browser(effectcraft)
 
     lib = (effectcraft / "crates/effects/src/lib.rs").read_text(encoding="utf-8")
     runtime = (effectcraft / "crates/effects/src/nova_runtime.rs").read_text(encoding="utf-8")
     host = (effectcraft / "crates/render/src/fx_host.rs").read_text(encoding="utf-8")
     build = (effectcraft / "crates/effects/build.rs").read_text(encoding="utf-8")
+    effects_presets = (effectcraft / "crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
     required = (
+        "AE_NOVA_SHARED_CATALOGUE_PENDING_ROW_V1",
         "mod nova_runtime;",
         "nova_runtime::runnable().iter()",
         "nova_runtime::catalog_only().iter()",
@@ -312,13 +379,16 @@ def main() -> None:
             1,
         )
         (effectcraft / "crates/effects/build.rs").write_text(build, encoding="utf-8")
-    missing = [token for token in required if token not in lib and token != "AE_NOVA_ANDROID_GLES_RUNTIME_V1"]
+    missing = [token for token in required if token not in (effects_presets if token == "AE_NOVA_SHARED_CATALOGUE_PENDING_ROW_V1" else lib)]
     if missing:
         raise SystemExit("Nova runtime registry wiring is incomplete: " + "; ".join(missing))
     if "nova_runtime::catalog_only().iter()" not in lib:
         raise SystemExit("The Ae browser must expose all metadata-only Nova catalogue rows.")
     if "pub fn find_for_browser(" not in lib or "pub fn is_catalog_only(" not in lib:
         raise SystemExit("The Ae browser must distinguish catalogue cards from applicable renderers.")
+    for token in ("!catalogue_only", "&& !catalogue_only", "待接入"):
+        if token not in effects_presets:
+            raise SystemExit("The Ae native effects browser can apply a metadata-only Nova row: " + token)
     if not (effectcraft / ".ae-build/nova-source" / ARCHIVE_NAME).is_file():
         raise SystemExit("Nova source archive was not staged for the actual Android build.")
     if not (effectcraft / "tools/build_nova_effect_runtime.py").is_file():
