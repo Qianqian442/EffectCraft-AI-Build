@@ -14,6 +14,18 @@ enum TextureSource {
     Buffer,
 }
 
+/// Actual composition mapping for source effects that operate in screen space.
+/// The matrix is column-major for GLES and maps current input-buffer UV to composition UV.
+#[derive(Clone, Copy)]
+pub(super) struct ScreenGeometry {
+    pub transform: [f32; 9],
+    pub composition_size: [f32; 2],
+    pub layer_center_buffer: [f32; 2],
+    pub layer_center_norm: [f32; 2],
+    pub layer_size_pixels: [f32; 2],
+    pub input_expansion: [f32; 2],
+}
+
 #[derive(Clone, Copy)]
 enum TextureFilter {
     Default,
@@ -30,6 +42,7 @@ enum UniformKind {
     Vec2,
     Vec3,
     Vec4,
+    Mat3,
     Mat4,
     Sampler2D,
 }
@@ -272,6 +285,101 @@ pub(super) fn normalized_layer_center(layer_size: [f32; 2], layer_origin: [f32; 
     ]
 }
 
+fn multiply_mat3(a: [[f64; 3]; 3], b: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+    std::array::from_fn(|row| {
+        std::array::from_fn(|column| {
+            (0..3).map(|k| a[row][k] * b[k][column]).sum()
+        })
+    })
+}
+
+fn transform_point_mat3(m: [[f64; 3]; 3], p: [f64; 2]) -> Option<[f64; 2]> {
+    let x = m[0][0] * p[0] + m[0][1] * p[1] + m[0][2];
+    let y = m[1][0] * p[0] + m[1][1] * p[1] + m[1][2];
+    let w = m[2][0] * p[0] + m[2][1] * p[1] + m[2][2];
+    if !x.is_finite() || !y.is_finite() || !w.is_finite() || w.abs() <= 1e-9 {
+        return None;
+    }
+    let result = [x / w, y / w];
+    result.iter().all(|v| v.is_finite()).then_some(result)
+}
+
+/// Build the real buffer-UV → composition-UV mapping from the renderer's effect-space
+/// transform. Missing dimensions, non-finite transforms, or a singular projective center
+/// reject the adapter instead of silently substituting an identity camera.
+fn screen_geometry(
+    layer_to_screen: Option<[[f64; 3]; 3]>,
+    composition_size: Option<[u32; 2]>,
+    layer_size: [f64; 2],
+    offset: [f64; 2],
+    scale: f64,
+    buffer_size: [u32; 2],
+) -> Option<ScreenGeometry> {
+    let transform = layer_to_screen?;
+    let comp = composition_size?;
+    let [width, height] = buffer_size;
+    let [comp_width, comp_height] = comp;
+    if width == 0 || height == 0 || comp_width == 0 || comp_height == 0
+        || !scale.is_finite() || scale <= 0.0
+        || layer_size.iter().chain(offset.iter()).any(|v| !v.is_finite())
+        || layer_size.iter().any(|v| *v <= 0.0)
+        || transform.iter().flatten().any(|v| !v.is_finite())
+    {
+        return None;
+    }
+
+    // Buffer UV → effect-space pixels, accounting for padded/rebased input buffers.
+    let buffer_to_effect = [
+        [f64::from(width) / scale, 0.0, -offset[0] / scale],
+        [0.0, f64::from(height) / scale, -offset[1] / scale],
+        [0.0, 0.0, 1.0],
+    ];
+    // Composition pixels → normalized composition UV.
+    let comp_to_uv = [
+        [1.0 / f64::from(comp_width), 0.0, 0.0],
+        [0.0, 1.0 / f64::from(comp_height), 0.0],
+        [0.0, 0.0, 1.0],
+    ];
+    let uv_matrix = multiply_mat3(comp_to_uv, multiply_mat3(transform, buffer_to_effect));
+    if uv_matrix.iter().flatten().any(|v| !v.is_finite()) {
+        return None;
+    }
+
+    let layer_center_buffer = [
+        (offset[0] + layer_size[0] * scale * 0.5) / f64::from(width),
+        (offset[1] + layer_size[1] * scale * 0.5) / f64::from(height),
+    ];
+    let center_screen = transform_point_mat3(uv_matrix, layer_center_buffer)?;
+    let input_expansion = [
+        f64::from(width) / (layer_size[0] * scale),
+        f64::from(height) / (layer_size[1] * scale),
+    ];
+    if layer_center_buffer.iter().chain(input_expansion.iter()).any(|v| !v.is_finite())
+        || input_expansion.iter().any(|v| *v <= 0.0 || *v > 64.0)
+        || center_screen.iter().any(|v| !v.is_finite() || *v < -64.0 || *v > 64.0)
+    {
+        return None;
+    }
+
+    // GLES consumes matrices in column-major order; keep the math above row-major.
+    let gl_matrix = [
+        uv_matrix[0][0] as f32, uv_matrix[1][0] as f32, uv_matrix[2][0] as f32,
+        uv_matrix[0][1] as f32, uv_matrix[1][1] as f32, uv_matrix[2][1] as f32,
+        uv_matrix[0][2] as f32, uv_matrix[1][2] as f32, uv_matrix[2][2] as f32,
+    ];
+    if gl_matrix.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    Some(ScreenGeometry {
+        transform: gl_matrix,
+        composition_size: [comp_width as f32, comp_height as f32],
+        layer_center_buffer: [layer_center_buffer[0] as f32, layer_center_buffer[1] as f32],
+        layer_center_norm: [center_screen[0] as f32, (1.0 - center_screen[1]) as f32],
+        layer_size_pixels: [layer_size[0] as f32, layer_size[1] as f32],
+        input_expansion: [input_expansion[0] as f32, input_expansion[1] as f32],
+    })
+}
+
 fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let (Some(definition), Some(manifest)) =
         (NOVA_DEFINITIONS.get(index), runnable_manifests().get(index))
@@ -291,6 +399,16 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     // with the pixel storage, including non-centered left/top growth.
     let (layer_size, layer_origin) =
         layer_buffer_geometry(ctx.layer_size, buf.offset, buf.scale, width, height);
+    let screen_geometry = ctx.env.host.and_then(|host| {
+        screen_geometry(
+            host.layer_to_screen(),
+            host.comp_size(),
+            ctx.layer_size,
+            buf.offset,
+            buf.scale,
+            [width, height],
+        )
+    });
     let result = {
         let mut frame = PluginFrame {
             width,
@@ -308,6 +426,7 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
             progress,
             layer_size,
             layer_origin,
+            screen_geometry,
         )
     };
     if let Err(error) = result {
@@ -437,6 +556,34 @@ mod tests {
         let (size, origin) = layer_buffer_geometry([f64::INFINITY, 50.0], [0.0, 0.0], 1.0, 200, 100);
         assert_eq!(size, [1.0, 1.0]);
         assert_eq!(origin, [0.0, 0.0]);
+    }
+
+    #[test]
+    fn screen_geometry_maps_buffer_uv_through_the_real_effect_transform() {
+        let geometry = screen_geometry(
+            Some([[1.0, 0.0, 10.0], [0.0, 1.0, 20.0], [0.0, 0.0, 1.0]]),
+            Some([100, 100]),
+            [100.0, 100.0],
+            [50.0, 50.0],
+            1.0,
+            [200, 200],
+        ).expect("valid host transform");
+        assert!((geometry.layer_center_buffer[0] - 0.5).abs() < 1e-6);
+        assert!((geometry.layer_center_buffer[1] - 0.5).abs() < 1e-6);
+        assert!((geometry.layer_center_norm[0] - 0.6).abs() < 1e-6);
+        assert!((geometry.layer_center_norm[1] - 0.3).abs() < 1e-6);
+        assert_eq!(geometry.composition_size, [100.0, 100.0]);
+        assert_eq!(geometry.layer_size_pixels, [100.0, 100.0]);
+        assert_eq!(geometry.input_expansion, [2.0, 2.0]);
+        assert!((geometry.transform[6] + 0.4).abs() < 1e-6);
+        assert!((geometry.transform[7] + 0.3).abs() < 1e-6);
+    }
+
+    #[test]
+    fn screen_geometry_rejects_missing_or_invalid_host_context() {
+        assert!(screen_geometry(None, Some([1920, 1080]), [100.0, 100.0], [0.0; 2], 1.0, [100, 100]).is_none());
+        assert!(screen_geometry(Some([[1.0; 3]; 3]), Some([0, 1080]), [100.0, 100.0], [0.0; 2], 1.0, [100, 100]).is_none());
+        assert!(screen_geometry(Some([[f64::NAN; 3]; 3]), Some([1920, 1080]), [100.0, 100.0], [0.0; 2], 1.0, [100, 100]).is_none());
     }
 
     #[test]

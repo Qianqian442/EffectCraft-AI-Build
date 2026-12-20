@@ -121,6 +121,7 @@ unsafe extern "C" {
     fn glUniform2f(location: GLint, x: GLfloat, y: GLfloat);
     fn glUniform3f(location: GLint, x: GLfloat, y: GLfloat, z: GLfloat);
     fn glUniform4f(location: GLint, x: GLfloat, y: GLfloat, z: GLfloat, w: GLfloat);
+    fn glUniformMatrix3fv(location: GLint, count: GLsizei, transpose: u8, value: *const GLfloat);
     fn glUniformMatrix4fv(location: GLint, count: GLsizei, transpose: u8, value: *const GLfloat);
     fn glGenTextures(count: GLsizei, textures: *mut GLuint);
     fn glBindTexture(target: GLenum, texture: GLuint);
@@ -200,6 +201,7 @@ pub(super) fn render(
     progress: f64,
     layer_size: [f32; 2],
     layer_origin: [f32; 2],
+    screen_geometry: Option<super::ScreenGeometry>,
 ) -> Result<(), String> {
     GLES_STATE.with(|cell| {
         let mut slot = cell
@@ -211,7 +213,7 @@ pub(super) fn render(
         let state = slot
             .as_mut()
             .ok_or_else(|| "Nova GLES context could not be initialized".to_string())?;
-        state.render(definition, frame, params, time, frame_rate, layer_duration, progress, layer_size, layer_origin)
+        state.render(definition, frame, params, time, frame_rate, layer_duration, progress, layer_size, layer_origin, screen_geometry.as_ref())
     })
 }
 
@@ -391,6 +393,7 @@ impl GlesState {
         progress: f64,
         layer_size: [f32; 2],
         layer_origin: [f32; 2],
+        screen_geometry: Option<&super::ScreenGeometry>,
     ) -> Result<(), String> {
         let width = frame.width;
         let height = frame.height;
@@ -405,6 +408,14 @@ impl GlesState {
         }
         if definition.passes.is_empty() {
             return Err("Nova effect has no render passes".to_string());
+        }
+        let needs_screen_mapping = definition.uniforms.iter().any(|binding| matches!(
+            binding.name,
+            "acParaTela" | "acCentroDaCamada" | "acCentroDaCamadaNorm"
+                | "acTamanhoDaTela" | "acTamanhoDaCamada" | "acEntradaAlemDaTela"
+        ));
+        if needs_screen_mapping && screen_geometry.is_none() {
+            return Err("Nova screen-space effect requires the renderer's real layer-to-composition transform".to_string());
         }
         if should_skip(definition.passes.last().ok_or_else(|| "missing final pass".to_string())?, params) {
             return Ok(());
@@ -524,6 +535,7 @@ impl GlesState {
                 progress,
                 layer_size,
                 layer_origin,
+                screen_geometry,
             );
 
             unsafe {
@@ -734,6 +746,7 @@ impl GlesState {
         progress: f64,
         layer_size: [f32; 2],
         layer_origin: [f32; 2],
+        screen_geometry: Option<&super::ScreenGeometry>,
     ) {
         for binding in definition.uniforms {
             if matches!(binding.kind, UniformKind::Sampler2D) {
@@ -766,6 +779,25 @@ impl GlesState {
                     "acRascunho" => glUniform1i(location, 0),
                     "acLayerSize" => glUniform2f(location, width, height),
                     "acLayerCenter" => glUniform2f(location, width * 0.5, height * 0.5),
+                    "acTamanhoDaTela" => {
+                        if let Some(g) = screen_geometry { glUniform2f(location, g.composition_size[0], g.composition_size[1]); }
+                    },
+                    "acTamanhoDaCamada" => {
+                        if let Some(g) = screen_geometry { glUniform2f(location, g.layer_size_pixels[0], g.layer_size_pixels[1]); }
+                    },
+                    "acCentroDaCamada" => {
+                        if let Some(g) = screen_geometry { glUniform2f(location, g.layer_center_buffer[0], g.layer_center_buffer[1]); }
+                    },
+                    "acCentroDaCamadaNorm" => {
+                        if let Some(g) = screen_geometry { glUniform2f(location, g.layer_center_norm[0], g.layer_center_norm[1]); }
+                    },
+                    "acEntradaAlemDaTela" => {
+                        if let Some(g) = screen_geometry { glUniform2f(location, g.input_expansion[0], g.input_expansion[1]); }
+                    },
+                    "acEntradaDePe" => glUniform1i(location, 1),
+                    "acParaTela" => {
+                        if let Some(g) = screen_geometry { glUniformMatrix3fv(location, 1, 0, g.transform.as_ptr()); }
+                    },
                     // Source SDK center is normalized to the current buffer, with Y pointing up.
                     "acLayerCenterNorm" => {
                         let center = super::normalized_layer_center(layer_size, layer_origin);
@@ -837,7 +869,7 @@ impl GlesState {
                         glUniform4f(location, 0.0, 0.0, 0.0, 0.0);
                     }
                 }
-                UniformKind::Mat4 | UniformKind::Sampler2D => {}
+                UniformKind::Mat3 | UniformKind::Mat4 | UniformKind::Sampler2D => {}
             }
         }
     }

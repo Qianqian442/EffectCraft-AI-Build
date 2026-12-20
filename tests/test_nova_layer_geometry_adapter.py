@@ -78,5 +78,26 @@ void main() {
         source = "void main(){ fragColor = texture(inputImg, acScreenNorm); }"
         self.assertEqual(builder.normalize_gles_host_symbols(source), source)
 
+    def test_screen_coordinate_adapter_uses_the_host_projective_matrix(self):
+        source = "void main(){ vec2 p = acTela(acScreenNorm); fragColor = texture(inputImg, p); }"
+        normalized = builder.normalize_gles_host_symbols(source)
+        self.assertIn("vec2 nova_acTela(vec2 p)", normalized)
+        self.assertIn("acParaTela * vec3(p, 1.0)", normalized)
+        self.assertIn("nova_acTela(acScreenNorm)", normalized)
+        self.assertNotRegex(normalized, r"(?<![A-Za-z0-9_])acTela\s*\(")
+
+    def test_screen_geometry_host_uniform_types_are_explicit(self):
+        expected = {
+            "acParaTela": ("mat3", "Mat3"),
+            "acTamanhoDaTela": ("vec2", "Vec2"),
+            "acTamanhoDaCamada": ("vec2", "Vec2"),
+            "acCentroDaCamada": ("vec2", "Vec2"),
+            "acCentroDaCamadaNorm": ("vec2", "Vec2"),
+            "acEntradaAlemDaTela": ("vec2", "Vec2"),
+            "acEntradaDePe": ("int", "Int"),
+        }
+        for name, contract in expected.items():
+            self.assertEqual(builder.GLSL_HOST_UNIFORMS[name], contract)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
