@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - Qianqian442-patch-1
+      - integration/novaeditor-source-parts-audit-20261219
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/scripts/install_nova_android_effect_runtime.py'
