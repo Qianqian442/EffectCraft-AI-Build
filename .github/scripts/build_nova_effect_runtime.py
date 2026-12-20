@@ -748,6 +748,11 @@ GLSL_HOST_UNIFORMS = {
     "acEntradaAlemDaTela": ("vec2", "Vec2"),
     "acEntradaDePe": ("int", "Int"),
     "acParaTela": ("mat3", "Mat3"),
+    # Vox Pattern camera uniforms are bound only in its confirmed built-in-camera mode.
+    "acCamera3D": ("int", "Int"),
+    "acCameraInvVP": ("mat4", "Mat4"),
+    "acCameraOlho": ("vec3", "Vec3"),
+    "acCameraOlhoNova": ("vec3", "Vec3"),
     "acLayerToScreen": ("mat4", "Mat4"),
     # Nova CC effects use the layer rectangle within the current input buffer.
     "acCamada": ("vec2", "Vec2"),

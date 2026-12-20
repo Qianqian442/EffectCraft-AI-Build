@@ -30,6 +30,8 @@ pub(super) struct ScreenGeometry {
     pub layer_velocity: Option<[f32; 2]>,
     pub input_expansion: [f32; 2],
     pub input_upright: bool,
+    /// Whether the composition has an active camera layer; None means the host could not confirm.
+    pub active_camera_layer: Option<bool>,
 }
 
 #[derive(Clone, Copy)]
@@ -322,7 +324,7 @@ fn screen_geometry(
     buffer_size: [u32; 2],
 ) -> Option<ScreenGeometry> {
     screen_geometry_with_motion(
-        layer_to_screen, composition_size, layer_size, offset, scale, buffer_size, None, None,
+        layer_to_screen, composition_size, layer_size, offset, scale, buffer_size, None, None, None,
     )
 }
 
@@ -335,6 +337,7 @@ fn screen_geometry_with_motion(
     buffer_size: [u32; 2],
     layer_location: Option<[f64; 2]>,
     layer_velocity: Option<[f64; 2]>,
+    active_camera_layer: Option<bool>,
 ) -> Option<ScreenGeometry> {
     let transform = layer_to_screen?;
     let comp = composition_size?;
@@ -425,6 +428,7 @@ fn screen_geometry_with_motion(
         layer_velocity: layer_velocity.map(|v| [v[0] as f32, v[1] as f32]),
         input_expansion: [input_expansion[0] as f32, input_expansion[1] as f32],
         input_upright,
+        active_camera_layer,
     })
 }
 
@@ -447,7 +451,13 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     // with the pixel storage, including non-centered left/top growth.
     let (layer_size, layer_origin) =
         layer_buffer_geometry(ctx.layer_size, buf.offset, buf.scale, width, height);
+    let needs_vox_camera = definition.uniforms.iter().any(|binding| binding.name == "acCamera3D");
     let screen_geometry = ctx.env.host.and_then(|host| {
+        let active_camera_layer = if needs_vox_camera {
+            host.comp_scene().map(|scene| scene.camera_layer)
+        } else {
+            None
+        };
         screen_geometry_with_motion(
             host.layer_to_screen(),
             host.comp_size(),
@@ -457,6 +467,7 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
             [width, height],
             host.layer_location(),
             host.layer_velocity(),
+            active_camera_layer,
         )
     });
     let result = {
@@ -641,11 +652,35 @@ mod tests {
             [200, 200],
             Some([40.0, 30.0]),
             Some([2.0, -3.0]),
+            Some(false),
         ).expect("valid host geometry");
         assert_eq!(geometry.layer_location_pixels, Some([40.0, 70.0]));
         assert_eq!(geometry.layer_location_norm, Some([0.4, 0.7]));
         assert_eq!(geometry.layer_size_norm, [1.0, 1.0]);
         assert_eq!(geometry.layer_velocity, Some([2.0, -3.0]));
+        assert_eq!(geometry.active_camera_layer, Some(false));
+    }
+
+    #[test]
+    fn screen_geometry_preserves_active_camera_state_without_fabricating_a_view_matrix() {
+        let no_camera = screen_geometry_with_motion(
+            Some([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]),
+            Some([1920, 1080]), [1920.0, 1080.0], [0.0, 0.0], 1.0, [1920, 1080],
+            None, None, Some(false),
+        ).expect("confirmed no active camera");
+        let active_camera = screen_geometry_with_motion(
+            Some([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]),
+            Some([1920, 1080]), [1920.0, 1080.0], [0.0, 0.0], 1.0, [1920, 1080],
+            None, None, Some(true),
+        ).expect("confirmed active camera");
+        let unknown_camera = screen_geometry_with_motion(
+            Some([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]),
+            Some([1920, 1080]), [1920.0, 1080.0], [0.0, 0.0], 1.0, [1920, 1080],
+            None, None, None,
+        ).expect("unknown camera state");
+        assert_eq!(no_camera.active_camera_layer, Some(false));
+        assert_eq!(active_camera.active_camera_layer, Some(true));
+        assert_eq!(unknown_camera.active_camera_layer, None);
     }
 
     #[test]

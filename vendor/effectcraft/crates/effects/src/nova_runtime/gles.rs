@@ -414,7 +414,7 @@ impl GlesState {
             "acParaTela" | "acCentroDaCamada" | "acCentroDaCamadaNorm"
                 | "acTamanhoDaTela" | "acTamanhoDaCamada" | "acEntradaAlemDaTela"
                 | "acScreenSize" | "acLayerCenter" | "acLayerCenterNorm"
-                | "acLayerSize" | "acLayerSizeNorm"
+                | "acLayerSize" | "acLayerSizeNorm" | "acCamera3D"
         ));
         if needs_screen_mapping && screen_geometry.is_none() {
             return Err("Nova screen-space effect requires the renderer's real layer-to-composition transform".to_string());
@@ -428,6 +428,10 @@ impl GlesState {
         let needs_velocity = definition.uniforms.iter().any(|binding| binding.name == "acVelocity");
         if needs_velocity && screen_geometry.and_then(|g| g.layer_velocity).is_none() {
             return Err("Nova motion effect requires the layer's real per-frame velocity".to_string());
+        }
+        let needs_vox_camera = definition.uniforms.iter().any(|binding| binding.name == "acCamera3D");
+        if needs_vox_camera && screen_geometry.and_then(|g| g.active_camera_layer) != Some(false) {
+            return Err("Vox Pattern currently supports its built-in camera only; an active or unknown composition camera requires a real inverse view-projection adapter".to_string());
         }
         if should_skip(definition.passes.last().ok_or_else(|| "missing final pass".to_string())?, params) {
             return Ok(());
@@ -834,6 +838,18 @@ impl GlesState {
                     },
                     "acCamada" => glUniform2f(location, layer_size[0], layer_size[1]),
                     "acCamadaOrigem" => glUniform2f(location, layer_origin[0], layer_origin[1]),
+                    "acCamera3D" => glUniform1i(location, 0),
+                    "acCameraInvVP" => {
+                        // This identity sentinel is never consumed while acCamera3D is zero.
+                        let identity = [
+                            1.0, 0.0, 0.0, 0.0,
+                            0.0, 1.0, 0.0, 0.0,
+                            0.0, 0.0, 1.0, 0.0,
+                            0.0, 0.0, 0.0, 1.0,
+                        ];
+                        glUniformMatrix4fv(location, 1, 0, identity.as_ptr());
+                    },
+                    "acCameraOlho" | "acCameraOlhoNova" => glUniform3f(location, 0.0, 0.0, 0.0),
                     "acLayerToScreen" => {
                         let identity = [
                             1.0, 0.0, 0.0, 0.0,

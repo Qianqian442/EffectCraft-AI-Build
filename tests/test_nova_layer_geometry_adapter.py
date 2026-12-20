@@ -96,6 +96,10 @@ void main() {
             "acEntradaAlemDaTela": ("vec2", "Vec2"),
             "acEntradaDePe": ("int", "Int"),
             "acVelocity": ("vec2", "Vec2"),
+            "acCamera3D": ("int", "Int"),
+            "acCameraInvVP": ("mat4", "Mat4"),
+            "acCameraOlho": ("vec3", "Vec3"),
+            "acCameraOlhoNova": ("vec3", "Vec3"),
         }
         for name, contract in expected.items():
             self.assertEqual(builder.GLSL_HOST_UNIFORMS[name], contract)
