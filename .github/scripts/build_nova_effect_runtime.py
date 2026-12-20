@@ -1865,8 +1865,8 @@ def main() -> int:
         encoding="utf-8",
     )
     expected_groups = {
-        "glsl_image_single_pass_candidates": 1412,
-        "glsl_image_multipass": 267,
+        "glsl_image_single_pass_candidates": 1414,
+        "glsl_image_multipass": 265,
         "glsl_special_stage": 196,
         "javascript_runtime_needed": 103,
         "no_implementation": 13,
