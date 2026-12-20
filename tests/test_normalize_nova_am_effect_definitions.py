@@ -3,7 +3,12 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+import sys
 
+# Resolve the implementation from this checkout explicitly; do not allow an
+# unrelated module with the same name elsewhere on PYTHONPATH to shadow it.
+SCRIPT_DIR = Path(__file__).resolve().parents[1] / ".github" / "scripts"
+sys.path.insert(0, str(SCRIPT_DIR))
 from normalize_nova_am_effect_definitions import normalize_pack, normalize_sksl
 
 
