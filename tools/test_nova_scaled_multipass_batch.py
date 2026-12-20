@@ -54,15 +54,12 @@ expected_extended_pass_batch = {
     "nova.effect.sautopaint",
     "nova.effect.unsharpmask",
     "nova.effect.bcclensblur",
-    "nova.effect.sedgerays",
     "nova.effect.spsykoblobs",
     "nova.effect.szglow",
     "nova.effect.sfilmdamage",
     "nova.effect.heatdistortion",
     "nova.effect.layerstyles",
-    "nova.effect.stextureflux",
     "nova.effect.bleed",
-    "nova.effect.stextureplasma",
 }
 expected_dead_prepass_batch = {
     "com.alightcreative.effects.lumakey",
@@ -72,6 +69,9 @@ blocked_examples = {
     "nova.effect.addgrain",          # requires an external layer/mask input and margin padding
     "nova.effect.bcccrossglitch",    # requires image resources and fixed-size auxiliary textures
     "nova.effect.pedg",              # 29 passes exceed the bounded 16-pass mobile adapter
+    "nova.effect.sedgerays",         # multi-target FBO pass (MRT) is not supported
+    "nova.effect.stextureflux",       # multi-target FBO pass (MRT) is not supported
+    "nova.effect.stextureplasma",     # multi-target FBO pass (MRT) is not supported
     "nova.effect.datamoshpro",     # requires temporal history, audio texture, and persistent state inputs
     "nova.effect.ao",                # source XML is explicitly catalog-disabled
 }
