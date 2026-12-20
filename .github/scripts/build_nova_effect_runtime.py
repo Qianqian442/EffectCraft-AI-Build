@@ -371,8 +371,15 @@ def prune_unreferenced_pass_buffers(
 
     buffer_ids = {node.get("id", "") for node in buffer_nodes}
     targets = []
-    for node in pass_nodes:
-        if node.tag.lower() != "pass" or set(node.attrib) != {"target"} or list(node):
+    for index, node in enumerate(pass_nodes):
+        if node.tag.lower() != "pass" or list(node):
+            return []
+        if index == len(pass_nodes) - 1:
+            # The final pass writes the effect output, not an intermediate texture.
+            if node.attrib:
+                return []
+            continue
+        if set(node.attrib) != {"target"}:
             return []
         target = (node.get("target") or "").strip()
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", target):
