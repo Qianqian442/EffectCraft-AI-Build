@@ -260,6 +260,22 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
             ["inputImg", "maskImg"],
         )
 
+    def test_accepts_optional_content_sampler_with_transparent_empty_fallback(self):
+        xml = ET.fromstring(
+            '<effect><params><texture id="inputImg" src="content"/>'
+            '<texture id="Mask" srcType="content" empty="transparent"/>'
+            '</params></effect>'
+        )
+        shader = (
+            "void main() { vec4 base = texture(inputImg, acScreenNorm); "
+            "vec4 mask = texture(Mask, acScreenNorm); fragColor = base * mask; }"
+        )
+        textures = list(xml.find("params"))
+        self.assertTrue(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
+        self.assertEqual(runtime.single_pass_content_texture_ids(textures), ["inputImg", "Mask"])
+        self.assertFalse(runtime.texture_uses_transparent_fallback(textures[0]))
+        self.assertTrue(runtime.texture_uses_transparent_fallback(textures[1]))
+
     def test_rejects_mixed_content_and_buffer_sources(self):
         xml = self.make_xml(second_source="buffer")
         self.assertFalse(
