@@ -102,72 +102,64 @@ jobs:
           path = Path("absentmotion/tools/alight_fx/convert.py")
           source = path.read_text(encoding="utf-8")
 
-          # GLSL interpolation qualifiers are only qualifiers before stage IO.
-          # "smooth" and "flat" are also ordinary identifiers in Nova shaders.
-          old = """        if t in QUALIFIERS:
-              i += 1
-              continue
-          """
-          new = """        if t in QUALIFIERS:
-              if t in {"smooth", "flat"} and (i + 1 >= len(toks) or toks[i + 1] not in {"in", "out", "varying"}):
-                  out.append(t)
-              i += 1
-              continue
-          """
+          # Keep GLSL interpolation qualifiers only before stage IO declarations;
+          # "smooth" and "flat" are also ordinary effect identifiers in Nova XML.
+          old = "        if t in QUALIFIERS:\n            i += 1\n            continue\n"
+          new = (
+              "        if t in QUALIFIERS:\n"
+              "            if t in {\"smooth\", \"flat\"} and (i + 1 >= len(toks) or toks[i + 1] not in {\"in\", \"out\", \"varying\"}):\n"
+              "                out.append(t)\n"
+              "            i += 1\n"
+              "            continue\n"
+          )
           if source.count(old) != 1:
               raise SystemExit("pinned converter qualifier-normalization anchor changed")
           source = source.replace(old, new, 1)
 
-          # Local declarations named after SkSL interpolation tokens must also be renamed.
+          # Rename local variables that collide with SkSL interpolation tokens.
           old = 'renames = {n: [n + "_"] for n in declared if n in SKSL_RESERVED and n != "main"}'
           new = 'renames = {n: [n + "_"] for n in declared if (n in SKSL_RESERVED or n in {"flat", "smooth", "noperspective"}) and n != "main"}'
           if source.count(old) != 1:
               raise SystemExit("pinned converter reserved-local rename anchor changed")
           source = source.replace(old, new, 1)
 
-          # C-style unused-value suppression is not legal SkSL; it has no runtime effect.
+          # C-style unused-value suppression is a no-op, but is not legal SkSL.
           old = "    toks, nls = preprocess(src)\n"
           new = "    src = re.sub(r\"\\(\\s*void\\s*\\)\\s*[A-Za-z_]\\w*\\s*;\", \"\", src)\n    toks, nls = preprocess(src)\n"
           if source.count(old) != 1:
               raise SystemExit("pinned converter translate preprocessing anchor changed")
           source = source.replace(old, new, 1)
 
-          # Resolve getTexSize(texture.size) at conversion time, including multipass buffers.
-          old = """        if t == "getTexSize" and i + 1 < len(toks) and toks[i + 1] == "(":
-              i += 1
-              continue
-          """
-          new = """        if t == "getTexSize" and i + 1 < len(toks) and toks[i + 1] == "(":
-              close = match_close(toks, i + 1)
-              args = split_top(toks[i + 2:close], ",")
-              if len(args) != 1 or len(args[0]) != 3 or args[0][1:] != [".", "size"]:
-                  raise Unsupported("getTexSize requires a known texture size")
-              texture_name = args[0][0]
-              if texture_name in others:
-                  out += others[texture_name][2]
-              elif texture_name in textures:
-                  out += ["acScreenSize"]
-              else:
-                  raise Unsupported(f"cannot resolve texture size for {texture_name}")
-              i = close + 1
-              continue
-          """
+          # Resolve getTexSize(texture.size) explicitly for content textures and buffers.
+          old = "        if t == \"getTexSize\" and i + 1 < len(toks) and toks[i + 1] == \"(\":\n            i += 1\n            continue\n"
+          new = (
+              "        if t == \"getTexSize\" and i + 1 < len(toks) and toks[i + 1] == \"(\":\n"
+              "            close = match_close(toks, i + 1)\n"
+              "            args = split_top(toks[i + 2:close], \",\")\n"
+              "            if len(args) != 1 or len(args[0]) != 3 or args[0][1:] != [\".\", \"size\"]:\n"
+              "                raise Unsupported(\"getTexSize requires a known texture size\")\n"
+              "            texture_name = args[0][0]\n"
+              "            if texture_name in others:\n"
+              "                out += others[texture_name][2]\n"
+              "            elif texture_name in textures:\n"
+              "                out += [\"acScreenSize\"]\n"
+              "            else:\n"
+              "                raise Unsupported(f\"cannot resolve texture size for {texture_name}\")\n"
+              "            i = close + 1\n"
+              "            continue\n"
+          )
           if source.count(old) != 1:
               raise SystemExit("pinned converter getTexSize anchor changed")
           source = source.replace(old, new, 1)
 
-          # Map the source SDK's screen-resolution alias to AM's actual screen-size input.
-          old = """        elif t == "acProjectSize" and t not in declared:
-              out.append("acScreenSize")
-          """
-          new = """        elif t in {"acProjectSize", "acResolution"} and t not in declared:
-              out.append("acScreenSize")
-          """
+          # The source SDK's acResolution alias is the native AM screen size.
+          old = "        elif t == \"acProjectSize\" and t not in declared:\n            out.append(\"acScreenSize\")\n"
+          new = "        elif t in {\"acProjectSize\", \"acResolution\"} and t not in declared:\n            out.append(\"acScreenSize\")\n"
           if source.count(old) != 1:
               raise SystemExit("pinned converter resolution alias anchor changed")
           source = source.replace(old, new, 1)
 
-          # acLayerSizeNorm is derivable from the native layer and screen dimensions.
+          # Supply layer-size-in-screen-space, derived from native layer geometry.
           old = '    "acLayerSize": "float2 acLayerSize;",\n'
           new = old + '    "acLayerSizeNorm": "float2 acLayerSizeNorm;",\n'
           if source.count(old) != 1:
@@ -186,7 +178,7 @@ jobs:
               raise SystemExit("pinned converter layer-size assignment anchor changed")
           source = source.replace(old, new, 1)
 
-          # Do not fake motion vectors when the native AM host has no velocity contract.
+          # Do not silently fake motion vectors when the native AM host has no velocity contract.
           old = '    if any(t in SAMPLERS for t in toks):\n'
           new = '    if "acVelocity" in toks and "acVelocity" not in declared_names(toks):\n        raise OutOfScope("needs motion-velocity host data not exposed by native AM")\n    if any(t in SAMPLERS for t in toks):\n'
           if source.count(old) != 1:
@@ -194,6 +186,7 @@ jobs:
           source = source.replace(old, new, 1)
 
           path.write_text(source, encoding="utf-8")
+          PY
           PY
           python3 -m py_compile absentmotion/tools/alight_fx/convert.py
 
