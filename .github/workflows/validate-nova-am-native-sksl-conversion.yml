@@ -96,54 +96,184 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile absentmotion/tools/alight_fx/convert.py
-          # The pinned converter lists GLSL's interpolation qualifier "smooth"
-          # among tokens to discard. Nova XML also uses "smooth" as an ordinary
-          # effect parameter (for example SDF geometry), so preserve identifier
-          # occurrences and strip it only in the GLSL qualifier position.
+          # Patch only proven source-to-SkSL incompatibilities in the pinned converter.
           python3 - <<'PY'
           from pathlib import Path
           path = Path("absentmotion/tools/alight_fx/convert.py")
           source = path.read_text(encoding="utf-8")
-          old = '''        if t in QUALIFIERS:
-                      i += 1
-                      continue
-          '''
-          new = '''        if t in QUALIFIERS:
-                      if t == "smooth" and (i + 1 >= len(toks) or toks[i + 1] not in {"in", "out", "varying"}):
-                          out.append(t)
-                      i += 1
-                      continue
-          '''
+
+          # GLSL interpolation qualifiers are only qualifiers before stage IO.
+          # "smooth" and "flat" are also ordinary identifiers in Nova shaders.
+          old = """        if t in QUALIFIERS:
+              i += 1
+              continue
+          """
+          new = """        if t in QUALIFIERS:
+              if t in {"smooth", "flat"} and (i + 1 >= len(toks) or toks[i + 1] not in {"in", "out", "varying"}):
+                  out.append(t)
+              i += 1
+              continue
+          """
           if source.count(old) != 1:
               raise SystemExit("pinned converter qualifier-normalization anchor changed")
           source = source.replace(old, new, 1)
-          old_pid = 'new = raw + "_" if raw in SKSL_RESERVED or raw in ENGINE_NAMES or raw in BUILTINS or raw.startswith("ac") and raw[2:3].isupper() else raw'
-          new_pid = 'new = raw + "_" if raw in SKSL_RESERVED or raw in QUALIFIERS or raw in ENGINE_NAMES or raw in BUILTINS or raw.startswith("ac") and raw[2:3].isupper() else raw'
-          if source.count(old_pid) != 1:
-              raise SystemExit("pinned converter parameter-name anchor changed")
-          source = source.replace(old_pid, new_pid, 1)
+
+          # Local declarations named after SkSL interpolation tokens must also be renamed.
+          old = 'renames = {n: [n + "_"] for n in declared if n in SKSL_RESERVED and n != "main"}'
+          new = 'renames = {n: [n + "_"] for n in declared if (n in SKSL_RESERVED or n in {"flat", "smooth", "noperspective"}) and n != "main"}'
+          if source.count(old) != 1:
+              raise SystemExit("pinned converter reserved-local rename anchor changed")
+          source = source.replace(old, new, 1)
+
+          # C-style unused-value suppression is not legal SkSL; it has no runtime effect.
+          old = "    toks, nls = preprocess(src)\n"
+          new = "    src = re.sub(r\"\\(\\s*void\\s*\\)\\s*[A-Za-z_]\\w*\\s*;\", \"\", src)\n    toks, nls = preprocess(src)\n"
+          if source.count(old) != 1:
+              raise SystemExit("pinned converter translate preprocessing anchor changed")
+          source = source.replace(old, new, 1)
+
+          # Resolve getTexSize(texture.size) at conversion time, including multipass buffers.
+          old = """        if t == "getTexSize" and i + 1 < len(toks) and toks[i + 1] == "(":
+              i += 1
+              continue
+          """
+          new = """        if t == "getTexSize" and i + 1 < len(toks) and toks[i + 1] == "(":
+              close = match_close(toks, i + 1)
+              args = split_top(toks[i + 2:close], ",")
+              if len(args) != 1 or len(args[0]) != 3 or args[0][1:] != [".", "size"]:
+                  raise Unsupported("getTexSize requires a known texture size")
+              texture_name = args[0][0]
+              if texture_name in others:
+                  out += others[texture_name][2]
+              elif texture_name in textures:
+                  out += ["acScreenSize"]
+              else:
+                  raise Unsupported(f"cannot resolve texture size for {texture_name}")
+              i = close + 1
+              continue
+          """
+          if source.count(old) != 1:
+              raise SystemExit("pinned converter getTexSize anchor changed")
+          source = source.replace(old, new, 1)
+
+          # Map the source SDK's screen-resolution alias to AM's actual screen-size input.
+          old = """        elif t == "acProjectSize" and t not in declared:
+              out.append("acScreenSize")
+          """
+          new = """        elif t in {"acProjectSize", "acResolution"} and t not in declared:
+              out.append("acScreenSize")
+          """
+          if source.count(old) != 1:
+              raise SystemExit("pinned converter resolution alias anchor changed")
+          source = source.replace(old, new, 1)
+
+          # acLayerSizeNorm is derivable from the native layer and screen dimensions.
+          old = '    "acLayerSize": "float2 acLayerSize;",\n'
+          new = old + '    "acLayerSizeNorm": "float2 acLayerSizeNorm;",\n'
+          if source.count(old) != 1:
+              raise SystemExit("pinned converter AUTO layer-size anchor changed")
+          source = source.replace(old, new, 1)
+
+          old = 'needs_layer = bool(used & {"acLayerSize", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen"})'
+          new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen"})'
+          if source.count(old) != 1:
+              raise SystemExit("pinned converter layer-host detection anchor changed")
+          source = source.replace(old, new, 1)
+
+          old = '                 "    acLayerSize = layer * _ac_scale;"]'
+          new = old + '\n        if "acLayerSizeNorm" in used:\n            main.append("    acLayerSizeNorm = acLayerSize / max(acScreenSize, float2(1.0));")'
+          if source.count(old) != 1:
+              raise SystemExit("pinned converter layer-size assignment anchor changed")
+          source = source.replace(old, new, 1)
+
+          # Do not fake motion vectors when the native AM host has no velocity contract.
+          old = '    if any(t in SAMPLERS for t in toks):\n'
+          new = '    if "acVelocity" in toks and "acVelocity" not in declared_names(toks):\n        raise OutOfScope("needs motion-velocity host data not exposed by native AM")\n    if any(t in SAMPLERS for t in toks):\n'
+          if source.count(old) != 1:
+              raise SystemExit("pinned converter host-input validation anchor changed")
+          source = source.replace(old, new, 1)
+
           path.write_text(source, encoding="utf-8")
           PY
           python3 -m py_compile absentmotion/tools/alight_fx/convert.py
-          # Regression: a Nova parameter named "smooth" must survive conversion
-          # as a real uniform, while the interpolation qualifier remains stripped.
+
+          # Repair a genuine identifier collision in two legacy SDF heart sources:
+          # their function-local "size" argument shadowed the effect's size control.
+          # Keep the exported effect control untouched and rename only the local argument.
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          root = Path(os.environ["NOVA_SOURCE_ROOT"])
+          for name in ("toji-s3d-heart.xml", "toji-s3d-heart2.xml"):
+              path = root / "effects_xml" / name
+              text = path.read_text(encoding="utf-8")
+              pattern = re.compile(r"float\\s+sdHeart\\s*\\([^)]*\\)\\s*\\{[^{}]*\\}")
+              updated, count = pattern.subn(lambda m: re.sub(r"\\bsize\\b", "heartSize", m.group(0)), text, count=1)
+              if count != 1:
+                  raise SystemExit(f"{name}: expected one simple sdHeart function for the local-size rename")
+              path.write_text(updated, encoding="utf-8")
+
+          flame = root / "effects_xml" / "toji-skexnxxflame.xml"
+          text = flame.read_text(encoding="utf-8")
+          bad = "vec4(0.,0.,0.,uv*0.6+vec2(.5,.1)).xyz"
+          good = "vec4(uv*0.6+vec2(.5,.1),0.,0.).xyz"
+          if text.count(bad) != 1:
+              raise SystemExit("Flame shader constructor repair anchor changed")
+          flame.write_text(text.replace(bad, good, 1), encoding="utf-8")
+          print("Applied two local SDF name fixes and one malformed Flame vector-constructor repair.")
+          PY
+
+          # Regression coverage for qualifier identifiers, texture sizes, host aliases,
+          # source no-op casts and explicit refusal of unavailable motion-velocity data.
           python3 - <<'PY'
           import sys
           import xml.etree.ElementTree as ET
           sys.path.insert(0, "absentmotion/tools/alight_fx")
           import convert
+
           params, uniforms, replacements, textures, setup = convert.convert_params(
-              ET.fromstring('<effect><params><spinner id="smooth" default="0.5" min="0" max="1"/></params></effect>'),
+              ET.fromstring('<effect><params><spinner id="smooth" default="0.5" min="0" max="1"/><spinner id="flat" default="0.5" min="0" max="1"/></params></effect>'),
               {},
           )
-          translated = convert.translate(
-              "void main() { float amount = smooth; }",
-              replacements, textures, setup, {},
-          )
-          if params[0]["id"] != "smooth_" or "smooth_" not in translated.toks:
-              raise SystemExit("Nova smooth parameter was not preserved as a SkSL uniform")
-          print("Verified reserved interpolation-token parameter mapping.")
+          translated = convert.translate("flat in vec2 uv; void main() { float amount = smooth + flat; }",
+                                         replacements, textures, setup, {})
+          joined = " ".join(translated.toks)
+          if "smooth_" not in joined or "flat_" not in joined or "flat in vec2" in joined:
+              raise SystemExit(f"interpolation-token parameters or stage qualifiers were mishandled: {joined}")
+
+          local = convert.translate("void main() { vec3 flat = vec3(1.0); _ac_out = float4(flat, 1.0); }",
+                                    {}, set(), [], {})
+          if "flat_" not in local.toks:
+              raise SystemExit("local variable named flat was not renamed for SkSL")
+
+          sizes = convert.translate("void main() { float2 px = 1.0 / getTexSize(inputImg.size); }",
+                                    {}, {"inputImg"}, [], {})
+          if "getTexSize" in sizes.toks or "inputImg" in sizes.toks or "acScreenSize" not in sizes.toks:
+              raise SystemExit(f"content texture dimensions were not normalized: {sizes.toks}")
+
+          resolution = convert.translate("void main() { float2 px = acResolution; }", {}, set(), [], {})
+          if "acResolution" in resolution.toks or "acScreenSize" not in resolution.toks:
+              raise SystemExit("acResolution was not mapped to the native screen-size host input")
+
+          layer = convert.translate("void main() { float2 n = acLayerSizeNorm; }", {}, set(), [], {})
+          built = convert.build_sksl(layer.toks, [], [], False, True)
+          if "acLayerSizeNorm = acLayerSize / max(acScreenSize" not in built:
+              raise SystemExit("acLayerSizeNorm native host binding was not generated")
+
+          cast = convert.translate("void main() { float timeB = 1.0; (void)timeB; }", {}, set(), [], {})
+          if any(cast.toks[i:i+4] == ["(", "void", ")", "timeB"] for i in range(len(cast.toks))):
+              raise SystemExit("C-style unused-value suppression remained in SkSL tokens")
+
+          try:
+              convert.translate("void main() { float2 v = acVelocity; }", {}, set(), [], {})
+          except convert.OutOfScope:
+              pass
+          else:
+              raise SystemExit("missing native AM motion-velocity host input was incorrectly accepted")
+
+          print("Native AM converter compatibility regressions passed.")
           PY
+
           TEXTURE_ARGS=()
           if [ -n "$NOVA_TEXTURE_ROOT" ]; then
             TEXTURE_ARGS+=(--textures "$NOVA_TEXTURE_ROOT")
@@ -270,7 +400,17 @@ jobs:
           path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
 
+      - name: Preserve native AM SkSL compile output on success or failure
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          if [ -f "$RUNNER_TEMP/nova-am-sksl-compile.txt" ]; then
+            cp "$RUNNER_TEMP/nova-am-sksl-compile.txt" build-assets/.artifacts/NOVA-AM-SKSL-COMPILE.txt
+          fi
+
       - name: Publish source-conversion, native-lint and SkSL compiler reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: nova-1991-am-native-sksl-conversion-audit
