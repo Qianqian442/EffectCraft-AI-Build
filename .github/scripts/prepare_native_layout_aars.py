@@ -435,21 +435,24 @@ def patch_ae_gradle_builder(builder: Path) -> None:
         s = once(s, dep_anchor, dep_anchor + deps, "Ae host native layout AAR dependencies")
 
     # Preserve the C++ runtime only once when both native engines carry it.
-    packaging_anchor = """    packaging {
-        jniLibs {
+    # android_project.py is a Python f-string template: Gradle braces are
+    # escaped as doubled braces in its source, even though generated Gradle
+    # receives ordinary braces. Match the template representation here.
+    packaging_anchor = """    packaging {{
+        jniLibs {{
             // cargo-ndk links the libraries uncompressed and page-aligned; load them
             // straight out of the APK instead of extracting and re-compressing.
             useLegacyPackaging = false
-        }
-    }
+        }}
+    }}
 """
-    packaging_new = """    packaging {
-        jniLibs {
+    packaging_new = """    packaging {{
+        jniLibs {{
             // Keep native libraries page-aligned for current Android kernels.
             useLegacyPackaging = false
             pickFirsts += ['**/libc++_shared.so']
-        }
-    }
+        }}
+    }}
 """
     if packaging_new not in s:
         s = once(s, packaging_anchor, packaging_new, "Ae shared C++ runtime packaging")
