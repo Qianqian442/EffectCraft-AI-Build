@@ -275,10 +275,10 @@ def patch_effects_presets_browser(effectcraft: Path) -> None:
 
     source = replace_once(
         source,
-        '    let selected = nav.push(id, *y, level, None, Some(Apply::Effect(e.id.to_string())));\\n',
-        '    // ' + marker + ': catalogue-only Nova rows remain browseable, never applicable.\\n'
-        '    let catalogue_only = effectcraft_engine::effects::is_catalog_only(e.id);\\n'
-        '    let selected = nav.push(id, *y, level, None, (!catalogue_only).then(|| Apply::Effect(e.id.to_string())));\\n',
+        '    let selected = nav.push(id, *y, level, None, Some(Apply::Effect(e.id.to_string())));\n',
+        '    // ' + marker + ': catalogue-only Nova rows remain browseable, never applicable.\n'
+        '    let catalogue_only = effectcraft_engine::effects::is_catalog_only(e.id);\n'
+        '    let selected = nav.push(id, *y, level, None, (!catalogue_only).then(|| Apply::Effect(e.id.to_string())));\n',
         "Ae Effects & Presets keyboard/apply row",
     )
 
