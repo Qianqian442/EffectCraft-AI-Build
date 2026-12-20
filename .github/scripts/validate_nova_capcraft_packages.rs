@@ -50,7 +50,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             Err(reason) => {
                 rejected += 1;
-                rows.push(format!("{id}\trejected\t{}", reason.replace(['\t', '\n', '\r'], " ")));
+                rows.push(format!("{id}\trejected\t{}", reason.replace('\t', " ").replace('\n', " ").replace('\r', " ")));
             }
         }
     }
