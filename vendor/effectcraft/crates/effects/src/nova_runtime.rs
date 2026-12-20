@@ -74,6 +74,8 @@ struct TextureSpec {
     height: u32,
     filter: TextureFilter,
     requires_float: bool,
+    /// Optional source-content input whose declared empty state is transparent.
+    empty_transparent: bool,
 }
 
 struct UniformBinding {
