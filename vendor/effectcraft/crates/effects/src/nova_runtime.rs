@@ -624,6 +624,12 @@ mod tests {
     fn multipass_allocations_are_bounded_for_mobile_gpu_memory() {
         // 1080p with two passes plus the input texture is within the float-FBO budget.
         assert!(nova_multipass_allocation_is_safe(1920, 1080, 2, 16));
+        // Ten full-resolution float intermediates exceed 128 MiB even at 1080p.
+        let ten_full_resolution_outputs = vec![(1920, 1080); 10];
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &ten_full_resolution_outputs, 16));
+        // Ten downscaled intermediates remain safe because the input plus all outputs fit the cap.
+        let ten_thumbnail_outputs = vec![(320, 180); 10];
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &ten_thumbnail_outputs, 16));
         // 4K float FBO chains are rejected before allocating textures.
         assert!(!nova_multipass_allocation_is_safe(3840, 2160, 2, 16));
         // Sixteen-pass chains are admitted only under the explicit small-frame memory cap.
