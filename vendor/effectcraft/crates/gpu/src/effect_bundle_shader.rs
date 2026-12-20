@@ -96,6 +96,53 @@ fn rewrite_combined_sampler_calls(source: &str, sampler_names: &[String]) -> Str
     output
 }
 
+/// Find numbered fragColor outputs referenced by GLSL without counting comments or strings.
+fn max_frag_color_suffix(source: &str) -> u32 {
+    let bytes = source.as_bytes();
+    let mut index = 0usize;
+    let mut max_suffix = 0u32;
+    while index < bytes.len() {
+        if bytes[index..].starts_with(b"//") {
+            while index < bytes.len() && bytes[index] != b'\n' { index += 1; }
+            continue;
+        }
+        if bytes[index..].starts_with(b"/*") {
+            index += 2;
+            while index + 1 < bytes.len() && !bytes[index..].starts_with(b"*/") { index += 1; }
+            index = (index + 2).min(bytes.len());
+            continue;
+        }
+        if bytes[index] == b'"' || bytes[index] == b'\'' {
+            let quote = bytes[index];
+            index += 1;
+            while index < bytes.len() {
+                if bytes[index] == b'\\' { index = (index + 2).min(bytes.len()); continue; }
+                if bytes[index] == quote { index += 1; break; }
+                index += 1;
+            }
+            continue;
+        }
+        if bytes[index].is_ascii_alphabetic() || bytes[index] == b'_' {
+            let start = index;
+            index += 1;
+            while index < bytes.len() && (bytes[index].is_ascii_alphanumeric() || bytes[index] == b'_') {
+                index += 1;
+            }
+            let token = &source[start..index];
+            if let Some(suffix) = token.strip_prefix("fragColor") {
+                if !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_digit()) {
+                    if let Ok(value) = suffix.parse::<u32>() {
+                        max_suffix = max_suffix.max(value);
+                    }
+                }
+            }
+            continue;
+        }
+        index += 1;
+    }
+    max_suffix
+}
+
 /// Normalize the portable GLSL ES 3.00 declaration subset for Naga.
 /// Unsupported declaration forms remain unchanged and therefore fail closed at parsing.
 fn normalize_glsl_es300_for_naga(source: &str) -> String {
@@ -109,6 +156,8 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
 
     let mut next_input_location = 0u32;
     let mut next_output_location = 0u32;
+    let max_frag_color_output = max_frag_color_suffix(source);
+    let mut declared_output_names = std::collections::HashSet::<String>::new();
     let mut next_texture_binding = 0u32;
     let mut sampler_names = Vec::new();
     let mut normalized = Vec::with_capacity(source.lines().count() + 4);
@@ -133,11 +182,30 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
             }
         } else if let Some(declaration) = trimmed.strip_prefix("out ") {
             if declaration.ends_with(';') && !declaration.contains('=') {
+                let output_name = declaration
+                    .trim_end_matches(';')
+                    .split_whitespace()
+                    .last()
+                    .unwrap_or_default()
+                    .to_owned();
                 normalized.push(format!(
                     "layout(location = {}) out {}",
                     next_output_location, declaration
                 ));
                 next_output_location += 1;
+                declared_output_names.insert(output_name.clone());
+                if output_name == "fragColor" {
+                    for suffix in 1..=max_frag_color_output {
+                        let synthetic_name = format!("fragColor{suffix}");
+                        if declared_output_names.insert(synthetic_name.clone()) {
+                            normalized.push(format!(
+                                "layout(location = {}) out vec4 {};",
+                                next_output_location, synthetic_name
+                            ));
+                            next_output_location += 1;
+                        }
+                    }
+                }
             } else {
                 normalized.push(line.to_owned());
             }
