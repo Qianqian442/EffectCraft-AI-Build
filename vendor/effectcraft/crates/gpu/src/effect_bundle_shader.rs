@@ -447,6 +447,39 @@ pub fn compile_prepared_effect(
     Ok(compiled_groups)
 }
 
+/// Return the number of dense color outputs on the WGSL fragment entry point `main`.
+/// Sparse locations, missing results, and built-in-only returns are rejected so render target
+/// metadata can be checked against the actual shader outputs before a GPU pipeline is created.
+pub fn fragment_output_count(wgsl: &str) -> Option<usize> {
+    let module = naga::front::wgsl::parse_str(wgsl).ok()?;
+    let entry = module.entry_points.iter().find(|entry|
+        entry.name == "main" && entry.stage == naga::ShaderStage::Fragment
+    )?;
+    let result = entry.function.result.as_ref()?;
+    let mut locations = Vec::<u32>::new();
+    if let Some(binding) = &result.binding {
+        if let naga::Binding::Location { location, .. } = binding {
+            locations.push(*location);
+        }
+    } else if let naga::TypeInner::Struct { members, .. } = &module.types[result.ty].inner {
+        for member in members {
+            if let Some(naga::Binding::Location { location, .. }) = &member.binding {
+                locations.push(*location);
+            }
+        }
+    }
+    if locations.is_empty() {
+        return None;
+    }
+    locations.sort_unstable();
+    locations.dedup();
+    let count = locations.len();
+    if locations.iter().copied().enumerate().any(|(index, location)| index as u32 != location) {
+        return None;
+    }
+    Some(count)
+}
+
 
 #[cfg(test)]
 mod prepared_effect_tests {
@@ -513,6 +546,40 @@ mod prepared_effect_tests {
             },
             controller: PreparedController::None,
         }
+    }
+
+    #[test]
+    fn reflects_multiple_dense_fragment_color_outputs() {
+        let source = r#"#version 300 es
+            precision highp float;
+            out vec4 primaryColor;
+            out vec4 auxiliaryColor;
+            void main() {
+                primaryColor = vec4(0.25, 0.5, 0.75, 1.0);
+                auxiliaryColor = vec4(0.75, 0.25, 0.25, 1.0);
+            }
+        "#;
+        let wgsl = compile_glsl_to_wgsl(source, GlslStage::Fragment)
+            .expect("two GLSL outputs should translate to WGSL");
+        assert_eq!(fragment_output_count(&wgsl), Some(2), "translated WGSL: {wgsl}");
+    }
+
+    #[test]
+    fn rejects_sparse_fragment_color_output_locations() {
+        let wgsl = r#"
+            struct FragmentOut {
+                @location(0) primary: vec4<f32>,
+                @location(2) auxiliary: vec4<f32>,
+            };
+            @fragment
+            fn main() -> FragmentOut {
+                var output: FragmentOut;
+                output.primary = vec4<f32>(0.0);
+                output.auxiliary = vec4<f32>(1.0);
+                return output;
+            }
+        "#;
+        assert_eq!(fragment_output_count(wgsl), None);
     }
 
     #[test]
