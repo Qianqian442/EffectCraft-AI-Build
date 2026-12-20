@@ -3235,8 +3235,8 @@ jobs:
           unzip -Z1 "$APK" > "$APK_ENTRIES"
           grep -Fxq "AndroidManifest.xml" "$APK_ENTRIES"
           grep -Fxq "resources.arsc" "$APK_ENTRIES"
-          APK_PERMISSIONS="$(aapt dump permissions "$APK")"
-          if grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO|FOREGROUND_SERVICE_MICROPHONE)' <<< "$APK_PERMISSIONS"; then
+          APK_PERMISSIONS="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$APK")"
+          if grep -Eq 'android\\.permission\\.(CAMERA|RECORD_AUDIO|FOREGROUND_SERVICE_MICROPHONE)' <<< "$APK_PERMISSIONS"; then
             echo "The embedded Ae/AM/CapCraft APK must not request camera or microphone access." >&2
             printf '%s\\n' "$APK_PERMISSIONS" >&2
             exit 1
