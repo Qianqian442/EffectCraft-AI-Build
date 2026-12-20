@@ -6,10 +6,26 @@ import unittest
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from run_nova_effect_batch import extract_declared_assets, safe_asset_path
+from run_nova_effect_batch import extract_declared_assets, normalize_api_v2_shader_dialects, safe_asset_path
 
 
 class NovaBatchPackagingTests(unittest.TestCase):
+    def test_normalizes_glsl_dialect_tags_to_rust_serde_variants(self) -> None:
+        catalog = {
+            "effects": [
+                {"runtime": {"renderer": {"kind": "glsl", "dialect": "glsl_es_100"}}},
+                {"runtime": {"renderer": {"kind": "glsl", "dialect": "glsl_es_300"}}},
+                {"runtime": {"renderer": {"kind": "glsl", "dialect": "glsl_es_310"}}},
+                {"runtime": {"renderer": {"kind": "native_stage", "stage": "3d"}}},
+            ]
+        }
+        changed = normalize_api_v2_shader_dialects(catalog)
+        self.assertEqual(changed, {"glsl_es_100": 1, "glsl_es_300": 1, "glsl_es_310": 1})
+        self.assertEqual(
+            [item["runtime"]["renderer"].get("dialect") for item in catalog["effects"]],
+            ["glsl_es100", "glsl_es300", "glsl_es310", None],
+        )
+
     def test_extracts_only_declared_assets_and_reports_missing_or_unsafe_paths(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
