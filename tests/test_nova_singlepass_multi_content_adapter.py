@@ -299,6 +299,34 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
             )
         )
 
+    def test_accepts_sampler2d_function_parameter_forwarded_from_content_input(self):
+        xml = ET.fromstring(
+            '<effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>'
+        )
+        shader = (
+            "vec4 sampleMain(sampler2D source, vec2 uv) { return texture(source, uv); } "
+            "void main() { fragColor = sampleMain(inputImg, acScreenNorm); }"
+        )
+        self.assertTrue(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
+        self.assertEqual(
+            runtime.auto_gles_candidate_rejection_reason("image", "glsl", 0, xml, shader),
+            "unknown_gles_candidate_rejection",
+        )
+
+    def test_rejects_sampler2d_function_parameter_when_external_texture_is_used_directly(self):
+        xml = ET.fromstring(
+            '<effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>'
+        )
+        shader = (
+            "vec4 sampleMain(sampler2D source, vec2 uv) { return texture(source, uv); } "
+            "void main() { fragColor = texture(externalTex, acScreenNorm); }"
+        )
+        self.assertFalse(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
+        self.assertEqual(
+            runtime.auto_gles_candidate_rejection_reason("image", "glsl", 0, xml, shader),
+            "undeclared_external_sampler",
+        )
+
     def test_preserves_legacy_single_input_attribute_handling(self):
         xml = ET.fromstring(
             '<effect><params><texture id="inputImg" src="content" scale="0.5"/>'
