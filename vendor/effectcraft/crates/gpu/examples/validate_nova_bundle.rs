@@ -72,6 +72,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut total_passes = 0usize;
     let mut binding_validated = 0usize;
     let mut binding_rejected = 0usize;
+    let mut fragment_output_contract_validated = 0usize;
+    let mut fragment_output_contract_rejected = 0usize;
     let mut bindable_candidates = 0usize;
     let mut rejected = Vec::<serde_json::Value>::new();
 
@@ -97,14 +99,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok(groups) => {
                 compiled += 1;
                 total_passes += groups.iter().map(|group| group.passes.len()).sum::<usize>();
-                let binding_errors: Vec<String> = groups.iter()
-                    .flat_map(|group| group.passes.iter().map(|pass| {
-                        effectcraft_gpu::validate_effect_bundle_wgsl_bindings(&effect, &pass.wgsl)
-                            .err()
-                            .map(|error| format!("{}:{}: {}", group.id, pass.id, error))
+                let mut binding_errors: Vec<String> = groups.iter()
+                    .flat_map(|group| group.passes.iter().flat_map(|pass| {
+                        let mut errors = Vec::<String>::new();
+                        if let Err(error) = effectcraft_gpu::validate_effect_bundle_wgsl_bindings(&effect, &pass.wgsl) {
+                            errors.push(format!("{}:{}: {}", group.id, pass.id, error));
+                        }
+                        let declared_outputs = pass.target.as_deref().map(|target|
+                            target.split(',').count()
+                        ).unwrap_or(1);
+                        match effectcraft_gpu::effect_bundle_shader::fragment_output_count(&pass.wgsl) {
+                            Some(actual_outputs) if actual_outputs == declared_outputs => {},
+                            Some(actual_outputs) => errors.push(format!(
+                                "{}:{}: manifest declares {} output targets but shader exposes {} fragment outputs",
+                                group.id, pass.id, declared_outputs, actual_outputs
+                            )),
+                            None => errors.push(format!(
+                                "{}:{}: shader has no dense, supported fragment color output locations",
+                                group.id, pass.id
+                            )),
+                        }
+                        errors
                     }))
-                    .flatten()
                     .collect();
+                let output_contract_ok = binding_errors.iter().all(|error|
+                    !error.contains("manifest declares")
+                        && !error.contains("no dense, supported fragment color output")
+                );
+                if output_contract_ok {
+                    fragment_output_contract_validated += 1;
+                } else {
+                    fragment_output_contract_rejected += 1;
+                }
                 let bindings_supported = binding_errors.is_empty();
                 if bindings_supported {
                     binding_validated += 1;
@@ -150,6 +176,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "compiled_shader_passes": total_passes,
         "binding_validated_effects": binding_validated,
         "binding_rejected_effects": binding_rejected,
+        "fragment_output_contract_validated_effects": fragment_output_contract_validated,
+        "fragment_output_contract_rejected_effects": fragment_output_contract_rejected,
         "source_compatible_shader_candidates": bindable_candidates,
         "rejected_or_host_blocked": rejected.len(),
         "missing_text_assets": missing_assets,
@@ -159,8 +187,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(parent) = report_path.parent() { fs::create_dir_all(parent)?; }
     fs::write(report_path, serde_json::to_vec_pretty(&report)?)?;
     println!(
-        "Catalog: {}; prepared: {}; compiled GLSL effects: {}; compiled passes: {}; binding validated: {}; binding rejected: {}; source-compatible candidates: {}; rejected/host-blocked: {}",
-        catalog.effects.len(), prepared, compiled, total_passes, binding_validated, binding_rejected, bindable_candidates, rejected_count
+        "Catalog: {}; prepared: {}; compiled GLSL effects: {}; compiled passes: {}; binding validated: {}; binding rejected: {}; fragment outputs validated: {}; fragment outputs rejected: {}; source-compatible candidates: {}; rejected/host-blocked: {}",
+        catalog.effects.len(), prepared, compiled, total_passes, binding_validated, binding_rejected, fragment_output_contract_validated, fragment_output_contract_rejected, bindable_candidates, rejected_count
     );
     Ok(())
 }
