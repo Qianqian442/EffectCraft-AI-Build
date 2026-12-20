@@ -50,17 +50,12 @@ expected_fixed_texture_batch = {
 
 expected_extended_pass_batch = {
     "nova.effect.deepglow",
-    "nova.effect.godrays",
-    "nova.effect.sautopaint",
     "nova.effect.unsharpmask",
     "nova.effect.bcclensblur",
-    "nova.effect.spsykoblobs",
     "nova.effect.szglow",
-    "nova.effect.sfilmdamage",
-    "nova.effect.heatdistortion",
-    "nova.effect.layerstyles",
     "nova.effect.bleed",
 }
+
 expected_dead_prepass_batch = {
     "com.alightcreative.effects.lumakey",
     "com.alightcreative.effects.lumakey2",
@@ -72,6 +67,19 @@ blocked_examples = {
     "nova.effect.sedgerays",         # multi-target FBO pass (MRT) is not supported
     "nova.effect.stextureflux",       # multi-target FBO pass (MRT) is not supported
     "nova.effect.stextureplasma",     # multi-target FBO pass (MRT) is not supported
+    "nova.effect.godrays",            # requires an external layer texture
+    "nova.effect.sautopaint",         # requires an external layer-mask texture
+    "nova.effect.datamoshpro",        # requires history, audio, state, and layer textures
+    "nova.effect.spsykoblobs",        # requires image and state textures
+    "nova.effect.sfilmdamage",        # requires embedded image assets
+    "nova.effect.heatdistortion",     # requires an external layer-mask texture
+    "nova.effect.layerstyles",        # requires backdrop and pattern-layer textures
+    "nova.effect.bccmagicsharp",      # 19 passes exceed the bounded 16-pass adapter
+    "nova.effect.cosmico",            # 24 passes exceed the bounded 16-pass adapter
+    "nova.effect.sdistortchroma",     # 18 passes exceed the bounded 16-pass adapter
+    "nova.effect.ssharpen",           # 49 passes exceed the bounded 16-pass adapter
+    "nova.effect.sglint",             # 43 passes exceed the bounded 16-pass adapter
+    "nova.effect.signal",             # 19 passes exceed the bounded 16-pass adapter
     "nova.effect.datamoshpro",     # requires temporal history, audio texture, and persistent state inputs
     "nova.effect.ao",                # source XML is explicitly catalog-disabled
 }
