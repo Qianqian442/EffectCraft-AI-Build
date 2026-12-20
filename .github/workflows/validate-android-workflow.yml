@@ -2,10 +2,12 @@ name: Validate Android APK workflow structure
 
 on:
   push:
-    branches: [main]
+    branches: [main, integration/novaeditor-source-parts-audit-20261219]
     paths:
       - '.github/workflows/build-effectcraft-ai.yml'
       - '.github/workflows/validate-android-workflow.yml'
+      - '.github/workflows/validate-nova-runtime-adapters.yml'
+      - '.github/workflows/validate-nova-android-effect-integration.yml'
   pull_request:
     paths:
       - '.github/workflows/build-effectcraft-ai.yml'
