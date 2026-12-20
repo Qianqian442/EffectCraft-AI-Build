@@ -29,7 +29,9 @@ jobs:
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 \
             -ignore 'runtime "node20" is deprecated' \
             -ignore 'SC2251' \
-            .github/workflows/build-effectcraft-ai.yml
+            .github/workflows/build-effectcraft-ai.yml \
+            .github/workflows/validate-nova-runtime-adapters.yml \
+            .github/workflows/validate-nova-android-effect-integration.yml
       - name: Validate unique Android build job and step identifiers
         shell: bash
         run: |
