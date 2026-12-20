@@ -763,6 +763,14 @@ def main() -> int:
     # and the dedupe above must be reflected in the import report.
     merged = json.loads(index_path.read_text(encoding="utf-8"))
     indexed_source_ids: list[str] = []
+    shared_source_metadata_entries = 0
+    shared_category_matches = 0
+    shared_parameter_schema_matches = 0
+    shared_by_id = {
+        str(item.get("source_id", "")).strip().casefold(): item
+        for item in items
+        if str(item.get("source_id", "")).strip()
+    }
     for key_value in merged:
         definition_path = effects / f"{key_value}.json"
         if not definition_path.is_file():
@@ -771,8 +779,28 @@ def main() -> int:
             definition = json.loads(definition_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
-        if isinstance(definition, dict) and definition.get("novaSourceId"):
-            indexed_source_ids.append(str(definition["novaSourceId"]).strip().casefold())
+        if not isinstance(definition, dict) or not definition.get("novaSourceId"):
+            continue
+        source_identity = str(definition["novaSourceId"]).strip().casefold()
+        indexed_source_ids.append(source_identity)
+        source_item = shared_by_id.get(source_identity)
+        if source_item is None:
+            continue
+        attach_shared_source_metadata(definition, source_item)
+        if definition.get("status", "ok") == "pending":
+            # Pending cards have no native renderer, so their visible controls come directly
+            # from the same source parameter schema. Runnable native adapters keep their own.
+            definition["params"] = convert_shared_params(source_item.get("params", []))
+        definition_path.write_text(
+            json.dumps(definition, ensure_ascii=False, indent=1) + "\\n",
+            encoding="utf-8",
+        )
+        shared_source_metadata_entries += 1
+        shared_category_matches += int(definition.get("category") == source_item.get("category_id"))
+        shared_parameter_schema_matches += int(
+            definition.get("novaSourceParams") == source_item.get("params", [])
+            and definition.get("novaSourceParameterCount") == len(source_item.get("params", []))
+        )
     indexed_expected = [value for value in indexed_source_ids if value in expected_source_ids]
     if len(indexed_expected) != len(expected_source_ids) or set(indexed_expected) != expected_source_ids:
         raise SystemExit(
@@ -793,6 +821,9 @@ def main() -> int:
         "already_imported_from_nova": len(already_imported) - len(reused_legacy),
         "total_nova_entries": total_imported,
         "new_categories": len(categories),
+        "shared_source_metadata_entries": shared_source_metadata_entries,
+        "shared_category_matches": shared_category_matches,
+        "shared_parameter_schema_matches": shared_parameter_schema_matches,
         **native_adapter_report,
         "total_am_catalog": len(merged),
         "shared_catalog_file": shared_path.name,
