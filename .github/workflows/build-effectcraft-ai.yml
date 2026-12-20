@@ -1335,6 +1335,21 @@ jobs:
           path: llama.cpp
           submodules: recursive
 
+      - name: Add the real native AM AAR to the generated Ae Android host
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile workflow-source/.github/scripts/enable_am_aar_host_dependency.py
+          python3 workflow-source/.github/scripts/enable_am_aar_host_dependency.py artcraft
+          python3 workflow-source/.github/scripts/enable_am_aar_host_dependency.py artcraft
+          grep -Fq "app.absentmotion:absentmotion-android:5.5.4" artcraft/lib/android_project.py
+          grep -Fq "compileSdk {max(target_sdk, 37)}" artcraft/lib/android_project.py
+          grep -Fq "compileSdkMinor = 0" artcraft/lib/android_project.py
+          grep -Fq "minSdk {max(min_sdk, 33)}" artcraft/lib/android_project.py
+          grep -Fq "mavenLocal()" artcraft/lib/android_project.py
+          grep -Fq "gradle-9.8.1-bin.zip" artcraft/templates/gradle/gradle/wrapper/gradle-wrapper.properties
+          echo "The generated Ae host now depends on the real ARM64 AbsentMotion AAR; minimum Android version is API 33."
+
       - name: Add fallback Maven mirrors to the actual Android builder
         shell: bash
         run: |
@@ -2432,9 +2447,61 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager --install "platform-tools" "platforms;android-35" "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018" "ndk;29.0.13113456" "cmake;3.31.6"
+          sdkmanager --install "platform-tools" "platforms;android-35" "platforms;android-36" "platforms;android-37.0" "build-tools;35.0.0" "ndk;27.2.12479018" "ndk;29.0.13113456" "ndk;30.0.16248370" "cmake;3.31.6"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Build the real AbsentMotion Android library and publish its AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            workflow-source/.github/scripts/prepare_absentmotion_android_library.py \
+            workflow-source/.github/scripts/prepare_absentmotion_maven_aar.py
+          python3 workflow-source/.github/scripts/prepare_absentmotion_android_library.py absentmotion
+          python3 workflow-source/.github/scripts/prepare_absentmotion_android_library.py absentmotion
+          python3 workflow-source/.github/scripts/prepare_absentmotion_maven_aar.py absentmotion
+          python3 workflow-source/.github/scripts/prepare_absentmotion_maven_aar.py absentmotion
+          if ! command -v ninja >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ninja-build
+          fi
+          ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370" \
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" \
+            bash -c 'cd absentmotion && ./tools/build_skia.sh'
+          for lib in skparagraph skshaper skunicode_core skunicode_icu skia pathops skcms freetype2 harfbuzz icu png jpeg webp wuffs zlib expat cpu-features; do
+            test -s "absentmotion/third_party/skia/out/android-arm64/lib$lib.a"
+          done
+          (cd absentmotion && ./gradlew --no-daemon :app:publishToMavenLocal)
+          AAR="$HOME/.m2/repository/app/absentmotion/absentmotion-android/5.5.4/absentmotion-android-5.5.4.aar"
+          POM="$HOME/.m2/repository/app/absentmotion/absentmotion-android/5.5.4/absentmotion-android-5.5.4.pom"
+          test -s "$AAR" && test -s "$POM"
+          python3 - "$AAR" <<'PY'
+          from io import BytesIO
+          from pathlib import Path
+          import sys
+          from zipfile import ZipFile
+
+          aar = Path(sys.argv[1])
+          with ZipFile(aar) as archive:
+              names = set(archive.namelist())
+              required = {"classes.jar", "jni/arm64-v8a/libamengine.so", "AndroidManifest.xml"}
+              missing = required - names
+              if missing:
+                  raise SystemExit(f"AM AAR is missing required entries: {sorted(missing)}")
+              with ZipFile(BytesIO(archive.read("classes.jar"))) as classes:
+                  class_names = set(classes.namelist())
+                  required_classes = {
+                      "app/absentmotion/MainActivity.class",
+                      "app/absentmotion/ui/export/ExportScreenKt.class",
+                      "app/absentmotion/export/Exporter.class",
+                  }
+                  missing_classes = required_classes - class_names
+                  if missing_classes:
+                      raise SystemExit(f"AM AAR is missing required native editor classes: {sorted(missing_classes)}")
+          print(f"Verified native AM Activity, export UI/engine and ARM64 C++ renderer in {aar.name}.")
+          PY
+          echo "Published app.absentmotion:absentmotion-android:5.5.4 to this build's Maven Local repository."
 
       - name: Build Android ARM64 Bionic exec bridge for Wine/Hangover children
         shell: bash
@@ -3115,6 +3182,7 @@ jobs:
           grep -Fxq "lib/x86_64/libonnxruntime.so" "$APK_ENTRIES"
           grep -Fxq "lib/arm64-v8a/libeffectcraft-ai-video-worker.so" "$APK_ENTRIES"
           grep -Fxq "lib/arm64-v8a/libeffectcraft_p2p.so" "$APK_ENTRIES"
+          grep -Fxq "lib/arm64-v8a/libamengine.so" "$APK_ENTRIES"
           if grep -Eq '^assets/models/DeepSeek-.*\.gguf$' "$APK_ENTRIES"; then
             echo "DeepSeek GGUF must remain excluded from the host APK." >&2
             exit 1
@@ -3126,6 +3194,7 @@ jobs:
             unzip -p "$APK" "$DEX" | strings
           done < <(grep -E '^classes[0-9]*[.]dex$' "$APK_ENTRIES") > "$P2P_DEX_STRINGS"
           grep -Fq "NativeP2P" "$P2P_DEX_STRINGS"
+          grep -Fq "app/absentmotion/MainActivity" "$P2P_DEX_STRINGS"
           # Rust calls these Android Activity methods through JNI. R8 must retain their
           # exact names and signatures, or file handoff and album export fail at runtime.
           for JNI_METHOD in safRequestStoragePermission safRequestMicrophonePermission safRequestOpen safRequestSave safRequestFolder printDocument safPoll intentPoll intentPending safFilesDir safCommit createGalleryStagingPath startGalleryPublish pollGalleryPublish startTextToSpeech pollTextToSpeech cancelTextToSpeech shareProjectFile shareProjectPackage; do
@@ -3222,7 +3291,7 @@ jobs:
 
           BADGING="$("$AAPT" dump badging "$APK")"
           printf '%s\n' "$BADGING" | grep -Fq "package: name='com.artcraft.effectcraft'"
-          printf '%s\n' "$BADGING" | grep -Fq "sdkVersion:'28'"
+          printf '%s\n' "$BADGING" | grep -Fq "sdkVersion:'33'"
           NATIVE_CODE="$(printf '%s\n' "$BADGING" | grep "^native-code:")"
           for ABI in arm64-v8a x86 x86_64; do
             grep -Fq "'$ABI'" <<< "$NATIVE_CODE" || {
