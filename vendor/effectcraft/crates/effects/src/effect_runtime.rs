@@ -112,6 +112,12 @@ impl PreparedEffect {
                 for group in groups {
                     let mut passes = Vec::with_capacity(group.passes.len());
                     for pass in &group.passes {
+                        if let Some(condition) = &pass.skip_if_zero {
+                            return Err(format!(
+                                "effect {} pass {} is conditional on skipIfZero={}; the current GPU host does not implement conditional pass scheduling",
+                                manifest.id, pass.id, condition
+                            ));
+                        }
                         let source = assets.get(&pass.source).ok_or_else(|| {
                             format!(
                                 "effect {} is missing shader asset {}",
