@@ -10,7 +10,7 @@ use std::{
 };
 
 use effectcraft_effects::{
-    effect_bundle::{EffectAssetKind, EffectBundleCatalog, EffectCapability},
+    effect_bundle::{EffectAssetKind, EffectBundleCatalog, EffectCapability, MAX_EFFECT_COLOR_OUTPUTS},
     effect_runtime::{PreparedEffect, RuntimeCapabilities},
 };
 
