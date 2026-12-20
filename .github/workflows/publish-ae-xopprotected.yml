@@ -47,7 +47,7 @@ jobs:
           body: |
             XopProtector-protected Ae 0.22.1 Android APK.
             Protection profile: balanced DEX encryption and SAFE eligible native-library protection.
-            Published only after APK structure, signature, package identity and Android 12 ARM64 launch checks passed.
+            Published only after APK structure, signature, package identity and Android 13 ARM64 launch checks passed.
             The application package and release-signing identity are preserved from Ae build #1160.
           files: |
             release/ae-0.22.1-xopprotected.apk
