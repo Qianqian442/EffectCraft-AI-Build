@@ -7,6 +7,7 @@ import csv
 import json
 from collections import Counter
 from pathlib import Path
+import xml.etree.ElementTree as ET
 
 
 def main() -> int:
@@ -47,8 +48,24 @@ def main() -> int:
     for source in visual_rows:
         row = report_by_file[source["file"]]
         status = str(row.get("status", "missing"))
-        if str(row.get("source_id", "")).strip().casefold() != str(source["id"]).strip().casefold():
-            raise SystemExit(f"{source['file']}: source ID mismatch between XML catalogue and AM converter report")
+        # The CSV catalogue ID is a catalogue key, while AbsentMotion's
+        # converter records the ID embedded in the XML document. They are not
+        # guaranteed to be identical (some upstream rows use a legacy alias).
+        # Validate the converter against the actual XML identity, and retain
+        # both identities in the audit instead of rejecting a valid alias.
+        xml_path = args.source_root / "effects_xml" / source["file"]
+        if not xml_path.is_file():
+            raise SystemExit(f"{source['file']}: source XML is missing")
+        try:
+            xml_id = str(ET.parse(xml_path).getroot().get("id") or "").strip()
+        except ET.ParseError as exc:
+            raise SystemExit(f"{source['file']}: invalid source XML: {exc}") from exc
+        converter_id = str(row.get("source_id", "")).strip()
+        if not xml_id or converter_id.casefold() != xml_id.casefold():
+            raise SystemExit(
+                f"{source['file']}: converter source ID {converter_id!r} "
+                f"does not match XML document ID {xml_id!r}"
+            )
         visual_status[status] += 1
         if row.get("reason"):
             visual_reasons[f"{status}: {row['reason']}"] += 1
@@ -87,6 +104,7 @@ def main() -> int:
         copied.append({
             "file": source["file"],
             "source_id": source["id"],
+            "xml_source_id": str(ET.parse(args.source_root / "effects_xml" / source["file"]).getroot().get("id") or "").strip(),
             "name": source["name_en"] or source["name"],
             "category": row.get("category") or source["category"],
             "status": "converted_pending_skSL_compile",
