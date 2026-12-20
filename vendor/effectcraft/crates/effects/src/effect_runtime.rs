@@ -111,7 +111,6 @@ impl PreparedEffect {
                 let mut prepared_groups = Vec::with_capacity(groups.len());
                 for group in groups {
                     let mut passes = Vec::with_capacity(group.passes.len());
-                    let mut previous_targets = HashSet::new();
                     for pass in &group.passes {
                         if pass.requires_multiple_render_targets() {
                             return Err(format!(
@@ -120,16 +119,6 @@ impl PreparedEffect {
                                 pass.id,
                                 pass.target.as_deref().unwrap_or_default()
                             ));
-                        }
-                        if let Some(target) = &pass.target {
-                            if !previous_targets.insert(target.as_str()) {
-                                return Err(format!(
-                                    "effect {} pass {} reuses render target {} within the same shader group; the current GPU host does not support target aliasing",
-                                    manifest.id,
-                                    pass.id,
-                                    target
-                                ));
-                            }
                         }
                         let source = assets.get(&pass.source).ok_or_else(|| {
                             format!(
@@ -437,7 +426,7 @@ mod tests {
     }
 
     #[test]
-    fn refuses_sequential_render_target_reuse_until_the_gpu_host_supports_aliasing() {
+    fn prepares_sequential_render_target_reuse_for_versioned_gpu_buffers() {
         let mut manifest = glsl_manifest();
         if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
             groups[0].passes[0].target = Some("scene".to_string());
@@ -457,10 +446,15 @@ mod tests {
             features: HashSet::from([EffectCapability::Gles30, EffectCapability::MultiPass]),
             native_handlers: HashSet::new(),
         };
-        let error = PreparedEffect::prepare(&manifest, &assets, &capabilities)
-            .expect_err("buffer aliasing must not be silently treated as separate targets");
-        assert!(error.contains("reuses render target scene"));
-        assert!(error.contains("does not support target aliasing"));
+        let prepared = PreparedEffect::prepare(&manifest, &assets, &capabilities)
+            .expect("sequential target writes are valid when each pass gets its own texture version");
+        let PreparedRenderer::Glsl { groups, .. } = prepared.renderer else {
+            panic!("GLSL manifest must prepare as GLSL");
+        };
+        assert_eq!(groups[0].passes.len(), 3);
+        assert_eq!(groups[0].passes[0].target.as_deref(), Some("scene"));
+        assert_eq!(groups[0].passes[1].target.as_deref(), Some("scene"));
+        assert_eq!(groups[0].passes[2].target, None);
     }
 
     #[test]
