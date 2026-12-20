@@ -123,6 +123,7 @@ on:
       - 'tools/verify_nova_archive_semantic.py'
       - '.github/scripts/import_nova_effects_to_am.py'
       - '.github/scripts/validate_nova_am_sksl_conversion.py'
+      - '.github/scripts/patch_absentmotion_sksl_converter.py'
       - 'tests/test_nova_am_sksl_import.py'
       - '.github/workflows/validate-nova-am-native-sksl-conversion.yml'
       - '.github/scripts/import_nova_effects_to_capcraft.py'
@@ -1085,6 +1086,7 @@ jobs:
 
           sudo apt-get update
           sudo apt-get install -y clang
+          NOVA_SOURCE_ROOT="$SOURCE" python3 workflow-source/.github/scripts/patch_absentmotion_sksl_converter.py
           python3 -m py_compile absentmotion/tools/alight_fx/convert.py
           python3 absentmotion/tools/alight_fx/convert.py \
             "$SOURCE/effects_xml" \
