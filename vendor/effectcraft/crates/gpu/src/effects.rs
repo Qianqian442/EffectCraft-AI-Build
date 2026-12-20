@@ -612,10 +612,11 @@ pub(crate) fn run_bundle(
                 let view = match source {
                     "content" => &source_view,
                     "buffer" => {
-                        let target_index = plan.passes.iter().position(|candidate|
-                            candidate.output_target.as_deref() == Some(texture.name.as_str())
+                        let target_index = crate::effect_bundle_plan::latest_prior_target_writer(
+                            plan,
+                            texture.name.as_str(),
+                            index,
                         )?;
-                        if target_index >= index { return None; }
                         &targets.get(target_index)?.view
                     }
                     "backdrop" | "history" => host_views.get(&texture.name)?,
