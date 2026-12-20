@@ -59,6 +59,11 @@ class NativeAmNovaSkSLImportTests(unittest.TestCase):
                 "novaCompatibilityKind": "reused-existing-native",
             })
 
+            (effects / "index.json").write_text(
+                json.dumps(["nova_a", "nova_b", "native_c"]),
+                encoding="utf-8",
+            )
+
             definitions = {
                 "converted_a": {
                     "id": "converted_a",
