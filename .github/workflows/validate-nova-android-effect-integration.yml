@@ -480,3 +480,9 @@ jobs:
 
       - name: Type-check the Android render host and Nova layer geometry bridge
         run: cargo check --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-render --target aarch64-linux-android
+
+  am-native-sksl:
+    name: Validate 1,991 Nova visuals through native AM SkSL
+    uses: ./.github/workflows/validate-nova-am-native-sksl-conversion.yml
+    permissions:
+      contents: read
