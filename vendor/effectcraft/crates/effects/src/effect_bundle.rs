@@ -731,8 +731,9 @@ mod tests {
             (r#""glsl_es300""#, ShaderDialect::GlslEs300),
             (r#""glsl_es310""#, ShaderDialect::GlslEs310),
         ] {
-            let decoded = serde_json::from_str::<ShaderDialect>(encoded);
-            assert_eq!(decoded, Ok(expected), "unexpected dialect encoding: {encoded}");
+            let decoded = serde_json::from_str::<ShaderDialect>(encoded)
+                .expect("the normalized dialect tag must deserialize");
+            assert_eq!(decoded, expected, "unexpected dialect value for {encoded}");
         }
         assert!(
             serde_json::from_str::<ShaderDialect>(r#""glsl_es_300""#).is_err(),
@@ -744,13 +745,14 @@ mod tests {
     fn javascript_controller_json_tag_uses_java_script_spelling() {
         let valid = serde_json::from_str::<EffectController>(
             r#"{"kind":"java_script","entry":"control.js","api":"alight_motion_v1"}"#,
-        );
+        )
+        .expect("the normalized controller tag must deserialize");
         assert_eq!(
             valid,
-            Ok(EffectController::JavaScript {
+            EffectController::JavaScript {
                 entry: "control.js".to_string(),
                 api: "alight_motion_v1".to_string(),
-            })
+            }
         );
         assert!(
             serde_json::from_str::<EffectController>(
@@ -763,8 +765,9 @@ mod tests {
 
     #[test]
     fn javascript_asset_json_tag_uses_java_script_spelling() {
-        let valid = serde_json::from_str::<EffectAssetKind>(r#""java_script""#);
-        assert_eq!(valid, Ok(EffectAssetKind::JavaScript));
+        let valid = serde_json::from_str::<EffectAssetKind>(r#""java_script""#)
+            .expect("the normalized asset tag must deserialize");
+        assert_eq!(valid, EffectAssetKind::JavaScript);
         assert!(
             serde_json::from_str::<EffectAssetKind>(r#""javascript""#).is_err(),
             "the importer spelling must be normalized before Rust deserialization"
