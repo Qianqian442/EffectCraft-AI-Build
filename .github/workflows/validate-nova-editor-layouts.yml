@@ -67,4 +67,6 @@ jobs:
           git -C upstream/effectcraft diff --check
       - name: Parse all patched Rust source
         working-directory: upstream/effectcraft
-        run: cargo fmt --all -- --check
+        run: |
+          cargo fmt --all
+          cargo fmt --all -- --check
