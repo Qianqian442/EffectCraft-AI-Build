@@ -112,6 +112,14 @@ impl PreparedEffect {
                 for group in groups {
                     let mut passes = Vec::with_capacity(group.passes.len());
                     for pass in &group.passes {
+                        if pass.requires_multiple_render_targets() {
+                            return Err(format!(
+                                "effect {} pass {} requires multiple render targets ({}); the current GPU host supports one color output per pass",
+                                manifest.id,
+                                pass.id,
+                                pass.target.as_deref().unwrap_or_default()
+                            ));
+                        }
                         let source = assets.get(&pass.source).ok_or_else(|| {
                             format!(
                                 "effect {} is missing shader asset {}",
@@ -395,6 +403,26 @@ mod tests {
         assert_eq!(groups[0].passes[0].id, "trace");
         assert_eq!(groups[0].passes[0].target.as_deref(), Some("scene"));
         assert_eq!(groups[0].passes[1].id, "composite");
+    }
+
+    #[test]
+    fn refuses_multiple_render_targets_until_the_gpu_host_supports_mrt() {
+        let mut manifest = glsl_manifest();
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some("scene,scene_aux".to_string());
+        }
+        let assets = BTreeMap::from([
+            ("shaders/city.frag".to_string(), Arc::<str>::from("void main() {}")),
+            ("shaders/compose.frag".to_string(), Arc::<str>::from("void main() {}")),
+        ]);
+        let capabilities = RuntimeCapabilities {
+            features: HashSet::from([EffectCapability::Gles30, EffectCapability::MultiPass]),
+            native_handlers: HashSet::new(),
+        };
+        let error = PreparedEffect::prepare(&manifest, &assets, &capabilities)
+            .expect_err("MRT must not be silently reduced to one output texture");
+        assert!(error.contains("requires multiple render targets"));
+        assert!(error.contains("scene,scene_aux"));
     }
 
     #[test]
