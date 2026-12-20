@@ -741,6 +741,27 @@ mod tests {
     }
 
     #[test]
+    fn javascript_controller_json_tag_uses_java_script_spelling() {
+        let valid = serde_json::from_str::<EffectController>(
+            r#"{"kind":"java_script","entry":"control.js","api":"alight_motion_v1"}"#,
+        );
+        assert_eq!(
+            valid,
+            Ok(EffectController::JavaScript {
+                entry: "control.js".to_string(),
+                api: "alight_motion_v1".to_string(),
+            })
+        );
+        assert!(
+            serde_json::from_str::<EffectController>(
+                r#"{"kind":"javascript","entry":"control.js","api":"alight_motion_v1"}"#
+            )
+            .is_err(),
+            "the importer spelling must be normalized before Rust deserialization"
+        );
+    }
+
+    #[test]
     fn round_trips_manifest_json_without_losing_runtime_metadata() {
         let mut manifest = valid_manifest();
         manifest.runtime.controller = EffectController::JavaScript {
