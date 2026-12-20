@@ -507,6 +507,8 @@ mod tests {
 pub struct CompiledEffectPass {
     pub id: String,
     pub target: Option<String>,
+    /// Actual number of fragment color outputs declared by the translated shader.
+    pub output_count: usize,
     pub scale: f32,
     pub wgsl: String,
 }
@@ -533,9 +535,13 @@ pub fn compile_prepared_effect(
         for pass in &group.passes {
             let wgsl = compile_glsl_to_wgsl(&pass.source, GlslStage::Fragment)
                 .map_err(|error| format!("effect {} pass {}: {error}", effect.id, pass.id))?;
+            let output_count = fragment_output_count(&wgsl).ok_or_else(|| {
+                format!("effect {} pass {} has no dense fragment color outputs", effect.id, pass.id)
+            })?;
             compiled_passes.push(CompiledEffectPass {
                 id: pass.id.clone(),
                 target: pass.target.clone(),
+                output_count,
                 scale: pass.scale,
                 wgsl,
             });
