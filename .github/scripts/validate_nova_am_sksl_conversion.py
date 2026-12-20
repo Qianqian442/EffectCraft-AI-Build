@@ -57,9 +57,18 @@ def main() -> int:
         if not xml_path.is_file():
             raise SystemExit(f"{source['file']}: source XML is missing")
         try:
-            xml_id = str(ET.parse(xml_path).getroot().get("id") or "").strip()
+            xml_root = ET.parse(xml_path).getroot()
+            raw_xml_id = str(xml_root.get("id") or Path(source["file"]).stem).strip()
         except ET.ParseError as exc:
             raise SystemExit(f"{source['file']}: invalid source XML: {exc}") from exc
+        # AbsentMotion decodes even-length hexadecimal IDs as UTF-8 before
+        # writing convert.json. Mirror that exact identity transform here.
+        xml_id = raw_xml_id
+        if len(raw_xml_id) >= 8 and len(raw_xml_id) % 2 == 0:
+            try:
+                xml_id = bytes.fromhex(raw_xml_id).decode("utf-8")
+            except (ValueError, UnicodeDecodeError):
+                xml_id = raw_xml_id
         converter_id = str(row.get("source_id", "")).strip()
         if not xml_id or converter_id.casefold() != xml_id.casefold():
             raise SystemExit(
@@ -104,7 +113,7 @@ def main() -> int:
         copied.append({
             "file": source["file"],
             "source_id": source["id"],
-            "xml_source_id": str(ET.parse(args.source_root / "effects_xml" / source["file"]).getroot().get("id") or "").strip(),
+            "xml_source_id": xml_id,
             "name": source["name_en"] or source["name"],
             "category": row.get("category") or source["category"],
             "status": "converted_pending_skSL_compile",
