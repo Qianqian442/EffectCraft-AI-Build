@@ -117,6 +117,7 @@ pub struct EffectShaderGroup {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct EffectPass {
     pub id: String,
     pub source: String,
@@ -124,6 +125,10 @@ pub struct EffectPass {
     pub target: Option<String>,
     #[serde(default = "default_pass_scale")]
     pub scale: f32,
+    /// Source-side conditional pass guard. Preserved exactly; the current GPU executor
+    /// rejects guarded passes until conditional scheduling is implemented.
+    #[serde(default)]
+    pub skip_if_zero: Option<String>,
 }
 
 impl EffectPass {
@@ -589,7 +594,8 @@ mod tests {
                             source: "shaders/test.frag".to_string(),
                             target: None,
                             scale: 1.0,
-                        }],
+                        skip_if_zero: None,
+}],
                     }],
                 },
                 controller: EffectController::None,
@@ -718,7 +724,8 @@ mod tests {
                 source: "shaders/second.frag".to_string(),
                 target: None,
                 scale: 1.0,
-            });
+            skip_if_zero: None,
+});
         }
         assert!(manifest.validate().is_ok());
 
@@ -738,7 +745,8 @@ mod tests {
                 source: "shaders/test.frag".to_string(),
                 target: None,
                 scale: 1.0,
-            });
+            skip_if_zero: None,
+});
         }
         assert!(manifest.validate().is_ok());
         let EffectRenderer::Glsl { groups, .. } = &manifest.runtime.renderer else {
@@ -781,13 +789,15 @@ mod tests {
                 source: "shaders/second.frag".to_string(),
                 target: Some("buffer0".to_string()),
                 scale: 1.0,
-            });
+            skip_if_zero: None,
+});
             groups[0].passes.push(EffectPass {
                 id: "finish".to_string(),
                 source: "shaders/second.frag".to_string(),
                 target: None,
                 scale: 1.0,
-            });
+            skip_if_zero: None,
+});
         }
         // Source formats may intentionally write the same named buffer more than once.
         // The API model preserves that information; the runtime host decides whether it
@@ -813,7 +823,8 @@ mod tests {
                     source: "shaders/test.frag".to_string(),
                     target,
                     scale: 0.00390625,
-                });
+                skip_if_zero: None,
+});
             }
             groups[0].passes = passes;
         }
