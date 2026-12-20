@@ -193,6 +193,8 @@ def patch_effect_registry(effectcraft: Path) -> None:
         v.extend(nova_runtime::catalog_only().iter());
     }
     v.sort_by(|a, b| a.category.cmp(b.category).then(a.name.cmp(b.name)));
+    let mut seen = std::collections::HashSet::new();
+    v.retain(|spec| seen.insert(spec.id));
     v
 }"""
     if new_all not in source:
