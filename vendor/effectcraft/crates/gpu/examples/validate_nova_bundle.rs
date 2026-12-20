@@ -99,33 +99,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok(groups) => {
                 compiled += 1;
                 total_passes += groups.iter().map(|group| group.passes.len()).sum::<usize>();
-                let mut binding_errors: Vec<String> = groups.iter()
-                    .flat_map(|group| group.passes.iter().flat_map(|pass| {
-                        let mut errors = Vec::<String>::new();
-                        if let Err(error) = effectcraft_gpu::validate_effect_bundle_wgsl_bindings(&effect, &pass.wgsl) {
-                            errors.push(format!("{}:{}: {}", group.id, pass.id, error));
-                        }
+                let resource_binding_errors: Vec<String> = groups.iter()
+                    .flat_map(|group| group.passes.iter().filter_map(|pass| {
+                        effectcraft_gpu::validate_effect_bundle_wgsl_bindings(&effect, &pass.wgsl)
+                            .err()
+                            .map(|error| format!("{}:{}: {}", group.id, pass.id, error))
+                    }))
+                    .collect();
+                let output_contract_errors: Vec<String> = groups.iter()
+                    .flat_map(|group| group.passes.iter().filter_map(|pass| {
                         let declared_outputs = pass.target.as_deref().map(|target|
                             target.split(',').count()
                         ).unwrap_or(1);
                         match effectcraft_gpu::effect_bundle_shader::fragment_output_count(&pass.wgsl) {
-                            Some(actual_outputs) if actual_outputs == declared_outputs => {},
-                            Some(actual_outputs) => errors.push(format!(
+                            Some(actual_outputs) if actual_outputs == declared_outputs => None,
+                            Some(actual_outputs) => Some(format!(
                                 "{}:{}: manifest declares {} output targets but shader exposes {} fragment outputs",
                                 group.id, pass.id, declared_outputs, actual_outputs
                             )),
-                            None => errors.push(format!(
+                            None => Some(format!(
                                 "{}:{}: shader has no dense, supported fragment color output locations",
                                 group.id, pass.id
                             )),
                         }
-                        errors
                     }))
                     .collect();
-                let output_contract_ok = binding_errors.iter().all(|error|
-                    !error.contains("manifest declares")
-                        && !error.contains("no dense, supported fragment color output")
-                );
+                let output_contract_ok = output_contract_errors.is_empty();
+                let mut binding_errors = resource_binding_errors;
+                binding_errors.extend(output_contract_errors);
                 if output_contract_ok {
                     fragment_output_contract_validated += 1;
                 } else {
