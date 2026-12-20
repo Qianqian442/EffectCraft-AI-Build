@@ -70,8 +70,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut prepared = 0usize;
     let mut compiled = 0usize;
     let mut total_passes = 0usize;
-    let mut binding_validated = 0usize;
-    let mut binding_rejected = 0usize;
+    let mut resource_binding_validated = 0usize;
+    let mut resource_binding_rejected = 0usize;
     let mut fragment_output_contract_validated = 0usize;
     let mut fragment_output_contract_rejected = 0usize;
     let mut bindable_candidates = 0usize;
@@ -132,9 +132,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     fragment_output_contract_rejected += 1;
                 }
                 if resources_supported {
-                    binding_validated += 1;
+                    resource_binding_validated += 1;
                 } else {
-                    binding_rejected += 1;
+                    resource_binding_rejected += 1;
                 }
                 let bindings_supported = resources_supported && output_contract_ok;
                 let textures_supported = manifest.textures.iter().all(|texture| {
@@ -178,8 +178,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "prepared": prepared,
         "compiled_glsl_effects": compiled,
         "compiled_shader_passes": total_passes,
-        "binding_validated_effects": binding_validated,
-        "binding_rejected_effects": binding_rejected,
+        "resource_binding_validated_effects": resource_binding_validated,
+        "resource_binding_rejected_effects": resource_binding_rejected,
         "fragment_output_contract_validated_effects": fragment_output_contract_validated,
         "fragment_output_contract_rejected_effects": fragment_output_contract_rejected,
         "source_compatible_shader_candidates": bindable_candidates,
@@ -192,7 +192,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     fs::write(report_path, serde_json::to_vec_pretty(&report)?)?;
     println!(
         "Catalog: {}; prepared: {}; compiled GLSL effects: {}; compiled passes: {}; binding validated: {}; binding rejected: {}; fragment outputs validated: {}; fragment outputs rejected: {}; source-compatible candidates: {}; rejected/host-blocked: {}",
-        catalog.effects.len(), prepared, compiled, total_passes, binding_validated, binding_rejected, fragment_output_contract_validated, fragment_output_contract_rejected, bindable_candidates, rejected_count
+        catalog.effects.len(), prepared, compiled, total_passes, resource_binding_validated, resource_binding_rejected, fragment_output_contract_validated, fragment_output_contract_rejected, bindable_candidates, rejected_count
     );
     Ok(())
 }
