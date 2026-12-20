@@ -2557,7 +2557,7 @@ jobs:
           test -s "$CAPCRAFT_CRATE/android/app/src/main/AndroidManifest.xml"
           ! grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO)|FOREGROUND_SERVICE_MICROPHONE' "$CAPCRAFT_CRATE/android/app/src/main/AndroidManifest.xml"
           ! grep -Fq 'android.intent.action.MAIN' "$CAPCRAFT_CRATE/android/app/src/main/AndroidManifest.xml"
-          grep -Fq 'android:name="io.github.artcraftandroid.capcraft.MainActivity"' "$CAPCRAFT_CRATE/android/app/src/main/AndroidManifest.xml"
+          grep -Fq 'android:name=".MainActivity"' "$CAPCRAFT_CRATE/android/app/src/main/AndroidManifest.xml"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
           export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
           test -d "$ANDROID_NDK_HOME"
