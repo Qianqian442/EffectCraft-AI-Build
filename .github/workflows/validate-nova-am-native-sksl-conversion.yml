@@ -49,21 +49,35 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang unzip
 
-      - name: Extract the exact committed NE source archive
+      - name: Extract the committed Nova source archive
         shell: bash
         run: |
           set -euo pipefail
           OUTER="$RUNNER_TEMP/nova-outer"
           SOURCE="$RUNNER_TEMP/nova-source"
           mkdir -p "$OUTER" "$SOURCE" build-assets/.artifacts
-          unzip -q "build-assets/vendor/nova-effects-source/Nova效果库-完整提取.zip" -d "$OUTER"
-          NESTED="$OUTER/Nova效果库-完整提取.zip"
-          test -s "$NESTED"
-          unzip -q "$NESTED" -d "$SOURCE"
-          test "$(find "$SOURCE/effects_xml" -maxdepth 1 -type f -name '*.xml' | wc -l)" -eq 1997
-          test -s "$SOURCE/effects_catalog.csv"
-          cp "$SOURCE/LICENSE" build-assets/.artifacts/NOVA-EFFECTS-MIT-LICENSE.txt
-          echo "NOVA_SOURCE_ROOT=$SOURCE" >> "$GITHUB_ENV"
+          ARCHIVE="build-assets/vendor/nova-effects-source/Nova效果库-完整提取.zip"
+          test -s "$ARCHIVE"
+          unzip -q "$ARCHIVE" -d "$OUTER"
+          # Some uploads are wrapped in a folder; others contain the nested source ZIP
+          # directly. Resolve it by filename rather than assuming it is at the ZIP root.
+          NESTED="$(find "$OUTER" -type f -name 'Nova效果库-完整提取.zip' -print -quit || true)"
+          if [ -n "$NESTED" ]; then
+            unzip -q "$NESTED" -d "$SOURCE"
+          else
+            cp -a "$OUTER/." "$SOURCE/"
+          fi
+          SOURCE_ROOT="$(find "$SOURCE" -type d -name effects_xml -print -quit | xargs -r dirname)"
+          test -n "$SOURCE_ROOT"
+          XML_COUNT="$(find "$SOURCE_ROOT/effects_xml" -maxdepth 1 -type f -name '*.xml' | wc -l)"
+          test "$XML_COUNT" -eq 1997
+          test -s "$SOURCE_ROOT/effects_catalog.csv"
+          LICENSE_FILE="$(find "$SOURCE_ROOT" -maxdepth 4 -type f -name LICENSE -print -quit || true)"
+          if [ -n "$LICENSE_FILE" ]; then
+            cp "$LICENSE_FILE" build-assets/.artifacts/NOVA-EFFECTS-MIT-LICENSE.txt
+          fi
+          echo "NOVA_SOURCE_ROOT=$SOURCE_ROOT" >> "$GITHUB_ENV"
+          echo "Resolved $XML_COUNT effect XML files from $ARCHIVE"
 
       - name: Convert all Nova XML shaders into genuine AM SkSL effect definitions
         shell: bash
