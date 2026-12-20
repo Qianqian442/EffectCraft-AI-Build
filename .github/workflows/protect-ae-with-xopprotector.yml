@@ -249,8 +249,8 @@ jobs:
           compression-level: 0
           retention-days: 14
 
-  android-12-smoke-test:
-    name: Install and launch Xop-protected Ae on Android 12 ARM64 emulator
+  android-13-smoke-test:
+    name: Install and launch Xop-protected Ae on Android 13 ARM64 emulator
     needs: protect
     if: needs.protect.result == 'success'
     runs-on: ubuntu-22.04
@@ -262,10 +262,10 @@ jobs:
           name: Ae-XopProtector-Protected-APK
           path: release
 
-      - name: Install and launch on Android 12 ARM64
+      - name: Install and launch on Android 13 ARM64
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 31
+          api-level: 33
           target: google_apis
           arch: arm64-v8a
           profile: pixel_2
