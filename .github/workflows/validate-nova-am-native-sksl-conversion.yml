@@ -6,6 +6,7 @@ on:
       - "vendor/nova-effects-source/**"
       - ".github/scripts/validate_nova_am_sksl_conversion.py"
       - ".github/scripts/import_nova_effects_to_am.py"
+      - "tests/test_nova_am_sksl_import.py"
       - ".github/workflows/validate-nova-am-native-sksl-conversion.yml"
 
 permissions:
@@ -28,6 +29,18 @@ jobs:
           repository: Comett1225/AbsentMotion
           ref: 5eac10104630ba40706b825e6ff6878e0e804a61
           path: absentmotion
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test compiler-gated native AM SkSL import
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/import_nova_effects_to_am.py build-assets/tests/test_nova_am_sksl_import.py
+          python3 build-assets/tests/test_nova_am_sksl_import.py
 
       - name: Install host SkSL compiler toolchain
         shell: bash
