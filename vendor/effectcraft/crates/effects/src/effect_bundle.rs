@@ -762,6 +762,16 @@ mod tests {
     }
 
     #[test]
+    fn javascript_asset_json_tag_uses_java_script_spelling() {
+        let valid = serde_json::from_str::<EffectAssetKind>(r#""java_script""#);
+        assert_eq!(valid, Ok(EffectAssetKind::JavaScript));
+        assert!(
+            serde_json::from_str::<EffectAssetKind>(r#""javascript""#).is_err(),
+            "the importer spelling must be normalized before Rust deserialization"
+        );
+    }
+
+    #[test]
     fn round_trips_manifest_json_without_losing_runtime_metadata() {
         let mut manifest = valid_manifest();
         manifest.runtime.controller = EffectController::JavaScript {
