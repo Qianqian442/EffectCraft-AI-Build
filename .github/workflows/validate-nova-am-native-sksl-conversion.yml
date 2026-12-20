@@ -128,7 +128,7 @@ jobs:
           SCRIPT="build-assets/.github/scripts/normalize_nova_am_effect_definitions.py"
           TEST="build-assets/tests/test_normalize_nova_am_effect_definitions.py"
           python3 -m py_compile "$SCRIPT" "$TEST"
-          (cd build-assets/.github/scripts && python3 ../../tests/test_normalize_nova_am_effect_definitions.py)
+          PYTHONPATH=build-assets/.github/scripts python3 build-assets/tests/test_normalize_nova_am_effect_definitions.py
           python3 "$SCRIPT" \
             --effects-dir "$RUNNER_TEMP/nova-am-validated-effects" \
             --report "build-assets/.artifacts/NOVA-AM-SKSL-NORMALIZATION-REPORT.json"
