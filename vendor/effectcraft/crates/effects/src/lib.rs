@@ -1347,7 +1347,7 @@ pub const GPU_EFFECTS: &[&str] = &[
 /// Effects that can read [`EffectHost::comp_scene`] (the comp camera or the first comp light):
 /// their output changes when the camera, the lights or the layer's own transform move, so the
 /// renderer's layer cache folds the comp scene into the key for these.
-pub const READS_COMP_SCENE: &[&str] = &["ec.sim.carddance", "ec.sim.shatter", "ec.transition.cardwipe", "ec.sim.caustics", "ec.sim.ccparticleworld"];
+pub const READS_COMP_SCENE: &[&str] = &["ec.sim.carddance", "ec.sim.shatter", "ec.transition.cardwipe", "ec.sim.caustics", "ec.sim.ccparticleworld", "nova.effect.bcc3dimageshatter"];
 
 /// Effects whose output depends on [`EffectCtx::time`] directly (not only through animated
 /// parameters). The renderer's layer cache folds the layer time into the key for these.
@@ -1405,6 +1405,52 @@ pub const TIME_DEPENDENT: &[&str] = &[
     // Each frame has its own segmentation.
     roto::ID,
     object_matte::ID,
+
+    "com.alightcreative.effects.city_sdf",
+    "nova.effect.ultramotion.galaxy",
+    "nova.effect.ultramotion.neon_grid",
+    "nova.effect.crt",
+    "nova.effect.hologram",
+    "nova.effect.glitch",
+    "nova.effect.ultramotion.hyperspace_3d",
+    "nova.effect.ultramotion.vhsscanline",
+    "nova.effect.ultramotion.starfield",
+    "com.alightcreative.effects.star_tunnel_camera",
+    "nova.effect.ultramotion.holomatrix_ii",
+    "nova.effect.ultramotion.synthwave",
+    "nova.effect.bcc3dimageshatter",
+    "nova.effect.capcut.aura",
+    "nova.effect.capcut.bokeh.hearts",
+    "nova.effect.capcut.electricity",
+    "nova.effect.capcut.pulse.wave",
+    "nova.effect.blurr.flash",
+    "nova.effect.capcut.countdown.ring",
+    "nova.effect.capcut.circles.overlay",
+    "nova.effect.capcut.diagonal.stripes",
+    "nova.effect.capcut.film.grain",
+    "nova.effect.capcut.vortex",
+    "nova.effect.bccvideoglitch",
+    "nova.effect.capcut.wiggle",
+    "nova.effect.capcut.block.glitch",
+    "nova.effect.capcut.barcode",
+    "nova.effect.capcut.wave",
+    "nova.effect.capcut.rolling.shutter",
+    "nova.effect.capcut.chromatic.pulse",
+    "nova.effect.capcut.zigzag",
+    "nv.effect.nodevideo-effect-noise-grain-grain",
+    "nova.effect.capcut.digital.noise",
+    "nova.effect.capcut.dust",
+    "nova.effect.capcut.bw.film",
+    "nova.effect.ultramotion.gradient_flow",
+    "nova.effect.capcut.flash",
+    "nova.effect.capcut.strobe",
+    "nova.effect.capcut.fade.in",
+    "nova.effect.capcut.fade.out",
+    "nova.effect.capcut.end.reel",
+    "nova.effect.capcut.zoom.out",
+    "nova.effect.capcut.zoom.in",
+    "nova.effect.capcut.tv.static",
+    "nova.effect.bccdamagedtv",
 ];
 
 /// See [`TIME_DEPENDENT`].
