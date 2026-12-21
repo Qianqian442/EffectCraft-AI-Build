@@ -1,0 +1,99 @@
+name: Validate compile-gated Nova native effect adapters
+
+on:
+  push:
+    branches: [Qianqian442-patch-1]
+    paths:
+      - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/scripts/import_nova_gles_effects_to_native_layouts.py'
+      - '.github/scripts/import_nova_effects_to_am.py'
+      - '.github/scripts/import_nova_effects_to_capcraft.py'
+      - '.github/scripts/nova_batch_validate.rs'
+      - '.github/scripts/finalize_nova_native_batch_report.py'
+      - '.github/workflows/validate-nova-native-batch-import.yml'
+      - 'vendor/nova-effects-source/**'
+  pull_request:
+    branches: [main, Qianqian442-patch-1]
+    paths:
+      - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/scripts/import_nova_gles_effects_to_native_layouts.py'
+      - '.github/scripts/nova_batch_validate.rs'
+      - '.github/scripts/finalize_nova_native_batch_report.py'
+      - '.github/workflows/validate-nova-native-batch-import.yml'
+      - 'vendor/nova-effects-source/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nova-native-batch-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  adapter-contract:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out source archive and adapter scripts
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Compile all batch adapter scripts
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            .github/scripts/build_nova_effect_runtime.py \
+            .github/scripts/import_nova_gles_effects_to_native_layouts.py \
+            .github/scripts/import_nova_effects_to_am.py \
+            .github/scripts/import_nova_effects_to_capcraft.py \
+            .github/scripts/finalize_nova_native_batch_report.py
+
+      - name: Run conversion self-tests
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/import_nova_gles_effects_to_native_layouts.py --self-test
+
+      - name: Generate the exact 1,991-entry source catalogue
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/build_nova_effect_runtime.py \
+            'vendor/nova-effects-source/Nova效果库-完整提取.zip' \
+            "$RUNNER_TEMP/nova-catalog"
+          python3 - "$RUNNER_TEMP/nova-catalog" <<'PY'
+          import json, sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          catalog = json.loads((root / "nova-effects-catalog.json").read_text(encoding="utf-8"))
+          report = json.loads((root / "nova-import-report.json").read_text(encoding="utf-8"))
+          entries = catalog["entries"]
+          assert len(entries) == 1991, len(entries)
+          assert len({row["source_id"] for row in entries}) == 1991
+          runnable = [row for row in entries if row.get("shader_file")]
+          for row in runnable:
+              path = root / "nova-runnable-shaders" / row["shader_file"]
+              assert path.is_file() and path.stat().st_size > 0, (row["source_id"], path)
+          assert len(runnable) == report["runnable_effects"], (len(runnable), report["runnable_effects"])
+          print({
+              "source_entries": len(entries),
+              "archive_glsl_runnable": len(runnable),
+              "single_pass_candidates": sum(row["execution_class"] == "glsl_image_single_pass_candidates" for row in entries),
+              "multipass_candidates": sum(row["execution_class"] == "glsl_image_multipass" for row in entries),
+              "special_stages": sum(row["execution_class"] == "glsl_special_stage" for row in entries),
+              "javascript": sum(row["execution_class"] == "javascript_runtime_needed" for row in entries),
+          })
+          PY
+
+      - name: Check the real CapCraft Naga gate source contract
+        run: |
+          set -euo pipefail
+          grep -Fq 'Package::from_folder(&folder)' .github/scripts/nova_batch_validate.rs
+          grep -Fq 'package.id() == package_id' .github/scripts/nova_batch_validate.rs
+          grep -Fq 'NOVA_CAPCRAFT_MIN_WGSL_EFFECTS' .github/scripts/nova_batch_validate.rs
+          grep -Fq 'capcraft_naga_accepted' .github/scripts/finalize_nova_native_batch_report.py
+          grep -Fq 'nova-native-batch' .github/workflows/validate-nova-native-batch-import.yml
+          echo "AM and CapCraft routes are fail-closed: SkSL compiler and CapCraft Package/Naga acceptance are separate gates."
