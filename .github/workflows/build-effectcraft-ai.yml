@@ -151,6 +151,10 @@ on:
       - '.github/scripts/nova-native-cleanroom-crosswalk.json'
       - '.github/workflows/validate-nova-capcraft-catalog.yml'
       - '.github/workflows/validate-nova-android-effect-integration.yml'
+      - '.github/scripts/import_nova_gles_effects_to_native_layouts.py'
+      - '.github/scripts/nova_batch_validate.rs'
+      - '.github/scripts/finalize_nova_native_batch_report.py'
+      - '.github/workflows/validate-nova-native-batch-import.yml'
       - '.github/workflows/validate-kadro-capcraft-import.yml'
       - '.github/workflows/validate-kadro-effect-import.yml'
       - '.github/scripts/pin_android_signing_certificate.py'
@@ -2528,6 +2532,100 @@ jobs:
           test -s third_party/skia/out/android-arm64/libskia.a
           test -s third_party/skia/out/android-arm64/libpathops.a
           echo "Built the exact AbsentMotion-pinned Skia revision for Android ARM64."
+
+      - name: Compile-gate batch Nova image effects into native AM SkSL and CapCraft WGSL
+        shell: bash
+        env:
+          NOVA_CATALOG_DIR: \${{ runner.temp }}/nova-catalog
+          ABSENTMOTION_DIR: \${{ github.workspace }}/absentmotion
+          CAPCRAFT_DIR: \${{ github.workspace }}/capcraft-source
+          SKSL_CHECK_BIN: \${{ github.workspace }}/absentmotion/build/sksl_check/sksl_check
+          NOVA_BATCH_PACKAGE_LIST: \${{ github.workspace }}/capcraft-source/NOVA-NATIVE-BATCH-PACKAGES.txt
+          NOVA_BATCH_ACCEPTED_LIST: \${{ runner.temp }}/nova-capcraft-accepted.tsv
+          NOVA_AM_MIN_SKSL_EFFECTS: '20'
+          NOVA_CAPCRAFT_MIN_WGSL_EFFECTS: '20'
+          CARGO_BUILD_JOBS: '2'
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            build-assets/.github/scripts/import_nova_gles_effects_to_native_layouts.py \
+            build-assets/.github/scripts/import_nova_effects_to_capcraft.py \
+            build-assets/.github/scripts/finalize_nova_native_batch_report.py
+          python3 build-assets/.github/scripts/import_nova_gles_effects_to_native_layouts.py --self-test
+
+          # Build the exact pinned Skia SkSL compiler. Keep parallel compilation low
+          # because the same runner must also build the two native editor AARs.
+          if ! command -v clang++ >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y clang
+          fi
+          cd absentmotion
+          chmod +x tools/sksl_check/build.sh
+          sed -i 's/xargs -P 10/xargs -P 2/' tools/sksl_check/build.sh
+          tools/sksl_check/build.sh
+          test -s build/sksl_check/sksl_check
+          cd "$GITHUB_WORKSPACE"
+
+          # AM definitions are enabled only after Skia accepts the generated SkSL.
+          python3 build-assets/.github/scripts/import_nova_gles_effects_to_native_layouts.py
+          test -s absentmotion/NOVA-NATIVE-BATCH-IMPORT-REPORT.json
+          test -s capcraft-source/NOVA-NATIVE-BATCH-IMPORT-REPORT.json
+          test -s capcraft-source/NOVA-NATIVE-BATCH-PACKAGES.txt
+
+          # CapCraft acceptance loads each real package through its own manifest,
+          # WGSL and Naga pipeline. A rejected shader is removed before the browser
+          # catalogue is regenerated, so it cannot be selected as a working effect.
+          mkdir -p capcraft-source/src/crates/concat-effects/examples
+          install -m 0644 build-assets/.github/scripts/nova_batch_validate.rs \
+            capcraft-source/src/crates/concat-effects/examples/nova_batch_validate.rs
+          (cd capcraft-source/src && \
+            cargo run -p concat-effects --example nova_batch_validate)
+          python3 build-assets/.github/scripts/finalize_nova_native_batch_report.py
+
+          # Rebuild the browser asset after the compiler gate so only Naga-accepted
+          # generated packages have an Apply route in the original CapCraft UI.
+          CAPCRAFT_DIR="$GITHUB_WORKSPACE/capcraft-source" \
+          NOVA_CATALOG_JSON="$NOVA_CATALOG_DIR/nova-effects-catalog.json" \
+            python3 build-assets/.github/scripts/import_nova_effects_to_capcraft.py
+          cp capcraft-source/src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json \
+            "$RUNNER_TEMP/nova-capcraft-batch-first.json"
+          CAPCRAFT_DIR="$GITHUB_WORKSPACE/capcraft-source" \
+          NOVA_CATALOG_JSON="$NOVA_CATALOG_DIR/nova-effects-catalog.json" \
+            python3 build-assets/.github/scripts/import_nova_effects_to_capcraft.py
+          cmp "$RUNNER_TEMP/nova-capcraft-batch-first.json" \
+            capcraft-source/src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json
+
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          am = json.loads(Path("absentmotion/NOVA-EFFECTS-IMPORT-REPORT.json").read_text())
+          batch = json.loads(Path("absentmotion/NOVA-NATIVE-BATCH-IMPORT-REPORT.json").read_text())
+          cap_batch = json.loads(Path("capcraft-source/NOVA-NATIVE-BATCH-IMPORT-REPORT.json").read_text())
+          cap = json.loads(Path("capcraft-source/NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json").read_text())
+          asset = json.loads(Path("capcraft-source/src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json").read_text())
+          entries = asset["entries"]
+          compatible = [row for row in entries if row.get("status") == "compatible"]
+          generated = [row for row in compatible if row.get("compatibility_kind") == "skia-sksl-compiled-naga-wgsl-translation"]
+          assert batch["am_native_effects_added"] >= 20, batch
+          assert batch["capcraft_naga_accepted"] >= 20, cap_batch
+          assert len(batch["am_source_ids"]) == batch["am_native_effects_added"], batch
+          assert len(cap_batch["capcraft_packages"]) == cap_batch["capcraft_naga_accepted"], cap_batch
+          assert len(generated) == cap_batch["capcraft_naga_accepted"], (len(generated), cap_batch)
+          assert cap["native_wgsl_adapter_links"] == len(compatible), cap
+          assert cap["native_wgsl_adapter_links"] + cap["metadata_only_effects"] == 1991, cap
+          assert am["native_renderable_entries"] + am["pending_not_runnable_in_am_yet"] == 1991, am
+          assert am["native_batch_compiled_entries"] == batch["am_native_effects_added"], am
+          assert len({row["source_id"] for row in entries}) == 1991
+          print(json.dumps({
+              "AM_compile_gated_new_effects": batch["am_native_effects_added"],
+              "AM_native_renderable_total": am["native_renderable_entries"],
+              "AM_remaining_pending": am["pending_not_runnable_in_am_yet"],
+              "CapCraft_Naga_accepted_new_effects": cap_batch["capcraft_naga_accepted"],
+              "CapCraft_native_routed_total": cap["native_wgsl_adapter_links"],
+              "CapCraft_remaining_metadata_only": cap["metadata_only_effects"],
+          }, ensure_ascii=False))
+          PY
+          echo "Single-pass Nova effects are routed into AM and CapCraft only after each native compiler gate passes."
 
       - name: Build the original AbsentMotion editor as an ARM64 AAR
         shell: bash
