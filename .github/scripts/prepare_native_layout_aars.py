@@ -621,9 +621,143 @@ def patch_ae_gradle_builder(builder: Path) -> None:
     write_text(wrapper, w)
 
 
+
+def verify_vendored_native_sources(repo_root: Path) -> dict[str, object]:
+    """Verify the source snapshots for the two native layouts before AAR packaging.
+
+    The build still checks out the same immutable upstream revisions into fresh
+    work directories. These vendored snapshots are the repository's traceable
+    copies and must match those pins, carry their notices, and contain the full
+    source/effect trees; they are not substitutes for the build checkouts.
+    """
+    am = repo_root / "vendor/absentmotion"
+    cc = repo_root / "vendor/capcraft-forge"
+    versions = repo_root / "vendor/SOURCE-VERSIONS.md"
+
+    expected = {
+        "absentmotion": {
+            "tag": "v5.5.4",
+            "commit": "5eac10104630ba40706b825e6ff6878e0e804a61",
+        },
+        "capcraft": {
+            "tag": "v0.0.10",
+            "commit": "7980a5af89407a95957570f3a0262aabfb9e0f26",
+        },
+    }
+
+    def require_files(root: Path, paths: tuple[str, ...], label: str) -> None:
+        missing = [relative for relative in paths if not (root / relative).is_file()]
+        if missing:
+            raise SystemExit(f"{label} vendored source is incomplete; missing: {missing}")
+
+    def verify_pin(root: Path, label: str, pin: dict[str, str]) -> None:
+        path = root / "AE_SOURCE_PIN.txt"
+        if not path.is_file():
+            raise SystemExit(f"{label} vendored source pin is missing: {path}")
+        content = path.read_text(encoding="utf-8")
+        for value in (pin["tag"], pin["commit"]):
+            if value not in content:
+                raise SystemExit(f"{label} vendored source pin does not contain {value}")
+
+    require_files(
+        am,
+        (
+            "README.md",
+            "LICENSE",
+            "NOTICE",
+            "THIRD_PARTY_NOTICES.md",
+            "android/build.gradle.kts",
+            "android/src/main/AndroidManifest.xml",
+            "android/src/main/kotlin/app/absentmotion/MainActivity.kt",
+            "shared/cpp/CMakeLists.txt",
+            "shared/assets/effects/index.json",
+        ),
+        "AbsentMotion",
+    )
+    require_files(
+        cc,
+        (
+            "README.md",
+            "LICENSE",
+            "NOTICE",
+            "CREDITS.md",
+            "THIRD_PARTY_NOTICES.md",
+            "src/Cargo.toml",
+            "src/crates/concat-effects/Cargo.toml",
+            "src/crates/capcraft-android/android/app/build.gradle.kts",
+            "src/crates/capcraft-android/android/app/src/main/AndroidManifest.xml",
+            "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/CapCraftApplication.kt",
+            "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/MainActivity.kt",
+            "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/home/HomeScreen.kt",
+            "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/editor/EditorScreen.kt",
+            "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/editor/Timeline.kt",
+            "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/editor/panels/PanelHost.kt",
+        ),
+        "CapCraft Forge",
+    )
+    verify_pin(am, "AbsentMotion", expected["absentmotion"])
+    verify_pin(cc, "CapCraft Forge", expected["capcraft"])
+
+    if not versions.is_file():
+        raise SystemExit("Vendored source provenance file is missing: vendor/SOURCE-VERSIONS.md")
+    provenance = versions.read_text(encoding="utf-8")
+    for pin in expected.values():
+        if pin["commit"] not in provenance:
+            raise SystemExit(f"vendor/SOURCE-VERSIONS.md does not record {pin['commit']}")
+
+    am_index_path = am / "shared/assets/effects/index.json"
+    am_ids = json.loads(am_index_path.read_text(encoding="utf-8"))
+    if not isinstance(am_ids, list) or not all(isinstance(item, str) for item in am_ids):
+        raise SystemExit("AbsentMotion effect index must be a JSON array of IDs")
+    if len(am_ids) != 242 or len(set(am_ids)) != 242:
+        raise SystemExit(
+            f"AbsentMotion effect index changed: expected 242 unique IDs, "
+            f"got {len(am_ids)} entries / {len(set(am_ids))} unique"
+        )
+    missing_am = [
+        effect_id for effect_id in am_ids
+        if not (am / "shared/assets/effects" / f"{effect_id}.json").is_file()
+    ]
+    if missing_am:
+        raise SystemExit(
+            "AbsentMotion effect index references missing definitions: "
+            + ", ".join(missing_am[:20])
+        )
+
+    packages = cc / "src/crates/concat-effects/packages"
+    manifests = list(packages.glob("*/effect.toml"))
+    shaders = list(packages.glob("*/effect.wgsl"))
+    if len(manifests) != 293 or len(shaders) != 244:
+        raise SystemExit(
+            "CapCraft effect-source inventory changed: "
+            f"expected 293 manifests / 244 WGSL shaders, "
+            f"got {len(manifests)} manifests / {len(shaders)} shaders"
+        )
+
+    report = {
+        "absentmotion": {
+            **expected["absentmotion"],
+            "source_files": sum(1 for path in am.rglob("*") if path.is_file()),
+            "effect_definitions": len(am_ids),
+            "license": "Apache-2.0",
+        },
+        "capcraft": {
+            **expected["capcraft"],
+            "source_files": sum(1 for path in cc.rglob("*") if path.is_file()),
+            "effect_manifests": len(manifests),
+            "wgsl_shaders": len(shaders),
+            "license": "AGPL-3.0-or-later",
+        },
+    }
+    print("Verified vendored native editor source snapshots:")
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return report
+
+
 def main() -> None:
     self_test_cpp_runtime_packaging()
     self_test_native_compile_sdk()
+    verify_vendored_native_sources(Path.cwd())
     absentmotion = Path(os.environ["ABSENTMOTION_DIR"]).resolve()
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
     for root in (absentmotion, capcraft):
