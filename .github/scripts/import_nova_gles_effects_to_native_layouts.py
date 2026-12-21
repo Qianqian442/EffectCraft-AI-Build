@@ -385,11 +385,11 @@ def create_capcraft_package(root: Path, entry: dict, wgsl: str,
                 manifest_text = manifest_path.read_text(encoding="utf-8")
             except OSError:
                 continue
-            effect_section = re.search(r"(?ms)^\\[effect\\]\\s*(.*?)(?=^\\[|\\Z)", manifest_text)
+            effect_section = re.search(r"(?ms)^\[effect\]\s*(.*?)(?=^\[|\Z)", manifest_text)
             if effect_section is None:
                 continue
-            effect_id = re.search(r'(?m)^id\\s*=\\s*"([^"]+)"', effect_section.group(1))
-            aliases = re.search(r"(?m)^aliases\\s*=\\s*\\[(.*?)\\]", effect_section.group(1))
+            effect_id = re.search(r'(?m)^id\s*=\s*"([^"]+)"', effect_section.group(1))
+            aliases = re.search(r"(?m)^aliases\s*=\s*\[(.*?)\]", effect_section.group(1))
             if effect_id and effect_id.group(1) == candidate_id and aliases and json.dumps(alias) in aliases.group(1):
                 return candidate_id
     if selected is None:
