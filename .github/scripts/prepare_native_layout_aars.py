@@ -435,27 +435,18 @@ def patch_ae_gradle_builder(builder: Path) -> None:
         s = once(s, dep_anchor, dep_anchor + deps, "Ae host native layout AAR dependencies")
 
     # Preserve the C++ runtime only once when both native engines carry it.
-    # android_project.py is a Python f-string template: Gradle braces are
-    # escaped as doubled braces in its source, even though generated Gradle
-    # receives ordinary braces. Match the template representation here.
-    packaging_anchor = """    packaging {{
-        jniLibs {{
-            // cargo-ndk links the libraries uncompressed and page-aligned; load them
-            // straight out of the APK instead of extracting and re-compressing.
-            useLegacyPackaging = false
-        }}
-    }}
-"""
-    packaging_new = """    packaging {{
-        jniLibs {{
-            // Keep native libraries page-aligned for current Android kernels.
-            useLegacyPackaging = false
-            pickFirsts += ['**/libc++_shared.so']
-        }}
-    }}
-"""
-    if packaging_new not in s:
-        s = once(s, packaging_anchor, packaging_new, "Ae shared C++ runtime packaging")
+    # Patch the unique Gradle setting rather than matching the surrounding
+    # comment/brace formatting, which can vary across the pinned builder source.
+    packaging_line = "            useLegacyPackaging = false\\n"
+    pick_first_line = "            pickFirsts += ['**/libc++_shared.so']\\n"
+    if pick_first_line not in s:
+        count = s.count(packaging_line)
+        if count != 1:
+            raise SystemExit(
+                "Ae shared C++ runtime packaging: expected one useLegacyPackaging setting, "
+                f"found {count}"
+            )
+        s = s.replace(packaging_line, packaging_line + pick_first_line, 1)
     rules_marker = '    (gradle_dir / "gradle.properties").write_text(GRADLE_PROPERTIES)\n'
     rules_code = """    (gradle_dir / "proguard-rules.pro").write_text(
         "\\n".join([
