@@ -505,7 +505,7 @@ def patch_ae_gradle_builder(builder: Path) -> None:
     s = s.replace('GRADLE_PLUGIN_VERSION = "8.7.3"', 'GRADLE_PLUGIN_VERSION = "9.4.1"', 1)
     if 'GRADLE_PLUGIN_VERSION = "9.4.1"' not in s:
         raise SystemExit("Ae Gradle plugin version could not be aligned with the native AAR toolchains.")
-    s = s.replace("compileSdk {target_sdk}", "compileSdk 37", 1)
+    s = s.replace("compileSdk {target_sdk}", "compileSdk 36", 1)
     s = s.replace(
         '    min_sdk = int(sdk.get("min_sdk_version", 21))',
         '    min_sdk = max(33, int(sdk.get("min_sdk_version", 21)))',
