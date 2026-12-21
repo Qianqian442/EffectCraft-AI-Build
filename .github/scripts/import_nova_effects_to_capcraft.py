@@ -28,11 +28,11 @@ def patch_adjustable_parameter_list(source: str) -> str:
     """Keep every scalar knob reachable in CapCraft's own scrollable Adjust panel."""
     old = "internal fun adjustable(p: PackageInfo) = p.params.filter { it.max > it.min && it.max < 1e6 }.take(4)"
     new = "internal fun adjustable(p: PackageInfo) = p.params.filter { it.max > it.min && it.max < 1e6 }"
+    if old in source:
+        return source.replace(old, new, 1)
     if new in source:
         return source
-    if old not in source:
-        raise SystemExit("CapCraft native adjustable-parameter contract changed; refusing to truncate or silently skip controls")
-    return source.replace(old, new, 1)
+    raise SystemExit("CapCraft native adjustable-parameter contract changed; refusing to truncate or silently skip controls")
 
 
 def patch_picker(path: Path) -> None:
