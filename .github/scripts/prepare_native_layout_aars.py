@@ -384,7 +384,7 @@ def prepare_capcraft(root: Path) -> None:
 def ensure_cpp_runtime_pick_first(source: str) -> str:
     """Add a single libc++_shared.so pickFirst rule to the generated host Gradle template."""
     function = re.search(
-        r"(?ms)^def build_gradle\\([^\\n]*\\):.*?(?=^def settings_gradle\\()",
+        r"(?ms)^def build_gradle\([^\n]*\):.*?(?=^def settings_gradle\()",
         source,
     )
     if function is None:
@@ -399,40 +399,40 @@ def ensure_cpp_runtime_pick_first(source: str) -> str:
 
     # Prefer the upstream jniLibs block. It may or may not declare
     # useLegacyPackaging; either way the native-library collision rule is valid.
-    jni = re.search(r"(?m)^(?P<indent>[ \\t]*)jniLibs\\s*(?:\\{\\{|\\{)\\s*$", body)
+    jni = re.search(r"(?m)^(?P<indent>[ \t]*)jniLibs\s*(?:\{\{|\{)\s*$", body)
     if jni is not None:
-        line_end = body.find("\\n", jni.end())
+        line_end = body.find("\n", jni.end())
         if line_end < 0:
             raise SystemExit("Ae jniLibs block has no following line.")
-        insertion = jni.group("indent") + "    " + pick_first + "\\n"
+        insertion = jni.group("indent") + "    " + pick_first + "\n"
         body = body[:line_end + 1] + insertion + body[line_end + 1:]
     else:
-        packaging = re.search(r"(?m)^(?P<indent>[ \\t]*)packaging\\s*(?:\\{\\{|\\{)\\s*$", body)
+        packaging = re.search(r"(?m)^(?P<indent>[ \t]*)packaging\s*(?:\{\{|\{)\s*$", body)
         if packaging is not None:
-            line_end = body.find("\\n", packaging.end())
+            line_end = body.find("\n", packaging.end())
             if line_end < 0:
                 raise SystemExit("Ae packaging block has no following line.")
             inner = packaging.group("indent") + "    "
             block = (
-                inner + "jniLibs " + open_brace + "\\n"
-                + inner + "    " + pick_first + "\\n"
-                + inner + close_brace + "\\n"
+                inner + "jniLibs " + open_brace + "\n"
+                + inner + "    " + pick_first + "\n"
+                + inner + close_brace + "\n"
             )
             body = body[:line_end + 1] + block + body[line_end + 1:]
         else:
             compile_options = re.search(
-                r"(?m)^(?P<indent>[ \\t]*)compileOptions\\s*(?:\\{\\{|\\{)\\s*$",
+                r"(?m)^(?P<indent>[ \t]*)compileOptions\s*(?:\{\{|\{)\s*$",
                 body,
             )
             if compile_options is None:
                 raise SystemExit("Ae Gradle template has neither jniLibs nor a safe packaging insertion point.")
             indent = compile_options.group("indent")
             block = (
-                indent + "packaging " + open_brace + "\\n"
-                + indent + "    jniLibs " + open_brace + "\\n"
-                + indent + "        " + pick_first + "\\n"
-                + indent + "    " + close_brace + "\\n"
-                + indent + close_brace + "\\n\\n"
+                indent + "packaging " + open_brace + "\n"
+                + indent + "    jniLibs " + open_brace + "\n"
+                + indent + "        " + pick_first + "\n"
+                + indent + "    " + close_brace + "\n"
+                + indent + close_brace + "\n\n"
             )
             body = body[:compile_options.start()] + block + body[compile_options.start():]
 
@@ -443,42 +443,42 @@ def self_test_cpp_runtime_packaging() -> None:
     """Exercise the Gradle patch against upstream and variant template shapes."""
     variants = [
         (
-            "def build_gradle():\\n"
-            '    return f"""android {{\\n'
-            "    packaging {{\\n"
-            "        jniLibs {{\\n"
-            "            useLegacyPackaging = false\\n"
-            "        }}\\n"
-            "    }}\\n"
-            "    compileOptions {{\\n"
-            "    }}\\n"
-            "}}\\n"
-            '"""\\n'
-            "def settings_gradle():\\n",
+            "def build_gradle():\n"
+            '    return f"""android {{\n'
+            "    packaging {{\n"
+            "        jniLibs {{\n"
+            "            useLegacyPackaging = false\n"
+            "        }}\n"
+            "    }}\n"
+            "    compileOptions {{\n"
+            "    }}\n"
+            "}}\n"
+            '"""\n'
+            "def settings_gradle():\n",
             True,
         ),
         (
-            "def build_gradle():\\n"
-            '    return f"""android {{\\n'
-            "    packaging {{\\n"
-            "        jniLibs {{\\n"
-            "        }}\\n"
-            "    }}\\n"
-            "    compileOptions {{\\n"
-            "    }}\\n"
-            "}}\\n"
-            '"""\\n'
-            "def settings_gradle():\\n",
+            "def build_gradle():\n"
+            '    return f"""android {{\n'
+            "    packaging {{\n"
+            "        jniLibs {{\n"
+            "        }}\n"
+            "    }}\n"
+            "    compileOptions {{\n"
+            "    }}\n"
+            "}}\n"
+            '"""\n'
+            "def settings_gradle():\n",
             False,
         ),
         (
-            "def build_gradle():\\n"
-            '    return f"""android {{\\n'
-            "    compileOptions {{\\n"
-            "    }}\\n"
-            "}}\\n"
-            '"""\\n'
-            "def settings_gradle():\\n",
+            "def build_gradle():\n"
+            '    return f"""android {{\n'
+            "    compileOptions {{\n"
+            "    }}\n"
+            "}}\n"
+            '"""\n'
+            "def settings_gradle():\n",
             False,
         ),
     ]
