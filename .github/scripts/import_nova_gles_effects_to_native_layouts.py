@@ -133,7 +133,10 @@ def param_to_am(raw: dict) -> dict:
         rgba = list(raw.get("default", [1.0, 1.0, 1.0, 1.0]))
         rgba = (rgba + [1.0] * 4)[:4]
         channels = [max(0, min(255, int(round(float(v) * 255)))) for v in rgba]
-        item.update(type="color", default="#{:02x}{:02x}{:02x}{:02x}".format(*channels))
+        # AbsentMotion's EffectParam parser stores eight-digit colours as AARRGGBB.
+        item.update(type="color", default="#{:02x}{:02x}{:02x}{:02x}".format(
+            channels[3], channels[0], channels[1], channels[2]
+        ))
     elif kind == "angle":
         item.update(type="angle", default=float(raw.get("default", 0)),
                     min=0.0, max=360.0, step=1.0)
@@ -305,7 +308,8 @@ def scalar_params_for_wgsl(am_params: list[dict]) -> tuple[list[dict], dict[str,
             rgba = param["default"].lstrip("#")
             if len(rgba) != 8:
                 raise ValueError(f"{ident}: unexpected AM colour token")
-            values = [int(rgba[i:i + 2], 16) / 255.0 for i in (0, 2, 4, 6)]
+            # AM stores AARRGGBB; CapCraft's vec4 parameter is RGBA.
+            values = [int(rgba[i:i + 2], 16) / 255.0 for i in (2, 4, 6, 0)]
             ids = [add(ident, suffix, f"{param['label']} {axis}", 0, 1, value, 0.01)
                    for suffix, value, axis in zip(("_r", "_g", "_b", "_a"), values, ("R", "G", "B", "A"))]
             replacements[ident] = "vec4<f32>(" + ", ".join(f"params.{key}" for key in ids) + ")"
@@ -636,6 +640,15 @@ void main() {
     assert "let coord = uv * frame.size;" in wgsl
     assert "sample(((acScreenNorm) * frame.size) / frame.size)" in wgsl
     assert flat[0]["id"] == "strength"
+
+    colour_param = param_to_am({
+        "id": "tint", "name": "Tint", "type": "color",
+        "default": [1.0, 0.25, 0.5, 0.75],
+    })
+    assert colour_param["default"] == "#bfff4080", colour_param
+    colour_fields, colour_refs = scalar_params_for_wgsl([colour_param])
+    assert [round(p["default"], 2) for p in colour_fields] == [0.25, 0.5, 0.75, 1.0], colour_fields
+    assert "vec4<f32>" in colour_refs["tint"], colour_refs
 
     raw_controls = [
         {"id": "center", "name": "中心", "type": "point", "default": [0.25, 0.75]},
