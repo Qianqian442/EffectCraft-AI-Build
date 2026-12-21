@@ -58,9 +58,8 @@ def color_value(value: str | None) -> str:
     raw = (value or "#FFFFFF").strip().lower().lstrip("#")
     if len(raw) == 6:
         return "#ff" + raw
-    if len(raw) == 8:  # XML is #AARRGGBB; AM UI uses an eight-digit colour token.
-        a, r, g, b = raw[:2], raw[2:4], raw[4:6], raw[6:8]
-        return f"#{r}{g}{b}{a}"
+    if len(raw) == 8:  # AM EffectParam and Android Color use #AARRGGBB.
+        return "#" + raw
     return "#ffffffff"
 
 def param_label(node: ET.Element, ident: str) -> str:
@@ -181,8 +180,9 @@ def convert_shared_params(source_params: list[dict]) -> list[dict]:
             rgba = list(default) if isinstance(default, (list, tuple)) else [1.0, 1.0, 1.0, 1.0]
             rgba = (rgba + [1.0] * 4)[:4]
             channels = [max(0, min(255, int(round(float(value) * 255)))) for value in rgba]
+            # Canonical parameters are RGBA; AM stores ARGB (AARRGGBB).
             add(ident, label, "color", "#{:02x}{:02x}{:02x}{:02x}".format(
-                channels[0], channels[1], channels[2], channels[3]))
+                channels[3], channels[0], channels[1], channels[2]))
         elif kind == "angle":
             add(ident, label, "angle", float(default), min=0.0, max=360.0, step=1.0)
     return converted
