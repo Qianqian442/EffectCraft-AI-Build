@@ -647,7 +647,7 @@ void main() {
     })
     assert colour_param["default"] == "#bfff4080", colour_param
     colour_fields, colour_refs = scalar_params_for_wgsl([colour_param])
-    assert [round(p["default"], 2) for p in colour_fields] == [0.25, 0.5, 0.75, 1.0], colour_fields
+    assert [round(p["default"], 2) for p in colour_fields] == [1.0, 0.25, 0.5, 0.75], colour_fields
     assert "vec4<f32>" in colour_refs["tint"], colour_refs
 
     raw_controls = [
