@@ -1,0 +1,36 @@
+name: Validate NovaEditor 0.1128.0 source archive parts
+
+on:
+  push:
+    branches: [Qianqian442-patch-1]
+    paths:
+      - 'vendor/novaeditor-source/archive-parts/**'
+      - 'vendor/novaeditor-source/archive-parts-manifest.json'
+      - '.github/scripts/validate_novaeditor_archive_parts.py'
+      - '.github/workflows/validate-novaeditor-source-archive-parts.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-source-archive:
+    name: Verify source part provenance and ZIP integrity
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify all eight source parts
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/validate_novaeditor_archive_parts.py
+          python3 .github/scripts/validate_novaeditor_archive_parts.py --repo-root .
