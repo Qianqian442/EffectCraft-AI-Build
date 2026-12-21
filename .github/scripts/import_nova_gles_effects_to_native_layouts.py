@@ -452,7 +452,7 @@ def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], l
     for entry in catalog["entries"]:
         if entry.get("execution_class") != "glsl_image_single_pass_candidates" or int(entry.get("pass_count", 0)) != 0:
             continue
-        fallback_key = str(entry.get("key") or ("nova-" + slug(str(entry["source_id"])))
+        fallback_key = str(entry.get("key") or ("nova-" + slug(str(entry["source_id"]))))
         filename = str(entry.get("shader_file") or (fallback_key[5:] + ".frag"))
         source_path = shader_dir / filename
         if not source_path.is_file():
