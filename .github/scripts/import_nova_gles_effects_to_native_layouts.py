@@ -17,6 +17,9 @@ import sys
 from pathlib import Path
 from typing import Callable
 
+# Source metadata is capped at 256 controls; colour expands to four scalar fields.
+MAX_CAPCRAFT_SCALAR_PARAMS = 1024
+
 GLSL_TYPES = {
     "vec2": "float2", "vec3": "float3", "vec4": "float4",
     "ivec2": "int2", "ivec3": "int3", "ivec4": "int4",
@@ -270,7 +273,7 @@ def capcraft_param_id(value: str) -> str:
 
 
 def scalar_params_for_wgsl(am_params: list[dict]) -> tuple[list[dict], dict[str, str]]:
-    """Flatten AM controls into CapCraft's <=8 scalar f32 parameter contract."""
+    """Flatten all supported AM control values into CapCraft-native scalar f32 knobs."""
     out: list[dict] = []
     replacements: dict[str, str] = {}
     used: set[str] = set()
@@ -315,8 +318,11 @@ def scalar_params_for_wgsl(am_params: list[dict]) -> tuple[list[dict], dict[str,
             replacements[ident] = "vec4<f32>(" + ", ".join(f"params.{key}" for key in ids) + ")"
         else:
             raise ValueError(f"{ident}: cannot flatten parameter kind {kind!r} for WGSL")
-    if len(out) > 8:
-        raise ValueError(f"CapCraft parameter limit exceeded: {len(out)} scalar fields")
+    if len(out) > MAX_CAPCRAFT_SCALAR_PARAMS:
+        raise ValueError(
+            f"CapCraft scalar parameter safety limit exceeded: {len(out)} > "
+            f"{MAX_CAPCRAFT_SCALAR_PARAMS}"
+        )
     return out, replacements
 
 
@@ -683,6 +689,21 @@ void main() {
     assert len(multi_flat) == 7 and "frame.frame.size" not in multi_wgsl
     assert "params.orient_x" in multi_wgsl and "params.orient_z" in multi_wgsl
     assert "params.invert > 0.5" in multi_wgsl and "i32(params.mode)" in multi_wgsl
+
+    # CapCraft manifest and renderer accept dynamic Params structs. More than eight
+    # controls must not be discarded by the converter; Naga is the final gate.
+    wide_controls = [
+        {"id": "strength", "label": "强度", "type": "float",
+         "default": 1.0, "min": 0.0, "max": 2.0, "step": 0.01},
+        *[
+            {"id": f"extra_{index}", "label": f"额外参数 {index}",
+             "type": "float", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.01}
+            for index in range(11)
+        ],
+    ]
+    wide_wgsl, wide_fields = convert_sksl_to_wgsl(sksl, wide_controls)
+    assert len(wide_fields) == 12, wide_fields
+    assert "extra_10: f32" in wide_wgsl and "extra_11: f32" in wide_wgsl, wide_wgsl
 
     sample_glsl = glsl.replace("strength", "sample")
     sample_sksl, sample_params = convert_gles_to_sksl(sample_glsl, [
