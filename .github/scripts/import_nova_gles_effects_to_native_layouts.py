@@ -498,11 +498,19 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
         if source_id:
             existing_by_source.setdefault(source_id, []).append((str(key), definition))
 
+    crosswalk_path = Path(__file__).with_name("nova-native-cleanroom-crosswalk.json")
+    curated_crosswalk = json.loads(crosswalk_path.read_text(encoding="utf-8"))
+    curated_source_ids = {
+        str(item.get("source_id") or "")
+        for item in curated_crosswalk.get("entries", [])
+        if item.get("source_id")
+    }
     imported_am: list[str] = []
     skipped_am: list[str] = []
     imported_cap: list[str] = []
     capcraft_packages: list[dict] = []
     skipped_cap: list[str] = []
+    skipped_cap_curated: list[str] = []
     for row in valid_rows:
         entry = row["entry"]
         source_id = str(entry["source_id"])
@@ -528,6 +536,9 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                 skipped_am.append(source_id)
         else:
             skipped_am.append(source_id)
+        if source_id in curated_source_ids:
+            skipped_cap_curated.append(source_id)
+            continue
         try:
             wgsl, cap_params = convert_sksl_to_wgsl(sksl, row["params"])
             package_id = create_capcraft_package(cap_root, entry, wgsl, cap_params, 20000 + len(imported_cap))
@@ -553,6 +564,8 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
         "capcraft_source_ids": imported_cap,
         "capcraft_packages": capcraft_packages,
         "capcraft_skipped_conversion_or_parameter_limit": len(skipped_cap),
+        "capcraft_skipped_existing_curated_routes": len(skipped_cap_curated),
+        "capcraft_skipped_curated_source_ids": skipped_cap_curated,
         "capcraft_skipped_examples": skipped_cap[:100],
         "notes": [
             "Only single-pass image effects with content-frame texture aliases are considered.",
