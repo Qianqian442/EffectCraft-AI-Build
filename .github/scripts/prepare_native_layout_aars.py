@@ -381,6 +381,117 @@ def prepare_capcraft(root: Path) -> None:
         raise SystemExit("CapCraft MainActivity no longer awaits the native Application engine.")
 
 
+def ensure_cpp_runtime_pick_first(source: str) -> str:
+    """Add a single libc++_shared.so pickFirst rule to the generated host Gradle template."""
+    function = re.search(
+        r"(?ms)^def build_gradle\\([^\\n]*\\):.*?(?=^def settings_gradle\\()",
+        source,
+    )
+    if function is None:
+        raise SystemExit("Ae Android Gradle build_gradle template was not found.")
+    body = function.group(0)
+    pick_first = "pickFirsts += ['**/libc++_shared.so']"
+    if pick_first in body:
+        return source
+
+    open_brace = "{{" if "{{" in body else "{"
+    close_brace = "}}" if open_brace == "{{" else "}"
+
+    # Prefer the upstream jniLibs block. It may or may not declare
+    # useLegacyPackaging; either way the native-library collision rule is valid.
+    jni = re.search(r"(?m)^(?P<indent>[ \\t]*)jniLibs\\s*(?:\\{\\{|\\{)\\s*$", body)
+    if jni is not None:
+        line_end = body.find("\\n", jni.end())
+        if line_end < 0:
+            raise SystemExit("Ae jniLibs block has no following line.")
+        insertion = jni.group("indent") + "    " + pick_first + "\\n"
+        body = body[:line_end + 1] + insertion + body[line_end + 1:]
+    else:
+        packaging = re.search(r"(?m)^(?P<indent>[ \\t]*)packaging\\s*(?:\\{\\{|\\{)\\s*$", body)
+        if packaging is not None:
+            line_end = body.find("\\n", packaging.end())
+            if line_end < 0:
+                raise SystemExit("Ae packaging block has no following line.")
+            inner = packaging.group("indent") + "    "
+            block = (
+                inner + "jniLibs " + open_brace + "\\n"
+                + inner + "    " + pick_first + "\\n"
+                + inner + close_brace + "\\n"
+            )
+            body = body[:line_end + 1] + block + body[line_end + 1:]
+        else:
+            compile_options = re.search(
+                r"(?m)^(?P<indent>[ \\t]*)compileOptions\\s*(?:\\{\\{|\\{)\\s*$",
+                body,
+            )
+            if compile_options is None:
+                raise SystemExit("Ae Gradle template has neither jniLibs nor a safe packaging insertion point.")
+            indent = compile_options.group("indent")
+            block = (
+                indent + "packaging " + open_brace + "\\n"
+                + indent + "    jniLibs " + open_brace + "\\n"
+                + indent + "        " + pick_first + "\\n"
+                + indent + "    " + close_brace + "\\n"
+                + indent + close_brace + "\\n\\n"
+            )
+            body = body[:compile_options.start()] + block + body[compile_options.start():]
+
+    return source[:function.start()] + body + source[function.end():]
+
+
+def self_test_cpp_runtime_packaging() -> None:
+    """Exercise the Gradle patch against upstream and variant template shapes."""
+    variants = [
+        (
+            "def build_gradle():\\n"
+            '    return f"""android {{\\n'
+            "    packaging {{\\n"
+            "        jniLibs {{\\n"
+            "            useLegacyPackaging = false\\n"
+            "        }}\\n"
+            "    }}\\n"
+            "    compileOptions {{\\n"
+            "    }}\\n"
+            "}}\\n"
+            '"""\\n'
+            "def settings_gradle():\\n",
+            True,
+        ),
+        (
+            "def build_gradle():\\n"
+            '    return f"""android {{\\n'
+            "    packaging {{\\n"
+            "        jniLibs {{\\n"
+            "        }}\\n"
+            "    }}\\n"
+            "    compileOptions {{\\n"
+            "    }}\\n"
+            "}}\\n"
+            '"""\\n'
+            "def settings_gradle():\\n",
+            False,
+        ),
+        (
+            "def build_gradle():\\n"
+            '    return f"""android {{\\n'
+            "    compileOptions {{\\n"
+            "    }}\\n"
+            "}}\\n"
+            '"""\\n'
+            "def settings_gradle():\\n",
+            False,
+        ),
+    ]
+    for source, has_legacy in variants:
+        patched = ensure_cpp_runtime_pick_first(source)
+        if patched.count("pickFirsts += ['**/libc++_shared.so']") != 1:
+            raise AssertionError("shared C++ pickFirst rule was not inserted exactly once")
+        if has_legacy and "useLegacyPackaging = false" not in patched:
+            raise AssertionError("existing jniLibs packaging behavior was not preserved")
+        if ensure_cpp_runtime_pick_first(patched) != patched:
+            raise AssertionError("shared C++ pickFirst patch is not idempotent")
+
+
 def patch_ae_gradle_builder(builder: Path) -> None:
     generator = builder / "lib/android_project.py"
     s = generator.read_text(encoding="utf-8")
@@ -434,19 +545,13 @@ def patch_ae_gradle_builder(builder: Path) -> None:
     if "absentmotion-foss-release.aar" not in s:
         s = once(s, dep_anchor, dep_anchor + deps, "Ae host native layout AAR dependencies")
 
-    # Preserve the C++ runtime only once when both native engines carry it.
-    # Patch the unique Gradle setting rather than matching the surrounding
-    # comment/brace formatting, which can vary across the pinned builder source.
-    packaging_line = "            useLegacyPackaging = false\n"
-    pick_first_line = "            pickFirsts += ['**/libc++_shared.so']\n"
-    if pick_first_line not in s:
-        count = s.count(packaging_line)
-        if count != 1:
-            raise SystemExit(
-                "Ae shared C++ runtime packaging: expected one useLegacyPackaging setting, "
-                f"found {count}"
-            )
-        s = s.replace(packaging_line, packaging_line + pick_first_line, 1)
+    # Preserve one copy of the shared C++ runtime when the two native AARs
+    # are merged. The ArtCraft generator has changed its jniLibs formatting
+    # across revisions, so patch the generated Gradle template structurally
+    # instead of requiring a particular useLegacyPackaging line.
+    s = ensure_cpp_runtime_pick_first(s)
+    if "pickFirsts += ['**/libc++_shared.so']" not in s:
+        raise SystemExit("Ae host shared C++ runtime pickFirst rule was not installed.")
     rules_marker = '    (gradle_dir / "gradle.properties").write_text(GRADLE_PROPERTIES)\n'
     rules_code = """    (gradle_dir / "proguard-rules.pro").write_text(
         "\\n".join([
@@ -476,6 +581,7 @@ def patch_ae_gradle_builder(builder: Path) -> None:
 
 
 def main() -> None:
+    self_test_cpp_runtime_packaging()
     absentmotion = Path(os.environ["ABSENTMOTION_DIR"]).resolve()
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
     for root in (absentmotion, capcraft):
