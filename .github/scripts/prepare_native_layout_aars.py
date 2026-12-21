@@ -441,6 +441,7 @@ def ensure_cpp_runtime_pick_first(source: str) -> str:
 
 def self_test_cpp_runtime_packaging() -> None:
     """Exercise the Gradle patch against upstream and variant template shapes."""
+    pick_first = "pickFirsts += ['**/libc++_shared.so']"
     variants = [
         (
             "def build_gradle():\n"
