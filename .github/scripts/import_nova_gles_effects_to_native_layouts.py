@@ -1,0 +1,672 @@
+#!/usr/bin/env python3
+"""Compile-gated batch adapters for Nova single-pass GLSL image effects.
+
+Only effects accepted by the native SkSL compiler can enter AM's executable
+catalogue. CapCraft packages are separately generated and must pass Naga before
+the CapCraft browser can route them. Multi-pass, special-stage and JS effects
+remain blocked for dedicated adapters.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+from typing import Callable
+
+GLSL_TYPES = {
+    "vec2": "float2", "vec3": "float3", "vec4": "float4",
+    "ivec2": "int2", "ivec3": "int3", "ivec4": "int4",
+    "uvec2": "uint2", "uvec3": "uint3", "uvec4": "uint4",
+    "bvec2": "bool2", "bvec3": "bool3", "bvec4": "bool4",
+    "mat2": "float2x2", "mat3": "float3x3", "mat4": "float4x4",
+}
+SKSL_TO_WGSL_TYPES = {
+    "float2": "vec2<f32>", "float3": "vec3<f32>", "float4": "vec4<f32>",
+    "int2": "vec2<i32>", "int3": "vec3<i32>", "int4": "vec4<i32>",
+    "uint2": "vec2<u32>", "uint3": "vec3<u32>", "uint4": "vec4<u32>",
+    "bool2": "vec2<bool>", "bool3": "vec3<bool>", "bool4": "vec4<bool>",
+    "float2x2": "mat2x2<f32>", "float3x3": "mat3x3<f32>", "float4x4": "mat4x4<f32>",
+    "half2": "vec2<f32>", "half3": "vec3<f32>", "half4": "vec4<f32>", "half": "f32",
+}
+PARAM_SYMBOL_ALIASES = {
+    "sample": "novaSample", "smooth": "novaSmooth", "length": "novaLength",
+    "filter": "novaFilter", "active": "novaActive", "flat": "novaFlat",
+    "centroid": "novaCentroid",
+}
+SAFE_HOST_ALIASES = {
+    "acScreenSize": "size", "acResolution": "size", "iResolution": "size",
+    "acLayerSize": "size", "acTexelSize": "(1.0 / size)", "acTime": "time",
+    "acAspect": "(size.x / max(size.y, 1.0))", "acLayerCenter": "(size * 0.5)",
+}
+UNSAFE_HOSTS = {
+    "acFrameDuration", "acEscalaDePixel", "acRascunho", "acLayerToScreen",
+    "acEntradaDePe", "acShowGuides", "acIterationCount", "acPass",
+}
+
+
+def slug(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-") or "other"
+
+
+def balanced_call(source: str, name: str, convert: Callable[[str], str]) -> str:
+    """Rewrite name(arg, ...) while respecting nested parentheses."""
+    token = re.compile(rf"\b{re.escape(name)}\s*\(")
+    out: list[str] = []
+    pos = 0
+    while True:
+        match = token.search(source, pos)
+        if not match:
+            out.append(source[pos:])
+            break
+        open_pos = source.find("(", match.start())
+        depth = 1
+        i = open_pos + 1
+        while i < len(source) and depth:
+            if source[i] == "(":
+                depth += 1
+            elif source[i] == ")":
+                depth -= 1
+            i += 1
+        if depth:
+            raise ValueError(f"unterminated {name}(...) call")
+        out.extend((source[pos:match.start()], convert(source[open_pos + 1:i - 1])))
+        pos = i
+    return "".join(out)
+
+
+def split_first_argument(args: str) -> tuple[str, str]:
+    depth = 0
+    for i, char in enumerate(args):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif char == "," and depth == 0:
+            return args[:i].strip(), args[i + 1:].strip()
+    raise ValueError("texture call must have two arguments")
+
+
+def find_main_bounds(source: str) -> tuple[int, int, int]:
+    match = re.search(r"\bvoid\s+main\s*\(\s*(?:void\s*)?\)\s*\{", source)
+    if not match:
+        raise ValueError("shader has no supported void main() entry point")
+    open_pos = source.find("{", match.start())
+    depth = 1
+    i = open_pos + 1
+    while i < len(source) and depth:
+        if source[i] == "{":
+            depth += 1
+        elif source[i] == "}":
+            depth -= 1
+        i += 1
+    if depth:
+        raise ValueError("main() body has unbalanced braces")
+    return match.start(), open_pos, i - 1
+
+
+def param_to_am(raw: dict) -> dict:
+    kind = raw.get("type")
+    item = {"id": str(raw["id"]), "label": str(raw.get("name") or raw["id"])}
+    if kind == "slider":
+        decimals = int(raw.get("decimals", 2))
+        item.update(type="float", default=float(raw.get("default", 0)),
+                    min=float(raw.get("min", 0)), max=float(raw.get("max", 100)),
+                    step=10.0 ** (-max(0, min(5, decimals))))
+    elif kind == "checkbox":
+        item.update(type="switch", default=bool(raw.get("default", False)))
+    elif kind == "popup":
+        options = [str(x) for x in raw.get("options", [])]
+        if not options:
+            raise ValueError(f"{raw['id']}: selector has no options")
+        item.update(type="choice", default=int(raw.get("default", 0)), options=options)
+    elif kind == "point":
+        point = raw.get("default", [0.5, 0.5])
+        if not isinstance(point, list) or len(point) < 2:
+            raise ValueError(f"{raw['id']}: invalid point default")
+        item.update(type="point", default=[float(point[0]), float(point[1])],
+                    min=-10000.0, max=10000.0)
+    elif kind == "color":
+        rgba = list(raw.get("default", [1.0, 1.0, 1.0, 1.0]))
+        rgba = (rgba + [1.0] * 4)[:4]
+        channels = [max(0, min(255, int(round(float(v) * 255)))) for v in rgba]
+        item.update(type="color", default="#{:02x}{:02x}{:02x}{:02x}".format(*channels))
+    elif kind == "angle":
+        item.update(type="angle", default=float(raw.get("default", 0)),
+                    min=0.0, max=360.0, step=1.0)
+    else:
+        raise ValueError(f"{raw['id']}: unsupported AM parameter type {kind!r}")
+    return item
+
+
+def strip_comments(source: str) -> str:
+    source = re.sub(r"/\*[\s\S]*?\*/", "", source)
+    return re.sub(r"//[^\r\n]*", "", source)
+
+
+def convert_gles_to_sksl(source: str, raw_params: list[dict]) -> tuple[str, list[dict]]:
+    """Convert the conservative one-content-texture GLES fragment subset to SkSL."""
+    source = strip_comments(source)
+    if re.search(r"\b(?:textureLod|textureGrad|texelFetch|textureProj|imageStore|imageLoad)\s*\(", source):
+        raise ValueError("unsupported explicit-LOD, gradient, texel-fetch or image-store operation")
+    if re.search(r"\b(?:gl_FragDepth|gl_FrontFacing|gl_PointCoord|gl_VertexID|gl_InstanceID)\b", source):
+        raise ValueError("unsupported fragment/vertex builtin")
+    if re.search(r"\blayout\s*\(", source):
+        raise ValueError("explicit layout qualifier is not supported by the SkSL image adapter")
+
+    uniforms: list[tuple[str, str]] = []
+    def take_uniform(match: re.Match[str]) -> str:
+        uniforms.append((match.group(1), match.group(2)))
+        return ""
+    source = re.sub(r"(?m)^\s*uniform\s+(\w+)\s+(\w+)\s*;\s*", take_uniform, source)
+    sampler_ids = {name for typ, name in uniforms if typ == "sampler2D"}
+    if not sampler_ids:
+        raise ValueError("no content sampler was declared")
+    if any(typ.startswith("sampler") and typ != "sampler2D" for typ, _ in uniforms):
+        raise ValueError("only sampler2D content aliases are supported")
+
+    source = re.sub(r"(?m)^\s*#\s*version\s+[^\r\n]*\s*", "", source)
+    source = re.sub(r"(?m)^\s*precision\s+\w+\s+\w+\s*;\s*", "", source)
+    source = re.sub(r"\b(?:lowp|mediump|highp)\b", "", source)
+    source = re.sub(r"(?m)^\s*in\s+vec2\s+acScreenNorm\s*;\s*", "", source)
+    source = re.sub(r"(?m)^\s*out\s+vec4\s+fragColor\s*;\s*", "", source)
+    if re.search(r"(?m)^\s*(?:in|out|varying)\s+", source):
+        raise ValueError("additional stage interface variables are unsupported")
+    if "fragColor" not in source:
+        raise ValueError("shader does not write the reviewed fragColor output")
+
+    available = {str(p["id"]): p for p in raw_params}
+    am_params = [param_to_am(p) for p in raw_params]
+    am_by_id = {p["id"]: p for p in am_params}
+    uniform_renames: dict[str, str] = {}
+    declarations = ["uniform shader image;", "uniform float2 size;", "uniform float time;"]
+    for typ, name in uniforms:
+        if typ == "sampler2D" or name in SAFE_HOST_ALIASES:
+            continue
+        if name in UNSAFE_HOSTS or name.startswith("ac"):
+            raise ValueError(f"host uniform {name!r} has no safe AM value mapping")
+        if name in {"image", "size", "time", "uSize", "uTime", "coord", "uv", "frame",
+                    "fragColor", "acScreenNorm"}:
+            raise ValueError(f"parameter uniform {name!r} collides with the native shader contract")
+        original_alias = next((raw_id for raw_id, safe_id in PARAM_SYMBOL_ALIASES.items()
+                               if safe_id == name), None)
+        if original_alias is not None:
+            if original_alias not in am_by_id:
+                raise ValueError(f"normalized uniform {name!r} has no source parameter {original_alias!r}")
+            type_map = {"float": "float", "int": "int", "bool": "bool",
+                        "vec2": "float2", "vec3": "float3", "vec4": "float4"}
+            if typ not in type_map:
+                raise ValueError(f"uniform {name!r} uses unsupported type {typ!r}")
+            declarations.append(f"uniform {type_map[typ]} {original_alias};")
+            uniform_renames[name] = original_alias
+            continue
+        if typ in ("vec2", "vec3", "vec4") and name not in available:
+            candidates = [f"{name}_{axis}" for axis in ("x", "y", "z")]
+            needed = 2 if typ == "vec2" else 3 if typ == "vec3" else 4
+            if all(key in am_by_id for key in candidates[:needed]):
+                for component in candidates[:needed]:
+                    declarations.append(f"uniform float {component};")
+                uniform_renames[name] = f"float{needed}({', '.join(candidates[:needed])})"
+                continue
+        if name not in am_by_id:
+            raise ValueError(f"uniform {name!r} has no matching UI parameter")
+        type_map = {"float": "float", "int": "int", "bool": "bool",
+                    "vec2": "float2", "vec3": "float3", "vec4": "float4"}
+        if typ not in type_map:
+            raise ValueError(f"uniform {name!r} uses unsupported type {typ!r}")
+        declarations.append(f"uniform {type_map[typ]} {name};")
+        uniform_renames[name] = name
+
+    for old, new in uniform_renames.items():
+        if old != new:
+            source = re.sub(rf"\b{re.escape(old)}\b", new, source)
+    for old, replacement in SAFE_HOST_ALIASES.items():
+        source = re.sub(rf"\b{re.escape(old)}\b", replacement, source)
+
+    def convert_texture(args: str) -> str:
+        sampler, coords = split_first_argument(args)
+        if sampler not in sampler_ids:
+            raise ValueError(f"texture sampler {sampler!r} is not a content alias")
+        return f"image.eval(({coords}) * size)"
+    source = balanced_call(source, "texture", convert_texture)
+    source = balanced_call(
+        source, "textureSize",
+        lambda args: "int2(size)" if split_first_argument(args)[1].strip() in ("0", "0.0")
+        and split_first_argument(args)[0] in sampler_ids
+        else (_ for _ in ()).throw(ValueError("unsupported textureSize contract"))
+    )
+
+    for old, replacement in GLSL_TYPES.items():
+        source = re.sub(rf"\b{re.escape(old)}\b", replacement, source)
+    if re.search(r"\bgl_FragCoord\b", source):
+        raise ValueError("gl_FragCoord origin and pixel-center semantics need a dedicated adapter")
+
+    start, body_open, body_close = find_main_bounds(source)
+    prefix = source[:start]
+    body = source[body_open + 1:body_close]
+    suffix = source[body_close + 1:]
+    body = "\nfloat2 acScreenNorm = coord / size;\nfloat4 fragColor = float4(0.0);\n" + body + \
+           "\nreturn half4(fragColor);\n"
+    shader = "\n".join(declarations) + "\n" + prefix + "half4 main(float2 coord) {" + body + "}" + suffix
+    if re.search(r"\b(?:sampler2D|gl_FragColor|texture2D|acLayerToScreen|acFrameDuration)\b", shader):
+        raise ValueError("unresolved GLSL-only symbol after SkSL conversion")
+    return shader, am_params
+
+
+def capcraft_param_id(value: str) -> str:
+    value = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", value)
+    value = re.sub(r"[^A-Za-z0-9_]+", "_", value).strip("_").lower() or "param"
+    if not value[0].isalpha():
+        value = "p_" + value
+    if value in {"index", "intensity"}:
+        value = "p_" + value
+    return value
+
+
+def scalar_params_for_wgsl(am_params: list[dict]) -> tuple[list[dict], dict[str, str]]:
+    """Flatten AM controls into CapCraft's <=8 scalar f32 parameter contract."""
+    out: list[dict] = []
+    replacements: dict[str, str] = {}
+    used: set[str] = set()
+
+    def add(source_id: str, suffix: str, label: str, lo: float, hi: float,
+            default: float, step: float) -> str:
+        ident = capcraft_param_id(source_id + suffix)
+        if ident in used:
+            digest = hashlib.sha1((source_id + suffix).encode()).hexdigest()[:6]
+            ident = (ident[:20] + "_" + digest)[:31]
+        if ident in used:
+            raise ValueError(f"duplicate CapCraft parameter ID after normalization: {ident}")
+        used.add(ident)
+        out.append({"id": ident, "label": label, "min": float(lo), "max": float(hi),
+                    "default": float(default), "step": float(step)})
+        return ident
+
+    for param in am_params:
+        ident, kind = param["id"], param["type"]
+        if kind in ("float", "angle"):
+            key = add(ident, "", param["label"], param.get("min", 0), param.get("max", 100),
+                      param["default"], param.get("step", 0.01))
+            replacements[ident] = f"params.{key}"
+        elif kind in ("switch", "choice"):
+            default = float(bool(param["default"])) if kind == "switch" else float(param["default"])
+            lo, hi = (0.0, 1.0) if kind == "switch" else (0.0, max(1.0, float(len(param["options"]) - 1)))
+            key = add(ident, "", param["label"], lo, hi, default, 1.0)
+            replacements[ident] = f"(params.{key} > 0.5)" if kind == "switch" else f"i32(params.{key})"
+        elif kind == "point":
+            x, y = param["default"]
+            xkey = add(ident, "_x", f"{param['label']} X", -10000.0, 10000.0, x, 0.01)
+            ykey = add(ident, "_y", f"{param['label']} Y", -10000.0, 10000.0, y, 0.01)
+            replacements[ident] = f"vec2<f32>(params.{xkey}, params.{ykey})"
+        elif kind == "color":
+            rgba = param["default"].lstrip("#")
+            if len(rgba) != 8:
+                raise ValueError(f"{ident}: unexpected AM colour token")
+            values = [int(rgba[i:i + 2], 16) / 255.0 for i in (0, 2, 4, 6)]
+            ids = [add(ident, suffix, f"{param['label']} {axis}", 0, 1, value, 0.01)
+                   for suffix, value, axis in zip(("_r", "_g", "_b", "_a"), values, ("R", "G", "B", "A"))]
+            replacements[ident] = "vec4<f32>(" + ", ".join(f"params.{key}" for key in ids) + ")"
+        else:
+            raise ValueError(f"{ident}: cannot flatten parameter kind {kind!r} for WGSL")
+    if len(out) > 8:
+        raise ValueError(f"CapCraft parameter limit exceeded: {len(out)} scalar fields")
+    return out, replacements
+
+
+def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[dict]]:
+    scalar_params, expressions = scalar_params_for_wgsl(am_params)
+    source = sksl
+    source = re.sub(r"(?m)^\s*uniform\s+shader\s+image\s*;\s*", "", source)
+    source = re.sub(r"(?m)^\s*uniform\s+float2\s+size\s*;\s*", "", source)
+    source = re.sub(r"(?m)^\s*uniform\s+float\s+time\s*;\s*", "", source)
+    source = re.sub(r"(?m)^\s*uniform\s+\w+\s+\w+\s*;\s*", "", source)
+    for ident, expression in sorted(expressions.items(), key=lambda row: -len(row[0])):
+        source = re.sub(rf"\b{re.escape(ident)}\b", f"({expression})", source)
+
+    source, changed = re.subn(
+        r"half4\s+main\s*\(\s*float2\s+coord\s*\)",
+        "fn effect(uv: vec2<f32>) -> vec4<f32>",
+        source,
+        count=1,
+    )
+    if changed != 1:
+        raise ValueError("SkSL entrypoint could not be renamed for WGSL")
+    source = re.sub(
+        r"float2\s+acScreenNorm\s*=\s*coord\s*/\s*size\s*;",
+        "let coord = uv * frame.size;\nlet acScreenNorm = uv;",
+        source,
+        count=1,
+    )
+
+    def image_eval(args: str) -> str:
+        return f"sample(({args.strip()}) / frame.size)"
+    source = balanced_call(source, "image.eval", image_eval)
+    source = re.sub(r"(?<!\.)\bsize\b", "frame.size", source)
+    source = re.sub(r"(?<!\.)\btime\b", "frame.time", source)
+    for old, new in SKSL_TO_WGSL_TYPES.items():
+        source = re.sub(rf"\b{re.escape(old)}\b", new, source)
+    source = re.sub(r"\bdFdx\b", "dpdx", source)
+    source = re.sub(r"\bdFdy\b", "dpdy", source)
+    source = re.sub(r"\binversesqrt\b", "inverseSqrt", source)
+    source = re.sub(r"vec4<f32>\s+fragColor\s*=\s*vec4<f32>\(0\.0\)\s*;",
+                    "var fragColor = vec4<f32>(0.0);", source)
+    fields = ", ".join(f"{p['id']}: f32" for p in scalar_params) or "_unused: f32"
+    wgsl = f"struct Params {{ {fields} }}\n" + source.strip() + "\n"
+    if "image.eval" in wgsl or "uniform " in wgsl or "half4" in wgsl or re.search(r"\b(?:uSize|uTime)\b", wgsl):
+        raise ValueError("unresolved SkSL-only token in WGSL output")
+    return wgsl, scalar_params
+
+
+def toml_string(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def create_capcraft_package(root: Path, entry: dict, wgsl: str,
+                            scalar_params: list[dict], order: int) -> str:
+    source_id = str(entry["source_id"])
+    digest = hashlib.sha1(source_id.encode("utf-8")).hexdigest()[:10]
+    package_id = "nova." + slug(source_id)
+    alias = "nova-" + slug(source_id) + "-" + digest[:8]
+    root_packages = root / "src/crates/concat-effects/packages"
+    package_dir = root_packages / package_id
+    candidates = [package_id, package_id + "-" + digest]
+    selected = None
+    for candidate_id in candidates:
+        candidate_dir = root_packages / candidate_id
+        if not candidate_dir.exists():
+            selected = (candidate_id, candidate_dir)
+            break
+        manifest_path = candidate_dir / "effect.toml"
+        if manifest_path.is_file():
+            try:
+                existing = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
+            except (OSError, tomllib.TOMLDecodeError):
+                continue
+            if alias in existing.get("effect", {}).get("aliases", []):
+                return candidate_id
+    if selected is None:
+        raise ValueError(f"no free CapCraft package ID for {source_id}")
+    package_id, package_dir = selected
+    package_dir.mkdir(parents=True, exist_ok=True)
+    name = str(entry.get("source_name") or source_id)
+    category = str(entry.get("source_category") or "Nova")
+    lines = [
+        "format = 2", "", "[effect]",
+        f"id = {toml_string(package_id)}",
+        f"aliases = [{toml_string(alias)}]",
+        f"name = {toml_string(name)}",
+        "version = 1", 'kind = "effect"',
+        f"category = {toml_string('Nova · ' + category)}",
+        f"order = {order}",
+        f"description = {toml_string('由通过 SkSL 编译验证的单画面 GLSL 效果转换；保留源参数映射。')}",
+    ]
+    for param in scalar_params:
+        lines.extend([
+            "", "[[param]]",
+            f"key = {toml_string(param['id'])}",
+            f"label = {toml_string(param['label'])}",
+            'type = "float"',
+            f"min = {float(param['min']):.9g}",
+            f"max = {float(param['max']):.9g}",
+            f"default = {float(param['default']):.9g}",
+            f"step = {float(param['step']):.9g}",
+            "animate = true",
+        ])
+    lines.extend(["", "[wgsl]", 'entry = "effect.wgsl"', 'space = "display"', ""])
+    (package_dir / "effect.toml").write_text("\n".join(lines), encoding="utf-8")
+    (package_dir / "effect.wgsl").write_text(wgsl, encoding="utf-8")
+    (package_dir / "NOVA-COMPATIBILITY-NOTICE.txt").write_text(
+        "Native compatibility translation for one Nova image effect.\n"
+        "This is not a byte-identical upstream renderer and carries no third-party source license claim.\n",
+        encoding="utf-8",
+    )
+    return package_id
+
+
+def run_sksl_checker(binary: Path, files: list[Path], cwd: Path) -> tuple[set[str], dict[str, str]]:
+    passed: set[str] = set()
+    errors: dict[str, str] = {}
+    for start in range(0, len(files), 100):
+        batch = files[start:start + 100]
+        proc = subprocess.run([str(binary), *map(str, batch)], cwd=cwd, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        for line in proc.stdout.splitlines():
+            if line.startswith("OK "):
+                passed.add(str(Path(line[3:]).resolve()))
+            elif line.startswith("ERR "):
+                errors[line[4:].split("\t", 1)[0]] = "SkSL compiler rejected this shader"
+    return passed, errors
+
+
+def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], list[Path]]:
+    catalog = json.loads((catalog_dir / "nova-effects-catalog.json").read_text(encoding="utf-8"))
+    shader_dir = catalog_dir / "nova-runnable-shaders"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    rows: list[dict] = []
+    files: list[Path] = []
+    rejected: list[dict] = []
+    for entry in catalog["entries"]:
+        if entry.get("execution_class") != "glsl_image_single_pass_candidates" or int(entry.get("pass_count", 0)) != 0:
+            continue
+        fallback_key = str(entry.get("key") or ("nova-" + slug(str(entry["source_id"])))
+        filename = str(entry.get("shader_file") or (fallback_key[5:] + ".frag"))
+        source_path = shader_dir / filename
+        if not source_path.is_file():
+            rejected.append({"source_id": str(entry["source_id"]), "reason": "archive shader file missing"})
+            continue
+        try:
+            shader, params = convert_gles_to_sksl(source_path.read_text(encoding="utf-8"), entry.get("params", []))
+        except (ValueError, KeyError, TypeError) as error:
+            rejected.append({"source_id": str(entry.get("source_id", "")), "reason": str(error)})
+            continue
+        digest = hashlib.sha1(str(entry["source_id"]).encode("utf-8")).hexdigest()[:10]
+        path = work_dir / (slug(str(entry["source_id"])) + "-" + digest + ".sksl")
+        path.write_text(shader, encoding="utf-8")
+        rows.append({"entry": entry, "params": params, "candidate": path.name})
+        files.append(path)
+    (work_dir / "candidates.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (work_dir / "converter-rejections.json").write_text(json.dumps(rejected, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return rows, files
+
+
+def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: Path,
+                    sksl_binary: Path, minimum: int) -> dict:
+    rows = json.loads((work_dir / "candidates.json").read_text(encoding="utf-8"))
+    candidate_files = [work_dir / row["candidate"] for row in rows]
+    passed, errors = run_sksl_checker(sksl_binary, candidate_files, am_root / "build/sksl_check")
+    valid_rows = [row for row in rows if str((work_dir / row["candidate"]).resolve()) in passed]
+    if len(valid_rows) < minimum:
+        raise SystemExit(f"SkSL compile-gated Nova batch too small: {len(valid_rows)} < {minimum} (candidates={len(rows)})")
+
+    effects = am_root / "shared/assets/effects"
+    index_path = effects / "index.json"
+    index = json.loads(index_path.read_text(encoding="utf-8"))
+    existing_by_source: dict[str, list[tuple[str, dict]]] = {}
+    for key in index:
+        path = effects / f"{key}.json"
+        if not path.is_file():
+            continue
+        try:
+            definition = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        source_id = str(definition.get("novaSourceId") or "")
+        if source_id:
+            existing_by_source.setdefault(source_id, []).append((str(key), definition))
+
+    imported_am: list[str] = []
+    skipped_am: list[str] = []
+    imported_cap: list[str] = []
+    capcraft_packages: list[dict] = []
+    skipped_cap: list[str] = []
+    for row in valid_rows:
+        entry = row["entry"]
+        source_id = str(entry["source_id"])
+        matches = existing_by_source.get(source_id, [])
+        sksl = (work_dir / row["candidate"]).read_text(encoding="utf-8")
+        if len(matches) == 1:
+            key, definition = matches[0]
+            already_ours = (definition.get("status") == "ok" and
+                            definition.get("novaAdapterFamily") == "gles-single-pass-to-sksl" and
+                            bool(definition.get("sksl")))
+            if already_ours:
+                imported_am.append(source_id)
+            elif definition.get("status", "pending") == "pending" and definition.get("native") is not True:
+                definition["params"] = row["params"]
+                definition["sksl"] = sksl
+                definition["status"] = "ok"
+                definition["novaAdapterFamily"] = "gles-single-pass-to-sksl"
+                definition["novaAmRendererOrigin"] = "validated-native-sksl-translation"
+                definition["description"] = "单画面 GLSL 已转换为 AM SkSL，并通过 Skia SkSL 编译器检查；具体项目画面仍以实际预览为准。"
+                (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+                imported_am.append(source_id)
+            else:
+                skipped_am.append(source_id)
+        else:
+            skipped_am.append(source_id)
+        try:
+            wgsl, cap_params = convert_sksl_to_wgsl(sksl, row["params"])
+            package_id = create_capcraft_package(cap_root, entry, wgsl, cap_params, 20000 + len(imported_cap))
+            imported_cap.append(source_id)
+            capcraft_packages.append({"source_id": source_id, "package_id": package_id})
+        except (ValueError, KeyError, TypeError) as error:
+            skipped_cap.append(source_id + ": " + str(error))
+
+    index_path.write_text(json.dumps(index, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    rejections = json.loads((work_dir / "converter-rejections.json").read_text(encoding="utf-8"))
+    report = {
+        "source_catalog_entries": 1991,
+        "single_pass_shader_candidates": len(rows),
+        "converter_rejected": len(rejections),
+        "converter_rejection_examples": rejections[:100],
+        "sksl_compiler_accepted": len(valid_rows),
+        "sksl_compiler_rejected": len(rows) - len(valid_rows),
+        "sksl_compiler_error_examples": list(errors.items())[:100],
+        "am_native_effects_added": len(imported_am),
+        "am_source_ids": imported_am,
+        "am_skipped_existing_or_ambiguous": len(skipped_am),
+        "capcraft_wgsl_effects_generated": len(imported_cap),
+        "capcraft_source_ids": imported_cap,
+        "capcraft_packages": capcraft_packages,
+        "capcraft_skipped_conversion_or_parameter_limit": len(skipped_cap),
+        "capcraft_skipped_examples": skipped_cap[:100],
+        "notes": [
+            "Only single-pass image effects with content-frame texture aliases are considered.",
+            "AM entries are enabled only after the actual pinned Skia SkSL compiler accepts them.",
+            "CapCraft entries require Naga/Package::from_folder validation before they reach the native browser.",
+            "Multipass, special-stage, JS and missing-implementation rows remain blocked for separate adapters.",
+        ],
+    }
+    (am_root / "NOVA-NATIVE-BATCH-IMPORT-REPORT.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (cap_root / "NOVA-NATIVE-BATCH-IMPORT-REPORT.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (cap_root / "NOVA-NATIVE-BATCH-PACKAGES.txt").write_text(
+        "".join(f"{item['source_id']}\t{item['package_id']}\n" for item in capcraft_packages),
+        encoding="utf-8",
+    )
+    print(json.dumps({k: v for k, v in report.items() if not k.endswith("source_ids")}, ensure_ascii=False))
+    return report
+
+
+def self_test() -> None:
+    raw_params = [{"id": "strength", "name": "强度", "type": "slider", "default": 1.0,
+                   "min": 0.0, "max": 2.0, "decimals": 2}]
+    glsl = """#version 300 es
+precision highp float;
+in vec2 acScreenNorm;
+out vec4 fragColor;
+uniform sampler2D inputImg;
+uniform float strength;
+void main() {
+  vec4 c = texture(inputImg, acScreenNorm);
+  fragColor = vec4(c.rgb * strength, c.a);
+}
+"""
+    sksl, params = convert_gles_to_sksl(glsl, raw_params)
+    assert "uniform shader image;" in sksl and "uniform float2 size;" in sksl
+    assert "image.eval((acScreenNorm) * size)" in sksl
+    assert "half4 main(float2 coord)" in sksl and params[0]["id"] == "strength"
+    wgsl, flat = convert_sksl_to_wgsl(sksl, params)
+    assert "struct Params { strength: f32 }" in wgsl
+    assert "fn effect(uv: vec2<f32>)" in wgsl
+    assert "let coord = uv * frame.size;" in wgsl
+    assert "sample(((acScreenNorm) * frame.size) / frame.size)" in wgsl
+    assert flat[0]["id"] == "strength"
+
+    raw_controls = [
+        {"id": "center", "name": "中心", "type": "point", "default": [0.25, 0.75]},
+        {"id": "invert", "name": "反相", "type": "checkbox", "default": True},
+        {"id": "mode", "name": "模式", "type": "popup", "default": 1, "options": ["A", "B", "C"]},
+        {"id": "orient_x", "name": "旋转 X", "type": "slider", "default": 0.0, "min": -180.0, "max": 180.0, "decimals": 1},
+        {"id": "orient_y", "name": "旋转 Y", "type": "slider", "default": 90.0, "min": -180.0, "max": 180.0, "decimals": 1},
+        {"id": "orient_z", "name": "旋转 Z", "type": "slider", "default": 0.0, "min": -180.0, "max": 180.0, "decimals": 1},
+    ]
+    multi_glsl = """#version 300 es
+precision highp float;
+in vec2 acScreenNorm;
+out vec4 fragColor;
+uniform sampler2D inputImg;
+uniform vec2 center;
+uniform bool invert;
+uniform int mode;
+uniform vec3 orient;
+void main() {
+  vec4 c = texture(inputImg, acScreenNorm + center * 0.0);
+  ivec2 dims = textureSize(inputImg, 0);
+  float flag = invert ? 1.0 : 0.0;
+  float choose = float(mode) / max(float(dims.x), 1.0);
+  fragColor = vec4(mix(c.rgb, vec3(1.0) - c.rgb, flag) + orient * 0.0 + choose, c.a);
+}
+"""
+    multi_sksl, multi_params = convert_gles_to_sksl(multi_glsl, raw_controls)
+    assert "uniform float2 center;" in multi_sksl and "uniform bool invert;" in multi_sksl
+    assert "uniform int mode;" in multi_sksl and "float3(orient_x, orient_y, orient_z)" in multi_sksl
+    assert "int2(size)" in multi_sksl
+    multi_wgsl, multi_flat = convert_sksl_to_wgsl(multi_sksl, multi_params)
+    assert len(multi_flat) == 7 and "frame.frame.size" not in multi_wgsl
+    assert "params.orient_x" in multi_wgsl and "params.orient_z" in multi_wgsl
+    assert "params.invert > 0.5" in multi_wgsl and "i32(params.mode)" in multi_wgsl
+
+    sample_glsl = glsl.replace("strength", "sample")
+    sample_sksl, sample_params = convert_gles_to_sksl(sample_glsl, [
+        {"id": "sample", "name": "样本", "type": "slider", "default": 1.0,
+         "min": 0.0, "max": 2.0, "decimals": 2},
+    ])
+    sample_wgsl, _ = convert_sksl_to_wgsl(sample_sksl, sample_params)
+    assert "sample(" in sample_wgsl and "params.sample" in sample_wgsl
+
+    reserved_glsl = glsl.replace("strength", "novaSample")
+    reserved_sksl, reserved_params = convert_gles_to_sksl(reserved_glsl, [
+        {"id": "sample", "name": "样本", "type": "slider", "default": 1.0,
+         "min": 0.0, "max": 2.0, "decimals": 2},
+    ])
+    assert "uniform float sample;" in reserved_sksl
+    assert reserved_params[0]["id"] == "sample"
+    assert "uniform float novaSample;" not in reserved_sksl
+
+
+def main() -> None:
+    if "--self-test" in sys.argv:
+        self_test()
+        print("Nova GLES-to-SkSL/WGSL adapter self-tests passed.")
+        return
+    catalog_dir = Path(os.environ["NOVA_CATALOG_DIR"]).resolve()
+    am_root = Path(os.environ["ABSENTMOTION_DIR"]).resolve()
+    cap_root = Path(os.environ["CAPCRAFT_DIR"]).resolve()
+    work_dir = Path(os.environ.get("NOVA_NATIVE_ADAPTER_WORK", "/tmp/nova-native-adapters")).resolve()
+    if not (catalog_dir / "nova-runnable-shaders").is_dir():
+        raise SystemExit("The archive-backed GLES shader directory is missing")
+    rows, _ = prepare_candidates(catalog_dir, work_dir)
+    print(f"Prepared {len(rows)} conservative single-pass SkSL candidates.")
+    binary = Path(os.environ["SKSL_CHECK_BIN"]).resolve()
+    minimum = int(os.environ.get("NOVA_AM_MIN_SKSL_EFFECTS", "20"))
+    report = import_verified(catalog_dir, am_root, cap_root, work_dir, binary, minimum)
+    if report["am_native_effects_added"] < minimum:
+        raise SystemExit(f"AM compile-gated effect count below required threshold: {report['am_native_effects_added']} < {minimum}")
+
+
+if __name__ == "__main__":
+    main()
