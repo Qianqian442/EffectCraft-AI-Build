@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import tomllib
 from pathlib import Path
 
 MARKER = "// NOVA_SHARED_EFFECT_CATALOG_V2"
@@ -239,9 +240,27 @@ def main() -> int:
         raise SystemExit("Nova native crosswalk contains duplicate source IDs")
 
     package_root = capcraft / "src/crates/concat-effects/packages"
+    batch_report_path = capcraft / "NOVA-NATIVE-BATCH-IMPORT-REPORT.json"
+    generated_packages: dict[str, str] = {}
+    if batch_report_path.is_file():
+        batch_report = json.loads(batch_report_path.read_text(encoding="utf-8"))
+        for row in batch_report.get("capcraft_packages", []):
+            source_id = str(row.get("source_id", "")).strip()
+            package_id = str(row.get("package_id", "")).strip()
+            package_dir = package_root / package_id
+            if not source_id or not package_id or not (package_dir / "effect.toml").is_file() or not (package_dir / "effect.wgsl").is_file():
+                raise SystemExit(f"SkSL/Naga batch package report references a missing native WGSL package: {row!r}")
+            if source_id in generated_packages:
+                raise SystemExit(f"Duplicate generated WGSL package route for Nova ID: {source_id}")
+            manifest = tomllib.loads((package_dir / "effect.toml").read_text(encoding="utf-8"))
+            if manifest.get("effect", {}).get("id") != package_id:
+                raise SystemExit(f"Generated WGSL package manifest ID mismatch: {package_id}")
+            generated_packages[source_id] = package_id
+
     seen: set[str] = set()
     browser_entries = []
     linked_adapters: list[str] = []
+    generated_adapter_ids: list[str] = []
     for item in entries:
         source_id = str(item.get("source_id") or "")
         if not source_id or source_id in seen:
@@ -254,6 +273,7 @@ def main() -> int:
         mapping = crosswalk.get(source_id)
         adapter_id = None
         adapter_package = None
+        generated_adapter = False
         if mapping:
             adapter_id = str(mapping.get("adapter_package_id") or "")
             package_dir = package_root / adapter_id
@@ -261,6 +281,12 @@ def main() -> int:
                 raise SystemExit(f"{source_id}: mapped native CapCraft WGSL package is missing: {package_dir}")
             adapter_package = adapter_id
             linked_adapters.append(source_id)
+        elif source_id in generated_packages:
+            adapter_id = generated_packages[source_id]
+            package_dir = package_root / adapter_id
+            adapter_package = adapter_id
+            generated_adapter = True
+            generated_adapter_ids.append(source_id)
         browser_entries.append({
             "id": str(item.get("id") or source_id),
             "name": str(mapping.get("name_zh")) if mapping else name,
@@ -273,12 +299,21 @@ def main() -> int:
             "parameter_count": len(item.get("params", [])),
             "implementation": str(item.get("source_implementation") or ""),
             "adapter_id": adapter_package,
-            "compatibility_license": str(mapping.get("capcraft_license") or "MIT") if mapping else None,
-            "compatibility_kind": str(mapping.get("compatibility_kind") or "kadro-mit-clean-room") if mapping else None,
+            "compatibility_license": (
+                str(mapping.get("capcraft_license") or "MIT") if mapping
+                else None if generated_adapter else None
+            ),
+            "compatibility_kind": (
+                str(mapping.get("compatibility_kind") or "kadro-mit-clean-room") if mapping
+                else "skia-sksl-compiled-naga-wgsl-translation" if generated_adapter
+                else None
+            ),
             "status": "compatible" if adapter_package else "pending",
             "availability_note": (
-                str(mapping.get("notice_zh") or "独立 MIT 兼容实现，参数沿用 CapCraft 原生控件；并非来源效果逐像素复刻。")
-                if adapter_package else "渲染适配尚未完成"
+                str(mapping.get("notice_zh") or "独立原生兼容实现，沿用 CapCraft 原生参数控件；并非来源效果逐像素复刻。")
+                if mapping else
+                "通过 AM SkSL 编译与 CapCraft Naga/WGSL 包加载检查；独立原生转换实现，不保证与来源逐像素相同。"
+                if generated_adapter else "渲染适配尚未完成"
             ),
         })
 
@@ -297,20 +332,22 @@ def main() -> int:
     )
     patch_picker(capcraft / UI_RELATIVE)
 
-    pending_entries = len(browser_entries) - len(linked_adapters)
+    all_linked = linked_adapters + generated_adapter_ids
+    pending_entries = len(browser_entries) - len(all_linked)
     report = {
         "source_entries": len(entries),
         "excluded_nonvisual_controllers": len(excluded),
         "unique_source_ids": len(seen),
         "browser_entries": len(browser_entries),
         "categories": len({item["category"] for item in browser_entries}),
-        "native_wgsl_adapter_links": len(linked_adapters),
-        "native_wgsl_adapter_source_ids": linked_adapters,
+        "native_wgsl_adapter_links": len(all_linked),
+        "native_wgsl_adapter_source_ids": all_linked,
         "metadata_only_effects": pending_entries,
-        "new_wgsl_packages_created": 0,
+        "new_wgsl_packages_created": len(generated_adapter_ids),
+        "generated_wgsl_source_ids": generated_adapter_ids,
         "reused_native_wgsl_packages": len(linked_adapters),
         "asset": ASSET_RELATIVE.as_posix(),
-        "status": "mixed: mapped cards call existing CapCraft-native WGSL packages; unmatched cards remain metadata-only",
+        "status": "mixed: curated packages and SkSL/Naga-validated native translations are executable; unmatched rows remain blocked",
     }
     (capcraft / REPORT_NAME).write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",
