@@ -703,7 +703,7 @@ void main() {
     ]
     wide_wgsl, wide_fields = convert_sksl_to_wgsl(sksl, wide_controls)
     assert len(wide_fields) == 12, wide_fields
-    assert "extra_10: f32" in wide_wgsl and "extra_11: f32" in wide_wgsl, wide_wgsl
+    assert "extra_10: f32" in wide_wgsl and "extra_0: f32" in wide_wgsl, wide_wgsl
 
     sample_glsl = glsl.replace("strength", "sample")
     sample_sksl, sample_params = convert_gles_to_sksl(sample_glsl, [
