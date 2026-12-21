@@ -55,6 +55,11 @@ jobs:
             .github/scripts/import_nova_effects_to_capcraft.py \
             .github/scripts/finalize_nova_native_batch_report.py
 
+      - name: Test AM-native parameter UI and ARGB conversion
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/test_import_nova_effects_to_am.py -v
+
       - name: Run Nova source parameter metadata regression tests
         run: |
           set -euo pipefail
