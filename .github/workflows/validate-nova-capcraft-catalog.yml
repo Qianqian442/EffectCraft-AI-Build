@@ -168,14 +168,18 @@ jobs:
           assert len(compatible) == report["native_wgsl_adapter_links"], (len(compatible), report)
           assert len(pending) == report["metadata_only_effects"], (len(pending), report)
           assert report["native_wgsl_adapter_links"] == len(compatible), report
-          assert report["reused_native_wgsl_packages"] == len(compatible), report
-          assert report["new_wgsl_packages_created"] == 0, report
+          generated = [row for row in compatible if row["compatibility_kind"] == "skia-sksl-compiled-naga-wgsl-translation"]
+          curated = [row for row in compatible if row not in generated]
+          assert report["reused_native_wgsl_packages"] == len(curated), report
+          assert report["new_wgsl_packages_created"] == len(generated), report
+          assert report.get("generated_wgsl_source_ids", []) == [row["source_id"] for row in generated], report
           assert len({row["adapter_id"] for row in compatible}) == len(compatible), compatible
-          assert all(row["compatibility_license"] in {"MIT", "Apache-2.0", "AGPL-3.0"} for row in compatible), compatible
+          assert all(row["compatibility_license"] in {"MIT", "Apache-2.0", "AGPL-3.0"} for row in curated), curated
+          assert all(row["compatibility_license"] is None for row in generated), generated
           assert all(row["availability_note"] and row["compatibility_kind"] for row in compatible), compatible
-          assert len([row for row in compatible if row["compatibility_license"] == "MIT"]) == 26, compatible
-          assert len([row for row in compatible if row["compatibility_license"] == "Apache-2.0"]) == 18, compatible
-          assert len([row for row in compatible if row["compatibility_license"] == "AGPL-3.0"]) == 1, compatible
+          assert len([row for row in curated if row["compatibility_license"] == "MIT"]) == 26, curated
+          assert len([row for row in curated if row["compatibility_license"] == "Apache-2.0"]) == 18, curated
+          assert len([row for row in curated if row["compatibility_license"] == "AGPL-3.0"]) == 1, curated
           for row in compatible:
               package = root / "src/crates/concat-effects/packages" / row["adapter_id"]
               assert (package / "effect.toml").is_file(), row
@@ -186,9 +190,10 @@ jobs:
           assert "apply(adapter)" in picker
           assert "原生渲染适配尚未完成" in picker
           packages = root / "src/crates/concat-effects/packages"
-          generated = [p.name for p in packages.glob("nova-*") if (p / "effect.toml").is_file()]
-          assert generated == [], generated
+          generated_package_ids = {row["adapter_id"] for row in generated}
+          assert all(row["adapter_id"].startswith("nova.") for row in generated), generated
+          assert generated_package_ids.issubset({p.name for p in packages.glob("nova.*") if (p / "effect.toml").is_file()})
           print(json.dumps(report, ensure_ascii=False, indent=2))
-          print(f"CapCraft routes {report['native_wgsl_adapter_links']} matched Nova cards through existing native WGSL packages; unmatched rows remain non-applicable.")
+          print(f"CapCraft routes {report['native_wgsl_adapter_links']} Nova cards through curated and compiler-validated native WGSL packages; unmatched rows remain non-applicable.")
           PY
           git -C capcraft-source diff --check
