@@ -2536,12 +2536,12 @@ jobs:
       - name: Compile-gate batch Nova image effects into native AM SkSL and CapCraft WGSL
         shell: bash
         env:
-          NOVA_CATALOG_DIR: \${{ runner.temp }}/nova-catalog
-          ABSENTMOTION_DIR: \${{ github.workspace }}/absentmotion
-          CAPCRAFT_DIR: \${{ github.workspace }}/capcraft-source
-          SKSL_CHECK_BIN: \${{ github.workspace }}/absentmotion/build/sksl_check/sksl_check
-          NOVA_BATCH_PACKAGE_LIST: \${{ github.workspace }}/capcraft-source/NOVA-NATIVE-BATCH-PACKAGES.txt
-          NOVA_BATCH_ACCEPTED_LIST: \${{ runner.temp }}/nova-capcraft-accepted.tsv
+          NOVA_CATALOG_DIR: ${{ runner.temp }}/nova-catalog
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          CAPCRAFT_DIR: ${{ github.workspace }}/capcraft-source
+          SKSL_CHECK_BIN: ${{ github.workspace }}/absentmotion/build/sksl_check/sksl_check
+          NOVA_BATCH_PACKAGE_LIST: ${{ github.workspace }}/capcraft-source/NOVA-NATIVE-BATCH-PACKAGES.txt
+          NOVA_BATCH_ACCEPTED_LIST: ${{ runner.temp }}/nova-capcraft-accepted.tsv
           NOVA_AM_MIN_SKSL_EFFECTS: '20'
           NOVA_CAPCRAFT_MIN_WGSL_EFFECTS: '20'
           CARGO_BUILD_JOBS: '2'
