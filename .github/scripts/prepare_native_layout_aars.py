@@ -399,7 +399,7 @@ def ensure_cpp_runtime_pick_first(source: str) -> str:
 
     # Prefer the upstream jniLibs block. It may or may not declare
     # useLegacyPackaging; either way the native-library collision rule is valid.
-    jni = re.search(r"(?m)^(?P<indent>[ \t]*)jniLibs\s*(?:\{\{|\{)\s*$", body)
+    jni = re.search(r"(?m)^(?P<indent>[ \t]*)jniLibs[ \t]*(?:\{\{|\{)[ \t]*$", body)
     if jni is not None:
         line_end = body.find("\n", jni.end())
         if line_end < 0:
@@ -407,7 +407,7 @@ def ensure_cpp_runtime_pick_first(source: str) -> str:
         insertion = jni.group("indent") + "    " + pick_first + "\n"
         body = body[:line_end + 1] + insertion + body[line_end + 1:]
     else:
-        packaging = re.search(r"(?m)^(?P<indent>[ \t]*)packaging\s*(?:\{\{|\{)\s*$", body)
+        packaging = re.search(r"(?m)^(?P<indent>[ \t]*)packaging[ \t]*(?:\{\{|\{)[ \t]*$", body)
         if packaging is not None:
             line_end = body.find("\n", packaging.end())
             if line_end < 0:
@@ -421,7 +421,7 @@ def ensure_cpp_runtime_pick_first(source: str) -> str:
             body = body[:line_end + 1] + block + body[line_end + 1:]
         else:
             compile_options = re.search(
-                r"(?m)^(?P<indent>[ \t]*)compileOptions\s*(?:\{\{|\{)\s*$",
+                r"(?m)^(?P<indent>[ \t]*)compileOptions[ \t]*(?:\{\{|\{)[ \t]*$",
                 body,
             )
             if compile_options is None:
@@ -488,6 +488,12 @@ def self_test_cpp_runtime_packaging() -> None:
             raise AssertionError("shared C++ pickFirst rule was not inserted exactly once")
         if has_legacy and "useLegacyPackaging = false" not in patched:
             raise AssertionError("existing jniLibs packaging behavior was not preserved")
+        jni_at = patched.find("jniLibs {{")
+        if jni_at >= 0:
+            rule_at = patched.find(pick_first, jni_at)
+            close_at = patched.find("        }}", jni_at)
+            if not (jni_at < rule_at < close_at):
+                raise AssertionError("shared C++ pickFirst rule escaped its jniLibs block")
         if ensure_cpp_runtime_pick_first(patched) != patched:
             raise AssertionError("shared C++ pickFirst patch is not idempotent")
 
