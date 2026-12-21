@@ -1,0 +1,80 @@
+{
+  "source": "NovaEditor 0.1128.0",
+  "purpose": "Preserve the eight original archive part uploads without altering their bytes.",
+  "parts": [
+    {
+      "part": 1,
+      "file": "NovaEditor-0.1128.0-part01.zip",
+      "branch": "Qianqian442-patch-2",
+      "commit": "daf8c83dfaf7c7b112a2769ad329338e5df9f1b2",
+      "sha": "d74f0a4227e263a48e9132fb991b7ce9de9defe6",
+      "size": 24269654,
+      "path": "vendor/novaeditor-source/archive-parts/NovaEditor-0.1128.0-part01.zip"
+    },
+    {
+      "part": 2,
+      "file": "NovaEditor-0.1128.0-part02.zip",
+      "branch": "Qianqian442-patch-3",
+      "commit": "b93dce34338a426d34f4cdd1130ee487f4521649",
+      "sha": "751b3f37dd7818c318e567531a4ed3a1b7ab85f5",
+      "size": 21234431,
+      "path": "vendor/novaeditor-source/archive-parts/NovaEditor-0.1128.0-part02.zip"
+    },
+    {
+      "part": 3,
+      "file": "NovaEditor-0.1128.0-part03.zip",
+      "branch": "Qianqian442-patch-4",
+      "commit": "12761247a7e832f2802d9246ef96a9856d4eed28",
+      "sha": "bcabd91618c5cd9a95c0421ec4ed21a8c4afa120",
+      "size": 17424679,
+      "path": "vendor/novaeditor-source/archive-parts/NovaEditor-0.1128.0-part03.zip"
+    },
+    {
+      "part": 4,
+      "file": "NovaEditor-0.1128.0-part04.zip",
+      "branch": "Qianqian442-patch-5",
+      "commit": "238f0353accdbe27c0054cca5e28cc6c7d1e50d1",
+      "sha": "fa8c74fa2651acfba8262e60d38b889bc873d962",
+      "size": 25008255,
+      "path": "vendor/novaeditor-source/archive-parts/NovaEditor-0.1128.0-part04.zip"
+    },
+    {
+      "part": 5,
+      "file": "NovaEditor-0.1128.0-part05.zip",
+      "branch": "Qianqian442-patch-6",
+      "commit": "27bfcbdeafeb584379fdf13554a4ff344ec9e6a3",
+      "sha": "449022ed364d1ea3dff6f2d7efd7e2fdadbd381c",
+      "size": 24720560,
+      "path": "vendor/novaeditor-source/archive-parts/NovaEditor-0.1128.0-part05.zip"
+    },
+    {
+      "part": 6,
+      "file": "NovaEditor-0.1128.0-part06.zip",
+      "branch": "Qianqian442-patch-7",
+      "commit": "a5029f77b3fd638ee39b8b060f861e0966fcf80a",
+      "sha": "1cbff89f715b7e2f1ea29566cb72c158574e57c5",
+      "size": 25036194,
+      "path": "vendor/novaeditor-source/archive-parts/NovaEditor-0.1128.0-part06.zip"
+    },
+    {
+      "part": 7,
+      "file": "NovaEditor-0.1128.0-part07.zip",
+      "branch": "Qianqian442-patch-8",
+      "commit": "dc1d92a71f5edaacf3bb8dab9c6d7cbfaa74439e",
+      "sha": "5de5222d1d7ce394d1e32b6c5d1af2786e09e14d",
+      "size": 25104134,
+      "path": "vendor/novaeditor-source/archive-parts/NovaEditor-0.1128.0-part07.zip"
+    },
+    {
+      "part": 8,
+      "file": "NovaEditor-0.1128.0-part08.zip",
+      "branch": "Qianqian442-patch-9",
+      "commit": "415179823b5370f9e9619bf09d6d8c9b69ba98b3",
+      "sha": "4804a203a4321641cabc9097b7fbd64e2141c532",
+      "size": 18711566,
+      "path": "vendor/novaeditor-source/archive-parts/NovaEditor-0.1128.0-part08.zip"
+    }
+  ],
+  "total_size_bytes": 181509473,
+  "verification_note": "sha fields are Git blob object IDs from the repository, not a SHA-256 of the reconstructed source archive. The full archive has not yet been reassembled or CRC-validated."
+}
