@@ -10,6 +10,7 @@ on:
       - '.github/scripts/import_nova_effects_to_capcraft.py'
       - '.github/scripts/nova_batch_validate.rs'
       - '.github/scripts/finalize_nova_native_batch_report.py'
+      - '.github/scripts/nova-native-cleanroom-crosswalk.json'
       - '.github/workflows/validate-nova-native-batch-import.yml'
       - 'vendor/nova-effects-source/**'
   pull_request:
