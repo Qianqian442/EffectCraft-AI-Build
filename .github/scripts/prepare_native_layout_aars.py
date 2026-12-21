@@ -437,8 +437,8 @@ def patch_ae_gradle_builder(builder: Path) -> None:
     # Preserve the C++ runtime only once when both native engines carry it.
     # Patch the unique Gradle setting rather than matching the surrounding
     # comment/brace formatting, which can vary across the pinned builder source.
-    packaging_line = "            useLegacyPackaging = false\\n"
-    pick_first_line = "            pickFirsts += ['**/libc++_shared.so']\\n"
+    packaging_line = "            useLegacyPackaging = false\n"
+    pick_first_line = "            pickFirsts += ['**/libc++_shared.so']\n"
     if pick_first_line not in s:
         count = s.count(packaging_line)
         if count != 1:
