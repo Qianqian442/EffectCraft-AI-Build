@@ -16,6 +16,38 @@ import xml.etree.ElementTree as ET
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 
+def pin_compile_sdk_36(source: str, label: str) -> str:
+    """Pin an upstream Android module to the installed API 36 platform."""
+    pattern = re.compile(r"(?m)^(?P<indent>[ \t]*)compileSdk(?P<space>[ \t]*)=(?P<after>[ \t]*)(?P<version>\d+)(?P<trailing>[ \t]*)$")
+    matches = list(pattern.finditer(source))
+    if len(matches) != 1:
+        raise SystemExit(f"{label}: expected one compileSdk assignment, found {len(matches)}")
+    match = matches[0]
+    version = int(match.group("version"))
+    if version not in (36, 37):
+        raise SystemExit(f"{label}: unexpected compileSdk API {version}; expected 36 or upstream 37")
+    if version == 36:
+        return source
+    start, end = match.span("version")
+    return source[:start] + "36" + source[end:]
+
+
+def self_test_native_compile_sdk() -> None:
+    upstream = "android {\n    compileSdk = 37\n}\n"
+    expected = "android {\n    compileSdk = 36\n}\n"
+    patched = pin_compile_sdk_36(upstream, "fixture")
+    if patched != expected:
+        raise AssertionError(f"compileSdk API 37 was not pinned to API 36: {patched!r}")
+    if pin_compile_sdk_36(patched, "fixture") != patched:
+        raise AssertionError("compileSdk API 36 patch is not idempotent")
+    try:
+        pin_compile_sdk_36("android {\n    compileSdk = 38\n}\n", "fixture")
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("unexpected compileSdk API versions must fail closed")
+
+
 def once(source: str, old: str, new: str, label: str) -> str:
     if new in source:
         return source
@@ -245,6 +277,7 @@ def prepare_absentmotion(root: Path) -> None:
 
     module = root / "android/build.gradle.kts"
     s = module.read_text(encoding="utf-8")
+    s = pin_compile_sdk_36(s, "AbsentMotion Android module")
     s = once(s, '    id("com.android.application")\n', '    id("com.android.library")\n',
              "AbsentMotion app-to-library plugin")
     s = re.sub(r'^val appVersion = .*\n', '', s, flags=re.M)
@@ -334,6 +367,7 @@ def prepare_capcraft(root: Path) -> None:
 
     module = android / "app/build.gradle.kts"
     s = module.read_text(encoding="utf-8")
+    s = pin_compile_sdk_36(s, "CapCraft Android module")
     s = once(s, "    alias(libs.plugins.android.application)\n",
              "    alias(libs.plugins.android.library)\n",
              "CapCraft app-to-library plugin")
@@ -589,6 +623,7 @@ def patch_ae_gradle_builder(builder: Path) -> None:
 
 def main() -> None:
     self_test_cpp_runtime_packaging()
+    self_test_native_compile_sdk()
     absentmotion = Path(os.environ["ABSENTMOTION_DIR"]).resolve()
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
     for root in (absentmotion, capcraft):
@@ -639,7 +674,7 @@ def main() -> None:
         },
         "host": {
             "min_sdk": 33,
-            "compile_sdk": 37,
+            "compile_sdk": 36,
             "gradle_plugin": "9.4.1",
             "gradle": "9.8.2",
         },
