@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Regression tests for AbsentMotion's native parameter schema conversion."""
+from __future__ import annotations
+
+import importlib.util
+import pathlib
+import unittest
+
+SCRIPT = pathlib.Path(__file__).with_name("import_nova_effects_to_am.py")
+SPEC = importlib.util.spec_from_file_location("import_nova_effects_to_am", SCRIPT)
+assert SPEC is not None and SPEC.loader is not None
+module = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(module)
+
+
+class AMParameterSchemaTests(unittest.TestCase):
+    def test_xml_aarrggbb_stays_aarrggbb(self):
+        self.assertEqual(module.color_value("#80402010"), "#80402010")
+
+    def test_rgb_xml_default_gets_opaque_alpha_prefix(self):
+        self.assertEqual(module.color_value("#112233"), "#ff112233")
+
+    def test_rgba_array_is_reordered_to_am_aarrggbb(self):
+        result = module.convert_shared_params([{
+            "id": "tint",
+            "name": "Tint",
+            "type": "color",
+            "default": [1.0, 0.25, 0.5, 0.75],
+        }])
+        self.assertEqual(result[0]["default"], "#bfff4080")
+
+    def test_checkbox_selector_and_point_keep_am_native_types(self):
+        result = module.convert_shared_params([
+            {"id": "enabled", "name": "启用", "type": "checkbox", "default": True},
+            {"id": "mode", "name": "模式", "type": "popup", "default": 1, "options": ["A", "B"]},
+            {"id": "center", "name": "中心", "type": "point", "default": [0.2, 0.8]},
+        ])
+        self.assertEqual([p["type"] for p in result], ["switch", "choice", "point"])
+        self.assertEqual(result[1]["options"], ["A", "B"])
+        self.assertEqual(result[2]["default"], [0.2, 0.8])
+
+
+if __name__ == "__main__":
+    unittest.main()
