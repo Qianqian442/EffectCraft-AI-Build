@@ -253,8 +253,8 @@ def main() -> int:
             if source_id in generated_packages:
                 raise SystemExit(f"Duplicate generated WGSL package route for Nova ID: {source_id}")
             manifest_text = (package_dir / "effect.toml").read_text(encoding="utf-8")
-            effect_section = re.search(r"(?ms)^\\[effect\\]\\s*(.*?)(?=^\\[|\\Z)", manifest_text)
-            effect_id = re.search(r'(?m)^id\\s*=\\s*"([^"]+)"', effect_section.group(1)) if effect_section else None
+            effect_section = re.search(r"(?ms)^\[effect\]\s*(.*?)(?=^\[|\Z)", manifest_text)
+            effect_id = re.search(r'(?m)^id\s*=\s*"([^"]+)"', effect_section.group(1)) if effect_section else None
             if not effect_id or effect_id.group(1) != package_id:
                 raise SystemExit(f"Generated WGSL package manifest ID mismatch: {package_id}")
             generated_packages[source_id] = package_id
