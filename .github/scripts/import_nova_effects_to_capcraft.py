@@ -24,10 +24,25 @@ ASSET_RELATIVE = Path(
 REPORT_NAME = "NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json"
 
 
+def patch_adjustable_parameter_list(source: str) -> str:
+    """Keep every scalar knob reachable in CapCraft's own scrollable Adjust panel."""
+    old = "internal fun adjustable(p: PackageInfo) = p.params.filter { it.max > it.min && it.max < 1e6 }.take(4)"
+    new = "internal fun adjustable(p: PackageInfo) = p.params.filter { it.max > it.min && it.max < 1e6 }"
+    if new in source:
+        return source
+    if old not in source:
+        raise SystemExit("CapCraft native adjustable-parameter contract changed; refusing to truncate or silently skip controls")
+    return source.replace(old, new, 1)
+
+
 def patch_picker(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
+    original = source
+    source = patch_adjustable_parameter_list(source)
     # The Kotlin source uses a KDoc marker; match the token, not its comment prefix.
     if "NOVA_SHARED_EFFECT_CATALOG_V2" in source:
+        if source != original:
+            path.write_text(source, encoding="utf-8")
         return
     if MARKER not in source:
         anchor = """private object PackageCache {
