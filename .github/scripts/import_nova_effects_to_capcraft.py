@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import os
-import tomllib
+import re
 from pathlib import Path
 
 MARKER = "// NOVA_SHARED_EFFECT_CATALOG_V2"
@@ -252,8 +252,10 @@ def main() -> int:
                 raise SystemExit(f"SkSL/Naga batch package report references a missing native WGSL package: {row!r}")
             if source_id in generated_packages:
                 raise SystemExit(f"Duplicate generated WGSL package route for Nova ID: {source_id}")
-            manifest = tomllib.loads((package_dir / "effect.toml").read_text(encoding="utf-8"))
-            if manifest.get("effect", {}).get("id") != package_id:
+            manifest_text = (package_dir / "effect.toml").read_text(encoding="utf-8")
+            effect_section = re.search(r"(?ms)^\\[effect\\]\\s*(.*?)(?=^\\[|\\Z)", manifest_text)
+            effect_id = re.search(r'(?m)^id\\s*=\\s*"([^"]+)"', effect_section.group(1)) if effect_section else None
+            if not effect_id or effect_id.group(1) != package_id:
                 raise SystemExit(f"Generated WGSL package manifest ID mismatch: {package_id}")
             generated_packages[source_id] = package_id
 
