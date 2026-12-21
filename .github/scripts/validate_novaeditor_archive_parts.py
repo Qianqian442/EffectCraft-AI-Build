@@ -54,10 +54,40 @@ def verify_zip(path: Path) -> dict[str, object]:
         corrupt = archive.testzip()
         if corrupt is not None:
             raise RuntimeError(f"ZIP CRC failure in member: {corrupt}")
+        roots = sorted({
+            PurePosixPath(name).parts[0]
+            for name in names
+            if PurePosixPath(name).parts
+        })
+        interesting = [
+            name for name in names
+            if PurePosixPath(name).suffix.lower() in {
+                ".cpp", ".cc", ".c", ".h", ".hpp", ".kt", ".java", ".rs",
+                ".glsl", ".frag", ".vert", ".wgsl", ".xml", ".json",
+                ".toml", ".gradle", ".kts", ".py", ".sh",
+            }
+        ]
+        extensions: dict[str, int] = {}
+        for name in names:
+            suffix = PurePosixPath(name).suffix.lower() or "<no-extension>"
+            extensions[suffix] = extensions.get(suffix, 0) + 1
+        readme_preview = ""
+        readme_names = [
+            name for name in names
+            if PurePosixPath(name).name.lower() in {"readme.md", "readme.txt"}
+        ]
+        if readme_names:
+            readme_preview = archive.read(readme_names[0])[:2000].decode("utf-8", errors="replace")
         return {
             "members": len(names),
             "uncompressed_bytes": sum(entry.file_size for entry in archive.infolist()),
             "crc_test": "passed",
+            "top_level_entries": roots[:60],
+            "source_file_count": len(interesting),
+            "source_file_samples": interesting[:80],
+            "extension_counts": dict(sorted(extensions.items(), key=lambda row: (-row[1], row[0]))[:30]),
+            "readme_path": readme_names[0] if readme_names else None,
+            "readme_preview": readme_preview,
         }
 
 
