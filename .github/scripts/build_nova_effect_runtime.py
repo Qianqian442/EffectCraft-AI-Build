@@ -16,7 +16,7 @@ import zipfile
 from pathlib import Path
 
 KNOWN_PARAM_TAGS = {
-    "slider", "spinner", "selector", "switch", "point", "color",
+    "slider", "spinner", "selector", "switch", "checkbox", "point", "color",
     "xyz", "orient", "float", "hue-disc",
 }
 CATEGORY_ZH = {
@@ -873,7 +873,7 @@ def parse_param(node: ET.Element):
         return [{"id": ident, "name": label, "type": "slider",
                  "default": min(max(default, low), high), "min": low,
                  "max": high, "decimals": decimals}]
-    if tag in ("switch",):
+    if tag in ("switch", "checkbox"):
         default = node.get("default", "false").strip().lower() in ("1", "true", "yes")
         return [{"id": ident, "name": label, "type": "checkbox", "default": default}]
     if tag == "selector":
