@@ -2561,7 +2561,32 @@ jobs:
           fi
           cd absentmotion
           chmod +x tools/sksl_check/build.sh
+          # The upstream standalone checker accidentally lists the macOS executable-path
+          # source for every host. Select Skia's matching Linux implementation on this
+          # Ubuntu runner before compiling the checker.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("tools/sksl_check/build.sh")
+          source = path.read_text(encoding="utf-8")
+          mac_source = "src/utils/SkGetExecutablePath_mac.cpp"
+          linux_source = "src/utils/SkGetExecutablePath_linux.cpp"
+          if source.count(linux_source) == 1:
+              pass
+          elif source.count(mac_source) == 1:
+              source = source.replace(mac_source, linux_source, 1)
+          else:
+              raise SystemExit(
+                  "SkSL checker host source list changed; expected one macOS path "
+                  "or an already-patched Linux path."
+              )
+          path.write_text(source, encoding="utf-8")
+          check = path.read_text(encoding="utf-8")
+          assert check.count(linux_source) == 1 and mac_source not in check
+          print("Selected Skia's Linux executable-path source for the Ubuntu SkSL checker.")
+          PY
           sed -i 's/xargs -P 10/xargs -P 2/' tools/sksl_check/build.sh
+          grep -Fq 'src/utils/SkGetExecutablePath_linux.cpp' tools/sksl_check/build.sh
+          ! grep -Fq 'src/utils/SkGetExecutablePath_mac.cpp' tools/sksl_check/build.sh
           tools/sksl_check/build.sh
           test -s build/sksl_check/sksl_check
           cd "$GITHUB_WORKSPACE"
