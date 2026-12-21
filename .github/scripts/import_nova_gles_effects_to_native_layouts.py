@@ -563,6 +563,30 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
     }
     (am_root / "NOVA-NATIVE-BATCH-IMPORT-REPORT.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (cap_root / "NOVA-NATIVE-BATCH-IMPORT-REPORT.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    am_import_report_path = am_root / "NOVA-EFFECTS-IMPORT-REPORT.json"
+    if am_import_report_path.is_file():
+        am_report = json.loads(am_import_report_path.read_text(encoding="utf-8"))
+        renderable_ids: set[str] = set()
+        for key in index:
+            definition_path = effects / f"{key}.json"
+            if not definition_path.is_file():
+                continue
+            try:
+                definition = json.loads(definition_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            source_id = str(definition.get("novaSourceId") or "")
+            if source_id and definition.get("status", "ok") != "pending" and (
+                definition.get("native") is True or bool(definition.get("sksl"))
+            ):
+                renderable_ids.add(source_id)
+        am_report["native_batch_compiled_entries"] = len(imported_am)
+        am_report["native_batch_source_ids"] = imported_am
+        am_report["native_renderable_entries"] = len(renderable_ids)
+        am_report["pending_not_runnable_in_am_yet"] = max(0, 1991 - len(renderable_ids))
+        am_report["nova_compiler_gate"] = "Pinned Skia SkSL compiler accepted each batch entry"
+        am_import_report_path.write_text(json.dumps(am_report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (cap_root / "NOVA-NATIVE-BATCH-PACKAGES.txt").write_text(
         "".join(f"{item['source_id']}\t{item['package_id']}\n" for item in capcraft_packages),
         encoding="utf-8",
