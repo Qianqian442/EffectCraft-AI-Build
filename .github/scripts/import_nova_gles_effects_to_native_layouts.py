@@ -14,7 +14,6 @@ import os
 import re
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 from typing import Callable
 
@@ -383,10 +382,15 @@ def create_capcraft_package(root: Path, entry: dict, wgsl: str,
         manifest_path = candidate_dir / "effect.toml"
         if manifest_path.is_file():
             try:
-                existing = tomllib.loads(manifest_path.read_text(encoding="utf-8"))
-            except (OSError, tomllib.TOMLDecodeError):
+                manifest_text = manifest_path.read_text(encoding="utf-8")
+            except OSError:
                 continue
-            if alias in existing.get("effect", {}).get("aliases", []):
+            effect_section = re.search(r"(?ms)^\\[effect\\]\\s*(.*?)(?=^\\[|\\Z)", manifest_text)
+            if effect_section is None:
+                continue
+            effect_id = re.search(r'(?m)^id\\s*=\\s*"([^"]+)"', effect_section.group(1))
+            aliases = re.search(r"(?m)^aliases\\s*=\\s*\\[(.*?)\\]", effect_section.group(1))
+            if effect_id and effect_id.group(1) == candidate_id and aliases and json.dumps(alias) in aliases.group(1):
                 return candidate_id
     if selected is None:
         raise ValueError(f"no free CapCraft package ID for {source_id}")
