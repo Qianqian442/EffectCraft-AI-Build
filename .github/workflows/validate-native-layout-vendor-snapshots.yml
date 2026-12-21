@@ -1,0 +1,47 @@
+name: Validate vendored AM and CapCraft source snapshots
+
+on:
+  push:
+    branches: [Qianqian442-patch-1]
+    paths:
+      - 'vendor/absentmotion/**'
+      - 'vendor/capcraft-forge/**'
+      - 'vendor/SOURCE-VERSIONS.md'
+      - '.github/scripts/prepare_native_layout_aars.py'
+      - '.github/workflows/validate-native-layout-vendor-snapshots.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-vendored-native-editors:
+    name: Verify original AM and CapCraft source trees
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate source pins, licensing and native effect inventories
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/prepare_native_layout_aars.py
+          python3 - <<'PY'
+          from pathlib import Path
+          import runpy
+
+          module = runpy.run_path(".github/scripts/prepare_native_layout_aars.py")
+          report = module["verify_vendored_native_sources"](Path.cwd())
+          assert report["absentmotion"]["effect_definitions"] == 242
+          assert report["capcraft"]["effect_manifests"] == 293
+          assert report["capcraft"]["wgsl_shaders"] == 244
+          print("Original native layout source snapshots passed provenance and inventory checks.")
+          PY
