@@ -555,7 +555,12 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
             let alpha_variation = if bcc_mode {
                 1.0 + (hs(i, 101, seed) as f64 - 0.5) * 2.0 * bcc_opacity_variance
             } else { 1.0 };
-            pc.alpha = (tex_opacity as f64 * if bcc_mode { bcc_opacity } else { 1.0 } * alpha_variation).clamp(0.0, 1.0) as f32;
+            let piece_alpha = if bcc_mode {
+                (bcc_opacity * alpha_variation).clamp(0.0, 1.0)
+            } else {
+                tex_opacity as f64
+            };
+            pc.alpha = piece_alpha as f32;
             let face = if pc.back { &backf } else { &front };
             if face.mode == 0 {
                 pc.flat = Some([tex_color[0], tex_color[1], tex_color[2]]);
@@ -584,7 +589,7 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
                     let quad = [[cs[0] - hl, cs[1] - hd], [cs[0] + hl, cs[1] - hd], [cs[0] + hl, cs[1] + hd], [cs[0] - hl, cs[1] + hd]];
                     if let Some(mut sp) = Piece::new(&quad, cs, &rs, mw, cam) {
                         sp.light(&light, &rs, mw, eye);
-                        sp.alpha = tex_opacity;
+                        sp.alpha = piece_alpha as f32;
                         let colour = match (&side.img, side.mode) {
                             (Some(img), m) if m != 0 => {
                                 let (c, _) = unpremul(img.sample_bilinear(cs[0] as f64, cs[1] as f64));
