@@ -959,7 +959,7 @@ jobs:
           python3 build-assets/.github/scripts/install_nova_android_effect_runtime.py
           python3 build-assets/.github/scripts/install_nova_android_effect_runtime.py
           python3 -m unittest discover -s build-assets/tests -p 'test_nova_*_adapter.py' -v
-          python3 build-assets/tools/test_nova_scaled_multipass_batch.py vendor/nova-effects-source/Nova效果库-完整提取.zip
+          python3 build-assets/tools/test_nova_scaled_multipass_batch.py build-assets/vendor/nova-effects-source/Nova效果库-完整提取.zip
           python3 build-assets/tools/test_nova_progress_host_installer.py
           python3 build-assets/tools/test_nova_geometry_host_installer.py
           grep -Fq 'AE_NOVA_ANDROID_GLES_RUNTIME_V1' "$EFFECTCRAFT_DIR/crates/effects/build.rs"
