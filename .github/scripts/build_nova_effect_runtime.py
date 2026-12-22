@@ -1897,6 +1897,8 @@ def main() -> int:
                     "id": manifest["id"],
                     "key": key,
                     "source_id": effect_id,
+                    "source_file": str(item.get("file") or ""),
+                    "source_xml_id": str(item.get("decoded_id") or effect_id),
                     "source_name": source_name,
                     "name": display_name,
                     "category_id": "nova_" + slug(raw_category),
