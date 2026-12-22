@@ -125,6 +125,24 @@ fn bcc_3d_image_shatter_is_registered_with_its_native_controls() {
     assert_ne!(default_seed, negative_seed, "negative random seeds must not collapse to zero");
     let original_mix = run(ID, &[("mixWithOriginal", num(100.0))], src.clone(), 0.5);
     assert_eq!(original_mix, src, "100% original mix must restore the source image");
+
+    let radial = run(ID, &[("velocity", Value::Enum(3))], src.clone(), 0.5);
+    let random = run(ID, &[("velocity", Value::Enum(0))], src.clone(), 0.5);
+    assert_ne!(radial, random, "random velocity must differ from radial motion");
+
+    let manual_still = run(
+        ID,
+        &[("automate", Value::Enum(0)), ("scatter", num(0.0))],
+        src.clone(),
+        0.5,
+    );
+    let manual_scatter = run(
+        ID,
+        &[("automate", Value::Enum(0)), ("scatter", num(1000.0))],
+        src.clone(),
+        0.5,
+    );
+    assert_ne!(manual_still, manual_scatter, "manual mode must use the Scatter control");
 }
 
 #[test]
