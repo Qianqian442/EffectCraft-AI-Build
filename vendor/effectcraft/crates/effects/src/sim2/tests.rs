@@ -128,7 +128,14 @@ fn bcc_3d_image_shatter_is_registered_with_its_native_controls() {
 
     let radial = run(ID, &[("velocity", Value::Enum(3))], src.clone(), 0.5);
     let random = run(ID, &[("velocity", Value::Enum(0))], src.clone(), 0.5);
+    let reverse_random = run(
+        ID,
+        &[("velocity", Value::Enum(0)), ("automate", Value::Enum(4))],
+        src.clone(),
+        0.5,
+    );
     assert_ne!(radial, random, "random velocity must differ from radial motion");
+    assert_ne!(random, reverse_random, "reverse automation must reverse random fragment travel");
 
     let manual_still = run(
         ID,
