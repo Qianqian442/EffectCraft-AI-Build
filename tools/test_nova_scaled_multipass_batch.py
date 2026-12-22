@@ -158,6 +158,25 @@ with zipfile.ZipFile(archive) as zf:
             root,
             shader,
         )
+        if effect_id == "nova.effect.datamoshpro" and not accepted:
+            import json
+            textures = [node for node in list(params or []) if node.tag.lower() == "texture"]
+            controls = [node for node in list(params or []) if node.tag.lower() not in ("texture", "section", "tip")]
+            diagnostic = {
+                "source_id": effect_id,
+                "catalog_row": row,
+                "xml_root": root.attrib,
+                "texture_nodes": [node.attrib for node in textures],
+                "control_nodes": [{"tag": node.tag, **node.attrib} for node in controls],
+                "passes": [node.attrib for node in list(root.find("passes") or [])],
+                "pass_count": pass_count,
+                "acPass_used": "acPass" in shader,
+                "source_uniform": "uniform" in shader,
+                "version_or_extension": bool(__import__("re").search(r"(?m)^\s*#(?:version|extension)\b", shader)),
+                "cube_array_or_image_ops": bool(__import__("re").search(r"\b(?:samplerCube|sampler2DArray|imageStore|imageLoad)\b", shader)),
+                "shader_prefix": shader[:8000],
+            }
+            print("DATAMOSHPRO_MULTIPASS_DIAGNOSTIC=" + json.dumps(diagnostic, ensure_ascii=False))
         if effect_id in expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch:
             assert accepted, f"{effect_id} did not enter the scale/fixed-buffer multipass adapter"
             checked.add(effect_id)
