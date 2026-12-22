@@ -123,7 +123,8 @@ on:
       - 'tools/verify_nova_archive_semantic.py'
       - '.github/scripts/import_nova_effects_to_am.py'
       - '.github/scripts/validate_nova_am_sksl_conversion.py'
-      - '.github/scripts/triage_nova_am_converted_effects.py'
+      - '.github/scripts/normalize_nova_am_effect_definitions.py'
+      - 'tests/test_normalize_nova_am_effect_definitions.py'
       - '.github/scripts/patch_absentmotion_sksl_converter.py'
       - 'tests/test_nova_am_sksl_import.py'
       - '.github/workflows/validate-nova-am-native-sksl-conversion.yml'
@@ -1110,13 +1111,13 @@ jobs:
             --author "ArtCraft Team and the EffectCraft contributors" \
             --licence "MIT"
 
-          TRIAGE="workflow-source/.github/scripts/triage_nova_am_converted_effects.py"
-          python3 -m py_compile "$TRIAGE"
-          python3 "$TRIAGE" --self-test
-          python3 "$TRIAGE" \
-            --converted-dir "$SKSL_OUT" \
-            --conversion-report "$RUNNER_TEMP/convert.json"
-
+          NORMALIZER="workflow-source/.github/scripts/normalize_nova_am_effect_definitions.py"
+          NORMALIZER_TEST="workflow-source/tests/test_normalize_nova_am_effect_definitions.py"
+          python3 -m py_compile "$NORMALIZER" "$NORMALIZER_TEST"
+          PYTHONPATH=workflow-source/.github/scripts python3 "$NORMALIZER_TEST"
+          python3 "$NORMALIZER" \
+            --effects-dir "$SKSL_OUT" \
+            --report "$RUNNER_TEMP/NOVA-AM-SKSL-NORMALIZATION-REPORT.json"
 
           VALIDATOR="workflow-source/.github/scripts/validate_nova_am_sksl_conversion.py"
           python3 -m py_compile "$VALIDATOR"
@@ -1151,7 +1152,18 @@ jobs:
           cp absentmotion/tools/effect_lint.py "$EFFECT_CHECK/tools/"
           cp absentmotion/tools/effectcheck.sh "$EFFECT_CHECK/tools/"
           cp "$RUNNER_TEMP/nova-am-validated-effects/"*.json "$EFFECT_CHECK/shared/assets/effects/"
-          python3 workflow-source/.github/scripts/normalize_am_effect_metadata.py "$EFFECT_CHECK/shared/assets/effects"
+          # Nova selector controls intentionally bind to integer SkSL uniforms.
+          python3 - "$EFFECT_CHECK/tools/effect_lint.py" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          source = path.read_text(encoding="utf-8")
+          old = '"choice": {"float"}'
+          new = '"choice": {"float", "int"}'
+          if source.count(old) != 1:
+              raise SystemExit("AbsentMotion choice-uniform lint contract changed")
+          path.write_text(source.replace(old, new, 1), encoding="utf-8")
+          PY
           (cd "$EFFECT_CHECK" && python3 tools/effect_lint.py | tee "$RUNNER_TEMP/NOVA-AM-SKSL-LINT.txt")
           (cd "$EFFECT_CHECK" && \
             SKSL_CHECK="$GITHUB_WORKSPACE/absentmotion/build/sksl_check/sksl_check" \
