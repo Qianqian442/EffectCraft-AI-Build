@@ -7,9 +7,11 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-SCRIPT = Path(".github/scripts/build_nova_effect_runtime.py")
-if not SCRIPT.is_file():
-    SCRIPT = Path("project/.github/scripts/build_nova_effect_runtime.py")
+REPO_ROOT = next(
+    parent for parent in Path(__file__).resolve().parents
+    if (parent / ".github/scripts/build_nova_effect_runtime.py").is_file()
+)
+SCRIPT = REPO_ROOT / ".github/scripts/build_nova_effect_runtime.py"
 spec = importlib.util.spec_from_file_location("nova_runtime_builder", SCRIPT)
 builder = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = builder
