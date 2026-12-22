@@ -1156,21 +1156,8 @@ jobs:
           NORMALIZER="workflow-source/.github/scripts/normalize_am_effect_metadata.py"
           python3 -m py_compile "$NORMALIZER"
           python3 "$NORMALIZER" "$EFFECT_CHECK/shared/assets/effects"
-          python3 - "$EFFECT_CHECK/tools/effect_lint.py" <<'PY'
-          from pathlib import Path
-          import sys
-          path = Path(sys.argv[1])
-          source = path.read_text(encoding="utf-8")
-          old = '"choice": {"float"}'
-          new = '"choice": {"float", "int"}'
-          if source.count(old) == 1:
-              source = source.replace(old, new, 1)
-          elif source.count(new) == 1:
-              pass  # Upstream already accepts integer choice uniforms.
-          else:
-              raise SystemExit("AbsentMotion choice-uniform lint contract changed; inspect pinned upstream source")
-          path.write_text(source, encoding="utf-8")
-          PY
+          # The pinned converter patch has already updated the upstream lint contract.
+          grep -Fq '"choice": {"float", "int"}' absentmotion/tools/effect_lint.py
           (cd "$EFFECT_CHECK" && python3 tools/effect_lint.py | tee "$RUNNER_TEMP/NOVA-AM-SKSL-LINT.txt")
           (cd "$EFFECT_CHECK" && \
             SKSL_CHECK="$GITHUB_WORKSPACE/absentmotion/build/sksl_check/sksl_check" \
