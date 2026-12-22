@@ -59,7 +59,7 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
         cargo_source = replace_once(
             cargo_source,
             "chrono = { workspace = true }",
-            "chrono = { workspace = true }\\n" + image_dependency,
+            "chrono = { workspace = true }\n" + image_dependency,
             "Nova bundled environment image dependency",
         )
         target_cargo.write_text(cargo_source, encoding="utf-8")
@@ -69,8 +69,8 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
     if not any(line.strip().startswith("image =") for line in workspace_source.splitlines()):
         workspace_source = replace_once(
             workspace_source,
-            "[workspace.dependencies]\\n",
-            "[workspace.dependencies]\\nimage = { version = \"0.25\", default-features = false, features = [\"png\", \"jpeg\"] }\\n",
+            "[workspace.dependencies]\n",
+            "[workspace.dependencies]\nimage = { version = \"0.25\", default-features = false, features = [\"png\", \"jpeg\"] }\n",
             "Nova bundled environment workspace image dependency",
         )
         workspace_cargo.write_text(workspace_source, encoding="utf-8")
