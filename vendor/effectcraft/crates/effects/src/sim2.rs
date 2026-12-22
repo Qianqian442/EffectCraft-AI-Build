@@ -71,8 +71,8 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     let density=ctx.params.f("density").clamp(0.0,300.0);
     let grid=ctx.params.f("grid").clamp(1.0,300.0);
     let count_mode=ctx.params.e("particleX");
-    // Particle X is a multiplier, not a cosmetic preset. The downstream fragment
-    // renderer still caps its generated grid at 500 cells for mobile safety.
+    // Particle X scales the requested grid; a second aspect-aware limit below
+    // caps the actual fragment workload for both landscape and portrait previews.
     let count_scale=[1.0,3.1623,10.0,31.6228,100.0][count_mode.min(4) as usize];
     let extra=1.0+ctx.params.f("shatterExtra").clamp(0.0,100.0)/200.0;
     let requested_reps=((width/grid).ceil()*(density/100.0).max(0.1)*count_scale*extra).clamp(1.0,500.0);
@@ -145,6 +145,7 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     // Keep source-only controls in the simulation context so the 3D fragment
     // renderer can apply their native motion, scale, wipe, and appearance behavior.
     sc!("bcc3d/scatter",ctx.params.f("scatter"));
+    sc!("bcc3d/directionSign",automation_sign);
     sc!("bcc3d/automate",ctx.params.e("automate") as f64);
     sc!("bcc3d/explosion",ctx.params.e("explosion") as f64);
     sc!("bcc3d/velocity",ctx.params.e("velocity") as f64);
