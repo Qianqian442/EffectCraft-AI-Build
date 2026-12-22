@@ -981,9 +981,6 @@ SOURCE_UNIFORM_RUNTIME_CONTRACTS = {
         "mtAtivo": "int", "mtCentro": "vec2", "mtTam": "vec2", "mtSaida": "vec2",
         "mtEspelhar": "int", "mtFase": "float", "mtFaseH": "int",
     },
-    "nova.effect.bccripple": {
-        "rpFase": "float", "rpLuzAtiva": "bool", "rpAspecto": "float", "rpAngEst": "float",
-    },
 }
 
 def source_uniform_contract_supported(effect_id: str, shader_source: str) -> bool:
