@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import struct
 import sys
 import unittest
 import xml.etree.ElementTree as ET
@@ -16,6 +17,8 @@ SPEC.loader.exec_module(MODULE)
 
 
 CITY_ID = "com.alightcreative.effects.city_sdf"
+ROOT = Path(__file__).resolve().parents[1]
+CITY_ASSET = ROOT / "vendor" / "effectcraft" / "crates" / "effects" / "assets" / "nova-city-environment.png"
 
 
 def texture_nodes(environment_path: str = "textures/cubemaps.png") -> list[ET.Element]:
@@ -31,6 +34,10 @@ def texture_nodes(environment_path: str = "textures/cubemaps.png") -> list[ET.El
 
 
 class CityEnvironmentTextureContractTests(unittest.TestCase):
+    def test_bundled_environment_is_the_original_lossless_png(self):
+        data = CITY_ASSET.read_bytes()
+        self.assertEqual(data[:8], b"\\x89PNG\\r\\n\\x1a\\n")
+        self.assertEqual(struct.unpack(">II", data[16:24]), (181, 93))
     def test_only_the_original_city_effect_accepts_the_pinned_environment_image(self):
         nodes = texture_nodes()
         self.assertEqual(
