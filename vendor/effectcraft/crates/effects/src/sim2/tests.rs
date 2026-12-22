@@ -81,6 +81,24 @@ fn card_dance_identity_and_rotation() {
 }
 
 #[test]
+fn bcc_3d_image_shatter_is_registered_with_its_native_controls() {
+    const ID: &str = "nova.effect.bcc3dimageshatter";
+    let spec = crate::find(ID).expect("BCC 3D Image Shatter must be registered");
+    assert_eq!(spec.params.len(), 44, "the native BCC control schema must remain complete");
+    assert!(!spec.gpu, "the current polygon-fragment renderer is a CPU path");
+
+    let src = ramp(32, 24);
+    let a = run(ID, &[], src.clone(), 0.5);
+    let b = run(ID, &[], src.clone(), 0.5);
+    assert_eq!(a, b, "the same seed and frame must render deterministically");
+    assert_eq!((a.width, a.height), (src.width, src.height));
+    assert!(
+        a.data.iter().all(|pixel| pixel.iter().all(|value| value.is_finite())),
+        "the fragment renderer must not emit non-finite pixels"
+    );
+}
+
+#[test]
 fn shatter_at_rest_then_breaks() {
     let v = [("view", Value::Enum(0)), ("force1/force1Position", pt(16.0, 16.0)), ("shape/origin", pt(16.0, 16.0))];
     let src = ramp(32, 32);
