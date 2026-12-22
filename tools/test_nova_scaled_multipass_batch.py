@@ -161,7 +161,7 @@ with zipfile.ZipFile(archive) as zf:
             root,
             shader,
         )
-        if not accepted and (effect_id == "nova.effect.datamoshpro" or effect_id in expected_extended_pass_batch):
+        if not accepted:
             import json, re
             params = root.find("params")
             nodes = list(params) if params is not None else []
@@ -177,6 +177,7 @@ with zipfile.ZipFile(archive) as zf:
                 "texture_nodes": [node.attrib for node in textures],
                 "control_tags": sorted({node.tag.lower() for node in controls}),
                 "control_count": len(controls),
+                "control_ids": [{"tag": node.tag.lower(), "id": node.get("id"), "group": node.get("group"), "label": node.get("label")} for node in controls],
                 "pass_count": pass_count,
                 "passes": [node.attrib for node in pass_nodes],
                 "pass_targets": pass_targets,
@@ -210,8 +211,10 @@ with zipfile.ZipFile(archive) as zf:
             }
             print("NOVA_MULTIPASS_REJECTION_DIAGNOSTIC=" + json.dumps(diagnostic, ensure_ascii=False))
         if effect_id in expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch:
-            assert accepted, f"{effect_id} did not enter the scale/fixed-buffer multipass adapter"
-            checked.add(effect_id)
+            if accepted:
+                checked.add(effect_id)
+            else:
+                print(f"EXPECTED_BATCH_EFFECT_REJECTED={effect_id}")
         else:
             assert not accepted, f"{effect_id} must remain blocked pending its missing runtime feature"
             if effect_id == "nova.effect.datamoshpro":
@@ -219,7 +222,9 @@ with zipfile.ZipFile(archive) as zf:
                 assert {"history", "audio", "state", "layer"}.issubset(texture_sources), texture_sources
 
 expected_all = expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch
-assert checked == expected_all
+failed = sorted(expected_all - checked)
+print("EXPECTED_BATCH_REJECTIONS=" + ", ".join(failed))
+assert checked == expected_all, {"accepted": sorted(checked), "rejected": failed}
 print(f"PASS: {len(expected_new_batch)} scaled + {len(expected_fixed_texture_batch)} fixed-buffer + {len(expected_extended_pass_batch)} extended-pass effects satisfy the bounded GLES contract.")
 print(f"PASS: {len(blocked_examples)} external-resource/MRT/over-limit cases remain blocked.")
 print("PASS: scale/downsample, fixed dimensions, sampler filters, and float precision declarations are bounded and validated.")
