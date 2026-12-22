@@ -9,9 +9,17 @@ from pathlib import Path
 
 if len(sys.argv) != 2:
     raise SystemExit("usage: test_nova_scaled_multipass_batch.py <nova-effects.zip>")
-builder_path = Path("project/.github/scripts/build_nova_effect_runtime.py")
-if not builder_path.is_file():
-    builder_path = Path(".github/scripts/build_nova_effect_runtime.py")
+builder_candidates = (
+    Path("build-assets/.github/scripts/build_nova_effect_runtime.py"),
+    Path("project/.github/scripts/build_nova_effect_runtime.py"),
+    Path(".github/scripts/build_nova_effect_runtime.py"),
+)
+builder_path = next((candidate for candidate in builder_candidates if candidate.is_file()), None)
+if builder_path is None:
+    raise SystemExit(
+        "could not locate build_nova_effect_runtime.py; checked: "
+        + ", ".join(str(candidate) for candidate in builder_candidates)
+    )
 spec = importlib.util.spec_from_file_location("nova_runtime_builder", builder_path)
 builder = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = builder
