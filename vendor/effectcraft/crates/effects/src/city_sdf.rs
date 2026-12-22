@@ -474,7 +474,7 @@ fn city_sdf(ctx: &EffectCtx, mut buf: Buf) -> Buf {
 pub fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: CITY_SDF_EFFECT_ID,
-        name: "3D 城市",
+        name: "三维城市（程序化）",
         category: "三维",
         params: vec![
             p("time", "时间偏移", num(0.0), slider(0.0, 600.0, 0.0, 60.0, 2)),
