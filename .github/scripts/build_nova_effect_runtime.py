@@ -477,6 +477,7 @@ CITY_SDF_SOURCE_ID = "com.alightcreative.effects.city_sdf"
 # Preserve their original stable ID so the metadata-only Nova row does not duplicate it.
 NATIVE_SOURCE_ID_OVERRIDES = {
     "nova.effect.bcc3dimageshatter": "nova.effect.bcc3dimageshatter",
+    "com.alightcreative.effects.city_sdf": "com.alightcreative.effects.city_sdf",
 }
 CITY_SDF_PARAM_LABELS = {
     "time": "时间",
