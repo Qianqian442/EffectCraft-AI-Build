@@ -1643,7 +1643,8 @@ def main() -> int:
                     ])
                     shader_dir = out / "nova-runnable-shaders"
                     shader_dir.mkdir(parents=True, exist_ok=True)
-                    (shader_dir / (slug(effect_id) + ".frag")).write_text(shader, encoding="utf-8")
+                    shader_file = key[5:] + ".frag"
+                    (shader_dir / shader_file).write_text(shader, encoding="utf-8")
 
                     if is_multipass_runtime:
                         pass_nodes = list(xml_root.find("passes"))
@@ -1724,6 +1725,7 @@ def main() -> int:
                     "source_implementation": source_impl,
                     "pass_count": pass_count,
                     "execution_class": execution_class,
+                    "shader_file": (key[5:] + ".frag") if effect_id in runnable_source_ids else None,
                     "params": params,
                     "status": "pending",
                 })
