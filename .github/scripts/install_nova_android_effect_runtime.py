@@ -30,7 +30,7 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
     gles_rs = source / "nova_runtime/gles.rs"
     build_rs = root / "vendor/effectcraft/crates/effects/build.rs"
     importer = root / ".github/scripts/build_nova_effect_runtime.py"
-    city_environment = root / "vendor/effectcraft/crates/effects/assets/nova-city-environment.jpg"
+    city_environment = root / "vendor/effectcraft/crates/effects/assets/nova-city-environment.png"
     archive = root / "vendor/nova-effects-source" / ARCHIVE_NAME
     required = (runtime_rs, gles_rs, build_rs, importer, city_environment, archive)
     for path in required:
