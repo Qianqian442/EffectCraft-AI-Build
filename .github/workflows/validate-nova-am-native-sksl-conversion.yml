@@ -192,14 +192,14 @@ jobs:
           import sys
           path = Path(sys.argv[1])
           source = path.read_text(encoding="utf-8")
-          assignment = re.search(r"(?m)^UNIFORM_TYPES\\s*=\\s*(\\{[^\\n]*\\})\\s*$", source)
+          assignment = re.search(r"(?m)^UNIFORM_TYPES\s*=\s*(\{[^\n]*\})\s*$", source)
           if assignment is None:
               raise SystemExit("AbsentMotion UNIFORM_TYPES contract is missing or no longer a single-line mapping")
           mapping = assignment.group(1)
-          choice = re.search(r"""(["'])choice\\1\\s*:\\s*\\{([^}]*)\\}""", mapping)
+          choice = re.search(r"""(["'])choice\1\s*:\s*\{([^}]*)\}""", mapping)
           if choice is None:
               raise SystemExit("AbsentMotion choice-uniform contract is missing")
-          allowed = {value.strip().strip("'\\"") for value in choice.group(2).split(",") if value.strip()}
+          allowed = {value.strip().strip("'\"") for value in choice.group(2).split(",") if value.strip()}
           if "float" not in allowed:
               raise SystemExit("AbsentMotion choice uniform no longer accepts float")
           if "int" not in allowed:
