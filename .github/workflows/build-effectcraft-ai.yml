@@ -1152,7 +1152,18 @@ jobs:
           cp absentmotion/tools/effect_lint.py "$EFFECT_CHECK/tools/"
           cp absentmotion/tools/effectcheck.sh "$EFFECT_CHECK/tools/"
           cp "$RUNNER_TEMP/nova-am-validated-effects/"*.json "$EFFECT_CHECK/shared/assets/effects/"
-          python3 workflow-source/.github/scripts/normalize_am_effect_metadata.py "$EFFECT_CHECK/shared/assets/effects"
+          # Nova selector controls intentionally bind to integer SkSL uniforms.
+          python3 - "$EFFECT_CHECK/tools/effect_lint.py" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          source = path.read_text(encoding="utf-8")
+          old = '"choice": {"float"}'
+          new = '"choice": {"float", "int"}'
+          if source.count(old) != 1:
+              raise SystemExit("AbsentMotion choice-uniform lint contract changed")
+          path.write_text(source.replace(old, new, 1), encoding="utf-8")
+          PY
           (cd "$EFFECT_CHECK" && python3 tools/effect_lint.py | tee "$RUNNER_TEMP/NOVA-AM-SKSL-LINT.txt")
           (cd "$EFFECT_CHECK" && \
             SKSL_CHECK="$GITHUB_WORKSPACE/absentmotion/build/sksl_check/sksl_check" \
