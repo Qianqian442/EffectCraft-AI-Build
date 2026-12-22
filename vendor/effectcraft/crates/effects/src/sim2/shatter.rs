@@ -399,6 +399,9 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
     let bcc_gravity_type = if bcc_mode { pr.e("bcc3d/gravityType") } else { 1 };
     let bcc_gravity_center = if bcc_mode { pr.v2("bcc3d/centerOfGravity") } else { origin };
     let bcc_velocity = if bcc_mode { pr.e("bcc3d/velocity") } else { 1 };
+    let bcc_direction_sign = if bcc_mode {
+        if pr.f("bcc3d/directionSign") < 0.0 { -1.0 } else { 1.0 }
+    } else { 1.0 };
     let bcc_rotate_mode = if bcc_mode { pr.e("bcc3d/rotateMode") } else { 2 };
     let bcc_velocity3d = if bcc_mode { pr.e("bcc3d/velocity3d") } else { 2 };
     let bcc_chaos_wind = if bcc_mode { pr.f("bcc3d/chaosWind") / 100.0 } else { 0.0 };
@@ -457,8 +460,8 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
             if bcc_mode && broken && bcc_velocity == 0 {
                 let magnitude = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
                 let angle = hs(i, 107, seed) as f64 * std::f64::consts::TAU;
-                v[0] = angle.cos() * magnitude;
-                v[1] = angle.sin() * magnitude;
+                v[0] = angle.cos() * magnitude * bcc_direction_sign;
+                v[1] = angle.sin() * magnitude * bcc_direction_sign;
             }
             if (broken && render == 1) || (!broken && render == 2) {
                 return out.into_iter();
