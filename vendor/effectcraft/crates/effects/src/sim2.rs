@@ -99,7 +99,7 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
         |(if ctx.params.f("rotZ").abs()>0.01{4}else{0});
     let tumble_axis=match axis_mask{1=>2,2=>3,4=>4,3=>5,5=>6,6=>7,_=>0};
     let velocity_angle=ctx.params.f("velocityAngle")+match velocity_mode{4=>90.0,5=>-90.0,_=>0.0};
-    let seed=ctx.params.f("seed").round() as i64;
+    let seed=ctx.params.f("seed").round() as i32;
     en!("view",0);en!("render",0);en!("shape/pattern",pattern);sc!("shape/repetitions",reps);
     sc!("shape/direction",velocity_angle);pt!("shape/origin",origin);
     sc!("shape/extrusionDepth",(ctx.params.f("size")/2000.0).clamp(0.0,1.0));
@@ -133,7 +133,8 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     sc!("material/specular",(0.1+light_intensity*0.18).clamp(0.0,2.0));
     sc!("material/highlightSharpness",36.0);
     co!("textures/color",ctx.params.color("lightColor"));sc!("textures/opacity",(ctx.params.f("opacity")/100.0).clamp(0.0,1.0));
-    sc!("randomSeed",seed as f64);
+    // Preserve signed source seeds as their 32-bit two's-complement bit pattern.
+    sc!("randomSeed",(seed as u32) as f64);
 
     // Keep source-only controls in the simulation context so the 3D fragment
     // renderer can apply their native motion, scale, wipe, and appearance behavior.
