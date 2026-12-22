@@ -50,6 +50,7 @@ const GL_TEXTURE_WRAP_T: GLenum = 0x2803;
 const GL_LINEAR: GLint = 0x2601;
 const GL_NEAREST: GLint = 0x2600;
 const GL_CLAMP_TO_EDGE: GLint = 0x812F;
+const GL_REPEAT: GLint = 0x2901;
 const GL_RGBA32F: GLint = 0x8814;
 const GL_RGBA8: GLint = 0x8058;
 const GL_RGBA: GLenum = 0x1908;
@@ -227,6 +228,7 @@ struct GlesState {
     program_order: VecDeque<usize>,
     float_fbo: bool,
     float_linear: bool,
+    city_environment_texture: Option<GLuint>,
 }
 
 impl GlesState {
@@ -313,6 +315,7 @@ impl GlesState {
                 program_order: VecDeque::new(),
                 float_fbo: false,
                 float_linear,
+                city_environment_texture: None,
             };
             state.float_fbo = float_supported && state.probe_float_framebuffer();
             Ok(state)
@@ -519,6 +522,7 @@ impl GlesState {
             } else {
                 match texture.source {
                     TextureSource::Buffer => input_texture,
+                    TextureSource::CityEnvironment => self.ensure_city_environment_texture()?,
                 }
             };
             let _ = texture.scale;
@@ -632,6 +636,51 @@ impl GlesState {
             glUseProgram(0);
         }
         Ok(())
+    }
+
+    fn ensure_city_environment_texture(&mut self) -> Result<GLuint, String> {
+        if let Some(texture) = self.city_environment_texture {
+            return Ok(texture);
+        }
+
+        let decoded = image::load_from_memory(super::NOVA_CITY_ENVIRONMENT_JPEG)
+            .map_err(|error| format!("Nova 3D City environment image could not be decoded: {error}"))?;
+        let rgba = decoded.to_rgba8();
+        let (width, height) = rgba.dimensions();
+        if width == 0 || height == 0 || width > 2048 || height > 1024 {
+            return Err("Nova 3D City environment image dimensions are outside the safe limit".to_string());
+        }
+
+        unsafe {
+            let mut texture = 0;
+            glGenTextures(1, &mut texture);
+            if texture == 0 {
+                return Err("glGenTextures failed for the Nova 3D City environment image".to_string());
+            }
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            // The source shader maps longitude across U and latitude across V.
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+            glTexImage2D(
+                GL_TEXTURE_2D,
+                0,
+                GL_RGBA8,
+                width as GLsizei,
+                height as GLsizei,
+                0,
+                GL_RGBA,
+                GL_UNSIGNED_BYTE,
+                rgba.as_raw().as_ptr().cast::<c_void>(),
+            );
+            if let Err(error) = check_gl("uploading Nova 3D City environment image") {
+                glDeleteTextures(1, &texture);
+                return Err(error);
+            }
+            self.city_environment_texture = Some(texture);
+            Ok(texture)
+        }
     }
 
     fn create_input_texture(
@@ -755,7 +804,9 @@ impl GlesState {
             }
             let texture = match binding.texture_source {
                 Some(TextureSource::Buffer) => buffers.get(binding.name).copied().unwrap_or(input_texture),
-                _ => input_texture,
+                Some(TextureSource::CityEnvironment) => buffers.get(binding.name).copied()
+                    .ok_or_else(|| format!("Nova bundled environment sampler {} was not prepared", binding.name))?,
+                None => input_texture,
             };
             unsafe {
                 glActiveTexture(GL_TEXTURE0 + unit);
@@ -958,6 +1009,9 @@ impl Drop for GlesState {
             let programs: Vec<GLuint> = self.programs.values().copied().collect();
             for program in programs {
                 glDeleteProgram(program);
+            }
+            if let Some(texture) = self.city_environment_texture {
+                glDeleteTextures(1, &texture);
             }
             glDeleteVertexArrays(1, &self.vao);
             glDeleteShader(self.vertex_shader);
