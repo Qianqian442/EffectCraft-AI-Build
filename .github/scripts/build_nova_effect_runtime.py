@@ -970,7 +970,36 @@ def has_non_2d_sampler_helper_coordinate(shader_source: str) -> bool:
                 return True
     return False
 
+SOURCE_UNIFORM_RUNTIME_CONTRACTS = {
+    # These effects carry a small, reviewed set of source-side uniforms. Motion-tile
+    # continuation inputs default to zero when no preceding Motion Tile stage exists.
+    "nova.effect.aewarp": {
+        "mtAtivo": "int", "mtCentro": "vec2", "mtTam": "vec2", "mtSaida": "vec2",
+        "mtEspelhar": "int", "mtFase": "float", "mtFaseH": "int",
+    },
+    "nova.effect.transform": {
+        "mtAtivo": "int", "mtCentro": "vec2", "mtTam": "vec2", "mtSaida": "vec2",
+        "mtEspelhar": "int", "mtFase": "float", "mtFaseH": "int",
+    },
+    "nova.effect.bccripple": {
+        "rpFase": "float", "rpLuzAtiva": "bool", "rpAspecto": "float", "rpAngEst": "float",
+    },
+}
+
+def source_uniform_contract_supported(effect_id: str, shader_source: str) -> bool:
+    expected = SOURCE_UNIFORM_RUNTIME_CONTRACTS.get(effect_id)
+    if expected is None:
+        return not re.search(r"\\buniform\\b", shader_source)
+    declarations = re.findall(
+        r"\\buniform\\s+(float|int|bool|vec2)\\s+([A-Za-z_]\\w*)\\s*;",
+        shader_source,
+    )
+    actual = {name: kind for kind, name in declarations}
+    return actual == expected and len(declarations) == len(expected)
+
+
 def is_auto_gles_candidate(
+    effect_id: str,
     source_stage: str,
     source_impl: str,
     pass_count: int,
@@ -1053,6 +1082,7 @@ def is_auto_gles_candidate(
 
 
 def auto_gles_candidate_rejection_reason(
+    effect_id: str,
     source_stage: str,
     source_impl: str,
     pass_count: int,
@@ -1617,7 +1647,7 @@ def main() -> int:
 
                 manifest_json = json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
                 is_single_pass_runtime = is_auto_gles_candidate(
-                    source_stage, source_impl, pass_count, xml_root, shader_source
+                    effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
                 )
                 is_multipass_runtime = is_auto_gles_multipass_candidate(
                     effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
@@ -1628,7 +1658,7 @@ def main() -> int:
                     and not is_single_pass_runtime
                 ):
                     rejection_reason = auto_gles_candidate_rejection_reason(
-                        source_stage, source_impl, pass_count, xml_root, shader_source
+                        effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
                     )
                     single_pass_rejection_counts[rejection_reason] = single_pass_rejection_counts.get(rejection_reason, 0) + 1
                     single_pass_rejection_ids.setdefault(rejection_reason, []).append(effect_id)
@@ -1747,6 +1777,17 @@ def main() -> int:
                             uniform_rows.append(
                                 f'UniformBinding {{ name: "{uniform_ident}", kind: UniformKind::{rust_kind}, texture_source: None, params: &["{ident}"] }}'
                             )
+
+                    # Source-declared uniforms are admitted only for exact reviewed
+                    # effect contracts; never infer arbitrary host state from a GLSL name.
+                    source_contract = SOURCE_UNIFORM_RUNTIME_CONTRACTS.get(effect_id, {})
+                    source_kinds = {
+                        "float": "Float", "int": "Int", "bool": "Bool", "vec2": "Vec2",
+                    }
+                    for uniform_name, source_type in source_contract.items():
+                        uniform_rows.append(
+                            f'UniformBinding {{ name: "{uniform_name}", kind: UniformKind::{source_kinds[source_type]}, texture_source: None, params: &[] }}'
+                        )
 
                     host_names = [
                         name for name in GLSL_HOST_UNIFORMS
