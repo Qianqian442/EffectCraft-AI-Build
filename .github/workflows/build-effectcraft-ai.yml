@@ -1227,7 +1227,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_am.py
+          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_am.py workflow-source/tests/test_nova_am_sksl_import.py
+          python3 -m unittest discover -s workflow-source/tests -p "test_nova_am_sksl_import.py" -v
           python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
           cp absentmotion/NOVA-EFFECTS-IMPORT-REPORT.json "$RUNNER_TEMP/nova-am-first-import.json"
           python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
