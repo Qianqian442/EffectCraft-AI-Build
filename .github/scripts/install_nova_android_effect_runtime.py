@@ -30,8 +30,9 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
     gles_rs = source / "nova_runtime/gles.rs"
     build_rs = root / "vendor/effectcraft/crates/effects/build.rs"
     importer = root / ".github/scripts/build_nova_effect_runtime.py"
+    city_environment = root / "vendor/effectcraft/crates/effects/assets/nova-city-environment.jpg"
     archive = root / "vendor/nova-effects-source" / ARCHIVE_NAME
-    required = (runtime_rs, gles_rs, build_rs, importer, archive)
+    required = (runtime_rs, gles_rs, build_rs, importer, city_environment, archive)
     for path in required:
         if not path.is_file() or path.stat().st_size == 0:
             raise SystemExit(f"Nova runtime input is missing or empty: {path}")
@@ -42,6 +43,37 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
     (target_src / "nova_runtime.rs").write_bytes(runtime_rs.read_bytes())
     (target_runtime / "gles.rs").write_bytes(gles_rs.read_bytes())
     (effectcraft / "crates/effects/build.rs").write_bytes(build_rs.read_bytes())
+
+    # 3D City's GLSL samples a bundled equirectangular image through sampler2D.
+    # include_bytes! is resolved relative to nova_runtime.rs in this target tree.
+    target_assets = effectcraft / "crates/effects/assets"
+    target_assets.mkdir(parents=True, exist_ok=True)
+    (target_assets / "nova-city-environment.jpg").write_bytes(city_environment.read_bytes())
+
+    # The source tree is checked out independently of vendor/effectcraft. Make
+    # sure the target crate and its workspace declare the image decoder feature.
+    target_cargo = effectcraft / "crates/effects/Cargo.toml"
+    cargo_source = target_cargo.read_text(encoding="utf-8")
+    image_dependency = "image = { workspace = true }"
+    if image_dependency not in cargo_source:
+        cargo_source = replace_once(
+            cargo_source,
+            "chrono = { workspace = true }",
+            "chrono = { workspace = true }\\n" + image_dependency,
+            "Nova bundled environment image dependency",
+        )
+        target_cargo.write_text(cargo_source, encoding="utf-8")
+
+    workspace_cargo = effectcraft / "Cargo.toml"
+    workspace_source = workspace_cargo.read_text(encoding="utf-8")
+    if not any(line.strip().startswith("image =") for line in workspace_source.splitlines()):
+        workspace_source = replace_once(
+            workspace_source,
+            "[workspace.dependencies]\\n",
+            "[workspace.dependencies]\\nimage = { version = \"0.25\", default-features = false, features = [\"png\", \"jpeg\"] }\\n",
+            "Nova bundled environment workspace image dependency",
+        )
+        workspace_cargo.write_text(workspace_source, encoding="utf-8")
     build_target = effectcraft / "crates/effects/build.rs"
     build_source = build_target.read_text(encoding="utf-8")
     build_rewrites = (
