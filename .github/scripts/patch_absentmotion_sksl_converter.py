@@ -202,3 +202,12 @@ else:
     raise SystemExit("missing native AM motion-velocity host input was incorrectly accepted")
 
 print("Native AM converter compatibility regressions passed.")
+
+# AM's native choice controls are integer indices; accept int uniforms for choices.
+lint_path = Path("absentmotion/tools/effect_lint.py")
+lint_source = lint_path.read_text(encoding="utf-8")
+old = '"choice": {"float"}'
+new = '"choice": {"float", "int"}'
+if lint_source.count(old) != 1:
+    raise SystemExit("pinned AM choice-uniform lint anchor changed")
+lint_path.write_text(lint_source.replace(old, new, 1), encoding="utf-8")
