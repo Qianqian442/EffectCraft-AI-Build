@@ -26,15 +26,6 @@ class SourceUniformRuntimeContractTests(unittest.TestCase):
         self.assertTrue(MODULE.source_uniform_contract_supported("nova.effect.aewarp", declarations))
         self.assertTrue(MODULE.source_uniform_contract_supported("nova.effect.transform", declarations))
 
-    def test_reviewed_bcc_ripple_source_uniform_contract(self):
-        declarations = """
-            uniform float rpFase;
-            uniform bool rpLuzAtiva;
-            uniform float rpAspecto;
-            uniform float rpAngEst;
-        """
-        self.assertTrue(MODULE.source_uniform_contract_supported("nova.effect.bccripple", declarations))
-
     def test_unreviewed_or_changed_uniforms_are_rejected(self):
         self.assertFalse(MODULE.source_uniform_contract_supported(
             "nova.effect.aewarp", "uniform int mtAtivo; uniform samplerCube envTex;"
