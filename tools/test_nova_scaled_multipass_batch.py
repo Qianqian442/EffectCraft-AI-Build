@@ -50,29 +50,36 @@ expected_fixed_texture_batch = {
 
 expected_extended_pass_batch = {
     "nova.effect.deepglow",
-    "nova.effect.godrays",
-    "nova.effect.sautopaint",
     "nova.effect.unsharpmask",
     "nova.effect.bcclensblur",
-    "nova.effect.sedgerays",
-    "nova.effect.spsykoblobs",
     "nova.effect.szglow",
-    "nova.effect.sfilmdamage",
-    "nova.effect.heatdistortion",
-    "nova.effect.layerstyles",
-    "nova.effect.stextureflux",
     "nova.effect.bleed",
-    "nova.effect.stextureplasma",
 }
 blocked_examples = {
-    # This effect is genuinely stateful: it needs previous-frame history, audio,
-    # persistent state textures, and selected external layer textures. The current
-    # GLES executor only accepts current-content plus per-invocation pass buffers.
+    # Multi-frame/history/audio/state contract, external layers, and host acStateFresh.
     "nova.effect.datamoshpro",
-    "nova.effect.addgrain",          # requires an external layer/mask input and margin padding
+    # External selected layer texture (occlusion source is not bound by the current GLES host).
+    "nova.effect.godrays",
+    # External selected layer mask texture.
+    "nova.effect.heatdistortion",
+    # Backdrop plus conditional layer-pattern textures.
+    "nova.effect.layerstyles",
+    # External layer mask texture.
+    "nova.effect.sautopaint",
+    # External file-backed lookup textures and selected background/matte layers.
+    "nova.effect.sedgerays",
+    # External file-backed atlas / stamp textures.
+    "nova.effect.sfilmdamage",
+    # File-backed lookup atlas plus persistent cached state textures.
+    "nova.effect.spsykoblobs",
+    # File-backed lookup atlas.
+    "nova.effect.stextureflux",
+    # File-backed atlas, persistent cached state, and packed intermediate formats.
+    "nova.effect.stextureplasma",
+    "nova.effect.addgrain",          # requires external layer/mask inputs and margin padding
     "nova.effect.bcccrossglitch",    # requires image resources and fixed-size auxiliary textures
     "nova.effect.pedg",              # 29 passes exceed the bounded 16-pass mobile adapter
-    "nova.effect.ao",                # source XML is explicitly catalog-disabled
+    "nova.effect.ao",                # requires a layer depth-map input and is catalog-disabled
 }
 
 for xml, expected in (
@@ -161,7 +168,7 @@ with zipfile.ZipFile(archive) as zf:
             root,
             shader,
         )
-        if not accepted:
+        if not accepted and effect_id in expected_extended_pass_batch:
             import json, re
             params = root.find("params")
             nodes = list(params) if params is not None else []
@@ -217,9 +224,25 @@ with zipfile.ZipFile(archive) as zf:
                 print(f"EXPECTED_BATCH_EFFECT_REJECTED={effect_id}")
         else:
             assert not accepted, f"{effect_id} must remain blocked pending its missing runtime feature"
-            if effect_id == "nova.effect.datamoshpro":
-                texture_sources = {node.get("srcType", node.get("src", "")).lower() for node in list(params or []) if node.tag.lower() == "texture"}
-                assert {"history", "audio", "state", "layer"}.issubset(texture_sources), texture_sources
+            expected_sources = {
+                "nova.effect.datamoshpro": {"history", "audio", "state", "layer"},
+                "nova.effect.godrays": {"layer"},
+                "nova.effect.heatdistortion": {"layer"},
+                "nova.effect.layerstyles": {"backdrop", "layer"},
+                "nova.effect.sautopaint": {"layer"},
+                "nova.effect.sedgerays": {"image", "layer"},
+                "nova.effect.sfilmdamage": {"image"},
+                "nova.effect.spsykoblobs": {"image", "state"},
+                "nova.effect.stextureflux": {"image"},
+                "nova.effect.stextureplasma": {"image", "state"},
+            }
+            if effect_id in expected_sources:
+                texture_sources = {
+                    node.get("srcType", node.get("src", "")).lower()
+                    for node in (list(params) if params is not None else [])
+                    if node.tag.lower() == "texture"
+                }
+                assert expected_sources[effect_id].issubset(texture_sources), (effect_id, texture_sources)
 
 expected_all = expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch
 failed = sorted(expected_all - checked)
