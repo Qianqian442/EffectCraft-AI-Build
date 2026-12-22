@@ -121,6 +121,7 @@ unsafe extern "C" {
     fn glUniform2f(location: GLint, x: GLfloat, y: GLfloat);
     fn glUniform3f(location: GLint, x: GLfloat, y: GLfloat, z: GLfloat);
     fn glUniform4f(location: GLint, x: GLfloat, y: GLfloat, z: GLfloat, w: GLfloat);
+    fn glUniformMatrix3fv(location: GLint, count: GLsizei, transpose: u8, value: *const GLfloat);
     fn glUniformMatrix4fv(location: GLint, count: GLsizei, transpose: u8, value: *const GLfloat);
     fn glGenTextures(count: GLsizei, textures: *mut GLuint);
     fn glBindTexture(target: GLenum, texture: GLuint);
@@ -196,6 +197,11 @@ pub(super) fn render(
     params: &PluginParams,
     time: f64,
     frame_rate: f64,
+    layer_duration: f64,
+    progress: f64,
+    layer_size: [f32; 2],
+    layer_origin: [f32; 2],
+    screen_geometry: Option<super::ScreenGeometry>,
 ) -> Result<(), String> {
     GLES_STATE.with(|cell| {
         let mut slot = cell
@@ -207,7 +213,7 @@ pub(super) fn render(
         let state = slot
             .as_mut()
             .ok_or_else(|| "Nova GLES context could not be initialized".to_string())?;
-        state.render(definition, frame, params, time, frame_rate)
+        state.render(definition, frame, params, time, frame_rate, layer_duration, progress, layer_size, layer_origin, screen_geometry.as_ref())
     })
 }
 
@@ -383,6 +389,11 @@ impl GlesState {
         params: &PluginParams,
         time: f64,
         frame_rate: f64,
+        layer_duration: f64,
+        progress: f64,
+        layer_size: [f32; 2],
+        layer_origin: [f32; 2],
+        screen_geometry: Option<&super::ScreenGeometry>,
     ) -> Result<(), String> {
         let width = frame.width;
         let height = frame.height;
@@ -398,8 +409,71 @@ impl GlesState {
         if definition.passes.is_empty() {
             return Err("Nova effect has no render passes".to_string());
         }
+        let needs_screen_mapping = definition.uniforms.iter().any(|binding| matches!(
+            binding.name,
+            "acParaTela" | "acCentroDaCamada" | "acCentroDaCamadaNorm"
+                | "acTamanhoDaTela" | "acTamanhoDaCamada" | "acEntradaAlemDaTela"
+                | "acScreenSize" | "acLayerCenter" | "acLayerCenterNorm"
+                | "acLayerSize" | "acLayerSizeNorm" | "acCamera3D"
+                | "acCaixaDoTexto" | "acTamanhoDoTexto"
+        ));
+        if needs_screen_mapping && screen_geometry.is_none() {
+            return Err("Nova screen-space effect requires the renderer's real layer-to-composition transform".to_string());
+        }
+        let needs_location = definition.uniforms.iter().any(|binding| matches!(
+            binding.name, "acCentroDaCamada" | "acCentroDaCamadaNorm" | "acLayerCenter" | "acLayerCenterNorm"
+        ));
+        if needs_location && screen_geometry.and_then(|g| g.layer_location_norm).is_none() {
+            return Err("Nova screen-space effect requires the layer's real animated anchor position".to_string());
+        }
+        let needs_velocity = definition.uniforms.iter().any(|binding| binding.name == "acVelocity");
+        if needs_velocity && screen_geometry.and_then(|g| g.layer_velocity).is_none() {
+            return Err("Nova motion effect requires the layer's real per-frame velocity".to_string());
+        }
+        let needs_vox_camera = definition.uniforms.iter().any(|binding| binding.name == "acCamera3D");
+        if needs_vox_camera && screen_geometry.and_then(|g| g.active_camera_layer) != Some(false) {
+            return Err("Vox Pattern currently supports its built-in camera only; an active or unknown composition camera requires a real inverse view-projection adapter".to_string());
+        }
+        let needs_markr_text = definition.uniforms.iter().any(|binding| matches!(
+            binding.name, "acCaixaDoTexto" | "acTamanhoDoTexto"
+        ));
+        if needs_markr_text && (
+            screen_geometry.and_then(|g| g.text_box_norm).is_none()
+                || screen_geometry.and_then(|g| g.text_size).is_none()
+        ) {
+            return Err("MARKr requires the current text layer's animated glyph bounds and font size".to_string());
+        }
         if should_skip(definition.passes.last().ok_or_else(|| "missing final pass".to_string())?, params) {
             return Ok(());
+        }
+        if definition.textures.iter().any(|texture| texture.requires_float) && !self.float_fbo {
+            return Err(
+                "Nova effect requires a high-precision intermediate texture, but this device does not support a float render target."
+                    .to_string(),
+            );
+        }
+        let pass_dimensions: Vec<(u32, u32)> = definition.passes.iter().map(|pass| {
+            let fixed_dimensions = pass.targets.first().and_then(|target| {
+                definition.textures.iter().find(|texture| texture.name == *target)
+            });
+            if let Some(texture) = fixed_dimensions {
+                if texture.width > 0 && texture.height > 0 {
+                    return (texture.width, texture.height);
+                }
+            }
+            (scaled_dimension(width, pass.scale), scaled_dimension(height, pass.scale))
+        }).collect();
+        let bytes_per_pixel = if self.float_fbo { 16 } else { 4 };
+        if !super::nova_texture_allocation_is_safe(
+            width,
+            height,
+            &pass_dimensions,
+            bytes_per_pixel,
+        ) {
+            return Err(
+                "Nova multi-pass effect exceeds the safe Android GPU-memory budget at this resolution; lower the preview resolution."
+                    .to_string(),
+            );
         }
 
         unsafe {
@@ -424,7 +498,11 @@ impl GlesState {
             }
         }
 
-        let input_texture = self.create_input_texture(width, height, &straight, &mut temp)?;
+        let input_filter = definition.textures.iter()
+            .find(|texture| texture.name == "inputImg")
+            .map(|texture| texture.filter)
+            .unwrap_or(super::TextureFilter::Default);
+        let input_texture = self.create_input_texture(width, height, &straight, input_filter, &mut temp)?;
         let mut buffers: HashMap<&'static str, GLuint> = HashMap::new();
         for texture in definition.textures {
             let resolved = match texture.source {
@@ -443,9 +521,19 @@ impl GlesState {
                 continue;
             }
 
-            let pass_width = scaled_dimension(width, pass.scale);
-            let pass_height = scaled_dimension(height, pass.scale);
-            let output_texture = self.create_empty_texture(pass_width, pass_height, &mut temp)?;
+            let (pass_width, pass_height) = pass_dimensions[pass_index];
+            let target_texture = pass.targets.first().and_then(|target| {
+                definition.textures.iter().find(|texture| texture.name == *target)
+            });
+            let filter = target_texture.map(|texture| texture.filter).unwrap_or(super::TextureFilter::Default);
+            let requires_float = target_texture.map(|texture| texture.requires_float).unwrap_or(false);
+            let output_texture = self.create_empty_texture(
+                pass_width,
+                pass_height,
+                filter,
+                requires_float,
+                &mut temp,
+            )?;
             let framebuffer = self.create_framebuffer(output_texture, pass_width, pass_height, &mut temp)?;
 
             unsafe {
@@ -467,8 +555,13 @@ impl GlesState {
                 pass_height,
                 time,
                 frame_rate,
+                layer_duration,
                 pass_index as i32,
                 frame.scale,
+                progress,
+                layer_size,
+                layer_origin,
+                screen_geometry,
             );
 
             unsafe {
@@ -533,6 +626,7 @@ impl GlesState {
         width: u32,
         height: u32,
         pixels: &[f32],
+        filter: super::TextureFilter,
         temp: &mut TempObjects,
     ) -> Result<GLuint, String> {
         unsafe {
@@ -543,8 +637,8 @@ impl GlesState {
             }
             temp.textures.push(texture);
             glBindTexture(GL_TEXTURE_2D, texture);
-            let filter = if self.float_linear { GL_LINEAR } else { GL_NEAREST };
-            texture_parameters(filter);
+            let fallback_filter = if self.float_linear { GL_LINEAR } else { GL_NEAREST };
+            texture_parameters(resolve_texture_filter(filter, fallback_filter));
             glTexImage2D(
                 GL_TEXTURE_2D,
                 0,
@@ -565,8 +659,13 @@ impl GlesState {
         &self,
         width: u32,
         height: u32,
+        filter: super::TextureFilter,
+        requires_float: bool,
         temp: &mut TempObjects,
     ) -> Result<GLuint, String> {
+        if requires_float && !self.float_fbo {
+            return Err("Nova intermediate texture explicitly requires float precision".to_string());
+        }
         unsafe {
             let mut texture = 0;
             glGenTextures(1, &mut texture);
@@ -575,8 +674,8 @@ impl GlesState {
             }
             temp.textures.push(texture);
             glBindTexture(GL_TEXTURE_2D, texture);
-            let filter = if self.float_fbo && self.float_linear { GL_LINEAR } else { GL_NEAREST };
-            texture_parameters(filter);
+            let fallback_filter = if self.float_fbo && self.float_linear { GL_LINEAR } else { GL_NEAREST };
+            texture_parameters(resolve_texture_filter(filter, fallback_filter));
             let internal = if self.float_fbo { GL_RGBA32F } else { GL_RGBA8 };
             let pixel_type = if self.float_fbo { GL_FLOAT } else { GL_UNSIGNED_BYTE };
             glTexImage2D(
@@ -667,8 +766,13 @@ impl GlesState {
         pass_height: u32,
         time: f64,
         frame_rate: f64,
+        layer_duration: f64,
         pass_index: i32,
         scale: f64,
+        progress: f64,
+        layer_size: [f32; 2],
+        layer_origin: [f32; 2],
+        screen_geometry: Option<&super::ScreenGeometry>,
     ) {
         for binding in definition.uniforms {
             if matches!(binding.kind, UniformKind::Sampler2D) {
@@ -687,24 +791,85 @@ impl GlesState {
             let out_height = pass_height as f32;
             unsafe {
                 match binding.name {
-                    "acScreenSize" => glUniform2f(location, width, height),
+                    "acScreenSize" => {
+                        if let Some(g) = screen_geometry { glUniform2f(location, g.composition_size[0], g.composition_size[1]); }
+                        else { glUniform2f(location, width, height); }
+                    },
+                    "acPreviewSize" => glUniform2f(location, width, height),
                     "acResolution" | "iResolution" => glUniform2f(location, out_width, out_height),
                     "acTexelSize" => glUniform2f(location, 1.0 / out_width, 1.0 / out_height),
                     "acTime" => glUniform1f(location, time as f32),
                     "acFrameDuration" => glUniform1f(location, (1.0 / frame_rate.max(1.0)) as f32),
+                    "acDuracaoDaCamada" => glUniform1f(location, layer_duration as f32),
                     "acIterationCount" => glUniform1i(location, 1),
-                    "acEntradaDePe" => glUniform1i(location, if height > width { 1 } else { 0 }),
-                    "acShowGuides" => glUniform1i(location, 0),
-                    "acProgress" => {
-                        let progress = binding.params.first().map(|id| params.f(id)).unwrap_or(0.0);
-                        glUniform1f(location, progress as f32);
+                    "acProgress" => glUniform1f(location, progress.clamp(0.0, 1.0) as f32),
+                    "acAspect" => {
+                        if let Some(g) = screen_geometry { glUniform1f(location, g.composition_size[0] / g.composition_size[1].max(1.0)); }
+                        else { glUniform1f(location, width / height.max(1.0)); }
                     },
-                    "acAspect" => glUniform1f(location, width / height.max(1.0)),
                     "acEscalaDePixel" => glUniform1f(location, scale as f32),
                     "acPass" => glUniform1i(location, pass_index),
                     "acRascunho" => glUniform1i(location, 0),
-                    "acLayerSize" => glUniform2f(location, width, height),
-                    "acLayerCenter" => glUniform2f(location, width * 0.5, height * 0.5),
+                    "acLayerSize" => {
+                        if let Some(g) = screen_geometry { glUniform2f(location, g.layer_size_pixels[0], g.layer_size_pixels[1]); }
+                        else { glUniform2f(location, width, height); }
+                    },
+                    "acLayerCenter" => {
+                        if let Some(p) = screen_geometry.and_then(|g| g.layer_location_pixels) { glUniform2f(location, p[0], p[1]); }
+                    },
+                    "acTamanhoDaTela" => {
+                        if let Some(g) = screen_geometry { glUniform2f(location, g.composition_size[0], g.composition_size[1]); }
+                    },
+                    "acTamanhoDaCamada" => {
+                        if let Some(g) = screen_geometry { glUniform2f(location, g.layer_size_pixels[0], g.layer_size_pixels[1]); }
+                    },
+                    "acCentroDaCamada" | "acCentroDaCamadaNorm" => {
+                        if let Some(p) = screen_geometry.and_then(|g| g.layer_location_norm) { glUniform2f(location, p[0], p[1]); }
+                    },
+                    "acVelocity" => {
+                        if let Some(v) = screen_geometry.and_then(|g| g.layer_velocity) { glUniform2f(location, v[0], v[1]); }
+                    },
+                    "acEntradaAlemDaTela" => {
+                        if let Some(g) = screen_geometry { glUniform2f(location, g.input_expansion[0], g.input_expansion[1]); }
+                    },
+                    "acEntradaDePe" => {
+                        if let Some(g) = screen_geometry { glUniform1i(location, if g.input_upright { 1 } else { 0 }); }
+                    },
+                    "acParaTela" => {
+                        if let Some(g) = screen_geometry { glUniformMatrix3fv(location, 1, 0, g.transform.as_ptr()); }
+                    },
+                    // Source SDK center is normalized to the current buffer, with Y pointing up.
+                    "acLayerCenterNorm" => {
+                        if let Some(p) = screen_geometry.and_then(|g| g.layer_location_norm) { glUniform2f(location, p[0], p[1]); }
+                    },
+                    "acLayerSizeNorm" => {
+                        if let Some(g) = screen_geometry { glUniform2f(location, g.layer_size_norm[0], g.layer_size_norm[1]); }
+                        else { glUniform2f(location, layer_size[0], layer_size[1]); }
+                    },
+                    "acCamada" => glUniform2f(location, layer_size[0], layer_size[1]),
+                    "acCamadaOrigem" => glUniform2f(location, layer_origin[0], layer_origin[1]),
+                    "acCaixaDoTexto" => {
+                        if let Some(b) = screen_geometry.and_then(|g| g.text_box_norm) {
+                            glUniform4f(location, b[0], b[1], b[2], b[3]);
+                        }
+                    },
+                    "acTamanhoDoTexto" => {
+                        if let Some(size) = screen_geometry.and_then(|g| g.text_size) {
+                            glUniform1f(location, size);
+                        }
+                    },
+                    "acCamera3D" => glUniform1i(location, 0),
+                    "acCameraInvVP" => {
+                        // This identity sentinel is never consumed while acCamera3D is zero.
+                        let identity = [
+                            1.0, 0.0, 0.0, 0.0,
+                            0.0, 1.0, 0.0, 0.0,
+                            0.0, 0.0, 1.0, 0.0,
+                            0.0, 0.0, 0.0, 1.0,
+                        ];
+                        glUniformMatrix4fv(location, 1, 0, identity.as_ptr());
+                    },
+                    "acCameraOlho" | "acCameraOlhoNova" => glUniform3f(location, 0.0, 0.0, 0.0),
                     "acLayerToScreen" => {
                         let identity = [
                             1.0, 0.0, 0.0, 0.0,
@@ -768,7 +933,7 @@ impl GlesState {
                         glUniform4f(location, 0.0, 0.0, 0.0, 0.0);
                     }
                 }
-                UniformKind::Mat4 | UniformKind::Sampler2D => {}
+                UniformKind::Mat3 | UniformKind::Mat4 | UniformKind::Sampler2D => {}
             }
         }
     }
@@ -830,6 +995,14 @@ fn should_skip(pass: &PassSpec, params: &PluginParams) -> bool {
         }
     }
     false
+}
+
+fn resolve_texture_filter(filter: super::TextureFilter, fallback: GLint) -> GLint {
+    match filter {
+        super::TextureFilter::Default => fallback,
+        super::TextureFilter::Nearest => GL_NEAREST,
+        super::TextureFilter::Linear => GL_LINEAR,
+    }
 }
 
 fn texture_parameters(filter: GLint) {

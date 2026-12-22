@@ -472,6 +472,45 @@ pub trait EffectHost: Sync {
     /// `frames` stereo sample frames (interleaved L R …) of layer `id`'s audio starting at comp
     /// time `start` seconds, at `rate` Hz. `None` when the layer has no audio.
     fn audio(&self, id: u64, start: f64, frames: usize, rate: u32) -> Option<Vec<f32>>;
+    /// Audio for a window whose start is expressed in this effect's layer-time domain.
+    /// Hosts must map that time through the owning layer's stretch/offset before reading the
+    /// referenced audio layer. The default is unavailable rather than guessing that layer time
+    /// equals composition time.
+    fn audio_at_layer_time(&self, _id: u64, _layer_time: f64, _frames: usize, _rate: u32) -> Option<Vec<f32>> {
+        None
+    }
+    /// Visible layer-time interval in seconds (start, end), accounting for trim and stretch.
+    /// Hosts that cannot provide a reliable interval leave this unavailable.
+    fn layer_time_range(&self) -> Option<(f64, f64)> {
+        None
+    }
+    /// The effect-space to composition-pixel transform used by Alight Motion's
+    /// `acLayerToScreen` matrix uniform. Hosts without a reliable transform leave it unavailable.
+    fn layer_to_screen(&self) -> Option<[[f64; 3]; 3]> {
+        None
+    }
+
+    /// Composition dimensions in pixels. Hosts that cannot provide a reliable size leave this unavailable.
+    fn comp_size(&self) -> Option<[u32; 2]> {
+        None
+    }
+
+    /// The layer's animated anchor / location in composition pixels (Y down).
+    fn layer_location(&self) -> Option<[f64; 2]> {
+        None
+    }
+
+    /// Layer-anchor displacement over one composition frame in composition pixels (Y down).
+    fn layer_velocity(&self) -> Option<[f64; 2]> {
+        None
+    }
+
+    /// Current animated text glyph bounds in layer pixels [left, top, right, bottom]
+    /// and the largest active character font size. Unavailable for non-text/empty layers.
+    fn text_metrics(&self) -> Option<([f64; 4], f64)> {
+        None
+    }
+
     /// Layer `id` with its masks but none of its effects (a layer parameter's "Masks" choice).
     /// Defaults to the plain source.
     fn layer_masks(&self, id: u64) -> Option<LayerPixels> {

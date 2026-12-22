@@ -757,7 +757,8 @@ def verify_vendored_native_sources(repo_root: Path) -> dict[str, object]:
 def main() -> None:
     self_test_cpp_runtime_packaging()
     self_test_native_compile_sdk()
-    verify_vendored_native_sources(Path.cwd())
+    workspace_root = Path(os.environ.get("GITHUB_WORKSPACE", Path.cwd())).resolve()
+    verify_vendored_native_sources(workspace_root)
     absentmotion = Path(os.environ["ABSENTMOTION_DIR"]).resolve()
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
     for root in (absentmotion, capcraft):

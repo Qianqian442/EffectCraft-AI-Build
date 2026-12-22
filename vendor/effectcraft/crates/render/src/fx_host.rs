@@ -25,6 +25,22 @@ impl FxHost<'_, '_, '_> {
         }
         LayerPixels { buf, size }
     }
+
+    /// Position of the layer's animated anchor in composition pixels (Y down).
+    fn anchor_location_at(ctx: &EvalCtx<'_>, layer: &Layer) -> Option<[f64; 2]> {
+        let anchor = layer.transform()
+            .map(|tr| ctx.v3(layer, tr, "anchor", [0.0; 3]))
+            .unwrap_or([0.0; 3]);
+        let m = ctx.layer_to_comp(layer).0.0;
+        let x = m[0][0] * anchor[0] + m[0][1] * anchor[1] + m[0][2];
+        let y = m[1][0] * anchor[0] + m[1][1] * anchor[1] + m[1][2];
+        let w = m[2][0] * anchor[0] + m[2][1] * anchor[1] + m[2][2];
+        if !x.is_finite() || !y.is_finite() || !w.is_finite() || w.abs() <= 1e-9 {
+            return None;
+        }
+        let point = [x / w, y / w];
+        point.iter().all(|v| v.is_finite()).then_some(point)
+    }
 }
 
 /// The comp's camera and first light relative to `layer`, in its layer pixels (see
@@ -61,6 +77,73 @@ pub(crate) const MAX_FX_DEPTH: usize = 8;
 impl EffectHost for FxHost<'_, '_, '_> {
     fn original(&self) -> Option<&Buf> {
         self.original
+    }
+
+    fn layer_time_range(&self) -> Option<(f64, f64)> {
+        let start = self.layer.layer_time(self.layer.in_point).seconds();
+        let end = self.layer.layer_time(self.layer.out_point).seconds();
+        let span = end - start;
+        (start.is_finite() && end.is_finite() && span.is_finite() && span.abs() > 1e-9)
+            .then_some((start, end))
+    }
+
+    fn layer_to_screen(&self) -> Option<[[f64; 3]; 3]> {
+        if self.layer.switches.adjustment {
+            Some([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]])
+        } else {
+            Some(self.ctx.effect_to_comp(self.layer).0)
+        }
+    }
+
+    fn comp_size(&self) -> Option<[u32; 2]> {
+        Some([self.ctx.comp.width, self.ctx.comp.height])
+    }
+
+    fn layer_location(&self) -> Option<[f64; 2]> {
+        Self::anchor_location_at(self.ctx, self.layer)
+    }
+
+    fn layer_velocity(&self) -> Option<[f64; 2]> {
+        let fps = self.ctx.comp.frame_rate.as_f64();
+        let frame_span = 1.0 / fps;
+        let time = self.ctx.time.seconds();
+        let duration = self.ctx.comp.duration.seconds();
+        if !fps.is_finite() || !(1.0..=240.0).contains(&fps)
+            || !time.is_finite() || !duration.is_finite() || duration <= 0.0
+        {
+            return None;
+        }
+        let start = (time - frame_span * 0.5).clamp(0.0, duration);
+        let end = (time + frame_span * 0.5).clamp(0.0, duration);
+        let sampled_span = end - start;
+        if sampled_span <= 1e-9 {
+            return Some([0.0, 0.0]);
+        }
+        let before = Self::anchor_location_at(&self.ctx.at(Tick::from_seconds_f64(start)), self.layer)?;
+        let after = Self::anchor_location_at(&self.ctx.at(Tick::from_seconds_f64(end)), self.layer)?;
+        let factor = frame_span / sampled_span;
+        let velocity = [
+            (after[0] - before[0]) * factor,
+            (after[1] - before[1]) * factor,
+        ];
+        velocity.iter().all(|v| v.is_finite() && v.abs() <= 1_000_000.0).then_some(velocity)
+    }
+
+    fn text_metrics(&self) -> Option<([f64; 4], f64)> {
+        let geom = crate::text::text_geom(self.ctx, self.layer)?;
+        let paths: Vec<_> = geom.glyphs.iter().map(|glyph| glyph.path()).collect();
+        let bounds = effectcraft_path::bounds(&paths)?;
+        let font_size = geom.doc.runs().iter()
+            .map(|run| run.style.size)
+            .filter(|size| size.is_finite() && *size > 0.0)
+            .fold(0.0_f64, f64::max);
+        let rect = [bounds.x0, bounds.y0, bounds.x1, bounds.y1];
+        if font_size <= 0.0 || rect.iter().any(|v| !v.is_finite())
+            || rect[2] <= rect[0] || rect[3] <= rect[1]
+        {
+            return None;
+        }
+        Some((rect, font_size))
     }
 
     fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {
@@ -105,6 +188,16 @@ impl EffectHost for FxHost<'_, '_, '_> {
         }
         let st = other.layer_time(Tick::from_seconds_f64(start));
         self.r.footage.audio(item, f, st, frames, rate)
+    }
+
+    fn audio_at_layer_time(&self, id: u64, layer_time: f64, frames: usize, rate: u32) -> Option<Vec<f32>> {
+        if !layer_time.is_finite() || frames == 0 || rate == 0 {
+            return None;
+        }
+        // EffectCtx::time is layer time. Convert it through the running layer's time map first;
+        // audio() then maps composition time into the referenced footage layer's own time.
+        let comp_time = self.layer.comp_time(Tick::from_seconds_f64(layer_time)).seconds();
+        self.audio(id, comp_time, frames, rate)
     }
 
     fn self_at(&self, layer_time: f64, effects: usize) -> Option<Buf> {

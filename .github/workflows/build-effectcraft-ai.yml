@@ -147,6 +147,15 @@ on:
       - '.github/scripts/import_kadro_effects_to_capcraft.py'
       - '.github/scripts/import_nova_effects_to_capcraft.py'
       - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/scripts/install_nova_android_effect_runtime.py'
+      - 'vendor/effectcraft/crates/effects/src/nova_runtime.rs'
+      - 'vendor/effectcraft/crates/effects/src/nova_runtime/gles.rs'
+      - 'vendor/effectcraft/crates/render/src/fx_host.rs'
+      - 'vendor/effectcraft/crates/effects/build.rs'
+      - 'tests/test_nova_*_adapter.py'
+      - 'tools/test_nova_scaled_multipass_batch.py'
+      - 'tools/test_nova_progress_host_installer.py'
+      - 'tools/test_nova_geometry_host_installer.py'
       - '.github/scripts/integrate_nova_native_effects.py'
       - '.github/scripts/generate_nova_effect_covers.py'
       - '.github/scripts/import_nova_effects_to_am.py'
@@ -943,8 +952,17 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/install_nova_android_effect_runtime.py
           python3 build-assets/.github/scripts/install_nova_android_effect_runtime.py
           python3 build-assets/.github/scripts/install_nova_android_effect_runtime.py
+          python3 -m unittest discover -s build-assets/tests -p 'test_nova_*_adapter.py' -v
+          python3 build-assets/tools/test_nova_scaled_multipass_batch.py vendor/nova-effects-source/Nova效果库-完整提取.zip
+          python3 build-assets/tools/test_nova_progress_host_installer.py
+          python3 build-assets/tools/test_nova_geometry_host_installer.py
           grep -Fq 'AE_NOVA_ANDROID_GLES_RUNTIME_V1' "$EFFECTCRAFT_DIR/crates/effects/build.rs"
           grep -Fq 'mod nova_runtime;' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
+          grep -Fq 'fn layer_to_screen(&self)' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
+          grep -Fq 'fn layer_velocity(&self)' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
+          grep -Fq 'fn text_metrics(&self)' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
+          grep -Fq 'nova_multipass_allocation_is_safe' "$EFFECTCRAFT_DIR/crates/effects/src/nova_runtime.rs"
+          grep -Fq 'MAX_GPU_BYTES: u64 = 128 * 1024 * 1024' "$EFFECTCRAFT_DIR/crates/effects/src/nova_runtime.rs"
           test -s "$EFFECTCRAFT_DIR/crates/effects/src/nova_runtime/gles.rs"
           test -s "$EFFECTCRAFT_DIR/.ae-build/nova-source/Nova效果库-完整提取.zip"
           test -s "$EFFECTCRAFT_DIR/tools/build_nova_effect_runtime.py"

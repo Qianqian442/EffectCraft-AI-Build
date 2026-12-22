@@ -29,9 +29,10 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
     runtime_rs = source / "nova_runtime.rs"
     gles_rs = source / "nova_runtime/gles.rs"
     build_rs = root / "vendor/effectcraft/crates/effects/build.rs"
+    host_rs = root / "vendor/effectcraft/crates/render/src/fx_host.rs"
     importer = root / ".github/scripts/build_nova_effect_runtime.py"
     archive = root / "vendor/nova-effects-source" / ARCHIVE_NAME
-    required = (runtime_rs, gles_rs, build_rs, importer, archive)
+    required = (runtime_rs, gles_rs, build_rs, host_rs, importer, archive)
     for path in required:
         if not path.is_file() or path.stat().st_size == 0:
             raise SystemExit(f"Nova runtime input is missing or empty: {path}")
@@ -62,6 +63,231 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
     archive_dir = effectcraft / ".ae-build/nova-source"
     archive_dir.mkdir(parents=True, exist_ok=True)
     (archive_dir / ARCHIVE_NAME).write_bytes(archive.read_bytes())
+
+
+def patch_effect_host_time_range(effectcraft: Path) -> None:
+    """Expose the real visible layer-time interval to Nova progress effects."""
+    trait_path = effectcraft / "crates/effects/src/lib.rs"
+    trait_source = trait_path.read_text(encoding="utf-8")
+    signature = "fn layer_time_range(&self) -> Option<(f64, f64)>"
+    if signature not in trait_source:
+        anchor = """    fn original(&self) -> Option<&Buf> {
+        None
+    }
+
+"""
+        method = """    /// Returns the in-point to out-point interval in layer seconds, preserving stretch direction.
+    fn layer_time_range(&self) -> Option<(f64, f64)> {
+        None
+    }
+
+"""
+        trait_source = replace_once(
+            trait_source, anchor, anchor + method, "EffectHost layer-time capability declaration"
+        )
+        trait_path.write_text(trait_source, encoding="utf-8")
+    elif "pub trait EffectHost" not in trait_source:
+        raise SystemExit("Existing EffectHost layer_time_range declaration is incompatible")
+
+    host_path = effectcraft / "crates/render/src/fx_host.rs"
+    host_source = host_path.read_text(encoding="utf-8")
+    required = (
+        "self.layer.layer_time(self.layer.in_point).seconds()",
+        "self.layer.layer_time(self.layer.out_point).seconds()",
+        "let span = end - start;",
+        "span.abs() > 1e-9",
+        ".then_some((start, end))",
+    )
+    if signature in host_source:
+        missing = [token for token in required if token not in host_source]
+        if missing:
+            raise SystemExit("Existing layer_time_range implementation is incompatible: " + "; ".join(missing))
+        return
+
+    method = """    fn layer_time_range(&self) -> Option<(f64, f64)> {
+        let start = self.layer.layer_time(self.layer.in_point).seconds();
+        let end = self.layer.layer_time(self.layer.out_point).seconds();
+        let span = end - start;
+        (start.is_finite() && end.is_finite() && span.is_finite() && span.abs() > 1e-9)
+            .then_some((start, end))
+    }
+
+"""
+    anchor = """    fn original(&self) -> Option<&Buf> {
+        self.original
+    }
+
+    fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {"""
+    replacement = """    fn original(&self) -> Option<&Buf> {
+        self.original
+    }
+
+""" + method + """    fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {"""
+    host_source = replace_once(host_source, anchor, replacement, "EffectHost visible layer-time interval")
+    host_path.write_text(host_source, encoding="utf-8")
+
+
+
+
+def patch_effect_host_geometry_trait(effectcraft: Path) -> None:
+    """Expose the real composition/layer geometry needed by Nova screen-space shaders."""
+    path = effectcraft / "crates/effects/src/lib.rs"
+    source = path.read_text(encoding="utf-8")
+    anchor = "    fn audio(&self, id: u64, start: f64, frames: usize, rate: u32) -> Option<Vec<f32>>;\n"
+    methods = (
+        ("fn audio_at_layer_time(", """    /// Audio for a window expressed in the running effect's layer-time domain.
+    fn audio_at_layer_time(&self, _id: u64, _layer_time: f64, _frames: usize, _rate: u32) -> Option<Vec<f32>> {
+        None
+    }
+
+"""),
+        ("fn layer_to_screen(", """    /// Effect-space to composition-pixel transform for screen-space effect uniforms.
+    fn layer_to_screen(&self) -> Option<[[f64; 3]; 3]> {
+        None
+    }
+
+"""),
+        ("fn comp_size(", """    /// Composition dimensions in pixels.
+    fn comp_size(&self) -> Option<[u32; 2]> {
+        None
+    }
+
+"""),
+        ("fn layer_location(", """    /// Animated layer anchor in composition pixels (Y down).
+    fn layer_location(&self) -> Option<[f64; 2]> {
+        None
+    }
+
+"""),
+        ("fn layer_velocity(", """    /// Anchor displacement over one composition frame in composition pixels (Y down).
+    fn layer_velocity(&self) -> Option<[f64; 2]> {
+        None
+    }
+
+"""),
+        ("fn text_metrics(", """    /// Animated text glyph bounds [left, top, right, bottom] and maximum active font size.
+    fn text_metrics(&self) -> Option<([f64; 4], f64)> {
+        None
+    }
+
+"""),
+    )
+    missing = [block for signature, block in methods if signature not in source]
+    if not missing:
+        return
+    if source.count(anchor) != 1:
+        raise SystemExit("Cannot uniquely locate EffectHost::audio declaration for screen geometry methods")
+    source = source.replace(anchor, anchor + "".join(missing), 1)
+    path.write_text(source, encoding="utf-8")
+
+
+def patch_effect_host_spatial_bridge(effectcraft: Path, source_host_path: Path) -> None:
+    """Install live transform, anchor velocity, text bounds and layer-time audio bridges."""
+    target = effectcraft / "crates/render/src/fx_host.rs"
+    host = target.read_text(encoding="utf-8")
+    reference = source_host_path.read_text(encoding="utf-8")
+
+    def extract(start: str, end: str, label: str) -> str:
+        a = reference.find(start)
+        b = reference.find(end, a + len(start)) if a >= 0 else -1
+        if a < 0 or b < 0:
+            raise SystemExit(f"Cannot extract {label} from the pinned renderer source")
+        return reference[a:b].rstrip() + "\n\n"
+
+    helper_signature = "    fn anchor_location_at("
+    if helper_signature not in host:
+        anchor_method = extract(
+            helper_signature,
+            "\n}\n\n/// The comp's camera",
+            "animated layer anchor transform helper",
+        )
+        insertion = "        LayerPixels { buf, size }\n    }\n}\n\n/// The comp's camera"
+        replacement = "        LayerPixels { buf, size }\n    }\n\n" + anchor_method + "}\n\n/// The comp's camera"
+        if host.count(insertion) != 1:
+            raise SystemExit("Cannot uniquely locate FxHost::pixels for animated anchor helper")
+        host = host.replace(insertion, replacement, 1)
+
+    method_specs = (
+        ("fn layer_to_screen(", "    fn layer_to_screen(", "    fn comp_size(", "composition transform"),
+        ("fn comp_size(", "    fn comp_size(", "    fn layer_location(", "composition dimensions"),
+        ("fn layer_location(", "    fn layer_location(", "    fn layer_velocity(", "animated layer location"),
+        ("fn layer_velocity(", "    fn layer_velocity(", "    fn text_metrics(", "animated layer velocity"),
+        ("fn text_metrics(", "    fn text_metrics(", "    fn particles(", "animated text bounds"),
+    )
+    missing_methods = []
+    for signature, start, end, label in method_specs:
+        if signature not in host:
+            missing_methods.append(extract(start, end, label))
+    if missing_methods:
+        anchor = "    fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {"
+        if host.count(anchor) != 1:
+            raise SystemExit("Cannot uniquely locate FxHost::particles for screen geometry methods")
+        host = host.replace(anchor, "".join(missing_methods) + anchor, 1)
+
+    if "fn audio_at_layer_time(" not in host:
+        audio_method = extract(
+            "    fn audio_at_layer_time(",
+            "    fn self_at(",
+            "layer-time audio mapping",
+        )
+        anchor = "    fn self_at("
+        if host.count(anchor) != 1:
+            raise SystemExit("Cannot uniquely locate FxHost::self_at for layer-time audio method")
+        host = host.replace(anchor, audio_method + anchor, 1)
+
+    required = (
+        "fn anchor_location_at(",
+        "fn layer_time_range(",
+        "fn layer_to_screen(",
+        "fn comp_size(",
+        "fn layer_location(",
+        "fn layer_velocity(",
+        "fn text_metrics(",
+        "fn audio_at_layer_time(",
+    )
+    missing = [signature for signature in required if signature not in host]
+    if missing:
+        raise SystemExit("Nova spatial host bridge is incomplete: " + "; ".join(missing))
+    target.write_text(host, encoding="utf-8")
+
+
+def patch_effect_cache_dependencies(root: Path, effectcraft: Path) -> None:
+    """Merge Nova's time- and composition-dependent effect IDs into the real cache keys."""
+    import re
+    source_path = root / "vendor/effectcraft/crates/effects/src/lib.rs"
+    target_path = effectcraft / "crates/effects/src/lib.rs"
+    reference = source_path.read_text(encoding="utf-8")
+    target = target_path.read_text(encoding="utf-8")
+    for name in ("READS_COMP_SCENE", "TIME_DEPENDENT"):
+        pattern = re.compile(
+            rf"(pub const {name}: &\[&str\] = &\[)([\s\S]*?)(\];)"
+        )
+        source_match = pattern.search(reference)
+        target_match = pattern.search(target)
+        if source_match is None or target_match is None:
+            raise SystemExit(f"Cannot locate {name} cache dependency table")
+        source_ids = list(dict.fromkeys(re.findall(r'"([^"]+)"', source_match.group(2))))
+        target_ids = set(re.findall(r'"([^"]+)"', target_match.group(2)))
+        missing = [effect_id for effect_id in source_ids if effect_id not in target_ids]
+        if missing:
+            addition = "".join(f'\n    "{effect_id}",' for effect_id in missing)
+            insert_at = target_match.end(2)
+            target = target[:insert_at] + addition + target[insert_at:]
+    target_path.write_text(target, encoding="utf-8")
+
+
+def patch_workspace_lints(effectcraft: Path) -> None:
+    path = effectcraft / "Cargo.toml"
+    source = path.read_text(encoding="utf-8")
+    old = 'unsafe_code = "forbid"'
+    new = 'unsafe_code = "deny"'
+    if old in source:
+        if source.count(old) != 1:
+            raise SystemExit("Expected exactly one workspace unsafe_code lint")
+        source = source.replace(old, new, 1)
+    elif new not in source:
+        raise SystemExit("Cannot locate workspace unsafe_code lint in EffectCraft Cargo.toml")
+    path.write_text(source, encoding="utf-8")
 
 
 def patch_effect_registry(effectcraft: Path) -> None:
@@ -162,10 +388,16 @@ def main() -> None:
         raise SystemExit(f"The actual EffectCraft Android source is missing: {effectcraft}")
 
     install_runtime(root, effectcraft)
+    patch_effect_host_time_range(effectcraft)
+    patch_effect_host_geometry_trait(effectcraft)
+    patch_effect_host_spatial_bridge(effectcraft, root / "vendor/effectcraft/crates/render/src/fx_host.rs")
+    patch_effect_cache_dependencies(root, effectcraft)
+    patch_workspace_lints(effectcraft)
     patch_effect_registry(effectcraft)
 
     lib = (effectcraft / "crates/effects/src/lib.rs").read_text(encoding="utf-8")
     runtime = (effectcraft / "crates/effects/src/nova_runtime.rs").read_text(encoding="utf-8")
+    host = (effectcraft / "crates/render/src/fx_host.rs").read_text(encoding="utf-8")
     build = (effectcraft / "crates/effects/build.rs").read_text(encoding="utf-8")
     required = (
         "mod nova_runtime;",
@@ -173,6 +405,29 @@ def main() -> None:
         "fn find(id: &str)",
         "AE_NOVA_ANDROID_GLES_RUNTIME_V1",
     )
+    trait_requirements = (
+        "pub trait EffectHost",
+        "fn layer_time_range(&self) -> Option<(f64, f64)>",
+        "fn layer(&self, id: u64, masks_and_effects: bool)",
+    )
+    missing_trait = [token for token in trait_requirements if token not in lib]
+    if missing_trait:
+        raise SystemExit("Nova EffectHost progress capability is missing from the trait: " + "; ".join(missing_trait))
+    host_requirements = (
+        "fn layer_time_range(&self) -> Option<(f64, f64)>",
+        "self.layer.layer_time(self.layer.in_point).seconds()",
+        "self.layer.layer_time(self.layer.out_point).seconds()",
+        "fn anchor_location_at(",
+        "fn layer_to_screen(&self)",
+        "fn comp_size(&self)",
+        "fn layer_location(&self)",
+        "fn layer_velocity(&self)",
+        "fn text_metrics(&self)",
+        "fn audio_at_layer_time(&self",
+    )
+    missing_host = [token for token in host_requirements if token not in host]
+    if missing_host:
+        raise SystemExit("Nova timeline progress host integration is incomplete: " + "; ".join(missing_host))
     if "AE_NOVA_ANDROID_GLES_RUNTIME_V1" not in build:
         build = build.replace(
             "fn main() -> Result<(), Box<dyn std::error::Error>> {",
@@ -185,6 +440,14 @@ def main() -> None:
         raise SystemExit("Nova runtime registry wiring is incomplete: " + "; ".join(missing))
     if "nova_runtime::catalog_only()" in lib:
         raise SystemExit("Metadata-only rows must not be exposed as applicable effects.")
+    for token in (
+        "struct ScreenGeometry",
+        "MAX_PASSES: usize = 16",
+        "MAX_GPU_BYTES: u64 = 128 * 1024 * 1024",
+        "nova_multipass_allocation_is_safe",
+    ):
+        if token not in runtime:
+            raise SystemExit("Bounded Nova multipass runtime is incomplete: " + token)
     if not (effectcraft / ".ae-build/nova-source" / ARCHIVE_NAME).is_file():
         raise SystemExit("Nova source archive was not staged for the actual Android build.")
     if not (effectcraft / "tools/build_nova_effect_runtime.py").is_file():
