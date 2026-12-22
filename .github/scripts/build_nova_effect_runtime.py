@@ -987,6 +987,7 @@ SOURCE_UNIFORM_RUNTIME_CONTRACTS = {
 }
 
 def source_uniform_contract_supported(effect_id: str, shader_source: str) -> bool:
+    shader_source = strip_glsl_comments(shader_source)
     expected = SOURCE_UNIFORM_RUNTIME_CONTRACTS.get(effect_id)
     if expected is None:
         return not re.search(r"\buniform\b", shader_source)
