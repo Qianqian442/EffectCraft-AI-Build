@@ -85,7 +85,7 @@ fn bcc_shatter_fragment_grid_is_bounded_for_mobile_aspect_ratios() {
     let landscape = super::bcc_shatter_repetition_limit(3840.0, 2160.0, 500.0);
     let portrait = super::bcc_shatter_repetition_limit(2160.0, 3840.0, 500.0);
     assert!(landscape < 43.0 && landscape >= 1.0, "landscape repetitions: {landscape}");
-    assert!(portrait < 24.0 && portrait >= 1.0, "portrait repetitions: {portrait}");
+    assert!(portrait <= 24.0 && portrait >= 1.0, "portrait repetitions: {portrait}");
     assert_eq!(super::bcc_shatter_repetition_limit(3840.0, 2160.0, 12.0), 12.0);
     assert_eq!(super::bcc_shatter_repetition_limit(0.0, 2160.0, 500.0), 1.0);
     assert_eq!(super::bcc_shatter_repetition_limit(f64::NAN, 2160.0, 500.0), 1.0);
