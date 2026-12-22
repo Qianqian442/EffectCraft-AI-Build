@@ -9,7 +9,7 @@ use effectcraft_project::ParamUi;
 
 use crate::{Buf, EffectCtx, EffectSpec, col, num, p, slider};
 
-pub(crate) const CITY_SDF_EFFECT_ID: &str = "com.alightcreative.effects.city_sdf";
+pub(crate) const CITY_SDF_EFFECT_ID: &str = "com.alightcreative.effects.city_sdf_procedural";
 const CITY_CELL: f64 = 4.2;
 const CITY_MAX_DISTANCE: f64 = 110.0;
 
