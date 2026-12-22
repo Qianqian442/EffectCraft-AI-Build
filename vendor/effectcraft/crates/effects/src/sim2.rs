@@ -41,6 +41,21 @@ use shatter::SHATTER_PATTERNS;
 pub use surfaces::{CausticsSetup, WavePlan, Waves, caustics_setup, wave_world_plan};
 
 
+/// Bound the BCC fragment grid by source-frame aspect ratio on mobile.
+pub(crate) fn bcc_shatter_repetition_limit(width: f64, height: f64, requested: f64) -> f64 {
+    const MAX_BASE_CELLS: f64 = 1024.0;
+    const MAX_REPETITIONS: f64 = 500.0;
+
+    if !width.is_finite() || !height.is_finite() || !requested.is_finite()
+        || width <= 0.0 || height <= 0.0
+    {
+        return 1.0;
+    }
+    let aspect = (width / height).clamp(0.1, 10.0);
+    let limit = (MAX_BASE_CELLS * aspect).sqrt().clamp(1.0, MAX_REPETITIONS);
+    requested.clamp(1.0, limit)
+}
+
 // NOVA_BCC_IMAGE_SHATTER_ADAPTER_V1
 /// Independent BCC-style 3D image shatter adapter using EffectCraft's existing
 /// perspective polygon-shatter renderer. It does not clone BCC's proprietary DLL.
@@ -60,7 +75,8 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     // renderer still caps its generated grid at 500 cells for mobile safety.
     let count_scale=[1.0,3.1623,10.0,31.6228,100.0][count_mode.min(4) as usize];
     let extra=1.0+ctx.params.f("shatterExtra").clamp(0.0,100.0)/200.0;
-    let reps=((width/grid).ceil()*(density/100.0).max(0.1)*count_scale*extra).clamp(1.0,500.0);
+    let requested_reps=((width/grid).ceil()*(density/100.0).max(0.1)*count_scale*extra).clamp(1.0,500.0);
+    let reps=bcc_shatter_repetition_limit(width,ctx.layer_size[1].max(1.0),requested_reps);
     let pattern=match ctx.params.e("shatter"){0=>10,1=>11,2=>12,3=>13,_=>14};
     // BCC point controls are normalized to the source layer bounds.
     let center_v=ctx.params.v2("centerOfVelocity");
