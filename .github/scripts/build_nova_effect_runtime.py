@@ -700,6 +700,14 @@ def normalize_single_pass_gles_shader_source(shader_source: str, texture_ids: se
             f"texture({texture_id},",
             shader_source,
         )
+        # Legacy helper calls may pass a wrapped image as a sampler argument,
+        # e.g. BlurH(inputImg.texture, uv, ...). The host binds this input as
+        # sampler2D, so lower the wrapper field at the call site as well.
+        shader_source = re.sub(
+            rf"\b{escaped}\s*\.\s*texture\b",
+            texture_id,
+            shader_source,
+        )
     # Legacy helper calls also occur inside functions that accept a sampler2D
     # parameter (for example BlurH(sampler2D source, ...)). Normalize those
     # sampler arguments too, rather than assuming every call names inputImg.
