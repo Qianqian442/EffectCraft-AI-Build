@@ -687,8 +687,8 @@ mod tests {
         ).expect("valid host transform");
         assert!((geometry.layer_center_buffer[0] - 0.5).abs() < 1e-6);
         assert!((geometry.layer_center_buffer[1] - 0.5).abs() < 1e-6);
-        assert!((geometry.layer_center_norm[0] - 0.6).abs() < 1e-6);
-        assert!((geometry.layer_center_norm[1] - 0.3).abs() < 1e-6);
+        assert!((geometry.layer_location_norm[0] - 0.6).abs() < 1e-6);
+        assert!((geometry.layer_location_norm[1] - 0.3).abs() < 1e-6);
         assert_eq!(geometry.composition_size, [100.0, 100.0]);
         assert_eq!(geometry.layer_size_pixels, [100.0, 100.0]);
         assert_eq!(geometry.input_expansion, [2.0, 2.0]);
