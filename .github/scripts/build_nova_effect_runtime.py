@@ -472,6 +472,45 @@ def texture_uses_transparent_fallback(node: ET.Element) -> bool:
     return source == "content" and node.get("empty") == "transparent"
 
 
+CITY_SDF_SOURCE_ID = "com.alightcreative.effects.city_sdf"
+
+
+def single_pass_runtime_texture_ids(
+    textures: list[ET.Element],
+    effect_id: str,
+) -> list[str] | None:
+    """Return exact sampler IDs accepted by the single-pass GLES host.
+
+    Besides ordinary content aliases, the original 3D City shader is allowed one
+    bundled equirectangular environment image. Its filename, sampler ID, source
+    type, and control input are pinned; arbitrary external paths remain blocked.
+    """
+    if effect_id != CITY_SDF_SOURCE_ID:
+        return single_pass_content_texture_ids(textures)
+    if len(textures) != 2:
+        return None
+    by_id = {node.get("id"): node for node in textures}
+    if set(by_id) != {"inputImg", "envTex"}:
+        return None
+    content_ids = single_pass_content_texture_ids([by_id["inputImg"]])
+    if content_ids != ["inputImg"]:
+        return None
+    environment = by_id["envTex"]
+    if (
+        environment.get("srcType") != "image"
+        or environment.get("src") != "textures/cubemaps.png"
+        or set(environment.attrib) - {"id", "src", "srcType", "label"}
+    ):
+        return None
+    return ["inputImg", "envTex"]
+
+
+def runtime_texture_source(effect_id: str, node: ET.Element) -> str:
+    if effect_id == CITY_SDF_SOURCE_ID and node.get("id") == "envTex":
+        return "CityEnvironment"
+    return "Buffer"
+
+
 def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | None:
     """Return sampler IDs for content inputs with explicitly modeled empty fallbacks."""
     if not textures:
@@ -1021,7 +1060,7 @@ def is_auto_gles_candidate(
         node for node in nodes
         if node.tag.lower() not in ("texture", "section", "tip")
     ]
-    texture_ids = single_pass_content_texture_ids(textures)
+    texture_ids = single_pass_runtime_texture_ids(textures, effect_id)
     if texture_ids is None:
         return False
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
@@ -1101,7 +1140,7 @@ def auto_gles_candidate_rejection_reason(
     nodes = list(params_node) if params_node is not None else []
     textures = [node for node in nodes if node.tag.lower() == "texture"]
     controls = [node for node in nodes if node.tag.lower() not in ("texture", "section", "tip")]
-    texture_ids = single_pass_content_texture_ids(textures)
+    texture_ids = single_pass_runtime_texture_ids(textures, effect_id)
     if texture_ids is None:
         return "texture_contract_not_content_alias_inputs"
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
@@ -1573,7 +1612,7 @@ def main() -> int:
                                 node for node in (list(params_for_textures) if params_for_textures is not None else [])
                                 if node.tag.lower() == "texture"
                             ]
-                            alias_ids = single_pass_content_texture_ids(texture_inputs)
+                            alias_ids = single_pass_runtime_texture_ids(texture_inputs, effect_id)
                             if alias_ids is not None:
                                 shader_source = normalize_single_pass_gles_shader_source(
                                     shader_source, set(alias_ids)
@@ -1727,7 +1766,7 @@ def main() -> int:
                         }
                         if texture_runtime_scale(input_texture_nodes[0]) != 1.0:
                             raise ValueError(f"{effect_id}: scaled content input is not supported")
-                    elif single_pass_content_texture_ids(texture_nodes) is None:
+                    elif single_pass_runtime_texture_ids(texture_nodes, effect_id) is None:
                         raise ValueError(f"{effect_id}: single-pass textures must be unique aliases of the current content frame")
                     expected_param_ids = []
                     for node in control_nodes:
@@ -1750,8 +1789,9 @@ def main() -> int:
                     for texture_node in texture_nodes:
                         texture_name = texture_node.get("id")
                         declarations.append(f"uniform sampler2D {texture_name};")
+                        sampler_source = runtime_texture_source(effect_id, texture_node)
                         uniform_rows.append(
-                            f'UniformBinding {{ name: "{texture_name}", kind: UniformKind::Sampler2D, texture_source: Some(TextureSource::Buffer), params: &[] }}'
+                            f'UniformBinding {{ name: "{texture_name}", kind: UniformKind::Sampler2D, texture_source: Some(TextureSource::{sampler_source}), params: &[] }}'
                         )
                     for node in control_nodes:
                         control_type = node.tag.lower()
@@ -1866,7 +1906,7 @@ def main() -> int:
                     else:
                         pass_source = "    passes: &[PassSpec { scale: 1.0, targets: &[], skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[] }],\n"
                         texture_rows = [
-                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, '
+                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::{runtime_texture_source(effect_id, node)}, '
                             f'scale: 1.0, width: 0, height: 0, filter: TextureFilter::Default, requires_float: false, '
                             f'empty_transparent: {str(texture_uses_transparent_fallback(node)).lower()} }}'
                             for node in texture_nodes
