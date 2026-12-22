@@ -2767,7 +2767,7 @@ jobs:
         run: |
           set -euo pipefail
           test -s "build-assets/vendor/nova-effects-source/Nova效果库-完整提取.zip"
-          test -s "build-assets/vendor/effectcraft/crates/effects/assets/nova-city-environment.jpg"
+          test -s "build-assets/vendor/effectcraft/crates/effects/assets/nova-city-environment.png"
           python3 -m py_compile build-assets/.github/scripts/install_nova_android_effect_runtime.py
           python3 -m unittest discover -s build-assets/tests -p "test_nova_city_environment_asset_adapter.py" -v
           python3 build-assets/.github/scripts/install_nova_android_effect_runtime.py
