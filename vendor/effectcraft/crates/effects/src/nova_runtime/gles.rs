@@ -892,18 +892,6 @@ impl GlesState {
                         ];
                         glUniformMatrix4fv(location, 1, 0, identity.as_ptr());
                     }
-                    // BCC Ripple's source-side uniforms are derived from its native controls
-                    // and the current frame geometry; they are not user-facing parameters.
-                    "rpFase" => glUniform1f(
-                        location,
-                        (params.f("phase") + time * params.f("speed") * 360.0) as f32,
-                    ),
-                    "rpLuzAtiva" => glUniform1i(
-                        location,
-                        if params.f("lightLevel") > 0.0 { 1 } else { 0 },
-                    ),
-                    "rpAspecto" => glUniform1f(location, width / height.max(1.0)),
-                    "rpAngEst" => glUniform1f(location, params.f("stretchAngle") as f32),
                     _ => self.set_parameter_uniform(location, binding, params, width, height),
                 }
             }
