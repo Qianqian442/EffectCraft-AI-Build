@@ -1093,6 +1093,9 @@ jobs:
           test "$(find "$SOURCE_ROOT/effects_xml" -maxdepth 1 -type f -name '*.xml' | wc -l)" -eq 1997
           test -s "$SOURCE_ROOT/effects_catalog.csv"
           cp "$SOURCE_ROOT/LICENSE" "$RUNNER_TEMP/NOVA-EFFECTS-MIT-LICENSE.txt"
+          # Use the directory that actually contains effects_xml and effects_catalog.csv.
+          # SOURCE is initially only the scratch extraction directory for nested archives.
+          SOURCE="$SOURCE_ROOT"
           echo "NOVA_SOURCE_ROOT=$SOURCE_ROOT" >> "$GITHUB_ENV"
           echo "NOVA_AM_SKSL_DIR=$SKSL_OUT" >> "$GITHUB_ENV"
 
