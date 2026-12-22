@@ -62,8 +62,11 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     let extra=1.0+ctx.params.f("shatterExtra").clamp(0.0,100.0)/200.0;
     let reps=((width/grid).ceil()*(density/100.0).max(0.1)*count_scale*extra).clamp(1.0,500.0);
     let pattern=match ctx.params.e("shatter"){0=>10,1=>11,2=>12,3=>13,_=>14};
-    let origin=ctx.params.v2("centerOfVelocity");
-    let gravity_origin=ctx.params.v2("centerOfGravity");
+    // BCC point controls are normalized to the source layer bounds.
+    let center_v=ctx.params.v2("centerOfVelocity");
+    let center_g=ctx.params.v2("centerOfGravity");
+    let origin=[center_v[0]*ctx.layer_size[0],center_v[1]*ctx.layer_size[1]];
+    let gravity_origin=[center_g[0]*ctx.layer_size[0],center_g[1]*ctx.layer_size[1]];
     let radius=(ctx.params.f("radius")/width).clamp(0.0,4.0);
     let scatter=ctx.params.f("scatter").abs();
     let automate_gain=match ctx.params.e("automate"){1=>2.0,2=>1.0,3=>0.5,4=>-2.0,5=>-1.0,6=>-0.5,_=>1.0};
@@ -116,6 +119,12 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
 
     // Keep source-only controls in the simulation context so the 3D fragment
     // renderer can apply their native motion, scale, wipe, and appearance behavior.
+    sc!("bcc3d/scatter",ctx.params.f("scatter"));
+    sc!("bcc3d/automate",ctx.params.e("automate") as f64);
+    sc!("bcc3d/explosion",ctx.params.e("explosion") as f64);
+    sc!("bcc3d/velocity",ctx.params.e("velocity") as f64);
+    sc!("bcc3d/velocity3d",ctx.params.e("velocity3d") as f64);
+    sc!("bcc3d/positionVariance",ctx.params.f("positionVariance"));
     sc!("bcc3d/size",ctx.params.f("size"));
     sc!("bcc3d/sizeVariance",ctx.params.f("sizeVariance"));
     sc!("bcc3d/xyRatio",ctx.params.f("xyRatio"));
@@ -132,6 +141,7 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     en!("bcc3d/velocity3d",ctx.params.e("velocity3d"));
     en!("bcc3d/gravityType",ctx.params.e("gravityType"));
     en!("bcc3d/wipe",ctx.params.e("wipe"));
+    sc!("bcc3d/invertGradient",if ctx.params.b("invertGradient"){1.0}else{0.0});
     sc!("bcc3d/wipeAngle",ctx.params.f("wipeAngle"));
     sc!("bcc3d/wipeSpeed",ctx.params.f("wipeSpeed"));
     let params=Params{values};
