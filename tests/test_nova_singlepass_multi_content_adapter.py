@@ -46,6 +46,16 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertNotIn("texture2DCv", normalized)
         self.assertNotIn("gl_FragColor", normalized)
 
+    def test_normalizes_wrapped_sampler_passed_to_legacy_helper(self):
+        source = (
+            "vec4 BlurH(sampler2D source, vec2 uv) { return texture(source, uv); } "
+            "void main() { vec2 uv = acScreenNorm; "
+            "fragColor = BlurH(inputImg.texture, uv); }"
+        )
+        normalized = runtime.normalize_single_pass_gles_shader_source(source, {"inputImg"})
+        self.assertIn("BlurH(inputImg, uv)", normalized)
+        self.assertNotIn("inputImg.texture", normalized)
+
     def test_normalizes_legacy_texture_size_and_reserved_sample_identifier(self):
         source = (
             "vec4 sample(vec2 uv) { return texture(inputImg, uv); } "
