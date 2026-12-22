@@ -312,7 +312,7 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
         ((pr.f("bcc3d/xyRatio") + 100.0) / 105.0).clamp(0.01, 4.0)
     } else { 1.0 };
     let bcc_size_variance = if bcc_mode {
-        (pr.f("bcc3d/sizeVariance").max(0.0) / 100.0).clamp(0.0, 5.0)
+        (pr.f("bcc3d/sizeVariance") / 100.0).clamp(-0.999, 5.0)
     } else { 0.0 };
     let bcc_opacity = if bcc_mode { (pr.f("bcc3d/opacity") / 100.0).clamp(0.0, 1.0) } else { 1.0 };
     let bcc_opacity_variance = if bcc_mode {
@@ -415,6 +415,7 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
             if mxx < 0.0 || mxy < 0.0 || mnx > lw || mny > lh || key == u32::MAX {
                 return out.into_iter();
             }
+            let i = key;
             let mut pc_c = centre(lp);
             if bcc_mode {
                 let variance = (pr.f("bcc3d/positionVariance") / 1000.0).clamp(0.0, 1.0) * cell;
@@ -423,7 +424,6 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
             }
             let (gsum, gn) = groups[&key];
             let gc = [gsum[0] / gn, gsum[1] / gn];
-            let i = key;
             // Broken when inside a force sphere (centred `depth` in front of the layer).
             let mut v = [0.0f64; 3];
             let mut broken = false;
