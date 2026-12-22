@@ -51,14 +51,17 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     macro_rules! en{($id:expr,$v:expr)=>{values.insert($id.to_string(),Value::Enum($v));};}
     macro_rules! pt{($id:expr,$v:expr)=>{values.insert($id.to_string(),Value::Vec2($v));};}
     macro_rules! co{($id:expr,$v:expr)=>{values.insert($id.to_string(),Value::Color($v.map(|channel|channel as f64)));};}
+    values.insert("bcc3d/adapter".to_string(), Value::Bool(true));
     let width=ctx.layer_size[0].max(1.0);
     let density=ctx.params.f("density").clamp(0.0,300.0);
     let grid=ctx.params.f("grid").clamp(1.0,300.0);
     let count_mode=ctx.params.e("particleX");
-    let count_scale=[0.35,0.55,0.8,1.0,1.25][count_mode.min(4) as usize];
+    // Particle X is a multiplier, not a cosmetic preset. The downstream fragment
+    // renderer still caps its generated grid at 500 cells for mobile safety.
+    let count_scale=[1.0,3.1623,10.0,31.6228,100.0][count_mode.min(4) as usize];
     let extra=1.0+ctx.params.f("shatterExtra").clamp(0.0,100.0)/200.0;
     let reps=((width/grid).ceil()*(density/100.0).max(0.1)*count_scale*extra).clamp(1.0,500.0);
-    let pattern=match ctx.params.e("shatter"){0=>3,1=>1,2=>0,3=>4,_=>1};
+    let pattern=match ctx.params.e("shatter"){0=>10,1=>11,2=>12,3=>13,_=>14};
     let origin=ctx.params.v2("centerOfVelocity");
     let gravity_origin=ctx.params.v2("centerOfGravity");
     let radius=(ctx.params.f("radius")/width).clamp(0.0,4.0);
@@ -77,7 +80,7 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
         |(if ctx.params.f("rotZ").abs()>0.01{4}else{0});
     let tumble_axis=match axis_mask{1=>2,2=>3,4=>4,3=>5,5=>6,6=>7,_=>0};
     let velocity_angle=ctx.params.f("velocityAngle")+match velocity_mode{4=>90.0,5=>-90.0,_=>0.0};
-    let mut seed=ctx.params.f("seed").round() as i64;if seed<0{seed=-seed;}
+    let seed=ctx.params.f("seed").round() as i64;
     en!("view",0);en!("render",0);en!("shape/pattern",pattern);sc!("shape/repetitions",reps);
     sc!("shape/direction",velocity_angle);pt!("shape/origin",origin);
     sc!("shape/extrusionDepth",(ctx.params.f("size")/2000.0).clamp(0.0,1.0));
@@ -110,6 +113,27 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     sc!("material/highlightSharpness",36.0);
     co!("textures/color",ctx.params.color("lightColor"));sc!("textures/opacity",(ctx.params.f("opacity")/100.0).clamp(0.0,1.0));
     sc!("randomSeed",seed as f64);
+
+    // Keep source-only controls in the simulation context so the 3D fragment
+    // renderer can apply their native motion, scale, wipe, and appearance behavior.
+    sc!("bcc3d/size",ctx.params.f("size"));
+    sc!("bcc3d/sizeVariance",ctx.params.f("sizeVariance"));
+    sc!("bcc3d/xyRatio",ctx.params.f("xyRatio"));
+    sc!("bcc3d/opacity",ctx.params.f("opacity"));
+    sc!("bcc3d/opacityVariance",ctx.params.f("opacityVariance"));
+    sc!("bcc3d/frameSize",ctx.params.f("frameSize"));
+    sc!("bcc3d/suppression",ctx.params.f("suppression"));
+    sc!("bcc3d/chaosWind",ctx.params.f("chaosWind"));
+    sc!("bcc3d/rotX",ctx.params.f("rotX"));
+    sc!("bcc3d/rotY",ctx.params.f("rotY"));
+    sc!("bcc3d/rotZ",ctx.params.f("rotZ"));
+    sc!("bcc3d/rotateVariance",ctx.params.f("rotateVariance"));
+    en!("bcc3d/rotateMode",ctx.params.e("rotateMode"));
+    en!("bcc3d/velocity3d",ctx.params.e("velocity3d"));
+    en!("bcc3d/gravityType",ctx.params.e("gravityType"));
+    en!("bcc3d/wipe",ctx.params.e("wipe"));
+    sc!("bcc3d/wipeAngle",ctx.params.f("wipeAngle"));
+    sc!("bcc3d/wipeSpeed",ctx.params.f("wipeSpeed"));
     let params=Params{values};
     let env=EffectEnv{masks:ctx.env.masks,host:ctx.env.host,comp_time:ctx.env.comp_time,frame_rate:ctx.env.frame_rate,
         effect_index:ctx.env.effect_index,working_space:ctx.env.working_space,working_linear:ctx.env.working_linear,
