@@ -92,10 +92,19 @@ fn bcc_3d_image_shatter_is_registered_with_its_native_controls() {
     let b = run(ID, &[], src.clone(), 0.5);
     assert_eq!(a, b, "the same seed and frame must render deterministically");
     assert_eq!((a.width, a.height), (src.width, src.height));
+    assert!(sum_diff(&a, &src) > 0.1, "the native shatter entry must alter the source image");
     assert!(
         a.data.iter().all(|pixel| pixel.iter().all(|value| value.is_finite())),
         "the fragment renderer must not emit non-finite pixels"
     );
+    for mode in 0..5 {
+        let rendered = run(ID, &[("shatter", Value::Enum(mode))], src.clone(), 0.5);
+        assert_eq!((rendered.width, rendered.height), (src.width, src.height));
+        assert!(
+            rendered.data.iter().all(|pixel| pixel.iter().all(|value| value.is_finite())),
+            "cut mode {mode} must not emit non-finite pixels"
+        );
+    }
 }
 
 #[test]
