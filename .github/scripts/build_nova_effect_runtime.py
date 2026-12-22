@@ -989,9 +989,9 @@ SOURCE_UNIFORM_RUNTIME_CONTRACTS = {
 def source_uniform_contract_supported(effect_id: str, shader_source: str) -> bool:
     expected = SOURCE_UNIFORM_RUNTIME_CONTRACTS.get(effect_id)
     if expected is None:
-        return not re.search(r"\\buniform\\b", shader_source)
+        return not re.search(r"\buniform\b", shader_source)
     declarations = re.findall(
-        r"\\buniform\\s+(float|int|bool|vec2)\\s+([A-Za-z_]\\w*)\\s*;",
+        r"\buniform\s+(float|int|bool|vec2)\s+([A-Za-z_]\w*)\s*;",
         shader_source,
     )
     actual = {name: kind for kind, name in declarations}
