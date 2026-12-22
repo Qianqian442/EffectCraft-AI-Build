@@ -22,6 +22,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
 chrono = { workspace = true }
+image = { workspace = true }
 
 [dev-dependencies]
 effectcraft-time = { workspace = true }
