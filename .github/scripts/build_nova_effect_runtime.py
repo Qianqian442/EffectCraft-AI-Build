@@ -997,12 +997,12 @@ def source_uniform_contract_supported(effect_id: str, shader_source: str) -> boo
 
 
 def is_auto_gles_candidate(
-    effect_id: str,
     source_stage: str,
     source_impl: str,
     pass_count: int,
     xml_root: ET.Element | None,
     shader_source: str,
+    effect_id: str = "",
 ) -> bool:
     """Conservative structural gate for one-input, one-pass GLES3 image shaders."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
@@ -1080,12 +1080,12 @@ def is_auto_gles_candidate(
 
 
 def auto_gles_candidate_rejection_reason(
-    effect_id: str,
     source_stage: str,
     source_impl: str,
     pass_count: int,
     xml_root: ET.Element | None,
     shader_source: str,
+    effect_id: str = "",
 ) -> str:
     """Explain why a single-pass image GLSL candidate is not in the GLES runtime."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
@@ -1645,7 +1645,8 @@ def main() -> int:
 
                 manifest_json = json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
                 is_single_pass_runtime = is_auto_gles_candidate(
-                    effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
+                    source_stage, source_impl, pass_count, xml_root, shader_source,
+                    effect_id=effect_id,
                 )
                 is_multipass_runtime = is_auto_gles_multipass_candidate(
                     effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
@@ -1656,7 +1657,8 @@ def main() -> int:
                     and not is_single_pass_runtime
                 ):
                     rejection_reason = auto_gles_candidate_rejection_reason(
-                        effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
+                        source_stage, source_impl, pass_count, xml_root, shader_source,
+                        effect_id=effect_id,
                     )
                     single_pass_rejection_counts[rejection_reason] = single_pass_rejection_counts.get(rejection_reason, 0) + 1
                     single_pass_rejection_ids.setdefault(rejection_reason, []).append(effect_id)
