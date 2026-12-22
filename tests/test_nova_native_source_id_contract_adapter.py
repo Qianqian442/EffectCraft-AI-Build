@@ -19,6 +19,10 @@ class NativeSourceIdOverrideTests(unittest.TestCase):
         source_id = "nova.effect.bcc3dimageshatter"
         self.assertEqual(MODULE.NATIVE_SOURCE_ID_OVERRIDES.get(source_id), source_id)
 
+    def test_source_city_keeps_its_original_stable_id_for_the_gles_effect(self):
+        source_id = "com.alightcreative.effects.city_sdf"
+        self.assertEqual(MODULE.NATIVE_SOURCE_ID_OVERRIDES.get(source_id), source_id)
+
 
 if __name__ == "__main__":
     unittest.main()
