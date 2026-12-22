@@ -383,7 +383,7 @@ jobs:
           assert set(expected_runnable).issubset(set(report['runnable_source_ids'])), report
           assert len(report['runnable_multipass_source_ids']) >= 60, report
           assert set(expected_two_pass).issubset(set(report['runnable_multipass_source_ids'])), report
-          assert 'nova.effect.szglow' not in report['runnable_multipass_source_ids'], '10-pass effect must remain catalog-only under the Android memory guard'
+          assert 'nova.effect.szglow' in report['runnable_multipass_source_ids'], '10-pass effect is within the bounded 16-pass adapter; runtime texture memory is guarded at 128 MiB'
           assert report['catalog_only_effects'] == 1991 - report['runnable_effects'], report
           assert report['discoverable_effect_entries'] == 1991, report
           assert report['excluded_controller_effects'] == 6, report

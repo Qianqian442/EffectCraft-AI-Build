@@ -54,7 +54,6 @@ expected_extended_pass_batch = {
     "nova.effect.sautopaint",
     "nova.effect.unsharpmask",
     "nova.effect.bcclensblur",
-    "nova.effect.datamoshpro",
     "nova.effect.sedgerays",
     "nova.effect.spsykoblobs",
     "nova.effect.szglow",
@@ -66,6 +65,10 @@ expected_extended_pass_batch = {
     "nova.effect.stextureplasma",
 }
 blocked_examples = {
+    # This effect is genuinely stateful: it needs previous-frame history, audio,
+    # persistent state textures, and selected external layer textures. The current
+    # GLES executor only accepts current-content plus per-invocation pass buffers.
+    "nova.effect.datamoshpro",
     "nova.effect.addgrain",          # requires an external layer/mask input and margin padding
     "nova.effect.bcccrossglitch",    # requires image resources and fixed-size auxiliary textures
     "nova.effect.pedg",              # 29 passes exceed the bounded 16-pass mobile adapter
@@ -182,6 +185,9 @@ with zipfile.ZipFile(archive) as zf:
             checked.add(effect_id)
         else:
             assert not accepted, f"{effect_id} must remain blocked pending its missing runtime feature"
+            if effect_id == "nova.effect.datamoshpro":
+                texture_sources = {node.get("srcType", node.get("src", "")).lower() for node in list(params or []) if node.tag.lower() == "texture"}
+                assert {"history", "audio", "state", "layer"}.issubset(texture_sources), texture_sources
 
 expected_all = expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch
 assert checked == expected_all
