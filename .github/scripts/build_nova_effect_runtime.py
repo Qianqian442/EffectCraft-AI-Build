@@ -473,6 +473,27 @@ def texture_uses_transparent_fallback(node: ET.Element) -> bool:
 
 
 CITY_SDF_SOURCE_ID = "com.alightcreative.effects.city_sdf"
+CITY_SDF_PARAM_LABELS = {
+    "time": "时间",
+    "camX": "摄像机位置 X",
+    "camY": "摄像机位置 Y",
+    "camZ": "摄像机位置 Z",
+    "yawDeg": "摄像机水平角度",
+    "pitchDeg": "摄像机俯仰角度",
+    "autoRotate": "自动旋转",
+    "rotateSpeed": "自动旋转速度",
+    "placeLayer": "在场景中放置当前图层",
+    "objPosX": "图层位置 X",
+    "objPosY": "图层位置 Y",
+    "objPosZ": "图层位置 Z",
+    "objYaw": "图层水平旋转",
+    "objPitch": "图层俯仰旋转",
+    "objRoll": "图层翻滚旋转",
+    "objWidth": "图层宽度",
+    "objHeight": "图层高度",
+    "objScale": "图层缩放",
+    "objOpacity": "图层不透明度",
+}
 
 
 def single_pass_runtime_texture_ids(
@@ -1626,6 +1647,10 @@ def main() -> int:
                             except (ValueError, KeyError, TypeError):
                                 continue
                             for param in parsed:
+                                if effect_id == CITY_SDF_SOURCE_ID:
+                                    param["name"] = CITY_SDF_PARAM_LABELS.get(param["id"], param["name"])
+                                    if param["id"] == "placeLayer":
+                                        param["options"] = ["关闭", "开启"]
                                 if param["id"] in seen_params:
                                     continue
                                 seen_params.add(param["id"])
@@ -1637,7 +1662,11 @@ def main() -> int:
                     except (KeyError, ET.ParseError, UnicodeDecodeError):
                         pass
 
-                source_name = item.get("name_en") or item.get("name") or effect_id
+                source_name = (
+                    "三维城市"
+                    if effect_id == CITY_SDF_SOURCE_ID
+                    else item.get("name_en") or item.get("name") or effect_id
+                )
                 raw_category = (item.get("category") or "other").strip().lower()
                 source_stage = (item.get("stage") or "image").strip().lower()
                 source_impl = (item.get("impl") or "none").strip().lower()
@@ -1668,7 +1697,11 @@ def main() -> int:
                     import hashlib
                     key += "-" + hashlib.sha1(effect_id.encode("utf-8")).hexdigest()[:8]
                 seen_keys.add(key)
-                display_name = f"Nova · {source_name} ({effect_id.split('.')[-1]})"
+                display_name = (
+                    "三维城市（环境映射）"
+                    if effect_id == CITY_SDF_SOURCE_ID
+                    else f"Nova · {source_name} ({effect_id.split('.')[-1]})"
+                )
                 manifest = {
                     "api": 1,
                     "id": "nova." + key[5:],
