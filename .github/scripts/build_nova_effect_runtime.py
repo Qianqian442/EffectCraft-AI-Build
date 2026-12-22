@@ -1036,7 +1036,7 @@ def is_auto_gles_candidate(
         return False
     # This runtime generates the host and parameter uniform declarations itself.
     # Extension/version directives would be placed after generated precision declarations.
-    if re.search(r"\buniform\b", shader_source):
+    if not source_uniform_contract_supported(effect_id, shader_source):
         return False
     if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
         return False
@@ -1114,7 +1114,7 @@ def auto_gles_candidate_rejection_reason(
         return "invalid_parameter_id"
     if len(set(ids)) != len(ids):
         return "duplicate_parameter_id"
-    if re.search(r"\buniform\b", shader_source):
+    if not source_uniform_contract_supported(effect_id, shader_source):
         return "source_declares_uniforms"
     if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
         return "shader_version_or_extension_directive"
