@@ -48,7 +48,7 @@ def install_runtime(root: Path, effectcraft: Path) -> None:
     # include_bytes! is resolved relative to nova_runtime.rs in this target tree.
     target_assets = effectcraft / "crates/effects/assets"
     target_assets.mkdir(parents=True, exist_ok=True)
-    (target_assets / "nova-city-environment.jpg").write_bytes(city_environment.read_bytes())
+    (target_assets / "nova-city-environment.png").write_bytes(city_environment.read_bytes())
 
     # The source tree is checked out independently of vendor/effectcraft. Make
     # sure the target crate and its workspace declare the image decoder feature.
