@@ -12,6 +12,7 @@ mod gles;
 #[derive(Clone, Copy)]
 enum TextureSource {
     Buffer,
+    CityEnvironment,
 }
 
 /// Actual composition mapping for source effects that operate in screen space.
@@ -91,6 +92,8 @@ pub(super) struct NovaDefinition {
     textures: &'static [TextureSpec],
     uniforms: &'static [UniformBinding],
 }
+
+const NOVA_CITY_ENVIRONMENT_JPEG: &[u8] = include_bytes!("../assets/nova-city-environment.jpg");
 
 include!(concat!(env!("OUT_DIR"), "/nova_effects_generated.rs"));
 include!(concat!(env!("OUT_DIR"), "/nova_catalog_only_generated.rs"));
