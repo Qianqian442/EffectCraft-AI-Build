@@ -161,25 +161,54 @@ with zipfile.ZipFile(archive) as zf:
             root,
             shader,
         )
-        if effect_id == "nova.effect.datamoshpro" and not accepted:
-            import json
-            textures = [node for node in list(params or []) if node.tag.lower() == "texture"]
-            controls = [node for node in list(params or []) if node.tag.lower() not in ("texture", "section", "tip")]
+        if not accepted and (effect_id == "nova.effect.datamoshpro" or effect_id in expected_extended_pass_batch):
+            import json, re
+            params = root.find("params")
+            nodes = list(params) if params is not None else []
+            textures = [node for node in nodes if node.tag.lower() == "texture"]
+            controls = [node for node in nodes if node.tag.lower() not in ("texture", "section", "tip")]
+            pass_nodes = list(root.find("passes")) if root.find("passes") is not None else []
+            buffer_ids = {node.get("id") for node in textures if node.get("srcType", node.get("src", "")).lower() == "buffer"}
+            pass_targets = [[v.strip() for v in (node.get("target") or "").split(",") if v.strip()] for node in pass_nodes]
+            sampler_names = sorted(set(re.findall(r"\b(?:texture|textureLod|textureGrad|textureGather|texelFetch|textureSize)\s*\(\s*([A-Za-z_]\w*)\s*,", shader)))
+            host_tokens = sorted(builder.unresolved_gles_host_tokens(builder.normalize_gles_host_symbols(builder.strip_glsl_comments(shader))))
             diagnostic = {
                 "source_id": effect_id,
-                "catalog_row": row,
-                "xml_root": root.attrib,
                 "texture_nodes": [node.attrib for node in textures],
-                "control_nodes": [{"tag": node.tag, **node.attrib} for node in controls],
-                "passes": [node.attrib for node in list(root.find("passes") or [])],
+                "control_tags": sorted({node.tag.lower() for node in controls}),
+                "control_count": len(controls),
                 "pass_count": pass_count,
+                "passes": [node.attrib for node in pass_nodes],
+                "pass_targets": pass_targets,
+                "buffer_ids": sorted(buffer_ids),
+                "pass_target_set": sorted({target for group in pass_targets for target in group}),
+                "unknown_texture_attributes": [
+                    {"id": node.get("id"), "attrs": sorted(set(node.attrib) - {
+                        "id", "src", "srcType", "scale", "downsample", "width", "height",
+                        "filter", "precision", "label", "group", "empty",
+                    })}
+                    for node in textures
+                    if set(node.attrib) - {
+                        "id", "src", "srcType", "scale", "downsample", "width", "height",
+                        "filter", "precision", "label", "group", "empty",
+                    }
+                ],
+                "texture_source_types": sorted({node.get("srcType", node.get("src", "")).lower() for node in textures}),
                 "acPass_used": "acPass" in shader,
-                "source_uniform": "uniform" in shader,
-                "version_or_extension": bool(__import__("re").search(r"(?m)^\s*#(?:version|extension)\b", shader)),
-                "cube_array_or_image_ops": bool(__import__("re").search(r"\b(?:samplerCube|sampler2DArray|imageStore|imageLoad)\b", shader)),
-                "shader_prefix": shader[:8000],
+                "sampler_names": sampler_names,
+                "host_tokens": host_tokens[:80],
+                "has_source_uniform": bool(re.search(r"\buniform\b", shader)),
+                "has_version_or_extension": bool(re.search(r"(?m)^\s*#(?:version|extension)\b", shader)),
+                "has_cube_array_or_image_ops": bool(re.search(r"\b(?:samplerCube|sampler2DArray|imageStore|imageLoad)\b", shader)),
+                "unknown_private_symbols": sorted(
+                    set(re.findall(r"\b_[A-Za-z]\w*\b", shader))
+                    - set(re.findall(r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234])\s+(_[A-Za-z]\w*)", shader))
+                    - set(re.findall(r"(?m)^\s*#define\s+(_[A-Za-z]\w*)", shader))
+                    - {node.get("id") for node in controls}
+                )[:80],
+                "shader_prefix": shader[:1800],
             }
-            print("DATAMOSHPRO_MULTIPASS_DIAGNOSTIC=" + json.dumps(diagnostic, ensure_ascii=False))
+            print("NOVA_MULTIPASS_REJECTION_DIAGNOSTIC=" + json.dumps(diagnostic, ensure_ascii=False))
         if effect_id in expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch:
             assert accepted, f"{effect_id} did not enter the scale/fixed-buffer multipass adapter"
             checked.add(effect_id)
