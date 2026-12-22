@@ -108,6 +108,10 @@ fn bcc_3d_image_shatter_is_registered_with_its_native_controls() {
     let zero_variance = run(ID, &[("sizeVariance", num(0.0))], src.clone(), 0.5);
     let negative_variance = run(ID, &[("sizeVariance", num(-50.0))], src.clone(), 0.5);
     assert_ne!(zero_variance, negative_variance, "negative size variance must affect fragment sizes");
+    let default_seed = run(ID, &[("seed", num(0.0))], src.clone(), 0.5);
+    let negative_seed = run(ID, &[("seed", num(-1.0))], src.clone(), 0.5);
+    assert_eq!(negative_seed, run(ID, &[("seed", num(-1.0))], src.clone(), 0.5));
+    assert_ne!(default_seed, negative_seed, "negative random seeds must not collapse to zero");
     let original_mix = run(ID, &[("mixWithOriginal", num(100.0))], src.clone(), 0.5);
     assert_eq!(original_mix, src, "100% original mix must restore the source image");
 }
