@@ -473,6 +473,11 @@ def texture_uses_transparent_fallback(node: ET.Element) -> bool:
 
 
 CITY_SDF_SOURCE_ID = "com.alightcreative.effects.city_sdf"
+# These source IDs are already backed by a dedicated native renderer in the engine.
+# Preserve their original stable ID so the metadata-only Nova row does not duplicate it.
+NATIVE_SOURCE_ID_OVERRIDES = {
+    "nova.effect.bcc3dimageshatter": "nova.effect.bcc3dimageshatter",
+}
 CITY_SDF_PARAM_LABELS = {
     "time": "时间",
     "camX": "摄像机位置 X",
@@ -1704,7 +1709,7 @@ def main() -> int:
                 )
                 manifest = {
                     "api": 1,
-                    "id": "nova." + key[5:],
+                    "id": NATIVE_SOURCE_ID_OVERRIDES.get(effect_id, "nova." + key[5:]),
                     "name": display_name,
                     "category": category_label,
                     "version": "catalogue",
