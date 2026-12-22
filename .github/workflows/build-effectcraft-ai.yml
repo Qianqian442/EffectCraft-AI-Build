@@ -1126,7 +1126,15 @@ jobs:
           git -C "$SKIA" fetch -q --depth 1 origin 95ee33d7ec7791ab9c071675710a14fe6408ae4f
           git -C "$SKIA" checkout -q --detach FETCH_HEAD
           test "$(git -C "$SKIA" rev-parse HEAD)" = "95ee33d7ec7791ab9c071675710a14fe6408ae4f"
-          bash absentmotion/tools/sksl_check/build.sh
+          # The pinned Skia helper lists the macOS executable-path source unconditionally.
+          # This workflow runs on Ubuntu; select Skia's Linux implementation before compiling.
+          SKSL_BUILD="absentmotion/tools/sksl_check/build.sh"
+          test "$(grep -Fc 'src/utils/SkGetExecutablePath_mac.cpp' "$SKSL_BUILD")" -eq 1
+          test -f absentmotion/third_party/skia/src/utils/SkGetExecutablePath_linux.cpp
+          sed -i 's@src/utils/SkGetExecutablePath_mac.cpp@src/utils/SkGetExecutablePath_linux.cpp@' "$SKSL_BUILD"
+          ! grep -Fq 'SkGetExecutablePath_mac.cpp' "$SKSL_BUILD"
+          grep -Fq 'SkGetExecutablePath_linux.cpp' "$SKSL_BUILD"
+          bash "$SKSL_BUILD"
           test -x absentmotion/build/sksl_check/sksl_check
 
           EFFECT_CHECK="$RUNNER_TEMP/nova-am-native-check"
