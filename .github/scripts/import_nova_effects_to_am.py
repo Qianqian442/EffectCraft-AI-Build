@@ -537,13 +537,17 @@ def apply_native_am_sksl_conversion(
     if not report_path.is_file():
         raise SystemExit(f"AM SkSL conversion report is missing: {report_path}")
     report_rows = json.loads(report_path.read_text(encoding="utf-8"))
-    by_source = {
-        str(row.get("source_id", "")).strip().casefold(): row
-        for row in report_rows
-        if row.get("source_id")
-    }
-    if len(by_source) != len([row for row in report_rows if row.get("source_id")]):
-        raise SystemExit("AM SkSL converter produced duplicate source IDs")
+    # The upstream converter decodes hexadecimal aliases before writing convert.json.
+    # The source catalogue keeps those alias IDs immutable, so several converter rows
+    # can legitimately share one decoded engine ID. Join by the original XML filename.
+    by_file = {}
+    for row in report_rows:
+        source_file = str(row.get("file", "")).strip().casefold()
+        if not source_file:
+            continue
+        if source_file in by_file:
+            raise SystemExit(f"AM SkSL converter produced duplicate source filenames: {source_file}")
+        by_file[source_file] = row
 
     expected = {
         str(item.get("source_id", "")).strip().casefold(): item
@@ -552,6 +556,12 @@ def apply_native_am_sksl_conversion(
     }
     if len(expected) != len(catalog_items):
         raise SystemExit("The shared Nova visual catalogue contains missing or duplicate source IDs")
+    expected_files = [
+        str(item.get("source_file", "")).strip().casefold()
+        for item in catalog_items
+    ]
+    if any(not value for value in expected_files) or len(set(expected_files)) != len(expected_files):
+        raise SystemExit("The shared Nova catalogue is missing unique source filenames required for AM SkSL matching")
 
     linked: dict[str, Path] = {}
     index_path = effects_dir / "index.json"
@@ -577,7 +587,16 @@ def apply_native_am_sksl_conversion(
     missing_conversion = 0
     converted_ids: list[str] = []
     for source_identity, item in expected.items():
-        row = by_source.get(source_identity)
+        source_file = str(item.get("source_file", "")).strip().casefold()
+        row = by_file.get(source_file)
+        if row:
+            expected_xml_id = str(item.get("source_xml_id") or item.get("source_id") or "").strip().casefold()
+            converter_xml_id = str(row.get("source_id", "")).strip().casefold()
+            if not expected_xml_id or converter_xml_id != expected_xml_id:
+                raise SystemExit(
+                    f"{item.get('source_id')}: converter XML identity {converter_xml_id!r} "
+                    f"does not match source metadata {expected_xml_id!r} for {source_file}"
+                )
         if not row or row.get("status") != "converted":
             missing_conversion += 1
             continue
