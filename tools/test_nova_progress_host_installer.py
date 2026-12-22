@@ -8,9 +8,10 @@ import sys
 import unittest
 from pathlib import Path
 
-SCRIPT = Path("project/.github/scripts/install_nova_android_effect_runtime.py")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = REPO_ROOT / ".github/scripts/install_nova_android_effect_runtime.py"
 if not SCRIPT.is_file():
-    SCRIPT = Path(".github/scripts/install_nova_android_effect_runtime.py")
+    raise FileNotFoundError(f"Nova Android runtime installer not found: {SCRIPT}")
 spec = importlib.util.spec_from_file_location("nova_android_installer", SCRIPT)
 installer = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = installer
