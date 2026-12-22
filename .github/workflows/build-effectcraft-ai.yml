@@ -1075,13 +1075,25 @@ jobs:
           SKSL_OUT="$RUNNER_TEMP/nova-am-sksl"
           mkdir -p "$OUTER" "$SOURCE"
           unzip -q "workflow-source/vendor/nova-effects-source/Nova效果库-完整提取.zip" -d "$OUTER"
-          NESTED="$OUTER/Nova效果库-完整提取.zip"
-          test -s "$NESTED"
-          unzip -q "$NESTED" -d "$SOURCE"
-          test "$(find "$SOURCE/effects_xml" -maxdepth 1 -type f -name '*.xml' | wc -l)" -eq 1997
-          test -s "$SOURCE/effects_catalog.csv"
-          cp "$SOURCE/LICENSE" "$RUNNER_TEMP/NOVA-EFFECTS-MIT-LICENSE.txt"
-          echo "NOVA_SOURCE_ROOT=$SOURCE" >> "$GITHUB_ENV"
+
+          # Accept both the recovered archive layout (effects_xml is already
+          # present) and an outer ZIP that contains a second source ZIP.
+          EFFECTS_XML_DIR="$(find "$OUTER" -type d -name effects_xml -print -quit || true)"
+          if [ -n "$EFFECTS_XML_DIR" ]; then
+            SOURCE_ROOT="${EFFECTS_XML_DIR%/effects_xml}"
+          else
+            NESTED="$(find "$OUTER" -type f -name 'Nova效果库-完整提取.zip' -print -quit || true)"
+            test -n "$NESTED"
+            unzip -q "$NESTED" -d "$SOURCE"
+            EFFECTS_XML_DIR="$(find "$SOURCE" -type d -name effects_xml -print -quit || true)"
+            test -n "$EFFECTS_XML_DIR"
+            SOURCE_ROOT="${EFFECTS_XML_DIR%/effects_xml}"
+          fi
+          test -n "$SOURCE_ROOT"
+          test "$(find "$SOURCE_ROOT/effects_xml" -maxdepth 1 -type f -name '*.xml' | wc -l)" -eq 1997
+          test -s "$SOURCE_ROOT/effects_catalog.csv"
+          cp "$SOURCE_ROOT/LICENSE" "$RUNNER_TEMP/NOVA-EFFECTS-MIT-LICENSE.txt"
+          echo "NOVA_SOURCE_ROOT=$SOURCE_ROOT" >> "$GITHUB_ENV"
           echo "NOVA_AM_SKSL_DIR=$SKSL_OUT" >> "$GITHUB_ENV"
 
           sudo apt-get update
