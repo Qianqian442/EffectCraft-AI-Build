@@ -2785,7 +2785,7 @@ jobs:
           grep -Fq 'AE_NOVA_ANDROID_GLES_RUNTIME_V1' "$EFFECTCRAFT_DIR/crates/effects/build.rs"
           grep -Fq 'unsafe_code = "deny"' "$EFFECTCRAFT_DIR/Cargo.toml"
           test -s "$EFFECTCRAFT_DIR/crates/effects/src/nova_runtime/gles.rs"
-          test -s "$EFFECTCRAFT_DIR/crates/effects/assets/nova-city-environment.jpg"
+          test -s "$EFFECTCRAFT_DIR/crates/effects/assets/nova-city-environment.png"
           grep -Fq 'image = { workspace = true }' "$EFFECTCRAFT_DIR/crates/effects/Cargo.toml"
           grep -Eq '^image = { version = "0.25".*features = ["png", "jpeg"] }' "$EFFECTCRAFT_DIR/Cargo.toml"
           test -s "$EFFECTCRAFT_DIR/.ae-build/nova-source/Nova效果库-完整提取.zip"
