@@ -93,7 +93,7 @@ pub(super) struct NovaDefinition {
     uniforms: &'static [UniformBinding],
 }
 
-const NOVA_CITY_ENVIRONMENT_JPEG: &[u8] = include_bytes!("../assets/nova-city-environment.jpg");
+const NOVA_CITY_ENVIRONMENT_PNG: &[u8] = include_bytes!("../assets/nova-city-environment.png");
 
 include!(concat!(env!("OUT_DIR"), "/nova_effects_generated.rs"));
 include!(concat!(env!("OUT_DIR"), "/nova_catalog_only_generated.rs"));
