@@ -36,6 +36,10 @@ class SourceUniformRuntimeContractTests(unittest.TestCase):
         self.assertFalse(MODULE.source_uniform_contract_supported(
             "nova.effect.unreviewed", "uniform float privateValue;"
         ))
+        # BCC Ripple needs runtime-generated waveform/light lookup tables and stays gated.
+        self.assertFalse(MODULE.source_uniform_contract_supported(
+            "nova.effect.bccripple", "uniform vec4 rpOnda[91]; uniform vec4 rpLuz[91];"
+        ))
 
     def test_comments_do_not_change_uniform_contract(self):
         self.assertTrue(MODULE.source_uniform_contract_supported(
