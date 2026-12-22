@@ -85,12 +85,18 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     let gravity_origin=[center_g[0]*ctx.layer_size[0],center_g[1]*ctx.layer_size[1]];
     let radius=(ctx.params.f("radius")/width).clamp(0.0,4.0);
     let scatter=ctx.params.f("scatter").abs();
-    let automate_gain=match ctx.params.e("automate"){1=>2.0,2=>1.0,3=>0.5,4=>-2.0,5=>-1.0,6=>-0.5,_=>1.0};
+    let automate_mode=ctx.params.e("automate");
+    let automate_gain=match automate_mode{1=>2.0,2=>1.0,3=>0.5,4=>-2.0,5=>-1.0,6=>-0.5,_=>1.0};
     let explosion_gain=match ctx.params.e("explosion"){0=>1.35,1=>0.75,2=>1.0,3=>0.55,4=>1.6,_=>1.0};
     let velocity_mode=ctx.params.e("velocity");
     let movement_sign=match velocity_mode{2=>-1.0,6=>0.0,_=>1.0};
-    // Keep the sign of the automation mode: reverse modes must reverse fragment motion.
-    let signed_speed=ctx.params.f("speed")*automate_gain*explosion_gain;
+    // In Manual mode the native Scatter control is the motion input; automated
+    // modes use Speed and preserve the signed forward/reverse automation mode.
+    let signed_speed=if automate_mode==0 {
+        ctx.params.f("scatter")
+    } else {
+        ctx.params.f("speed")*automate_gain*explosion_gain
+    };
     let automation_sign=if signed_speed<0.0{-1.0}else{1.0};
     let motion_speed=if velocity_mode==6{0.0}else{signed_speed.abs()};
     let spin=ctx.params.f("rotX").hypot(ctx.params.f("rotY")).hypot(ctx.params.f("rotZ"));
@@ -119,7 +125,7 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     sc!("physics/randomness",randomness.clamp(0.0,1.0));
     sc!("physics/viscosity",(ctx.params.f("adjustment").abs()/75.0).clamp(0.0,1.0));
     sc!("physics/massVariance",(ctx.params.f("positionVariance").abs()+ctx.params.f("sizeVariance").abs()).clamp(0.0,100.0));
-    sc!("physics/gravity",(ctx.params.f("gravity").abs()/120.0).clamp(0.0,100.0));
+    sc!("physics/gravity",(ctx.params.f("gravity")/120.0).clamp(-100.0,100.0));
     sc!("physics/gravityDirection",ctx.params.f("gravityAngle"));sc!("physics/gravityInclination",0.0);
     let light_angle=ctx.params.f("lightAngle").to_radians();
     let light_position=[0.5+0.45*light_angle.cos(),0.5+0.45*light_angle.sin()];
@@ -142,7 +148,6 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     sc!("bcc3d/automate",ctx.params.e("automate") as f64);
     sc!("bcc3d/explosion",ctx.params.e("explosion") as f64);
     sc!("bcc3d/velocity",ctx.params.e("velocity") as f64);
-    sc!("bcc3d/velocity3d",ctx.params.e("velocity3d") as f64);
     sc!("bcc3d/positionVariance",ctx.params.f("positionVariance"));
     sc!("bcc3d/size",ctx.params.f("size"));
     sc!("bcc3d/sizeVariance",ctx.params.f("sizeVariance"));
