@@ -90,12 +90,14 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     pt!("force1/force1Position",origin);
     sc!("force1/force1Depth",(ctx.params.f("speedZ")*automation_sign/500.0).clamp(-1.0,1.0));
     sc!("force1/force1Radius",radius.max(0.01));
-    let force_strength=if velocity_mode==6{0.0}else{movement_sign*automation_sign*(motion_speed/900.0+scatter/1200.0).clamp(0.0,20.0)};
+    let suppression=(ctx.params.f("suppression")/100.0).clamp(0.0,1.0);
+    let suppression_gain=1.0-suppression;
+    let force_strength=if velocity_mode==6{0.0}else{movement_sign*automation_sign*(motion_speed/900.0+scatter/1200.0).clamp(0.0,20.0)*suppression_gain};
     sc!("force1/force1Strength",force_strength);
     pt!("force2/force2Position",gravity_origin);sc!("force2/force2Depth",0.1);
     sc!("force2/force2Radius",(radius*0.6).clamp(0.0,4.0));
     sc!("force2/force2Strength",if velocity_mode==6{0.0}else{automation_sign*scatter/1500.0});
-    sc!("physics/rotationSpeed",if velocity_mode==6{0.0}else{(spin/150.0).clamp(0.0,5.0)});
+    sc!("physics/rotationSpeed",if velocity_mode==6{0.0}else{(spin/150.0).clamp(0.0,5.0)*suppression_gain});
     en!("physics/tumbleAxis",tumble_axis);
     let randomness=(ctx.params.f("variance")+ctx.params.f("rotateVariance").abs())/100.0;
     sc!("physics/randomness",randomness.clamp(0.0,1.0));
@@ -140,6 +142,7 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     en!("bcc3d/rotateMode",ctx.params.e("rotateMode"));
     en!("bcc3d/velocity3d",ctx.params.e("velocity3d"));
     en!("bcc3d/gravityType",ctx.params.e("gravityType"));
+    pt!("bcc3d/centerOfGravity",gravity_origin);
     en!("bcc3d/wipe",ctx.params.e("wipe"));
     sc!("bcc3d/invertGradient",if ctx.params.b("invertGradient"){1.0}else{0.0});
     sc!("bcc3d/wipeAngle",ctx.params.f("wipeAngle"));
