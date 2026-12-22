@@ -643,7 +643,7 @@ impl GlesState {
             return Ok(texture);
         }
 
-        let decoded = image::load_from_memory(super::NOVA_CITY_ENVIRONMENT_JPEG)
+        let decoded = image::load_from_memory(super::NOVA_CITY_ENVIRONMENT_PNG)
             .map_err(|error| format!("Nova 3D City environment image could not be decoded: {error}"))?;
         let rgba = decoded.to_rgba8();
         let (width, height) = rgba.dimensions();
