@@ -42,6 +42,8 @@ on:
       - '.github/scripts/add_ai_person_segmentation_model.py'
       - '.github/scripts/add_ai_person_cutout_effect.py'
       - '.github/scripts/restore_android_plugins.py'
+      - '.github/scripts/prepare_absentmotion_android_library.py'
+      - '.github/scripts/prepare_absentmotion_maven_aar.py'
       - '.github/scripts/expand_effect_plugin_capacity.py'
       - '.github/workflows/validate-plugin-capacity-expansion.yml'
       - '.github/scripts/gpuimage_compat_effects_pack.rs'
