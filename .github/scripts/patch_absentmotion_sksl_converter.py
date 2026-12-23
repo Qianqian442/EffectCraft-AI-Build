@@ -454,6 +454,16 @@ if perspective_text.count(size_query) != 1:
     raise SystemExit("perspective-transform sampler-size patch anchor changed")
 perspective.write_text(perspective_text.replace(size_query, size_replacement, 1), encoding="utf-8")
 
+# Lens Blur's first pass samples the original content layer (not its downsampled
+# intermediate buffers), so the same native screen-size contract is exact there.
+lens_blur = root / "effects_xml" / "nv-nodevideo-effect-blur-lensblur.xml"
+lens_text = lens_blur.read_text(encoding="utf-8")
+lens_size_query = "ivec2 T = textureSize(img, 0);"
+lens_size_replacement = "ivec2 T = ivec2(acTamanhoDaTela);"
+if lens_text.count(lens_size_query) != 1:
+    raise SystemExit("lens-blur source sampler-size patch anchor changed")
+lens_blur.write_text(lens_text.replace(lens_size_query, lens_size_replacement, 1), encoding="utf-8")
+
 # CapCut's acProgress is a keyframable effect control, not an AM automatic.
 # Expose it as a normal 0..1 parameter so users can animate the fade/ring explicitly.
 progress_defaults = {
@@ -718,6 +728,10 @@ perspective_xml = ET.parse(perspective_root).getroot()
 perspective_shader = perspective_xml.findtext("shader") or ""
 if "textureSize(t, 0)" in perspective_shader or "ivec2(acTamanhoDaTela)" not in perspective_shader:
     raise SystemExit("perspective transform still contains an unresolved sampler textureSize query")
+lens_xml = ET.parse(Path(os.environ["NOVA_SOURCE_ROOT"]) / "effects_xml" / "nv-nodevideo-effect-blur-lensblur.xml").getroot()
+lens_shader = lens_xml.findtext("shader") or ""
+if "textureSize(img, 0)" in lens_shader or "ivec2(acTamanhoDaTela)" not in lens_shader:
+    raise SystemExit("lens blur content sampler still contains an unresolved textureSize query")
 
 # The three CapCut progress controls are imported as normal keyframable sliders.
 for filename in ("capcut-fade-in.xml", "capcut-fade-out.xml", "capcut-countdown-ring.xml"):
