@@ -132,6 +132,13 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter stage texture-source anchor mismatch")
 source = source.replace(old, new, 1)
 
+# Normalize Nova's legacy src="buffer" declaration for pass-target validation.
+old = '            if name not in textures or textures[name].get("srcType") != "buffer":\\n'
+new = '            if name not in textures or (textures[name].get("srcType") or textures[name].get("src")) != "buffer":\\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter legacy buffer-target anchor mismatch")
+source = source.replace(old, new, 1)
+
 # The AM host does not expose motion velocity. Refuse these effects rather than inventing a value.
 old = '    if any(t in SAMPLERS for t in toks):\n'
 new = '    if "acVelocity" in toks and "acVelocity" not in declared_names(toks):\n        raise OutOfScope("needs motion-velocity host data not exposed by native AM")\n    if any(t in SAMPLERS for t in toks):\n'
@@ -238,6 +245,19 @@ legacy_read = convert.translate(
 )
 if "_ac_tex" not in legacy_read.toks or "inputImg" in legacy_read.toks:
     raise SystemExit(f"legacy Nova content texture read was not normalized: {legacy_read.toks}")
+
+buffer_texture_root = ET.fromstring(
+    '<effect><params><texture id="intermediate" src="buffer" /></params>'
+    '<passes><pass target="intermediate" /><pass /></passes>'
+    '<shader>void main() { fragColor = vec4(1.0); }</shader></effect>'
+)
+buffer_stages = convert.stages_of(buffer_texture_root, {}, (None, 1), [0])
+if len(buffer_stages) != 2 or buffer_stages[0].target != "b0":
+    raise SystemExit("legacy Nova src=buffer pass target was not registered")
+buffer_pictures = {"stages": buffer_stages, "images": {}, "shrink": {}}
+_, buffer_others = convert.stage_textures(buffer_stages[1], buffer_pictures, None)
+if buffer_others.get("intermediate", (None,))[0] != "buffer":
+    raise SystemExit(f"legacy Nova intermediate buffer was not routed: {buffer_others}")
 
 print("Native AM converter compatibility regressions passed.")
 
