@@ -462,6 +462,38 @@ plain_frag_built = convert.build_sksl(plain_frag_source_output.toks, [], [], Fal
 if plain_frag_built.count("float4 _ac_out;") != 1:
     raise SystemExit("Nova fragment output did not retain exactly one native AM output variable")
 
+# Nova options selectors can use non-contiguous source enum values.
+selector_root = ET.fromstring(
+    '<effect><params><selector id="transferMode" default="4" options="None|Normal|Add" values="1|2|4" /></params></effect>'
+)
+selector_params, selector_uniforms, selector_repl, _, selector_setup = convert.convert_params(selector_root, {})
+if len(selector_params) != 1 or selector_params[0].get("default") != 2:
+    raise SystemExit(f"Nova pipe selector default was not mapped to its index: {selector_params}")
+if selector_params[0].get("options") != ["None", "Normal", "Add"]:
+    raise SystemExit(f"Nova pipe selector labels were not retained: {selector_params}")
+if not any("transferMode_v" in line and "_ac_transferMode" in line for line in selector_setup):
+    raise SystemExit(f"Nova source enum values were not mapped into the selector uniform: {selector_setup}")
+
+# Preserve const array constructors as initialized SkSL declarations.
+const_array = convert.translate(
+    "const float WA[3] = float[3](0.0, 0.5, 1.0); void main() { fragColor = vec4(WA[1]); }",
+    {}, set(), [], {},
+)
+const_array_sksl = convert.build_sksl(const_array.toks, [], [], False, True)
+if "const float WA[3]" not in const_array_sksl or "float[3]" not in const_array_sksl:
+    raise SystemExit("Nova const array constructor was not preserved in generated SkSL")
+
+# Unsuffixed high-bit literals stay signed; an explicit U suffix stays unsigned.
+hex_signed = convert.translate(
+    "void main() { int a = 0xFFFFFFFF; int b = 0x80000000; uint c = 0xFFFFFFFFu; }",
+    {}, set(), [], {},
+)
+hex_signed_text = re.sub(r"\\s+", "", " ".join(hex_signed.toks))
+if "-1" not in hex_signed_text or "-2147483648" not in hex_signed_text:
+    raise SystemExit(f"Nova signed 32-bit literals were not preserved: {hex_signed_text}")
+if "uint(65535)*uint(65536)+uint(65535)" not in hex_signed_text:
+    raise SystemExit(f"Nova unsigned high-bit literal was not preserved: {hex_signed_text}")
+
 print("Native AM converter compatibility regressions passed.")
 
 # AM's native choice controls are integer indices; accept int uniforms for choices.
