@@ -262,7 +262,9 @@ def patch_bcc_adapter(effectcraft: Path, assets_repo: Path) -> None:
     target_path = effectcraft / "crates/effects/src/sim2.rs"
     source_shatter_path = assets_repo / "vendor/effectcraft/crates/effects/src/sim2/shatter.rs"
     target_shatter_path = effectcraft / "crates/effects/src/sim2/shatter.rs"
-    for path in (source_path, target_path, source_shatter_path, target_shatter_path):
+    source_registry_path = assets_repo / "vendor/effectcraft/crates/effects/src/sim2/registry.rs"
+    target_registry_path = effectcraft / "crates/effects/src/sim2/registry.rs"
+    for path in (source_path, target_path, source_shatter_path, target_shatter_path, source_registry_path, target_registry_path):
         if not path.is_file():
             raise SystemExit(f"3D shatter adapter source is missing: {path}")
 
@@ -331,6 +333,23 @@ def patch_bcc_adapter(effectcraft: Path, assets_repo: Path) -> None:
     if "fn shatter_impl(" not in target_shatter:
         raise SystemExit("Pinned engine Shatter implementation is not compatible with the BCC overlay")
     target_shatter_path.write_text(source_shatter, encoding="utf-8")
+
+    # The renderer is only usable when its EffectSpec and all 44 source controls
+    # are in the simulation registry; copying only the wrapper creates a dead effect.
+    source_registry = source_registry_path.read_text(encoding="utf-8")
+    registry_required = (
+        'id: "nova.effect.bcc3dimageshatter"',
+        'name: "BCC 三维图像碎片"',
+        'render: super::bcc_image_shatter',
+        'p("mixWithOriginal", "与原画面混合"',
+    )
+    missing_registry = [token for token in registry_required if token not in source_registry]
+    if missing_registry:
+        raise SystemExit(f"BCC 3D Shatter registry entry is incomplete: {missing_registry}")
+    target_registry = target_registry_path.read_text(encoding="utf-8")
+    if "fn specs()" not in target_registry:
+        raise SystemExit("Pinned engine simulation registry is not compatible with BCC Shatter")
+    target_registry_path.write_text(source_registry, encoding="utf-8")
 
 def integrate(effectcraft: Path, assets_repo: Path) -> None:
     source = assets_repo / "vendor/effectcraft/crates/effects/src/nova_native.rs"
