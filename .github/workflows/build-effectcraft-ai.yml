@@ -910,10 +910,13 @@ jobs:
           assert report["discoverable_effect_entries"] == 1991, report
           assert report["excluded_controller_effects"] == 6, report
           assert report["runnable_effects"] >= 616, report
-          assert report["catalog_only_effects"] == 1991 - report["runnable_effects"], report
+          assert report["native_renderer_effects"] == 1, report
+          assert report["native_renderer_source_ids"] == ["nova.effect.bcc3dimageshatter"], report
+          assert report["catalog_only_effects"] == 1991 - report["runnable_effects"] - report["native_renderer_effects"], report
           print("Verified shared catalogue: 1,991 visual effects; " +
                 str(report["runnable_effects"]) + " runnable GLES entries; " +
-                str(report["catalog_only_effects"]) + " awaiting native runtime support.")
+                str(report["catalog_only_effects"]) + " catalog-only entries; " +
+                str(report["native_renderer_effects"]) + " native renderer entries.")
           PY
 
       - name: Add versioned effect bundle API v2 to Android EffectCraft source
