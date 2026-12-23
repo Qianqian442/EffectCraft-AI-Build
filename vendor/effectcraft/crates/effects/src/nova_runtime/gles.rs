@@ -816,12 +816,12 @@ impl GlesState {
             if location < 0 {
                 continue;
             }
-            let texture = match binding.texture_source {
-                Some(TextureSource::Buffer) => buffers.get(binding.name).copied().unwrap_or(input_texture),
-                Some(TextureSource::CityEnvironment) => buffers.get(binding.name).copied()
-                    .ok_or_else(|| format!("Nova bundled environment sampler {} was not prepared", binding.name))?,
-                None => input_texture,
-            };
+            let texture = super::resolve_sampler_texture_binding(
+                binding.texture_source,
+                binding.name,
+                input_texture,
+                buffers,
+            )?;
             unsafe {
                 glActiveTexture(GL_TEXTURE0 + unit);
                 glBindTexture(GL_TEXTURE_2D, texture);
