@@ -177,6 +177,10 @@ def map_resolution(match):
     return (
         f'{indent}elif t in {{"acProjectSize", "acResolution", "acTamanhoDaTela"}} and t not in declared:\n'
         f'{indent}    out.append("acScreenSize")\n'
+        f'{indent}elif t == "acCentroDaCamadaPx" and t not in declared:\n'
+        f'{indent}    out.append("acLayerCenter")\n'
+        f'{indent}elif t in {"acCentroDaCamada", "acCentroDaCamadaNorm"} and t not in declared:\n'
+        f'{indent}    out.append("acLayerCenterNorm")\n'
     )
 source, count = alias.subn(map_resolution, source, count=1)
 if count != 1:
