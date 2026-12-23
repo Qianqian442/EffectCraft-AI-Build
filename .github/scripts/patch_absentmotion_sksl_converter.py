@@ -237,50 +237,50 @@ if source.count(old) != 1:
 source = source.replace(old, new, 1)
 
 # Preserve initialized const arrays; SkSL requires their original initializer.
-old = '        if (i + 7 < len(toks) and toks[i] in TYPES and is_ident(toks[i + 1]) and toks[i + 2] == "[" and toks[i + 4] == "]"\\n'
-new = '        if (not (i > 0 and toks[i - 1] == "const") and i + 7 < len(toks) and toks[i] in TYPES and is_ident(toks[i + 1]) and toks[i + 2] == "[" and toks[i + 4] == "]"\\n'
+old = '        if (i + 7 < len(toks) and toks[i] in TYPES and is_ident(toks[i + 1]) and toks[i + 2] == "[" and toks[i + 4] == "]"\n'
+new = '        if (not (i > 0 and toks[i - 1] == "const") and i + 7 < len(toks) and toks[i] in TYPES and is_ident(toks[i + 1]) and toks[i + 2] == "[" and toks[i + 4] == "]"\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter array-constructor anchor changed")
 source = source.replace(old, new, 1)
 
 # Parse Nova pipe-delimited selector labels and preserve source engine values.
 old = (
-    '            choices = [c for c in node if c.tag in ("choice", "menu")]\\n'
-    '            if not choices:\\n'
-    '                continue\\n'
-    '            values = [int(num(c.get("value"), k)) for k, c in enumerate(choices)]\\n'
-    '            options = [(text_of(c.get("label"), strings, fallback=str(v)) or str(v))[:40] for c, v in zip(choices, values)]\\n'
+    '            choices = [c for c in node if c.tag in ("choice", "menu")]\n'
+    '            if not choices:\n'
+    '                continue\n'
+    '            values = [int(num(c.get("value"), k)) for k, c in enumerate(choices)]\n'
+    '            options = [(text_of(c.get("label"), strings, fallback=str(v)) or str(v))[:40] for c, v in zip(choices, values)]\n'
 )
 new = (
-    '            choices = [c for c in node if c.tag in ("choice", "menu")]\\n'
-    '            if choices:\\n'
-    '                values = [int(num(c.get("value"), k)) for k, c in enumerate(choices)]\\n'
-    '                options = [(text_of(c.get("label"), strings, fallback=str(v)) or str(v))[:40] for c, v in zip(choices, values)]\\n'
-    '            else:\\n'
-    '                raw_options = node.get("options")\\n'
-    '                if raw_options is None:\\n'
-    '                    continue\\n'
-    '                options = [(part.strip() or str(k))[:40] for k, part in enumerate(raw_options.split("|"))]\\n'
-    '                raw_values = node.get("values")\\n'
-    '                if raw_values is None:\\n'
-    '                    values = list(range(len(options)))\\n'
-    '                else:\\n'
-    '                    values = [int(num(part, k)) for k, part in enumerate(raw_values.split("|"))]\\n'
-    '                    if len(values) != len(options) or len(set(values)) != len(values):\\n'
-    '                        raise Unsupported("selector options/values mismatch")\\n'
+    '            choices = [c for c in node if c.tag in ("choice", "menu")]\n'
+    '            if choices:\n'
+    '                values = [int(num(c.get("value"), k)) for k, c in enumerate(choices)]\n'
+    '                options = [(text_of(c.get("label"), strings, fallback=str(v)) or str(v))[:40] for c, v in zip(choices, values)]\n'
+    '            else:\n'
+    '                raw_options = node.get("options")\n'
+    '                if raw_options is None:\n'
+    '                    continue\n'
+    '                options = [(part.strip() or str(k))[:40] for k, part in enumerate(raw_options.split("|"))]\n'
+    '                raw_values = node.get("values")\n'
+    '                if raw_values is None:\n'
+    '                    values = list(range(len(options)))\n'
+    '                else:\n'
+    '                    values = [int(num(part, k)) for k, part in enumerate(raw_values.split("|"))]\n'
+    '                    if len(values) != len(options) or len(set(values)) != len(values):\n'
+    '                        raise Unsupported("selector options/values mismatch")\n'
 )
 if source.count(old) != 1:
     raise SystemExit("pinned converter selector choice parsing anchor changed")
 source = source.replace(old, new, 1)
 # Register Nova layout/canvas inputs already provided by the native AM renderer.
-old = '    "acTexelSize": "float2 acTexelSize;",\\n'
+old = '    "acTexelSize": "float2 acTexelSize;",\n'
 new = old + (
-    '    "acCamada": "float2 acCamada;",\\n'
-    '    "acTamanhoDaCamada": "float2 acTamanhoDaCamada;",\\n'
-    '    "acEntradaDePe": "int acEntradaDePe;",\\n'
-    '    "acFrameDuration": "float acFrameDuration;",\\n'
-    '    "acIterationCount": "int acIterationCount;",\\n'
-    '    "acRascunho": "int acRascunho;",\\n'
+    '    "acCamada": "float2 acCamada;",\n'
+    '    "acTamanhoDaCamada": "float2 acTamanhoDaCamada;",\n'
+    '    "acEntradaDePe": "int acEntradaDePe;",\n'
+    '    "acFrameDuration": "float acFrameDuration;",\n'
+    '    "acIterationCount": "int acIterationCount;",\n'
+    '    "acRascunho": "int acRascunho;",\n'
 )
 if source.count(old) != 1:
     raise SystemExit("pinned converter Nova AUTO uniform anchor changed")
@@ -293,13 +293,13 @@ if source.count(old) != 1:
 source = source.replace(old, new, 1)
 
 old = '                 "    acLayerSize = layer * _ac_scale;"]'
-new = old + '\\n        if "acCamada" in used:\\n            main.append("    acCamada = acLayerSize / max(acScreenSize, float2(1.0));")\\n        if "acTamanhoDaCamada" in used:\\n            main.append("    acTamanhoDaCamada = acLayerSize;")'
+new = old + '\n        if "acCamada" in used:\n            main.append("    acCamada = acLayerSize / max(acScreenSize, float2(1.0));")\n        if "acTamanhoDaCamada" in used:\n            main.append("    acTamanhoDaCamada = acLayerSize;")'
 if source.count(old) != 1:
     raise SystemExit("pinned converter Nova normalized layer assignment anchor changed")
 source = source.replace(old, new, 1)
 
 old = '            "    acScreenSize = screen.zw;"]'
-new = old + '\\n    if "acEntradaDePe" in used:\\n        main.append("    acEntradaDePe = 1;" if y_up else "    acEntradaDePe = 0;")'
+new = old + '\n    if "acEntradaDePe" in used:\n        main.append("    acEntradaDePe = 1;" if y_up else "    acEntradaDePe = 0;")'
 if source.count(old) != 1:
     raise SystemExit("pinned converter Nova input orientation assignment anchor changed")
 source = source.replace(old, new, 1)
@@ -519,7 +519,7 @@ hex_signed = convert.translate(
     "void main() { int a = 0xFFFFFFFF; int b = 0x80000000; uint c = 0xFFFFFFFFu; }",
     {}, set(), [], {},
 )
-hex_signed_text = re.sub(r"\\s+", "", " ".join(hex_signed.toks))
+hex_signed_text = re.sub(r"\s+", "", " ".join(hex_signed.toks))
 if "-1" not in hex_signed_text or "-2147483648" not in hex_signed_text:
     raise SystemExit(f"Nova signed 32-bit literals were not preserved: {hex_signed_text}")
 if "uint(65535)*uint(65536)+uint(65535)" not in hex_signed_text:
