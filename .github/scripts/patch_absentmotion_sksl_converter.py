@@ -46,7 +46,7 @@ source = source.replace(old, new, 1)
 
 # Remove C-style unused-value suppression (a no-op in GLSL, unsupported by SkSL).
 old = "    toks, nls = preprocess(src)\n"
-new = '''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
+new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
     src = re.sub(r"\bgetTexSize\s*\(\s*([A-Za-z_]\w*)\s*\.\s*size\s*\)", r"\1.size", src)
     src = re.sub(r"\binputImg\s*\.\s*size\b", "acScreenSize", src)
     src = re.sub(r"\btextureSize\s*\(\s*inputImg\s*,\s*0\s*\)", "int2(acScreenSize)", src)
