@@ -46,7 +46,8 @@ source = source.replace(old, new, 1)
 
 # Remove C-style unused-value suppression (a no-op in GLSL, unsupported by SkSL).
 old = "    toks, nls = preprocess(src)\n"
-new = "    src = re.sub(r\"\\(\\s*void\\s*\\)\\s*[A-Za-z_]\\w*\\s*;\", \"\", src)\n    src = re.sub(r\"\\bgetTexSize\\s*\\(\\s*([A-Za-z_]\\w*)\\s*\\.\\s*size\\s*\\)\", r\"\\1.size\", src)\n    src = re.sub(r\"\\binputImg\\s*\\.\\s*size\\b\", \"acScreenSize\", src)\n    toks, nls = preprocess(src)\n"
+new = "    src = re.sub(r\"\\(\\s*void\\s*\\)\\s*[A-Za-z_]\\w*\\s*;\", \"\", src)\n    src = re.sub(r\"\\bgetTexSize\\s*\\(\\s*([A-Za-z_]\\w*)\\s*\\.\\s*size\\s*\\)\", r\"\\1.size\", src)\n    src = re.sub(r\"\\binputImg\\s*\\.\\s*size\\b\", \"acScreenSize\", src)
+    src = re.sub(r\"\\btextureSize\\s*\\(\\s*inputImg\\s*,\\s*0\\s*\\)\", \"int2(acScreenSize)\", src)\n    toks, nls = preprocess(src)\n"
 if source.count(old) != 1:
     raise SystemExit("pinned converter translate preprocessing anchor changed")
 source = source.replace(old, new, 1)
@@ -117,18 +118,32 @@ alias = re.compile(
 def map_resolution(match):
     indent = match.group("indent")
     return (
-        f'{indent}elif t in {{"acProjectSize", "acResolution"}} and t not in declared:\n'
+        f'{indent}elif t in {{"acProjectSize", "acResolution", "acTamanhoDaTela"}} and t not in declared:\n'
         f'{indent}    out.append("acScreenSize")\n'
     )
 source, count = alias.subn(map_resolution, source, count=1)
 if count != 1:
     raise SystemExit(f"pinned converter resolution alias anchor mismatch: {count}")
 
+# Initialize source-documented composition dimensions for Nova effects.
+old = '            "    acScreenSize = screen.zw;"]'
+new = old + '\n    if "acAspect" in used:\n        main.append("    acAspect = screen.z / max(screen.w, 1.0);")\n    if "acTexelSize" in used:\n        main.append("    acTexelSize = 1.0 / max(screen.zw, float2(1.0));")'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter screen-size initialization anchor changed")
+source = source.replace(old, new, 1)
+
 # Add a normalized layer-size host input, derived from native layer geometry.
 old = '    "acLayerSize": "float2 acLayerSize;",\n'
 new = old + '    "acLayerSizeNorm": "float2 acLayerSizeNorm;",\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter AUTO layer-size anchor changed")
+source = source.replace(old, new, 1)
+
+# Add composition aspect and per-pixel UV step host uniforms.
+old = '    "acLayerSizeNorm": "float2 acLayerSizeNorm;",\n'
+new = old + '    "acAspect": "float acAspect;",\n    "acTexelSize": "float2 acTexelSize;",\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter AUTO layer-size extension anchor changed")
 source = source.replace(old, new, 1)
 
 old = 'needs_layer = bool(used & {"acLayerSize", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen"})'
@@ -257,6 +272,25 @@ if "inputImg" in direct_sizes.toks or "acScreenSize" not in direct_sizes.toks:
 resolution = convert.translate("void main() { float2 px = acResolution; }", {}, set(), [], {})
 if "acResolution" in resolution.toks or "acScreenSize" not in resolution.toks:
     raise SystemExit("acResolution was not mapped to the native screen-size host input")
+
+screen_alias = convert.translate(
+    "void main() { float2 px = acTamanhoDaTela; float aspect = acAspect; float2 texel = acTexelSize; }",
+    {}, set(), [], {},
+)
+if "acTamanhoDaTela" in screen_alias.toks or "acScreenSize" not in screen_alias.toks:
+    raise SystemExit("acTamanhoDaTela was not mapped to the native screen-size host input")
+screen_alias_sksl = convert.build_sksl(screen_alias.toks, [], [], False, True)
+if "float acAspect;" not in screen_alias_sksl or "acAspect = screen.z / max(screen.w, 1.0);" not in screen_alias_sksl:
+    raise SystemExit("acAspect host variable was not generated from composition dimensions")
+if "float2 acTexelSize;" not in screen_alias_sksl or "acTexelSize = 1.0 / max(screen.zw, float2(1.0));" not in screen_alias_sksl:
+    raise SystemExit("acTexelSize host variable was not generated from composition dimensions")
+
+texture_dimensions = convert.translate(
+    "void main() { ivec2 dimensions = textureSize(inputImg, 0); }",
+    {}, {"inputImg"}, [], {},
+)
+if "textureSize" in texture_dimensions.toks or "int2" not in texture_dimensions.toks or "acScreenSize" not in texture_dimensions.toks:
+    raise SystemExit(f"textureSize(inputImg, 0) was not normalized to native input dimensions: {texture_dimensions.toks}")
 
 layer = convert.translate("void main() { float2 n = acLayerSizeNorm; }", {}, set(), [], {})
 built = convert.build_sksl(layer.toks, [], [], False, True)
