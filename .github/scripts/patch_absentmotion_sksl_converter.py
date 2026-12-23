@@ -501,7 +501,69 @@ for name, default in progress_defaults.items():
         raise SystemExit(f"{name}: native keyframable progress control was not installed")
     path.write_text(text, encoding="utf-8")
 
-print("Applied two local SDF fixes, one vector repair, and keyframable CapCut progress controls.")
+# MARKr decorates rasterized text. AM does not expose a text-layout object to
+# RuntimeEffect, so make the box and em size explicit keyframable controls.
+markr = root / "effects_xml" / "markr.xml"
+markr_text = markr.read_text(encoding="utf-8")
+if 'id="textSize"' not in markr_text:
+    if markr_text.count("</params>") != 1:
+        raise SystemExit("MARKr params insertion anchor changed")
+    controls = (
+        '        <slider id="textSize" label="文字字号（像素）" default="48" min="1" max="500" step="1" />\\n'
+        '        <point id="textBoxOrigin" label="文字框左上角" defaultX="0.25" defaultY="0.25" />\\n'
+        '        <point id="textBoxSize" label="文字框宽高" defaultX="0.5" defaultY="0.3" />\\n'
+    )
+    markr_text = markr_text.replace("</params>", controls + "    </params>", 1)
+for old_name, new_name in (
+    ("acTamanhoDoTexto", "textSize"),
+    ("acCaixaDoTexto.x", "textBoxOrigin.x"),
+    ("acCaixaDoTexto.y", "textBoxOrigin.y"),
+    ("acCaixaDoTexto.z", "textBoxSize.x"),
+    ("acCaixaDoTexto.w", "textBoxSize.y"),
+):
+    if old_name not in markr_text:
+        raise SystemExit(f"MARKr text-layout source alias missing: {old_name}")
+    markr_text = markr_text.replace(old_name, new_name)
+markr.write_text(markr_text, encoding="utf-8")
+
+# S_BlurMoCurves requires both shutter endpoints. Expose the end transform as
+# explicit keyframable controls instead of inventing endpoint values at runtime.
+blur_curves = root / "effects_xml" / "sapphire-blur-mo-curves.xml"
+blur_text = blur_curves.read_text(encoding="utf-8")
+if 'id="centerFim"' not in blur_text:
+    if blur_text.count("</params>") != 1:
+        raise SystemExit("S_BlurMoCurves params insertion anchor changed")
+    endpoints = (
+        '        <point id="centerFim" label="中心（结束）" defaultX="0.5" defaultY="0.5" />\\n'
+        '        <slider id="zDistFim" label="深度（结束）" default="1.0" min="0.01" max="10.0" step="0.001" />\\n'
+        '        <slider id="rotateFim" label="旋转（结束）" default="0.0" min="-720.0" max="720.0" step="0.1" type="angle" />\\n'
+        '        <slider id="shiftXFim" label="水平位移（结束）" default="0.0" min="-4000.0" max="4000.0" step="0.1" />\\n'
+        '        <slider id="shiftYFim" label="垂直位移（结束）" default="0.0" min="-4000.0" max="4000.0" step="0.1" />\\n'
+    )
+    blur_text = blur_text.replace("</params>", endpoints + "    </params>", 1)
+blur_curves.write_text(blur_text, encoding="utf-8")
+
+# The Transform shader also supports Motion Tile continuation from a preceding
+# effect. AM has no implicit effect-chain hand-off, so surface those inputs as
+# explicit advanced controls; mtAtivo defaults off to preserve normal transform.
+transform = root / "effects_xml" / "transform.xml"
+transform_text = transform.read_text(encoding="utf-8")
+if 'id="mtAtivo"' not in transform_text:
+    if transform_text.count("</params>") != 1:
+        raise SystemExit("Transform Motion Tile controls insertion anchor changed")
+    mt_controls = (
+        '        <slider id="mtAtivo" type="integer" label="启用前置平铺延续" default="0" min="0" max="1" step="1" />\\n'
+        '        <point id="mtCentro" label="前置平铺中心" defaultX="0.5" defaultY="0.5" />\\n'
+        '        <point id="mtTam" label="前置平铺尺寸" defaultX="1.0" defaultY="1.0" />\\n'
+        '        <point id="mtSaida" label="前置平铺输出范围" defaultX="1.0" defaultY="1.0" />\\n'
+        '        <slider id="mtEspelhar" type="integer" label="前置平铺镜像边缘" default="0" min="0" max="1" step="1" />\\n'
+        '        <slider id="mtFase" label="前置平铺相位" default="0.0" min="-2.0" max="2.0" step="0.01" />\\n'
+        '        <slider id="mtFaseH" type="integer" label="前置平铺相位方向" default="0" min="0" max="1" step="1" />\\n'
+    )
+    transform_text = transform_text.replace("</params>", mt_controls + "    </params>", 1)
+transform.write_text(transform_text, encoding="utf-8")
+
+print("Applied local SDF/vector fixes, keyframable CapCut progress, MARKr text-box controls, S_BlurMoCurves shutter endpoints, and Transform Motion Tile controls.")
 
 import sys
 import xml.etree.ElementTree as ET
@@ -774,6 +836,30 @@ for filename in ("capcut-fade-in.xml", "capcut-fade-out.xml", "capcut-countdown-
     shader_text = cap_xml.findtext("shader") or ""
     if "acProgress" in shader_text or "progress" not in shader_text:
         raise SystemExit(f"{filename}: shader does not read the normalized progress parameter")
+
+# MARKr exposes explicit layout controls because AM's raster effect host has no text-layout metadata.
+markr_xml = ET.parse(Path(os.environ["NOVA_SOURCE_ROOT"]) / "effects_xml" / "markr.xml").getroot()
+markr_ids = {node.get("id") for node in list(markr_xml.find("params") or [])}
+if not {"textSize", "textBoxOrigin", "textBoxSize"} <= markr_ids:
+    raise SystemExit("MARKr manual text layout controls are missing")
+markr_shader = markr_xml.findtext("shader") or ""
+if "acTamanhoDoTexto" in markr_shader or "acCaixaDoTexto" in markr_shader:
+    raise SystemExit("MARKr still references unavailable native text-layout metadata")
+for name in ("textSize", "textBoxOrigin", "textBoxSize"):
+    if name not in markr_shader:
+        raise SystemExit(f"MARKr shader does not consume the explicit {name} control")
+
+# S_BlurMoCurves exposes every required shutter endpoint.
+blur_xml = ET.parse(Path(os.environ["NOVA_SOURCE_ROOT"]) / "effects_xml" / "sapphire-blur-mo-curves.xml").getroot()
+blur_ids = {node.get("id") for node in list(blur_xml.find("params") or [])}
+if not {"centerFim", "zDistFim", "rotateFim", "shiftXFim", "shiftYFim"} <= blur_ids:
+    raise SystemExit("S_BlurMoCurves shutter endpoint controls are incomplete")
+
+# Transform's Motion Tile continuation is opt-in and fully parameterized.
+transform_xml = ET.parse(Path(os.environ["NOVA_SOURCE_ROOT"]) / "effects_xml" / "transform.xml").getroot()
+transform_ids = {node.get("id") for node in list(transform_xml.find("params") or [])}
+if not {"mtAtivo", "mtCentro", "mtTam", "mtSaida", "mtEspelhar", "mtFase", "mtFaseH"} <= transform_ids:
+    raise SystemExit("Transform Motion Tile continuation controls are incomplete")
 
 # Native AM screen-stage coordinate aliases use the renderer's real layer transforms.
 screen_alias = convert.translate(
