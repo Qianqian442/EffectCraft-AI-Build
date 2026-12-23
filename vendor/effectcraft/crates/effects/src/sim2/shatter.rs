@@ -399,6 +399,7 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
     let bcc_gravity_type = if bcc_mode { pr.e("bcc3d/gravityType") } else { 1 };
     let bcc_gravity_center = if bcc_mode { pr.v2("bcc3d/centerOfGravity") } else { origin };
     let bcc_velocity = if bcc_mode { pr.e("bcc3d/velocity") } else { 1 };
+    let bcc_velocity_angle = if bcc_mode { pr.f("bcc3d/velocityAngle").to_radians() } else { 0.0 };
     let bcc_direction_sign = if bcc_mode {
         if pr.f("bcc3d/directionSign") < 0.0 { -1.0 } else { 1.0 }
     } else { 1.0 };
@@ -457,11 +458,33 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
             if broken && custom && white_fixed && key == 0xfff {
                 broken = false;
             }
-            if bcc_mode && broken && bcc_velocity == 0 {
+            if bcc_mode && broken {
                 let magnitude = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-                let angle = hs(i, 107, seed) as f64 * std::f64::consts::TAU;
-                v[0] = angle.cos() * magnitude * bcc_direction_sign;
-                v[1] = angle.sin() * magnitude * bcc_direction_sign;
+                match bcc_velocity {
+                    // Random directions are deterministic per-piece and per-seed.
+                    0 => {
+                        let angle = hs(i, 107, seed) as f64 * std::f64::consts::TAU;
+                        v[0] = angle.cos() * magnitude * bcc_direction_sign;
+                        v[1] = angle.sin() * magnitude * bcc_direction_sign;
+                    }
+                    // Linear motion follows the user-selected velocity angle.
+                    1 => {
+                        v[0] = bcc_velocity_angle.cos() * magnitude * bcc_direction_sign;
+                        v[1] = bcc_velocity_angle.sin() * magnitude * bcc_direction_sign;
+                    }
+                    // Spiral modes rotate the radial vector by a quarter turn.
+                    4 => {
+                        let x = v[0];
+                        v[0] = v[1] * bcc_direction_sign;
+                        v[1] = -x * bcc_direction_sign;
+                    }
+                    5 => {
+                        let x = v[0];
+                        v[0] = -v[1] * bcc_direction_sign;
+                        v[1] = x * bcc_direction_sign;
+                    }
+                    _ => {}
+                }
             }
             if (broken && render == 1) || (!broken && render == 2) {
                 return out.into_iter();
@@ -480,7 +503,7 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
                 };
                 sweep / bcc_wipe_speed
             } else { 0.0 };
-            let moving = broken && t > wipe_delay;
+            let moving = broken && t > wipe_delay && (!bcc_mode || bcc_velocity != 6);
             if moving {
                 let mass = 1.0 + mass_var * hs(i, 1, seed) as f64;
                 for q in 0..3 {
