@@ -184,18 +184,21 @@ fn bcc_3d_image_shatter_is_registered_with_its_native_controls() {
     let stationary_later = run(ID, &[("velocity", Value::Enum(6))], src.clone(), 0.5);
     assert_eq!(stationary_start, stationary_later, "stationary mode must not drift with time");
 
-    let manual_still = run(
-        ID,
-        &[("automate", Value::Enum(0)), ("scatter", num(0.0))],
-        src.clone(),
-        0.5,
-    );
-    let manual_scatter = run(
-        ID,
-        &[("automate", Value::Enum(0)), ("scatter", num(1000.0))],
-        src.clone(),
-        0.5,
-    );
+    let manual_case = |scatter: f64| {
+        let values = vec![
+            ("grid", num(4.0)),
+            ("radius", num(2000.0)),
+            ("speed", num(6000.0)),
+            ("centerOfVelocity", pt(0.5, 0.5)),
+            ("seed", num(19.0)),
+            ("velocity", Value::Enum(3)),
+            ("automate", Value::Enum(0)),
+            ("scatter", num(scatter)),
+        ];
+        run(ID, &values, src.clone(), 0.5)
+    };
+    let manual_still = manual_case(0.0);
+    let manual_scatter = manual_case(1000.0);
     assert_ne!(manual_still, manual_scatter, "manual mode must use the Scatter control");
 }
 
