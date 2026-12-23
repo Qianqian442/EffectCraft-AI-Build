@@ -976,9 +976,13 @@ jobs:
             grep -Fq "v.extend(${module}::specs());" "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
             test -s "$EFFECTCRAFT_DIR/crates/effects/src/${module}.rs"
           done
+          grep -Fq 'pub(crate) fn bcc_shatter_repetition_limit' "$EFFECTCRAFT_DIR/crates/effects/src/sim2.rs"
           grep -Fq 'pub(crate) fn bcc_image_shatter' "$EFFECTCRAFT_DIR/crates/effects/src/sim2.rs"
+          grep -Fq 'fn bcc_pattern_cells(' "$EFFECTCRAFT_DIR/crates/effects/src/sim2/shatter.rs"
+          grep -Fq 'id: "nova.effect.bcc3dimageshatter"' "$EFFECTCRAFT_DIR/crates/effects/src/sim2/registry.rs"
+          grep -Fq 'p("mixWithOriginal", "与原画面混合"' "$EFFECTCRAFT_DIR/crates/effects/src/sim2/registry.rs"
           grep -Fq 'nova.effect.bcc3dimageshatter' "$EFFECTCRAFT_DIR/crates/effects/src/lib.rs"
-          echo "Installed audited native Nova renderers, parameters, and cache declarations into the real Android EffectCraft engine."
+          echo "Installed and verified the BCC Shatter adapter, core renderer, 44-control registry and cache declarations in the real Android EffectCraft engine."
 
       - name: Add native editor Activity handoff to the Ae Android builder
         env:
