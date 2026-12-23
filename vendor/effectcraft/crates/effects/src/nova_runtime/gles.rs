@@ -203,6 +203,7 @@ pub(super) fn render(
     layer_size: [f32; 2],
     layer_origin: [f32; 2],
     screen_geometry: Option<super::ScreenGeometry>,
+    layer_textures: &HashMap<&'static str, Vec<f32>>,
 ) -> Result<(), String> {
     GLES_STATE.with(|cell| {
         let mut slot = cell
@@ -214,7 +215,7 @@ pub(super) fn render(
         let state = slot
             .as_mut()
             .ok_or_else(|| "Nova GLES context could not be initialized".to_string())?;
-        state.render(definition, frame, params, time, frame_rate, layer_duration, progress, layer_size, layer_origin, screen_geometry.as_ref())
+        state.render(definition, frame, params, time, frame_rate, layer_duration, progress, layer_size, layer_origin, screen_geometry.as_ref(), layer_textures)
     })
 }
 
@@ -397,6 +398,7 @@ impl GlesState {
         layer_size: [f32; 2],
         layer_origin: [f32; 2],
         screen_geometry: Option<&super::ScreenGeometry>,
+        layer_textures: &HashMap<&'static str, Vec<f32>>,
     ) -> Result<(), String> {
         let width = frame.width;
         let height = frame.height;
@@ -466,11 +468,19 @@ impl GlesState {
             }
             (scaled_dimension(width, pass.scale), scaled_dimension(height, pass.scale))
         }).collect();
+        let mut allocation_dimensions = pass_dimensions;
+        // Layer inputs are independent full-frame float textures, not aliases of inputImg.
+        // Include each one in the same 128 MiB pre-allocation budget as the FBO chain.
+        allocation_dimensions.extend(
+            definition.textures.iter()
+                .filter(|texture| matches!(texture.source, TextureSource::Layer))
+                .map(|_| (width, height)),
+        );
         let bytes_per_pixel = if self.float_fbo { 16 } else { 4 };
         if !super::nova_texture_allocation_is_safe(
             width,
             height,
-            &pass_dimensions,
+            &allocation_dimensions,
             bytes_per_pixel,
         ) {
             return Err(
@@ -508,21 +518,34 @@ impl GlesState {
         let input_texture = self.create_input_texture(width, height, &straight, input_filter, &mut temp)?;
         let mut buffers: HashMap<&'static str, GLuint> = HashMap::new();
         for texture in definition.textures {
-            let resolved = if texture.empty_transparent {
-                // Nova XML explicitly declares this optional content input's empty state.
-                // Do not alias it to the current frame: that would turn a missing mask into
-                // a self-mask and change the effect's default output.
+            let transparent_fallback = || {
                 self.create_input_texture(
                     1,
                     1,
                     &[0.0, 0.0, 0.0, 0.0],
                     texture.filter,
                     &mut temp,
-                )?
-            } else {
-                match texture.source {
-                    TextureSource::Buffer => input_texture,
-                    TextureSource::CityEnvironment => self.ensure_city_environment_texture()?,
+                )
+            };
+            let resolved = match texture.source {
+                TextureSource::Buffer if texture.empty_transparent => transparent_fallback()?,
+                TextureSource::Buffer => input_texture,
+                TextureSource::CityEnvironment => self.ensure_city_environment_texture()?,
+                TextureSource::Layer => {
+                    if let Some(pixels) = layer_textures.get(texture.name) {
+                        let expected = (width as usize)
+                            .checked_mul(height as usize)
+                            .and_then(|count| count.checked_mul(4))
+                            .ok_or_else(|| "Nova layer texture dimensions overflow".to_string())?;
+                        if pixels.len() != expected {
+                            return Err(format!("Nova layer texture {} has an invalid pixel buffer", texture.name));
+                        }
+                        self.create_input_texture(width, height, pixels, texture.filter, &mut temp)?
+                    } else if texture.empty_transparent {
+                        transparent_fallback()?
+                    } else {
+                        return Err(format!("Nova effect requires a selected layer for {}", texture.name));
+                    }
                 }
             };
             let _ = texture.scale;
