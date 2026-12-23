@@ -137,6 +137,28 @@ fn bcc_3d_image_shatter_is_registered_with_its_native_controls() {
     assert_ne!(radial, random, "random velocity must differ from radial motion");
     assert_ne!(random, reverse_random, "reverse automation must reverse random fragment travel");
 
+    let linear_horizontal = run(
+        ID,
+        &[("velocity", Value::Enum(1)), ("velocityAngle", num(0.0))],
+        src.clone(),
+        0.5,
+    );
+    let linear_vertical = run(
+        ID,
+        &[("velocity", Value::Enum(1)), ("velocityAngle", num(90.0))],
+        src.clone(),
+        0.5,
+    );
+    assert_ne!(linear_horizontal, linear_vertical, "linear velocity must honor its angle");
+
+    let clockwise = run(ID, &[("velocity", Value::Enum(4))], src.clone(), 0.5);
+    let counterclockwise = run(ID, &[("velocity", Value::Enum(5))], src.clone(), 0.5);
+    assert_ne!(clockwise, counterclockwise, "spiral directions must differ");
+
+    let stationary_start = run(ID, &[("velocity", Value::Enum(6))], src.clone(), 0.0);
+    let stationary_later = run(ID, &[("velocity", Value::Enum(6))], src.clone(), 0.5);
+    assert_eq!(stationary_start, stationary_later, "stationary mode must not drift with time");
+
     let manual_still = run(
         ID,
         &[("automate", Value::Enum(0)), ("scatter", num(0.0))],
