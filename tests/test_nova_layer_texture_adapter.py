@@ -54,6 +54,7 @@ class NovaLayerTextureContractTests(unittest.TestCase):
     def test_common_source_layer_names_are_localized(self):
         cases = {
             "maskImg": ("Mask Layer", "蒙版图层"),
+            "layerMask": ("Layer Mask", "图层蒙版"),
             "backLayer": ("Back Layer", "背景图层"),
             "gradientLayer1": ("Gradient Layer 1", "渐变图层 1"),
             "mapImg": ("Displacement Map Layer", "置换贴图图层"),
