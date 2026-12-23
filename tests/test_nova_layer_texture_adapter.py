@@ -133,6 +133,29 @@ class NovaLayerTextureContractTests(unittest.TestCase):
         self.assertIsNone(MODULE.single_pass_runtime_texture_ids(no_content, "nova.effect.no_input"))
 
 
+    def test_sautopaint_uses_actual_buffer_origin_instead_of_center_assumption(self):
+        source = """
+            void preparar() {
+                gInicio = (gT - gN) / 2;
+            }
+        """
+        normalized = MODULE.normalize_sautopaint_layer_origin("nova.effect.sautopaint", source)
+        self.assertIn("acCamadaOrigem * vec2(gT)", normalized)
+        self.assertNotIn("gInicio = (gT - gN) / 2;", normalized)
+        self.assertIn("gInicio = clamp(ivec2(floor(", normalized)
+
+        # The exact rewrite is source-ID scoped and remains idempotent.
+        self.assertEqual(
+            MODULE.normalize_sautopaint_layer_origin("nova.effect.other", source),
+            source,
+        )
+        self.assertEqual(
+            MODULE.normalize_sautopaint_layer_origin("nova.effect.sautopaint", normalized),
+            normalized,
+        )
+        with self.assertRaises(ValueError):
+            MODULE.normalize_sautopaint_layer_origin("nova.effect.sautopaint", "void main() {}")
+
     def test_multipass_layer_fixture_reports_exact_rejected_gate(self):
         root = ET.fromstring("""
         <effect catalog="true"><params>
