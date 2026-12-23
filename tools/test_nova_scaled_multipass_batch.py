@@ -162,6 +162,23 @@ with zipfile.ZipFile(archive) as zf:
     godrays_layer = [n for n in godrays_textures if n.get("id") == "occLayerImg"]
     assert len(godrays_layer) == 1 and builder.is_supported_layer_texture(godrays_layer[0])
     assert "occLayerImg" not in {p.get("target") for p in list(godrays_xml.find("passes"))}
+
+    # Heat Distortion's source XML declares an optional (transparent by default)
+    # layer mask, which the selected-layer bridge now models as a first-class input.
+    heat_row = by_id["nova.effect.heatdistortion"]
+    heat_root = ET.fromstring(zf.read("effects_xml/" + heat_row.get("file")))
+    heat_textures = [n for n in list(heat_root.find("params")) if n.tag.lower() == "texture"]
+    heat_layer = [n for n in heat_textures if n.get("id") == "layerMask"]
+    heat_buffers = [n for n in heat_textures if n.get("src") == "buffer"]
+    heat_passes = list(heat_root.find("passes"))
+    assert len(heat_layer) == 1 and builder.is_supported_layer_texture(heat_layer[0])
+    assert builder.texture_uses_transparent_fallback(heat_layer[0])
+    assert builder.runtime_texture_source("nova.effect.heatdistortion", heat_layer[0]) == "Layer"
+    assert len(heat_passes) == 12 and len(heat_buffers) == 8
+    assert {p.get("target") for p in heat_passes[:-1]} == {n.get("id") for n in heat_buffers}
+    assert builder.layer_texture_param_rows(heat_layer) == [
+        'LayerParamSpec { id: "layerMask", name: "图层输入（layerMask）", hidden: false }'
+    ]
     
     for effect_id in sorted(expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch | expected_dead_prepass_batch | blocked_examples):
         row = by_id[effect_id]
@@ -203,11 +220,6 @@ with zipfile.ZipFile(archive) as zf:
             root,
             shader,
         )
-        if effect_id == "nova.effect.heatdistortion":
-            print("HEATDISTORTION params=" + ET.tostring(root.find("params"), encoding="unicode"))
-            print("HEATDISTORTION passes=" + ET.tostring(root.find("passes"), encoding="unicode"))
-            print("HEATDISTORTION accepted=" + str(accepted))
-            print("HEATDISTORTION shader=" + shader[:12000])
         if effect_id == "nova.effect.szglow":
             assert pass_count == 10, f"szglow source pass count changed: {pass_count}"
         if effect_id in expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch:
