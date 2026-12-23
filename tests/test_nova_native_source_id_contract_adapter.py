@@ -15,9 +15,10 @@ SPEC.loader.exec_module(MODULE)
 
 
 class NativeSourceIdOverrideTests(unittest.TestCase):
-    def test_registered_bcc_image_shatter_keeps_one_stable_source_id(self):
+    def test_registered_bcc_image_shatter_is_excluded_from_metadata_manifests(self):
         source_id = "nova.effect.bcc3dimageshatter"
-        self.assertEqual(MODULE.NATIVE_SOURCE_ID_OVERRIDES.get(source_id), source_id)
+        self.assertIn(source_id, MODULE.NATIVE_RENDERED_SOURCE_IDS)
+        self.assertNotIn(source_id, MODULE.NATIVE_SOURCE_ID_OVERRIDES)
 
     def test_source_city_keeps_its_original_stable_id_for_the_gles_effect(self):
         source_id = "com.alightcreative.effects.city_sdf"
