@@ -80,6 +80,10 @@ jobs:
               "Unity Vector2.normalized semantics",
               'name == "acEscalaDePixel"',
               "tPixel > 0 ? tPixel : 1.0f",
+              'name == "acFrameDuration"',
+              "scene.fps > 0",
+              'name == "acIterationCount"',
+              'name == "acRascunho"',
           )
           for token in runtime_requirements:
               if token not in effects_cpp:
