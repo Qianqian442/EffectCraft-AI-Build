@@ -141,14 +141,24 @@ fn bcc_3d_image_shatter_is_registered_with_its_native_controls() {
     let original_mix = run(ID, &[("mixWithOriginal", num(100.0))], src.clone(), 0.5);
     assert_eq!(original_mix, src, "100% original mix must restore the source image");
 
-    let radial = run(ID, &[("velocity", Value::Enum(3))], src.clone(), 0.5);
-    let random = run(ID, &[("velocity", Value::Enum(0))], src.clone(), 0.5);
-    let reverse_random = run(
-        ID,
-        &[("velocity", Value::Enum(0)), ("automate", Value::Enum(4))],
-        src.clone(),
-        0.5,
-    );
+    // Use a real multi-fragment lattice and a broad force radius. The default
+    // 75 px grid on this 32 px fixture creates a single piece, which cannot
+    // distinguish radial and per-piece random direction reliably.
+    let motion_case = |velocity: u32, automate: u32| {
+        let values = vec![
+            ("grid", num(4.0)),
+            ("radius", num(2000.0)),
+            ("speed", num(6000.0)),
+            ("centerOfVelocity", pt(0.5, 0.5)),
+            ("seed", num(19.0)),
+            ("velocity", Value::Enum(velocity)),
+            ("automate", Value::Enum(automate)),
+        ];
+        run(ID, &values, src.clone(), 0.5)
+    };
+    let radial = motion_case(3, 2);
+    let random = motion_case(0, 2);
+    let reverse_random = motion_case(0, 4);
     assert_ne!(radial, random, "random velocity must differ from radial motion");
     assert_ne!(random, reverse_random, "reverse automation must reverse random fragment travel");
 
