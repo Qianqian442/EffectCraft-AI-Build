@@ -208,26 +208,26 @@ class NovaLayerTextureContractTests(unittest.TestCase):
         pass_ok = pass_ok and set(targets[:-1]) == buffer_ids
         check("pass_targets", pass_ok)
         check("controls", all(n.tag.lower() in MODULE.GLSL_CONTROL_UNIFORMS for n in controls))
-        check("acPass_and_shader_shape", "acPass" in code and not __import__("re").search(r"\\buniform\\b", code)
-              and not __import__("re").search(r"^\\s*#(?:version|extension)\\b", code, __import__("re").MULTILINE)
-              and not __import__("re").search(r"\\b(?:samplerCube|sampler2DArray|imageStore|imageLoad)\\b", code))
+        check("acPass_and_shader_shape", "acPass" in code and not __import__("re").search(r"\buniform\b", code)
+              and not __import__("re").search(r"^\s*#(?:version|extension)\b", code, __import__("re").MULTILINE)
+              and not __import__("re").search(r"\b(?:samplerCube|sampler2DArray|imageStore|imageLoad)\b", code))
         host = MODULE.unresolved_gles_host_tokens(code)
         check("host_tokens", not (host - set(MODULE.GLSL_HOST_UNIFORMS) - {"acScreenNorm"}))
         re = __import__("re")
-        calls = set(re.findall(r"\\b(?:texture|textureLod|textureGrad|textureGather|texelFetch|textureSize)\\s*\\(\\s*([A-Za-z_]\\w*)\\s*,", code))
-        parameters = re.findall(r"(?:\\(|,)\\s*(?:in\\s+)?sampler2D\\s+([A-Za-z_]\\w*)\\s*(?=[,)])", code)
-        sampler_count = len(re.findall(r"\\bsampler2D\\b", code))
+        calls = set(re.findall(r"\b(?:texture|textureLod|textureGrad|textureGather|texelFetch|textureSize)\s*\(\s*([A-Za-z_]\w*)\s*,", code))
+        parameters = re.findall(r"(?:\(|,)\s*(?:in\s+)?sampler2D\s+([A-Za-z_]\w*)\s*(?=[,)])", code)
+        sampler_count = len(re.findall(r"\bsampler2D\b", code))
         check("sampler_contract", bool(calls) and not (calls - set(ids) - set(parameters))
               and sampler_count == len(parameters))
         coord_ok = True
         for sampler in ids:
-            for call in re.finditer(rf"\\b(?:texture|textureLod|textureGrad|textureGather|texelFetch)\\s*\\(\\s*{re.escape(sampler)}\\s*,([^;]+?)\\)", code):
-                if re.search(r"\\bvec[34]\\s*\\(|\\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\\b", call.group(1)):
+            for call in re.finditer(rf"\b(?:texture|textureLod|textureGrad|textureGather|texelFetch)\s*\(\s*{re.escape(sampler)}\s*,([^;]+?)\)", code):
+                if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", call.group(1)):
                     coord_ok = False
         check("sampler_coordinates", coord_ok)
-        declared = set(re.findall(r"\\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234])\\s+(_[A-Za-z]\\w*)", code))
-        macros = set(re.findall(r"^\\s*#define\\s+(_[A-Za-z]\\w*)", code, re.MULTILINE))
-        private = set(re.findall(r"\\b_[A-Za-z]\\w*\\b", code))
+        declared = set(re.findall(r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234])\s+(_[A-Za-z]\w*)", code))
+        macros = set(re.findall(r"^\s*#define\s+(_[A-Za-z]\w*)", code, re.MULTILINE))
+        private = set(re.findall(r"\b_[A-Za-z]\w*\b", code))
         check("private_identifiers", not (private - declared - macros - {n.get("id") for n in controls}))
         rejected = [name for name, ok in failures.items() if not ok]
         self.assertEqual(rejected, [], f"Rejected multipass gate(s): {rejected}; details={failures}; shader={code!r}")
