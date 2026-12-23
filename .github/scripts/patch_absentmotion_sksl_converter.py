@@ -236,6 +236,42 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter catalog=false exclusion anchor mismatch")
 source = source.replace(old, new, 1)
 
+# Preserve initialized const arrays; SkSL requires their original initializer.
+old = '        if (i + 7 < len(toks) and toks[i] in TYPES and is_ident(toks[i + 1]) and toks[i + 2] == "[" and toks[i + 4] == "]"\\n'
+new = '        if (not (i > 0 and toks[i - 1] == "const") and i + 7 < len(toks) and toks[i] in TYPES and is_ident(toks[i + 1]) and toks[i + 2] == "[" and toks[i + 4] == "]"\\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter array-constructor anchor changed")
+source = source.replace(old, new, 1)
+
+# Parse Nova pipe-delimited selector labels and preserve source engine values.
+old = (
+    '            choices = [c for c in node if c.tag in ("choice", "menu")]\\n'
+    '            if not choices:\\n'
+    '                continue\\n'
+    '            values = [int(num(c.get("value"), k)) for k, c in enumerate(choices)]\\n'
+    '            options = [(text_of(c.get("label"), strings, fallback=str(v)) or str(v))[:40] for c, v in zip(choices, values)]\\n'
+)
+new = (
+    '            choices = [c for c in node if c.tag in ("choice", "menu")]\\n'
+    '            if choices:\\n'
+    '                values = [int(num(c.get("value"), k)) for k, c in enumerate(choices)]\\n'
+    '                options = [(text_of(c.get("label"), strings, fallback=str(v)) or str(v))[:40] for c, v in zip(choices, values)]\\n'
+    '            else:\\n'
+    '                raw_options = node.get("options")\\n'
+    '                if raw_options is None:\\n'
+    '                    continue\\n'
+    '                options = [(part.strip() or str(k))[:40] for k, part in enumerate(raw_options.split("|"))]\\n'
+    '                raw_values = node.get("values")\\n'
+    '                if raw_values is None:\\n'
+    '                    values = list(range(len(options)))\\n'
+    '                else:\\n'
+    '                    values = [int(num(part, k)) for k, part in enumerate(raw_values.split("|"))]\\n'
+    '                    if len(values) != len(options) or len(set(values)) != len(values):\\n'
+    '                        raise Unsupported("selector options/values mismatch")\\n'
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter selector choice parsing anchor changed")
+source = source.replace(old, new, 1)
 # The AM host does not expose motion velocity. Refuse these effects rather than inventing a value.
 old = '    if any(t in SAMPLERS for t in toks):\n'
 new = '    if "acVelocity" in toks and "acVelocity" not in declared_names(toks):\n        raise OutOfScope("needs motion-velocity host data not exposed by native AM")\n    if any(t in SAMPLERS for t in toks):\n'
