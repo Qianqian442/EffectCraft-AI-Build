@@ -264,7 +264,9 @@ def patch_bcc_adapter(effectcraft: Path, assets_repo: Path) -> None:
     target_shatter_path = effectcraft / "crates/effects/src/sim2/shatter.rs"
     source_registry_path = assets_repo / "vendor/effectcraft/crates/effects/src/sim2/registry.rs"
     target_registry_path = effectcraft / "crates/effects/src/sim2/registry.rs"
-    for path in (source_path, target_path, source_shatter_path, target_shatter_path, source_registry_path, target_registry_path):
+    source_tests_path = assets_repo / "vendor/effectcraft/crates/effects/src/sim2/tests.rs"
+    target_tests_path = effectcraft / "crates/effects/src/sim2/tests.rs"
+    for path in (source_path, target_path, source_shatter_path, target_shatter_path, source_registry_path, target_registry_path, source_tests_path, target_tests_path):
         if not path.is_file():
             raise SystemExit(f"3D shatter adapter source is missing: {path}")
 
@@ -350,6 +352,21 @@ def patch_bcc_adapter(effectcraft: Path, assets_repo: Path) -> None:
     if "fn specs()" not in target_registry:
         raise SystemExit("Pinned engine simulation registry is not compatible with BCC Shatter")
     target_registry_path.write_text(source_registry, encoding="utf-8")
+
+    # Run the same BCC pixel/parameter regressions against the pinned engine,
+    # not only against the vendored source copy.
+    source_tests = source_tests_path.read_text(encoding="utf-8")
+    test_required = (
+        "fn bcc_shatter_fragment_grid_is_bounded_for_mobile_aspect_ratios()",
+        "fn bcc_3d_image_shatter_is_registered_with_its_native_controls()",
+        "assert_eq!(spec.params.len(), 44",
+        "assert_eq!(original_mix, src",
+        "assert_eq!(stationary_start, stationary_later",
+    )
+    missing_tests = [token for token in test_required if token not in source_tests]
+    if missing_tests:
+        raise SystemExit(f"BCC Shatter renderer regression tests are incomplete: {missing_tests}")
+    target_tests_path.write_text(source_tests, encoding="utf-8")
 
 def integrate(effectcraft: Path, assets_repo: Path) -> None:
     source = assets_repo / "vendor/effectcraft/crates/effects/src/nova_native.rs"
