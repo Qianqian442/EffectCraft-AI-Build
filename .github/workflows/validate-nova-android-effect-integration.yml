@@ -391,7 +391,9 @@ jobs:
           assert len(report['runnable_multipass_source_ids']) >= 60, report
           assert set(expected_two_pass).issubset(set(report['runnable_multipass_source_ids'])), report
           assert 'nova.effect.szglow' in report['runnable_multipass_source_ids'], 'reviewed 10-pass candidate must remain available; the renderer enforces the 128 MiB allocation guard'
-          assert report['catalog_only_effects'] == 1991 - report['runnable_effects'], report
+          assert report['native_renderer_effects'] == 1, report
+          assert report['native_renderer_source_ids'] == ['nova.effect.bcc3dimageshatter'], report
+          assert report['catalog_only_effects'] == 1991 - report['runnable_effects'] - report['native_renderer_effects'], report
           assert report['discoverable_effect_entries'] == 1991, report
           assert report['excluded_controller_effects'] == 6, report
           assert len(report['excluded_controller_ids']) == 6, report
