@@ -468,9 +468,9 @@ impl GlesState {
             }
             (scaled_dimension(width, pass.scale), scaled_dimension(height, pass.scale))
         }).collect();
-        let layer_texture_count = definition.textures.iter()
-            .filter(|texture| matches!(texture.source, TextureSource::Layer))
-            .count();
+        // Only selected layers become full-frame float textures; empty optional layers
+        // bind a transparent 1x1 fallback and are not charged as full-size allocations.
+        let layer_texture_count = layer_textures.len();
         let bytes_per_output_pixel = if self.float_fbo { 16 } else { 4 };
         if !super::nova_texture_allocation_is_safe(
             width,
