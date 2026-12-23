@@ -395,20 +395,20 @@ source = source.replace(old, new, 1)
 
 # Unity-style NodeVideo shaders use _Time=(t/20,t,2t,3t). The native
 # AM renderer supplies local effect time, so bind this exact built-in vector.
-old = '    "acParaTela": "float3x3 acParaTela;",\\n'
-new = old + '    "_Time": "float4 _Time;",\\n'
+old = '    "acParaTela": "float3x3 acParaTela;",\n'
+new = old + '    "_Time": "float4 _Time;",\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter Unity _Time AUTO anchor changed")
 source = source.replace(old, new, 1)
 
-old = '    if "acTime" in used:\\n        head.append("uniform float time;")\\n'
-new = '    if "acTime" in used or "_Time" in used:\\n        head.append("uniform float time;")\\n'
+old = '    if "acTime" in used:\n        head.append("uniform float time;")\n'
+new = '    if "acTime" in used or "_Time" in used:\n        head.append("uniform float time;")\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter native time uniform anchor changed")
 source = source.replace(old, new, 1)
 
-old = '    if "acTime" in used:\\n        main.append("    acTime = time;")\\n'
-new = old + '    if "_Time" in used:\\n        main.append("    _Time = float4(time * 0.05, time, time * 2.0, time * 3.0);")\\n'
+old = '    if "acTime" in used:\n        main.append("    acTime = time;")\n'
+new = old + '    if "_Time" in used:\n        main.append("    _Time = float4(time * 0.05, time, time * 2.0, time * 3.0);")\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter Unity _Time assignment anchor changed")
 source = source.replace(old, new, 1)
@@ -452,14 +452,14 @@ progress_defaults = {
 for name, default in progress_defaults.items():
     path = root / "effects_xml" / name
     text = path.read_text(encoding="utf-8")
-    if "id=\\"progress\\"" not in text:
+    if 'id="progress"' not in text:
         if text.count("</params>") != 1:
             raise SystemExit(f"{name}: expected one params closing element for progress control")
-        control = f'        <slider id="progress" label="进度" default="{default}" min="0.0" max="1.0" step="0.001" />\\n'
+        control = f'        <slider id="progress" label="进度" default="{default}" min="0.0" max="1.0" step="0.001" />\n'
         text = text.replace("</params>", control + "    </params>", 1)
     if "acProgress" in text:
         text = text.replace("acProgress", "progress")
-    if "acProgress" in text or "id=\\"progress\\"" not in text:
+    if "acProgress" in text or 'id="progress"' not in text:
         raise SystemExit(f"{name}: native keyframable progress control was not installed")
     path.write_text(text, encoding="utf-8")
 
