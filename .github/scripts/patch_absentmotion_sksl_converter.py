@@ -58,8 +58,15 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
         if value > 0xffffffff:
             raise Unsupported(f"Nova hexadecimal integer exceeds 32 bits: {match.group(0)}")
         if unsigned:
-            signed = value if value <= 0x7fffffff else value - 0x100000000
-            return f"uint({signed})"
+            if value <= 0x7fffffff:
+                return f"uint({value})"
+            # Avoid negative-to-uint constants, which the pinned SkSL compiler
+            # rejects as out of range. Two positive 16-bit components preserve
+            # every 32-bit bit pattern without overflowing an intermediate.
+            return (
+                f"(uint({value >> 16}) * uint(65536) + "
+                f"uint({value & 0xffff}))"
+            )
         return str(value)
     src = re.sub(r"\b0[xX]([0-9A-Fa-f]+)([uU]?)\b", normalize_nova_hex_integer, src)
     toks, nls = preprocess(src)
@@ -329,7 +336,12 @@ hex_literals = convert.translate(
     {}, set(), [], {},
 )
 hex_tokens = re.sub(r"\s+", "", " ".join(hex_literals.toks))
-if "0x" in hex_tokens.lower() or "73244475" not in hex_tokens or "uint(-1)" not in hex_tokens or "uint(-2147483648)" not in hex_tokens:
+if (
+    "0x" in hex_tokens.lower()
+    or "73244475" not in hex_tokens
+    or "uint(65535)*uint(65536)+uint(65535)" not in hex_tokens
+    or "uint(32768)*uint(65536)+uint(0)" not in hex_tokens
+):
     raise SystemExit(f"Nova hexadecimal integer literals were not normalized with 32-bit semantics: {hex_tokens}")
 
 texture_dimensions = convert.translate(
