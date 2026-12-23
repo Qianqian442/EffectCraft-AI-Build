@@ -1376,18 +1376,17 @@ def is_auto_gles_multipass_candidate(
     ]
     if len(input_nodes) != 1 or texture_source_type(input_nodes[0]) != "content":
         return False
-    # The current bounded multipass GLES host binds only the main content
-    # frame plus renderer-owned intermediate buffers. External selected-layer
-    # inputs (for example God Rays' optional occluder layer) require a separate
-    # layer-texture bridge and must remain fail-closed until that bridge exists.
-    if layer_nodes:
-        return False
-    if len(buffer_nodes) != len(textures) - 1 or not buffer_nodes:
+    # The bounded multipass GLES host may bind supported explicit layer inputs
+    # alongside the main content frame and renderer-owned intermediate buffers.
+    # Reject unsupported external resources using the per-texture contract below;
+    # do not reject a valid layer input merely because it is not an FBO target.
+    if len(buffer_nodes) + len(layer_nodes) != len(textures) - 1 or not buffer_nodes:
         return False
 
-    # The executor supports exactly one content input and bounded scaled/fixed-size
-    # renderer-owned intermediate buffers. External selected layers, history/comp/
-    # backdrop, external files, cubemaps, formats, and MRT remain blocked.
+    # The executor supports one content input, validated layer inputs supplied
+    # through the selected-layer bridge, and bounded scaled/fixed-size intermediate
+    # buffers. Unsupported layer metadata, history/comp/backdrop, external files,
+    # cubemaps, formats, and MRT remain blocked.
     allowed_buffer_attrs = {
         "id", "src", "srcType", "scale", "downsample", "width", "height",
         "filter", "precision", "label", "group", "empty",
