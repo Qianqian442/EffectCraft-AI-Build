@@ -324,8 +324,8 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter Nova AUTO uniform anchor changed")
 source = source.replace(old, new, 1)
 
-old = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen"})'
-new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen"})'
+old = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acBufferNoPonto"})'
+new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acBufferNoPonto"})'
 if source.count(old) != 1:
     raise SystemExit("pinned converter Nova layer-host detection anchor changed")
 source = source.replace(old, new, 1)
