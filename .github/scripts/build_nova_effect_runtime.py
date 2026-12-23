@@ -473,10 +473,13 @@ def texture_uses_transparent_fallback(node: ET.Element) -> bool:
 
 
 CITY_SDF_SOURCE_ID = "com.alightcreative.effects.city_sdf"
-# These source IDs are already backed by a dedicated native renderer in the engine.
-# Preserve their original stable ID so the metadata-only Nova row does not duplicate it.
+# These source IDs are already registered in a native renderer module. They must
+# not also be emitted as metadata-only catalogue manifests.
+NATIVE_RENDERED_SOURCE_IDS = {
+    "nova.effect.bcc3dimageshatter",
+}
+# Source IDs which intentionally retain their original stable ID in generated manifests.
 NATIVE_SOURCE_ID_OVERRIDES = {
-    "nova.effect.bcc3dimageshatter": "nova.effect.bcc3dimageshatter",
     "com.alightcreative.effects.city_sdf": "com.alightcreative.effects.city_sdf",
 }
 CITY_SDF_PARAM_LABELS = {
@@ -1590,6 +1593,11 @@ def main() -> int:
         catalog = json.loads(archive.read("effects_catalog.json"))
         for item in catalog:
             effect_id = item.get("id", "")
+            if effect_id in NATIVE_RENDERED_SOURCE_IDS:
+                skipped["native_renderer_already_registered"] = (
+                    skipped.get("native_renderer_already_registered", 0) + 1
+                )
+                continue
             source_category = (item.get("category") or "").strip().lower()
             # The six expressao helpers are parameter/expression controls whose descriptions explicitly say they draw nothing.
             if source_category == "expressao":
