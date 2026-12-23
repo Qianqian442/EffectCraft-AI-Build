@@ -108,16 +108,19 @@ const NOVA_CITY_ENVIRONMENT_PNG: &[u8] = include_bytes!("../assets/nova-city-env
 include!(concat!(env!("OUT_DIR"), "/nova_effects_generated.rs"));
 include!(concat!(env!("OUT_DIR"), "/nova_catalog_only_generated.rs"));
 
-/// Bound actual input and intermediate texture allocations, including fixed-size data buffers.
+/// Bound input, layer, and intermediate texture allocations, including fixed-size data buffers.
 pub(super) fn nova_texture_allocation_is_safe(
     input_width: u32,
     input_height: u32,
     output_dimensions: &[(u32, u32)],
     bytes_per_pixel: u64,
 ) -> bool {
-    const MAX_PASSES: usize = 16;
+    // Up to 16 render passes plus 8 independently selected layer inputs.
+    const MAX_TEXTURE_ALLOCATIONS: usize = 24;
     const MAX_GPU_BYTES: u64 = 128 * 1024 * 1024;
-    if input_width == 0 || input_height == 0 || output_dimensions.is_empty() || output_dimensions.len() > MAX_PASSES {
+    if input_width == 0 || input_height == 0 || output_dimensions.is_empty()
+        || output_dimensions.len() > MAX_TEXTURE_ALLOCATIONS
+    {
         return false;
     }
     let Some(input_bytes) = u64::from(input_width)
@@ -941,7 +944,8 @@ mod tests {
         assert!(!nova_texture_allocation_is_safe(4096, 4096, &[(4096, 4096); 8], 16));
         assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(0, 64)], 4));
         assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 16], 4));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 17], 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 24], 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 25], 4));
     }
 
     #[test]
