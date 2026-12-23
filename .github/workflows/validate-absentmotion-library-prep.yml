@@ -37,6 +37,7 @@ jobs:
           root = Path("absentmotion")
           gradle = (root / "android/build.gradle.kts").read_text()
           manifest = (root / "android/src/main/AndroidManifest.xml").read_text()
+          effects_cpp = (root / "shared/cpp/effects.cpp").read_text()
           ET.parse(root / "android/src/main/AndroidManifest.xml")
 
           required = (
@@ -73,7 +74,17 @@ jobs:
               raise SystemExit("Camera/microphone permissions must not be inherited by the editor")
           if 'android:required="false"' not in manifest:
               raise SystemExit("Vulkan feature must remain optional for GLES fallback devices")
-          print("AbsentMotion source conversion is deterministic and manifest XML is valid.")
+          runtime_requirements = (
+              "AE_NOVA_RUNTIME_HOST_UNIFORMS_V1",
+              'name == "acProporcaoDoNode"',
+              "Unity Vector2.normalized semantics",
+              'name == "acEscalaDePixel"',
+              "tPixel > 0 ? tPixel : 1.0f",
+          )
+          for token in runtime_requirements:
+              if token not in effects_cpp:
+                  raise SystemExit(f"Missing native Nova host binding: {token}")
+          print("AbsentMotion source conversion and Nova CPU host bindings are deterministic.")
           PY
           git -C absentmotion diff --check
           echo "Preflight only: host Gradle inclusion, Activity routing, native compilation and APK smoke tests are not yet covered."
