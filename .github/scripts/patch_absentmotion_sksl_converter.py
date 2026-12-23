@@ -620,6 +620,11 @@ if "vec4 gradientColor(int i)" not in gradient_shader:
     gradient_shader = re.sub(r"_color_pos\[([^\]]+)\]", r"gradientPosition(\1)", gradient_shader)
 if "_colors[" in gradient_shader or "_color_pos[" in gradient_shader:
     raise SystemExit("NodeVideo gradient still contains unsupported dynamic uniform arrays")
+point_count_expr = "u_xlati0 = _point_count + int(0xFFFFFFFFu);"
+point_count_replacement = "u_xlati0 = int(_point_count) - 1;"
+if gradient_shader.count(point_count_expr) != 1:
+    raise SystemExit("NodeVideo gradient integer point-count anchor changed")
+gradient_shader = gradient_shader.replace(point_count_expr, point_count_replacement, 1)
 gradient_text = gradient_text[:gradient_start] + gradient_shader + gradient_text[gradient_end:]
 gradient_path.write_text(gradient_text, encoding="utf-8")
 
@@ -897,6 +902,8 @@ if "_colors[" in gradient_shader or "_color_pos[" in gradient_shader:
     raise SystemExit("NodeVideo gradient still relies on unsupported uniform arrays")
 if "gradientColor(int i)" not in gradient_shader or "gradientPosition(int i)" not in gradient_shader:
     raise SystemExit("NodeVideo gradient control lookup helpers are missing")
+if "u_xlati0 = int(_point_count) - 1;" not in gradient_shader:
+    raise SystemExit("NodeVideo gradient point count is not explicitly narrowed to an integer")
 
 # The three CapCut progress controls are imported as normal keyframable sliders.
 for filename in ("capcut-fade-in.xml", "capcut-fade-out.xml", "capcut-countdown-ring.xml"):
