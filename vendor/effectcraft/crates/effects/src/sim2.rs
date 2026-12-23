@@ -149,6 +149,7 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     sc!("bcc3d/automate",ctx.params.e("automate") as f64);
     sc!("bcc3d/explosion",ctx.params.e("explosion") as f64);
     sc!("bcc3d/velocity",ctx.params.e("velocity") as f64);
+    sc!("bcc3d/velocityAngle",ctx.params.f("velocityAngle"));
     sc!("bcc3d/positionVariance",ctx.params.f("positionVariance"));
     sc!("bcc3d/size",ctx.params.f("size"));
     sc!("bcc3d/sizeVariance",ctx.params.f("sizeVariance"));
