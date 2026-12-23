@@ -563,7 +563,52 @@ if 'id="mtAtivo"' not in transform_text:
     transform_text = transform_text.replace("</params>", mt_controls + "    </params>", 1)
 transform.write_text(transform_text, encoding="utf-8")
 
-print("Applied local SDF/vector fixes, keyframable CapCut progress, MARKr text-box controls, S_BlurMoCurves shutter endpoints, and Transform Motion Tile controls.")
+# NodeVideo's background-gradient stop arrays are serialized outside the XML
+# shader contract, which AM cannot bind as dynamic uniform arrays. Port them to
+# eight explicit color/position controls and cap the point count to that size.
+gradient_path = root / "effects_xml" / "nv-nodevideo-ui-gradient-bkg.xml"
+gradient_text = gradient_path.read_text(encoding="utf-8")
+if 'id="stop0Color"' not in gradient_text:
+    count_line = '<slider id="_point_count" type="integer" label="Point Count" default="4" min="1" max="32" step="1" />'
+    if gradient_text.count(count_line) != 1:
+        raise SystemExit("NodeVideo gradient point-count anchor changed")
+    gradient_text = gradient_text.replace(count_line, count_line.replace('max="32"', 'max="8"').replace('label="Point Count"', 'label="渐变点数"'), 1)
+    stops = []
+    defaults = ["#FF000000", "#FF242424", "#FF484848", "#FF6D6D6D", "#FF929292", "#FFB6B6B6", "#FFDADADA", "#FFFFFFFF"]
+    for i, color in enumerate(defaults):
+        pos = i / 7.0
+        stops.append(f'        <color id="stop{i}Color" label="渐变颜色 {i+1}" default="{color}" />')
+        stops.append(f'        <slider id="stop{i}Position" label="渐变位置 {i+1}" default="{pos:.6f}" min="0.0" max="1.0" step="0.001" />')
+    gradient_text = gradient_text.replace("</params>", "\\n".join(stops) + "\\n    </params>", 1)
+
+shader_open = "<shader><![CDATA["
+shader_close = "]]></shader>"
+if gradient_text.count(shader_open) != 1 or gradient_text.count(shader_close) != 1:
+    raise SystemExit("NodeVideo gradient shader CDATA boundary changed")
+gradient_start = gradient_text.index(shader_open) + len(shader_open)
+gradient_end = gradient_text.index(shader_close, gradient_start)
+gradient_shader = gradient_text[gradient_start:gradient_end]
+helpers = []
+helpers.append("vec4 gradientColor(int i) {")
+for i in range(8):
+    helpers.append(f"    if (i == {i}) return stop{i}Color;")
+helpers.extend(["    return stop7Color;", "}"])
+helpers.append("float gradientPosition(int i) {")
+for i in range(8):
+    helpers.append(f"    if (i == {i}) return stop{i}Position;")
+helpers.extend(["    return stop7Position;", "}"])
+if "vec4 gradientColor(int i)" not in gradient_shader:
+    if gradient_shader.count("void main()") != 1:
+        raise SystemExit("NodeVideo gradient main-function insertion anchor changed")
+    gradient_shader = gradient_shader.replace("void main()", "\\n".join(helpers) + "\\nvoid main()", 1)
+    gradient_shader = re.sub(r"_colors\\[([^\\]]+)\\]", r"gradientColor(\\1)", gradient_shader)
+    gradient_shader = re.sub(r"_color_pos\\[([^\\]]+)\\]", r"gradientPosition(\\1)", gradient_shader)
+if "_colors[" in gradient_shader or "_color_pos[" in gradient_shader:
+    raise SystemExit("NodeVideo gradient still contains unsupported dynamic uniform arrays")
+gradient_text = gradient_text[:gradient_start] + gradient_shader + gradient_text[gradient_end:]
+gradient_path.write_text(gradient_text, encoding="utf-8")
+
+print("Applied local SDF/vector fixes, keyframable CapCut progress, MARKr text-box controls, S_BlurMoCurves endpoints, Transform Motion Tile controls, and eight-stop native gradient controls.")
 
 import sys
 import xml.etree.ElementTree as ET
@@ -825,6 +870,18 @@ bitfield_xml = ET.parse(Path(os.environ["NOVA_SOURCE_ROOT"]) / "effects_xml" / "
 bitfield_shader = bitfield_xml.findtext("shader") or ""
 if "int(~0)" in bitfield_shader or "0xffffffffu << uint(bits)" not in bitfield_shader:
     raise SystemExit("NodeVideo 8-bit mask still mixes signed and unsigned bit operations")
+
+# The NodeVideo background gradient uses eight explicit controls, never a dynamic uniform array.
+gradient_xml = ET.parse(Path(os.environ["NOVA_SOURCE_ROOT"]) / "effects_xml" / "nv-nodevideo-ui-gradient-bkg.xml").getroot()
+gradient_ids = {node.get("id") for node in list(gradient_xml.find("params") or [])}
+for i in range(8):
+    if f"stop{i}Color" not in gradient_ids or f"stop{i}Position" not in gradient_ids:
+        raise SystemExit(f"NodeVideo gradient stop {i} controls are incomplete")
+gradient_shader = gradient_xml.findtext("shader") or ""
+if "_colors[" in gradient_shader or "_color_pos[" in gradient_shader:
+    raise SystemExit("NodeVideo gradient still relies on unsupported uniform arrays")
+if "gradientColor(int i)" not in gradient_shader or "gradientPosition(int i)" not in gradient_shader:
+    raise SystemExit("NodeVideo gradient control lookup helpers are missing")
 
 # The three CapCut progress controls are imported as normal keyframable sliders.
 for filename in ("capcut-fade-in.xml", "capcut-fade-out.xml", "capcut-countdown-ring.xml"):
