@@ -134,8 +134,8 @@ if source.count(old) != 1:
 source = source.replace(old, new, 1)
 
 # Normalize Nova's legacy src="buffer" declaration for pass-target validation.
-old = '            if name not in textures or textures[name].get("srcType") != "buffer":\\n'
-new = '            if name not in textures or (textures[name].get("srcType") or textures[name].get("src")) != "buffer":\\n'
+old = '            if name not in textures or textures[name].get("srcType") != "buffer":\n'
+new = '            if name not in textures or (textures[name].get("srcType") or textures[name].get("src")) != "buffer":\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter legacy buffer-target anchor mismatch")
 source = source.replace(old, new, 1)
@@ -144,12 +144,12 @@ source = source.replace(old, new, 1)
 # shared vertex/fragment wrapper with an unmatched #endif and require vertex-stage
 # attributes unavailable to a 2D layer. Preserve them as excluded audit rows instead
 # of letting a non-catalog source crash the entire 1,991-effect batch.
-old = '    info = {"file": path.name, "source_id": real_id, "name": name, "thumb": root.get("thumb")}\\n'
+old = '    info = {"file": path.name, "source_id": real_id, "name": name, "thumb": root.get("thumb")}\n'
 new = old + (
-    '    if str(root.get("catalog", "true")).strip().lower() in {"false", "0", "no"}:\\n'
-    '        info["status"] = "excluded"\\n'
-    '        info["reason"] = "source XML explicitly marks catalog=false (not a standalone 2D effect)"\\n'
-    '        return info, None, None\\n'
+    '    if str(root.get("catalog", "true")).strip().lower() in {"false", "0", "no"}:\n'
+    '        info["status"] = "excluded"\n'
+    '        info["reason"] = "source XML explicitly marks catalog=false (not a standalone 2D effect)"\n'
+    '        return info, None, None\n'
 )
 if source.count(old) != 1:
     raise SystemExit("pinned converter catalog=false exclusion anchor mismatch")
