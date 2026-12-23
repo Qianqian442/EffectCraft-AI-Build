@@ -181,6 +181,8 @@ def map_resolution(match):
         f'{indent}    out.append("acLayerCenter")\n'
         f'{indent}elif t in {"acCentroDaCamada", "acCentroDaCamadaNorm"} and t not in declared:\n'
         f'{indent}    out.append("acLayerCenterNorm")\n'
+        f'{indent}elif t == "acBufferNoPonto" and t not in declared:\n'
+        f'{indent}    out.append("acLayerNorm")\n'
     )
 source, count = alias.subn(map_resolution, source, count=1)
 if count != 1:
@@ -464,6 +466,22 @@ if lens_text.count(lens_size_query) != 1:
     raise SystemExit("lens-blur source sampler-size patch anchor changed")
 lens_blur.write_text(lens_text.replace(lens_size_query, lens_size_replacement, 1), encoding="utf-8")
 
+# Sapphire Gradient's buffer pixel -> original layer mapping is the native
+# screen-to-layer transform already supplied by AbsentMotion's host.
+# NodeVideo's 8-bit bitfield insert is rewritten with unsigned-only operations.
+sapphire_gradient = root / "effects_xml" / "sapphire-gradient.xml"
+sapphire_text = sapphire_gradient.read_text(encoding="utf-8")
+if "acBufferNoPonto" not in sapphire_text:
+    raise SystemExit("Sapphire Gradient source no longer requests buffer-to-layer mapping")
+
+bitfield_path = root / "effects_xml" / "nv-nodevideo-effect-8bit.xml"
+bitfield_text = bitfield_path.read_text(encoding="utf-8")
+old_mask = "uint mask = uint(~(int(~0) << uint(bits)) << uint(offset));"
+new_mask = "uint mask = ~(0xffffffffu << uint(bits)) << uint(offset);"
+if bitfield_text.count(old_mask) != 1:
+    raise SystemExit("NodeVideo 8-bit signed bitfield mask anchor changed")
+bitfield_path.write_text(bitfield_text.replace(old_mask, new_mask, 1), encoding="utf-8")
+
 # CapCut's acProgress is a keyframable effect control, not an AM automatic.
 # Expose it as a normal 0..1 parameter so users can animate the fade/ring explicitly.
 progress_defaults = {
@@ -722,6 +740,15 @@ if len(option_params) != 1 or option_params[0].get("id") != "blend":
 if option_params[0].get("options") != ["Add", "Cover", "Multiply"]:
     raise SystemExit(f"selector option labels were not preserved: {option_params}")
 
+# Buffer pixel coordinates map back through the real native screen-to-layer matrix.
+layer_alias = convert.translate(
+    "void main() { vec2 q = acBufferNoPonto(acScreenNorm); fragColor = vec4(q, 0.0, 1.0); }",
+    {}, set(), [], {},
+)
+layer_sksl = convert.build_sksl(layer_alias.toks, [], [], False, True)
+if "acLayerNorm = _ac_w.xy / _ac_w.z;" not in layer_sksl:
+    raise SystemExit("acBufferNoPonto was not bound to the native toLayer transform")
+
 # The screen-stage perspective input uses AM's screen-bound image dimensions.
 perspective_root = Path(os.environ["NOVA_SOURCE_ROOT"]) / "effects_xml" / "nv-nodevideo-effect-distort-perspective-transform.xml"
 perspective_xml = ET.parse(perspective_root).getroot()
@@ -732,6 +759,12 @@ lens_xml = ET.parse(Path(os.environ["NOVA_SOURCE_ROOT"]) / "effects_xml" / "nv-n
 lens_shader = lens_xml.findtext("shader") or ""
 if "textureSize(img, 0)" in lens_shader or "ivec2(acTamanhoDaTela)" not in lens_shader:
     raise SystemExit("lens blur content sampler still contains an unresolved textureSize query")
+
+# The NodeVideo 8-bit mask now uses a 32-bit unsigned-only bitfield expression.
+bitfield_xml = ET.parse(Path(os.environ["NOVA_SOURCE_ROOT"]) / "effects_xml" / "nv-nodevideo-effect-8bit.xml").getroot()
+bitfield_shader = bitfield_xml.findtext("shader") or ""
+if "int(~0)" in bitfield_shader or "0xffffffffu << uint(bits)" not in bitfield_shader:
+    raise SystemExit("NodeVideo 8-bit mask still mixes signed and unsigned bit operations")
 
 # The three CapCut progress controls are imported as normal keyframable sliders.
 for filename in ("capcut-fade-in.xml", "capcut-fade-out.xml", "capcut-countdown-ring.xml"):
