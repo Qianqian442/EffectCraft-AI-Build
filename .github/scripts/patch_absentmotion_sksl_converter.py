@@ -561,6 +561,21 @@ if 'id="mtAtivo"' not in transform_text:
         '        <slider id="mtFaseH" type="integer" label="前置平铺相位方向" default="0" min="0" max="1" step="1" />\n'
     )
     transform_text = transform_text.replace("</params>", mt_controls + "    </params>", 1)
+if 'id="acAmostras"' not in transform_text:
+    if transform_text.count("</params>") != 1:
+        raise SystemExit("Transform shutter controls insertion anchor changed")
+    shutter_controls = (
+        '        <slider id="acAmostras" type="integer" label="运动模糊采样数" default="8" min="1" max="16" step="1" />\\n'
+        '        <point id="anchorPointFim" label="锚点（结束）" defaultX="0.5" defaultY="0.5" min="-1.0" max="2.0" unit="px" />\\n'
+        '        <point id="positionFim" label="位置（结束）" defaultX="0.5" defaultY="0.5" min="-1.0" max="2.0" unit="px" />\\n'
+        '        <slider id="scaleHeightFim" label="纵向缩放（结束）" default="1.0" min="-5.0" max="5.0" step="0.01" type="relative-percent" />\\n'
+        '        <slider id="scaleWidthFim" label="横向缩放（结束）" default="1.0" min="-5.0" max="5.0" step="0.01" type="relative-percent" />\\n'
+        '        <slider id="skewFim" label="倾斜（结束）" default="0.0" min="-85.0" max="85.0" step="0.1" type="angle" />\\n'
+        '        <slider id="skewAxisFim" label="倾斜轴（结束）" default="0.0" min="-360.0" max="360.0" step="0.1" type="angle" />\\n'
+        '        <slider id="rotationFim" label="旋转（结束）" default="0.0" min="-720.0" max="720.0" step="0.1" type="angle" />\\n'
+        '        <slider id="opacityFim" label="不透明度（结束）" default="1.0" min="0.0" max="1.0" step="0.01" type="relative-percent" />\\n'
+    )
+    transform_text = transform_text.replace("</params>", shutter_controls + "    </params>", 1)
 transform.write_text(transform_text, encoding="utf-8")
 
 # NodeVideo's background-gradient stop arrays are serialized outside the XML
@@ -917,6 +932,8 @@ transform_xml = ET.parse(Path(os.environ["NOVA_SOURCE_ROOT"]) / "effects_xml" / 
 transform_ids = {node.get("id") for node in list(transform_xml.find("params") or [])}
 if not {"mtAtivo", "mtCentro", "mtTam", "mtSaida", "mtEspelhar", "mtFase", "mtFaseH"} <= transform_ids:
     raise SystemExit("Transform Motion Tile continuation controls are incomplete")
+if not {"acAmostras", "anchorPointFim", "positionFim", "scaleHeightFim", "scaleWidthFim", "skewFim", "skewAxisFim", "rotationFim", "opacityFim"} <= transform_ids:
+    raise SystemExit("Transform motion-shutter endpoint controls are incomplete")
 
 # Native AM screen-stage coordinate aliases use the renderer's real layer transforms.
 screen_alias = convert.translate(
