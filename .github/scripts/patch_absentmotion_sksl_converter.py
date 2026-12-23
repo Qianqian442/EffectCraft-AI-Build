@@ -341,6 +341,58 @@ new = old + '\n    if "acEntradaDePe" in used:\n        main.append("    acEntra
 if source.count(old) != 1:
     raise SystemExit("pinned converter Nova input orientation assignment anchor changed")
 source = source.replace(old, new, 1)
+
+# Bind Nova's screen-stage legacy geometry names only when the native AM
+# renderer provides equivalent screen/layer transforms. Non-screen stages use
+# group-plane transforms that are not exposed through this host contract.
+old = '    "acLayerToScreen": "float4x4 acLayerToScreen;",\n'
+new = old + '    "acCamadaParaTela": "float3x3 acCamadaParaTela;",\n    "acParaTela": "float3x3 acParaTela;",\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter screen-matrix AUTO anchor changed")
+source = source.replace(old, new, 1)
+
+old = 'needs_layer = bool(used & {"acLayerSize", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen"})'
+new = 'needs_layer = bool(used & {"acLayerSize", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acCamadaParaTela"})'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter screen-matrix layer-host detection anchor changed")
+source = source.replace(old, new, 1)
+
+old = 'def build_sksl(toks, uniforms, setup, reads, y_up, children=(), vert=None):'
+new = 'def build_sksl(toks, uniforms, setup, reads, y_up, children=(), vert=None, screen_stage=False):'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter build_sksl signature anchor changed")
+source = source.replace(old, new, 1)
+
+old = '    used = set(toks) | {w for line in setup for w in re.findall(r"\\w+", line)} | set(vert.toks if vert else ())\n'
+new = old + '    screen_geometry = {"acTela", "acParaTela", "acCamadaParaTela"}\n    if used & screen_geometry and not screen_stage:\n        raise OutOfScope("requires native screen-stage layer geometry")\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter screen-stage guard anchor changed")
+source = source.replace(old, new, 1)
+
+old = '    head.append("float2 _ac_pixel(float2 uv) { return float2(uv.x, %suv.y) * screen.zw; }" % fy)\n'
+new = old + '    if screen_stage and "acTela" in used:\n        head.append("float2 acTela(float2 uv) { return uv; }")\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter acTela helper anchor changed")
+source = source.replace(old, new, 1)
+
+old = '        if "acLayerToScreen" in used:\n'
+new = '        if "acLayerToScreen" in used or "acCamadaParaTela" in used:\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter layer-to-screen helper anchor changed")
+source = source.replace(old, new, 1)
+
+old = '                 "    acLayerSize = layer * _ac_scale;"]\n'
+new = old + '        if "acCamadaParaTela" in used:\n            main += ["    float2 _ac_ct_o = _ac_layerToNorm(float2(0.0));",\n                     "    float2 _ac_ct_x = _ac_layerToNorm(float2(1.0, 0.0)) - _ac_ct_o;",\n                     "    float2 _ac_ct_y = _ac_layerToNorm(float2(0.0, 1.0)) - _ac_ct_o;",\n                     "    acCamadaParaTela = float3x3(_ac_ct_x.x, _ac_ct_y.x, _ac_ct_o.x, _ac_ct_x.y, _ac_ct_y.y, _ac_ct_o.y, 0.0, 0.0, 1.0);"]\n        if "acParaTela" in used:\n            main.append("    acParaTela = float3x3(1.0);")\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter screen-stage matrix assignment anchor changed")
+source = source.replace(old, new, 1)
+
+old = '            return build_sksl(t.toks, uniforms, setup, t.reads or bool(stage.vert and stage.vert.reads), y_up(stage), children, stage.vert)\n'
+new = '            return build_sksl(t.toks, uniforms, setup, t.reads or bool(stage.vert and stage.vert.reads), y_up(stage), children, stage.vert, root.get("stage") == "screen")\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter screen-stage build call anchor changed")
+source = source.replace(old, new, 1)
+
 # The AM host does not expose motion velocity. Refuse these effects rather than inventing a value.
 old = '    if any(t in SAMPLERS for t in toks):\n'
 new = '    if "acVelocity" in toks and "acVelocity" not in declared_names(toks):\n        raise OutOfScope("needs motion-velocity host data not exposed by native AM")\n    if any(t in SAMPLERS for t in toks):\n'
@@ -593,6 +645,33 @@ if "acEntradaDePe = 1;" not in host_sksl:
 host_top_down = convert.build_sksl(host_probe.toks, [], [], False, False)
 if "acEntradaDePe = 0;" not in host_top_down:
     raise SystemExit("Nova top-down input orientation was not preserved")
+
+# Native AM screen-stage coordinate aliases use the renderer's real layer transforms.
+screen_alias = convert.translate(
+    "void main() { vec2 uv = acTela(acScreenNorm); vec3 p = inverse(acCamadaParaTela) * vec3(uv, 1.0); "
+    "vec2 centerPx = acCentroDaCamadaPx; vec2 center = acCentroDaCamada; mat3 identity = acParaTela; }",
+    {}, set(), [], {},
+)
+screen_sksl = convert.build_sksl(screen_alias.toks, [], [], False, True, screen_stage=True)
+for required in (
+    "float2 acTela(float2 uv) { return uv; }",
+    "float3x3 acCamadaParaTela;",
+    "float3x3 acParaTela;",
+    "acCamadaParaTela = float3x3(",
+    "acParaTela = float3x3(1.0);",
+    "acLayerCenter = _ac_c.xy / _ac_c.z - screen.xy;",
+    "acLayerCenterNorm = _ac_norm(acLayerCenter);",
+):
+    if required not in screen_sksl:
+        raise SystemExit(f"native AM screen-stage host mapping missing: {required}")
+if "acCentroDaCamadaPx" in screen_sksl or "acCentroDaCamada" in screen_sksl:
+    raise SystemExit("legacy layer-center aliases were not normalized to native AM host inputs")
+try:
+    convert.build_sksl(screen_alias.toks, [], [], False, True, screen_stage=False)
+except convert.OutOfScope:
+    pass
+else:
+    raise SystemExit("screen-only layer matrix aliases were incorrectly accepted outside screen stage")
 
 print("Native AM converter compatibility regressions passed.")
 
