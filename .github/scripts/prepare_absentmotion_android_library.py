@@ -136,6 +136,9 @@ def transform_effect_runtime(root: Path) -> None:
                         else v = {0.0f, 0.0f};
                     }
                     else if (automatic && name == "acEscalaDePixel") v = {tPixel > 0 ? tPixel : 1.0f};
+                    else if (automatic && name == "acFrameDuration") { const float fps = scene.fps > 0 ? static_cast<float>(scene.fps) : 30.0f; v = {1.0f / fps}; }
+                    else if (automatic && name == "acIterationCount") v = {1.0f};
+                    else if (automatic && name == "acRascunho") v = {0.0f};
 ''' + anchor
     if source.count(anchor) != 1:
         raise SystemExit(f"AbsentMotion effect runtime host uniform anchor mismatch: {source.count(anchor)}")
