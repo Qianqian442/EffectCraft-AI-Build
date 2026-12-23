@@ -6,6 +6,7 @@ paths compile the same repaired source set with the same host mappings.
 """
 from pathlib import Path
 import re
+import tempfile
 
 path = Path("absentmotion/tools/alight_fx/convert.py")
 source = path.read_text(encoding="utf-8")
@@ -139,6 +140,21 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter legacy buffer-target anchor mismatch")
 source = source.replace(old, new, 1)
 
+# NovaEditor marks non-catalog Unity mesh shaders explicitly. They can contain a
+# shared vertex/fragment wrapper with an unmatched #endif and require vertex-stage
+# attributes unavailable to a 2D layer. Preserve them as excluded audit rows instead
+# of letting a non-catalog source crash the entire 1,991-effect batch.
+old = '    info = {"file": path.name, "source_id": real_id, "name": name, "thumb": root.get("thumb")}\\n'
+new = old + (
+    '    if str(root.get("catalog", "true")).strip().lower() in {"false", "0", "no"}:\\n'
+    '        info["status"] = "excluded"\\n'
+    '        info["reason"] = "source XML explicitly marks catalog=false (not a standalone 2D effect)"\\n'
+    '        return info, None, None\\n'
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter catalog=false exclusion anchor mismatch")
+source = source.replace(old, new, 1)
+
 # The AM host does not expose motion velocity. Refuse these effects rather than inventing a value.
 old = '    if any(t in SAMPLERS for t in toks):\n'
 new = '    if "acVelocity" in toks and "acVelocity" not in declared_names(toks):\n        raise OutOfScope("needs motion-velocity host data not exposed by native AM")\n    if any(t in SAMPLERS for t in toks):\n'
@@ -258,6 +274,20 @@ buffer_pictures = {"stages": buffer_stages, "images": {}, "shrink": {}}
 _, buffer_others = convert.stage_textures(buffer_stages[1], buffer_pictures, None)
 if buffer_others.get("intermediate", (None,))[0] != "buffer":
     raise SystemExit(f"legacy Nova intermediate buffer was not routed: {buffer_others}")
+
+with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".xml", delete=False) as fixture:
+    fixture.write(
+        '<effect catalog="false" id="nv.effect.nodevideo-textmeshprossd" '
+        'name="TextMeshProSSD"><params><texture id="inputImg" src="content" /></params>'
+        '<shader><![CDATA[#endif\\nvoid main() { fragColor = vec4(1.0); }]]></shader></effect>'
+    )
+    catalog_false_path = Path(fixture.name)
+try:
+    excluded_info, excluded_effect, excluded_meta = convert.convert_file(catalog_false_path, set())
+finally:
+    catalog_false_path.unlink(missing_ok=True)
+if excluded_info.get("status") != "excluded" or excluded_effect is not None or excluded_meta is not None:
+    raise SystemExit(f"catalog=false non-2D source was not explicitly excluded: {excluded_info}")
 
 print("Native AM converter compatibility regressions passed.")
 
