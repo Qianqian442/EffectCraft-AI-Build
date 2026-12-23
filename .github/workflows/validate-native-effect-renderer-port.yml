@@ -62,6 +62,8 @@ jobs:
           grep -Fq 'pub(crate) fn bcc_shatter_repetition_limit' target/effectcraft/crates/effects/src/sim2.rs
           grep -Fq 'pub(crate) fn bcc_image_shatter' target/effectcraft/crates/effects/src/sim2.rs
           grep -Fq 'fn bcc_pattern_cells(' target/effectcraft/crates/effects/src/sim2/shatter.rs
+          grep -Fq 'fn bcc_3d_image_shatter_is_registered_with_its_native_controls()' target/effectcraft/crates/effects/src/sim2/tests.rs
+          grep -Fq 'assert_eq!(spec.params.len(), 44' target/effectcraft/crates/effects/src/sim2/tests.rs
           grep -Fq 'id: "nova.effect.bcc3dimageshatter"' target/effectcraft/crates/effects/src/sim2/registry.rs
           grep -Fq 'p("mixWithOriginal", "与原画面混合"' target/effectcraft/crates/effects/src/sim2/registry.rs
           grep -Fq 'name: "Card Dance（三维卡片舞）"' target/effectcraft/crates/effects/src/sim2/registry.rs
