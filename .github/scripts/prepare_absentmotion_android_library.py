@@ -116,6 +116,33 @@ def transform_manifest(path: Path) -> None:
         raise SystemExit("AbsentMotion MainActivity declaration is missing")
     path.write_text(s.replace("</manifest>", "    <!-- AE_ABSENTMOTION_LIBRARY_PREP_V1 -->\n</manifest>"), encoding="utf-8")
 
+def transform_effect_runtime(root: Path) -> None:
+    """Bind Nova's CPU-defined canvas ratio and pixel-scale uniforms in AM's real renderer."""
+    path = root / "shared" / "cpp" / "effects.cpp"
+    if not path.is_file():
+        raise SystemExit(f"AbsentMotion effect runtime source is missing: {path}")
+    source = path.read_text(encoding="utf-8")
+    marker = "AE_NOVA_RUNTIME_HOST_UNIFORMS_V1"
+    if marker in source:
+        return
+    anchor = '                    else if (automatic && name == "screen") v = {-area.left() * s, -area.top() * s, scene.width * s, scene.height * s};'
+    replacement = '''                    else if (automatic && name == "acProporcaoDoNode" && n == 2) {
+                        // Unity Vector2.normalized semantics: normalize the actual composition
+                        // pixel dimensions on the CPU using float32, not an approximate shader sqrt.
+                        const float width = static_cast<float>(scene.width);
+                        const float height = static_cast<float>(scene.height);
+                        const float magnitude = std::sqrt(width * width + height * height);
+                        if (magnitude > 1e-5f) v = {width / magnitude, height / magnitude};
+                        else v = {0.0f, 0.0f};
+                    }
+                    else if (automatic && name == "acEscalaDePixel") v = {tPixel > 0 ? tPixel : 1.0f};
+''' + anchor
+    if source.count(anchor) != 1:
+        raise SystemExit(f"AbsentMotion effect runtime host uniform anchor mismatch: {source.count(anchor)}")
+    source = source.replace(anchor, replacement, 1)
+    source = source.rstrip() + "\n\n// " + marker + "\n"
+    path.write_text(source, encoding="utf-8")
+
 def main() -> None:
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
     gradle = root / "android" / "build.gradle.kts"
@@ -124,6 +151,7 @@ def main() -> None:
         raise SystemExit(f"Not an AbsentMotion source tree: {root}")
     transform_gradle(gradle)
     transform_manifest(manifest)
+    transform_effect_runtime(root)
     print("Prepared AbsentMotion Android sources as a library candidate.")
     print("Host Gradle inclusion, Activity routing, native build, and APK validation remain required.")
 
