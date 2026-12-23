@@ -52,6 +52,16 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
     src = re.sub(r"\btextureSize\s*\(\s*inputImg\s*,\s*0\s*\)", "int2(acScreenSize)", src)
     src = re.sub(r"\btextureSize\s*\(\s*0\s*\)", "int2(acScreenSize)", src)
     src = re.sub(r"\btexelFetch\s*\(", "_ac_texelFetch(", src)
+    def normalize_nova_hex_integer(match):
+        value = int(match.group(1), 16)
+        unsigned = bool(match.group(2)) or value > 0x7fffffff
+        if value > 0xffffffff:
+            raise Unsupported(f"Nova hexadecimal integer exceeds 32 bits: {match.group(0)}")
+        if unsigned:
+            signed = value if value <= 0x7fffffff else value - 0x100000000
+            return f"uint({signed})"
+        return str(value)
+    src = re.sub(r"\b0[xX]([0-9A-Fa-f]+)([uU]?)\b", normalize_nova_hex_integer, src)
     toks, nls = preprocess(src)
 '''
 if source.count(old) != 1:
@@ -140,7 +150,7 @@ source = source.replace(old, new, 1)
 
 # Add a native Skia-backed integer-pixel fetch helper for Nova/GLSL shaders.
 old = '    if reads:\n        head.append("float4 _ac_tex(float2 uv) { return float4(image.eval(screen.xy + clamp(_ac_pixel(uv), float2(0.5), screen.zw - 0.5))); }")\n'
-new = old + '    if "_ac_texelFetch" in used:\n        head.append("float4 _ac_texelFetch(int2 p) { float2 px = clamp(float2(p) + 0.5, float2(0.5), screen.zw - 0.5); return float4(image.eval(screen.xy + _ac_pixel(px / screen.zw))); }")\n'
+new = old + '    if "_ac_texelFetch" in used:\n        head.append("float4 _ac_texelFetch(int2 p) { float2 px = clamp(float2(p) + 0.5, float2(0.5), screen.zw - 0.5); return float4(image.eval(screen.xy + _ac_pixel(px / screen.zw))); }")\n        head.append("float4 _ac_texelFetch(int2 p, int lod) { return _ac_texelFetch(p); }")\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter image sampler helper anchor changed")
 source = source.replace(old, new, 1)
@@ -305,14 +315,22 @@ if "float2 acTexelSize;" not in screen_alias_sksl or "acTexelSize = 1.0 / max(sc
     raise SystemExit("acTexelSize host variable was not generated from composition dimensions")
 
 texture_fetch = convert.translate(
-    "void main() { ivec2 dimensions = textureSize(0); vec4 pixel = texelFetch(ivec2(1, 2), 0); }",
+    "void main() { ivec2 dimensions = textureSize(0); vec4 pixel = texelFetch(ivec2(1, 2), 0); vec4 pixel2 = texelFetch(ivec2(3, 4)); }",
     {}, set(), [], {},
 )
 if "textureSize" in texture_fetch.toks or "texelFetch" in texture_fetch.toks or "_ac_texelFetch" not in texture_fetch.toks:
     raise SystemExit(f"native implicit texelFetch/textureSize were not normalized: {texture_fetch.toks}")
 texture_fetch_sksl = convert.build_sksl(texture_fetch.toks, [], [], False, True)
-if "float4 _ac_texelFetch(int2 p)" not in texture_fetch_sksl or "image.eval" not in texture_fetch_sksl:
-    raise SystemExit("native integer texture fetch helper was not emitted")
+if "float4 _ac_texelFetch(int2 p)" not in texture_fetch_sksl or "float4 _ac_texelFetch(int2 p, int lod)" not in texture_fetch_sksl or "image.eval" not in texture_fetch_sksl:
+    raise SystemExit("native integer texture fetch overloads were not emitted")
+
+hex_literals = convert.translate(
+    "void main() { uint h = 0x45d9f3bu; uint allBits = 0xFFFFFFFFu; uint implicitMask = 0x80000000; int small = 0x1234; }",
+    {}, set(), [], {},
+)
+hex_tokens = " ".join(hex_literals.toks)
+if "0x" in hex_tokens.lower() or "73244475" not in hex_tokens or "uint" not in hex_tokens or "-1" not in hex_tokens:
+    raise SystemExit(f"Nova hexadecimal integer literals were not normalized with 32-bit semantics: {hex_tokens}")
 
 texture_dimensions = convert.translate(
     "void main() { ivec2 dimensions = textureSize(inputImg, 0); }",
