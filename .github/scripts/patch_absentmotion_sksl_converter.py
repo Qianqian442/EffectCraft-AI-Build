@@ -50,6 +50,8 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
     src = re.sub(r"\bgetTexSize\s*\(\s*([A-Za-z_]\w*)\s*\.\s*size\s*\)", r"\1.size", src)
     src = re.sub(r"\binputImg\s*\.\s*size\b", "acScreenSize", src)
     src = re.sub(r"\btextureSize\s*\(\s*inputImg\s*,\s*0\s*\)", "int2(acScreenSize)", src)
+    src = re.sub(r"\btextureSize\s*\(\s*0\s*\)", "int2(acScreenSize)", src)
+    src = re.sub(r"\btexelFetch\s*\(", "_ac_texelFetch(", src)
     toks, nls = preprocess(src)
 '''
 if source.count(old) != 1:
@@ -134,6 +136,13 @@ old = '            "    acScreenSize = screen.zw;"]'
 new = old + '\n    if "acAspect" in used:\n        main.append("    acAspect = screen.z / max(screen.w, 1.0);")\n    if "acTexelSize" in used:\n        main.append("    acTexelSize = 1.0 / max(screen.zw, float2(1.0));")'
 if source.count(old) != 1:
     raise SystemExit("pinned converter screen-size initialization anchor changed")
+source = source.replace(old, new, 1)
+
+# Add a native Skia-backed integer-pixel fetch helper for Nova/GLSL shaders.
+old = '    if reads:\n        head.append("float4 _ac_tex(float2 uv) { return float4(image.eval(screen.xy + clamp(_ac_pixel(uv), float2(0.5), screen.zw - 0.5))); }")\n'
+new = old + '    if "_ac_texelFetch" in used:\n        head.append("float4 _ac_texelFetch(int2 p) { float2 px = clamp(float2(p) + 0.5, float2(0.5), screen.zw - 0.5); return float4(image.eval(screen.xy + _ac_pixel(px / screen.zw))); }")\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter image sampler helper anchor changed")
 source = source.replace(old, new, 1)
 
 # Add a normalized layer-size host input, derived from native layer geometry.
@@ -294,6 +303,16 @@ if "float acEscalaDePixel;" not in screen_alias_sksl:
     raise SystemExit("acEscalaDePixel automatic uniform was not declared")
 if "float2 acTexelSize;" not in screen_alias_sksl or "acTexelSize = 1.0 / max(screen.zw, float2(1.0));" not in screen_alias_sksl:
     raise SystemExit("acTexelSize host variable was not generated from composition dimensions")
+
+texture_fetch = convert.translate(
+    "void main() { ivec2 dimensions = textureSize(0); vec4 pixel = texelFetch(ivec2(1, 2), 0); }",
+    {}, set(), [], {},
+)
+if "textureSize" in texture_fetch.toks or "texelFetch" in texture_fetch.toks or "_ac_texelFetch" not in texture_fetch.toks:
+    raise SystemExit(f"native implicit texelFetch/textureSize were not normalized: {texture_fetch.toks}")
+texture_fetch_sksl = convert.build_sksl(texture_fetch.toks, [], [], False, True)
+if "float4 _ac_texelFetch(int2 p)" not in texture_fetch_sksl or "image.eval" not in texture_fetch_sksl:
+    raise SystemExit("native integer texture fetch helper was not emitted")
 
 texture_dimensions = convert.translate(
     "void main() { ivec2 dimensions = textureSize(inputImg, 0); }",
