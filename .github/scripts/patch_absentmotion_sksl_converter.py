@@ -54,7 +54,8 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
     src = re.sub(r"\btexelFetch\s*\(", "_ac_texelFetch(", src)
     def normalize_nova_hex_integer(match):
         value = int(match.group(1), 16)
-        unsigned = bool(match.group(2))
+        # GLSL hex constants above INT_MAX are unsigned even without a `u` suffix.
+        unsigned = bool(match.group(2)) or value > 0x7fffffff
         if value > 0xffffffff:
             raise Unsupported(f"Nova hexadecimal integer exceeds 32 bits: {match.group(0)}")
         if unsigned:
