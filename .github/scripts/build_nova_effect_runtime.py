@@ -1056,7 +1056,7 @@ def normalize_sautopaint_layer_origin(effect_id: str, shader_source: str) -> str
     """Use the host's measured input-buffer origin instead of assuming a centered layer."""
     if effect_id != "nova.effect.sautopaint":
         return shader_source
-    pattern = r"\\bgInicio\\s*=\\s*\\(\\s*gT\\s*-\\s*gN\\s*\\)\\s*/\\s*2\\s*;"
+    pattern = r"\bgInicio\s*=\s*\(\s*gT\s*-\s*gN\s*\)\s*/\s*2\s*;"
     replacement = (
         "gInicio = clamp(ivec2(floor(acCamadaOrigem * vec2(gT) + vec2(0.5))), "
         "ivec2(0), max(gT - gN, ivec2(0)));"
