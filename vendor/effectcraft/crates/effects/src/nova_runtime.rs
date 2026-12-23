@@ -108,6 +108,23 @@ const NOVA_CITY_ENVIRONMENT_PNG: &[u8] = include_bytes!("../assets/nova-city-env
 include!(concat!(env!("OUT_DIR"), "/nova_effects_generated.rs"));
 include!(concat!(env!("OUT_DIR"), "/nova_catalog_only_generated.rs"));
 
+/// Keep CPU-side resampled layer inputs bounded before the GLES uploader allocates copies.
+pub(super) fn nova_layer_texture_host_memory_is_safe(width: u32, height: u32, layer_count: usize) -> bool {
+    const MAX_LAYER_TEXTURES: usize = 8;
+    const MAX_HOST_BYTES: u64 = 64 * 1024 * 1024;
+    if width == 0 || height == 0 || layer_count > MAX_LAYER_TEXTURES {
+        return false;
+    }
+    let Some(bytes) = u64::from(width)
+        .checked_mul(u64::from(height))
+        .and_then(|pixels| pixels.checked_mul(16))
+        .and_then(|one_texture| one_texture.checked_mul(layer_count as u64))
+    else {
+        return false;
+    };
+    bytes <= MAX_HOST_BYTES
+}
+
 /// Bound input, layer, and intermediate texture allocations, including fixed-size data buffers.
 pub(super) fn nova_texture_allocation_is_safe(
     input_width: u32,
@@ -508,6 +525,12 @@ fn prepare_layer_textures(
     buf: &Buf,
     definition: &NovaDefinition,
 ) -> Result<HashMap<&'static str, Vec<f32>>, String> {
+    let layer_count = definition.textures.iter()
+        .filter(|texture| matches!(texture.source, TextureSource::Layer))
+        .count();
+    if !nova_layer_texture_host_memory_is_safe(buf.img.width, buf.img.height, layer_count) {
+        return Err("Nova selected layer textures exceed the safe Android host-memory budget; lower the preview resolution or use fewer layer inputs".to_string());
+    }
     let mut resolved = HashMap::new();
     for texture in definition.textures {
         if !matches!(texture.source, TextureSource::Layer) {
@@ -731,6 +754,16 @@ mod tests {
                 spec.id
             );
         }
+    }
+
+    #[test]
+    fn selected_layer_texture_host_buffers_are_bounded_for_mobile_memory() {
+        assert!(nova_layer_texture_host_memory_is_safe(1920, 1080, 1));
+        assert!(nova_layer_texture_host_memory_is_safe(1280, 720, 3));
+        assert!(!nova_layer_texture_host_memory_is_safe(1920, 1080, 2));
+        assert!(!nova_layer_texture_host_memory_is_safe(3840, 2160, 1));
+        assert!(!nova_layer_texture_host_memory_is_safe(1280, 720, 9));
+        assert!(!nova_layer_texture_host_memory_is_safe(0, 720, 1));
     }
 
     #[test]
