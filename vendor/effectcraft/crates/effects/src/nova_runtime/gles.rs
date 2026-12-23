@@ -468,20 +468,16 @@ impl GlesState {
             }
             (scaled_dimension(width, pass.scale), scaled_dimension(height, pass.scale))
         }).collect();
-        let mut allocation_dimensions = pass_dimensions;
-        // Layer inputs are independent full-frame float textures, not aliases of inputImg.
-        // Include each one in the same 128 MiB pre-allocation budget as the FBO chain.
-        allocation_dimensions.extend(
-            definition.textures.iter()
-                .filter(|texture| matches!(texture.source, TextureSource::Layer))
-                .map(|_| (width, height)),
-        );
-        let bytes_per_pixel = if self.float_fbo { 16 } else { 4 };
+        let layer_texture_count = definition.textures.iter()
+            .filter(|texture| matches!(texture.source, TextureSource::Layer))
+            .count();
+        let bytes_per_output_pixel = if self.float_fbo { 16 } else { 4 };
         if !super::nova_texture_allocation_is_safe(
             width,
             height,
-            &allocation_dimensions,
-            bytes_per_pixel,
+            &pass_dimensions,
+            bytes_per_output_pixel,
+            layer_texture_count,
         ) {
             return Err(
                 "Nova multi-pass effect exceeds the safe Android GPU-memory budget at this resolution; lower the preview resolution."
