@@ -351,8 +351,8 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter screen-matrix AUTO anchor changed")
 source = source.replace(old, new, 1)
 
-old = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen"})'
-new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acCamadaParaTela", "acParaTela", "acBufferNoPonto"})'
+old = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acBufferNoPonto"})'
+new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acBufferNoPonto", "acCamadaParaTela", "acParaTela"})'
 if source.count(old) != 1:
     raise SystemExit("pinned converter screen-matrix layer-host detection anchor changed")
 source = source.replace(old, new, 1)
