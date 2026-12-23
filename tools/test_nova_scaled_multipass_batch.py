@@ -49,6 +49,7 @@ expected_fixed_texture_batch = {
 }
 
 expected_extended_pass_batch = {
+    "nova.effect.godrays",  # 9-pass raymarch/glow chain; selected occluder layer is supplied by prepare_layer_textures()
     "nova.effect.deepglow",
     "nova.effect.unsharpmask",
     "nova.effect.bcclensblur",
@@ -67,7 +68,6 @@ blocked_examples = {
     "nova.effect.sedgerays",         # multi-target FBO pass (MRT) is not supported
     "nova.effect.stextureflux",       # multi-target FBO pass (MRT) is not supported
     "nova.effect.stextureplasma",     # multi-target FBO pass (MRT) is not supported
-    "nova.effect.godrays",            # requires an external layer texture
     "nova.effect.sautopaint",         # requires an external layer-mask texture
     "nova.effect.datamoshpro",        # requires history, audio, state, and layer textures
     "nova.effect.spsykoblobs",        # requires image and state textures
@@ -154,6 +154,14 @@ with zipfile.ZipFile(archive) as zf:
     missing = expected_new_batch - set(by_id)
     if missing:
         raise SystemExit(f"Expected source IDs missing from archive: {sorted(missing)}")
+
+# God Rays must retain its selected layer input as a sampler, never as an FBO target.
+godrays_row = by_id["nova.effect.godrays"]
+godrays_xml = ET.fromstring(zf.read("effects_xml/" + godrays_row.get("file")))
+godrays_textures = [n for n in list(godrays_xml.find("params")) if n.tag.lower() == "texture"]
+godrays_layer = [n for n in godrays_textures if n.get("id") == "occLayerImg"]
+assert len(godrays_layer) == 1 and builder.is_supported_layer_texture(godrays_layer[0])
+assert "occLayerImg" not in {p.get("target") for p in list(godrays_xml.find("passes"))}
 
     for effect_id in sorted(expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch | expected_dead_prepass_batch | blocked_examples):
         row = by_id[effect_id]
