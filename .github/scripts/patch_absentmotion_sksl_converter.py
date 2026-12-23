@@ -562,7 +562,7 @@ if "uint(65535)*uint(65536)+uint(65535)" not in hex_signed_text:
 # An explicit int(uint(...)) cast of a high-bit word is signed, not an
 # out-of-range positive SkSL int constant.
 signed_cast = convert.translate(
-    "void main() { int a = int(0xFFFFFFE5); int b = int(0xFFFFFFFF); uint c = 0xFFFFFFFFu; }",
+    "void main() { uint x; uint y; float4 TempArray0; TempArray0.x = intBitsToFloat(int(0xFFFFFFE5)); TempArray0.y = intBitsToFloat(int(0xFFFFFFFF)); uint c = 0xFFFFFFFFu; }",
     {}, set(), [], {},
 )
 signed_cast_text = re.sub(r"\s+", "", " ".join(signed_cast.toks))
