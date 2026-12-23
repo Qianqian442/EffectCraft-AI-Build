@@ -1,10 +1,12 @@
 //! Nova effect runtime and metadata-only discovery catalogue for Android.
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use crate::{
-    Buf, EffectCtx, EffectSpec, RenderFn,
+    Buf, EffectCtx, EffectSpec, ParamUi, RenderFn, p,
     plugin::{self, PluginFrame, PluginManifest, PluginParams},
 };
+use effectcraft_keyframe::Value;
 
 #[cfg(target_os = "android")]
 mod gles;
@@ -12,6 +14,7 @@ mod gles;
 #[derive(Clone, Copy)]
 enum TextureSource {
     Buffer,
+    Layer,
     CityEnvironment,
 }
 
@@ -86,11 +89,18 @@ struct UniformBinding {
     params: &'static [&'static str],
 }
 
+struct LayerParamSpec {
+    id: &'static str,
+    name: &'static str,
+    hidden: bool,
+}
+
 pub(super) struct NovaDefinition {
     shader: &'static str,
     passes: &'static [PassSpec],
     textures: &'static [TextureSpec],
     uniforms: &'static [UniformBinding],
+    layer_params: &'static [LayerParamSpec],
 }
 
 const NOVA_CITY_ENVIRONMENT_PNG: &[u8] = include_bytes!("../assets/nova-city-environment.png");
@@ -211,11 +221,20 @@ pub(super) fn runnable() -> &'static [EffectSpec] {
             if existing_ids.contains(&manifest.id) {
                 continue;
             }
+            let mut effect_params: Vec<_> = manifest.params.iter().map(plugin::param_spec).collect();
+            for layer in NOVA_DEFINITIONS[index].layer_params {
+                effect_params.push(p(
+                    layer.id,
+                    layer.name,
+                    Value::Layer(None),
+                    if layer.hidden { ParamUi::Hidden } else { ParamUi::Layer },
+                ));
+            }
             specs.push(EffectSpec {
                 id: leak(manifest.id.clone()),
                 name: leak(manifest.name.clone()),
                 category: leak(manifest.category.clone()),
-                params: manifest.params.iter().map(plugin::param_spec).collect(),
+                params: effect_params,
                 render: NOVA_RENDERERS[index],
                 gpu: true,
                 float: false,
@@ -477,6 +496,55 @@ fn screen_geometry_with_motion(
     })
 }
 
+
+/// Resolve selected external layer images into the exact current effect-buffer grid.
+/// Required layer inputs reject the effect when no source layer is selected; optional
+/// inputs may use the transparent fallback declared by the source XML.
+fn prepare_layer_textures(
+    ctx: &EffectCtx,
+    buf: &Buf,
+    definition: &NovaDefinition,
+) -> Result<HashMap<&'static str, Vec<f32>>, String> {
+    let mut resolved = HashMap::new();
+    for texture in definition.textures {
+        if !matches!(texture.source, TextureSource::Layer) {
+            continue;
+        }
+        let Some(other) = ctx.layer_param(texture.name, true) else {
+            if texture.empty_transparent {
+                continue;
+            }
+            return Err(format!(
+                "Nova effect requires a source layer for texture {}",
+                texture.name
+            ));
+        };
+        let image = crate::util::fit_layer(ctx, buf, &other, true);
+        if image.width != buf.img.width || image.height != buf.img.height {
+            return Err(format!(
+                "Nova layer texture {} did not match the current effect buffer",
+                texture.name
+            ));
+        }
+        let mut straight = Vec::with_capacity(image.data.len() * 4);
+        for pixel in image.data.iter() {
+            let alpha = pixel[3];
+            if alpha > 1e-7 {
+                straight.extend([
+                    pixel[0] / alpha,
+                    pixel[1] / alpha,
+                    pixel[2] / alpha,
+                    alpha,
+                ]);
+            } else {
+                straight.extend([0.0, 0.0, 0.0, alpha]);
+            }
+        }
+        resolved.insert(texture.name, straight);
+    }
+    Ok(resolved)
+}
+
 fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let (Some(definition), Some(manifest)) =
         (NOVA_DEFINITIONS.get(index), runnable_manifests().get(index))
@@ -487,6 +555,13 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
     let flat = plugin::flatten(manifest, ctx, &buf);
     let params = PluginParams { manifest, flat: &flat };
     let original = buf.img.data.clone();
+    let layer_textures = match prepare_layer_textures(ctx, &buf, definition) {
+        Ok(textures) => textures,
+        Err(error) => {
+            log::warn!("Nova GLES effect {} could not resolve its layer inputs: {error}", manifest.id);
+            return buf;
+        }
+    };
     let width = buf.img.width;
     let height = buf.img.height;
     let progress = layer_progress(ctx);
@@ -547,6 +622,7 @@ fn render_definition(index: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
             layer_size,
             layer_origin,
             screen_geometry,
+            &layer_textures,
         )
     };
     if let Err(error) = result {
