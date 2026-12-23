@@ -220,6 +220,10 @@ with zipfile.ZipFile(archive) as zf:
             root,
             shader,
         )
+        if effect_id == "nova.effect.sautopaint" and accepted:
+            print("SAUTOPAINT params=" + ET.tostring(root.find("params"), encoding="unicode"))
+            print("SAUTOPAINT passes=" + ET.tostring(root.find("passes"), encoding="unicode"))
+            print("SAUTOPAINT shader=" + shader[:10000])
         if effect_id == "nova.effect.szglow":
             assert pass_count == 10, f"szglow source pass count changed: {pass_count}"
         if effect_id in expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch:
