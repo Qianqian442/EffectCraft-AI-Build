@@ -18,6 +18,25 @@ enum TextureSource {
     CityEnvironment,
 }
 
+
+/// Resolve a sampler against its declared runtime source. A selected layer must never
+/// silently alias the current input frame when its prepared texture is missing.
+fn resolve_sampler_texture_binding(
+    source: Option<TextureSource>,
+    sampler_name: &'static str,
+    input_texture: u32,
+    buffers: &HashMap<&'static str, u32>,
+) -> Result<u32, String> {
+    match source {
+        Some(TextureSource::Buffer) => Ok(buffers.get(sampler_name).copied().unwrap_or(input_texture)),
+        Some(TextureSource::Layer) => buffers.get(sampler_name).copied()
+            .ok_or_else(|| format!("Nova selected layer sampler {} was not prepared", sampler_name)),
+        Some(TextureSource::CityEnvironment) => buffers.get(sampler_name).copied()
+            .ok_or_else(|| format!("Nova bundled environment sampler {} was not prepared", sampler_name)),
+        None => Ok(input_texture),
+    }
+}
+
 /// Actual composition mapping for source effects that operate in screen space.
 /// The matrix is column-major for GLES and maps current input-buffer UV to composition UV.
 #[derive(Clone, Copy)]
@@ -774,6 +793,59 @@ mod tests {
                 spec.id
             );
         }
+    }
+
+    #[test]
+    fn layer_sampler_binds_selected_layer_texture_without_input_fallback() {
+        let input_frame = 11u32;
+        let selected_layer = 29u32;
+        let mut buffers = HashMap::new();
+        buffers.insert("layerMask", selected_layer);
+
+        assert_eq!(
+            resolve_sampler_texture_binding(
+                Some(TextureSource::Layer),
+                "layerMask",
+                input_frame,
+                &buffers,
+            ),
+            Ok(selected_layer),
+        );
+        assert_ne!(selected_layer, input_frame);
+    }
+
+    #[test]
+    fn missing_required_layer_sampler_is_an_error_not_the_input_frame() {
+        let input_frame = 11u32;
+        let buffers = HashMap::new();
+
+        let result = resolve_sampler_texture_binding(
+            Some(TextureSource::Layer),
+            "layerMask",
+            input_frame,
+            &buffers,
+        );
+        assert_eq!(
+            result,
+            Err("Nova selected layer sampler layerMask was not prepared".to_string()),
+        );
+    }
+
+    #[test]
+    fn optional_transparent_layer_fallback_uses_its_prepared_texture() {
+        let transparent_fallback = 37u32;
+        let mut buffers = HashMap::new();
+        buffers.insert("layerMask", transparent_fallback);
+
+        assert_eq!(
+            resolve_sampler_texture_binding(
+                Some(TextureSource::Layer),
+                "layerMask",
+                11,
+                &buffers,
+            ),
+            Ok(transparent_fallback),
+        );
     }
 
     #[test]
