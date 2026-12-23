@@ -1336,7 +1336,7 @@ def is_auto_gles_multipass_candidate(
     xml_root: ET.Element | None,
     shader_source: str,
 ) -> bool:
-    """Strict adapter gate for bounded 2–16-pass, single-content/single-buffer GLES chains."""
+    """Strict adapter gate for bounded 2–16-pass GLES chains with selected layer inputs."""
     if (
         source_stage != "image"
         or source_impl != "glsl"
