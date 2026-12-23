@@ -1052,6 +1052,25 @@ GLSL_HOST_ALIASES = {
     "acIteration": "acPass",
 }
 
+def normalize_sautopaint_layer_origin(effect_id: str, shader_source: str) -> str:
+    """Use the host's measured input-buffer origin instead of assuming a centered layer."""
+    if effect_id != "nova.effect.sautopaint":
+        return shader_source
+    pattern = r"\\bgInicio\\s*=\\s*\\(\\s*gT\\s*-\\s*gN\\s*\\)\\s*/\\s*2\\s*;"
+    replacement = (
+        "gInicio = clamp(ivec2(floor(acCamadaOrigem * vec2(gT) + vec2(0.5))), "
+        "ivec2(0), max(gT - gN, ivec2(0)));"
+    )
+    rewritten, count = re.subn(pattern, replacement, shader_source)
+    if count == 1:
+        return rewritten
+    if count == 0 and "acCamadaOrigem" in shader_source:
+        return shader_source
+    raise ValueError(
+        f"{effect_id}: expected exactly one centered gInicio expression or an existing acCamadaOrigem binding; found {count}"
+    )
+
+
 def normalize_nodevideo_viewport_ratio(shader_source: str) -> str:
     """Lower NodeVideo's scalar aspect alias to its 2D viewport-ratio contract.
 
@@ -1187,6 +1206,7 @@ def is_auto_gles_candidate(
     """Conservative structural gate for one-input, one-pass GLES3 image shaders."""
     if source_stage != "image" or source_impl != "glsl" or pass_count != 0 or not shader_source:
         return False
+    shader_source = normalize_sautopaint_layer_origin(effect_id, shader_source)
     shader_source = normalize_gles_host_symbols(strip_glsl_comments(shader_source))
     # Some catalogue rows are tagged as image effects but embed vertex-stage code.
     # The Android renderer currently compiles only fragment-stage image shaders.
@@ -1749,6 +1769,7 @@ def main() -> int:
                     try:
                         xml_root = ET.fromstring(archive.read("effects_xml/" + xml_name))
                         shader_source = (xml_root.findtext("shader") or "").strip()
+                        shader_source = normalize_sautopaint_layer_origin(effect_id, shader_source)
                         add_sblurmocurves_endpoint_controls(effect_id, xml_root, shader_source)
                         if shader_source:
                             shader_source = normalize_gles_reserved_identifiers(shader_source)
