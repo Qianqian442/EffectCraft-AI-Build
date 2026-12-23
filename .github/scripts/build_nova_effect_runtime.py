@@ -478,6 +478,7 @@ LAYER_TEXTURE_ALLOWED_ATTRS = {
 
 LAYER_TEXTURE_LABELS_ZH = {
     "mask layer": "蒙版图层",
+    "layer mask": "图层蒙版",
     "matte layer": "遮罩图层",
     "mask from layer": "图层蒙版",
     "matte from layer": "图层遮罩",
