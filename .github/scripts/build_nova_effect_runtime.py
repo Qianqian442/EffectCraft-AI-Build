@@ -2148,6 +2148,14 @@ def main() -> int:
                 else:
                     catalog_only_manifests.append(rust_raw(manifest_json))
 
+                # The shared catalogue includes pending/metadata-only rows too; do not
+                # depend on texture_nodes being initialized only in the runnable branch.
+                shared_param_node = xml_root.find("params") if xml_root is not None else None
+                shared_texture_nodes = [
+                    node for node in (list(shared_param_node) if shared_param_node is not None else [])
+                    if node.tag.lower() == "texture"
+                ]
+
                 shared_entries.append({
                     "id": manifest["id"],
                     "key": key,
@@ -2172,7 +2180,7 @@ def main() -> int:
                             "hidden": node.get("hidden", "").strip().lower() == "true",
                             "empty_transparent": texture_uses_transparent_fallback(node),
                         }
-                        for node in texture_nodes if texture_source_type(node) == "layer"
+                        for node in shared_texture_nodes if texture_source_type(node) == "layer"
                     ],
                     "runtime_provider": (
                         "native_effectcraft" if native_renderer_already_registered
