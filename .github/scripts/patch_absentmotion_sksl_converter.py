@@ -509,9 +509,9 @@ if 'id="textSize"' not in markr_text:
     if markr_text.count("</params>") != 1:
         raise SystemExit("MARKr params insertion anchor changed")
     controls = (
-        '        <slider id="textSize" label="文字字号（像素）" default="48" min="1" max="500" step="1" />\\n'
-        '        <point id="textBoxOrigin" label="文字框左上角" defaultX="0.25" defaultY="0.25" />\\n'
-        '        <point id="textBoxSize" label="文字框宽高" defaultX="0.5" defaultY="0.3" />\\n'
+        '        <slider id="textSize" label="文字字号（像素）" default="48" min="1" max="500" step="1" />\n'
+        '        <point id="textBoxOrigin" label="文字框左上角" defaultX="0.25" defaultY="0.25" />\n'
+        '        <point id="textBoxSize" label="文字框宽高" defaultX="0.5" defaultY="0.3" />\n'
     )
     markr_text = markr_text.replace("</params>", controls + "    </params>", 1)
 for old_name, new_name in (
@@ -534,11 +534,11 @@ if 'id="centerFim"' not in blur_text:
     if blur_text.count("</params>") != 1:
         raise SystemExit("S_BlurMoCurves params insertion anchor changed")
     endpoints = (
-        '        <point id="centerFim" label="中心（结束）" defaultX="0.5" defaultY="0.5" />\\n'
-        '        <slider id="zDistFim" label="深度（结束）" default="1.0" min="0.01" max="10.0" step="0.001" />\\n'
-        '        <slider id="rotateFim" label="旋转（结束）" default="0.0" min="-720.0" max="720.0" step="0.1" type="angle" />\\n'
-        '        <slider id="shiftXFim" label="水平位移（结束）" default="0.0" min="-4000.0" max="4000.0" step="0.1" />\\n'
-        '        <slider id="shiftYFim" label="垂直位移（结束）" default="0.0" min="-4000.0" max="4000.0" step="0.1" />\\n'
+        '        <point id="centerFim" label="中心（结束）" defaultX="0.5" defaultY="0.5" />\n'
+        '        <slider id="zDistFim" label="深度（结束）" default="1.0" min="0.01" max="10.0" step="0.001" />\n'
+        '        <slider id="rotateFim" label="旋转（结束）" default="0.0" min="-720.0" max="720.0" step="0.1" type="angle" />\n'
+        '        <slider id="shiftXFim" label="水平位移（结束）" default="0.0" min="-4000.0" max="4000.0" step="0.1" />\n'
+        '        <slider id="shiftYFim" label="垂直位移（结束）" default="0.0" min="-4000.0" max="4000.0" step="0.1" />\n'
     )
     blur_text = blur_text.replace("</params>", endpoints + "    </params>", 1)
 blur_curves.write_text(blur_text, encoding="utf-8")
@@ -552,13 +552,13 @@ if 'id="mtAtivo"' not in transform_text:
     if transform_text.count("</params>") != 1:
         raise SystemExit("Transform Motion Tile controls insertion anchor changed")
     mt_controls = (
-        '        <slider id="mtAtivo" type="integer" label="启用前置平铺延续" default="0" min="0" max="1" step="1" />\\n'
-        '        <point id="mtCentro" label="前置平铺中心" defaultX="0.5" defaultY="0.5" />\\n'
-        '        <point id="mtTam" label="前置平铺尺寸" defaultX="1.0" defaultY="1.0" />\\n'
-        '        <point id="mtSaida" label="前置平铺输出范围" defaultX="1.0" defaultY="1.0" />\\n'
-        '        <slider id="mtEspelhar" type="integer" label="前置平铺镜像边缘" default="0" min="0" max="1" step="1" />\\n'
-        '        <slider id="mtFase" label="前置平铺相位" default="0.0" min="-2.0" max="2.0" step="0.01" />\\n'
-        '        <slider id="mtFaseH" type="integer" label="前置平铺相位方向" default="0" min="0" max="1" step="1" />\\n'
+        '        <slider id="mtAtivo" type="integer" label="启用前置平铺延续" default="0" min="0" max="1" step="1" />\n'
+        '        <point id="mtCentro" label="前置平铺中心" defaultX="0.5" defaultY="0.5" />\n'
+        '        <point id="mtTam" label="前置平铺尺寸" defaultX="1.0" defaultY="1.0" />\n'
+        '        <point id="mtSaida" label="前置平铺输出范围" defaultX="1.0" defaultY="1.0" />\n'
+        '        <slider id="mtEspelhar" type="integer" label="前置平铺镜像边缘" default="0" min="0" max="1" step="1" />\n'
+        '        <slider id="mtFase" label="前置平铺相位" default="0.0" min="-2.0" max="2.0" step="0.01" />\n'
+        '        <slider id="mtFaseH" type="integer" label="前置平铺相位方向" default="0" min="0" max="1" step="1" />\n'
     )
     transform_text = transform_text.replace("</params>", mt_controls + "    </params>", 1)
 transform.write_text(transform_text, encoding="utf-8")
