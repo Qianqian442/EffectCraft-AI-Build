@@ -132,5 +132,106 @@ class NovaLayerTextureContractTests(unittest.TestCase):
         self.assertIsNone(MODULE.single_pass_runtime_texture_ids(no_content, "nova.effect.no_input"))
 
 
+    def test_multipass_layer_fixture_reports_exact_rejected_gate(self):
+        root = ET.fromstring("""
+        <effect catalog="true"><params>
+          <texture id="inputImg" src="content"/>
+          <texture id="scratch" src="buffer" scale="0.5"/>
+          <texture id="maskImg" src="layer" empty="transparent" label="Mask Layer"/>
+        </params><passes><pass target="scratch"/><pass/></passes></effect>
+        """)
+        shader = """
+        void main() {
+            if (acPass == 0) {
+                fragColor = texture(inputImg, vec2(0.5));
+            } else {
+                fragColor = texture(scratch, vec2(0.5)) * texture(maskImg, vec2(0.5));
+            }
+        }
+        """
+        code = MODULE.normalize_gles_host_symbols(MODULE.strip_glsl_comments(shader))
+        params = root.find("params")
+        nodes = list(params) if params is not None else []
+        textures = [n for n in nodes if n.tag.lower() == "texture"]
+        controls = [n for n in nodes if n.tag.lower() not in ("texture", "section", "tip")]
+        ids = [n.get("id", "") for n in textures]
+        inputs = [n for n in textures if n.get("id") == "inputImg"]
+        layers = [n for n in textures if n.get("id") != "inputImg" and MODULE.texture_source_type(n) == "layer"]
+        buffers = [n for n in textures if n.get("id") != "inputImg" and MODULE.texture_source_type(n) == "buffer"]
+        failures = {}
+        def check(name, condition):
+            failures[name] = bool(condition)
+
+        check("root_and_call_arguments", root.get("catalog", "true").strip().lower() != "false"
+              and len(textures) >= 2 and len(ids) == len(set(ids))
+              and all(__import__("re").fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", x) for x in ids))
+        check("content_and_resource_partition", len(inputs) == 1
+              and MODULE.texture_source_type(inputs[0]) == "content"
+              and len(buffers) + len(layers) == len(textures) - 1 and bool(buffers))
+        check("layer_contract", len(layers) == 1 and all(MODULE.is_supported_layer_texture(n) for n in layers))
+        allowed = {"id", "src", "srcType", "scale", "downsample", "width", "height",
+                   "filter", "precision", "label", "group", "empty"}
+        check("texture_attributes", all(
+            not (n.get("src") and n.get("srcType") and n.get("src") != n.get("srcType"))
+            and (n in layers or not (set(n.attrib) - allowed)) for n in textures))
+        texture_runtime_ok = True
+        try:
+            texture_runtime_ok = MODULE.texture_runtime_scale(inputs[0]) == 1.0
+            texture_runtime_ok = texture_runtime_ok and MODULE.texture_runtime_dimensions(inputs[0]) == (0, 0)
+            for n in buffers:
+                MODULE.texture_runtime_scale(n)
+                MODULE.texture_runtime_dimensions(n)
+                MODULE.texture_runtime_filter(n)
+                MODULE.texture_runtime_requires_float(n)
+            for n in inputs:
+                MODULE.texture_runtime_dimensions(n)
+                MODULE.texture_runtime_filter(n)
+                MODULE.texture_runtime_requires_float(n)
+            for n in layers:
+                MODULE.texture_runtime_filter(n)
+                MODULE.texture_runtime_requires_float(n)
+        except (ValueError, TypeError):
+            texture_runtime_ok = False
+        check("texture_runtime_bounds", texture_runtime_ok)
+        passes = list(root.find("passes"))
+        targets = []
+        pass_ok = len(passes) == 2
+        buffer_ids = {n.get("id") for n in buffers}
+        for index, n in enumerate(passes):
+            values = [v.strip() for v in (n.get("target") or "").split(",") if v.strip()]
+            target = values[0] if values else ""
+            if len(values) > 1 or (index == len(passes) - 1 and bool(target)) or (
+                index < len(passes) - 1 and target not in buffer_ids
+            ):
+                pass_ok = False
+            targets.append(target)
+        pass_ok = pass_ok and set(targets[:-1]) == buffer_ids
+        check("pass_targets", pass_ok)
+        check("controls", all(n.tag.lower() in MODULE.GLSL_CONTROL_UNIFORMS for n in controls))
+        check("acPass_and_shader_shape", "acPass" in code and not __import__("re").search(r"\\buniform\\b", code)
+              and not __import__("re").search(r"^\\s*#(?:version|extension)\\b", code, __import__("re").MULTILINE)
+              and not __import__("re").search(r"\\b(?:samplerCube|sampler2DArray|imageStore|imageLoad)\\b", code))
+        host = MODULE.unresolved_gles_host_tokens(code)
+        check("host_tokens", not (host - set(MODULE.GLSL_HOST_UNIFORMS) - {"acScreenNorm"}))
+        re = __import__("re")
+        calls = set(re.findall(r"\\b(?:texture|textureLod|textureGrad|textureGather|texelFetch|textureSize)\\s*\\(\\s*([A-Za-z_]\\w*)\\s*,", code))
+        parameters = re.findall(r"(?:\\(|,)\\s*(?:in\\s+)?sampler2D\\s+([A-Za-z_]\\w*)\\s*(?=[,)])", code)
+        sampler_count = len(re.findall(r"\\bsampler2D\\b", code))
+        check("sampler_contract", bool(calls) and not (calls - set(ids) - set(parameters))
+              and sampler_count == len(parameters))
+        coord_ok = True
+        for sampler in ids:
+            for call in re.finditer(rf"\\b(?:texture|textureLod|textureGrad|textureGather|texelFetch)\\s*\\(\\s*{re.escape(sampler)}\\s*,([^;]+?)\\)", code):
+                if re.search(r"\\bvec[34]\\s*\\(|\\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\\b", call.group(1)):
+                    coord_ok = False
+        check("sampler_coordinates", coord_ok)
+        declared = set(re.findall(r"\\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234])\\s+(_[A-Za-z]\\w*)", code))
+        macros = set(re.findall(r"^\\s*#define\\s+(_[A-Za-z]\\w*)", code, re.MULTILINE))
+        private = set(re.findall(r"\\b_[A-Za-z]\\w*\\b", code))
+        check("private_identifiers", not (private - declared - macros - {n.get("id") for n in controls}))
+        rejected = [name for name, ok in failures.items() if not ok]
+        self.assertEqual(rejected, [], f"Rejected multipass gate(s): {rejected}; details={failures}; shader={code!r}")
+
+
 if __name__ == "__main__":
     unittest.main()
