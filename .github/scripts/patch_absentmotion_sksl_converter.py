@@ -75,6 +75,34 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
             )
         return str(value - 0x100000000) if value > 0x7fffffff else str(value)
     src = re.sub(r"\b0[xX]([0-9A-Fa-f]+)([uU]?)\b", normalize_nova_hex_integer, src)
+
+    # An explicit GLSL int(uintBits) cast must retain the signed 32-bit bit
+    # pattern. The literal normalizer intentionally emits two positive uint
+    # words for values above INT32_MAX; SkSL rejects converting that unsigned
+    # value directly to int as out of range. Fold only this exact constant
+    # construction back to its two's-complement signed value.
+    signed_word_cast = re.compile(
+        r"\bint\s*\(\s*\(?\s*uint\((\d+)\)\s*\*\s*uint\(65536\)"
+        r"\s*\+\s*uint\((\d+)\)\s*\)?\s*\)"
+    )
+    def normalize_signed_word_cast(match):
+        value = (int(match.group(1)) << 16) + int(match.group(2))
+        if value > 0xffffffff:
+            raise Unsupported(f"Nova signed integer cast exceeds 32 bits: {value}")
+        if value > 0x7fffffff:
+            value -= 0x100000000
+        return str(value)
+    src = signed_word_cast.sub(normalize_signed_word_cast, src)
+
+    # Also normalize decimal spellings produced by shader decompilers, but
+    # only when they are explicitly narrowed through int(...).
+    def normalize_signed_decimal_cast(match):
+        value = int(match.group(1))
+        if 0x80000000 <= value <= 0xffffffff:
+            return str(value - 0x100000000)
+        return match.group(0)
+    src = re.sub(r"\bint\s*\(\s*(\d+)\s*\)", normalize_signed_decimal_cast, src)
+
     toks, nls = preprocess(src)
 '''
 if source.count(old) != 1:
@@ -530,6 +558,18 @@ if "-1" not in hex_signed_text or "-2147483648" not in hex_signed_text:
     raise SystemExit(f"Nova signed 32-bit literals were not preserved: {hex_signed_text}")
 if "uint(65535)*uint(65536)+uint(65535)" not in hex_signed_text:
     raise SystemExit(f"Nova unsigned high-bit literal was not preserved: {hex_signed_text}")
+
+# An explicit int(uint(...)) cast of a high-bit word is signed, not an
+# out-of-range positive SkSL int constant.
+signed_cast = convert.translate(
+    "void main() { int a = int(0xFFFFFFE5); int b = int(0xFFFFFFFF); uint c = 0xFFFFFFFFu; }",
+    {}, set(), [], {},
+)
+signed_cast_text = re.sub(r"\s+", "", " ".join(signed_cast.toks))
+if "int(-27)" not in signed_cast_text or "int(-1)" not in signed_cast_text:
+    raise SystemExit(f"Nova explicit signed 32-bit casts were not preserved: {signed_cast_text}")
+if "uint(65535)*uint(65536)+uint(65535)" not in signed_cast_text:
+    raise SystemExit(f"Nova explicit signed casts changed an unrelated unsigned bit pattern: {signed_cast_text}")
 
 # AM host-backed layer and frame uniforms must have concrete declarations and assignments.
 host_probe = convert.translate(
