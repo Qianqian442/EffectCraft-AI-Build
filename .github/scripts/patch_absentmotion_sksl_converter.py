@@ -54,7 +54,7 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
     src = re.sub(r"\btexelFetch\s*\(", "_ac_texelFetch(", src)
     def normalize_nova_hex_integer(match):
         value = int(match.group(1), 16)
-        unsigned = bool(match.group(2)) or value > 0x7fffffff
+        unsigned = bool(match.group(2))
         if value > 0xffffffff:
             raise Unsupported(f"Nova hexadecimal integer exceeds 32 bits: {match.group(0)}")
         if unsigned:
@@ -67,7 +67,7 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
                 f"(uint({value >> 16}) * uint(65536) + "
                 f"uint({value & 0xffff}))"
             )
-        return str(value)
+        return str(value - 0x100000000) if value > 0x7fffffff else str(value)
     src = re.sub(r"\b0[xX]([0-9A-Fa-f]+)([uU]?)\b", normalize_nova_hex_integer, src)
     toks, nls = preprocess(src)
 '''
