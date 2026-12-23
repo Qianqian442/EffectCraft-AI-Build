@@ -525,6 +525,25 @@ if "-1" not in hex_signed_text or "-2147483648" not in hex_signed_text:
 if "uint(65535)*uint(65536)+uint(65535)" not in hex_signed_text:
     raise SystemExit(f"Nova unsigned high-bit literal was not preserved: {hex_signed_text}")
 
+# AM host-backed layer and frame uniforms must have concrete declarations and assignments.
+host_probe = convert.translate(
+    "void main() { float2 a = acCamada; float2 b = acTamanhoDaCamada; int o = acEntradaDePe; float dt = acFrameDuration; int n = acIterationCount; int draft = acRascunho; }",
+    {}, set(), [], {},
+)
+host_sksl = convert.build_sksl(host_probe.toks, [], [], False, True)
+for declaration in ("float2 acCamada;", "float2 acTamanhoDaCamada;", "int acEntradaDePe;", "float acFrameDuration;", "int acIterationCount;", "int acRascunho;"):
+    if declaration not in host_sksl:
+        raise SystemExit(f"Nova AM host uniform declaration missing: {declaration}")
+if "acCamada = acLayerSize / max(acScreenSize, float2(1.0));" not in host_sksl:
+    raise SystemExit("Nova normalized layer rectangle was not bound to acCamada")
+if "acTamanhoDaCamada = acLayerSize;" not in host_sksl:
+    raise SystemExit("Nova layer pixel dimensions were not bound to acTamanhoDaCamada")
+if "acEntradaDePe = 1;" not in host_sksl:
+    raise SystemExit("Nova upright input orientation was not preserved")
+host_top_down = convert.build_sksl(host_probe.toks, [], [], False, False)
+if "acEntradaDePe = 0;" not in host_top_down:
+    raise SystemExit("Nova top-down input orientation was not preserved")
+
 print("Native AM converter compatibility regressions passed.")
 
 # AM's native choice controls are integer indices; accept int uniforms for choices.
