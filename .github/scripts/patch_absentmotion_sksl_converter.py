@@ -52,13 +52,13 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
     src = re.sub(r"\btextureSize\s*\(\s*inputImg\s*,\s*0\s*\)", "int2(acScreenSize)", src)
     src = re.sub(r"\btextureSize\s*\(\s*0\s*\)", "int2(acScreenSize)", src)
     src = re.sub(r"\btexelFetch\s*\(", "_ac_texelFetch(", src)
-    declared_unsigned = set(re.findall(r"\\buint\\s+([A-Za-z_]\\w*)\\b", src))
+    declared_unsigned = set(re.findall(r"\buint\s+([A-Za-z_]\w*)\b", src))
     def normalize_nova_hex_integer(match):
         value = int(match.group(1), 16)
         # Preserve the destination variable's 32-bit type: the same unsuffixed
         # high-bit literal is signed for an int target and unsigned for a uint target.
         statement = re.split(r"[;{}]", src[:match.start()])[-1]
-        assignment = re.search(r"(?:(?:uint|int)\\s+)?([A-Za-z_]\\w*)\\s*=\\s*[^;]*$", statement)
+        assignment = re.search(r"(?:(?:uint|int)\s+)?([A-Za-z_]\w*)\s*=\s*[^;]*$", statement)
         target = assignment.group(1) if assignment else ""
         unsigned = bool(match.group(2)) or target in declared_unsigned
         if value > 0xffffffff:
