@@ -112,6 +112,26 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter layer-size assignment anchor changed")
 source = source.replace(old, new, 1)
 
+# NovaEditor 0.1128.0 writes the texture kind in `src`, while the pinned
+# AbsentMotion converter expects `srcType`. Normalize the legacy content alias
+# in both parameter discovery and per-stage resource routing. Without this,
+# valid input-image shaders are rejected as "texture None".
+old = '            if node.get("srcType") == "content":\n'
+new = '            if (node.get("srcType") or node.get("src")) == "content":\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter legacy content-texture anchor mismatch")
+source = source.replace(old, new, 1)
+
+old = '        ident, kind = t.get("id"), t.get("srcType")\n'
+new = (
+    '        ident, kind = t.get("id"), t.get("srcType") or t.get("src")\n'
+    '        if kind == "backdrop":\n'
+    '            kind = "comp"\n'
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter stage texture-source anchor mismatch")
+source = source.replace(old, new, 1)
+
 # The AM host does not expose motion velocity. Refuse these effects rather than inventing a value.
 old = '    if any(t in SAMPLERS for t in toks):\n'
 new = '    if "acVelocity" in toks and "acVelocity" not in declared_names(toks):\n        raise OutOfScope("needs motion-velocity host data not exposed by native AM")\n    if any(t in SAMPLERS for t in toks):\n'
@@ -200,6 +220,24 @@ except convert.OutOfScope:
     pass
 else:
     raise SystemExit("missing native AM motion-velocity host input was incorrectly accepted")
+
+legacy_texture_root = ET.fromstring(
+    '<effect><params><texture id="inputImg" src="content" /></params></effect>'
+)
+_, _, _, legacy_textures, _ = convert.convert_params(legacy_texture_root, {})
+if "inputImg" not in legacy_textures:
+    raise SystemExit("legacy Nova src=content texture was not registered as an AM input")
+legacy_stage = convert.Stage(legacy_texture_root, None, 0, 1, None, {})
+legacy_pictures = {"stages": [legacy_stage], "images": {}, "shrink": {}}
+legacy_content, legacy_others = convert.stage_textures(legacy_stage, legacy_pictures, None)
+if legacy_content != {"inputImg"} or legacy_others:
+    raise SystemExit(f"legacy Nova content texture stage mapping is invalid: {legacy_content}, {legacy_others}")
+legacy_read = convert.translate(
+    "void main() { vec4 sampled = texture2D(inputImg, vec2(0.5)); }",
+    {}, legacy_textures, [], {},
+)
+if "_ac_tex" not in legacy_read.toks or "inputImg" in legacy_read.toks:
+    raise SystemExit(f"legacy Nova content texture read was not normalized: {legacy_read.toks}")
 
 print("Native AM converter compatibility regressions passed.")
 
