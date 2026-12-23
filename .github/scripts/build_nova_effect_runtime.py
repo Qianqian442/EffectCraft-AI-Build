@@ -613,9 +613,12 @@ def single_pass_runtime_texture_ids(
             node for node in textures
             if texture_source_type(node) == "layer"
         ]
-        if len(content_nodes) != 1 or content_nodes[0].get("id") != "inputImg":
-            return None
-        if single_pass_content_texture_ids(content_nodes) != ["inputImg"]:
+        # A fragment shader may legitimately declare multiple aliases of the
+        # current content frame (including srcType="content" from AM-style XML).
+        # Each alias is independently validated, uniquely named, and bound by
+        # the GLES host to the current frame; only explicit transparent-empty
+        # aliases receive a transparent 1x1 fallback.
+        if not content_nodes or single_pass_content_texture_ids(content_nodes) is None:
             return None
         if len(content_nodes) + len(layer_nodes) != len(textures):
             return None
