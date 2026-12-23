@@ -290,7 +290,7 @@ old = (
     '            options = [(text_of(c.get("label"), strings, fallback=str(v)) or str(v))[:40] for c, v in zip(choices, values)]\n'
 )
 new = (
-    '            choices = [c for c in node if c.tag in ("choice", "menu")]\n'
+    '            choices = [c for c in node if c.tag in ("choice", "menu", "option")]\n'
     '            if choices:\n'
     '                values = [int(num(c.get("value"), k)) for k, c in enumerate(choices)]\n'
     '                options = [(text_of(c.get("label"), strings, fallback=str(v)) or str(v))[:40] for c, v in zip(choices, values)]\n'
@@ -441,6 +441,18 @@ good = "vec4(uv*0.6+vec2(.5,.1),0.,0.).xyz"
 if text.count(bad) != 1:
     raise SystemExit("Flame shader constructor repair anchor changed")
 flame.write_text(text.replace(bad, good, 1), encoding="utf-8")
+
+# The Nova perspective-transform shader passes a content sampler into a helper.
+# Native AM's single input image is the same screen-sized source used by its
+# _ac_texelFetch wrapper, so express that sampler-size query through the host's
+# actual screen-size uniform rather than leaving textureSize(0) after specialization.
+perspective = root / "effects_xml" / "nv-nodevideo-effect-distort-perspective-transform.xml"
+perspective_text = perspective.read_text(encoding="utf-8")
+size_query = "ivec2 T = textureSize(t, 0);"
+size_replacement = "ivec2 T = ivec2(acTamanhoDaTela);"
+if perspective_text.count(size_query) != 1:
+    raise SystemExit("perspective-transform sampler-size patch anchor changed")
+perspective.write_text(perspective_text.replace(size_query, size_replacement, 1), encoding="utf-8")
 
 # CapCut's acProgress is a keyframable effect control, not an AM automatic.
 # Expose it as a normal 0..1 parameter so users can animate the fade/ring explicitly.
@@ -687,6 +699,36 @@ if "acEntradaDePe = 1;" not in host_sksl:
 host_top_down = convert.build_sksl(host_probe.toks, [], [], False, False)
 if "acEntradaDePe = 0;" not in host_top_down:
     raise SystemExit("Nova top-down input orientation was not preserved")
+
+# XML selector <option> entries are a native Nova/AM enum format.
+option_root = ET.fromstring(
+    '<effect><params><selector id="blend" label="Blend" default="0">'
+    '<option value="0" label="Add"/><option value="1" label="Cover"/><option value="2" label="Multiply"/>'
+    '</selector></params></effect>'
+)
+option_params, _, option_repl, _, option_setup = convert.convert_params(option_root, {})
+if len(option_params) != 1 or option_params[0].get("id") != "blend":
+    raise SystemExit(f"selector option elements were not registered as a native choice control: {option_params}")
+if option_params[0].get("options") != ["Add", "Cover", "Multiply"]:
+    raise SystemExit(f"selector option labels were not preserved: {option_params}")
+
+# The screen-stage perspective input uses AM's screen-bound image dimensions.
+perspective_root = Path(os.environ["NOVA_SOURCE_ROOT"]) / "effects_xml" / "nv-nodevideo-effect-distort-perspective-transform.xml"
+perspective_xml = ET.parse(perspective_root).getroot()
+perspective_shader = perspective_xml.findtext("shader") or ""
+if "textureSize(t, 0)" in perspective_shader or "ivec2(acTamanhoDaTela)" not in perspective_shader:
+    raise SystemExit("perspective transform still contains an unresolved sampler textureSize query")
+
+# The three CapCut progress controls are imported as normal keyframable sliders.
+for filename in ("capcut-fade-in.xml", "capcut-fade-out.xml", "capcut-countdown-ring.xml"):
+    cap_xml = ET.parse(Path(os.environ["NOVA_SOURCE_ROOT"]) / "effects_xml" / filename).getroot()
+    cap_params = cap_xml.find("params")
+    ids = {node.get("id") for node in list(cap_params or [])}
+    if "progress" not in ids:
+        raise SystemExit(f"{filename}: keyframable progress control is missing")
+    shader_text = cap_xml.findtext("shader") or ""
+    if "acProgress" in shader_text or "progress" not in shader_text:
+        raise SystemExit(f"{filename}: shader does not read the normalized progress parameter")
 
 # Native AM screen-stage coordinate aliases use the renderer's real layer transforms.
 screen_alias = convert.translate(
