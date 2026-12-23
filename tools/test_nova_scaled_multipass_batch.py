@@ -50,6 +50,7 @@ expected_fixed_texture_batch = {
 
 expected_extended_pass_batch = {
     "nova.effect.godrays",  # 9-pass raymarch/glow chain; selected occluder layer is supplied by prepare_layer_textures()
+    "nova.effect.sautopaint",  # 9-pass chain; source uses measured buffer origin for its layer geometry
     "nova.effect.heatdistortion",  # 12-pass chain with optional selected layer mask and runtime memory guards
     "nova.effect.deepglow",
     "nova.effect.unsharpmask",
@@ -69,7 +70,6 @@ blocked_examples = {
     "nova.effect.sedgerays",         # multi-target FBO pass (MRT) is not supported
     "nova.effect.stextureflux",       # multi-target FBO pass (MRT) is not supported
     "nova.effect.stextureplasma",     # multi-target FBO pass (MRT) is not supported
-    "nova.effect.sautopaint",         # requires an external layer-mask texture
     "nova.effect.datamoshpro",        # requires history, audio, state, and layer textures
     "nova.effect.spsykoblobs",        # requires image and state textures
     "nova.effect.sfilmdamage",        # requires embedded image assets
@@ -180,6 +180,28 @@ with zipfile.ZipFile(archive) as zf:
         'LayerParamSpec { id: "layerMask", name: "图层蒙版", hidden: false }'
     ]
     
+    # SAutoPaint's legacy source assumed that the input layer was centered in the
+    # effect buffer. Adapt that contract to the host's actual Buf.offset.
+    paint_row = by_id["nova.effect.sautopaint"]
+    paint_root = ET.fromstring(zf.read("effects_xml/" + paint_row.get("file")))
+    paint_shader = (paint_root.findtext("shader") or "").strip()
+    paint_textures = [n for n in list(paint_root.find("params")) if n.tag.lower() == "texture"]
+    paint_layer = [n for n in paint_textures if n.get("id") == "maskImg"]
+    paint_buffers = [n for n in paint_textures if n.get("src") == "buffer"]
+    paint_passes = list(paint_root.find("passes"))
+    normalized_paint = builder.normalize_sautopaint_layer_origin("nova.effect.sautopaint", paint_shader)
+    paint_targets = [p.get("target") for p in paint_passes[:-1] if p.get("target")]
+    assert len(paint_layer) == 1 and builder.is_supported_layer_texture(paint_layer[0])
+    assert builder.texture_uses_transparent_fallback(paint_layer[0])
+    assert len(paint_passes) == 9 and len(paint_buffers) == 8
+    assert set(paint_targets) == {n.get("id") for n in paint_buffers}
+    assert "acCamadaOrigem" in normalized_paint
+    assert "gInicio = (gT - gN) / 2;" not in normalized_paint
+    assert "gInicio = clamp(ivec2(floor(acCamadaOrigem * vec2(gT)" in normalized_paint
+    assert builder.layer_texture_param_rows(paint_layer) == [
+        'LayerParamSpec { id: "maskImg", name: "图层蒙版", hidden: false }'
+    ]
+
     for effect_id in sorted(expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch | expected_dead_prepass_batch | blocked_examples):
         row = by_id[effect_id]
         xml_name = row.get("file")
@@ -220,10 +242,6 @@ with zipfile.ZipFile(archive) as zf:
             root,
             shader,
         )
-        if effect_id == "nova.effect.sautopaint" and accepted:
-            print("SAUTOPAINT params=" + ET.tostring(root.find("params"), encoding="unicode"))
-            print("SAUTOPAINT passes=" + ET.tostring(root.find("passes"), encoding="unicode"))
-            print("SAUTOPAINT shader=" + shader[:10000])
         if effect_id == "nova.effect.szglow":
             assert pass_count == 10, f"szglow source pass count changed: {pass_count}"
         if effect_id in expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch:
