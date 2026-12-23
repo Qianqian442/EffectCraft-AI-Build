@@ -3923,7 +3923,7 @@ mod tests {
 
     #[test]
     fn nova_priority_3d_and_stylize_effects_produce_finite_pixels() {
-        for id in ["com.alightcreative.effects.city_sdf","nova.effect.halftone","nova.effect.bccdamagedtv","nova.effect.bcc3dimageshatter","nova.effect.ultramotion.galaxy","nova.effect.ultramotion.neon_grid","nova.effect.ultramotion.neonedges"] {
+        for id in ["com.alightcreative.effects.city_sdf_procedural","nova.effect.halftone","nova.effect.bccdamagedtv","nova.effect.bcc3dimageshatter","nova.effect.ultramotion.galaxy","nova.effect.ultramotion.neon_grid","nova.effect.ultramotion.neonedges"] {
             let spec=crate::find(id).expect(id);
             let params=Params{values:spec.params.iter().map(|p|(p.id.to_string(),p.default.clone())).collect()};
             let ctx=EffectCtx{params:&params,time:0.73,layer_size:[16.0,12.0],seed:11,adjustment:false,env:Default::default()};
