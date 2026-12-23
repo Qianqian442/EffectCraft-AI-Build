@@ -480,6 +480,7 @@ NATIVE_RENDERED_SOURCE_IDS = {
 }
 # Source IDs which intentionally retain their original stable ID in generated manifests.
 NATIVE_SOURCE_ID_OVERRIDES = {
+    "nova.effect.bcc3dimageshatter": "nova.effect.bcc3dimageshatter",
     "com.alightcreative.effects.city_sdf": "com.alightcreative.effects.city_sdf",
 }
 CITY_SDF_PARAM_LABELS = {
@@ -1579,6 +1580,7 @@ def main() -> int:
     runnable_renderer_functions: list[str] = []
     runnable_source_ids: list[str] = []
     runnable_multipass_source_ids: list[str] = []
+    native_renderer_source_ids: list[str] = []
     single_pass_rejection_counts: dict[str, int] = {}
     single_pass_rejection_ids: dict[str, list[str]] = {}
     shared_entries: list[dict] = []
@@ -1593,11 +1595,7 @@ def main() -> int:
         catalog = json.loads(archive.read("effects_catalog.json"))
         for item in catalog:
             effect_id = item.get("id", "")
-            if effect_id in NATIVE_RENDERED_SOURCE_IDS:
-                skipped["native_renderer_already_registered"] = (
-                    skipped.get("native_renderer_already_registered", 0) + 1
-                )
-                continue
+            native_renderer_already_registered = effect_id in NATIVE_RENDERED_SOURCE_IDS
             source_category = (item.get("category") or "").strip().lower()
             # The six expressao helpers are parameter/expression controls whose descriptions explicitly say they draw nothing.
             if source_category == "expressao":
@@ -1730,12 +1728,18 @@ def main() -> int:
                     raise ValueError("duplicate parameter id")
 
                 manifest_json = json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
-                is_single_pass_runtime = is_auto_gles_candidate(
-                    source_stage, source_impl, pass_count, xml_root, shader_source,
-                    effect_id=effect_id,
+                is_single_pass_runtime = (
+                    not native_renderer_already_registered
+                    and is_auto_gles_candidate(
+                        source_stage, source_impl, pass_count, xml_root, shader_source,
+                        effect_id=effect_id,
+                    )
                 )
-                is_multipass_runtime = is_auto_gles_multipass_candidate(
-                    effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
+                is_multipass_runtime = (
+                    not native_renderer_already_registered
+                    and is_auto_gles_multipass_candidate(
+                        effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
+                    )
                 )
                 if (
                     execution_class == "glsl_image_single_pass_candidates"
@@ -1977,6 +1981,11 @@ def main() -> int:
                     runnable_renderer_functions.append(
                         f"fn nova_render_{render_index}(ctx: &EffectCtx, buf: Buf) -> Buf {{ render_definition({render_index}, ctx, buf) }}"
                     )
+                elif native_renderer_already_registered:
+                    # The native EffectCraft registry already supplies this renderer.
+                    # Keep the source row in the cross-layout shared catalogue, but
+                    # do not emit a duplicate Nova catalog-only/runtime manifest.
+                    native_renderer_source_ids.append(effect_id)
                 else:
                     catalog_only_manifests.append(rust_raw(manifest_json))
 
@@ -1997,6 +2006,11 @@ def main() -> int:
                     "pass_count": pass_count,
                     "execution_class": execution_class,
                     "params": params,
+                    "runtime_provider": (
+                        "native_effectcraft" if native_renderer_already_registered
+                        else "nova_gles" if (is_single_pass_runtime or is_multipass_runtime)
+                        else "catalog_only"
+                    ),
                     "status": "pending",
                 })
             except (KeyError, ValueError, TypeError) as error:
@@ -2080,7 +2094,9 @@ def main() -> int:
         "runnable_multipass_source_ids": runnable_multipass_source_ids,
         "runnable_single_pass_effects": len(runnable_manifests) - len(runnable_multipass_source_ids),
         "runnable_multipass_effects": len(runnable_multipass_source_ids),
-        "discoverable_effect_entries": len(catalog_only_manifests) + len(runnable_manifests),
+        "native_renderer_effects": len(native_renderer_source_ids),
+        "native_renderer_source_ids": native_renderer_source_ids,
+        "discoverable_effect_entries": len(shared_entries),
         "excluded_controller_effects": len(excluded_controllers),
         "excluded_controller_ids": [item["id"] for item in excluded_controllers],
         "embedded_source_shaders": len(runnable_manifests),
