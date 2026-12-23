@@ -393,6 +393,26 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter screen-stage build call anchor changed")
 source = source.replace(old, new, 1)
 
+# Unity-style NodeVideo shaders use _Time=(t/20,t,2t,3t). The native
+# AM renderer supplies local effect time, so bind this exact built-in vector.
+old = '    "acParaTela": "float3x3 acParaTela;",\\n'
+new = old + '    "_Time": "float4 _Time;",\\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter Unity _Time AUTO anchor changed")
+source = source.replace(old, new, 1)
+
+old = '    if "acTime" in used:\\n        head.append("uniform float time;")\\n'
+new = '    if "acTime" in used or "_Time" in used:\\n        head.append("uniform float time;")\\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter native time uniform anchor changed")
+source = source.replace(old, new, 1)
+
+old = '    if "acTime" in used:\\n        main.append("    acTime = time;")\\n'
+new = old + '    if "_Time" in used:\\n        main.append("    _Time = float4(time * 0.05, time, time * 2.0, time * 3.0);")\\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter Unity _Time assignment anchor changed")
+source = source.replace(old, new, 1)
+
 # The AM host does not expose motion velocity. Refuse these effects rather than inventing a value.
 old = '    if any(t in SAMPLERS for t in toks):\n'
 new = '    if "acVelocity" in toks and "acVelocity" not in declared_names(toks):\n        raise OutOfScope("needs motion-velocity host data not exposed by native AM")\n    if any(t in SAMPLERS for t in toks):\n'
@@ -421,7 +441,29 @@ good = "vec4(uv*0.6+vec2(.5,.1),0.,0.).xyz"
 if text.count(bad) != 1:
     raise SystemExit("Flame shader constructor repair anchor changed")
 flame.write_text(text.replace(bad, good, 1), encoding="utf-8")
-print("Applied two local SDF name fixes and one malformed Flame vector-constructor repair.")
+
+# CapCut's acProgress is a keyframable effect control, not an AM automatic.
+# Expose it as a normal 0..1 parameter so users can animate the fade/ring explicitly.
+progress_defaults = {
+    "capcut-fade-in.xml": "1.0",
+    "capcut-fade-out.xml": "0.0",
+    "capcut-countdown-ring.xml": "0.0",
+}
+for name, default in progress_defaults.items():
+    path = root / "effects_xml" / name
+    text = path.read_text(encoding="utf-8")
+    if "id=\\"progress\\"" not in text:
+        if text.count("</params>") != 1:
+            raise SystemExit(f"{name}: expected one params closing element for progress control")
+        control = f'        <slider id="progress" label="进度" default="{default}" min="0.0" max="1.0" step="0.001" />\\n'
+        text = text.replace("</params>", control + "    </params>", 1)
+    if "acProgress" in text:
+        text = text.replace("acProgress", "progress")
+    if "acProgress" in text or "id=\\"progress\\"" not in text:
+        raise SystemExit(f"{name}: native keyframable progress control was not installed")
+    path.write_text(text, encoding="utf-8")
+
+print("Applied two local SDF fixes, one vector repair, and keyframable CapCut progress controls.")
 
 import sys
 import xml.etree.ElementTree as ET
@@ -672,6 +714,18 @@ except convert.OutOfScope:
     pass
 else:
     raise SystemExit("screen-only layer matrix aliases were incorrectly accepted outside screen stage")
+
+time_probe = convert.translate(
+    "void main() { float phase = _Time.y; float sweep = _Time.x + _Time.z; }",
+    {}, set(), [], {},
+)
+time_sksl = convert.build_sksl(time_probe.toks, [], [], False, True)
+if "float4 _Time;" not in time_sksl:
+    raise SystemExit("Unity _Time automatic uniform was not declared")
+if "uniform float time;" not in time_sksl:
+    raise SystemExit("Unity _Time was not bound to the native AM local-time uniform")
+if "_Time = float4(time * 0.05, time, time * 2.0, time * 3.0);" not in time_sksl:
+    raise SystemExit("Unity-compatible _Time vector was not initialized from native AM time")
 
 print("Native AM converter compatibility regressions passed.")
 
