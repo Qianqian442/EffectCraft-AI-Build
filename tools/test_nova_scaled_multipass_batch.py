@@ -50,6 +50,7 @@ expected_fixed_texture_batch = {
 
 expected_extended_pass_batch = {
     "nova.effect.godrays",  # 9-pass raymarch/glow chain; selected occluder layer is supplied by prepare_layer_textures()
+    "nova.effect.heatdistortion",  # 12-pass chain with optional selected layer mask and runtime memory guards
     "nova.effect.deepglow",
     "nova.effect.unsharpmask",
     "nova.effect.bcclensblur",
@@ -72,7 +73,6 @@ blocked_examples = {
     "nova.effect.datamoshpro",        # requires history, audio, state, and layer textures
     "nova.effect.spsykoblobs",        # requires image and state textures
     "nova.effect.sfilmdamage",        # requires embedded image assets
-    "nova.effect.heatdistortion",     # requires an external layer-mask texture
     "nova.effect.layerstyles",        # requires backdrop and pattern-layer textures
     "nova.effect.bccmagicsharp",      # 19 passes exceed the bounded 16-pass adapter
     "nova.effect.cosmico",            # 24 passes exceed the bounded 16-pass adapter
