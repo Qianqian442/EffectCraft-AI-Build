@@ -518,17 +518,10 @@ impl GlesState {
         let input_texture = self.create_input_texture(width, height, &straight, input_filter, &mut temp)?;
         let mut buffers: HashMap<&'static str, GLuint> = HashMap::new();
         for texture in definition.textures {
-            let transparent_fallback = || {
-                self.create_input_texture(
-                    1,
-                    1,
-                    &[0.0, 0.0, 0.0, 0.0],
-                    texture.filter,
-                    &mut temp,
-                )
-            };
             let resolved = match texture.source {
-                TextureSource::Buffer if texture.empty_transparent => transparent_fallback()?,
+                TextureSource::Buffer if texture.empty_transparent => self.create_input_texture(
+                    1, 1, &[0.0, 0.0, 0.0, 0.0], texture.filter, &mut temp,
+                )?,
                 TextureSource::Buffer => input_texture,
                 TextureSource::CityEnvironment => self.ensure_city_environment_texture()?,
                 TextureSource::Layer => {
@@ -542,7 +535,9 @@ impl GlesState {
                         }
                         self.create_input_texture(width, height, pixels, texture.filter, &mut temp)?
                     } else if texture.empty_transparent {
-                        transparent_fallback()?
+                        self.create_input_texture(
+                            1, 1, &[0.0, 0.0, 0.0, 0.0], texture.filter, &mut temp,
+                        )?
                     } else {
                         return Err(format!("Nova effect requires a selected layer for {}", texture.name));
                     }
