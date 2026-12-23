@@ -309,8 +309,8 @@ def integrate(effectcraft: Path, assets_repo: Path) -> None:
         raise SystemExit(f"3D City renderer source is missing: {city_source}")
     city_text = city_source.read_text(encoding="utf-8")
     city_required = (
-        'CITY_SDF_EFFECT_ID: &str = "com.alightcreative.effects.city_sdf"',
-        'name: "3D 城市"',
+        'CITY_SDF_EFFECT_ID: &str = "com.alightcreative.effects.city_sdf_procedural"',
+        'name: "三维城市（程序化）"',
         'category: "三维"',
         "fn city_trace(",
         "fn city_sdf(",
