@@ -478,7 +478,7 @@ CITY_SDF_SOURCE_ID = "com.alightcreative.effects.city_sdf"
 NATIVE_RENDERED_SOURCE_IDS = {
     "nova.effect.bcc3dimageshatter",
 }
-# Source IDs which intentionally retain their original stable ID in generated manifests.
+# Source IDs which intentionally retain their original stable ID in shared catalogue rows.
 NATIVE_SOURCE_ID_OVERRIDES = {
     "nova.effect.bcc3dimageshatter": "nova.effect.bcc3dimageshatter",
     "com.alightcreative.effects.city_sdf": "com.alightcreative.effects.city_sdf",
