@@ -328,8 +328,8 @@ hex_literals = convert.translate(
     "void main() { uint h = 0x45d9f3bu; uint allBits = 0xFFFFFFFFu; uint implicitMask = 0x80000000; int small = 0x1234; }",
     {}, set(), [], {},
 )
-hex_tokens = " ".join(hex_literals.toks)
-if "0x" in hex_tokens.lower() or "73244475" not in hex_tokens or "uint" not in hex_tokens or "-1" not in hex_tokens:
+hex_tokens = re.sub(r"\s+", "", " ".join(hex_literals.toks))
+if "0x" in hex_tokens.lower() or "73244475" not in hex_tokens or "uint(-1)" not in hex_tokens or "uint(-2147483648)" not in hex_tokens:
     raise SystemExit(f"Nova hexadecimal integer literals were not normalized with 32-bit semantics: {hex_tokens}")
 
 texture_dimensions = convert.translate(
