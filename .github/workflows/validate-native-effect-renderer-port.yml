@@ -4,9 +4,12 @@ on:
   push:
     branches: [ae/native-effects-clean-port-20261219]
   pull_request:
-    branches: [main]
+    branches: [main, integration/novaeditor-source-parts-audit-20261219]
     paths:
       - '.github/scripts/integrate_nova_native_effects.py'
+      - 'vendor/effectcraft/crates/effects/src/sim2.rs'
+      - 'vendor/effectcraft/crates/effects/src/sim2/**'
+      - '.github/workflows/validate-native-effect-renderer-port.yml'
       - '.github/scripts/generate_nova_effect_covers.py'
       - 'vendor/effectcraft/crates/effects/src/**'
       - '.github/workflows/validate-native-effect-renderer-port.yml'
