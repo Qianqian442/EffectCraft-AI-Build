@@ -155,14 +155,14 @@ with zipfile.ZipFile(archive) as zf:
     if missing:
         raise SystemExit(f"Expected source IDs missing from archive: {sorted(missing)}")
 
-# God Rays must retain its selected layer input as a sampler, never as an FBO target.
-godrays_row = by_id["nova.effect.godrays"]
-godrays_xml = ET.fromstring(zf.read("effects_xml/" + godrays_row.get("file")))
-godrays_textures = [n for n in list(godrays_xml.find("params")) if n.tag.lower() == "texture"]
-godrays_layer = [n for n in godrays_textures if n.get("id") == "occLayerImg"]
-assert len(godrays_layer) == 1 and builder.is_supported_layer_texture(godrays_layer[0])
-assert "occLayerImg" not in {p.get("target") for p in list(godrays_xml.find("passes"))}
-
+    # God Rays must retain its selected layer input as a sampler, never as an FBO target.
+    godrays_row = by_id["nova.effect.godrays"]
+    godrays_xml = ET.fromstring(zf.read("effects_xml/" + godrays_row.get("file")))
+    godrays_textures = [n for n in list(godrays_xml.find("params")) if n.tag.lower() == "texture"]
+    godrays_layer = [n for n in godrays_textures if n.get("id") == "occLayerImg"]
+    assert len(godrays_layer) == 1 and builder.is_supported_layer_texture(godrays_layer[0])
+    assert "occLayerImg" not in {p.get("target") for p in list(godrays_xml.find("passes"))}
+    
     for effect_id in sorted(expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch | expected_dead_prepass_batch | blocked_examples):
         row = by_id[effect_id]
         xml_name = row.get("file")
