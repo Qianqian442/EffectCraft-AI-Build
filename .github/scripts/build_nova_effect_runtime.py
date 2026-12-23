@@ -467,9 +467,85 @@ def texture_runtime_requires_float(node: ET.Element) -> bool:
 
 
 def texture_uses_transparent_fallback(node: ET.Element) -> bool:
-    """Whether an explicitly optional content sampler must bind transparent pixels."""
+    """Whether an optional content/layer sampler explicitly defaults to transparency."""
     source = node.get("src") if node.get("src") is not None else node.get("srcType")
-    return source == "content" and node.get("empty") == "transparent"
+    return source in {"content", "layer"} and node.get("empty") == "transparent"
+
+
+LAYER_TEXTURE_ALLOWED_ATTRS = {
+    "id", "src", "srcType", "filter", "precision", "label", "group", "empty", "hidden",
+}
+
+LAYER_TEXTURE_LABELS_ZH = {
+    "mask layer": "蒙版图层",
+    "matte layer": "遮罩图层",
+    "mask from layer": "图层蒙版",
+    "matte from layer": "图层遮罩",
+    "back layer": "背景图层",
+    "background": "背景图层",
+    "background layer": "背景图层",
+    "front layer": "前景图层",
+    "side layer": "侧面纹理图层",
+    "gradient layer": "渐变图层",
+    "gradient layer 1": "渐变图层 1",
+    "gradient layer 2": "渐变图层 2",
+    "displacement map layer": "置换贴图图层",
+    "map layer": "映射图层",
+    "source b": "源图层 B",
+    "texture layer": "纹理图层",
+    "layer to reveal": "待显现图层",
+    "occluder layer": "遮挡图层",
+    "custom shatter map": "自定义碎片贴图",
+    "png layer": "PNG 图层",
+    "custom mask layer": "自定义蒙版图层",
+    "reflection layer": "反射图层",
+}
+
+
+def layer_texture_param_name(node: ET.Element) -> str:
+    """Return a Chinese layer-control label without changing the source parameter ID."""
+    ident = node.get("id", "layer")
+    label = (node.get("label") or "").strip()
+    normalized = re.sub(r"\\s+", " ", label).casefold()
+    known = LAYER_TEXTURE_LABELS_ZH.get(normalized)
+    if known:
+        return known
+    image_number = re.fullmatch(r"Imagem\\s*(\\d+)", label, flags=re.IGNORECASE)
+    if image_number:
+        return f"图像 {image_number.group(1)}"
+    return f"图层输入（{ident}）"
+
+
+def is_supported_layer_texture(node: ET.Element) -> bool:
+    """Accept an external layer sampler only when its input contract is fully modeled."""
+    if texture_source_type(node) != "layer":
+        return False
+    ident = node.get("id", "")
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident):
+        return False
+    if set(node.attrib) - LAYER_TEXTURE_ALLOWED_ATTRS:
+        return False
+    if node.get("src") is not None and node.get("srcType") is not None and node.get("src") != node.get("srcType"):
+        return False
+    try:
+        texture_runtime_filter(node)
+        texture_runtime_requires_float(node)
+    except (ValueError, TypeError):
+        return False
+    return True
+
+
+def layer_texture_param_rows(textures: list[ET.Element]) -> list[str]:
+    rows = []
+    for node in textures:
+        if texture_source_type(node) != "layer":
+            continue
+        rows.append(
+            f'LayerParamSpec {{ id: {rust_str(node.get("id"))}, '
+            f'name: {rust_str(layer_texture_param_name(node))}, '
+            f'hidden: {str(node.get("hidden", "").strip().lower() == "true").lower()} }}'
+        )
+    return rows
 
 
 CITY_SDF_SOURCE_ID = "com.alightcreative.effects.city_sdf"
@@ -517,7 +593,28 @@ def single_pass_runtime_texture_ids(
     type, and control input are pinned; arbitrary external paths remain blocked.
     """
     if effect_id != CITY_SDF_SOURCE_ID:
-        return single_pass_content_texture_ids(textures)
+        ids = [node.get("id", "") for node in textures]
+        if not ids or len(set(ids)) != len(ids):
+            return None
+        if any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in ids):
+            return None
+        content_nodes = [
+            node for node in textures
+            if texture_source_type(node) == "content"
+        ]
+        layer_nodes = [
+            node for node in textures
+            if texture_source_type(node) == "layer"
+        ]
+        if len(content_nodes) != 1 or content_nodes[0].get("id") != "inputImg":
+            return None
+        if single_pass_content_texture_ids(content_nodes) != ["inputImg"]:
+            return None
+        if len(content_nodes) + len(layer_nodes) != len(textures):
+            return None
+        if any(not is_supported_layer_texture(node) for node in layer_nodes):
+            return None
+        return ids
     if len(textures) != 2:
         return None
     by_id = {node.get("id"): node for node in textures}
@@ -539,6 +636,8 @@ def single_pass_runtime_texture_ids(
 def runtime_texture_source(effect_id: str, node: ET.Element) -> str:
     if effect_id == CITY_SDF_SOURCE_ID and node.get("id") == "envTex":
         return "CityEnvironment"
+    if texture_source_type(node) == "layer":
+        return "Layer"
     return "Buffer"
 
 
@@ -1257,23 +1356,35 @@ def is_auto_gles_multipass_candidate(
     ):
         return False
     input_nodes = [node for node in textures if node.get("id") == "inputImg"]
-    buffer_nodes = [node for node in textures if node.get("id") != "inputImg"]
+    layer_nodes = [
+        node for node in textures
+        if node.get("id") != "inputImg" and texture_source_type(node) == "layer"
+    ]
+    buffer_nodes = [
+        node for node in textures
+        if node.get("id") != "inputImg" and texture_source_type(node) == "buffer"
+    ]
     if len(input_nodes) != 1 or texture_source_type(input_nodes[0]) != "content":
         return False
-    if not buffer_nodes or any(texture_source_type(node) != "buffer" for node in buffer_nodes):
+    if len(layer_nodes) + len(buffer_nodes) != len(textures) - 1:
+        return False
+    if not buffer_nodes:
         return False
 
-    # The executor supports one content input, bounded scaled/fixed-size
-    # intermediate buffers, and nearest/linear filtering. Layer/history/image/file
-    # textures, margins, array/cubemap resources, formats, and MRT remain blocked.
-    allowed_texture_attrs = {
+    # The executor supports one content input, optional selected layer inputs,
+    # and bounded scaled/fixed-size intermediate buffers. History/comp/backdrop,
+    # external files, cubemaps, formats, and MRT remain blocked.
+    allowed_buffer_attrs = {
         "id", "src", "srcType", "scale", "downsample", "width", "height",
         "filter", "precision", "label", "group", "empty",
     }
     for node in textures:
         if node.get("src") and node.get("srcType") and node.get("src") != node.get("srcType"):
             return False
-        if set(node.attrib) - allowed_texture_attrs:
+        if node in layer_nodes:
+            if not is_supported_layer_texture(node):
+                return False
+        elif set(node.attrib) - allowed_buffer_attrs:
             return False
     try:
         if texture_runtime_scale(input_nodes[0]) != 1.0:
@@ -1284,8 +1395,11 @@ def is_auto_gles_multipass_candidate(
             node.get("id", ""): texture_runtime_scale(node)
             for node in buffer_nodes
         }
-        for node in textures:
+        for node in input_nodes + buffer_nodes:
             texture_runtime_dimensions(node)
+            texture_runtime_filter(node)
+            texture_runtime_requires_float(node)
+        for node in layer_nodes:
             texture_runtime_filter(node)
             texture_runtime_requires_float(node)
     except (ValueError, TypeError):
@@ -1800,12 +1914,18 @@ def main() -> int:
                             node for node in texture_nodes
                             if node.get("id") != "inputImg" and texture_source_type(node) == "buffer"
                         ]
+                        layer_texture_nodes = [
+                            node for node in texture_nodes
+                            if node.get("id") != "inputImg" and texture_source_type(node) == "layer"
+                        ]
                         if (
                             len(texture_nodes) < 2
                             or len(input_texture_nodes) != 1
-                            or len(buffer_texture_nodes) != len(texture_nodes) - 1
+                            or len(buffer_texture_nodes) + len(layer_texture_nodes) != len(texture_nodes) - 1
+                            or not buffer_texture_nodes
+                            or any(not is_supported_layer_texture(node) for node in layer_texture_nodes)
                         ):
-                            raise ValueError(f"{effect_id}: reviewed multipass buffer-texture contract changed")
+                            raise ValueError(f"{effect_id}: reviewed multipass buffer/layer texture contract changed")
                         if any(
                             node.get("src") and node.get("srcType") and node.get("src") != node.get("srcType")
                             for node in texture_nodes
@@ -1944,7 +2064,7 @@ def main() -> int:
                             )
                         pass_source = "    passes: &[\n" + "".join(f"        {row},\n" for row in pass_rows) + "    ],\n"
                         texture_rows = [
-                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, '
+                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::{runtime_texture_source(effect_id, node)}, '
                             f'scale: {texture_scale_by_id.get(node.get("id", ""), 1.0)!r}, '
                             f'width: {texture_dimensions_by_id.get(node.get("id", ""), (0, 0))[0]}, '
                             f'height: {texture_dimensions_by_id.get(node.get("id", ""), (0, 0))[1]}, '
@@ -1963,6 +2083,7 @@ def main() -> int:
                             for node in texture_nodes
                         ]
 
+                    layer_param_rows = layer_texture_param_rows(texture_nodes)
                     runnable_manifests.append(rust_raw(manifest_json))
                     runnable_definitions.append(
                         "NovaDefinition {\n"
@@ -1973,6 +2094,9 @@ def main() -> int:
                         + "    ],\n"
                         + "    uniforms: &[\n"
                         + "".join(f"        {row},\n" for row in uniform_rows)
+                        + "    ],\n"
+                        + "    layer_params: &[\n"
+                        + "".join(f"        {row},\n" for row in layer_param_rows)
                         + "    ],\n"
                         + "}"
                     )
@@ -2006,6 +2130,15 @@ def main() -> int:
                     "pass_count": pass_count,
                     "execution_class": execution_class,
                     "params": params,
+                    "layer_params": [
+                        {
+                            "id": node.get("id", ""),
+                            "name": layer_texture_param_name(node),
+                            "hidden": node.get("hidden", "").strip().lower() == "true",
+                            "empty_transparent": texture_uses_transparent_fallback(node),
+                        }
+                        for node in texture_nodes if texture_source_type(node) == "layer"
+                    ],
                     "runtime_provider": (
                         "native_effectcraft" if native_renderer_already_registered
                         else "nova_gles" if (is_single_pass_runtime or is_multipass_runtime)
