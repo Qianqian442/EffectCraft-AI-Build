@@ -506,11 +506,11 @@ def layer_texture_param_name(node: ET.Element) -> str:
     """Return a Chinese layer-control label without changing the source parameter ID."""
     ident = node.get("id", "layer")
     label = (node.get("label") or "").strip()
-    normalized = re.sub(r"\\s+", " ", label).casefold()
+    normalized = re.sub(r"\s+", " ", label).casefold()
     known = LAYER_TEXTURE_LABELS_ZH.get(normalized)
     if known:
         return known
-    image_number = re.fullmatch(r"Imagem\\s*(\\d+)", label, flags=re.IGNORECASE)
+    image_number = re.fullmatch(r"Imagem\s*(\d+)", label, flags=re.IGNORECASE)
     if image_number:
         return f"图像 {image_number.group(1)}"
     return f"图层输入（{ident}）"
@@ -526,6 +526,13 @@ def is_supported_layer_texture(node: ET.Element) -> bool:
     if set(node.attrib) - LAYER_TEXTURE_ALLOWED_ATTRS:
         return False
     if node.get("src") is not None and node.get("srcType") is not None and node.get("src") != node.get("srcType"):
+        return False
+    if node.get("empty") not in (None, "transparent"):
+        return False
+    hidden = node.get("hidden", "").strip().lower()
+    if hidden not in ("", "true", "false"):
+        return False
+    if hidden == "true" and node.get("empty") != "transparent":
         return False
     try:
         texture_runtime_filter(node)
