@@ -114,7 +114,8 @@ pub(crate) fn bcc_image_shatter(ctx: &EffectCtx, buf: Buf) -> Buf {
     sc!("force1/force1Radius",radius.max(0.01));
     let suppression=(ctx.params.f("suppression")/100.0).clamp(0.0,1.0);
     let suppression_gain=1.0-suppression;
-    let force_strength=if velocity_mode==6{0.0}else{movement_sign*automation_sign*(motion_speed/900.0+scatter/1200.0).clamp(0.0,20.0)*suppression_gain};
+    let additional_scatter=if automate_mode==0{0.0}else{scatter/1200.0};
+    let force_strength=if velocity_mode==6{0.0}else{movement_sign*automation_sign*(motion_speed/900.0+additional_scatter).clamp(0.0,20.0)*suppression_gain};
     sc!("force1/force1Strength",force_strength);
     pt!("force2/force2Position",gravity_origin);sc!("force2/force2Depth",0.1);
     sc!("force2/force2Radius",(radius*0.6).clamp(0.0,4.0));
