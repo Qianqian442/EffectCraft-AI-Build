@@ -181,8 +181,6 @@ def map_resolution(match):
         f'{indent}    out.append("acLayerCenter")\n'
         f'{indent}elif t in {"acCentroDaCamada", "acCentroDaCamadaNorm"} and t not in declared:\n'
         f'{indent}    out.append("acLayerCenterNorm")\n'
-        f'{indent}elif t == "acBufferNoPonto" and t not in declared:\n'
-        f'{indent}    out.append("acLayerNorm")\n'
     )
 source, count = alias.subn(map_resolution, source, count=1)
 if count != 1:
@@ -223,7 +221,7 @@ if source.count(old) != 1:
 source = source.replace(old, new, 1)
 
 old = 'needs_layer = bool(used & {"acLayerSize", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen"})'
-new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen"})'
+new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acBufferNoPonto"})'
 if source.count(old) != 1:
     raise SystemExit("pinned converter layer-host detection anchor changed")
 source = source.replace(old, new, 1)
@@ -372,7 +370,7 @@ if source.count(old) != 1:
 source = source.replace(old, new, 1)
 
 old = '    head.append("float2 _ac_pixel(float2 uv) { return float2(uv.x, %suv.y) * screen.zw; }" % fy)\n'
-new = old + '    if screen_stage and "acTela" in used:\n        head.append("float2 acTela(float2 uv) { return uv; }")\n'
+new = old + '    if screen_stage and "acTela" in used:\n        head.append("float2 acTela(float2 uv) { return uv; }")\n    if "acBufferNoPonto" in used:\n        head.append("float2 acBufferNoPonto(float2 uv) { float3 p = toLayer * float3(screen.xy + _ac_pixel(uv), 1.0); float2 n = (p.xy / p.z) / max(layer, float2(1.0)); return float2(n.x, %sn.y); }" % fy)\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter acTela helper anchor changed")
 source = source.replace(old, new, 1)
@@ -746,7 +744,7 @@ layer_alias = convert.translate(
     {}, set(), [], {},
 )
 layer_sksl = convert.build_sksl(layer_alias.toks, [], [], False, True)
-if "acLayerNorm = _ac_w.xy / _ac_w.z;" not in layer_sksl:
+if "float2 acBufferNoPonto(float2 uv)" not in layer_sksl or "toLayer * float3(screen.xy + _ac_pixel(uv), 1.0)" not in layer_sksl:
     raise SystemExit("acBufferNoPonto was not bound to the native toLayer transform")
 
 # The screen-stage perspective input uses AM's screen-bound image dimensions.
