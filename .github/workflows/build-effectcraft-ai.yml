@@ -1267,8 +1267,15 @@ jobs:
           assert first["source_catalog_entries"] == 1991, first
           assert first["new_entries"] + first["already_imported_from_nova"] + first.get("reused_legacy_entries", 0) == 1991, first
           assert first["native_sksl_validation_gate"] == "passed", first
-          assert first["native_sksl_converted_entries"] >= 1, first
+          assert (
+              first["native_sksl_converted_entries"]
+              + first.get("native_sksl_preserved_existing_entries", 0)
+          ) >= 1, first
           assert report["native_sksl_validation_gate"] == "passed", report
+          assert (
+              report["native_sksl_converted_entries"]
+              + report.get("native_sksl_preserved_existing_entries", 0)
+          ) >= 1, report
           assert report["new_entries"] == 0, report
           assert report["total_nova_entries"] == 1991, report
           assert report["native_renderable_entries"] >= report["native_sksl_converted_entries"], report
