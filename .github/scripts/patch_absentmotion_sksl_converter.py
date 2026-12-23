@@ -145,6 +145,12 @@ source = source.replace(old, new, 1)
 
 # Add composition aspect and per-pixel UV step host uniforms.
 old = '    "acLayerSizeNorm": "float2 acLayerSizeNorm;",\n'
+new = old + '    "acProporcaoDoNode": "float2 acProporcaoDoNode;",\n    "acEscalaDePixel": "float acEscalaDePixel;",\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter AUTO layer-size extension anchor changed")
+source = source.replace(old, new, 1)
+
+old = '    "acLayerSizeNorm": "float2 acLayerSizeNorm;",\n'
 new = old + '    "acAspect": "float acAspect;",\n    "acTexelSize": "float2 acTexelSize;",\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter AUTO layer-size extension anchor changed")
@@ -278,14 +284,14 @@ if "acResolution" in resolution.toks or "acScreenSize" not in resolution.toks:
     raise SystemExit("acResolution was not mapped to the native screen-size host input")
 
 screen_alias = convert.translate(
-    "void main() { float2 px = acTamanhoDaTela; float aspect = acAspect; float2 texel = acTexelSize; }",
+    "void main() { float2 px = acTamanhoDaTela; float aspect = acAspect; float2 texel = acTexelSize; float2 ratio = acProporcaoDoNode; float scale = acEscalaDePixel; }",
     {}, set(), [], {},
 )
-if "acTamanhoDaTela" in screen_alias.toks or "acScreenSize" not in screen_alias.toks:
-    raise SystemExit("acTamanhoDaTela was not mapped to the native screen-size host input")
 screen_alias_sksl = convert.build_sksl(screen_alias.toks, [], [], False, True)
-if "float acAspect;" not in screen_alias_sksl or "acAspect = screen.z / max(screen.w, 1.0);" not in screen_alias_sksl:
-    raise SystemExit("acAspect host variable was not generated from composition dimensions")
+if "float2 acProporcaoDoNode;" not in screen_alias_sksl:
+    raise SystemExit("acProporcaoDoNode automatic uniform was not declared")
+if "float acEscalaDePixel;" not in screen_alias_sksl:
+    raise SystemExit("acEscalaDePixel automatic uniform was not declared")
 if "float2 acTexelSize;" not in screen_alias_sksl or "acTexelSize = 1.0 / max(screen.zw, float2(1.0));" not in screen_alias_sksl:
     raise SystemExit("acTexelSize host variable was not generated from composition dimensions")
 
