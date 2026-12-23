@@ -566,7 +566,7 @@ signed_cast = convert.translate(
     {}, set(), [], {},
 )
 signed_cast_text = re.sub(r"\s+", "", " ".join(signed_cast.toks))
-if "int(-27)" not in signed_cast_text or "int(-1)" not in signed_cast_text:
+if "intBitsToFloat(-27)" not in signed_cast_text or "intBitsToFloat(-1)" not in signed_cast_text:
     raise SystemExit(f"Nova explicit signed 32-bit casts were not preserved: {signed_cast_text}")
 if "uint(65535)*uint(65536)+uint(65535)" not in signed_cast_text:
     raise SystemExit(f"Nova explicit signed casts changed an unrelated unsigned bit pattern: {signed_cast_text}")
