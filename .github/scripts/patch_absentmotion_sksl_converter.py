@@ -272,6 +272,37 @@ new = (
 if source.count(old) != 1:
     raise SystemExit("pinned converter selector choice parsing anchor changed")
 source = source.replace(old, new, 1)
+# Register Nova layout/canvas inputs already provided by the native AM renderer.
+old = '    "acTexelSize": "float2 acTexelSize;",\\n'
+new = old + (
+    '    "acCamada": "float2 acCamada;",\\n'
+    '    "acTamanhoDaCamada": "float2 acTamanhoDaCamada;",\\n'
+    '    "acEntradaDePe": "int acEntradaDePe;",\\n'
+    '    "acFrameDuration": "float acFrameDuration;",\\n'
+    '    "acIterationCount": "int acIterationCount;",\\n'
+    '    "acRascunho": "int acRascunho;",\\n'
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter Nova AUTO uniform anchor changed")
+source = source.replace(old, new, 1)
+
+old = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen"})'
+new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen"})'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter Nova layer-host detection anchor changed")
+source = source.replace(old, new, 1)
+
+old = '                 "    acLayerSize = layer * _ac_scale;"]'
+new = old + '\\n        if "acCamada" in used:\\n            main.append("    acCamada = acLayerSize / max(acScreenSize, float2(1.0));")\\n        if "acTamanhoDaCamada" in used:\\n            main.append("    acTamanhoDaCamada = acLayerSize;")'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter Nova normalized layer assignment anchor changed")
+source = source.replace(old, new, 1)
+
+old = '            "    acScreenSize = screen.zw;"]'
+new = old + '\\n    if "acEntradaDePe" in used:\\n        main.append("    acEntradaDePe = 1;" if y_up else "    acEntradaDePe = 0;")'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter Nova input orientation assignment anchor changed")
+source = source.replace(old, new, 1)
 # The AM host does not expose motion velocity. Refuse these effects rather than inventing a value.
 old = '    if any(t in SAMPLERS for t in toks):\n'
 new = '    if "acVelocity" in toks and "acVelocity" not in declared_names(toks):\n        raise OutOfScope("needs motion-velocity host data not exposed by native AM")\n    if any(t in SAMPLERS for t in toks):\n'
