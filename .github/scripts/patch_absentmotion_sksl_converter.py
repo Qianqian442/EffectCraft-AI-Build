@@ -82,29 +82,29 @@ if count != 1:
 # Nova fragment shaders commonly write to an undeclared `fragColor` global.
 # AM's generated SkSL wrapper owns the render output as `_ac_out`; remove an
 # optional bare global declaration and route only undeclared fragColor uses there.
-old = '    declared = declared_names(toks)\\n'
+old = '    declared = declared_names(toks)\n'
 new = (
-    '    clean, i, depth = [], 0, 0\\n'
-    '    while i < len(toks):\\n'
-    '        if depth == 0 and toks[i] in ("vec4", "float4") and i + 2 < len(toks) and toks[i + 1] == "fragColor" and toks[i + 2] == ";":\\n'
-    '            i += 3\\n'
-    '            continue\\n'
-    '        token = toks[i]\\n'
-    '        clean.append(token)\\n'
-    '        if token == "{":\\n'
-    '            depth += 1\\n'
-    '        elif token == "}":\\n'
-    '            depth = max(0, depth - 1)\\n'
-    '        i += 1\\n'
-    '    toks = clean\\n'
-    '    declared = declared_names(toks)\\n'
+    '    clean, i, depth = [], 0, 0\n'
+    '    while i < len(toks):\n'
+    '        if depth == 0 and toks[i] in ("vec4", "float4") and i + 2 < len(toks) and toks[i + 1] == "fragColor" and toks[i + 2] == ";":\n'
+    '            i += 3\n'
+    '            continue\n'
+    '        token = toks[i]\n'
+    '        clean.append(token)\n'
+    '        if token == "{":\n'
+    '            depth += 1\n'
+    '        elif token == "}":\n'
+    '            depth = max(0, depth - 1)\n'
+    '        i += 1\n'
+    '    toks = clean\n'
+    '    declared = declared_names(toks)\n'
 )
 if source.count(old) != 1:
     raise SystemExit("pinned converter declared-name anchor mismatch for Nova output binding")
 source = source.replace(old, new, 1)
 
-old = '        elif t in es3_out or t == "gl_FragColor":\\n'
-new = '        elif t in es3_out or t == "gl_FragColor" or (t == "fragColor" and t not in declared):\\n'
+old = '        elif t in es3_out or t == "gl_FragColor":\n'
+new = '        elif t in es3_out or t == "gl_FragColor" or (t == "fragColor" and t not in declared):\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter fragment-output mapping anchor mismatch")
 source = source.replace(old, new, 1)
