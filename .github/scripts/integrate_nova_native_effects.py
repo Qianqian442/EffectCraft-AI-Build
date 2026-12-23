@@ -279,31 +279,31 @@ def patch_bcc_adapter(effectcraft: Path, assets_repo: Path) -> None:
     helper_fn_start = source.index(helper_fn)
     helper_start = source.rfind("/// Bound the BCC fragment grid", 0, helper_fn_start)
     if helper_start < 0:
-        helper_start = source.rfind("\\n", 0, helper_fn_start) + 1
-    helper_end = source.find("\\n\\n" + marker, helper_fn_start)
+        helper_start = source.rfind("\n", 0, helper_fn_start) + 1
+    helper_end = source.find("\n\n" + marker, helper_fn_start)
     if helper_end < 0:
         raise SystemExit("Could not isolate the BCC fragment-grid helper")
-    helper = source[helper_start:helper_end].strip() + "\\n"
+    helper = source[helper_start:helper_end].strip() + "\n"
 
     start = source.index(marker)
-    end_anchor = "\\n#[cfg(test)]\\nmod tests;"
+    end_anchor = "\n#[cfg(test)]\nmod tests;"
     end = source.find(end_anchor, start)
     if end < 0:
         raise SystemExit("Could not isolate the BCC 3D shatter adapter block")
-    adapter = source[start:end].rstrip() + "\\n"
+    adapter = source[start:end].rstrip() + "\n"
 
     target = target_path.read_text(encoding="utf-8")
     if marker not in target:
-        target = replace_once(target, "use rayon::prelude::*;\\n", "use rayon::prelude::*;\\nuse std::collections::HashMap;\\n", "import adapter HashMap dependency")
+        target = replace_once(target, "use rayon::prelude::*;\n", "use rayon::prelude::*;\nuse std::collections::HashMap;\n", "import adapter HashMap dependency")
         old_imports = "use crate::{Buf, EffectCtx, EffectSpec, col, num, p, popup, slider};"
         new_imports = "use crate::{Buf, EffectCtx, EffectEnv, EffectSpec, Params, col, num, p, popup, slider};"
         target = replace_once(target, old_imports, new_imports, "import adapter effect context types")
-        target = replace_once(target, end_anchor, "\\n" + helper + "\\n" + adapter + end_anchor, "install BCC shatter helper and renderer adapter")
+        target = replace_once(target, end_anchor, "\n" + helper + "\n" + adapter + end_anchor, "install BCC shatter helper and renderer adapter")
     else:
         if helper_fn not in target:
-            target = replace_once(target, marker, helper + "\\n" + marker, "install BCC fragment-grid helper")
+            target = replace_once(target, marker, helper + "\n" + marker, "install BCC fragment-grid helper")
         if "pub(crate) fn bcc_image_shatter" not in target:
-            target = replace_once(target, end_anchor, "\\n" + adapter + end_anchor, "install BCC 3D shatter renderer adapter")
+            target = replace_once(target, end_anchor, "\n" + adapter + end_anchor, "install BCC 3D shatter renderer adapter")
 
     if target.count(marker) != 1 or target.count("pub(crate) fn bcc_image_shatter") != 1 or target.count(helper_fn) != 1:
         raise SystemExit("BCC 3D shatter adapter overlay did not produce exactly one renderer/helper")
