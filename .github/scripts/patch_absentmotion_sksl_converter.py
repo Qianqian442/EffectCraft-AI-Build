@@ -579,7 +579,7 @@ if 'id="stop0Color"' not in gradient_text:
         pos = i / 7.0
         stops.append(f'        <color id="stop{i}Color" label="渐变颜色 {i+1}" default="{color}" />')
         stops.append(f'        <slider id="stop{i}Position" label="渐变位置 {i+1}" default="{pos:.6f}" min="0.0" max="1.0" step="0.001" />')
-    gradient_text = gradient_text.replace("</params>", "\\n".join(stops) + "\\n    </params>", 1)
+    gradient_text = gradient_text.replace("</params>", "\n".join(stops) + "\n    </params>", 1)
 
 shader_open = "<shader><![CDATA["
 shader_close = "]]></shader>"
@@ -600,9 +600,9 @@ helpers.extend(["    return stop7Position;", "}"])
 if "vec4 gradientColor(int i)" not in gradient_shader:
     if gradient_shader.count("void main()") != 1:
         raise SystemExit("NodeVideo gradient main-function insertion anchor changed")
-    gradient_shader = gradient_shader.replace("void main()", "\\n".join(helpers) + "\\nvoid main()", 1)
-    gradient_shader = re.sub(r"_colors\\[([^\\]]+)\\]", r"gradientColor(\\1)", gradient_shader)
-    gradient_shader = re.sub(r"_color_pos\\[([^\\]]+)\\]", r"gradientPosition(\\1)", gradient_shader)
+    gradient_shader = gradient_shader.replace("void main()", "\n".join(helpers) + "\nvoid main()", 1)
+    gradient_shader = re.sub(r"_colors\[([^\]]+)\]", r"gradientColor(\1)", gradient_shader)
+    gradient_shader = re.sub(r"_color_pos\[([^\]]+)\]", r"gradientPosition(\1)", gradient_shader)
 if "_colors[" in gradient_shader or "_color_pos[" in gradient_shader:
     raise SystemExit("NodeVideo gradient still contains unsupported dynamic uniform arrays")
 gradient_text = gradient_text[:gradient_start] + gradient_shader + gradient_text[gradient_end:]
