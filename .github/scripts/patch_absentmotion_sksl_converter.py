@@ -79,6 +79,36 @@ source, count = texture_size.subn(resolve_texture_size, source, count=1)
 if count != 1:
     raise SystemExit(f"pinned converter getTexSize anchor mismatch: {count}")
 
+# Nova fragment shaders commonly write to an undeclared `fragColor` global.
+# AM's generated SkSL wrapper owns the render output as `_ac_out`; remove an
+# optional bare global declaration and route only undeclared fragColor uses there.
+old = '    declared = declared_names(toks)\\n'
+new = (
+    '    clean, i, depth = [], 0, 0\\n'
+    '    while i < len(toks):\\n'
+    '        if depth == 0 and toks[i] in ("vec4", "float4") and i + 2 < len(toks) and toks[i + 1] == "fragColor" and toks[i + 2] == ";":\\n'
+    '            i += 3\\n'
+    '            continue\\n'
+    '        token = toks[i]\\n'
+    '        clean.append(token)\\n'
+    '        if token == "{":\\n'
+    '            depth += 1\\n'
+    '        elif token == "}":\\n'
+    '            depth = max(0, depth - 1)\\n'
+    '        i += 1\\n'
+    '    toks = clean\\n'
+    '    declared = declared_names(toks)\\n'
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter declared-name anchor mismatch for Nova output binding")
+source = source.replace(old, new, 1)
+
+old = '        elif t in es3_out or t == "gl_FragColor":\\n'
+new = '        elif t in es3_out or t == "gl_FragColor" or (t == "fragColor" and t not in declared):\\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter fragment-output mapping anchor mismatch")
+source = source.replace(old, new, 1)
+
 # Map the source SDK resolution alias to the native AM screen-size input.
 alias = re.compile(
     r"(?m)^(?P<indent> *)elif t == \"acProjectSize\" and t not in declared:\n"
@@ -288,6 +318,20 @@ finally:
     catalog_false_path.unlink(missing_ok=True)
 if excluded_info.get("status") != "excluded" or excluded_effect is not None or excluded_meta is not None:
     raise SystemExit(f"catalog=false non-2D source was not explicitly excluded: {excluded_info}")
+
+plain_frag_output = convert.translate(
+    "void main() { fragColor = vec4(1.0); }", {}, set(), [], {},
+)
+if "fragColor" in plain_frag_output.toks or "_ac_out" not in plain_frag_output.toks:
+    raise SystemExit(f"undeclared Nova fragColor was not routed to AM render output: {plain_frag_output.toks}")
+plain_frag_source_output = convert.translate(
+    "vec4 fragColor; void main() { fragColor = vec4(1.0); }", {}, set(), [], {},
+)
+if "fragColor" in plain_frag_source_output.toks or "_ac_out" not in plain_frag_source_output.toks:
+    raise SystemExit(f"declared Nova fragColor was not routed to AM render output: {plain_frag_source_output.toks}")
+plain_frag_built = convert.build_sksl(plain_frag_source_output.toks, [], [], False, True)
+if plain_frag_built.count("float4 _ac_out;") != 1:
+    raise SystemExit("Nova fragment output did not retain exactly one native AM output variable")
 
 print("Native AM converter compatibility regressions passed.")
 
