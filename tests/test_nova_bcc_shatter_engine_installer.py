@@ -29,6 +29,7 @@ class BccShatterInstallerTests(unittest.TestCase):
                 "sim2.rs",
                 "sim2/shatter.rs",
                 "sim2/registry.rs",
+                "sim2/tests.rs",
             ):
                 target = assets_repo / "vendor" / "effectcraft" / "crates" / "effects" / "src" / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -57,6 +58,7 @@ class BccShatterInstallerTests(unittest.TestCase):
             installed_sim2 = (target_src / "sim2.rs").read_text(encoding="utf-8")
             installed_shatter = (target_src / "sim2" / "shatter.rs").read_text(encoding="utf-8")
             installed_registry = (target_src / "sim2" / "registry.rs").read_text(encoding="utf-8")
+            installed_tests = (target_src / "sim2" / "tests.rs").read_text(encoding="utf-8")
 
             self.assertEqual(installed_sim2.count("pub(crate) fn bcc_shatter_repetition_limit("), 1)
             self.assertEqual(installed_sim2.count("// NOVA_BCC_IMAGE_SHATTER_ADAPTER_V1"), 1)
@@ -67,6 +69,8 @@ class BccShatterInstallerTests(unittest.TestCase):
             self.assertEqual(installed_registry.count('id: "nova.effect.bcc3dimageshatter"'), 1)
             self.assertIn('name: "BCC 三维图像碎片"', installed_registry)
             self.assertIn('p("mixWithOriginal", "与原画面混合"', installed_registry)
+            self.assertIn("fn bcc_3d_image_shatter_is_registered_with_its_native_controls()", installed_tests)
+            self.assertIn("assert_eq!(spec.params.len(), 44", installed_tests)
 
 
 if __name__ == "__main__":
