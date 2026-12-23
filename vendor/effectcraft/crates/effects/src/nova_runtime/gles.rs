@@ -417,7 +417,7 @@ impl GlesState {
         let needs_screen_mapping = definition.uniforms.iter().any(|binding| matches!(
             binding.name,
             "acParaTela" | "acCentroDaCamada" | "acCentroDaCamadaNorm"
-                | "acTamanhoDaTela" | "acTamanhoDaCamada" | "acEntradaAlemDaTela"
+                | "acTamanhoDaTela" | "acTamanhoDaCamada" | "acEntradaAlemDaTela" | "acEntradaDePe"
                 | "acScreenSize" | "acLayerCenter" | "acLayerCenterNorm"
                 | "acLayerSize" | "acLayerSizeNorm" | "acCamera3D"
                 | "acCaixaDoTexto" | "acTamanhoDoTexto"
