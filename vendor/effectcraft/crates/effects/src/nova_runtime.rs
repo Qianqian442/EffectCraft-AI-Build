@@ -542,10 +542,13 @@ fn prepare_layer_textures(
     buf: &Buf,
     definition: &NovaDefinition,
 ) -> Result<HashMap<&'static str, Vec<f32>>, String> {
-    let layer_count = definition.textures.iter()
-        .filter(|texture| matches!(texture.source, TextureSource::Layer))
+    let selected_layer_count = definition.textures.iter()
+        .filter(|texture| {
+            matches!(texture.source, TextureSource::Layer)
+                && ctx.params.get(texture.name).and_then(Value::as_layer).is_some()
+        })
         .count();
-    if !nova_layer_texture_host_memory_is_safe(buf.img.width, buf.img.height, layer_count) {
+    if !nova_layer_texture_host_memory_is_safe(buf.img.width, buf.img.height, selected_layer_count) {
         return Err("Nova selected layer textures exceed the safe Android host-memory budget; lower the preview resolution or use fewer layer inputs".to_string());
     }
     let mut resolved = HashMap::new();
