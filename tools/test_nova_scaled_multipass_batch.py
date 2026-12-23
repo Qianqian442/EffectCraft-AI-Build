@@ -177,7 +177,7 @@ with zipfile.ZipFile(archive) as zf:
     assert len(heat_passes) == 12 and len(heat_buffers) == 8
     assert {p.get("target") for p in heat_passes[:-1]} == {n.get("id") for n in heat_buffers}
     assert builder.layer_texture_param_rows(heat_layer) == [
-        'LayerParamSpec { id: "layerMask", name: "图层输入（layerMask）", hidden: false }'
+        'LayerParamSpec { id: "layerMask", name: "图层蒙版", hidden: false }'
     ]
     
     for effect_id in sorted(expected_new_batch | expected_fixed_texture_batch | expected_extended_pass_batch | expected_dead_prepass_batch | blocked_examples):
