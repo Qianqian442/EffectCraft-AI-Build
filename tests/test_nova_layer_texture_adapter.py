@@ -88,6 +88,39 @@ class NovaLayerTextureContractTests(unittest.TestCase):
                 self.assertFalse(MODULE.is_supported_layer_texture(node))
                 self.assertIsNone(MODULE.single_pass_runtime_texture_ids([content, node], "nova.effect.unsupported_layer"))
 
+    def test_multipass_accepts_layer_inputs_without_treating_them_as_fbo_targets(self):
+        root = ET.fromstring(
+            """
+            <effect catalog="true">
+              <params>
+                <texture id="inputImg" src="content"/>
+                <texture id="scratch" src="buffer" scale="0.5"/>
+                <texture id="maskImg" src="layer" empty="transparent" label="Mask Layer"/>
+              </params>
+              <passes>
+                <pass target="scratch"/>
+                <pass/>
+              </passes>
+            </effect>
+            """
+        )
+        shader = """
+            void main() {
+                if (acPass == 0) {
+                    fragColor = texture(inputImg, vec2(0.5));
+                } else {
+                    fragColor = texture(scratch, vec2(0.5)) * texture(maskImg, vec2(0.5));
+                }
+            }
+        """
+        self.assertTrue(
+            MODULE.is_auto_gles_multipass_candidate(
+                "nova.effect.layer_multipass", "image", "glsl", 2, root, shader
+            )
+        )
+        params = [node for node in root.find("params") if node.tag.lower() == "texture"]
+        self.assertEqual(MODULE.runtime_texture_source("nova.effect.layer_multipass", params[2]), "Layer")
+
     def test_layer_texture_source_requires_unique_ids_and_exact_content_input(self):
         duplicate = make_textures(
             'id="inputImg" src="layer" empty="transparent"',
