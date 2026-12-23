@@ -125,35 +125,52 @@ pub(super) fn nova_layer_texture_host_memory_is_safe(width: u32, height: u32, la
     bytes <= MAX_HOST_BYTES
 }
 
-/// Bound input, layer, and intermediate texture allocations, including fixed-size data buffers.
+/// Bound input, selected layer, and intermediate texture allocations independently.
 pub(super) fn nova_texture_allocation_is_safe(
     input_width: u32,
     input_height: u32,
     output_dimensions: &[(u32, u32)],
-    bytes_per_pixel: u64,
+    bytes_per_output_pixel: u64,
+    layer_texture_count: usize,
 ) -> bool {
-    // Up to 16 render passes plus 8 independently selected layer inputs.
-    const MAX_TEXTURE_ALLOCATIONS: usize = 24;
+    const MAX_PASSES: usize = 16;
+    const MAX_LAYER_TEXTURES: usize = 8;
     const MAX_GPU_BYTES: u64 = 128 * 1024 * 1024;
     if input_width == 0 || input_height == 0 || output_dimensions.is_empty()
-        || output_dimensions.len() > MAX_TEXTURE_ALLOCATIONS
+        || output_dimensions.len() > MAX_PASSES
+        || layer_texture_count > MAX_LAYER_TEXTURES
     {
         return false;
     }
-    let Some(input_bytes) = u64::from(input_width)
-        .checked_mul(u64::from(input_height))
-        .and_then(|pixels| pixels.checked_mul(bytes_per_pixel))
+
+    // The current input and selected layer samplers use RGBA32F uploads even on
+    // devices whose FBO outputs must fall back to RGBA8.
+    let Some(input_pixels) = u64::from(input_width).checked_mul(u64::from(input_height)) else {
+        return false;
+    };
+    let Some(input_bytes) = input_pixels.checked_mul(16) else {
+        return false;
+    };
+    let Some(layer_bytes) = input_pixels
+        .checked_mul(16)
+        .and_then(|one_texture| one_texture.checked_mul(layer_texture_count as u64))
     else {
         return false;
     };
-    let mut total = input_bytes;
+    let Some(mut total) = input_bytes.checked_add(layer_bytes) else {
+        return false;
+    };
+    if total > MAX_GPU_BYTES {
+        return false;
+    }
+
     for (width, height) in output_dimensions {
         if *width == 0 || *height == 0 {
             return false;
         }
         let Some(bytes) = u64::from(*width)
             .checked_mul(u64::from(*height))
-            .and_then(|pixels| pixels.checked_mul(bytes_per_pixel))
+            .and_then(|pixels| pixels.checked_mul(bytes_per_output_pixel))
         else {
             return false;
         };
@@ -165,7 +182,7 @@ pub(super) fn nova_texture_allocation_is_safe(
             return false;
         }
     }
-    total <= MAX_GPU_BYTES
+    true
 }
 
 /// Bound the worst-case GLES multi-pass texture allocation before asking mobile drivers for FBOs.
@@ -973,12 +990,13 @@ mod tests {
 
     #[test]
     fn fixed_and_scaled_texture_allocations_are_bounded_by_actual_dimensions() {
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 65), (960, 540)], 4));
-        assert!(!nova_texture_allocation_is_safe(4096, 4096, &[(4096, 4096); 8], 16));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(0, 64)], 4));
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 16], 4));
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 24], 4));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 25], 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 65), (960, 540)], 4, 1));
+        assert!(!nova_texture_allocation_is_safe(4096, 4096, &[(4096, 4096); 8], 16, 0));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(0, 64)], 4, 0));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 16], 4, 0));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 17], 4, 0));
+        assert!(nova_texture_allocation_is_safe(1280, 720, &[(64, 64); 8], 4, 3));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], 4, 3));
     }
 
     #[test]
