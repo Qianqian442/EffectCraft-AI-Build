@@ -51,6 +51,10 @@ class BccShatterInstallerTests(unittest.TestCase):
                 "fn specs() {}\n",
                 encoding="utf-8",
             )
+            (target_src / "sim2" / "tests.rs").write_text(
+                "// pinned engine test placeholder\n",
+                encoding="utf-8",
+            )
 
             MODULE.patch_bcc_adapter(target_engine, assets_repo)
             MODULE.patch_bcc_adapter(target_engine, assets_repo)
