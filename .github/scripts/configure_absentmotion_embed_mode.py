@@ -168,18 +168,19 @@ def patch_update_runtime(root: Path) -> None:
     # disable release polling, stale-release hints, and app-update UI actions.
     update = root / "shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt"
     source = update.read_text(encoding="utf-8")
-    source = replace_once(
-        source,
-        "    fun atStart(context: Context, settings: AppSettings) {\n"
-        "        if (checkedAtStart) return\n"
-        "        checkedAtStart = true\n"
-        "        check(context, settings, manual = false)\n"
-        "    }",
-        "    // " + MARKER + ": standalone AM release polling is disabled in the Ae host.\n"
-        "    @Suppress(\"UNUSED_PARAMETER\")\n"
-        "    fun atStart(context: Context, settings: AppSettings) { checkedAtStart = true }",
-        "disable AM automatic release polling",
-    )
+    if "standalone AM release polling is disabled" not in source:
+        source = replace_once(
+            source,
+            "    fun atStart(context: Context, settings: AppSettings) {\n"
+            "        if (checkedAtStart) return\n"
+            "        checkedAtStart = true\n"
+            "        check(context, settings, manual = false)\n"
+            "    }",
+            "    // " + MARKER + ": standalone AM release polling is disabled in the Ae host.\n"
+            "    @Suppress(\"UNUSED_PARAMETER\")\n"
+            "    fun atStart(context: Context, settings: AppSettings) { checkedAtStart = true }",
+            "disable AM automatic release polling",
+        )
     start = "    fun check(context: Context, settings: AppSettings, manual: Boolean) {"
     end = "\n    private fun fetchLatest"
     a = source.find(start)
@@ -201,7 +202,8 @@ internal fun outdatedNow(settings: AppSettings): Outdated? {
 @Composable
 @Suppress("UNUSED_PARAMETER")
 internal fun outdatedNow(settings: AppSettings): Outdated? = null"""
-    source = replace_once(source, old_outdated_now, new_outdated_now, "disable cached AM update hints")
+    if "release notices are managed by Ae" not in source:
+        source = replace_once(source, old_outdated_now, new_outdated_now, "disable cached AM update hints")
     old_hint = """@Composable
 internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
     outdated ?: return
@@ -214,7 +216,8 @@ internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
     new_hint = """@Composable
 @Suppress("UNUSED_PARAMETER")
 internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit // """ + MARKER
-    source = replace_once(source, old_hint, new_hint, "disable standalone AM update link hint")
+    if "disable standalone AM update link hint" not in source:
+        source = replace_once(source, old_hint, new_hint, "disable standalone AM update link hint")
     start = "@Composable\ninternal fun UpdateAskDialog(settings: AppSettings) {"
     end = "\n@Composable\ninternal fun WideUpdateCard"
     a = source.find(start)
