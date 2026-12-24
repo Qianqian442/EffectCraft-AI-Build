@@ -180,14 +180,18 @@ def patch_update_runtime(root: Path) -> None:
         "    fun atStart(context: Context, settings: AppSettings) { checkedAtStart = true }",
         "disable AM automatic release polling",
     )
-    source = replace_once(
-        source,
-        "    fun check(context: Context, settings: AppSettings, manual: Boolean) {",
-        "    // " + MARKER + ": manual and automatic release checks are owned by Ae.\n"
-        "    @Suppress(\"UNUSED_PARAMETER\")\n"
-        "    fun check(context: Context, settings: AppSettings, manual: Boolean) { checking = false; answer = null }",
-        "disable manual and automatic AM release checks",
-    ) if "fun check(context: Context, settings: AppSettings, manual: Boolean) {" in source and "manual and automatic release checks are owned by Ae" not in source else source
+    start = "    fun check(context: Context, settings: AppSettings, manual: Boolean) {"
+    end = "\n    private fun fetchLatest"
+    a = source.find(start)
+    b = source.find(end, a + len(start)) if a >= 0 else -1
+    if a < 0 or b < 0:
+        raise SystemExit("Cannot safely locate Updates.check() in the pinned source.")
+    if "manual and automatic release checks are owned by Ae" not in source[a:b]:
+        stub = """    // """ + MARKER + """: manual and automatic release checks are owned by Ae.
+    @Suppress("UNUSED_PARAMETER")
+    fun check(context: Context, settings: AppSettings, manual: Boolean) { checking = false; answer = null }
+"""
+        source = source[:a] + stub + source[b:]
     old_outdated_now = """@Composable
 internal fun outdatedNow(settings: AppSettings): Outdated? {
     val context = LocalContext.current
