@@ -58,6 +58,7 @@ def main() -> None:
         "capcraft_reelfx::settings",
         "capcraft_reelfx::Run::new",
         "capcraft_reelfx::draw",
+        "fn supports_float(&self) -> bool {\n        false\n    }",
         "org.capcraftforge.reelfx.",
         "PluginParamKind::Text",
         "PluginParamKind::Color",
