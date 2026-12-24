@@ -40,8 +40,8 @@ def main() -> None:
         if token not in switcher:
             fail("Genuine upstream editor switching is missing: " + token)
 
-    nv_launch_assignment = "native_editor = Some(" + '"nv"' + ")"
-    if nv_launch_assignment in switcher:
+    account = (root / "crates/ui-egui/src/account.rs").read_text(encoding="utf-8")
+    if 'native_editor = Some("nv")' in account:
         fail("The unfinished NV button must not launch an unverified substitute editor.")
     if switcher.count('add_enabled(false, egui::Button::new("NV 布局（开发中）"))') < 1:
         fail("Ae Home must show the unfinished NV button disabled; native AM owns its own Home UI.")
