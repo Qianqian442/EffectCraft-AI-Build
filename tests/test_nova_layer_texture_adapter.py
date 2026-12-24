@@ -122,6 +122,35 @@ class NovaLayerTextureContractTests(unittest.TestCase):
         params = [node for node in root.find("params") if node.tag.lower() == "texture"]
         self.assertEqual(MODULE.runtime_texture_source("nova.effect.layer_multipass", params[2]), "Layer")
 
+    def test_only_exact_black_and_white_image_assets_are_bundled(self):
+        content = ET.fromstring('<texture id="inputImg" src="content"/>')
+        black = ET.fromstring('<texture id="black" srcType="image" src="textures/black.png"/>')
+        white = ET.fromstring('<texture id="white" srcType="image" src="textures/white.png"/>')
+        self.assertEqual(MODULE.bundled_image_texture_source(black), "SolidBlack")
+        self.assertEqual(MODULE.bundled_image_texture_source(white), "SolidWhite")
+        self.assertEqual(
+            MODULE.single_pass_runtime_texture_ids([content, black, white], "nova.effect.solid_assets"),
+            ["inputImg", "black", "white"],
+        )
+        self.assertEqual(MODULE.runtime_texture_source("nova.effect.solid_assets", black), "SolidBlack")
+        self.assertEqual(MODULE.runtime_texture_source("nova.effect.solid_assets", white), "SolidWhite")
+
+    def test_unknown_or_extended_image_texture_contracts_remain_blocked(self):
+        content = ET.fromstring('<texture id="inputImg" src="content"/>')
+        cases = [
+            '<texture id="noise" srcType="image" src="textures/noise.png"/>',
+            '<texture id="black" srcType="image" src="textures/black.png" files="black.png"/>',
+            '<texture id="white" srcType="image" src="../textures/white.png"/>',
+            '<texture id="black" srcType="image" src="textures/black.png" optional="true"/>',
+        ]
+        for raw in cases:
+            with self.subTest(raw=raw):
+                node = ET.fromstring(raw)
+                self.assertIsNone(MODULE.bundled_image_texture_source(node))
+                self.assertIsNone(
+                    MODULE.single_pass_runtime_texture_ids([content, node], "nova.effect.external_asset")
+                )
+
     def test_layer_texture_source_requires_unique_ids_and_exact_content_input(self):
         duplicate = make_textures(
             'id="inputImg" src="layer" empty="transparent"',
