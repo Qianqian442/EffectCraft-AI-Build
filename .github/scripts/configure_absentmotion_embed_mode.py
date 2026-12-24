@@ -67,13 +67,13 @@ def patch_home_and_brand(root: Path) -> None:
         source = replace_once(source, old_advanced, new_advanced, "remove duplicate AM automatic update setting")
         source = replace_once(
             source,
-            "import androidx.compose.ui.platform.LocalUriHandler\\n",
+            "import androidx.compose.ui.platform.LocalUriHandler\n",
             "",
             "remove external support-page link handler",
         )
         source = replace_once(
             source,
-            "import app.absentmotion.ui.adaptive.AppLogo\\n",
+            "import app.absentmotion.ui.adaptive.AppLogo\n",
             "",
             "remove independent AM brand logo",
         )
@@ -85,8 +85,8 @@ def patch_home_and_brand(root: Path) -> None:
             } // """ + MARKER,
             "use Ae brand mark in embedded AM settings",
         )
-        support_start = "@Composable\\nprivate fun SupportCard(onCrashLogs: () -> Unit) {"
-        support_end = "\\n@Composable\\nprivate fun Page("
+        support_start = "@Composable\nprivate fun SupportCard(onCrashLogs: () -> Unit) {"
+        support_end = "\n@Composable\nprivate fun Page("
         a = source.find(support_start)
         b = source.find(support_end, a + len(support_start)) if a >= 0 else -1
         if a < 0 or b < 0:
