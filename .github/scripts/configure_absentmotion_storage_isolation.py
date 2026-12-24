@@ -181,11 +181,11 @@ fun amExternalFilesDir(context: Context): File? =
         if path.name != "AmStorage.kt"
         and not any(part in {"test", "androidTest", "build"} for part in path.parts)
     ]
-    qualifier = r'((?:this\\.)?[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)'
+    qualifier = r'((?:this\.)?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)'
     path_patterns = (
-        (re.compile(qualifier + r'\\.filesDir\\b'), "amFilesDir"),
-        (re.compile(qualifier + r'\\.cacheDir\\b'), "amCacheDir"),
-        (re.compile(qualifier + r'\\.getExternalFilesDir\\(null\\)(?!\\?\\.resolve\\("ae_am"\\))'), "amExternalFilesDir"),
+        (re.compile(qualifier + r'\.filesDir\b'), "amFilesDir"),
+        (re.compile(qualifier + r'\.cacheDir\b'), "amCacheDir"),
+        (re.compile(qualifier + r'\.getExternalFilesDir\(null\)(?!\?\.resolve\("ae_am"\))'), "amExternalFilesDir"),
     )
     for path in files:
         source = path.read_text(encoding="utf-8")
@@ -205,10 +205,10 @@ fun amExternalFilesDir(context: Context): File? =
         for token in (".filesDir", ".cacheDir"):
             if token in source:
                 unresolved.append(f"{path.relative_to(root)} still contains {token}")
-        if re.search(r'\\.getExternalFilesDir\\(null\\)(?!\\?\\.resolve\\("ae_am"\\))', source):
+        if re.search(r'\.getExternalFilesDir\(null\)(?!\?\.resolve\("ae_am"\))', source):
             unresolved.append(f"{path.relative_to(root)} still uses an unisolated external files root")
     if unresolved:
-        raise SystemExit("Unisolated AM storage roots remain:\\n" + "\\n".join(unresolved[:50]))
+        raise SystemExit("Unisolated AM storage roots remain:\n" + "\n".join(unresolved[:50]))
 
     print("Isolated all AM files/cache/external-files roots under ae_am/.")
 
