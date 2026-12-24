@@ -77,6 +77,19 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
                 f"uint({value & 0xffff}))"
             )
         return str(value - 0x100000000) if value > 0x7fffffff else str(value)
+    # An explicit GLSL int(...) cast controls signedness even when the
+    # literal carries a U suffix. Lower the 32-bit bit pattern before the
+    # generic unsigned-literal rewrite, preserving intBitsToFloat semantics.
+    def normalize_explicit_int_hex(match):
+        value = int(match.group(1), 16)
+        if value > 0xffffffff:
+            raise Unsupported(f"Nova signed int cast exceeds 32 bits: {match.group(0)}")
+        return str(value - 0x100000000 if value > 0x7fffffff else value)
+    src = re.sub(
+        r"\bint\s*\(\s*0[xX]([0-9A-Fa-f]+)[uU]?\s*\)",
+        normalize_explicit_int_hex,
+        src,
+    )
     src = re.sub(r"\b0[xX]([0-9A-Fa-f]+)([uU]?)\b", normalize_nova_hex_integer, src)
 
     # An explicit GLSL int(uintBits) cast must retain the signed 32-bit bit
@@ -1159,6 +1172,15 @@ signed_cast = convert.translate(
     {}, set(), [], {},
 )
 signed_cast_text = re.sub(r"\s+", "", " ".join(signed_cast.toks))
+explicit_cast_probe = convert.translate(
+    "void main() { float a = intBitsToFloat(int(0xFFFFFFE5)); float b = intBitsToFloat(int(0xFFFFFFFFu)); uint c = 0xFFFFFFFFu; }",
+    {}, set(), [], {},
+)
+explicit_cast_text = re.sub(r"\s+", "", " ".join(explicit_cast_probe.toks))
+if "intBitsToFloat(-27)" not in explicit_cast_text or "intBitsToFloat(-1)" not in explicit_cast_text:
+    raise SystemExit(f"explicit GLSL int(hex) did not preserve signed 32-bit semantics: {explicit_cast_text}")
+if "uint(65535)*uint(65536)+uint(65535)" not in explicit_cast_text:
+    raise SystemExit(f"explicit signed cast modified unrelated unsigned hex data: {explicit_cast_text}")
 if "intBitsToFloat(-27)" not in signed_cast_text or "intBitsToFloat(-1)" not in signed_cast_text:
     raise SystemExit(f"Nova explicit signed 32-bit casts were not preserved: {signed_cast_text}")
 if "uint(65535)*uint(65536)+uint(65535)" not in signed_cast_text:
