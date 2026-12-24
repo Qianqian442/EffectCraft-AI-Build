@@ -16,6 +16,8 @@ enum TextureSource {
     Buffer,
     Layer,
     CityEnvironment,
+    SolidBlack,
+    SolidWhite,
 }
 
 
@@ -33,6 +35,8 @@ fn resolve_sampler_texture_binding(
             .ok_or_else(|| format!("Nova selected layer sampler {} was not prepared", sampler_name)),
         Some(TextureSource::CityEnvironment) => buffers.get(sampler_name).copied()
             .ok_or_else(|| format!("Nova bundled environment sampler {} was not prepared", sampler_name)),
+        Some(TextureSource::SolidBlack | TextureSource::SolidWhite) => buffers.get(sampler_name).copied()
+            .ok_or_else(|| format!("Nova bundled solid sampler {} was not prepared", sampler_name)),
         None => Ok(input_texture),
     }
 }
@@ -845,6 +849,30 @@ mod tests {
                 &buffers,
             ),
             Ok(transparent_fallback),
+        );
+    }
+
+    #[test]
+    fn bundled_solid_samplers_resolve_to_their_prepared_textures() {
+        let mut buffers = HashMap::new();
+        buffers.insert("black", 41u32);
+        buffers.insert("white", 42u32);
+        assert_eq!(
+            resolve_sampler_texture_binding(Some(TextureSource::SolidBlack), "black", 11, &buffers),
+            Ok(41),
+        );
+        assert_eq!(
+            resolve_sampler_texture_binding(Some(TextureSource::SolidWhite), "white", 11, &buffers),
+            Ok(42),
+        );
+    }
+
+    #[test]
+    fn missing_bundled_solid_sampler_is_not_replaced_by_the_input_frame() {
+        let buffers = HashMap::new();
+        assert_eq!(
+            resolve_sampler_texture_binding(Some(TextureSource::SolidBlack), "black", 11, &buffers),
+            Err("Nova bundled solid sampler black was not prepared".to_string()),
         );
     }
 
