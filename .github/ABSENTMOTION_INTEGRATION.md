@@ -12,7 +12,7 @@
 
 - Installed app / launcher / Android application label: **Ae**.
 - The standard Ae editing layout continues to display **Ae**.
-- Only while the user is inside the AM-derived editing layout, the in-app brand label is **Ae×am**.
+- Only while the user is inside the AM-derived editing layout, the in-app brand label is **am布局**.
 - Returning to the standard Ae layout restores **Ae**. Do not globally rename upstream identifiers, package namespaces, file formats, copyright notices or license text.
 
 ## Account privacy and local data
@@ -27,7 +27,7 @@
 The AbsentMotion project is selected and source-audited, but it is **not yet integrated into the generated Ae APK**. The remaining engineering work is to:
 1. bring the pinned source into the Android build as a separately namespaced library/activity, retaining its own Compose editor and native rendering engine;
 2. launch that independent editor only when AM layout is selected, while keeping the launcher/app label as Ae;
-3. carry the in-layout brand as Ae×am and return to Ae branding when switching back;
+3. carry the in-layout brand as am布局 and return to Ae branding when switching back;
 4. bridge the project/media data and save/export path between Ae and AM without silently flattening or dropping unsupported content;
 5. build the Android 8–12 compatible native library and validate the combined single APK, including signing, native libraries, UI routing and project round trips.
 
