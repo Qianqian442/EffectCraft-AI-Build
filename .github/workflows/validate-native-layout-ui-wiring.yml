@@ -57,7 +57,7 @@ jobs:
           grep -Fq 'home.layout.am' vendor/effectcraft/crates/ui-egui/src/panels/home.rs
           grep -Fq 'home.layout.capcraft' vendor/effectcraft/crates/ui-egui/src/panels/home.rs
           grep -Fq 'home.layout.nv' vendor/effectcraft/crates/ui-egui/src/panels/home.rs
-          grep -Fq 'if app.session.is_dirty()' vendor/effectcraft/crates/ui-egui/src/panels/home.rs
+          grep -Fq 'let has_unsaved_project =' vendor/effectcraft/crates/ui-egui/src/panels/home.rs
           git -C vendor/effectcraft diff --check
           git -C artcraft diff --check
           echo "UI hooks, native layout controls, and builder JNI callbacks are patched idempotently."
