@@ -179,9 +179,23 @@ class NovaLayerTextureContractTests(unittest.TestCase):
             MODULE.single_pass_runtime_texture_ids([content, external], "nova.effect.external_comp")
         )
 
-    def test_comp_only_sampler_is_not_a_valid_effect_input(self):
-        comp = ET.fromstring('<texture id="comp" srcType="comp"/>')
-        self.assertIsNone(MODULE.single_pass_runtime_texture_ids([comp], "nova.effect.comp_only"))
+    def test_comp_only_sampler_is_valid_for_composition_generator(self):
+        comp = ET.fromstring('<texture id="inputImg" srcType="comp"/>')
+        shader = "void main() { fragColor = texture(inputImg, acScreenNorm); }"
+        self.assertEqual(
+            MODULE.single_pass_runtime_texture_ids(
+                [comp], "nova.effect.rays_generate", shader
+            ),
+            ["inputImg"],
+        )
+        self.assertEqual(
+            MODULE.runtime_texture_source("nova.effect.rays_generate", comp),
+            "Composition",
+        )
+        invalid = ET.fromstring('<texture id="inputImg" srcType="comp" external="true"/>')
+        self.assertIsNone(
+            MODULE.single_pass_runtime_texture_ids([invalid], "nova.effect.rays_generate", shader)
+        )
 
     def test_comp_effect_is_adjustment_layer_only(self):
         root = Path(__file__).resolve().parents[1]

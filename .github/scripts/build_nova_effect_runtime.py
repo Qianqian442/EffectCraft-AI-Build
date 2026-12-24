@@ -567,6 +567,15 @@ NATIVE_SOURCE_ID_OVERRIDES = {
     "nova.effect.bcc3dimageshatter": "nova.effect.bcc3dimageshatter",
     "com.alightcreative.effects.city_sdf": "com.alightcreative.effects.city_sdf",
 }
+
+TEXTURELESS_PROCEDURAL_SOURCE_IDS = {
+    "com.alightcreative.effects.polygon_tunnel_arrow",
+    "com.alightcreative.effects.noise_tunnel_blue",
+    "com.alightcreative.effects.split_cubes_raymarch",
+    "com.alightcreative.effects.tiles_rot_glow",
+    "com.alightcreative.effects.warpedGrid",
+    "com.alightcreative.effects.wobble_rail_streaks",
+}
 CITY_SDF_PARAM_LABELS = {
     "time": "时间",
     "camX": "摄像机位置 X",
@@ -626,6 +635,7 @@ def bundled_image_texture_source(node: ET.Element) -> str | None:
 def single_pass_runtime_texture_ids(
     textures: list[ET.Element],
     effect_id: str,
+    shader_source: str | None = None,
 ) -> list[str] | None:
     """Return exact sampler IDs accepted by the single-pass GLES host.
 
@@ -634,6 +644,22 @@ def single_pass_runtime_texture_ids(
     type, and control input are pinned; arbitrary external paths remain blocked.
     """
     if effect_id != CITY_SDF_SOURCE_ID:
+        if not textures:
+            # These six source effects are pure procedural generators. An empty
+            # sampler list is safe only for the explicit source-ID allowlist and
+            # only when the shader contains no sampler type or texture-read call.
+            if effect_id not in TEXTURELESS_PROCEDURAL_SOURCE_IDS or shader_source is None:
+                return None
+            textureless_source = strip_glsl_comments(shader_source)
+            if (
+                re.search(r"\bsampler[A-Za-z0-9_]*\b|\bAC_ImageInfo\b", textureless_source)
+                or re.search(
+                    r"\b(?:texture|texture2D|texture2DCv|textureLod|texture2DLod|textureGrad|textureGather|texelFetch|textureSize|getTexSize)\s*\(",
+                    textureless_source,
+                )
+            ):
+                return None
+            return []
         ids = [node.get("id", "") for node in textures]
         if not ids or len(set(ids)) != len(ids):
             return None
@@ -660,7 +686,13 @@ def single_pass_runtime_texture_ids(
         # Each alias is independently validated, uniquely named, and bound by
         # the GLES host to the current frame; only explicit transparent-empty
         # aliases receive a transparent 1x1 fallback.
-        if not content_nodes or single_pass_content_texture_ids(content_nodes) is None:
+        if content_nodes:
+            if single_pass_content_texture_ids(content_nodes) is None:
+                return None
+        elif not composition_nodes or len(composition_nodes) != len(textures):
+            # A comp-only effect is valid only when every declared sampler reads
+            # the real pre-effect composition backdrop; the host still gates it
+            # to adjustment layers and requires the original composition buffer.
             return None
         if len(content_nodes) + len(layer_nodes) + len(solid_image_nodes) + len(composition_nodes) != len(textures):
             return None
@@ -1267,7 +1299,7 @@ def is_auto_gles_candidate(
         node for node in nodes
         if node.tag.lower() not in ("texture", "section", "tip")
     ]
-    texture_ids = single_pass_runtime_texture_ids(textures, effect_id)
+    texture_ids = single_pass_runtime_texture_ids(textures, effect_id, shader_source)
     if texture_ids is None:
         return False
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
@@ -1347,7 +1379,7 @@ def auto_gles_candidate_rejection_reason(
     nodes = list(params_node) if params_node is not None else []
     textures = [node for node in nodes if node.tag.lower() == "texture"]
     controls = [node for node in nodes if node.tag.lower() not in ("texture", "section", "tip")]
-    texture_ids = single_pass_runtime_texture_ids(textures, effect_id)
+    texture_ids = single_pass_runtime_texture_ids(textures, effect_id, shader_source)
     if texture_ids is None:
         return "texture_contract_not_content_alias_inputs"
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
@@ -1840,7 +1872,7 @@ def main() -> int:
                                 node for node in (list(params_for_textures) if params_for_textures is not None else [])
                                 if node.tag.lower() == "texture"
                             ]
-                            alias_ids = single_pass_runtime_texture_ids(texture_inputs, effect_id)
+                            alias_ids = single_pass_runtime_texture_ids(texture_inputs, effect_id, shader_source)
                             if alias_ids is not None:
                                 shader_source = normalize_single_pass_gles_shader_source(
                                     shader_source, set(alias_ids)
@@ -2018,7 +2050,7 @@ def main() -> int:
                         }
                         if texture_runtime_scale(input_texture_nodes[0]) != 1.0:
                             raise ValueError(f"{effect_id}: scaled content input is not supported")
-                    elif single_pass_runtime_texture_ids(texture_nodes, effect_id) is None:
+                    elif single_pass_runtime_texture_ids(texture_nodes, effect_id, shader_source) is None:
                         raise ValueError(f"{effect_id}: single-pass textures must be unique aliases of the current content frame")
                     expected_param_ids = []
                     for node in control_nodes:

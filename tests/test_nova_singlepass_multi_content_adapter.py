@@ -309,6 +309,41 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
             )
         )
 
+    def test_accepts_only_allowlisted_sampler_free_procedural_effects(self):
+        xml = ET.fromstring(
+            '<effect catalog="true"><params>'
+            '<spinner id="speed" default="1" min="0" max="5"/>'
+            '</params></effect>'
+        )
+        shader = "void main() { float t = acTime; fragColor = vec4(t); }"
+        for effect_id in runtime.TEXTURELESS_PROCEDURAL_SOURCE_IDS:
+            with self.subTest(effect_id=effect_id):
+                self.assertEqual(
+                    runtime.single_pass_runtime_texture_ids([], effect_id, shader),
+                    [],
+                )
+                self.assertTrue(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
+        self.assertIsNone(
+            runtime.single_pass_runtime_texture_ids([], "nova.effect.unknown", shader)
+        )
+
+    def test_textureless_allowlist_rejects_hidden_sampler_dependencies(self):
+        shader_sources = (
+            "uniform sampler2D externalTex; void main() { fragColor = vec4(1.0); }",
+            "void main() { fragColor = texture(externalTex, acScreenNorm); }",
+            "vec4 sampleMain(sampler2D source, vec2 uv) { return texture(source, uv); } "
+            "void main() { fragColor = sampleMain(inputImg, acScreenNorm); }",
+            "void main() { ivec2 p = texelFetch(externalTex, ivec2(0), 0).xy; }",
+        )
+        effect_id = "com.alightcreative.effects.polygon_tunnel_arrow"
+        for shader in shader_sources:
+            with self.subTest(shader=shader):
+                self.assertIsNone(runtime.single_pass_runtime_texture_ids([], effect_id, shader))
+                self.assertFalse(runtime.is_auto_gles_candidate(
+                    "image", "glsl", 0,
+                    ET.fromstring("<effect><params/></effect>"), shader
+                ))
+
     def test_accepts_sampler2d_function_parameter_forwarded_from_content_input(self):
         xml = ET.fromstring(
             '<effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>'
