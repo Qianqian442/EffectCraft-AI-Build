@@ -28,6 +28,27 @@ def require_text(path: Path, snippets: tuple[str, ...], label: str) -> str:
     return content
 
 
+def validate_frei0r_bundle(source: str, label: str) -> None:
+    expected = (
+        "EFFECTCRAFT_ANDROID_FREI0R_GPL_SOURCE_V1",
+        'include_bytes!("../../../assets/frei0r/ec_frei0r_brightness.wasm")',
+        'include_bytes!("../../../assets/frei0r/ec_frei0r_invert0r.wasm")',
+        'include_bytes!("../../../assets/frei0r/ec_frei0r_posterize.wasm")',
+        'include_bytes!("../../../assets/frei0r/ec_frei0r_threshold0r.wasm")',
+        'include_bytes!("../../../assets/frei0r/ec_frei0r_saturat0r.wasm")',
+        'include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")',
+        'plugins_dir.join("Frei0r-GPL-2.0.txt")',
+        'include_bytes!("../../../assets/frei0r/GPL-2.0.txt")',
+        'plugins_dir.join("Frei0r-GPL-2.0-source.tar.gz")',
+        'include_bytes!("../../../assets/frei0r/GPL-2.0-source.tar.gz")',
+    )
+    missing = [item for item in expected if item not in source]
+    if missing:
+        raise SystemExit(
+            f"{label} has an incomplete Frei0r GPL bundle: " + "; ".join(missing)
+        )
+
+
 def main() -> None:
     effectcraft = Path(os.environ.get("EFFECTCRAFT_DIR", "")).resolve()
     artcraft = Path(os.environ.get("ARTCRAFT_DIR", "")).resolve()
@@ -82,7 +103,8 @@ def main() -> None:
             "ArtCraft modular Android launcher generator",
         )
         if MARKER in generator:
-            print("Android WASM plug-in auto-loading is already patched; nothing to change.")
+            validate_frei0r_bundle(generator, "Android launcher generator")
+            print("Android WASM plug-in auto-loading and Frei0r GPL source are already patched.")
             return
 
         materials = effectcraft / "assets/free-materials"
@@ -292,7 +314,8 @@ def main() -> None:
         "ArtCraft Android EffectCraft launcher generator",
     )
     if MARKER in builder:
-        print("Android WASM plug-in auto-loading is already patched; nothing to change.")
+        validate_frei0r_bundle(builder, "Android legacy launcher builder")
+        print("Android WASM plug-in auto-loading and Frei0r GPL source are already patched.")
         return
     materials = effectcraft / "assets/free-materials"
     required_materials = (
