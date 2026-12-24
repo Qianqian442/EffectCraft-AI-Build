@@ -478,12 +478,19 @@ def convert_file(path, taken, patches=(), library=None, helpers=None, texture_di
 """
 if(source.count(old)!=1):
     raise SystemExit("pinned converter convert_file insertion anchor changed")
+source = source.replace(old, new, 1)
+for required in (
+    "NOVA_AM_INTERNAL_NODEVIDEO_STAGES",
+    "def normalize_nova_transform_sample_count",
+    "def normalize_nova_screen_matrix_aliases",
+):
+    if required not in source:
+        raise SystemExit(f"pinned converter generated block missing: {required}")
 
 old = '            source = frag.text or ""\n'
 new = old + '            source = normalize_nova_screen_matrix_aliases(source, stage.root.get("stage"))\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter screen-stage source mapping anchor changed")
-source = source.replace(old, new, 1)
 source = source.replace(old, new, 1)
 
 old = '    info["category"] = category_of(root, real_id, name)\n'
