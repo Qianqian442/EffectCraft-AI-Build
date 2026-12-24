@@ -585,15 +585,15 @@ if source.count(old) != 1:
 source = source.replace(old, new, 1)
 
 # A direct texelFetch(coord, lod) is Nova's implicit current-image fetch wrapper.
-old = '            if not other and not texture_ref(first, textures):\\n'
+old = '            if not other and not texture_ref(first, textures):\n'
 new = (
-    '            if t == "_ac_texelFetch" and not other and not texture_ref(first, textures):\\n'
-    '                if len(args) not in (1, 2) or (len(args) == 2 and args[1] != ["0"]):\\n'
-    '                    raise Unsupported("implicit texelFetch only supports LOD 0")\\n'
-    '                out += ["_ac_texelFetch", "("] + args + [")"]\\n'
-    '                reads = True\\n'
-    '                i = close + 1\\n'
-    '                continue\\n'
+    '            if t == "_ac_texelFetch" and not other and not texture_ref(first, textures):\n'
+    '                if len(args) not in (1, 2) or (len(args) == 2 and args[1] != ["0"]):\n'
+    '                    raise Unsupported("implicit texelFetch only supports LOD 0")\n'
+    '                out += ["_ac_texelFetch", "("] + args + [")"]\n'
+    '                reads = True\n'
+    '                i = close + 1\n'
+    '                continue\n'
     + old
 )
 if source.count(old) != 1:
@@ -602,44 +602,44 @@ source = source.replace(old, new, 1)
 
 # Backdrop integer reads use a separate child helper; other non-content integer
 # samplers remain blocked until their exact coordinate/format contracts exist.
-old = '                kind, child, _ = others[other]\\n'
+old = '                kind, child, _ = others[other]\n'
 new = old + (
-    '                if t == "_ac_texelFetch":\\n'
-    '                    if kind != "comp" or len(args) != 3 or args[2] != ["0"]:\\n'
-    '                        raise OutOfScope("integer texelFetch is supported only for the composition backdrop at LOD 0")\\n'
-    '                    out += ["_ac_texelFetch_backdrop", "("] + args[1] + [")"]\\n'
-    '                    children.add(child)\\n'
-    '                    i = close + 1\\n'
-    '                    continue\\n'
+    '                if t == "_ac_texelFetch":\n'
+    '                    if kind != "comp" or len(args) != 3 or args[2] != ["0"]:\n'
+    '                        raise OutOfScope("integer texelFetch is supported only for the composition backdrop at LOD 0")\n'
+    '                    out += ["_ac_texelFetch_backdrop", "("] + args[1] + [")"]\n'
+    '                    children.add(child)\n'
+    '                    i = close + 1\n'
+    '                    continue\n'
 )
 if source.count(old) != 1:
     raise SystemExit("pinned converter backdrop texelFetch branch anchor changed")
 source = source.replace(old, new, 1)
 
 # Preserve input-image integer texelFetch semantics rather than changing them to linear texture().
-old = '            else:\\n                out += ["_ac_tex", "("] + args[1] + [")"]\\n                reads = True\\n'
+old = '            else:\n                out += ["_ac_tex", "("] + args[1] + [")"]\n                reads = True\n'
 new = (
-    '            else:\\n'
-    '                if t == "_ac_texelFetch":\\n'
-    '                    if len(args) not in (2, 3) or (len(args) == 3 and args[2] != ["0"]):\\n'
-    '                        raise Unsupported("content texelFetch only supports LOD 0")\\n'
-    '                    out += ["_ac_texelFetch", "("] + args[1:] + [")"]\\n'
-    '                else:\\n'
-    '                    out += ["_ac_tex", "("] + args[1] + [")"]\\n'
-    '                reads = True\\n'
+    '            else:\n'
+    '                if t == "_ac_texelFetch":\n'
+    '                    if len(args) not in (2, 3) or (len(args) == 3 and args[2] != ["0"]):\n'
+    '                        raise Unsupported("content texelFetch only supports LOD 0")\n'
+    '                    out += ["_ac_texelFetch", "("] + args[1:] + [")"]\n'
+    '                else:\n'
+    '                    out += ["_ac_tex", "("] + args[1] + [")"]\n'
+    '                reads = True\n'
 )
 if source.count(old) != 1:
     raise SystemExit("pinned converter input texelFetch preservation anchor changed")
 source = source.replace(old, new, 1)
 
 # The generated backdrop child is composition-sized; sample exact pixel centers.
-old = '    for kind, child in children:\\n        if kind == "image":\\n'
+old = '    for kind, child in children:\n        if kind == "image":\n'
 new = old
 # Insert the helper after both child helper variants have been emitted.
-tail = '            head.append(f"float4 _ac_tex_{child}(float2 uv) {{ return float4({child}.eval(screen.xy + clamp(_ac_pixel(uv), float2(0.5), screen.zw - 0.5))); }}")\\n'
+tail = '            head.append(f"float4 _ac_tex_{child}(float2 uv) {{ return float4({child}.eval(screen.xy + clamp(_ac_pixel(uv), float2(0.5), screen.zw - 0.5))); }}")\n'
 tail_new = tail + (
-    '    if ("texture", "backdrop") in children and "_ac_texelFetch_backdrop" in used:\\n'
-    '        head.append("float4 _ac_texelFetch_backdrop(int2 p) { return _ac_tex_backdrop((float2(p) + 0.5) / max(screen.zw, float2(1.0))); }")\\n'
+    '    if ("texture", "backdrop") in children and "_ac_texelFetch_backdrop" in used:\n'
+    '        head.append("float4 _ac_texelFetch_backdrop(int2 p) { return _ac_tex_backdrop((float2(p) + 0.5) / max(screen.zw, float2(1.0))); }")\n'
 )
 if source.count(tail) != 1:
     raise SystemExit("pinned converter backdrop fetch helper insertion anchor changed")
@@ -673,24 +673,24 @@ source = source.replace(old, old, 1)
 
 # Resolve textureSize(name, 0) from the declared source/buffer dimensions.
 # This preserves downsampled intermediate sizes instead of assuming full-screen size.
-old = '        if t in READS and i + 1 < len(toks) and toks[i + 1] == "(":\\n'
+old = '        if t in READS and i + 1 < len(toks) and toks[i + 1] == "(":\n'
 new = (
-    '        if t == "textureSize" and i + 1 < len(toks) and toks[i + 1] == "(":\\n'
-    '            close = match_close(toks, i + 1)\\n'
-    '            args = split_top(toks[i + 2:close], ",")\\n'
-    '            if len(args) != 2 or args[1] != ["0"]:\\n'
-    '                raise OutOfScope("textureSize only supports declared texture inputs at LOD 0")\\n'
-    '            other = texture_ref(args[0], others)\\n'
-    '            content = texture_ref(args[0], textures)\\n'
-    '            if other:\\n'
-    '                dimensions = others[other][2]\\n'
-    '            elif content:\\n'
-    '                dimensions = ["acScreenSize"]\\n'
-    '            else:\\n'
-    '                raise Unsupported(f"textureSize reads {\'\'.join(args[0])}")\\n'
-    '            out += ["int2", "("] + dimensions + [")"]\\n'
-    '            i = close + 1\\n'
-    '            continue\\n'
+    '        if t == "textureSize" and i + 1 < len(toks) and toks[i + 1] == "(":\n'
+    '            close = match_close(toks, i + 1)\n'
+    '            args = split_top(toks[i + 2:close], ",")\n'
+    '            if len(args) != 2 or args[1] != ["0"]:\n'
+    '                raise OutOfScope("textureSize only supports declared texture inputs at LOD 0")\n'
+    '            other = texture_ref(args[0], others)\n'
+    '            content = texture_ref(args[0], textures)\n'
+    '            if other:\n'
+    '                dimensions = others[other][2]\n'
+    '            elif content:\n'
+    '                dimensions = ["acScreenSize"]\n'
+    '            else:\n'
+    '                raise Unsupported(f"textureSize reads {\'\'.join(args[0])}")\n'
+    '            out += ["int2", "("] + dimensions + [")"]\n'
+    '            i = close + 1\n'
+    '            continue\n'
     + old
 )
 if source.count(old) != 1:
@@ -1133,7 +1133,7 @@ with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".xml", delete=Fa
     fixture.write(
         '<effect catalog="false" id="nv.effect.nodevideo-textmeshprossd" '
         'name="TextMeshProSSD"><params><texture id="inputImg" src="content" /></params>'
-        '<shader><![CDATA[#endif\\nvoid main() { fragColor = vec4(1.0); }]]></shader></effect>'
+        '<shader><![CDATA[#endif\nvoid main() { fragColor = vec4(1.0); }]]></shader></effect>'
     )
     catalog_false_path = Path(fixture.name)
 try:
