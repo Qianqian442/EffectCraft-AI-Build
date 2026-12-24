@@ -463,9 +463,9 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter NodeVideo internal-stage classification anchor changed")
 source = source.replace(old, new, 1)
 
-old = '            return build_sksl(t.toks, uniforms, setup, t.reads or bool(stage.vert and stage.vert.reads), y_up(stage), children, stage.vert)\n'
+old = '            return build_sksl(t.toks, uniforms, setup, t.reads or bool(stage.vert and stage.vert.reads), y_up(stage), children, stage.vert, root.get("stage") == "screen")\n'
 new = (
-    '            generated = build_sksl(t.toks, uniforms, setup, t.reads or bool(stage.vert and stage.vert.reads), y_up(stage), children, stage.vert)\n'
+    '            generated = build_sksl(t.toks, uniforms, setup, t.reads or bool(stage.vert and stage.vert.reads), y_up(stage), children, stage.vert, root.get("stage") == "screen")\n'
     '            return normalize_nova_transform_sample_count(real_id, generated)\n'
 )
 if source.count(old) != 1:
