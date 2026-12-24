@@ -43,8 +43,8 @@ def main() -> None:
     nv_launch_assignment = "native_editor = Some(" + '"nv"' + ")"
     if nv_launch_assignment in switcher:
         fail("The unfinished NV button must not launch an unverified substitute editor.")
-    if switcher.count('add_enabled(false, egui::Button::new("NV 布局（开发中）"))') < 2:
-        fail("Both Ae Home and AM Home must show the NV button disabled.")
+    if switcher.count('add_enabled(false, egui::Button::new("NV 布局（开发中）"))') < 1:
+        fail("Ae Home must show the unfinished NV button disabled; native AM owns its own Home UI.")
     for token in ('native_editor = Some("am")', 'native_editor = Some("capcraft")'):
         if token not in switcher:
             fail("AM and CapCraft must remain enabled.")
