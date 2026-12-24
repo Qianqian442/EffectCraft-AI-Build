@@ -1,0 +1,34 @@
+name: Validate optional QEMU fallback does not block Ae APK assets
+
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/package_windows_runtime_assets.py'
+      - '.github/scripts/test_optional_qemu_fallback.py'
+      - '.github/workflows/validate-optional-qemu-fallback.yml'
+  push:
+    branches: [main]
+    paths:
+      - '.github/scripts/package_windows_runtime_assets.py'
+      - '.github/scripts/test_optional_qemu_fallback.py'
+      - '.github/workflows/validate-optional-qemu-fallback.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  optional-qemu-fallback:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile packaging code and run the missing-QEMU smoke test
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/package_windows_runtime_assets.py
+          python3 -m py_compile .github/scripts/test_optional_qemu_fallback.py
+          python3 .github/scripts/test_optional_qemu_fallback.py
