@@ -177,7 +177,7 @@ def main() -> None:
     patch_state(root)
     patch_workspace_controller(root)
     patch_frame(root)
-    print("Installed the Ae/AM workspace transition only. CapCraft/Nova remain gated until native editor modules are integrated.")
+    print("Installed the Ae workspace transition. AM and CapCraft use genuine native editor modules; NV remains disabled pending verified NodeVideo source.")
 
 
 if __name__ == "__main__":
