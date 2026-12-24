@@ -315,23 +315,32 @@ def attach_shared_source_metadata(definition: dict, catalog_item: dict) -> None:
     definition["novaSourcePassCount"] = int(catalog_item.get("pass_count") or 0)
 
 
-def is_validated_source_sksl(definition: dict) -> bool:
-    """Require every field that makes a source-converted definition genuinely runnable."""
+def has_validated_source_sksl_payload(definition: dict) -> bool:
+    """Check the compiler-validation bit together with the actual renderer payload."""
     return (
         definition.get("novaSkSLValidated") is True
-        and definition.get("novaCompatibilityKind") == "source-converted-sksl"
         and isinstance(definition.get("sksl"), str)
         and bool(definition["sksl"].strip())
         and isinstance(definition.get("params"), list)
     )
 
 
+def is_validated_source_sksl(definition: dict) -> bool:
+    """Require every field that makes a source-converted definition genuinely runnable."""
+    return (
+        definition.get("novaCompatibilityKind") == "source-converted-sksl"
+        and has_validated_source_sksl_payload(definition)
+    )
+
+
 def clear_stale_source_sksl_metadata(definition: dict) -> bool:
-    """Remove a stale conversion claim without deleting a separate native renderer."""
-    if (
-        definition.get("novaCompatibilityKind") != "source-converted-sksl"
-        or is_validated_source_sksl(definition)
-    ):
+    """Remove stale conversion claims/bits without deleting a separate native renderer."""
+    claimed_source_conversion = definition.get("novaCompatibilityKind") == "source-converted-sksl"
+    stale_validation_bit = (
+        definition.get("novaSkSLValidated") is True
+        and not has_validated_source_sksl_payload(definition)
+    )
+    if not ((claimed_source_conversion and not is_validated_source_sksl(definition)) or stale_validation_bit):
         return False
     definition.pop("novaSkSLValidated", None)
     definition.pop("novaConversionDefinitionKey", None)
@@ -506,9 +515,10 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
         previous_source_id = str(target.get("novaSourceId", "")).strip()
         target["novaSourceId"] = source_id
         target["novaCompatibleAdapter"] = adapter_key
+        source_sksl_validated = has_validated_source_sksl_payload(target)
         target["novaCompatibilityKind"] = (
             "source-converted-sksl"
-            if target.get("novaSkSLValidated") is True
+            if source_sksl_validated
             else (
                 "reused-existing-native"
                 if already_native
@@ -519,7 +529,7 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
         target["novaCapCraftLicense"] = str(mapping.get("capcraft_license") or "MIT")
         target["novaAmRendererOrigin"] = (
             "converted-native-sksl"
-            if target.get("novaSkSLValidated") is True
+            if source_sksl_validated
             else ("existing-absentmotion-native" if already_native else "crosswalk-adapter")
         )
         target["aliases"] = list(dict.fromkeys(
