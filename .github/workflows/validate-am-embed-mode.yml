@@ -1,0 +1,61 @@
+name: Validate embedded AM layout preparation
+
+on:
+  push:
+    branches:
+      - main
+      - integration/novaeditor-source-parts-audit-20261219
+    paths:
+      - ".github/scripts/configure_absentmotion_embed_mode.py"
+      - ".github/scripts/patch_absentmotion_external_navigation.py"
+      - ".github/scripts/trim_absentmotion_home.py"
+      - ".github/scripts/prepare_absentmotion_android_library.py"
+      - ".github/workflows/validate-am-embed-mode.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  source-transform:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Ae integration scripts
+        uses: actions/checkout@v4
+      - name: Check out pinned AbsentMotion source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Apply embedded layout transformations twice
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+        run: |
+          set -euo pipefail
+          python -m py_compile .github/scripts/patch_absentmotion_external_navigation.py
+          python -m py_compile .github/scripts/trim_absentmotion_home.py
+          python -m py_compile .github/scripts/configure_absentmotion_embed_mode.py
+          python .github/scripts/patch_absentmotion_external_navigation.py
+          python .github/scripts/trim_absentmotion_home.py
+          python .github/scripts/configure_absentmotion_embed_mode.py
+          python .github/scripts/configure_absentmotion_embed_mode.py
+          python .github/scripts/prepare_absentmotion_android_library.py absentmotion
+          grep -Fq 'Text("am布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          grep -Fq 'Text("am布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsPage.kt
+          grep -Fq 'Text("am布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt
+          grep -Fq 'android:label="am布局"' absentmotion/android/src/main/AndroidManifest.xml
+          ! grep -Fq 'CommunityTab(fill' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          ! grep -Fq 'TemplatesTab(version' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          ! grep -Fq 'ToolsTab(fill' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          ! grep -Fq 'settings.autoUpdateCheck' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsPage.kt
+          ! grep -Fq 'Updates.check(' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt
+          ! grep -Fq 'found.discord' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt
+          ! grep -Fq 'openUri(' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsPage.kt
+          ! grep -Fq 'REQUEST_INSTALL_PACKAGES' absentmotion/android/src/main/AndroidManifest.xml
+          ! grep -Fq 'android:name=".ui.home.UpdateService"' absentmotion/android/src/main/AndroidManifest.xml
+          test -s absentmotion/LICENSE
+          git -C absentmotion diff --check
