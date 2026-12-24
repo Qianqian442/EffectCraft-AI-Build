@@ -170,6 +170,9 @@ def remove_fake_am_choice(root: Path) -> None:
     if let Some(_choice) = crate::widgets::popup_menu(ui, layout_id, layout_rect.left_bottom(), &choices, Some(0)) {
         app.set_workspace("Default");
     }'''
+    if old not in source:
+        print("No legacy Ae-side AM imitation selector exists in this source baseline.")
+        return
     source = once(source, old, new, "remove Ae-side AM imitation from layout selector")
     path.write_text(source, encoding="utf-8")
 
@@ -206,6 +209,9 @@ def hide_legacy_am_workspace_from_chooser(root: Path) -> None:
     ) {
         app.set_workspace(visible_workspaces[i]);
     }"""
+    if old not in source:
+        print("No legacy AM workspace entry exists in this source baseline.")
+        return
     source = once(source, old, new, "remove legacy AM imitation from Window > Workspace chooser")
     path.write_text(source, encoding="utf-8")
 
@@ -262,8 +268,12 @@ def verify(root: Path) -> None:
     header = (root / "crates/ui-egui/src/header.rs").read_text(encoding="utf-8")
     if '"AM 竖屏布局".to_string()' in header:
         raise SystemExit("AM imitation page remains selectable under the AM name.")
-    if 'filter(|name| *name != "AM 竖屏")' not in header or 'app.set_workspace(visible_workspaces[i]);' not in header:
-        raise SystemExit("The legacy AM imitation is still selectable from Window > Workspace.")
+    dock = (root / "crates/ui-egui/src/dock.rs").read_text(encoding="utf-8")
+    if '"AM 竖屏"' in dock:
+        if 'filter(|name| *name != "AM 竖屏")' not in header or 'app.set_workspace(visible_workspaces[i]);' not in header:
+            raise SystemExit("The legacy AM imitation is still selectable from Window > Workspace.")
+    elif '"AM 竖屏布局".to_string()' in header:
+        raise SystemExit("A legacy AM imitation label remains in the Home/header source.")
     lib = (root / "crates/ui-egui/src/lib.rs").read_text(encoding="utf-8")
     cargo = (root / "crates/ui-egui/Cargo.toml").read_text(encoding="utf-8")
     bridge = (root / "crates/ui-egui/src/native_editors.rs").read_text(encoding="utf-8")
