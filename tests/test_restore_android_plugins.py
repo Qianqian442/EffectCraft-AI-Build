@@ -103,6 +103,22 @@ SPECIAL = {"effectcraft": {"construct": "EffectcraftApp::new(effectcraft_host::s
         self.assertEqual(target.read_text(encoding="utf-8"), patched)
         self.assertIn("already patched", second.stdout)
 
+    def test_refuses_partial_frei0r_bundle_when_marker_exists(self):
+        target = self.artcraft / "lib/launcher_generator.py"
+        first = self.run_script()
+        self.assertEqual(first.returncode, 0, first.stdout)
+        patched = target.read_text(encoding="utf-8")
+        damaged = patched.replace(
+            'include_bytes!("../../../assets/frei0r/ec_frei0r_brightness.wasm")',
+            'include_bytes!("../../../assets/frei0r/missing_brightness.wasm")',
+            1,
+        )
+        self.assertNotEqual(damaged, patched)
+        target.write_text(damaged, encoding="utf-8")
+        result = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("incomplete Frei0r GPL bundle", result.stdout)
+
     def test_refuses_unknown_modular_anchor(self):
         target = self.artcraft / "lib/launcher_generator.py"
         target.write_text('PERSIST_RECIPES = {}\n"effectcraft": {}\n'
