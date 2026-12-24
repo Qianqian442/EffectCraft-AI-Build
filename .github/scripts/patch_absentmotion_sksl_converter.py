@@ -469,7 +469,7 @@ def normalize_nova_transform_sample_count(source_id, generated_sksl):
     return generated_sksl.replace(old, new, 1)
 
 def normalize_nova_screen_matrix_aliases(shader_source, source_stage):
-    """Use AM's current source-buffer transform for Nova's screen-stage matrix alias."""
+    # Use AM's current source-buffer transform for Nova's screen-stage matrix alias.
     if source_stage != "screen":
         return shader_source
     return re.sub(r"\\bacParaTela\\b", "fromLayer", shader_source)
