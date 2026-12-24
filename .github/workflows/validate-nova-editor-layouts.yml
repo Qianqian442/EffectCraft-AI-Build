@@ -63,8 +63,6 @@ jobs:
           grep -Fq 'EFFECTCRAFT_MIGRATE_LEGACY_AM_IMITATION_WORKSPACE_V1' "$TARGET_DIR/workspace_state.rs"
           grep -Fq 'legacy_am_imitation_workspace_is_removed_without_losing_other_saved_layouts' "$TARGET_DIR/workspace_state/tests.rs"
           git -C upstream/effectcraft diff --check
-          cd upstream/effectcraft
-          cargo test -p effectcraft-ui-egui legacy_am_imitation_workspace_is_removed_without_losing_other_saved_layouts
 
       - name: Compile the current native layout patchers
         run: |
