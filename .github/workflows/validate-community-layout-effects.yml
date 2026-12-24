@@ -1,0 +1,89 @@
+name: Validate native CapCraft effects in Ae
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/scripts/add_community_layout_effects.py"
+      - ".github/scripts/inventory_capcraft_concat_effects.py"
+      - ".github/scripts/verify_community_layout_effects.py"
+      - ".github/scripts/tests/test_community_plugin_capacity.py"
+      - ".github/patches/community_capcraft_concat.rs"
+      - ".github/patches/community_capcraft_reelfx.rs"
+      - ".github/workflows/validate-community-layout-effects.yml"
+  push:
+    branches:
+      - integration/novaeditor-source-parts-audit-20261219
+    paths:
+      - ".github/scripts/add_community_layout_effects.py"
+      - ".github/scripts/inventory_capcraft_concat_effects.py"
+      - ".github/scripts/verify_community_layout_effects.py"
+      - ".github/scripts/tests/test_community_plugin_capacity.py"
+      - ".github/patches/community_capcraft_concat.rs"
+      - ".github/patches/community_capcraft_reelfx.rs"
+      - ".github/workflows/validate-community-layout-effects.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ae-capcraft-native-effect-validation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native-adapters:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    env:
+      EFFECTCRAFT_DIR: ${{ github.workspace }}/effectcraft
+      BUILD_ASSETS_DIR: ${{ github.workspace }}
+      CAPCRAFT_FORGE_DIR: ${{ github.workspace }}/capcraft-forge
+      CONCAT_EFFECTS_INVENTORY_OUT: ${{ runner.temp }}/concat-effects-inventory.json
+      CARGO_BUILD_JOBS: "2"
+    steps:
+      - name: Check out Ae integration scripts and adapter sources
+        uses: actions/checkout@v4
+      - name: Check out pinned EffectCraft v0.21.1
+        uses: actions/checkout@v4
+        with:
+          repository: storytold/effectcraft
+          ref: v0.21.1
+          path: effectcraft
+      - name: Check out pinned CapCraft Forge renderer source
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 6983266305cbbed8930a15f2e7502315504ad460
+          path: capcraft-forge
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Validate patch scripts and 10,000-slot allocator
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            .github/scripts/add_community_layout_effects.py \
+            .github/scripts/inventory_capcraft_concat_effects.py \
+            .github/scripts/verify_community_layout_effects.py
+          python3 -m unittest discover -s .github/scripts/tests -p "test_community_plugin_capacity.py" -v
+      - name: Inventory the pinned Concat and ReelFX sources
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/inventory_capcraft_concat_effects.py
+          test -s "$CONCAT_EFFECTS_INVENTORY_OUT"
+      - name: Apply native ReelFX and Concat adapters twice
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/add_community_layout_effects.py
+          python3 .github/scripts/add_community_layout_effects.py
+          python3 .github/scripts/verify_community_layout_effects.py
+          git -C "$EFFECTCRAFT_DIR" diff --check
+      - name: Compile and run effect renderer tests
+        working-directory: effectcraft
+        run: cargo test -p effectcraft-effects
+      - name: Type-check engine startup registration
+        working-directory: effectcraft
+        run: cargo check -p effectcraft-engine
