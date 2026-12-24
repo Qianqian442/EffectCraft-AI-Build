@@ -19,7 +19,7 @@ Every editor's native effect browser queries the same catalogue. Therefore an ef
 ### Canonical effect record
 
 Each accepted effect record must provide:
-- stable namespaced ID (for example `am:<source-id>`, `capcraft:<source-id>`, `ae:<source-id>`, `nova:<source-id>`, or `community:<author>/<id>`);
+- stable namespaced ID (for example `am:<source-id>`, `capcraft:<source-id>`, `ae:<source-id>`, or `community:<author>/<id>`);
 - localized display name, category, searchable aliases and source attribution;
 - exact source repository, immutable commit/tag, original license and required notices;
 - renderer adapter and supported pixel formats, color spaces, alpha/HDR behavior and resolution bounds;
