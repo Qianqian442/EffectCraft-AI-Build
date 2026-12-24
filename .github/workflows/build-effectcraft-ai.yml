@@ -3712,7 +3712,7 @@ jobs:
           body: |
             Standalone EffectCraft Android APK.
             APK integrity, persistent signature, manifest, 64-bit ABI and ZIP-alignment checks passed.
-            Android 13 Package Manager accepted the APK in the CI emulator; OPPO A55 and vivo S16e still require device-level confirmation.
+            APK packaging, signature, manifest, 64-bit ABI and ZIP-alignment checks passed. This workflow does not boot an emulator; installation and runtime acceptance must be completed on supported physical Android devices.
           files: release/effectcraft-0.22.1.apk
           draft: false
           prerelease: true
