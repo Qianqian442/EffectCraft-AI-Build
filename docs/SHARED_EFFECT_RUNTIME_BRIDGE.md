@@ -58,7 +58,7 @@ The existing branch has a namespaced source inventory, a 10,000-slot plug-in cap
 ## Ae integration addendum (2026-12-24)
 
 - PR #89's CapCraft Forge runtime contributions are carried into the current Ae integration branch through `community_capcraft_reelfx.rs` (51 ReelFX routines) and `community_capcraft_concat.rs` (only Concat packages with an eligible WGSL renderer path).
-- The bridge preserves typed source parameters, routes native text settings outside the numeric WASM ABI, and keeps Concat/ReelFX marked SDR-only where the implementation converts through RGBA8.
+- The bridge preserves typed source parameters, routes native text settings outside the numeric WASM ABI, and explicitly declares both RGBA8 Concat and ReelFX adapters as `supports_float() == false`; they reject or clamp extended-range content rather than claiming HDR/32-bpc support.
 - ReelFX frame copies are bounded to 8,294,400 pixels with checked dimensions/allocations; the renderer panic boundary returns an effect error instead of terminating the host.
 - The APK and native-layout validation workflows apply the CapCraft adapter patch twice, inventory the pinned upstream source, run the 10,000-slot plugin-capacity test, validate license/NOTICE files, run `cargo test -p effectcraft-effects`, and type-check `effectcraft-engine`.
 - The catalogue reports 293 Concat source packages and 51 ReelFX routines. The 293 figure is source inventory, not a runtime-success count; audio, transition, unsupported shader and HDR/32-bpc paths remain excluded until separately implemented and tested.
