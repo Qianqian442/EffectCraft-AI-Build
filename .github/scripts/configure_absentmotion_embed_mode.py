@@ -80,7 +80,7 @@ def patch_home_and_brand(root: Path) -> None:
         source = replace_once(
             source,
             "            AppLogo(56.dp)",
-            """            Box(Modifier.size(56.dp).clip(RoundedCornerShape(13.dp)).background(Am.HomeAccent), contentAlignment = Alignment.Center) {
+            """            Box(Modifier.size(56.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF6B39C3)), contentAlignment = Alignment.Center) {
                 Text("Ae", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             } // """ + MARKER,
             "use Ae brand mark in embedded AM settings",
@@ -226,7 +226,7 @@ private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: (
                             }
                         }
                         BoxWithConstraints(Modifier.weight(1f).padding(start = 16.dp), contentAlignment = Alignment.Center) {
-                            Box(Modifier.size(minOf(maxWidth, 104.dp)).clip(RoundedCornerShape(22.dp)).background(Am.HomeAccent), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(minOf(maxWidth, 104.dp)).clip(RoundedCornerShape(22.dp)).background(Color(0xFF6B39C3)), contentAlignment = Alignment.Center) {
                                 Text("Ae", color = androidx.compose.ui.graphics.Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                             }
                         }
