@@ -12,7 +12,7 @@ name: Build Ae Android APK with shared compatibility validation
 
 on:
   push:
-    branches: [main]
+    branches: [main, integration/pr89-main-sync-v2]
     paths:
       - '.github/workflows/build-effectcraft-ai.yml'
       - '.github/workflows/validate-desktop-plugin-adapter.yml'
