@@ -520,6 +520,12 @@ impl GlesState {
                 )?,
                 TextureSource::Buffer => input_texture,
                 TextureSource::CityEnvironment => self.ensure_city_environment_texture()?,
+                TextureSource::SolidBlack => self.create_input_texture(
+                    1, 1, &[0.0, 0.0, 0.0, 1.0], texture.filter, &mut temp,
+                )?,
+                TextureSource::SolidWhite => self.create_input_texture(
+                    1, 1, &[1.0, 1.0, 1.0, 1.0], texture.filter, &mut temp,
+                )?,
                 TextureSource::Layer => {
                     if let Some(pixels) = layer_textures.get(texture.name) {
                         let expected = (width as usize)
