@@ -32,7 +32,7 @@ def main() -> None:
         'native_editor = Some("am")',
         'native_editor = Some("capcraft")',
         "crate::native_editors::launch(editor_id)",
-        "AM 原生编辑器",
+        "am布局",
         "CapCraft 原生编辑器",
         'NV 布局（开发中）',
         'add_enabled(false, egui::Button::new("NV 布局（开发中）"))',
