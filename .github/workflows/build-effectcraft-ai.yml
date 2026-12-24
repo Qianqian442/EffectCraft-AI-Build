@@ -111,6 +111,8 @@ on:
       - '.github/scripts/add_puppet_pin_links.py'
       - '.github/scripts/add_ae_puppet_time_controls.py'
       - '.github/scripts/verify_ae_puppet_time_controls.py'
+      - 'vendor/effectcraft/crates/ui-egui/src/workspace_state.rs'
+      - 'vendor/effectcraft/crates/ui-egui/src/workspace_state/tests.rs'
       - '.github/scripts/add_mobile_touch_scroll.py'
       - '.github/scripts/add_mobile_rsmb_controls.py'
       - '.github/scripts/add_effect_controls_crash_guard.py'
