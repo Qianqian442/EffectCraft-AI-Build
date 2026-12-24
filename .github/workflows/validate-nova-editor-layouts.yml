@@ -4,6 +4,8 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - '.github/scripts/add_home_lan_account_gate.py'
+      - '.github/scripts/add_home_plugin_manager_remove_about.py'
       - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/add_am_home_layout_handoff.py'
       - '.github/scripts/add_capcraft_home_layout_switcher.py'
@@ -67,6 +69,8 @@ jobs:
       - name: Compile the current native layout patchers
         run: |
           python3 -m py_compile \
+            .github/scripts/add_home_lan_account_gate.py \
+            .github/scripts/add_home_plugin_manager_remove_about.py \
             .github/scripts/add_home_layout_switch.py \
             .github/scripts/add_am_home_layout_handoff.py \
             .github/scripts/add_capcraft_home_layout_switcher.py \
@@ -74,7 +78,8 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           checks = {
-              ".github/scripts/add_home_layout_switch.py": "EFFECTCRAFT_HOME_NATIVE_LAYOUT_SWITCHER_V1",
+              ".github/scripts/add_home_layout_switch.py": "EFFECTCRAFT_HOME_NATIVE_LAYOUT_RESULT_POLLING_V1",
+              ".github/scripts/add_home_plugin_manager_remove_about.py": "EFFECTCRAFT_HOME_NATIVE_LAYOUT_SETTINGS_V1",
               ".github/scripts/add_am_home_layout_handoff.py": "AE_AM_HOME_LAYOUT_HANDOFF_V1",
               ".github/scripts/add_capcraft_home_layout_switcher.py": "AE_CAPCRAFT_HOME_LAYOUT_SWITCHER_V1",
               ".github/scripts/wire_native_layout_ui.py": "AE_NATIVE_LAYOUT_UI_WIRING_V1",
@@ -89,8 +94,26 @@ jobs:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
           ARTCRAFT_BUILDER_DIR: ${{ github.workspace }}/artcraft-builder
         run: |
-          python3 .github/scripts/add_home_layout_switch.py
+          set -euo pipefail
+          python3 .github/scripts/add_home_lan_account_gate.py
           python3 .github/scripts/wire_native_layout_ui.py
+          python3 .github/scripts/wire_native_layout_ui.py
+          python3 .github/scripts/add_home_layout_switch.py
+          python3 .github/scripts/add_home_layout_switch.py
+          python3 .github/scripts/add_home_plugin_manager_remove_about.py
+          python3 .github/scripts/add_home_plugin_manager_remove_about.py
+          HOME_RS="upstream/effectcraft/crates/ui-egui/src/panels/home.rs"
+          ACCOUNT_RS="upstream/effectcraft/crates/ui-egui/src/account.rs"
+          HEADER_RS="upstream/effectcraft/crates/ui-egui/src/header.rs"
+          grep -Fq 'EFFECTCRAFT_HOME_NATIVE_LAYOUT_RESULT_POLLING_V1' "$HOME_RS"
+          ! grep -Fq 'native_layout_switcher(' "$HOME_RS"
+          grep -Fq 'EFFECTCRAFT_HOME_NATIVE_LAYOUT_SETTINGS_V1' "$ACCOUNT_RS"
+          grep -Fq 'ui.button("am布局")' "$ACCOUNT_RS"
+          grep -Fq 'ui.button("CapCraft")' "$ACCOUNT_RS"
+          grep -Fq 'ui.add_enabled(false, egui::Button::new("NV"))' "$ACCOUNT_RS"
+          grep -Fq 'open("AM")' "$ACCOUNT_RS"
+          grep -Fq 'open("CapCraft")' "$ACCOUNT_RS"
+          ! grep -Fq 'native_layout_buttons' "$HEADER_RS"
           git -C upstream/effectcraft diff --check
 
       - name: Apply native Puppet pin and Time Remap controls twice
