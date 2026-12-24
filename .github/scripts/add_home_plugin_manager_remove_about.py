@@ -224,20 +224,44 @@ def patch_home_account_ui(account_path: Path) -> None:
                 .order(Order::Foreground)
                 .anchor(Align2::RIGHT_TOP, vec2(-12.0, 12.0))
                 .show(ctx, |ui| {
-                    ui.horizontal(|ui| {
-                        if ui.button("账号管理").clicked() {
-                            if let Some(user) = app.account.user.as_ref() {
-                                app.account.edit_qq = user.qq.clone();
-                                app.account.edit_wechat = user.wechat.clone();
-                                app.account.edit_name = user.name.clone();
-                                app.account.edit_avatar = user.avatar_url.clone();
-                                app.account.edit_open = true;
+                    ui.vertical(|ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.button("账号管理").clicked() {
+                                if let Some(user) = app.account.user.as_ref() {
+                                    app.account.edit_qq = user.qq.clone();
+                                    app.account.edit_wechat = user.wechat.clone();
+                                    app.account.edit_name = user.name.clone();
+                                    app.account.edit_avatar = user.avatar_url.clone();
+                                    app.account.edit_open = true;
+                                }
                             }
-                        }
-                        if ui.button("插件管理").clicked() {
-                            plugin_manager_open = true;
-                            app.ui.status = "正在打开主页插件管理…".into();
-                        }
+                            if ui.button("插件管理").clicked() {
+                                plugin_manager_open = true;
+                                app.ui.status = "正在打开主页插件管理…".into();
+                            }
+                        });
+                        // EFFECTCRAFT_HOME_NATIVE_LAYOUT_SETTINGS_V1
+                        // Layout navigation belongs directly below Home account/plugin settings,
+                        // never in the editing toolbar or quick-start canvas.
+                        ui.horizontal_wrapped(|ui| {
+                            ui.small("布局");
+                            ui.add_enabled(false, egui::Button::new("Ae"));
+                            let am_clicked = ui.button("am布局").clicked();
+                            let capcraft_clicked = ui.button("CapCraft").clicked();
+                            ui.add_enabled(false, egui::Button::new("NV"));
+                            if am_clicked {
+                                match app.hooks.open_native_layout.as_ref() {
+                                    Some(open) => if let Err(error) = open("AM") { app.ui.status = error; },
+                                    None => app.ui.status = "当前构建未包含 am布局 原生模块".into(),
+                                }
+                            }
+                            if capcraft_clicked {
+                                match app.hooks.open_native_layout.as_ref() {
+                                    Some(open) => if let Err(error) = open("CapCraft") { app.ui.status = error; },
+                                    None => app.ui.status = "当前构建未包含 CapCraft 原生模块".into(),
+                                }
+                            }
+                        });
                     });
                 });
             if plugin_manager_open {
