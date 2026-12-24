@@ -940,16 +940,19 @@ jobs:
         with:
           targets: aarch64-linux-android
 
-      - name: Verify and install the CapCraft Rust Android target
+      - name: Install CapCraft Forge pinned Rust 1.93.1 Android target
         shell: bash
         run: |
           set -euo pipefail
-          # Gradle's cargo-ndk invocation must see the same stable toolchain and target.
-          rustup target add --toolchain stable aarch64-linux-android
-          rustup target list --toolchain stable --installed | grep -Fx 'aarch64-linux-android'
-          TARGET_LIBDIR="$(rustc +stable --print target-libdir --target aarch64-linux-android)"
+          # CapCraft Forge pins 1.93.1 in src/rust-toolchain.toml. Gradle's cargo
+          # task enters that workspace and rustup selects the pinned toolchain,
+          # so installing the Android target on stable alone is insufficient.
+          rustup toolchain install 1.93.1 --profile minimal --component rustfmt
+          rustup target add --toolchain 1.93.1 aarch64-linux-android
+          rustup target list --toolchain 1.93.1 --installed | grep -Fx 'aarch64-linux-android'
+          TARGET_LIBDIR="$(rustc +1.93.1 --print target-libdir --target aarch64-linux-android)"
           test -d "$TARGET_LIBDIR"
-          echo "Verified Rust Android target: $TARGET_LIBDIR"
+          echo "Verified CapCraft Rust 1.93.1 Android target: $TARGET_LIBDIR"
 
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --version 4.1.2 --locked
