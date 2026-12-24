@@ -30,7 +30,7 @@ def main() -> None:
     legacy_bridge = repo / ".github" / "scripts" / "install_ai_plugin_bridge.py"
     for required in (
         effectcraft / "crates/ui-egui",
-        builder / "lib/launcher_generator.py",
+        builder / "lib/build-common.sh",
         builder / "lib/android_project.py",
         builder / "templates/android/SafActivity.java",
         llama / "examples/llama.android/lib/build.gradle.kts",
@@ -69,16 +69,12 @@ def main() -> None:
     runpy.run_path(str(legacy_bridge), run_name="__main__")
 
     # Stage the Kotlin model manager and inference service beside the generated NativeActivity.
-    # The pinned builder moved Java source generation out of build-common.sh and into
-    # launcher_generator.py. Inject the Kotlin components where the host NativeActivity
-    # source is staged, before android_project.py emits the Gradle project.
-    launcher = builder / "lib/launcher_generator.py"
-    c = launcher.read_text(encoding="utf-8")
-    launcher_imports = "from pathlib import Path\nimport re\nimport shutil\nimport sys\nimport tomllib"
+    common = builder / "lib/build-common.sh"
+    c = common.read_text(encoding="utf-8")
+    import_anchor = "from pathlib import Path\nimport re, shutil, sys, tomllib"
     if "EFFECTCRAFT_DEEPSEEK_SINGLE_APK_V1" not in c:
-        if "import os\n" not in c:
-            c = once(c, launcher_imports, "from pathlib import Path\nimport os\nimport re\nimport shutil\nimport sys\nimport tomllib",
-                     "launcher generator Python environment import")
+        c = once(c, import_anchor, "from pathlib import Path\nimport os\nimport re, shutil, sys, tomllib",
+                 "build-common Python environment import")
         java_anchor = """        (java_dir / f"{saf['activity']}.java").write_text(java_src)
 """
         java_add = java_anchor + """        # EFFECTCRAFT_DEEPSEEK_SINGLE_APK_V1: both Kotlin components live in the host APK.
@@ -92,7 +88,7 @@ def main() -> None:
             (ai_dir / ai_file).write_bytes(source_file.read_bytes())
 """
         c = once(c, java_anchor, java_add, "launcher Kotlin source staging")
-        launcher.write_text(c, encoding="utf-8")
+        common.write_text(c, encoding="utf-8")
 
     # Make llama.cpp's Android library compatible with the host app's API 28 minimum and
     # the mobile memory target already chosen for this project.
@@ -182,9 +178,9 @@ def main() -> None:
 }}"""
     plugins_new = """plugins {{
     id 'com.android.application' version '{GRADLE_PLUGIN_VERSION}'
-    id 'org.jetbrains.kotlin.android' version '2.0.21'
+    id 'org.jetbrains.kotlin.android' version '2.3.21'
 }}"""
-    if "org.jetbrains.kotlin.android' version '2.0.21'" not in g:
+    if "org.jetbrains.kotlin.android' version '2.3.21'" not in g:
         g = once(g, plugins_old, plugins_new, "Kotlin Android application plugin")
 
     dep_anchor = "    implementation 'androidx.games:games-activity:4.4.0'\n"
@@ -196,7 +192,7 @@ def main() -> None:
         g = once(g, dep_anchor, dep_add, "DeepSeek inference runtime dependencies")
 
     bom_old = "implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')"
-    bom_new = "implementation platform('org.jetbrains.kotlin:kotlin-bom:2.0.21')"
+    bom_new = "implementation platform('org.jetbrains.kotlin:kotlin-bom:2.3.21')"
     if bom_old in g:
         g = once(g, bom_old, bom_new, "Kotlin BOM alignment")
 
@@ -217,9 +213,9 @@ project(':ai-runtime').projectDir = file('{ai_runtime_project_dir}')
     catalog_target = gradle_dir / "gradle" / "libs.versions.toml"
     catalog_target.parent.mkdir(parents=True, exist_ok=True)
     catalog_text = catalog_source.read_text(encoding="utf-8")
-    catalog_text = catalog_text.replace('agp = "8.13.2"', 'agp = "8.7.3"')
-    catalog_text = catalog_text.replace('kotlin = "2.3.0"', 'kotlin = "2.0.21"')
-    if 'agp = "8.7.3"' not in catalog_text or 'kotlin = "2.0.21"' not in catalog_text:
+    catalog_text = catalog_text.replace('agp = "8.13.2"', 'agp = "9.2.1"')
+    catalog_text = catalog_text.replace('kotlin = "2.3.0"', 'kotlin = "2.3.21"')
+    if 'agp = "9.2.1"' not in catalog_text or 'kotlin = "2.3.21"' not in catalog_text:
         raise SystemExit("Could not align the embedded llama.cpp version catalog with the host Android Gradle Plugin.")
     catalog_target.write_text(catalog_text, encoding="utf-8")
 """
