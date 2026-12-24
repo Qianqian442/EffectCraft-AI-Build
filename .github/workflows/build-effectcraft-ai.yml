@@ -119,6 +119,16 @@ on:
       - '.github/scripts/add_capcraft_home_layout_switcher.py'
       - '.github/scripts/add_native_layout_host_handoff.py'
       - '.github/scripts/wire_native_layout_ui.py'
+      - '.github/scripts/add_community_layout_effects.py'
+      - '.github/scripts/inventory_capcraft_concat_effects.py'
+      - '.github/scripts/verify_community_layout_effects.py'
+      - '.github/scripts/build_shared_effect_catalog.py'
+      - '.github/scripts/tests/test_community_plugin_capacity.py'
+      - '.github/patches/community_capcraft_concat.rs'
+      - '.github/patches/community_capcraft_reelfx.rs'
+      - '.github/FOUR_EDITOR_COMMUNITY_EFFECT_MIGRATION.md'
+      - '.github/SHARED_EFFECT_CATALOG_AND_NATIVE_EDITORS.md'
+      - 'docs/SHARED_EFFECT_RUNTIME_BRIDGE.md'
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/scripts/install_nova_android_effect_runtime.py'
       - '.github/scripts/integrate_nova_native_effects.py'
@@ -1021,6 +1031,41 @@ jobs:
           grep -Fq 'open_native_layout: Some' artcraft/lib/launcher_generator.py
           grep -Fq 'poll_native_layout_result: Some' artcraft/lib/launcher_generator.py
           echo "EffectCraft has native Activity launch/result hooks; existing editor toolbar positions are unchanged."
+
+      - name: Check out the pinned CapCraft Forge effect renderer source
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 6983266305cbbed8930a15f2e7502315504ad460
+          path: capcraft-forge
+
+      - name: Port CapCraft ReelFX and Concat WGSL into Ae's shared effect registry
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          BUILD_ASSETS_DIR: ${{ github.workspace }}/build-assets
+          CAPCRAFT_FORGE_DIR: ${{ github.workspace }}/capcraft-forge
+          CONCAT_EFFECTS_INVENTORY_OUT: ${{ runner.temp }}/concat-effects-inventory.json
+          CARGO_BUILD_JOBS: '2'
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            build-assets/.github/scripts/add_community_layout_effects.py \
+            build-assets/.github/scripts/inventory_capcraft_concat_effects.py \
+            build-assets/.github/scripts/verify_community_layout_effects.py
+          python3 -m unittest discover -s build-assets/.github/scripts/tests -p 'test_community_plugin_capacity.py' -v
+          python3 build-assets/.github/scripts/inventory_capcraft_concat_effects.py
+          python3 build-assets/.github/scripts/add_community_layout_effects.py
+          python3 build-assets/.github/scripts/add_community_layout_effects.py
+          python3 build-assets/.github/scripts/verify_community_layout_effects.py
+          test -s "${CONCAT_EFFECTS_INVENTORY_OUT}"
+          grep -Fq 'EFFECTCRAFT_CAPCRAFT_FORGE_REELFX_V1' "$EFFECTCRAFT_DIR/crates/effects/src/community_capcraft_reelfx.rs"
+          grep -Fq 'EFFECTCRAFT_CAPCRAFT_CONCAT_WGSL_V1' "$EFFECTCRAFT_DIR/crates/effects/src/community_capcraft_concat.rs"
+          git -C "$EFFECTCRAFT_DIR" diff --check
+          cargo test -p effectcraft-effects
+          cargo check -p effectcraft-engine
+          echo "Validated native CapCraft ReelFX and supported Concat WGSL adapters in the shared Ae registry."
+
 
       - name: Download Box64 BOX32 Android ARM64 runtime
         uses: actions/download-artifact@v4
