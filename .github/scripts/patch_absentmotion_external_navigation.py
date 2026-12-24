@@ -120,8 +120,32 @@ def patch_update_check(root: Path) -> None:
     source = path.read_text(encoding="utf-8")
     if MARKER in source and "links.openUri" not in source:
         return
-    source = source.replace("import androidx.compose.ui.platform.LocalUriHandler\n", "")
-    pattern = r"@Composable\ninternal fun OutdatedHint\(outdated: Outdated\?, modifier: Modifier = Modifier\) \{.*?\n\}"
+    source = "\n".join(
+        line for line in source.splitlines()
+        if line.strip() != "import androidx.compose.ui.platform.LocalUriHandler"
+    ) + "\n"
+    signature = "internal fun OutdatedHint("
+    start = source.find(signature)
+    if start < 0:
+        raise SystemExit("UpdateCheck: OutdatedHint composable was not found.")
+    annotation = source.rfind("@Composable", 0, start)
+    if annotation < 0:
+        raise SystemExit("UpdateCheck: OutdatedHint composable annotation was not found.")
+    body = source.find("{", start)
+    if body < 0:
+        raise SystemExit("UpdateCheck: OutdatedHint function body was not found.")
+    depth = 0
+    end = -1
+    for index in range(body, len(source)):
+        if source[index] == "{":
+            depth += 1
+        elif source[index] == "}":
+            depth -= 1
+            if depth == 0:
+                end = index + 1
+                break
+    if end < 0:
+        raise SystemExit("UpdateCheck: OutdatedHint function braces are unbalanced.")
     new = """// AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1
 @Composable
 internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
@@ -130,9 +154,7 @@ internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
         Text(stringResource(R.string.update_outdated, outdated.installed, outdated.newest), color = Am.Navy)
     }
 }"""
-    source, count = re.subn(pattern, new, source, count=1, flags=re.S)
-    if count != 1:
-        raise SystemExit("UpdateCheck: could not safely replace the external outdated-update action.")
+    source = source[:annotation] + new + source[end:]
     if "links.openUri" in source or "LocalUriHandler" in source:
         raise SystemExit("UpdateCheck still exposes an external browser jump.")
     path.write_text(source, encoding="utf-8")
