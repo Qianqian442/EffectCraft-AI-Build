@@ -337,6 +337,10 @@ new = old + (
     '    "acFrameDuration": "float acFrameDuration;",\n'
     '    "acIterationCount": "int acIterationCount;",\n'
     '    "acRascunho": "int acRascunho;",\n'
+    '    "acCamera3D": "int acCamera3D;",\n'
+    '    "acCameraInvVP": "float4x4 acCameraInvVP;",\n'
+    '    "acCameraOlho": "float3 acCameraOlho;",\n'
+    '    "acCameraOlhoNova": "float3 acCameraOlhoNova;",\n'
 )
 if source.count(old) != 1:
     raise SystemExit("pinned converter Nova AUTO uniform anchor changed")
@@ -382,13 +386,13 @@ if source.count(old) != 1:
 source = source.replace(old, new, 1)
 
 old = '    used = set(toks) | {w for line in setup for w in re.findall(r"\\w+", line)} | set(vert.toks if vert else ())\n'
-new = old + '    screen_geometry = {"acTela", "acParaTela", "acCamadaParaTela"}\n    if used & screen_geometry and not screen_stage:\n        raise OutOfScope("requires native screen-stage layer geometry")\n'
+new = old + '    screen_geometry = {"acParaTela", "acCamadaParaTela"}\n    if used & screen_geometry and not screen_stage:\n        raise OutOfScope("requires native screen-stage layer geometry")\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter screen-stage guard anchor changed")
 source = source.replace(old, new, 1)
 
 old = '    head.append("float2 _ac_pixel(float2 uv) { return float2(uv.x, %suv.y) * screen.zw; }" % fy)\n'
-new = old + '    if screen_stage and "acTela" in used:\n        head.append("float2 acTela(float2 uv) { return uv; }")\n    if "acBufferNoPonto" in used:\n        head.append("float2 acBufferNoPonto(float2 uv) { float3 p = toLayer * float3(screen.xy + _ac_pixel(uv), 1.0); float2 n = (p.xy / p.z) / max(layer, float2(1.0)); return float2(n.x, %sn.y); }" % fy)\n'
+new = old + '    if "acTela" in used:\n        head.append("float2 acTela(float2 uv) { return uv; }")\n    if "acBufferNoPonto" in used:\n        head.append("float2 acBufferNoPonto(float2 uv) { float3 p = toLayer * float3(screen.xy + _ac_pixel(uv), 1.0); float2 n = (p.xy / p.z) / max(layer, float2(1.0)); return float2(n.x, %sn.y); }" % fy)\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter acTela helper anchor changed")
 source = source.replace(old, new, 1)
