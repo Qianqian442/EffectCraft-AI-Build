@@ -10,6 +10,8 @@ on:
       - '.github/scripts/wire_native_layout_ui.py'
       - '.github/scripts/add_ae_puppet_time_controls.py'
       - '.github/scripts/verify_ae_puppet_time_controls.py'
+      - 'vendor/effectcraft/crates/ui-egui/src/workspace_state.rs'
+      - 'vendor/effectcraft/crates/ui-egui/src/workspace_state/tests.rs'
       - '.github/scripts/add_community_layout_effects.py'
       - '.github/scripts/inventory_capcraft_concat_effects.py'
       - '.github/scripts/verify_community_layout_effects.py'
@@ -125,3 +127,7 @@ jobs:
       - name: Type-check native effect engine startup
         working-directory: upstream/effectcraft
         run: cargo check -p effectcraft-engine
+
+      - name: Test native workspace persistence and legacy AM migration
+        working-directory: upstream/effectcraft
+        run: cargo test -p effectcraft-ui-egui legacy_am_imitation_workspace_is_removed_without_losing_other_saved_layouts
