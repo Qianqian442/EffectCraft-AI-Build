@@ -65,6 +65,52 @@ def patch_home_and_brand(root: Path) -> None:
                             AiGpuRow()
                         }'''
         source = replace_once(source, old_advanced, new_advanced, "remove duplicate AM automatic update setting")
+        source = replace_once(
+            source,
+            "import androidx.compose.ui.platform.LocalUriHandler\\n",
+            "",
+            "remove external support-page link handler",
+        )
+        source = replace_once(
+            source,
+            "import app.absentmotion.ui.adaptive.AppLogo\\n",
+            "",
+            "remove independent AM brand logo",
+        )
+        source = replace_once(
+            source,
+            "            AppLogo(56.dp)",
+            """            Box(Modifier.size(56.dp).clip(RoundedCornerShape(13.dp)).background(Am.HomeAccent), contentAlignment = Alignment.Center) {
+                Text("Ae", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            } // """ + MARKER,
+            "use Ae brand mark in embedded AM settings",
+        )
+        support_start = "@Composable\\nprivate fun SupportCard(onCrashLogs: () -> Unit) {"
+        support_end = "\\n@Composable\\nprivate fun Page("
+        a = source.find(support_start)
+        b = source.find(support_end, a + len(support_start)) if a >= 0 else -1
+        if a < 0 or b < 0:
+            raise SystemExit("Cannot safely locate embedded AM SupportCard().")
+        if "local-only crash log entry" not in source[a:b]:
+            replacement = """@Composable
+private fun SupportCard(onCrashLogs: () -> Unit) {
+    // """ + MARKER + """: keep local diagnostics; external report/Discord jumps belong to Ae.
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Am.Card)) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = onCrashLogs).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Badge("alert", Color(0xFF8A8F98), 36)
+            Spacer(Modifier.width(14.dp))
+            Text(stringResource(R.string.crash_logs), Modifier.weight(1f), color = Am.HomeInk, fontSize = 15.sp)
+            Icon(icon("chev"), null, Modifier.size(18.dp), tint = Am.HomeMid)
+        }
+    }
+}
+
+"""
+            replacement = replacement.replace(
+                "keep local diagnostics; external report/Discord jumps belong to Ae.",
+                "local-only crash log entry",
+            )
+            source = source[:a] + replacement + source[b:]
         settings.write_text(source, encoding="utf-8")
     check = settings.read_text(encoding="utf-8")
     if 'Text("AbsentMotion"' in check or "Updates.check(context" in check or "settings.autoUpdateCheck" in check:
@@ -99,6 +145,43 @@ internal fun UpdateSettings(settings: AppSettings) {
     }
 }'''
         source = replace_once(source, old, new, "remove update controls from embedded AM drawer")
+        source = replace_once(
+            source,
+            'internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "report", "discord", "crash")',
+            'internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "crash")',
+            "remove external support destinations from default settings drawer",
+        )
+        source = replace_once(
+            source,
+            'internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition")',
+            'internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition")',
+            "preserve only local drawer customization choices",
+        ) if 'internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition")' not in source else source
+        report_block = '''        "report" -> {
+            val links = LocalUriHandler.current
+            val found = rememberReportLinks()
+            Row(Modifier.padding(horizontal = 6.dp).fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Pill(stringResource(R.string.settings_report_issue), PanelColor, Am.HomeInk, Modifier.weight(1f).fillMaxHeight(), pad = 8.dp) { runCatching { links.openUri(found.form) } }
+                Pill(stringResource(R.string.settings_suggest_feature), PanelColor, Am.HomeInk, Modifier.weight(1f).fillMaxHeight(), pad = 8.dp) { runCatching { links.openUri(found.feature) } }
+            }
+        }
+        "discord" -> {
+            val links = LocalUriHandler.current
+            val found = rememberReportLinks()
+            Text(
+                stringResource(R.string.join_discord),
+                Modifier.padding(horizontal = 6.dp).clickable { runCatching { links.openUri(found.discord) } }.padding(horizontal = 15.dp, vertical = 10.dp),
+                color = Am.HomeInk, fontSize = 13.sp, textDecoration = TextDecoration.Underline,
+            )
+        }
+'''
+        source = replace_once(source, report_block, "", "remove report/Discord external quick drawer actions")
+        source = replace_once(
+            source,
+            'internal fun quickGap(last: String?, id: String): Boolean = last != null && id != "discord" && last != "discord"',
+            'internal fun quickGap(last: String?, id: String): Boolean = last != null',
+            "remove Discord-specific drawer spacing",
+        )
         drawer.write_text(source, encoding="utf-8")
 
 
