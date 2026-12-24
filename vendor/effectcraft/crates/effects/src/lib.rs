@@ -44,6 +44,8 @@ mod noise;
 mod noise2;
 mod noise3;
 mod nova_native;
+#[cfg(target_os = "android")]
+mod nova_runtime;
 mod city_sdf;
 mod point_cloud3d;
 mod stylize_port;
@@ -769,6 +771,17 @@ pub fn registry() -> &'static [EffectSpec] {
 }
 
 /// A built-in effect or a registered plug-in by id.
+/// True when an Android Nova GLES effect samples the pre-effect composition backdrop.
+#[cfg(target_os = "android")]
+pub fn nova_uses_composition_input(id: &str) -> bool {
+    nova_runtime::uses_composition_input(id)
+}
+/// Desktop builds do not bundle the Android-only Nova GLES runtime.
+#[cfg(not(target_os = "android"))]
+pub fn nova_uses_composition_input(_id: &str) -> bool {
+    false
+}
+
 pub fn find(id: &str) -> Option<&'static EffectSpec> {
     registry().iter().find(|s| s.id == id).or_else(|| plugin::plugins().into_iter().find(|s| s.id == id))
 }

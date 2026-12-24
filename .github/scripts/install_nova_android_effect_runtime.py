@@ -183,6 +183,25 @@ def patch_effect_registry(effectcraft: Path) -> None:
             "Android Nova runtime module declaration",
         )
 
+    nova_api = """/// Whether an Android Nova effect samples the pre-effect composition backdrop.
+#[cfg(target_os = "android")]
+pub fn nova_uses_composition_input(id: &str) -> bool {
+    nova_runtime::uses_composition_input(id)
+}
+#[cfg(not(target_os = "android"))]
+pub fn nova_uses_composition_input(_id: &str) -> bool {
+    false
+}
+
+"""
+    if "pub fn nova_uses_composition_input(" not in source:
+        source = replace_once(
+            source,
+            "pub fn find(id: &str) -> Option<&'static EffectSpec> {",
+            nova_api + "pub fn find(id: &str) -> Option<&'static EffectSpec> {",
+            "Nova composition input query API",
+        )
+
     old_find = """pub fn find(id: &str) -> Option<&'static EffectSpec> {
     registry().iter().find(|s| s.id == id).or_else(|| plugin::plugins().into_iter().find(|s| s.id == id))
 }"""
@@ -300,6 +319,26 @@ pub fn is_catalog_only(id: &str) -> bool {
         runtime.write_text(runtime_source, encoding="utf-8")
 
 
+def patch_nova_composition_backdrop(effectcraft: Path) -> None:
+    path = effectcraft / "crates/render/src/pipeline.rs"
+    source = path.read_text(encoding="utf-8")
+    marker = "AE_NOVA_COMPOSITION_BACKDROP_SOURCE_V1"
+    if marker not in source:
+        old = """        let needs_original =
+            fx.groups().take(limit).any(|g| g.enabled && matches!(&g.kind, GroupKind::Effect { effect } if effect == "ec.channel.cccomposite"));
+"""
+        new = """        // AE_NOVA_COMPOSITION_BACKDROP_SOURCE_V1: comp samplers use the real
+        // pre-effect composition buffer on adjustment layers only.
+        let needs_original =
+            fx.groups().take(limit).any(|g| g.enabled && matches!(&g.kind, GroupKind::Effect { effect }
+                if effect == "ec.channel.cccomposite"
+                    || (adjustment && effectcraft_effects::nova_uses_composition_input(effect))
+            ));
+"""
+        source = replace_once(source, old, new, "Nova adjustment-layer composition backdrop capture")
+        path.write_text(source, encoding="utf-8")
+
+
 def patch_effects_presets_browser(effectcraft: Path) -> None:
     """Show every Nova catalogue row in Ae, but never apply an unrenderable metadata row."""
     path = effectcraft / "crates/ui-egui/src/panels/effects_presets.rs"
@@ -374,11 +413,13 @@ def main() -> None:
     patch_effect_host_time_range(effectcraft)
     patch_workspace_lints(effectcraft)
     patch_effect_registry(effectcraft)
+    patch_nova_composition_backdrop(effectcraft)
     patch_effects_presets_browser(effectcraft)
 
     lib = (effectcraft / "crates/effects/src/lib.rs").read_text(encoding="utf-8")
     runtime = (effectcraft / "crates/effects/src/nova_runtime.rs").read_text(encoding="utf-8")
     host = (effectcraft / "crates/render/src/fx_host.rs").read_text(encoding="utf-8")
+    pipeline = (effectcraft / "crates/render/src/pipeline.rs").read_text(encoding="utf-8")
     build = (effectcraft / "crates/effects/build.rs").read_text(encoding="utf-8")
     effects_presets = (effectcraft / "crates/ui-egui/src/panels/effects_presets.rs").read_text(encoding="utf-8")
     required = (
@@ -421,6 +462,8 @@ def main() -> None:
         raise SystemExit("The Ae browser must expose all metadata-only Nova catalogue rows.")
     if "pub fn find_for_browser(" not in lib or "pub fn is_catalog_only(" not in lib:
         raise SystemExit("The Ae browser must distinguish catalogue cards from applicable renderers.")
+    if "pub fn nova_uses_composition_input(" not in lib or "AE_NOVA_COMPOSITION_BACKDROP_SOURCE_V1" not in pipeline:
+        raise SystemExit("Nova comp samplers require explicit adjustment-layer composition backdrop wiring.")
     for token in ("!catalogue_only", "&& !catalogue_only", "待接入"):
         if token not in effects_presets:
             raise SystemExit("The Ae native effects browser can apply a metadata-only Nova row: " + token)

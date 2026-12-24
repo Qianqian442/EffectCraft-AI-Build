@@ -151,6 +151,47 @@ class NovaLayerTextureContractTests(unittest.TestCase):
                     MODULE.single_pass_runtime_texture_ids([content, node], "nova.effect.external_asset")
                 )
 
+    def test_comp_sampler_is_a_distinct_pre_effect_composition_source(self):
+        content = ET.fromstring('<texture id="inputImg" src="content"/>')
+        comp = ET.fromstring('<texture id="comp" srcType="comp"/>')
+        self.assertTrue(MODULE.is_supported_composition_texture(comp))
+        self.assertEqual(
+            MODULE.single_pass_runtime_texture_ids([content, comp], "nova.effect.blend_color_burn"),
+            ["inputImg", "comp"],
+        )
+        self.assertEqual(
+            MODULE.runtime_texture_source("nova.effect.blend_color_burn", comp),
+            "Composition",
+        )
+
+    def test_comp_sampler_rejects_external_paths_and_unknown_attributes(self):
+        cases = [
+            '<texture id="comp" srcType="comp" path="../background.png"/>',
+            '<texture id="comp" src="comp" srcType="content"/>',
+            '<texture id="comp" srcType="comp" optional="true"/>',
+        ]
+        for raw in cases:
+            with self.subTest(raw=raw):
+                self.assertFalse(MODULE.is_supported_composition_texture(ET.fromstring(raw)))
+        content = ET.fromstring('<texture id="inputImg" src="content"/>')
+        external = ET.fromstring(cases[0])
+        self.assertIsNone(
+            MODULE.single_pass_runtime_texture_ids([content, external], "nova.effect.external_comp")
+        )
+
+    def test_comp_only_sampler_is_not_a_valid_effect_input(self):
+        comp = ET.fromstring('<texture id="comp" srcType="comp"/>')
+        self.assertIsNone(MODULE.single_pass_runtime_texture_ids([comp], "nova.effect.comp_only"))
+
+    def test_comp_effect_is_adjustment_layer_only(self):
+        root = Path(__file__).resolve().parents[1]
+        pipeline = (root / "vendor/effectcraft/crates/render/src/pipeline.rs").read_text(encoding="utf-8")
+        installer = (root / ".github/scripts/install_nova_android_effect_runtime.py").read_text(encoding="utf-8")
+        self.assertIn("adjustment && effectcraft_effects::nova_uses_composition_input(effect)", pipeline)
+        self.assertIn("AE_NOVA_COMPOSITION_BACKDROP_SOURCE_V1", pipeline)
+        self.assertIn("def patch_nova_composition_backdrop", installer)
+        self.assertIn("Nova comp samplers require explicit adjustment-layer composition backdrop wiring", installer)
+
     def test_layer_texture_source_requires_unique_ids_and_exact_content_input(self):
         duplicate = make_textures(
             'id="inputImg" src="layer" empty="transparent"',

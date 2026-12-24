@@ -607,8 +607,13 @@ impl<'a> Renderer<'a> {
         }
         // Capture once, before preceding effects can expand or replace the input. An
         // adjustment stack's original is the comp below, not its solid source.
+        // AE_NOVA_COMPOSITION_BACKDROP_SOURCE_V1: comp samplers use the actual
+        // pre-effect composition buffer on adjustment layers only.
         let needs_original =
-            fx.groups().take(limit).any(|g| g.enabled && matches!(&g.kind, GroupKind::Effect { effect } if effect == "ec.channel.cccomposite"));
+            fx.groups().take(limit).any(|g| g.enabled && matches!(&g.kind, GroupKind::Effect { effect }
+                if effect == "ec.channel.cccomposite"
+                    || (adjustment && effectcraft_effects::nova_uses_composition_input(effect))
+            ));
         let mut original = None;
         if needs_original {
             target.cpu(&mut |buf| {

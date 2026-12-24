@@ -18,6 +18,7 @@ enum TextureSource {
     CityEnvironment,
     SolidBlack,
     SolidWhite,
+    Composition,
 }
 
 
@@ -37,6 +38,8 @@ fn resolve_sampler_texture_binding(
             .ok_or_else(|| format!("Nova bundled environment sampler {} was not prepared", sampler_name)),
         Some(TextureSource::SolidBlack | TextureSource::SolidWhite) => buffers.get(sampler_name).copied()
             .ok_or_else(|| format!("Nova bundled solid sampler {} was not prepared", sampler_name)),
+        Some(TextureSource::Composition) => buffers.get(sampler_name).copied()
+            .ok_or_else(|| format!("Nova composition sampler {} was not prepared", sampler_name)),
         None => Ok(input_texture),
     }
 }
@@ -240,6 +243,17 @@ pub(super) fn nova_multipass_allocation_is_safe(
 
 fn leak(value: String) -> &'static str {
     Box::leak(value.into_boxed_str())
+}
+
+pub(super) fn uses_composition_input(effect_id: &str) -> bool {
+    runnable_manifests().iter().zip(NOVA_DEFINITIONS.iter()).any(|(manifest, definition)| {
+        manifest.id == effect_id
+            && definition.textures.iter().any(|texture| matches!(texture.source, TextureSource::Composition))
+    })
+}
+
+fn composition_backdrop_is_available(adjustment_layer: bool, original_buffer_available: bool) -> bool {
+    adjustment_layer && original_buffer_available
 }
 
 fn runnable_manifests() -> &'static Vec<PluginManifest> {
@@ -571,27 +585,47 @@ fn prepare_layer_textures(
                 && ctx.params.get(texture.name).and_then(Value::as_layer).is_some()
         })
         .count();
-    if !nova_layer_texture_host_memory_is_safe(buf.img.width, buf.img.height, selected_layer_count) {
-        return Err("Nova selected layer textures exceed the safe Android host-memory budget; lower the preview resolution or use fewer layer inputs".to_string());
+    let composition_texture_count = definition.textures.iter()
+        .filter(|texture| matches!(texture.source, TextureSource::Composition))
+        .count();
+    let original = ctx.env.host.and_then(|host| host.original());
+    if composition_texture_count > 0
+        && !composition_backdrop_is_available(ctx.adjustment, original.is_some())
+    {
+        return Err("Nova comp texture inputs require an adjustment layer and the real pre-effect composition buffer".to_string());
+    }
+    if !nova_layer_texture_host_memory_is_safe(
+        buf.img.width, buf.img.height, selected_layer_count + composition_texture_count,
+    ) {
+        return Err("Nova auxiliary layer/composition textures exceed the safe Android host-memory budget; lower preview resolution or reduce external inputs".to_string());
     }
     let mut resolved = HashMap::new();
     for texture in definition.textures {
-        if !matches!(texture.source, TextureSource::Layer) {
-            continue;
-        }
-        let Some(other) = ctx.layer_param(texture.name, true) else {
-            if texture.empty_transparent {
-                continue;
+        let image = match texture.source {
+            TextureSource::Layer => {
+                let Some(other) = ctx.layer_param(texture.name, true) else {
+                    if texture.empty_transparent {
+                        continue;
+                    }
+                    return Err(format!(
+                        "Nova effect requires a source layer for texture {}",
+                        texture.name
+                    ));
+                };
+                crate::util::fit_layer(ctx, buf, &other, true)
             }
-            return Err(format!(
-                "Nova effect requires a source layer for texture {}",
-                texture.name
-            ));
+            TextureSource::Composition => {
+                let source = original.ok_or_else(|| format!(
+                    "Nova composition sampler {} has no pre-effect composition buffer",
+                    texture.name
+                ))?;
+                crate::util::fit_buffer(source, buf.img.width, buf.img.height, buf.offset, buf.scale)
+            }
+            _ => continue,
         };
-        let image = crate::util::fit_layer(ctx, buf, &other, true);
         if image.width != buf.img.width || image.height != buf.img.height {
             return Err(format!(
-                "Nova layer texture {} did not match the current effect buffer",
+                "Nova auxiliary texture {} did not match the current effect buffer",
                 texture.name
             ));
         }
@@ -874,6 +908,14 @@ mod tests {
             resolve_sampler_texture_binding(Some(TextureSource::SolidBlack), "black", 11, &buffers),
             Err("Nova bundled solid sampler black was not prepared".to_string()),
         );
+    }
+
+    #[test]
+    fn composition_backdrop_requires_adjustment_layer_and_original_buffer() {
+        assert!(composition_backdrop_is_available(true, true));
+        assert!(!composition_backdrop_is_available(false, true));
+        assert!(!composition_backdrop_is_available(true, false));
+        assert!(!composition_backdrop_is_available(false, false));
     }
 
     #[test]

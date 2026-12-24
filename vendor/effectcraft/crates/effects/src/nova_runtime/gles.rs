@@ -526,7 +526,7 @@ impl GlesState {
                 TextureSource::SolidWhite => self.create_input_texture(
                     1, 1, &[1.0, 1.0, 1.0, 1.0], texture.filter, &mut temp,
                 )?,
-                TextureSource::Layer => {
+                TextureSource::Layer | TextureSource::Composition => {
                     if let Some(pixels) = layer_textures.get(texture.name) {
                         let expected = (width as usize)
                             .checked_mul(height as usize)
@@ -541,7 +541,7 @@ impl GlesState {
                             1, 1, &[0.0, 0.0, 0.0, 0.0], texture.filter, &mut temp,
                         )?
                     } else {
-                        return Err(format!("Nova effect requires a selected layer for {}", texture.name));
+                        return Err(format!("Nova effect requires a prepared {:?} texture for {}", texture.source, texture.name));
                     }
                 }
             };

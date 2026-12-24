@@ -590,6 +590,26 @@ CITY_SDF_PARAM_LABELS = {
 }
 
 
+def is_supported_composition_texture(node: ET.Element) -> bool:
+    """A comp sampler reads the pre-effect composition backdrop, never the current input alias."""
+    source = texture_source_type(node)
+    return (
+        source == "comp"
+        and not (node.get("src") and node.get("srcType") and node.get("src") != node.get("srcType"))
+        and not (set(node.attrib) - {"id", "src", "srcType", "label"})
+    )
+
+
+def effect_requires_composition_input(xml_root: ET.Element | None) -> bool:
+    if xml_root is None:
+        return False
+    params_node = xml_root.find("params")
+    return any(
+        node.tag.lower() == "texture" and is_supported_composition_texture(node)
+        for node in (list(params_node) if params_node is not None else [])
+    )
+
+
 def bundled_image_texture_source(node: ET.Element) -> str | None:
     """Map only the source SDK's fixed black/white image constants; no arbitrary paths."""
     if node.get("srcType") != "image":
@@ -631,6 +651,10 @@ def single_pass_runtime_texture_ids(
             node for node in textures
             if bundled_image_texture_source(node) is not None
         ]
+        composition_nodes = [
+            node for node in textures
+            if is_supported_composition_texture(node)
+        ]
         # A fragment shader may legitimately declare multiple aliases of the
         # current content frame (including srcType="content" from AM-style XML).
         # Each alias is independently validated, uniquely named, and bound by
@@ -638,7 +662,7 @@ def single_pass_runtime_texture_ids(
         # aliases receive a transparent 1x1 fallback.
         if not content_nodes or single_pass_content_texture_ids(content_nodes) is None:
             return None
-        if len(content_nodes) + len(layer_nodes) + len(solid_image_nodes) != len(textures):
+        if len(content_nodes) + len(layer_nodes) + len(solid_image_nodes) + len(composition_nodes) != len(textures):
             return None
         if any(not is_supported_layer_texture(node) for node in layer_nodes):
             return None
@@ -667,6 +691,8 @@ def runtime_texture_source(effect_id: str, node: ET.Element) -> str:
     solid_image = bundled_image_texture_source(node)
     if solid_image is not None:
         return solid_image
+    if is_supported_composition_texture(node):
+        return "Composition"
     if texture_source_type(node) == "layer":
         return "Layer"
     return "Buffer"
@@ -1890,7 +1916,7 @@ def main() -> int:
                     "category": category_label,
                     "version": "catalogue",
                     "author": "Nova effect catalogue metadata",
-                    "description": "已收录到统一目录；渲染后端尚待单独授权实现与验证。",
+                    "description": ("需要添加到调整图层；此效果读取效果栈之前的下方合成画面。" if effect_requires_composition_input(xml_root) else "已收录到统一目录；渲染后端尚待单独授权实现与验证。"),
                     "params": params,
                 }
                 if len({p["id"] for p in params}) != len(params):
@@ -2193,6 +2219,7 @@ def main() -> int:
                     "pass_count": pass_count,
                     "execution_class": execution_class,
                     "params": params,
+                    "requires_adjustment_layer": effect_requires_composition_input(xml_root),
                     "layer_params": [
                         {
                             "id": node.get("id", ""),
