@@ -48,12 +48,14 @@ pub fn looks_like_plugin_archive(path: &str) -> bool {
         let Ok(entry) = archive.by_index(index) else { continue };
         if entry.is_dir() { continue; }
         let Ok(name) = entry.name() else { continue };
+        let lower_name = name.as_ref().to_ascii_lowercase();
         let extension = Path::new(name.as_ref())
             .extension()
             .and_then(|value| value.to_str())
             .unwrap_or_default()
             .to_ascii_lowercase();
-        if PLUGIN_EXTENSIONS.contains(&extension.as_str()) {
+        let bundle_resource = lower_name.contains(".plugin/") || lower_name.contains(".bundle/");
+        if PLUGIN_EXTENSIONS.contains(&extension.as_str()) || bundle_resource {
             return true;
         }
     }
