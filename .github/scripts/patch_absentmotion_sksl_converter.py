@@ -512,6 +512,81 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter hue-disc wheel mapping anchor changed")
 source = source.replace(old, new, 1)
 
+# Composition backdrop reads are supported by AM's native `backdrop` child.
+# Resolve its dimensions to the scene size and preserve integer pixel-center sampling.
+old = '    src = re.sub(r"\\btextureSize\\s*\\(\\s*inputImg\\s*,\\s*0\\s*\\)", "int2(acScreenSize)", src)\\n'
+new = old + '    src = re.sub(r"\\btextureSize\\s*\\(\\s*(?:comp|backdrop)\\s*,\\s*0\\s*\\)", "int2(acScreenSize)", src)\\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter backdrop-size normalization anchor changed")
+source = source.replace(old, new, 1)
+
+old = 'READS = ("texture2DCv", "texture2D", "texture", "texture2DLod", "textureLod")'
+new = 'READS = ("texture2DCv", "texture2D", "texture", "texture2DLod", "textureLod", "_ac_texelFetch")'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter integer-fetch read-list anchor changed")
+source = source.replace(old, new, 1)
+
+# A direct texelFetch(coord, lod) is Nova's implicit current-image fetch wrapper.
+old = '            if not other and not texture_ref(first, textures):\\n'
+new = (
+    '            if t == "_ac_texelFetch" and not other and not texture_ref(first, textures):\\n'
+    '                if len(args) not in (1, 2) or (len(args) == 2 and args[1] != ["0"]):\\n'
+    '                    raise Unsupported("implicit texelFetch only supports LOD 0")\\n'
+    '                out += ["_ac_texelFetch", "("] + args + [")"]\\n'
+    '                reads = True\\n'
+    '                i = close + 1\\n'
+    '                continue\\n'
+    + old
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter implicit texelFetch anchor changed")
+source = source.replace(old, new, 1)
+
+# Backdrop integer reads use a separate child helper; other non-content integer
+# samplers remain blocked until their exact coordinate/format contracts exist.
+old = '                kind, child, _ = others[other]\\n'
+new = old + (
+    '                if t == "_ac_texelFetch":\\n'
+    '                    if kind != "comp" or len(args) != 3 or args[2] != ["0"]:\\n'
+    '                        raise OutOfScope("integer texelFetch is supported only for the composition backdrop at LOD 0")\\n'
+    '                    out += ["_ac_texelFetch_backdrop", "("] + args[1] + [")"]\\n'
+    '                    children.add(child)\\n'
+    '                    i = close + 1\\n'
+    '                    continue\\n'
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter backdrop texelFetch branch anchor changed")
+source = source.replace(old, new, 1)
+
+# Preserve input-image integer texelFetch semantics rather than changing them to linear texture().
+old = '            else:\\n                out += ["_ac_tex", "("] + args[1] + [")"]\\n                reads = True\\n'
+new = (
+    '            else:\\n'
+    '                if t == "_ac_texelFetch":\\n'
+    '                    if len(args) not in (2, 3) or (len(args) == 3 and args[2] != ["0"]):\\n'
+    '                        raise Unsupported("content texelFetch only supports LOD 0")\\n'
+    '                    out += ["_ac_texelFetch", "("] + args[1:] + [")"]\\n'
+    '                else:\\n'
+    '                    out += ["_ac_tex", "("] + args[1] + [")"]\\n'
+    '                reads = True\\n'
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter input texelFetch preservation anchor changed")
+source = source.replace(old, new, 1)
+
+# The generated backdrop child is composition-sized; sample exact pixel centers.
+old = '    for kind, child in children:\\n        if kind == "image":\\n'
+new = old
+# Insert the helper after both child helper variants have been emitted.
+tail = '            head.append(f"float4 _ac_tex_{child}(float2 uv) {{ return float4({child}.eval(screen.xy + clamp(_ac_pixel(uv), float2(0.5), screen.zw - 0.5))); }}")\\n'
+tail_new = tail + (
+    '    if ("texture", "backdrop") in children and "_ac_texelFetch_backdrop" in used:\\n'
+    '        head.append("float4 _ac_texelFetch_backdrop(int2 p) { return _ac_tex_backdrop((float2(p) + 0.5) / max(screen.zw, float2(1.0))); }")\\n'
+)
+if source.count(tail) != 1:
+    raise SystemExit("pinned converter backdrop fetch helper insertion anchor changed")
+source = source.replace(tail, tail_new, 1)
+
 path.write_text(source, encoding="utf-8")
 
 import os, re
@@ -1244,6 +1319,26 @@ if bias_wheel_params[0].get("default") != [60.0, 0.9, -0.2]:
     raise SystemExit(f"Legacy bias wheel defaults changed: {bias_wheel_params}")
 if bias_wheel_uniforms != ["uniform float3 tint;"]:
     raise SystemExit(f"Legacy bias wheel uniform changed: {bias_wheel_uniforms}")
+
+# AM's composition backdrop is a real child shader. Keep texelFetch pixel-center
+# semantics while routing it to the native backdrop child and scene dimensions.
+backdrop_translation = convert.translate(
+    "void main() { ivec2 T = textureSize(comp, 0); vec4 c = texelFetch(comp, ivec2(3, 2), 0); fragColor = c; }",
+    {}, {"inputImg"}, [], {},
+    others={"comp": ("comp", "backdrop", ["acScreenSize"])},
+)
+if "textureSize" in backdrop_translation.toks or "acScreenSize" not in backdrop_translation.toks:
+    raise SystemExit(f"backdrop textureSize was not mapped to the scene size: {backdrop_translation.toks}")
+if "backdrop" not in backdrop_translation.children or "_ac_texelFetch_backdrop" not in backdrop_translation.toks:
+    raise SystemExit(f"backdrop integer fetch did not retain the backdrop child: {backdrop_translation.toks}")
+backdrop_sksl = convert.build_sksl(
+    backdrop_translation.toks, [], [], backdrop_translation.reads, True,
+    [("texture", "backdrop")],
+)
+if "uniform shader backdrop;" not in backdrop_sksl or "float4 _ac_texelFetch_backdrop(int2 p)" not in backdrop_sksl:
+    raise SystemExit("native backdrop integer-fetch uniform/helper was not generated")
+if "backdrop.eval(screen.xy" not in backdrop_sksl:
+    raise SystemExit("native backdrop integer-fetch helper is not sampling the backdrop child")
 
 print("Native AM converter compatibility regressions passed.")
 
