@@ -903,6 +903,20 @@ jobs:
         with:
           path: build-assets
 
+      - name: Install native workspace persistence and legacy AM migration
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          SOURCE_DIR="build-assets/vendor/effectcraft/crates/ui-egui/src"
+          TARGET_DIR="$EFFECTCRAFT_DIR/crates/ui-egui/src"
+          install -D -m 0644 "$SOURCE_DIR/workspace_state.rs" "$TARGET_DIR/workspace_state.rs"
+          install -D -m 0644 "$SOURCE_DIR/workspace_state/tests.rs" "$TARGET_DIR/workspace_state/tests.rs"
+          grep -Fq 'EFFECTCRAFT_MIGRATE_LEGACY_AM_IMITATION_WORKSPACE_V1' "$TARGET_DIR/workspace_state.rs"
+          grep -Fq 'legacy_am_imitation_workspace_is_removed_without_losing_other_saved_layouts' "$TARGET_DIR/workspace_state/tests.rs"
+          cd "$EFFECTCRAFT_DIR"
+          cargo test -p effectcraft-ui-egui legacy_am_imitation_workspace_is_removed_without_losing_other_saved_layouts
+
       - name: Verify Nova archive and generate the shared 1,991-effect catalogue
         shell: bash
         run: |
