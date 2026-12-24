@@ -398,12 +398,6 @@ private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
             "// " + MARKER + ": embedded AM identity card; no second updater controls.",
         )
         source = source[:a] + replacement + source[b:]
-        source = replace_once(
-            source,
-            'internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "crash")',
-            'internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "crash")',
-            "confirm drawer destinations are local-only",
-        ) if False else source
         drawer.write_text(source, encoding="utf-8")
 
 
