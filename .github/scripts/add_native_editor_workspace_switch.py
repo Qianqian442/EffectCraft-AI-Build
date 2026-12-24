@@ -247,7 +247,7 @@ def verify(root: Path) -> None:
         raise SystemExit("Unfinished NV must not have a launch action.")
     # AM is a separate upstream Activity. If no legacy egui AM Home exists, do not
     # manufacture or require a second, imitation AM Home workbench.
-    if "native_editor = Some("am")" in home:
+    if 'native_editor = Some("am")' in home:
         for editor_id in ('"am"', '"capcraft"'):
             if f'native_editor = Some({editor_id})' not in home or "crate::native_editors::launch(editor_id)" not in home:
                 raise SystemExit(f"AM Home: missing native Activity launch for {editor_id}")
