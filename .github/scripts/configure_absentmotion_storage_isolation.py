@@ -177,6 +177,8 @@ fun amExternalFilesDir(context: Context): File? =
         root / "shared/kotlin",
         root / "android/src/main/kotlin",
         root / "android/src/foss/kotlin",
+        root / "android/src/debug/kotlin",
+        root / "android/src/release/kotlin",
     )
     files = [
         path for directory in source_dirs for path in directory.rglob("*.kt")
