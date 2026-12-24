@@ -168,94 +168,79 @@ def patch_update_runtime(root: Path) -> None:
     # disable release polling, stale-release hints, and app-update UI actions.
     update = root / "shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt"
     source = update.read_text(encoding="utf-8")
-    if MARKER not in source:
-        source = replace_once(
-            source,
-            "    fun atStart(context: Context, settings: AppSettings) {\n"
-            "        if (checkedAtStart) return\n"
-            "        checkedAtStart = true\n"
-            "        check(context, settings, manual = false)\n"
-            "    }",
-            "    // " + MARKER + ": no standalone AM release polling in the Ae host.\n"
-            "    @Suppress(\"UNUSED_PARAMETER\")\n"
-            "    fun atStart(context: Context, settings: AppSettings) { checkedAtStart = true }",
-            "disable AM automatic release polling",
-        )
-        source = replace_once(
-            source,
-            "    fun check(context: Context, settings: AppSettings, manual: Boolean) {\n"
-            "        if (manual && Updater.reveal()) return\n"
-            "        if (manual && checking) return\n"
-            "        if (manual) checking = true\n"
-            "        val current = installed(context)\n"
-            "        val from = source\n"
-            "        val app = context.applicationContext\n"
-            "        scope.launch {\n"
-            "            val (release, inApp) = withContext(Dispatchers.IO) {\n"
-            "                val release = try {\n"
-            "                    fetchLatest(from, quiet = !manual, cache = java.io.File(app.cacheDir, \"http\"))\n"
-            "                } catch (e: Exception) {\n"
-            "                    Log.i(\"AMUpdate\", \"update check failed: $e\")\n"
-            "                    null\n"
-            "                }\n"
-            "                release to (release?.apk == null || Updater.inApp(app, from))\n"
-            "            }\n"
-            "            release?.let { settings.rememberNewest(it.version, it.link) }\n"
-            "            val result = offerFor(answerFor(release, current), inApp)\n"
-            "            if (manual) checking = false\n"
-            "            if (manual || (result is UpdateAnswer.Available && !quiet)) answer = result\n"
-            "        }\n"
-            "    }",
-            "    // " + MARKER + ": disabled; Ae owns application release delivery.\n"
-            "    @Suppress(\"UNUSED_PARAMETER\")\n"
-            "    fun check(context: Context, settings: AppSettings, manual: Boolean) { checking = false; answer = null }",
-            "disable manual and automatic AM release checks",
-        )
-        source = replace_once(
-            source,
-            "internal fun outdatedNow(settings: AppSettings): Outdated? {\n"
-            "    val context = LocalContext.current\n"
-            "    return outdatedHint(settings.autoUpdateCheck, Updates.installed(context), settings.newestVersion, settings.newestLink)\n"
-            "}",
-            "// " + MARKER + ": release notices are managed by Ae.\n"
-            "@Composable\n"
-            "@Suppress(\"UNUSED_PARAMETER\")\n"
-            "internal fun outdatedNow(settings: AppSettings): Outdated? = null",
-            "disable cached AM update hints",
-        )
-        source = replace_once(
-            source,
-            "internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {\n"
-            "    outdated ?: return\n"
-            "    val links = LocalUriHandler.current\n"
-            "    Column(modifier.fillMaxWidth()) {\n"
-            "        Text(stringResource(R.string.update_outdated, outdated.installed, outdated.newest), color = Am.Navy)\n"
-            "        DialogPill(stringResource(R.string.update_download), Modifier.align(Alignment.End).padding(top = 8.dp), primary = false) { runCatching { links.openUri(outdated.link) } }\n"
-            "    }\n"
-            "}",
-            "@Composable\n"
-            "@Suppress(\"UNUSED_PARAMETER\")\n"
-            "internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit // " + MARKER,
-            "disable standalone AM update link hint",
-        )
-        source = replace_once(
-            source,
-            "internal fun UpdateAskDialog(settings: AppSettings) {",
-            "// " + MARKER + ": Ae owns update preference prompts.\n"
-            "@Composable\n"
-            "@Suppress(\"UNUSED_PARAMETER\")\n"
-            "internal fun UpdateAskDialog(settings: AppSettings) { return }\n\n"
-            "/*",
-            "disable standalone AM update preference dialog",
-        )
-        # The previous function body remains inside a closed comment until the
-        # next composable so no external update prompt can be rendered.
-        end = source.find("\n@Composable\ninternal fun WideUpdateCard")
-        start = source.find("/*", source.find("internal fun UpdateAskDialog"))
-        if end < 0 or start < 0:
-            raise SystemExit("Could not close the disabled AM update preference dialog block.")
-        source = source[:end] + "\n*/\n" + source[end:]
-        update.write_text(source, encoding="utf-8")
+    source = replace_once(
+        source,
+        "    fun atStart(context: Context, settings: AppSettings) {\n"
+        "        if (checkedAtStart) return\n"
+        "        checkedAtStart = true\n"
+        "        check(context, settings, manual = false)\n"
+        "    }",
+        "    // " + MARKER + ": standalone AM release polling is disabled in the Ae host.\n"
+        "    @Suppress(\"UNUSED_PARAMETER\")\n"
+        "    fun atStart(context: Context, settings: AppSettings) { checkedAtStart = true }",
+        "disable AM automatic release polling",
+    )
+    source = replace_once(
+        source,
+        "    fun check(context: Context, settings: AppSettings, manual: Boolean) {",
+        "    // " + MARKER + ": manual and automatic release checks are owned by Ae.\n"
+        "    @Suppress(\"UNUSED_PARAMETER\")\n"
+        "    fun check(context: Context, settings: AppSettings, manual: Boolean) { checking = false; answer = null }",
+        "disable manual and automatic AM release checks",
+    ) if "fun check(context: Context, settings: AppSettings, manual: Boolean) {" in source and "manual and automatic release checks are owned by Ae" not in source else source
+    old_outdated_now = """@Composable
+internal fun outdatedNow(settings: AppSettings): Outdated? {
+    val context = LocalContext.current
+    return outdatedHint(settings.autoUpdateCheck, Updates.installed(context), settings.newestVersion, settings.newestLink)
+}"""
+    new_outdated_now = """// """ + MARKER + """: release notices are managed by Ae.
+@Composable
+@Suppress("UNUSED_PARAMETER")
+internal fun outdatedNow(settings: AppSettings): Outdated? = null"""
+    source = replace_once(source, old_outdated_now, new_outdated_now, "disable cached AM update hints")
+    old_hint = """@Composable
+internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
+    outdated ?: return
+    val links = LocalUriHandler.current
+    Column(modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.update_outdated, outdated.installed, outdated.newest), color = Am.Navy)
+        DialogPill(stringResource(R.string.update_download), Modifier.align(Alignment.End).padding(top = 8.dp), primary = false) { runCatching { links.openUri(outdated.link) } }
+    }
+}"""
+    new_hint = """@Composable
+@Suppress("UNUSED_PARAMETER")
+internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit // """ + MARKER
+    source = replace_once(source, old_hint, new_hint, "disable standalone AM update link hint")
+    start = "@Composable\ninternal fun UpdateAskDialog(settings: AppSettings) {"
+    end = "\n@Composable\ninternal fun WideUpdateCard"
+    a = source.find(start)
+    b = source.find(end, a + len(start)) if a >= 0 else -1
+    if a < 0 or b < 0:
+        raise SystemExit("Cannot safely locate UpdateAskDialog() in the pinned source.")
+    if MARKER not in source[a:b]:
+        replacement = """// """ + MARKER + """: Ae owns update preference prompts.
+@Composable
+@Suppress("UNUSED_PARAMETER")
+internal fun UpdateAskDialog(settings: AppSettings) = Unit
+"""
+        source = source[:a] + replacement + source[b:]
+    update.write_text(source, encoding="utf-8")
+
+    dialog = root / "android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt"
+    source = dialog.read_text(encoding="utf-8")
+    start = "@Composable\ninternal fun UpdateDialog() {"
+    end = "\nprivate fun rememberUpdateNotifyAsk"
+    a = source.find(start)
+    b = source.find(end, a + len(start)) if a >= 0 else -1
+    if a < 0 or b < 0:
+        raise SystemExit("Cannot safely locate UpdateDialog() in the pinned source.")
+    if MARKER not in source[a:b]:
+        replacement = """// """ + MARKER + """: embedded AM does not download or install application APKs.
+@Composable
+internal fun UpdateDialog() = Unit
+"""
+        source = source[:a] + replacement + source[b:]
+        dialog.write_text(source, encoding="utf-8")
 
     manifest = root / "android/src/main/AndroidManifest.xml"
     source = manifest.read_text(encoding="utf-8")
