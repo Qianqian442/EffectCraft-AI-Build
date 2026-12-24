@@ -47,15 +47,22 @@ jobs:
           grep -Fq 'Text("am布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
           grep -Fq 'Text("am布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsPage.kt
           grep -Fq 'Text("am布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt
+          grep -Fq 'Text("am布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt
           grep -Fq 'android:label="am布局"' absentmotion/android/src/main/AndroidManifest.xml
           ! grep -Fq 'CommunityTab(fill' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
           ! grep -Fq 'TemplatesTab(version' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
           ! grep -Fq 'ToolsTab(fill' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
           ! grep -Fq 'settings.autoUpdateCheck' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsPage.kt
           ! grep -Fq 'Updates.check(' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt
-          ! grep -Fq 'found.discord' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt
           ! grep -Fq 'openUri(' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsPage.kt
+          ! grep -Fq 'openUri(' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt
+          ! grep -Fq 'found.discord' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt
+          ! grep -Fq 'PackUpdateAlert(settings)' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          ! grep -Fq 'Updater.atLaunch(' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          ! grep -Fq 'Updater.resumed(' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
           ! grep -Fq 'REQUEST_INSTALL_PACKAGES' absentmotion/android/src/main/AndroidManifest.xml
+          ! grep -Fq 'android.permission.CAMERA' absentmotion/android/src/main/AndroidManifest.xml
+          ! grep -Fq 'android.permission.RECORD_AUDIO' absentmotion/android/src/main/AndroidManifest.xml
           ! grep -Fq 'android:name=".ui.home.UpdateService"' absentmotion/android/src/main/AndroidManifest.xml
           test -s absentmotion/LICENSE
           git -C absentmotion diff --check
