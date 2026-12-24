@@ -191,7 +191,7 @@ fun amExternalFilesDir(context: Context): File? =
         if path.name != "AmStorage.kt"
         and not any(part in {"test", "androidTest", "build"} for part in path.parts)
     ]
-    qualifier = r'((?:this@[A-Za-z_][A-Za-z0-9_]*|(?:this\.)?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)'
+    qualifier = r'((?:this@[A-Za-z_][A-Za-z0-9_]*|(?:this\.)?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*))'
     path_patterns = (
         (re.compile(qualifier + r'\.filesDir\b'), "amFilesDir"),
         (re.compile(qualifier + r'\.cacheDir\b'), "amCacheDir"),
