@@ -594,10 +594,16 @@ fn prepare_layer_textures(
     {
         return Err("Nova comp texture inputs require an adjustment layer and the real pre-effect composition buffer".to_string());
     }
+    // Charge each fitted external sampler plus the single retained composition
+    // snapshot captured by the render pipeline for this adjustment-layer stack.
+    let composition_source_copy_count = if composition_texture_count > 0 { 1 } else { 0 };
+    let auxiliary_host_copy_count = selected_layer_count
+        .saturating_add(composition_texture_count)
+        .saturating_add(composition_source_copy_count);
     if !nova_layer_texture_host_memory_is_safe(
-        buf.img.width, buf.img.height, selected_layer_count + composition_texture_count,
+        buf.img.width, buf.img.height, auxiliary_host_copy_count,
     ) {
-        return Err("Nova auxiliary layer/composition textures exceed the safe Android host-memory budget; lower preview resolution or reduce external inputs".to_string());
+        return Err("Nova auxiliary layer/composition inputs and the retained composition snapshot exceed the safe Android host-memory budget; lower the preview resolution or reduce external inputs".to_string());
     }
     let mut resolved = HashMap::new();
     for texture in definition.textures {
@@ -921,7 +927,9 @@ mod tests {
     #[test]
     fn selected_layer_texture_host_buffers_are_bounded_for_mobile_memory() {
         assert!(nova_layer_texture_host_memory_is_safe(1920, 1080, 1));
+        assert!(nova_layer_texture_host_memory_is_safe(1280, 720, 2));
         assert!(nova_layer_texture_host_memory_is_safe(1280, 720, 3));
+        // A 1080p comp sampler needs both the retained original and fitted copy (>64 MiB).
         assert!(!nova_layer_texture_host_memory_is_safe(1920, 1080, 2));
         assert!(!nova_layer_texture_host_memory_is_safe(3840, 2160, 1));
         assert!(!nova_layer_texture_host_memory_is_safe(1280, 720, 9));
