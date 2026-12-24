@@ -55,6 +55,9 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
     if re.search(r"\btextureSize\s*\(", src):
         raise Unsupported("textureSize supports only declared samplers with literal LOD 0")
     src = re.sub(r"\btexelFetch\s*\(", "_ac_texelFetch(", src)
+    # Strip GLSL comments before inspecting integer literals: several Nova XML
+    # shaders document original 64-bit plug-in function addresses in comments.
+    src = strip_comments(src)
     declared_unsigned = set(re.findall(r"\buint\s+([A-Za-z_]\w*)\b", src))
     def normalize_nova_hex_integer(match):
         value = int(match.group(1), 16)
@@ -1188,6 +1191,16 @@ if "-1" not in hex_signed_text or "-2147483648" not in hex_signed_text:
     raise SystemExit(f"Nova signed 32-bit literals were not preserved: {hex_signed_text}")
 if "uint(65535)*uint(65536)+uint(65535)" not in hex_signed_text:
     raise SystemExit(f"Nova unsigned high-bit literal was not preserved: {hex_signed_text}")
+
+# Original Nova shader comments may contain 64-bit plugin addresses; they are not GLSL operands.
+comment_address_probe = convert.translate(
+    "void main() { uint c = 0xFFFFFFFFu; } // original plug-in function 0x1800d83e0\\n"
+    "/* original runtime entry 0x181044f6c and helper 0x1810301f0 */",
+    {}, set(), [], {},
+)
+comment_address_text = re.sub(r"\\s+", "", " ".join(comment_address_probe.toks))
+if "0x" in comment_address_text.lower() or "uint(65535)*uint(65536)+uint(65535)" not in comment_address_text:
+    raise SystemExit(f"hex addresses in Nova GLSL comments affected code literal conversion: {comment_address_text}")
 
 # An explicit int(uint(...)) cast of a high-bit word is signed, not an
 # out-of-range positive SkSL int constant.
