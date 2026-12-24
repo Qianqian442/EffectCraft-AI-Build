@@ -172,6 +172,20 @@ on:
       - '.github/scripts/build_gpuimage_compat_pack.py'
       - '.github/workflows/validate-gpuimage-compat.yml'
       - 'assets/free-materials/**'
+      - '.github/scripts/add_native_editor_workspace_switch.py'
+      - '.github/scripts/add_home_lan_account_gate.py'
+      - '.github/scripts/add_account_whitelist_local_cache.py'
+      - '.github/scripts/add_home_plugin_manager_remove_about.py'
+      - '.github/scripts/add_home_workbench_menu.py'
+      - '.github/scripts/inventory_absentmotion_effects.py'
+      - '.github/scripts/inventory_capcraft_concat_effects.py'
+      - '.github/scripts/build_shared_effect_catalog.py'
+      - '.github/scripts/audit_native_editor_sources.py'
+      - '.github/scripts/add_community_layout_effects.py'
+      - '.github/scripts/verify_community_layout_effects.py'
+      - '.github/patches/community_capcraft_concat.rs'
+      - '.github/patches/community_capcraft_reelfx.rs'
+      - '.github/workflows/validate-nova-editor-layouts.yml'
   workflow_dispatch:
     inputs:
       reuse_runtime_run_id:
