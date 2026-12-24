@@ -1062,6 +1062,7 @@ jobs:
           grep -Fq 'EFFECTCRAFT_CAPCRAFT_FORGE_REELFX_V1' "$EFFECTCRAFT_DIR/crates/effects/src/community_capcraft_reelfx.rs"
           grep -Fq 'EFFECTCRAFT_CAPCRAFT_CONCAT_WGSL_V1' "$EFFECTCRAFT_DIR/crates/effects/src/community_capcraft_concat.rs"
           git -C "$EFFECTCRAFT_DIR" diff --check
+          cd "$EFFECTCRAFT_DIR"
           cargo test -p effectcraft-effects
           cargo check -p effectcraft-engine
           echo "Validated native CapCraft ReelFX and supported Concat WGSL adapters in the shared Ae registry."
