@@ -66,4 +66,6 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Type-check the patched native UI crate
         working-directory: vendor/effectcraft
-        run: cargo check -p effectcraft-ui-egui
+        run: |
+          cargo check -p effectcraft-ui-egui
+          cargo test -p effectcraft-ui-egui home_screen_registers_its_controls
