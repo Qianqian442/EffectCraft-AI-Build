@@ -135,7 +135,10 @@ def patch_am_home_workbench(root: Path) -> None:
             # layout-switch button's comments/labels.
             function_start = source.find("fn show_am_portrait_home(")
             if function_start < 0:
-                raise SystemExit("Could not locate the AM portrait Home function.")
+                # The native AbsentMotion Activity owns its own Home/navigation.
+                # Do not synthesize a second AM Home UI inside the Ae egui process.
+                print("No legacy AM portrait Home exists; native AM Activity keeps its own Home surface.")
+                return
             function_end = source.find("\n}\n", function_start)
             pad_anchor = "    let pad = 14.0;"
             pad_index = source.find(pad_anchor, function_start)
