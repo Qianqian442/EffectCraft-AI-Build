@@ -3,12 +3,14 @@ name: Validate PR89 Frei0r Android carry-over
 on:
   pull_request:
     branches:
+      - main
       - integration/novaeditor-source-parts-audit-20261219
     paths:
       - '.github/scripts/build_frei0r_wasm_pack.py'
       - '.github/scripts/add_frei0r_wasm_tests.py'
       - '.github/scripts/restore_android_plugins.py'
       - '.github/workflows/build-effectcraft-ai.yml'
+      - '.github/workflows/validate-pr89-frei0r-carryover.yml'
       - 'vendor/frei0r/**'
   push:
     branches:
