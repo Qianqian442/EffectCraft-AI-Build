@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - feature/nova-editor-layout-family
+      - integration/pr89-main-sync-v2
     paths:
       - '.github/scripts/audit_open_source_effect_sources.py'
       - '.github/scripts/tests/test_audit_open_source_effect_sources.py'
