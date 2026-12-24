@@ -481,9 +481,9 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter bundled-effect parameter limit anchor changed")
 source = source.replace(old, new, 1)
 
-# Selected layer samplers are real child shaders supplied by the AM layer-input bridge.
-# They must not alias the effect input frame. The GLES runtime binds this uniform
-# from TextureSource::Layer using the selected layer or the declared transparent fallback.
+# Arbitrary selected-layer inputs are supported by Ae's dedicated Nova GLES host,
+# not by AbsentMotion 5.5.4 EffectDefinition. Keep them out of the AM SkSL catalog
+# until AM exposes a real layer-selector binding; never emit an unbound child shader.
 old = (
     '        if kind == "content":\n'
     '            content.add(ident)\n'
@@ -493,11 +493,18 @@ new = (
     '        if kind == "content":\n'
     '            content.add(ident)\n'
     '        elif kind == "layer":\n'
-    '            others[ident] = ("buffer", ident, ["acScreenSize"])\n'
+    '            raise OutOfScope("requires the selected-layer input bridge in Ae Nova GLES; AM 5.5.4 has no arbitrary layer selector")\n'
     '        elif kind == "comp":\n'
 )
 if source.count(old) != 1:
-    raise SystemExit("pinned converter selected-layer texture bridge anchor changed")
+    raise SystemExit("pinned converter selected-layer scope guard anchor changed")
+source = source.replace(old, new, 1)
+
+# Nova hue-disc is the same three-component colour-wheel control as AM wheel.
+old = '        if tag == "slider" and node.get("bias") == "true":\n            name = pid(ident)\n'
+new = '        if tag == "hue-disc" or (tag == "slider" and node.get("bias") == "true"):\n            name = pid(ident)\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter hue-disc wheel mapping anchor changed")
 source = source.replace(old, new, 1)
 
 path.write_text(source, encoding="utf-8")
@@ -1120,36 +1127,34 @@ except convert.Unsupported as exc:
 else:
     raise SystemExit("Nova converter exceeded the bundled 256-control safety bound")
 
-# A Nova src="layer" sampler is a real selected-layer shader input, not a
-# missing/unknown texture and never an alias of the current content frame.
+# A selected-layer source is intentionally out of scope for standard AM 5.5.4.
+# Ae's Nova GLES runtime separately binds TextureSource::Layer to the user-selected layer.
 layer_root = ET.fromstring(
     '<effect id="nova.effect.layer-bridge"><params>'
     '<texture id="inputImg" src="content"/>'
     '<texture id="layerMask" src="layer" label="Mask Layer" empty="transparent"/>'
-    '</params><shader><![CDATA[void main() { fragColor = texture(layerMask, vec2(0.5)); }]]></shader></effect>'
+    '</params></effect>'
 )
 layer_stage = convert.Stage(layer_root, None, 0, 1, None, {})
-layer_content, layer_others = convert.stage_textures(
-    layer_stage, {"stages": [layer_stage], "images": {}, "shrink": {}}, None,
+try:
+    convert.stage_textures(layer_stage, {"stages": [layer_stage], "images": {}, "shrink": {}}, None)
+except convert.OutOfScope as exc:
+    if "selected-layer input bridge in Ae Nova GLES" not in str(exc):
+        raise SystemExit(f"selected-layer AM scope reason changed: {exc}")
+else:
+    raise SystemExit("AM converter must not emit an unbound selected-layer shader")
+
+# Nova hue-disc maps losslessly to AM's native wheel parameter.
+hue_disc_root = ET.fromstring(
+    '<effect><params><hue-disc id="tint" label="Tone" default="120,0.8,0.25" /></params></effect>'
 )
-if layer_content != {"inputImg"}:
-    raise SystemExit(f"selected layer was incorrectly treated as the main content alias: {layer_content}")
-if layer_others.get("layerMask") != ("buffer", "layerMask", ["acScreenSize"]):
-    raise SystemExit(f"selected layer sampler did not retain its stable texture ID: {layer_others}")
-layer_translation = convert.translate(
-    "void main() { fragColor = texture(layerMask, vec2(0.5)); }",
-    {}, set(layer_content), [], {}, others=layer_others,
-)
-if "layerMask" not in layer_translation.children or "_ac_tex_layerMask" not in layer_translation.toks:
-    raise SystemExit(f"selected layer sampler was not emitted as a child shader: {layer_translation}")
-layer_sksl = convert.build_sksl(
-    layer_translation.toks, [], [], layer_translation.reads, False,
-    [("texture", "layerMask")],
-)
-if "uniform shader layerMask;" not in layer_sksl or "float4 _ac_tex_layerMask(float2 uv)" not in layer_sksl:
-    raise SystemExit("selected layer shader uniform/helper was not emitted for the AM GLES host")
-if "layerMask.eval(screen.xy" not in layer_sksl:
-    raise SystemExit("selected layer child shader does not sample in the AM input-buffer coordinate space")
+hue_params, hue_uniforms, _, _, _ = convert.convert_params(hue_disc_root, {})
+if len(hue_params) != 1 or hue_params[0].get("type") != "wheel":
+    raise SystemExit(f"Nova hue-disc was not mapped to AM wheel control: {hue_params}")
+if hue_params[0].get("default") != [120.0, 0.8, 0.25]:
+    raise SystemExit(f"Nova hue-disc default components were not preserved: {hue_params}")
+if hue_uniforms != ["uniform float3 tint;"]:
+    raise SystemExit(f"Nova hue-disc did not create the expected vec3 uniform: {hue_uniforms}")
 
 print("Native AM converter compatibility regressions passed.")
 
