@@ -113,6 +113,8 @@ private fun SupportCard(onCrashLogs: () -> Unit) {
             source = source[:a] + replacement + source[b:]
         settings.write_text(source, encoding="utf-8")
     check = settings.read_text(encoding="utf-8")
+    if "openUri(" in check or "LocalUriHandler" in check or "found.discord" in check:
+        raise SystemExit("The embedded AM settings page still exposes external support links.")
     if 'Text("AbsentMotion"' in check or "Updates.check(context" in check or "settings.autoUpdateCheck" in check:
         raise SystemExit("The AM SettingsPage still exposes the independent application updater.")
 
@@ -182,7 +184,85 @@ internal fun UpdateSettings(settings: AppSettings) {
             'internal fun quickGap(last: String?, id: String): Boolean = last != null',
             "remove Discord-specific drawer spacing",
         )
+        if "openUri(" in source or "found.discord" in source:
+            raise SystemExit("The embedded AM settings drawer still exposes external support links.")
         drawer.write_text(source, encoding="utf-8")
+
+    # About screen keeps licence and compatibility information, but all external
+    # brand/community destinations are removed from the embedded native layout.
+    about = root / "shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt"
+    source = about.read_text(encoding="utf-8")
+    start = "@Composable\nprivate fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: () -> Unit) {"
+    end = "\nprivate val RowShape"
+    a = source.find(start)
+    b = source.find(end, a + len(start)) if a >= 0 else -1
+    if a < 0 or b < 0:
+        raise SystemExit("Cannot safely locate embedded AM AboutPage().")
+    if "embedded about page" not in source[a:b]:
+        replacement = """@Composable
+private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: () -> Unit) {
+    val version = appVersion()
+    val context = LocalContext.current
+    val notes = remember { WhatsNewNotes.currentName(context) }
+    val wide = app.absentmotion.ui.adaptive.LocalAdaptiveSpace.current?.wide == true
+    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+        TitleBar(stringResource(R.string.settings_about), HomeIcons.Close, stringResource(R.string.action_close), onClose)
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 28.dp else 16.dp)) {
+                Spacer(Modifier.height(24.dp))
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val room = maxWidth
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.widthIn(max = room * 0.66f)) {
+                            Text("am布局", color = Am.Navy, fontSize = 26.sp, fontWeight = FontWeight.Bold) // """ + MARKER + """
+                            if (version.isNotEmpty()) Text(stringResource(if (Tier.compatible) R.string.about_version_compatible else R.string.about_version, version),
+                                Modifier.padding(top = 2.dp), color = Am.HomeMid, fontSize = 14.sp)
+                            if (notes != null) Box(
+                                Modifier.padding(top = 14.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(Am.Navy)
+                                    .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onWhatsNew).padding(horizontal = 20.dp, vertical = 10.dp),
+                                Alignment.Center,
+                            ) {
+                                Text(stringResource(R.string.whats_new_see, WhatsNewNotes.key(version) ?: notes), color = Am.OnNavy, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                        BoxWithConstraints(Modifier.weight(1f).padding(start = 16.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(minOf(maxWidth, 104.dp)).clip(RoundedCornerShape(22.dp)).background(Am.HomeAccent), contentAlignment = Alignment.Center) {
+                                Text("Ae", color = androidx.compose.ui.graphics.Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+                Body(stringResource(R.string.about_licence_line))
+                Spacer(Modifier.height(12.dp))
+                Body(stringResource(R.string.about_independent_note))
+                Spacer(Modifier.height(12.dp))
+                Body(stringResource(R.string.about_compatibility_note))
+                compatibleNote()?.let {
+                    Spacer(Modifier.height(12.dp))
+                    Body(it)
+                }
+                Spacer(Modifier.height(20.dp))
+                Row(
+                    Modifier.fillMaxWidth().height(44.dp).clip(RowShape).background(Am.Card).clickable(onClick = onLicences).padding(start = 15.dp, end = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.open_source_licences), Modifier.weight(1f), color = Am.HomeInk, fontSize = 14.sp)
+                    Icon(HomeIcons.ChevronRight, null, Modifier.size(24.dp), tint = Am.HomeMid)
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+"""
+        replacement = replacement.replace(
+            "// " + MARKER,
+            "// " + MARKER + ": embedded about page with Ae identity and local licence view only.",
+        )
+        source = source[:a] + replacement + source[b:]
+        about.write_text(source, encoding="utf-8")
 
     # The compact drawer's AppCard is a second entry point to AM release checks.
     drawer = root / "shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt"
