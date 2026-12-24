@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
 
 PIN = "5eac10104630ba40706b825e6ff6878e0e804a61"
@@ -153,12 +152,6 @@ internal fun UpdateSettings(settings: AppSettings) {
             'internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "crash")',
             "remove external support destinations from default settings drawer",
         )
-        source = replace_once(
-            source,
-            'internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition")',
-            'internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition")',
-            "preserve only local drawer customization choices",
-        ) if 'internal val QuickAll = QuickDefault + listOf("accent", "font", "duration", "vibration", "transition")' not in source else source
         report_block = '''        "report" -> {
             val links = LocalUriHandler.current
             val found = rememberReportLinks()
@@ -187,6 +180,9 @@ internal fun UpdateSettings(settings: AppSettings) {
         if "openUri(" in source or "found.discord" in source:
             raise SystemExit("The embedded AM settings drawer still exposes external support links.")
         drawer.write_text(source, encoding="utf-8")
+    drawer_check = drawer.read_text(encoding="utf-8")
+    if 'Text("AbsentMotion"' in drawer_check or "Updates.check(" in drawer_check or "settings.autoUpdateCheck" in drawer_check:
+        raise SystemExit("The embedded AM settings drawer still exposes a standalone identity/updater control.")
 
     # About screen keeps licence and compatibility information, but all external
     # brand/community destinations are removed from the embedded native layout.
@@ -263,6 +259,14 @@ private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: (
         )
         source = source[:a] + replacement + source[b:]
         about.write_text(source, encoding="utf-8")
+    about_check = about.read_text(encoding="utf-8")
+    start = about_check.find("@Composable\\nprivate fun AboutPage(")
+    end = about_check.find("\\nprivate val RowShape", start)
+    if start < 0 or end < 0:
+        raise SystemExit("Cannot verify embedded AboutPage source range.")
+    about_page = about_check[start:end]
+    if 'Text("AbsentMotion"' in about_page or "DiscordButton()" in about_page or "HOME_PAGE" in about_page or "WEBSITE" in about_page:
+        raise SystemExit("The embedded AboutPage still exposes the independent AM identity or external links.")
 
     # The compact drawer's AppCard is a second entry point to AM release checks.
     drawer = root / "shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt"
@@ -367,11 +371,6 @@ def patch_update_runtime(root: Path) -> None:
             "        Updater.resumed(this)\n        androidx.core.app.NotificationManagerCompat.from(this).cancel(app.absentmotion.ui.home.UPDATED_NOTIFICATION_ID)\n",
             "",
             "remove AM update installer resume",
-        )
-        source = source.replace(
-            "import app.absentmotion.ui.home.Updater\n",
-            "import app.absentmotion.ui.home.Updater\n",
-            1,
         )
         activity.write_text(source, encoding="utf-8")
 
