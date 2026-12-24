@@ -1306,7 +1306,23 @@ jobs:
                   assert definition.get("native") is True or bool(definition.get("sksl")), f"{source_id}: non-pending AM effect has no native renderer"
           converted = [item for item in linked if item.get("novaCompatibilityKind") == "source-converted-sksl"]
           assert len(converted) == first["native_sksl_converted_entries"], (len(converted), first)
-          assert all(item.get("novaSkSLValidated") is True and bool(item.get("sksl")) and isinstance(item.get("params"), list) for item in converted)
+          invalid_converted = []
+          for item in converted:
+              params = item.get("params")
+              sksl = item.get("sksl")
+              if not (item.get("novaSkSLValidated") is True and isinstance(sksl, str) and bool(sksl.strip()) and isinstance(params, list)):
+                  invalid_converted.append({
+                      "source_id": item.get("novaSourceId"),
+                      "key": item.get("key"),
+                      "validated": item.get("novaSkSLValidated"),
+                      "sksl_type": type(sksl).__name__,
+                      "sksl_length": len(sksl) if isinstance(sksl, str) else None,
+                      "params_type": type(params).__name__,
+                      "params_count": len(params) if isinstance(params, list) else None,
+                  })
+          if invalid_converted:
+              print("Invalid source-converted AM definitions: " + json.dumps(invalid_converted[:40], ensure_ascii=False))
+              raise AssertionError(f"{len(invalid_converted)} source-converted AM definitions failed renderer metadata checks")
           assert (effects / "licenses/NOVA-EFFECTS-MIT.txt").is_file()
           print("AM browser verified: all 1,991 Nova IDs/categories are indexed; source-converted SkSL effects passed native compile/lint.")
           print(f"AM native SkSL source conversions: {len(converted)}; remaining unmapped rows stay browseable and pending.")
