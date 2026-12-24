@@ -572,8 +572,8 @@ source = source.replace(old, new, 1)
 
 # Composition backdrop reads are supported by AM's native `backdrop` child.
 # Resolve its dimensions to the scene size and preserve integer pixel-center sampling.
-old = '    src = re.sub(r"\\btextureSize\\s*\\(\\s*inputImg\\s*,\\s*0\\s*\\)", "int2(acScreenSize)", src)\\n'
-new = old + '    src = re.sub(r"\\btextureSize\\s*\\(\\s*(?:comp|backdrop)\\s*,\\s*0\\s*\\)", "int2(acScreenSize)", src)\\n'
+old = '    src = re.sub(r"\\btextureSize\\s*\\(\\s*inputImg\\s*,\\s*0\\s*\\)", "int2(acScreenSize)", src)\n'
+new = old + '    src = re.sub(r"\\btextureSize\\s*\\(\\s*(?:comp|backdrop)\\s*,\\s*0\\s*\\)", "int2(acScreenSize)", src)\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter backdrop-size normalization anchor changed")
 source = source.replace(old, new, 1)
@@ -664,7 +664,7 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter source-pre buffer alias anchor changed")
 source = source.replace(old, new, 1)
 
-old = '    src = re.sub(r"\\btextureSize\\s*\\(\\s*inputImg\\s*,\\s*0\\s*\\)", "int2(acScreenSize)", src)\\n'
+old = '    src = re.sub(r"\\btextureSize\\s*\\(\\s*inputImg\\s*,\\s*0\\s*\\)", "int2(acScreenSize)", src)\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter source-input dimensions anchor changed")
 source = source.replace(old, old, 1)
