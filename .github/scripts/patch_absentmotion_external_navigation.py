@@ -117,7 +117,7 @@ def patch_update_dialog(root: Path) -> None:
 def patch_update_check(root: Path) -> None:
     path = root / "shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt"
     source = path.read_text(encoding="utf-8")
-    if MARKER in source:
+    if MARKER in source and "links.openUri" not in source:
         return
     source = replace_exact(
         source,
