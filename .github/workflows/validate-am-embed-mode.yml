@@ -74,6 +74,8 @@ jobs:
           grep -Fq '${context.packageName}.am.files' absentmotion/shared/kotlin/app/absentmotion/tools/custom/ToolRun.kt
           grep -Fq 'fun amFilesDir(context: Context)' absentmotion/shared/kotlin/app/absentmotion/library/AmStorage.kt
           grep -Fq 'fun amNoBackupFilesDir(context: Context)' absentmotion/shared/kotlin/app/absentmotion/library/AmStorage.kt
+          grep -Fq 'amExternalFilesDir(this)?.resolve("ai")' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          ! grep -Fq 'getExternalFilesDir(null)?.resolve("ai")' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
           grep -Fq 'this(amFilesDir(context)' absentmotion/shared/kotlin/app/absentmotion/library/ProjectStore.kt
           grep -Fq 'forPhone(amFilesDir(context))' absentmotion/shared/kotlin/app/absentmotion/library/MediaAccess.kt
           grep -Fq 'File(amFilesDir(context), "templates")' absentmotion/shared/kotlin/app/absentmotion/library/TemplateStore.kt
