@@ -10,6 +10,7 @@ on:
   push:
     branches:
       - feature/nova-editor-layout-family
+      - integration/pr89-main-sync-v2
     paths:
       - '.github/scripts/add_community_layout_effects.py'
       - '.github/scripts/verify_community_layout_effects.py'
