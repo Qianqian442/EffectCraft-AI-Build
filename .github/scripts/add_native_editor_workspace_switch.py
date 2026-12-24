@@ -97,6 +97,11 @@ def patch_am_home(root: Path) -> None:
     path = root / "crates/ui-egui/src/panels/home.rs"
     source = path.read_text(encoding="utf-8")
     old_state = "    let mut am_home_workspace: Option<&'static str> = None;\n"
+    if old_state not in source:
+        if "fn show_am_portrait_home(" not in source:
+            print("No legacy AM Home function; the pinned AM Activity owns its own navigation.")
+            return
+        raise SystemExit("AM Home exists but its workbench state anchor is missing.")
     new_state = old_state + "    let mut native_editor: Option<&'static str> = None;\n"
     source = once(source, old_state, new_state, "AM Home native editor selection state")
     old_menu = '''                tool_ui.strong("切换布局");
@@ -231,24 +236,29 @@ def register_bridge(root: Path) -> None:
 
 
 def verify(root: Path) -> None:
-    for path in ("crates/ui-egui/src/account.rs", "crates/ui-egui/src/panels/home.rs"):
-        source = (root / path).read_text(encoding="utf-8")
-        for editor_id in ('"am"', '"capcraft"'):
-            if f'native_editor = Some({editor_id})' not in source or "crate::native_editors::launch(editor_id)" not in source:
-                raise SystemExit(f"{path}: missing native Activity launch for {editor_id}")
     account = (root / "crates/ui-egui/src/account.rs").read_text(encoding="utf-8")
     home = (root / "crates/ui-egui/src/panels/home.rs").read_text(encoding="utf-8")
-    for fake in ("AM 竖屏布局", "CapCraft 原生编辑器（接入中）", "Nova 原生编辑器（源码待确认）", "NV 原生编辑器"):
-        if fake in account or fake in home:
-            raise SystemExit("An obsolete or fake workspace selector is still visible: " + fake)
+    for editor_id in ('"am"', '"capcraft"'):
+        if f'native_editor = Some({editor_id})' not in account or "crate::native_editors::launch(editor_id)" not in account:
+            raise SystemExit(f"Ae Home: missing native Activity launch for {editor_id}")
+    if account.count('add_enabled(false, egui::Button::new("NV 布局（开发中）"))') != 1:
+        raise SystemExit("Ae Home: only the unfinished NV layout button may be disabled.")
+    if 'native_editor = Some("nv")' in account:
+        raise SystemExit("Unfinished NV must not have a launch action.")
+    # AM is a separate upstream Activity. If no legacy egui AM Home exists, do not
+    # manufacture or require a second, imitation AM Home workbench.
+    if "native_editor = Some("am")" in home:
+        for editor_id in ('"am"', '"capcraft"'):
+            if f'native_editor = Some({editor_id})' not in home or "crate::native_editors::launch(editor_id)" not in home:
+                raise SystemExit(f"AM Home: missing native Activity launch for {editor_id}")
+        if home.count('add_enabled(false, egui::Button::new("NV 布局（开发中）"))') != 1:
+            raise SystemExit("AM Home: only the unfinished NV layout button may be disabled.")
+        if 'native_editor = Some("nv")' in home:
+            raise SystemExit("AM Home must not launch unfinished NV.")
     for source, label in ((account, "Ae Home"), (home, "AM Home")):
-        if source.count('add_enabled(false, egui::Button::new("NV 布局（开发中）"))') != 1:
-            raise SystemExit(f"{label}: only the unfinished NV layout button may be disabled.")
-        nv_launch_assignment = 'native_editor = Some(' + '"nv"' + ')'
-        if nv_launch_assignment in source:
-            raise SystemExit(f"{label}: unfinished NV must not have a launch action.")
-        if 'native_editor = Some("am")' not in source or 'native_editor = Some("capcraft")' not in source:
-            raise SystemExit(f"{label}: AM and CapCraft must remain enabled.")
+        for fake in ("AM 竖屏布局", "CapCraft 原生编辑器（接入中）", "Nova 原生编辑器（源码待确认）", "NV 原生编辑器"):
+            if fake in source:
+                raise SystemExit(f"{label}: an obsolete or fake workspace selector is still visible: {fake}")
     header = (root / "crates/ui-egui/src/header.rs").read_text(encoding="utf-8")
     if '"AM 竖屏布局".to_string()' in header:
         raise SystemExit("AM imitation page remains selectable under the AM name.")
@@ -263,7 +273,8 @@ def verify(root: Path) -> None:
         raise SystemExit("Android-only JNI/NDK context dependencies are missing.")
     if "ndk_context::android_context()" not in bridge or "JavaVM::from_raw" not in bridge:
         raise SystemExit("The native editor bridge does not obtain the real Android JavaVM.")
-    print("Verified Ae, AM and CapCraft remain selectable; only the unfinished NV layout button is disabled.")
+    print("Verified Ae Home launches genuine AM and CapCraft Activities; only NV remains disabled.")
+
 
 
 def main() -> None:
