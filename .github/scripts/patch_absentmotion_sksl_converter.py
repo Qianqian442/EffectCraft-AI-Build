@@ -437,7 +437,7 @@ new = """NOVA_AM_INTERNAL_NODEVIDEO_STAGES = {
 }
 
 def normalize_nova_transform_sample_count(source_id, generated_sksl):
-    """Nova Transform exposes sample count as float but consumes it as an integer loop bound."""
+    # Nova Transform exposes sample count as float but consumes it as an integer loop bound.
     if source_id != "nova.effect.transform":
         return generated_sksl
     old = "int n=bicubico?min(acAmostras_,6):acAmostras_;"
