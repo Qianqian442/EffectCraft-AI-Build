@@ -113,6 +113,41 @@ def patch_update_dialog(root: Path) -> None:
     path.write_text(source, encoding="utf-8")
     print("Patched UpdateDialog: external changelog/download-page jumps removed; in-app APK flow retained.")
 
+
+def patch_update_check(root: Path) -> None:
+    path = root / "shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt"
+    source = path.read_text(encoding="utf-8")
+    if MARKER in source:
+        return
+    source = replace_exact(
+        source,
+        "import androidx.compose.ui.platform.LocalUriHandler\\n",
+        "",
+        "remove external URI handler import from UpdateCheck",
+    )
+    old = """@Composable
+internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
+    outdated ?: return
+    val links = LocalUriHandler.current
+    Column(modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.update_outdated, outdated.installed, outdated.newest), color = Am.Navy)
+        DialogPill(stringResource(R.string.update_download), Modifier.align(Alignment.End).padding(top = 8.dp), primary = false) { runCatching { links.openUri(outdated.link) } }
+    }
+}"""
+    new = """// AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1
+@Composable
+internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
+    outdated ?: return
+    Column(modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.update_outdated, outdated.installed, outdated.newest), color = Am.Navy)
+    }
+}"""
+    source = replace_exact(source, old, new, "replace external outdated-update browser button with an informational hint")
+    if "LocalUriHandler" in source or "links.openUri" in source:
+        raise SystemExit("UpdateCheck still exposes an external browser jump.")
+    path.write_text(source, encoding="utf-8")
+    print("Patched UpdateCheck: informational version hint retained; external download jump removed.")
+
 def audit(root: Path) -> None:
     patterns = ("openUri(", "ACTION_VIEW", "Intent.ACTION_VIEW", "LocalUriHandler")
     matches: list[str] = []
@@ -132,6 +167,7 @@ def audit(root: Path) -> None:
     for relative in (
         "android/src/main/kotlin/app/absentmotion/ui/home/HelpScreen.kt",
         "android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt",
+        "shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt",
     ):
         source = (root / relative).read_text(encoding="utf-8")
         if MARKER not in source:
@@ -147,6 +183,7 @@ def main() -> None:
         raise SystemExit("AbsentMotion checkout is incomplete or missing its license/Android source.")
     patch_help(root)
     patch_update_dialog(root)
+    patch_update_check(root)
     audit(root)
 
 
