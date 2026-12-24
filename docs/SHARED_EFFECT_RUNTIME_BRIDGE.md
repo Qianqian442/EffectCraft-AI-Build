@@ -75,3 +75,10 @@ The currently verified optional runtime artifacts from successful Actions run `4
 - Existing saved Ae workspaces that use the obsolete imitation name `AM 竖屏` are migrated on load to the real Ae `Default` workspace. The obsolete named workspace is removed, other saved workspaces are preserved, and the original JSON is kept as `workspaces.old.json` before the migrated snapshot is written.
 - The migration has a regression test that checks the old file remains untouched until save, the backup contains the byte-identical original snapshot, and a separately named user workspace survives.
 - PR #89's vendored frei0r C filters are not included in this adapter. Their upstream `GPL-2.0-or-later` terms are separate from the CapCraft/ReelFX licensing set; they remain quarantined for independent source-distribution and Android WASM validation rather than being silently mixed into this APK.
+
+## Final PR #89 native-editor carry-over
+
+- The Ae Effects Controls panel exposes all five upstream Puppet pin tools for the native Puppet effect: Position, Advanced, Bend, Starch and Overlap. Selection switches the real viewer tool; pin placement remains on the existing `puppet.addPin` path.
+- Properties adds Time Remap, Freeze Frame and Time Reverse controls for footage/precomp layers using the existing native layer-time commands. The Time Remap scalar is drawn with the normal transform/property row so keyframe editing remains part of the existing engine pipeline.
+- The migration for old `AM 竖屏` saved workspaces is installed into the actual APK source tree (not merely stored in `vendor/`): on load it returns the active layout to Ae Default, removes only the obsolete fake workspace, preserves all other user layouts, and writes the original file to `workspaces.old.json` before the migrated snapshot is saved.
+- The dedicated workspace regression runs against the pinned EffectCraft source in both the native-layout validation workflow and the APK build.
