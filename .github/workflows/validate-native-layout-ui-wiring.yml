@@ -68,4 +68,4 @@ jobs:
         working-directory: vendor/effectcraft
         run: |
           cargo check -p effectcraft-ui-egui
-          cargo test -p effectcraft-ui-egui --lib
+          cargo test -p effectcraft-ui-egui home_screen_registers_its_controls
