@@ -82,7 +82,20 @@ def main() -> None:
             "ArtCraft modular Android launcher generator",
         )
         if MARKER in generator:
-            print("Android WASM plug-in auto-loading is already patched; nothing to change.")
+            expected_frei0r = (
+                "EFFECTCRAFT_ANDROID_FREI0R_GPL_SOURCE_V1",
+                'include_bytes!("../../../assets/frei0r/ec_frei0r_brightness.wasm")',
+                'include_bytes!("../../../assets/frei0r/ec_frei0r_invert0r.wasm")',
+                'include_bytes!("../../../assets/frei0r/ec_frei0r_posterize.wasm")',
+                'include_bytes!("../../../assets/frei0r/ec_frei0r_threshold0r.wasm")',
+                'include_bytes!("../../../assets/frei0r/ec_frei0r_saturat0r.wasm")',
+                'include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")',
+                'include_bytes!("../../../assets/frei0r/GPL-2.0-source.tar.gz")',
+            )
+            missing = [item for item in expected_frei0r if item not in generator]
+            if missing:
+                raise SystemExit("Android launcher has stale built-in WASM modules without complete Frei0r GPL source: " + "; ".join(missing))
+            print("Android WASM plug-in auto-loading and Frei0r GPL source are already patched.")
             return
 
         materials = effectcraft / "assets/free-materials"
@@ -115,8 +128,8 @@ def main() -> None:
     } else {
         // EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1
         // Match desktop startup: load every API-v1 WASM effect in <settings>/Plug-ins.
-        const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";
-        let bundled_modules: [(&str, &[u8]); 13] = [
+        const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";
+        let bundled_modules: [(&str, &[u8]); 19] = [
             ("ec_sapphire_glow.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_glow.wasm")),
             ("ec_sapphire_aura.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_aura.wasm")),
             ("ec_sapphire_lensflare.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_lensflare.wasm")),
@@ -130,6 +143,12 @@ def main() -> None:
             ("ec_rsmb_motion_blur.wasm", include_bytes!("../../../assets/rsmb-compat/ec_rsmb_motion_blur.wasm")),
             ("ec_looks_studio.wasm", include_bytes!("../../../assets/looks-compat/ec_looks_studio.wasm")),
             ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
+            ("ec_frei0r_brightness.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_brightness.wasm")),
+            ("ec_frei0r_invert0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_invert0r.wasm")),
+            ("ec_frei0r_posterize.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_posterize.wasm")),
+            ("ec_frei0r_threshold0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_threshold0r.wasm")),
+            ("ec_frei0r_saturat0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_saturat0r.wasm")),
+            ("ec_frei0r_contrast0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")),
         ];
         let legacy_rsmb_module = plugins_dir.join("ec_sapphire_motion.wasm");
         if legacy_rsmb_module.exists() {
@@ -157,6 +176,16 @@ def main() -> None:
             }
         }
 
+        // EFFECTCRAFT_ANDROID_FREI0R_GPL_SOURCE_V1
+        // Distribute the complete GPL license and Corresponding Source beside the bundled modules.
+        for (name, bytes) in [
+            ("Frei0r-GPL-2.0.txt", include_bytes!("../../../assets/frei0r/GPL-2.0.txt")),
+            ("Frei0r-GPL-2.0-source.tar.gz", include_bytes!("../../../assets/frei0r/GPL-2.0-source.tar.gz")),
+        ] {
+            if let Err(error) = std::fs::write(plugins_dir.join(name), bytes) {
+                log::warn!("Could not install Frei0r GPL compliance file {name}: {error}");
+            }
+        }
         // EFFECTCRAFT_ANDROID_FREE_MATERIALS_CC0_V1
         // Install original CC0 overlays without network access; the normal media importer
         // can add each file as an independent timeline layer.
@@ -272,7 +301,20 @@ def main() -> None:
         "ArtCraft Android EffectCraft launcher generator",
     )
     if MARKER in builder:
-        print("Android WASM plug-in auto-loading is already patched; nothing to change.")
+        expected_frei0r = (
+            "EFFECTCRAFT_ANDROID_FREI0R_GPL_SOURCE_V1",
+            'include_bytes!("../../../assets/frei0r/ec_frei0r_brightness.wasm")',
+            'include_bytes!("../../../assets/frei0r/ec_frei0r_invert0r.wasm")',
+            'include_bytes!("../../../assets/frei0r/ec_frei0r_posterize.wasm")',
+            'include_bytes!("../../../assets/frei0r/ec_frei0r_threshold0r.wasm")',
+            'include_bytes!("../../../assets/frei0r/ec_frei0r_saturat0r.wasm")',
+            'include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")',
+            'include_bytes!("../../../assets/frei0r/GPL-2.0-source.tar.gz")',
+        )
+        missing = [item for item in expected_frei0r if item not in builder]
+        if missing:
+            raise SystemExit("Android builder has stale built-in WASM modules without complete Frei0r GPL source: " + "; ".join(missing))
+        print("Android WASM plug-in auto-loading and Frei0r GPL source are already patched.")
         return
     materials = effectcraft / "assets/free-materials"
     required_materials = (
@@ -306,8 +348,8 @@ def main() -> None:
     } else {
         // EFFECTCRAFT_ANDROID_BUILTIN_EFFECTS_V1
         // Ship original compatibility and color-grading modules in the host APK itself.
-        const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";
-        let bundled_modules: [(&str, &[u8]); 13] = [
+        const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";
+        let bundled_modules: [(&str, &[u8]); 19] = [
             ("ec_sapphire_glow.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_glow.wasm")),
             ("ec_sapphire_aura.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_aura.wasm")),
             ("ec_sapphire_lensflare.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_lensflare.wasm")),
@@ -321,6 +363,12 @@ def main() -> None:
             ("ec_rsmb_motion_blur.wasm", include_bytes!("../../../assets/rsmb-compat/ec_rsmb_motion_blur.wasm")),
             ("ec_looks_studio.wasm", include_bytes!("../../../assets/looks-compat/ec_looks_studio.wasm")),
             ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
+            ("ec_frei0r_brightness.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_brightness.wasm")),
+            ("ec_frei0r_invert0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_invert0r.wasm")),
+            ("ec_frei0r_posterize.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_posterize.wasm")),
+            ("ec_frei0r_threshold0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_threshold0r.wasm")),
+            ("ec_frei0r_saturat0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_saturat0r.wasm")),
+            ("ec_frei0r_contrast0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")),
         ];
         // Remove the legacy RSMB file that older builds incorrectly stored in the Sapphire pack.
         let legacy_rsmb_module = plugins_dir.join("ec_sapphire_motion.wasm");
@@ -346,6 +394,16 @@ def main() -> None:
                 if let Err(error) = std::fs::write(&marker_path, BUILTIN_EFFECTS_VERSION) {
                     log::warn!("Could not record built-in effect pack version: {error}");
                 }
+            }
+        }
+        // EFFECTCRAFT_ANDROID_FREI0R_GPL_SOURCE_V1
+        // Distribute the complete GPL license and Corresponding Source beside the bundled modules.
+        for (name, bytes) in [
+            ("Frei0r-GPL-2.0.txt", include_bytes!("../../../assets/frei0r/GPL-2.0.txt")),
+            ("Frei0r-GPL-2.0-source.tar.gz", include_bytes!("../../../assets/frei0r/GPL-2.0-source.tar.gz")),
+        ] {
+            if let Err(error) = std::fs::write(plugins_dir.join(name), bytes) {
+                log::warn!("Could not install Frei0r GPL compliance file {name}: {error}");
             }
         }
         // EFFECTCRAFT_ANDROID_FREE_MATERIALS_CC0_V1
