@@ -1,0 +1,26 @@
+name: Validate Android non-empty export guard
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/add_android_gallery_export.py"
+      - "tests/test_android_nonempty_export_guard.py"
+      - ".github/workflows/validate-android-nonempty-export-guard.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  guard-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile export integration script
+        run: python -m py_compile .github/scripts/add_android_gallery_export.py
+      - name: Test non-empty output guard
+        run: python tests/test_android_nonempty_export_guard.py -v
