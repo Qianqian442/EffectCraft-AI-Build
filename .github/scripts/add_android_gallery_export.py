@@ -499,7 +499,7 @@ def patch_engine(effectcraft: Path) -> None:
     """Never mark a render Done unless its output is a real, non-empty file."""
     path = effectcraft / "crates/engine/src/render_queue.rs"
     source = path.read_text(encoding="utf-8")
-    marker = "        // EFFECTCRAFT_ANDROID_NONEMPTY_RENDER_OUTPUT_GUARD_V1"
+    marker = "            // EFFECTCRAFT_ANDROID_NONEMPTY_RENDER_OUTPUT_GUARD_V1"
     if marker not in source:
         old = """            match rr {
                 Ok(res) if mi == 0 => r = Ok(res),
