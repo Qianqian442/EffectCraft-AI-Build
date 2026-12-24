@@ -84,6 +84,11 @@ jobs:
               "scene.fps > 0",
               'name == "acIterationCount"',
               'name == "acRascunho"',
+              'name == "acCamera3D"',
+              'name == "acCameraInvVP"',
+              "v.assign(16, 0.0f)",
+              'name == "acCameraOlho"',
+              'name == "acCameraOlhoNova"',
           )
           for token in runtime_requirements:
               if token not in effects_cpp:
