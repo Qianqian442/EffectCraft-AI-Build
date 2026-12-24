@@ -184,6 +184,48 @@ internal fun UpdateSettings(settings: AppSettings) {
         )
         drawer.write_text(source, encoding="utf-8")
 
+    # The compact drawer's AppCard is a second entry point to AM release checks.
+    drawer = root / "shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt"
+    source = drawer.read_text(encoding="utf-8")
+    app_start = "@Composable\nprivate fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {"
+    app_end = "\n@Composable\nprivate fun QuickCard"
+    a = source.find(app_start)
+    b = source.find(app_end, a + len(app_start)) if a >= 0 else -1
+    if a < 0 or b < 0:
+        raise SystemExit("Cannot safely locate SettingsDrawer AppCard().")
+    if "embedded AM identity card" not in source[a:b]:
+        replacement = """@Composable
+private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
+    val context = LocalContext.current
+    val version = app.absentmotion.platform.appVersion().trim()
+    val notes = remember { WhatsNewNotes.currentName(context) != null }
+    Column(Modifier.padding(horizontal = 6.dp).fillMaxWidth().clip(PanelShape).background(PanelColor).padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Column(Modifier.widthIn(max = 180.dp).padding(end = 8.dp)) {
+                Text("am布局", color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1) // """ + MARKER + """
+                if (version.isNotEmpty()) Text(stringResource(R.string.about_version, version), color = Am.HomeMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (notes) {
+            Spacer(Modifier.height(10.dp))
+            Pill(stringResource(R.string.settings_whats_new), Am.Card, Am.HomeInk, onClick = onWhatsNew)
+        }
+    }
+}
+"""
+        replacement = replacement.replace(
+            "// " + MARKER,
+            "// " + MARKER + ": embedded AM identity card; no second updater controls.",
+        )
+        source = source[:a] + replacement + source[b:]
+        source = replace_once(
+            source,
+            'internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "crash")',
+            'internal val QuickDefault = listOf("app", "advanced", "theme", "language", "help", "tutorial", "about", "crash")',
+            "confirm drawer destinations are local-only",
+        ) if False else source
+        drawer.write_text(source, encoding="utf-8")
+
 
 def patch_update_runtime(root: Path) -> None:
     activity = root / "android/src/main/kotlin/app/absentmotion/MainActivity.kt"
@@ -195,6 +237,12 @@ def patch_update_runtime(root: Path) -> None:
             "import app.absentmotion.ui.home.UpdateService\n",
         ):
             source = replace_once(source, line, "", f"remove embedded AM updater import: {line.strip()}")
+        source = replace_once(
+            source,
+            '            Text("AbsentMotion", Modifier.padding(start = 8.dp), color = if (color.luminance() > 0.5f) Am.Navy else Am.OnDark, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)',
+            '            Text("am布局", Modifier.padding(start = 8.dp), color = if (color.luminance() > 0.5f) Am.Navy else Am.OnDark, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) // ' + MARKER,
+            "rename native desktop/header label for the embedded AM module",
+        )
         source = replace_once(
             source,
             "        Updater.calm = ::updateCalm\n        Updater.atLaunch(applicationContext, open = intent.action == UpdateService.OpenUpdate)\n",
