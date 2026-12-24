@@ -2,6 +2,7 @@
 """Prepare pinned AbsentMotion 5.5.4 as an Ae-embedded native layout."""
 from __future__ import annotations
 
+import re
 import os
 from pathlib import Path
 
@@ -16,6 +17,59 @@ def replace_once(source: str, old: str, new: str, label: str) -> str:
     if count != 1:
         raise SystemExit(f"{label}: expected exactly one source match, found {count}")
     return source.replace(old, new, 1)
+
+
+def namespace_local_preferences(root: Path) -> None:
+    """Avoid collisions with the Ae host when AM is packaged inside the same APK."""
+    pattern = re.compile(r'(\b(?:getSharedPreferences|preferencesDataStoreFile)\s*\(\s*(?:name\s*=\s*)?)(["\'])([^"\']+)\2')
+    changed = 0
+    visited = 0
+    directories = (
+        root / "shared/kotlin",
+        root / "android/src/main/kotlin",
+        root / "android/src/foss/kotlin",
+    )
+    for directory in directories:
+        if not directory.is_dir():
+            raise SystemExit(f"AbsentMotion source directory is missing: {directory}")
+        for path in directory.rglob("*.kt"):
+            if any(part in {"test", "androidTest", "build"} for part in path.parts):
+                continue
+            source = path.read_text(encoding="utf-8")
+            def prefix(match: re.Match[str]) -> str:
+                name = match.group(3)
+                return match.group(1) + match.group(2) + (name if name.startswith("ae_am_") else "ae_am_" + name) + match.group(2)
+            updated, count = pattern.subn(prefix, source)
+            if count:
+                visited += 1
+                changed += count
+                if updated != source:
+                    path.write_text(updated, encoding="utf-8")
+    # Verify every string-literal preference/data-store call that can be isolated
+    # by name has the AM namespace. Dynamic constants are left unchanged and are
+    # reported so a future adapter can handle them explicitly.
+    unprefixed: list[str] = []
+    dynamic: list[str] = []
+    call_pattern = re.compile(r'\b(?:getSharedPreferences|preferencesDataStoreFile)\s*\(\s*(?:name\s*=\s*)?([^,\s)]+)')
+    for directory in directories:
+        for path in directory.rglob("*.kt"):
+            if any(part in {"test", "androidTest", "build"} for part in path.parts):
+                continue
+            source = path.read_text(encoding="utf-8")
+            for match in call_pattern.finditer(source):
+                argument = match.group(1)
+                if argument.startswith(('"', "'")):
+                    if not argument[1:-1].startswith("ae_am_"):
+                        unprefixed.append(f"{path.relative_to(root)}:{source[:match.start()].count(chr(10))+1}: {argument}")
+                else:
+                    dynamic.append(f"{path.relative_to(root)}:{source[:match.start()].count(chr(10))+1}: {argument}")
+    if unprefixed:
+        raise SystemExit("Un-namespaced AM preference names remain:\n" + "\n".join(unprefixed[:30]))
+    print(f"Namespaced {changed} literal AM preferences/data stores across {visited} source files.")
+    if dynamic:
+        print("Dynamic preference-name calls retained for explicit review:")
+        for item in dynamic[:30]:
+            print("  " + item)
 
 
 def patch_home_and_brand(root: Path) -> None:
@@ -521,6 +575,7 @@ def main() -> None:
     root = Path(raw).resolve()
     if not (root / "LICENSE").is_file() or not (root / "android/src/main/AndroidManifest.xml").is_file():
         raise SystemExit("AbsentMotion checkout is incomplete or missing its license/manifest.")
+    namespace_local_preferences(root)
     patch_home_and_brand(root)
     patch_update_runtime(root)
 
