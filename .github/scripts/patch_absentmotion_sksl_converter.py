@@ -481,6 +481,25 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter bundled-effect parameter limit anchor changed")
 source = source.replace(old, new, 1)
 
+# Selected layer samplers are real child shaders supplied by the AM layer-input bridge.
+# They must not alias the effect input frame. The GLES runtime binds this uniform
+# from TextureSource::Layer using the selected layer or the declared transparent fallback.
+old = (
+    '        if kind == "content":\n'
+    '            content.add(ident)\n'
+    '        elif kind == "comp":\n'
+)
+new = (
+    '        if kind == "content":\n'
+    '            content.add(ident)\n'
+    '        elif kind == "layer":\n'
+    '            others[ident] = ("buffer", ident, ["acScreenSize"])\n'
+    '        elif kind == "comp":\n'
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter selected-layer texture bridge anchor changed")
+source = source.replace(old, new, 1)
+
 path.write_text(source, encoding="utf-8")
 
 import os, re
@@ -1100,6 +1119,37 @@ except convert.Unsupported as exc:
         raise SystemExit(f"Nova parameter upper-bound error changed: {exc}")
 else:
     raise SystemExit("Nova converter exceeded the bundled 256-control safety bound")
+
+# A Nova src="layer" sampler is a real selected-layer shader input, not a
+# missing/unknown texture and never an alias of the current content frame.
+layer_root = ET.fromstring(
+    '<effect id="nova.effect.layer-bridge"><params>'
+    '<texture id="inputImg" src="content"/>'
+    '<texture id="layerMask" src="layer" label="Mask Layer" empty="transparent"/>'
+    '</params><shader><![CDATA[void main() { fragColor = texture(layerMask, vec2(0.5)); }]]></shader></effect>'
+)
+layer_stage = convert.Stage(layer_root, None, 0, 1, None, {})
+layer_content, layer_others = convert.stage_textures(
+    layer_stage, {"stages": [layer_stage], "images": {}, "shrink": {}}, None,
+)
+if layer_content != {"inputImg"}:
+    raise SystemExit(f"selected layer was incorrectly treated as the main content alias: {layer_content}")
+if layer_others.get("layerMask") != ("buffer", "layerMask", ["acScreenSize"]):
+    raise SystemExit(f"selected layer sampler did not retain its stable texture ID: {layer_others}")
+layer_translation = convert.translate(
+    "void main() { fragColor = texture(layerMask, vec2(0.5)); }",
+    {}, set(layer_content), [], {}, others=layer_others,
+)
+if "layerMask" not in layer_translation.children or "_ac_tex_layerMask" not in layer_translation.toks:
+    raise SystemExit(f"selected layer sampler was not emitted as a child shader: {layer_translation}")
+layer_sksl = convert.build_sksl(
+    layer_translation.toks, [], [], layer_translation.reads, False,
+    [("texture", "layerMask")],
+)
+if "uniform shader layerMask;" not in layer_sksl or "float4 _ac_tex_layerMask(float2 uv)" not in layer_sksl:
+    raise SystemExit("selected layer shader uniform/helper was not emitted for the AM GLES host")
+if "layerMask.eval(screen.xy" not in layer_sksl:
+    raise SystemExit("selected layer child shader does not sample in the AM input-buffer coordinate space")
 
 print("Native AM converter compatibility regressions passed.")
 
