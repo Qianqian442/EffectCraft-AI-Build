@@ -57,6 +57,12 @@ class AdobePackageRoutingTests(unittest.TestCase):
         self.assertIn('"jsx", "jsxbin", "js", "ffx"', source)
         self.assertIn('"dll", "dylib", "plugin", "bundle"', source)
 
+    def test_qq_zip_detector_recognizes_resource_only_macos_bundles(self):
+        qq = self.read("add_qq_plugin_import_support.py")
+        self.assertIn('lower_name.contains(".plugin/")', qq)
+        self.assertIn('lower_name.contains(".bundle/")', qq)
+        self.assertIn("|| bundle_resource", qq)
+
     def test_macos_plugin_bundle_resources_are_classified_as_native_candidates(self):
         inventory = self.read("inventory_adobe_ae_plugins.py")
         package = self.read("add_desktop_plugin_package_support.py")
