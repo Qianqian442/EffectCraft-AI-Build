@@ -216,7 +216,7 @@ internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
     new_hint = """@Composable
 @Suppress("UNUSED_PARAMETER")
 internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit // """ + MARKER
-    if "disable standalone AM update link hint" not in source:
+    if "internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit" not in source:
         source = replace_once(source, old_hint, new_hint, "disable standalone AM update link hint")
     start = "@Composable\ninternal fun UpdateAskDialog(settings: AppSettings) {"
     end = "\n@Composable\ninternal fun WideUpdateCard"
