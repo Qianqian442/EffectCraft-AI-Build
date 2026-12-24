@@ -1384,9 +1384,10 @@ if "pre" in pre_translation.toks or "acScreenSize" not in pre_translation.toks:
     raise SystemExit(f"source pre alias or dimensions were not normalized: {pre_translation.toks}")
 
 # A pass-owned buffer named pre must remain an intermediate, not the main image.
+pre_buffer_stage = convert.Stage(pre_root, "b0", 0, 1, None, {})
 pre_stage_owned = convert.Stage(pre_root, None, 1, 1, None, {"pre": "b0"})
 owned_content, owned_others = convert.stage_textures(
-    pre_stage_owned, {"stages": [pre_stage_owned], "images": {}, "shrink": {}}, None,
+    pre_stage_owned, {"stages": [pre_buffer_stage, pre_stage_owned], "images": {}, "shrink": {}}, None,
 )
 if "pre" in owned_content or owned_others.get("pre", (None,))[0] != "buffer":
     raise SystemExit(f"pass-owned pre buffer was incorrectly aliased to the source image: {owned_content}, {owned_others}")
