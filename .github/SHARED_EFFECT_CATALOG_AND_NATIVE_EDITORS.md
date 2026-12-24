@@ -60,9 +60,10 @@ A workspace created by rearranging Ae's `DockArea`, `Timeline`, `EffectControls`
 
 ## Current Android activation status
 
-- Selectable in the current Ae APK source: the original Ae editor and the separate Ae×am portrait editing surface. The Ae×am surface is still Ae-backed; it is not the native AbsentMotion application.
-- Audited but not yet embedded as native Activities: AbsentMotion and CapCraft Android. Their source renderers and UI modules remain separate projects.
-- Nova Editor is intentionally not included in this integration phase.
-- CapCraft remains subject to its integration gates in layout switchers until their original Android editor Activities, renderers, project handling and shared-catalogue access are integrated. They are not represented by Ae DockArea arrangements.
+- **Ae:** the original EffectCraft/Ae editor remains the primary editor and retains its own project, timeline, parameter and curve workflows.
+- **am布局:** the intended route is the pinned AbsentMotion Android Activity/AAR with its own Compose UI and native C++/Skia renderer. It must not be presented as an Ae-drawn portrait imitation. The AAR build and final in-app runtime acceptance are still pending.
+- **CapCraft:** the intended route is the pinned CapCraft Forge Android Activity/AAR with its own Compose UI and Rust/Concat engine. Its AAR build and final in-app runtime acceptance are still pending.
+- **NV:** means NodeVideo. Its selector entry remains disabled; no Nova Editor, NovaVision or ClearCut substitute is packaged or routed as NV.
+- The legacy Ae-side AM imitation workspace is not an accepted native editor and must remain hidden from user-facing layout selection. The native AM Activity is the only accepted am布局 implementation.
 
-The Home upper-corner tool menu is being installed on both Ae Home and the AM portrait Home, using the existing project import/export and plug-in commands. The only active theme choices are 原版主题 and 紫色主题.
+The Ae Home layout selector launches the real AM and CapCraft Activities. Each native editor must retain its own home/navigation and parameter/timeline interactions; switching back to Ae must return to the original Ae editor without losing the source editor's saved project. The Ae Home tool menu retains existing project import/export and plug-in commands. Theme support and native-editor theme parity remain separate acceptance checks.
