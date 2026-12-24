@@ -1297,6 +1297,20 @@ buffer_text = " ".join(buffer_dims.toks)
 if "int2" not in buffer_dims.toks or "acScreenSize" not in buffer_text or "pre" in buffer_text:
     raise SystemExit(f"full-size buffer textureSize did not use host composition dimensions: {buffer_text}")
 
+# Sampler parameters in helpers must specialize to the concrete pass buffer.
+# This is the pattern used by AM/Nova blur and glow effects (e.g. desfocar(pre,...)).
+buffer_helper = convert.translate(
+    "vec4 blurBuffer(sampler2D img, vec2 uv) { vec2 dims = vec2(textureSize(img, 0)); return texture(img, uv) + vec4(1.0 / max(dims.x, 1.0)); } "
+    "void main() { fragColor = blurBuffer(pre, vec2(0.5)); }",
+    {}, set(), [], {},
+    {"pre": ("buffer", "b0", ["acScreenSize"])},
+)
+buffer_helper_text = " ".join(buffer_helper.toks)
+if "sampler2D" in buffer_helper.toks or "pre" in buffer_helper.toks or "_ac_tex_b0" not in buffer_helper_text:
+    raise SystemExit(f"sampler2D helper did not specialize to the native pass buffer: {buffer_helper_text}")
+if "acScreenSize" not in buffer_helper_text or "textureSize" in buffer_helper.toks:
+    raise SystemExit(f"sampler2D helper lost the declared buffer dimensions: {buffer_helper_text}")
+
 scaled_dims = convert.translate(
     "void main() { ivec2 dims = textureSize(downImg, 0); }",
     {}, set(), [], {},
