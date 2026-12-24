@@ -32,7 +32,10 @@ on:
       - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/add_nova_editor_workspaces.py'
       - '.github/scripts/verify_nova_editor_workspaces.py'
-      - '.github/scripts/add_native_editor_workspace_switch.py'
+      - '.github/scripts/add_native_editor_workspace_switch.py
+      - '.github/scripts/add_home_lan_account_gate.py'
+      - '.github/scripts/add_account_whitelist_local_cache.py'
+      - '.github/scripts/add_home_plugin_manager_remove_about.py''
       - '.github/scripts/add_home_workbench_menu.py'
       - '.github/scripts/add_home_plugin_manager_remove_about.py'
       - '.github/scripts/build_am_mobile_editing_page.py'
@@ -144,10 +147,22 @@ jobs:
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
         run: python3 .github/scripts/add_home_layout_switch.py
+      - name: Install Home account and native editor workbench prerequisites
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/add_home_lan_account_gate.py .github/scripts/add_account_whitelist_local_cache.py .github/scripts/add_home_plugin_manager_remove_about.py .github/scripts/add_home_workbench_menu.py
+          python3 .github/scripts/add_home_lan_account_gate.py
+          python3 .github/scripts/add_account_whitelist_local_cache.py
+          python3 .github/scripts/add_home_plugin_manager_remove_about.py
+          python3 .github/scripts/add_home_workbench_menu.py
+
       - name: Verify the active Ae/AM switcher and native-editor gates
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
         run: |
+          set -euo pipefail
           python3 .github/scripts/add_nova_editor_workspaces.py
           python3 .github/scripts/add_native_editor_workspace_switch.py
           python3 .github/scripts/verify_nova_editor_workspaces.py
