@@ -95,3 +95,10 @@ The currently verified optional runtime artifacts from successful Actions run `4
 - Android CI applies the AI helper twice and verifies both supported buttons, the DeepSeek prompt update, and the absence of the unsupported auto-cut control.
 
 - The APK verifier additionally checks that both AI actions use atomic `engine.batch`, contain all six implemented effect IDs, and do not call the disabled `layer.sceneEditDetection` command.
+
+## Home layout selector placement
+
+- The final Home UI layout row is placed immediately below the Home account/plugin-management row in the upper-right Home settings area: `Ae` (current/disabled), `am布局` and `CapCraft` (real native Activity launchers), and `NV` (disabled).
+- The old quick-start-panel layout selector was removed. The Home panel only polls child Activity return requests; no layout buttons are added to the editor toolbar, timeline, preview, or workspace canvas.
+- The purple/original theme menu remains on the account/plugin settings row; the selector row below does not change editor control geometry.
+- Both the APK workflow and native-layout validation apply the account gate, native JNI hooks, Home return poller, and Home settings/plugin manager patch, then assert the two native launch routes and disabled NV control.
