@@ -103,6 +103,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/patch_absentmotion_sksl_converter.py
           python3 -m py_compile absentmotion/tools/alight_fx/convert.py
           python3 build-assets/.github/scripts/patch_absentmotion_sksl_converter.py
 
