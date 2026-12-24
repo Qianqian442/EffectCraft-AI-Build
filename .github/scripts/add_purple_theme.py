@@ -124,26 +124,26 @@ def main() -> None:
     account = account_path.read_text(encoding="utf-8")
     home_theme_marker = "EFFECTCRAFT_HOME_PURPLE_THEME_BUTTON_V1"
     if home_theme_marker not in account:
-        plugin_button = '''                        if ui.button("插件管理").clicked() {
-                            plugin_manager_open = true;
-                            app.ui.status = "正在打开主页插件管理…".into();
-                        }'''
+        plugin_button = '''                            if ui.button("插件管理").clicked() {
+                                plugin_manager_open = true;
+                                app.ui.status = "正在打开主页插件管理…".into();
+                            }'''
         theme_button = plugin_button + '''
-                        // EFFECTCRAFT_HOME_PURPLE_THEME_BUTTON_V1
-                        let mut chosen_theme: Option<crate::theme::ThemeKind> = None;
-                        ui.menu_button("主题颜色", |ui| {
-                            if ui.button("原版主题").clicked() {
-                                chosen_theme = Some(crate::theme::ThemeKind::Dark);
-                                ui.close();
-                            }
-                            if ui.button("紫色主题").clicked() {
-                                chosen_theme = Some(crate::theme::ThemeKind::Purple);
-                                ui.close();
-                            }
-                        });
-                        if let Some(theme) = chosen_theme {
-                            app.set_theme(ctx, theme);
-                        }'''
+                            // EFFECTCRAFT_HOME_PURPLE_THEME_BUTTON_V1
+                            let mut chosen_theme: Option<crate::theme::ThemeKind> = None;
+                            ui.menu_button("主题颜色", |ui| {
+                                if ui.button("原版主题").clicked() {
+                                    chosen_theme = Some(crate::theme::ThemeKind::Dark);
+                                    ui.close();
+                                }
+                                if ui.button("紫色主题").clicked() {
+                                    chosen_theme = Some(crate::theme::ThemeKind::Purple);
+                                    ui.close();
+                                }
+                            });
+                            if let Some(theme) = chosen_theme {
+                                app.set_theme(ctx, theme);
+                            }'''
         if account.count(plugin_button) != 1:
             raise SystemExit("Home account/plugin row anchor was not found exactly once.")
         account = account.replace(plugin_button, theme_button, 1)
