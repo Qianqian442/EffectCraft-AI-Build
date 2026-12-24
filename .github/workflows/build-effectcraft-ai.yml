@@ -173,6 +173,7 @@ on:
       - '.github/workflows/validate-gpuimage-compat.yml'
       - 'assets/free-materials/**'
       - '.github/scripts/add_native_editor_workspace_switch.py'
+      - '.github/scripts/verify_nova_editor_workspaces.py'
       - '.github/scripts/add_home_lan_account_gate.py'
       - '.github/scripts/add_account_whitelist_local_cache.py'
       - '.github/scripts/add_home_plugin_manager_remove_about.py'
