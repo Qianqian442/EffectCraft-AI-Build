@@ -1029,7 +1029,7 @@ jobs:
 
   build:
     needs: [validate-patches, validate-desktop-plugin-adapter, validate-main-workflow, validate-sapphire-compat, build-native-editor-modules, build-box64-box32, build-fexcore-arm64ec, build-box86-armv7, build-aex-host]
-    if: ${{ always() && needs.validate-patches.result == 'success' && needs.validate-desktop-plugin-adapter.result == 'success' && needs.validate-main-workflow.result == 'success' && needs.validate-sapphire-compat.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') || contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') || (needs.build-box64-box32.result == 'success' && needs.build-fexcore-arm64ec.result == 'success' && needs.build-aex-host.result == 'success')) }}
+    if: ${{ always() && needs.validate-patches.result == 'success' && needs.validate-desktop-plugin-adapter.result == 'success' && needs.validate-main-workflow.result == 'success' && needs.validate-sapphire-compat.result == 'success' && needs.build-native-editor-modules.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') || contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') || (needs.build-box64-box32.result == 'success' && needs.build-fexcore-arm64ec.result == 'success' && needs.build-aex-host.result == 'success')) }}
     # QEMU is an optional compatibility fallback and must not hold the primary APK build.
     # Its package download remains optional; a slow or unavailable fallback cannot block APK generation.
     # Keep the main APK account client on direct HTTPS to the configured Cloudflare account server; do not route account traffic through P2P or public proxies.
