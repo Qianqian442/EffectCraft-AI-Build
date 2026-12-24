@@ -590,6 +590,19 @@ CITY_SDF_PARAM_LABELS = {
 }
 
 
+def bundled_image_texture_source(node: ET.Element) -> str | None:
+    """Map only the source SDK's fixed black/white image constants; no arbitrary paths."""
+    if node.get("srcType") != "image":
+        return None
+    if set(node.attrib) - {"id", "src", "srcType", "label"}:
+        return None
+    path = node.get("src")
+    return {
+        "textures/black.png": "SolidBlack",
+        "textures/white.png": "SolidWhite",
+    }.get(path)
+
+
 def single_pass_runtime_texture_ids(
     textures: list[ET.Element],
     effect_id: str,
@@ -614,6 +627,10 @@ def single_pass_runtime_texture_ids(
             node for node in textures
             if texture_source_type(node) == "layer"
         ]
+        solid_image_nodes = [
+            node for node in textures
+            if bundled_image_texture_source(node) is not None
+        ]
         # A fragment shader may legitimately declare multiple aliases of the
         # current content frame (including srcType="content" from AM-style XML).
         # Each alias is independently validated, uniquely named, and bound by
@@ -621,7 +638,7 @@ def single_pass_runtime_texture_ids(
         # aliases receive a transparent 1x1 fallback.
         if not content_nodes or single_pass_content_texture_ids(content_nodes) is None:
             return None
-        if len(content_nodes) + len(layer_nodes) != len(textures):
+        if len(content_nodes) + len(layer_nodes) + len(solid_image_nodes) != len(textures):
             return None
         if any(not is_supported_layer_texture(node) for node in layer_nodes):
             return None
@@ -647,6 +664,9 @@ def single_pass_runtime_texture_ids(
 def runtime_texture_source(effect_id: str, node: ET.Element) -> str:
     if effect_id == CITY_SDF_SOURCE_ID and node.get("id") == "envTex":
         return "CityEnvironment"
+    solid_image = bundled_image_texture_source(node)
+    if solid_image is not None:
+        return solid_image
     if texture_source_type(node) == "layer":
         return "Layer"
     return "Buffer"
