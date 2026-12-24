@@ -204,6 +204,36 @@ class NativeAmNovaSkSLImportTests(unittest.TestCase):
             self.assertEqual(json.loads((effects / "nova_a.json").read_text())["novaCompatibilityKind"], "source-converted-sksl")
             self.assertEqual(json.loads((effects / "nova_d.json").read_text())["novaCompatibilityKind"], "source-converted-sksl")
 
+    def test_stale_source_conversion_marker_is_not_treated_as_compiled_skSL(self) -> None:
+        stale_native = {
+            "id": "legacy_native",
+            "native": True,
+            "status": "ok",
+            "novaCompatibilityKind": "source-converted-sksl",
+            "novaSkSLValidated": True,
+            "novaConversionDefinitionKey": "old_conversion",
+        }
+        self.assertFalse(IMPORTER.is_validated_source_sksl(stale_native))
+        self.assertTrue(IMPORTER.clear_stale_source_sksl_metadata(stale_native))
+        self.assertTrue(stale_native["native"])
+        self.assertEqual(stale_native["novaCompatibilityKind"], "reused-existing-native")
+        self.assertEqual(stale_native["novaAmRendererOrigin"], "existing-absentmotion-native")
+        self.assertNotIn("novaSkSLValidated", stale_native)
+        self.assertNotIn("novaConversionDefinitionKey", stale_native)
+
+    def test_validated_source_conversion_requires_shader_and_parameter_array(self) -> None:
+        complete = {
+            "novaCompatibilityKind": "source-converted-sksl",
+            "novaSkSLValidated": True,
+            "sksl": "half4 main(float2 p) { return half4(1.0); }",
+            "params": [],
+        }
+        self.assertTrue(IMPORTER.is_validated_source_sksl(complete))
+        for field in ("sksl", "params"):
+            incomplete = dict(complete)
+            incomplete.pop(field)
+            self.assertFalse(IMPORTER.is_validated_source_sksl(incomplete))
+
     def test_import_fails_closed_without_a_successful_native_validation_gate(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
