@@ -298,6 +298,50 @@ object CrashReport {
     source = once(source, "LaunchedEffect(Unit) { ready = app.engine.await() }", "LaunchedEffect(Unit) { ready = engine.await() }", "await embedded engine")
     activity.write_text(source)
 
+def prepare_isolated_storage(root: Path) -> None:
+    """Keep all CapCraft app/cache housekeeping inside its embedded namespace."""
+    java = root / "android/app/src/main/java/io/github/artcraftandroid/capcraft"
+    home = java / "ui/home/HomeScreen.kt"
+    source = home.read_text()
+    old_cache = "context.cacheDir.listFiles().orEmpty()"
+    new_cache = 'java.io.File(context.cacheDir, "capcraft").apply { mkdirs() }.listFiles().orEmpty()'
+    if old_cache in source:
+        if source.count(old_cache) != 2:
+            raise SystemExit("Expected the two CapCraft cache accounting/deletion roots.")
+        source = source.replace(old_cache, new_cache)
+    elif source.count(new_cache) != 2:
+        raise SystemExit("CapCraft cache accounting/deletion roots are not isolated.")
+    old_projects = 'java.io.File(context.filesDir, "projects")'
+    new_projects = 'java.io.File(java.io.File(context.filesDir, "capcraft").apply { mkdirs() }, "projects")'
+    if old_projects in source:
+        if source.count(old_projects) != 2:
+            raise SystemExit("Expected the two CapCraft project cache roots.")
+        source = source.replace(old_projects, new_projects)
+    elif source.count(new_projects) != 2:
+        raise SystemExit("CapCraft project cache roots are not isolated.")
+    home.write_text(source)
+
+    zip_file = java / "engine/ProjectZip.kt"
+    source = zip_file.read_text()
+    old_staging = 'File(context.cacheDir, "import-" + System.nanoTime())'
+    new_staging = 'File(File(context.cacheDir, "capcraft").apply { mkdirs() }, "import-" + System.nanoTime())'
+    source = once(source, old_staging, new_staging, "isolate CapCraft project import staging")
+    zip_file.write_text(source)
+
+    # Guard the embed boundary: no generic cache-clearing code may ever target
+    # the host cache root or the host projects directory.
+    home_check = home.read_text()
+    for token in ('context.cacheDir.listFiles().orEmpty()', 'java.io.File(context.filesDir, "projects")'):
+        if token in home_check:
+            raise SystemExit(f"CapCraft Home still accesses host storage: {token}")
+    if home_check.count('java.io.File(context.cacheDir, "capcraft")') != 2:
+        raise SystemExit("CapCraft Home is not scoped to its private cache root.")
+    if home_check.count(new_projects) != 2:
+        raise SystemExit("CapCraft Home is not scoped to its private project root.")
+    if old_staging in zip_file.read_text():
+        raise SystemExit("CapCraft project import staging still uses the host cache root.")
+
+
 def prepare_silent_recording(root: Path) -> None:
     java = root / "android/app/src/main/java/io/github/artcraftandroid/capcraft"
     home = java / "ui/home/HomeScreen.kt"
@@ -394,6 +438,7 @@ def main() -> None:
     prepare_gradle(root)
     prepare_manifest(root)
     prepare_runtime(root)
+    prepare_isolated_storage(root)
     prepare_silent_recording(root)
     manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text()
     home = (root / "android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/home/HomeScreen.kt").read_text()
