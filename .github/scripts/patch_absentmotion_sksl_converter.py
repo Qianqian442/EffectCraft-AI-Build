@@ -612,6 +612,32 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter source-pre dimensions anchor changed")
 source = source.replace(old, new, 1)
 
+# Resolve textureSize(name, 0) from the declared source/buffer dimensions.
+# This preserves downsampled intermediate sizes instead of assuming full-screen size.
+old = '        if t in READS and i + 1 < len(toks) and toks[i + 1] == "(":\\n'
+new = (
+    '        if t == "textureSize" and i + 1 < len(toks) and toks[i + 1] == "(":\\n'
+    '            close = match_close(toks, i + 1)\\n'
+    '            args = split_top(toks[i + 2:close], ",")\\n'
+    '            if len(args) != 2 or args[1] != ["0"]:\\n'
+    '                raise OutOfScope("textureSize only supports declared texture inputs at LOD 0")\\n'
+    '            other = texture_ref(args[0], others)\\n'
+    '            content = texture_ref(args[0], textures)\\n'
+    '            if other:\\n'
+    '                dimensions = others[other][2]\\n'
+    '            elif content:\\n'
+    '                dimensions = ["acScreenSize"]\\n'
+    '            else:\\n'
+    '                raise Unsupported(f"textureSize reads {\'\'.join(args[0])}")\\n'
+    '            out += ["int2", "("] + dimensions + [")"]\\n'
+    '            i = close + 1\\n'
+    '            continue\\n'
+    + old
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter textureSize dimension-resolution anchor changed")
+source = source.replace(old, new, 1)
+
 path.write_text(source, encoding="utf-8")
 
 import os, re
@@ -1391,6 +1417,30 @@ owned_content, owned_others = convert.stage_textures(
 )
 if "pre" in owned_content or owned_others.get("pre", (None,))[0] != "buffer":
     raise SystemExit(f"pass-owned pre buffer was incorrectly aliased to the source image: {owned_content}, {owned_others}")
+
+# textureSize uses the actual source dimensions: full input, backdrop and scaled buffers.
+texture_size_translation = convert.translate(
+    "void main() { ivec2 inputSize = textureSize(inputImg, 0); ivec2 downSize = textureSize(downImg, 0); ivec2 backdropSize = textureSize(comp, 0); }",
+    {}, {"inputImg"}, [], {},
+    others={
+        "downImg": ("buffer", "downImg", ["(", "acScreenSize", "*", "0.5", ")"]),
+        "comp": ("comp", "backdrop", ["acScreenSize"]),
+    },
+)
+if "textureSize" in texture_size_translation.toks or "downImg" in texture_size_translation.toks or "comp" in texture_size_translation.toks:
+    raise SystemExit(f"textureSize texture identifiers were not resolved: {texture_size_translation.toks}")
+if "0.5" not in texture_size_translation.toks or "acScreenSize" not in texture_size_translation.toks:
+    raise SystemExit(f"scaled textureSize did not preserve the declared buffer dimensions: {texture_size_translation.toks}")
+try:
+    convert.translate(
+        "void main() { ivec2 downSize = textureSize(downImg, 1); }",
+        {}, {"inputImg"}, [], {},
+        others={"downImg": ("buffer", "downImg", ["acScreenSize"])},
+    )
+except convert.OutOfScope:
+    pass
+else:
+    raise SystemExit("nonzero textureSize LOD should remain out of scope")
 
 print("Native AM converter compatibility regressions passed.")
 
