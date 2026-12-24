@@ -418,6 +418,11 @@ impl EffectPlugin for CapCraftReelFx {
         &self.manifest
     }
 
+    // ReelFX stages through RGBA8 buffers and must never advertise HDR/float preservation.
+    fn supports_float(&self) -> bool {
+        false
+    }
+
     fn source(&self) -> String {
         "CapCraft Forge 0.0.9 · ReelFX · AGPL-3.0-or-later".into()
     }
