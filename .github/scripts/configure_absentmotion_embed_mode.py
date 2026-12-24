@@ -25,6 +25,8 @@ def namespace_local_preferences(root: Path) -> None:
         root / "shared/kotlin",
         root / "android/src/main/kotlin",
         root / "android/src/foss/kotlin",
+        root / "android/src/debug/kotlin",
+        root / "android/src/release/kotlin",
     )
     files: list[Path] = []
     for directory in directories:
