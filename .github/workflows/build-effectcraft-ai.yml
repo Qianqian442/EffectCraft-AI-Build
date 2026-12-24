@@ -2003,7 +2003,7 @@ jobs:
           ! grep -Fq 'Icon::Code, "EffectCraft on GitHub", "help.github"' "$HOME_RS"
           echo "Verified Ae/AM switching uses the existing workspace menu and Home has no extra layout row."
 
-      - name: Keep native CapCraft/Nova editors gated until original Activities are integrated
+      - name: Apply native editor layout switcher; keep NV disabled pending NodeVideo
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: |
