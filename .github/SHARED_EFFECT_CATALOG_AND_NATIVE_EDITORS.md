@@ -1,18 +1,18 @@
 # Native editor surfaces + one shared effect catalogue
 
-Status: implementation contract for the three-editor Android app (Ae, AM and CapCraft). This document supersedes any workspace plan that treats AM, CapCraft or Nova as a rearranged Ae dock layout.
+Status: implementation contract for the three active editor surfaces (Ae, am布局 and CapCraft), with NV/NodeVideo intentionally disabled. This document supersedes any workspace plan that treats am布局, CapCraft or NV as a rearranged Ae dock layout.
 
 ## Product behavior
 
 - Ae remains the original Ae editor.
-- AM and CapCraft are separate editor application surfaces. Selecting one opens that editor's own native page/navigation, not an Ae dock tree, reskinned Ae page, embedded Ae toolbar or blended UI.
+- am布局 and CapCraft are separate editor application surfaces. Selecting one opens that editor's own native page/navigation, not an Ae dock tree, reskinned Ae page, embedded Ae toolbar or blended UI.
 - Each editor keeps its own editing controls, timeline, preview arrangement, parameter panels, gestures and navigation.
 - Switching back returns to the editor selector without discarding the active editor session.
 - The three editors are surfaces inside one Android app distribution; this does not require four separately installed APKs.
 
 ## One effect catalogue shared by all three editors
 
-There is one canonical effect catalogue and one effect identity space for the whole app. Effects are not partitioned by active layout. The catalogue contains effects contributed by Ae, AM/AbsentMotion, CapCraft/Forge, and independently implemented compatible effects.
+There is one canonical effect catalogue and one effect identity space for the whole app. Effects are not partitioned by active layout. The catalogue contains effects contributed by Ae, am布局/AbsentMotion, CapCraft/Forge, and independently implemented compatible effects.
 
 Every editor's native effect browser queries the same catalogue. Therefore an effect imported from AM remains available while editing in Ae or CapCraft, and vice versa, subject to declared media/renderer compatibility. The editor surface controls presentation only; it must not hide another editor's effect collection.
 
@@ -36,7 +36,7 @@ IDs must not be deduplicated by display name alone. Semantically equivalent effe
 - Source-native renderer code is retained behind adapters; do not replace a real source renderer with a placeholder or approximate visual filter and claim a port.
 - The shared project model stores namespaced effect IDs and canonical parameter values/keyframes. Source-specific metadata needed for lossless round-tripping is preserved in an opaque extension payload.
 - If an editor cannot represent a parameter, it must preserve it and clearly report that it is not editable there; it must not silently drop it.
-- All four editors invoke the same project effect instances and preview/export compositor. Source-specific renderers are registered once and callable from every editor.
+- All enabled editor surfaces (Ae, am布局 and CapCraft) invoke the same project effect instances and preview/export compositor. Source-specific renderers are registered once and callable from every editor.
 - An effect is counted as integrated only after it is discoverable in all three effect browsers, renders in preview, renders in export, preserves parameters/keyframes on save/reopen, and passes its fixtures on Android arm64.
 
 ## Native source integration rules
@@ -45,18 +45,18 @@ IDs must not be deduplicated by display name alone. Semantically equivalent effe
 2. CapCraft: integrate the selected CapCraft Android editor surface and its Rust/WGSL effect runtime as a separate module. Keep its own UI and gestures. AGPL-3.0-or-later obligations must be resolved before distributing a combined binary.
    - Current renderer bridge: eligible Concat WGSL Effect/Filter/Generator packages retain their original ShaderPass and Concat WgpuCompositor behind Ae's native effect API. This first adapter supports SDR RGBA8 only; HDR/extended-range input is rejected rather than silently clipped. Audio and two-input transition packages are not counted by this adapter.
    - The compatibility bridge crosses Ae's CPU plug-in frame boundary, so each applied pass converts pixels to/from RGBA8 and reads the Concat GPU result back to CPU. It is correctness-first, not a shared-device/zero-copy optimization, and may be too slow for stacked effects until the GPU-native bridge is completed.
-3. Nova Editor is out of scope for this integration phase.
+3. NV means NodeVideo and remains disabled; no substitute editor is packaged.
 4. Ae: retain the existing Ae surface and its original navigation and editing tools.
 
 ## Completion gates and truthful counts
 
 Track each source effect separately as: inventoried -> license-cleared -> adapted -> registered -> preview-tested -> export-tested -> save/reopen-tested -> Android-device-tested.
 
-Report counts for each stage and each source. Inventory totals, manifests, menu entries, shader files, upstream unit tests and desktop-only builds are not integrated-effect counts. Do not claim a four-editor build is complete until the native source modules compile into the Android app and each editor can be opened and exercised on-device.
+Report counts for each stage and each source. Inventory totals, manifests, menu entries, shader files, upstream unit tests and desktop-only builds are not integrated-effect counts. Do not claim the three active editor surfaces plus disabled NV entry are complete until the native source modules compile into the Android app and each editor can be opened and exercised on-device.
 
 ## Explicitly rejected implementation
 
-A workspace created by rearranging Ae's `DockArea`, `Timeline`, `EffectControls` or `EffectsPresets` is not a native AM, CapCraft or Nova editor. Such a workspace may remain only as a temporary development harness and must not be presented as the requested editor. No cross-editor style mixing is allowed.
+A workspace created by rearranging Ae's `DockArea`, `Timeline`, `EffectControls` or `EffectsPresets` is not a native am布局, CapCraft or NV editor. Such a workspace may remain only as a temporary development harness and must not be presented as the requested editor. No cross-editor style mixing is allowed.
 
 ## Current Android activation status
 
