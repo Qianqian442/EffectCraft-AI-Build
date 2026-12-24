@@ -587,6 +587,31 @@ if source.count(tail) != 1:
     raise SystemExit("pinned converter backdrop fetch helper insertion anchor changed")
 source = source.replace(tail, tail_new, 1)
 
+# The AM/Nova "pre" buffer is the immutable source layer when no earlier pass
+# writes that target. Alias it to AM's real input image; if a pass owns "pre",
+# the normal stage-buffer path below still wins.
+old = (
+    '        if kind == "content":\n'
+    '            content.add(ident)\n'
+    '        elif kind == "comp":\n'
+)
+new = (
+    '        if kind == "content":\n'
+    '            content.add(ident)\n'
+    '        elif kind == "buffer" and ident == "pre" and ident not in stage.own:\n'
+    '            content.add(ident)\n'
+    '        elif kind == "comp":\n'
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter source-pre buffer alias anchor changed")
+source = source.replace(old, new, 1)
+
+old = '    src = re.sub(r"\\btextureSize\\s*\\(\\s*inputImg\\s*,\\s*0\\s*\\)", "int2(acScreenSize)", src)\\n'
+new = old + '    src = re.sub(r"\\btextureSize\\s*\\(\\s*pre\\s*,\\s*0\\s*\\)", "int2(acScreenSize)", src)\\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter source-pre dimensions anchor changed")
+source = source.replace(old, new, 1)
+
 path.write_text(source, encoding="utf-8")
 
 import os, re
@@ -1339,6 +1364,32 @@ if "uniform shader backdrop;" not in backdrop_sksl or "float4 _ac_texelFetch_bac
     raise SystemExit("native backdrop integer-fetch uniform/helper was not generated")
 if "backdrop.eval(screen.xy" not in backdrop_sksl:
     raise SystemExit("native backdrop integer-fetch helper is not sampling the backdrop child")
+
+# A non-targeted "pre" buffer is the original source frame, not a zero-filled pass buffer.
+pre_root = ET.fromstring(
+    '<effect><params><texture id="inputImg" src="content"/>'
+    '<texture id="pre" src="buffer"/></params></effect>'
+)
+pre_stage = convert.Stage(pre_root, None, 0, 1, None, {})
+pre_content, pre_others = convert.stage_textures(
+    pre_stage, {"stages": [pre_stage], "images": {}, "shrink": {}}, None,
+)
+if pre_content != {"inputImg", "pre"} or "pre" in pre_others:
+    raise SystemExit(f"source pre buffer was not aliased to AM image input: {pre_content}, {pre_others}")
+pre_translation = convert.translate(
+    "void main() { ivec2 T = textureSize(pre, 0); fragColor = texture(pre, vec2(0.5)); }",
+    {}, pre_content, [], {},
+)
+if "pre" in pre_translation.toks or "acScreenSize" not in pre_translation.toks:
+    raise SystemExit(f"source pre alias or dimensions were not normalized: {pre_translation.toks}")
+
+# A pass-owned buffer named pre must remain an intermediate, not the main image.
+pre_stage_owned = convert.Stage(pre_root, None, 1, 1, None, {"pre": "b0"})
+owned_content, owned_others = convert.stage_textures(
+    pre_stage_owned, {"stages": [pre_stage_owned], "images": {}, "shrink": {}}, None,
+)
+if "pre" in owned_content or owned_others.get("pre", (None,))[0] != "buffer":
+    raise SystemExit(f"pass-owned pre buffer was incorrectly aliased to the source image: {owned_content}, {owned_others}")
 
 print("Native AM converter compatibility regressions passed.")
 
