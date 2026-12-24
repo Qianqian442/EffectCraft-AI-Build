@@ -148,6 +148,7 @@ on:
       - '.github/workflows/validate-nova-am-native-sksl-conversion.yml'
       - '.github/scripts/import_nova_effects_to_capcraft.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
+      - '.github/scripts/configure_absentmotion_embed_mode.py'
       - '.github/scripts/trim_absentmotion_home.py'
       - '.github/scripts/import_kadro_effects_to_am.py'
       - '.github/scripts/import_gpuimage_effects_to_am.py'
@@ -1411,6 +1412,15 @@ jobs:
           python3 workflow-source/.github/scripts/patch_absentmotion_external_navigation.py
           python3 -m py_compile workflow-source/.github/scripts/trim_absentmotion_home.py
           python3 workflow-source/.github/scripts/trim_absentmotion_home.py
+          python3 -m py_compile workflow-source/.github/scripts/configure_absentmotion_embed_mode.py
+          python3 workflow-source/.github/scripts/configure_absentmotion_embed_mode.py
+          python3 workflow-source/.github/scripts/configure_absentmotion_embed_mode.py
+          grep -Fq 'Text("am布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          grep -Fq 'AE_AM_AE_HOST_MODE_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt
+          ! grep -Fq 'settings.autoUpdateCheck' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsPage.kt
+          ! grep -Fq 'PackUpdateAlert(settings)' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          ! grep -Fq 'REQUEST_INSTALL_PACKAGES' absentmotion/android/src/main/AndroidManifest.xml
+          ! grep -Fq 'android:name=".ui.home.UpdateService"' absentmotion/android/src/main/AndroidManifest.xml
           python3 -m py_compile workflow-source/.github/scripts/add_am_home_layout_handoff.py
           python3 workflow-source/.github/scripts/add_am_home_layout_handoff.py
           grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/HelpScreen.kt
