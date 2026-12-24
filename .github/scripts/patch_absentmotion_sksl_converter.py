@@ -50,6 +50,9 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
     src = re.sub(r"\bgetTexSize\s*\(\s*([A-Za-z_]\w*)\s*\.\s*size\s*\)", r"\1.size", src)
     src = re.sub(r"\binputImg\s*\.\s*size\b", "acScreenSize", src)
     src = re.sub(r"\btextureSize\s*\(\s*inputImg\s*,\s*0\s*\)", "int2(acScreenSize)", src)
+    src = re.sub(r"\btextureSize\s*\(\s*([A-Za-z_]\w*)\s*,\s*0\s*\)", r"int2(\1.size)", src)
+    if re.search(r"\btextureSize\s*\(", src):
+        raise Unsupported("textureSize supports only declared samplers with literal LOD 0")
     src = re.sub(r"\btextureSize\s*\(\s*0\s*\)", "int2(acScreenSize)", src)
     src = re.sub(r"\btexelFetch\s*\(", "_ac_texelFetch(", src)
     declared_unsigned = set(re.findall(r"\buint\s+([A-Za-z_]\w*)\b", src))
@@ -124,6 +127,8 @@ def resolve_texture_size(match):
         f'{indent}    if len(args) != 1 or len(args[0]) != 3 or args[0][1:] != [".", "size"]:\n'
         f'{indent}        raise Unsupported("getTexSize requires a known texture size")\n'
         f'{indent}    texture_name = args[0][0]\n'
+        f"{indent}    if texture_name in others and others[texture_name][0] == \"missing\":\n"
+        f"{indent}        raise OutOfScope(f\"needs the picture textures/{{others[texture_name][1]}}, which the source does not include\")\n"
         f"{indent}    if texture_name in others:\n"
         f"{indent}        out += others[texture_name][2]\n"
         f"{indent}    elif texture_name in textures:\n"
@@ -1155,6 +1160,66 @@ if hue_params[0].get("default") != [120.0, 0.8, 0.25]:
     raise SystemExit(f"Nova hue-disc default components were not preserved: {hue_params}")
 if hue_uniforms != ["uniform float3 tint;"]:
     raise SystemExit(f"Nova hue-disc did not create the expected vec3 uniform: {hue_uniforms}")
+
+# Generic textureSize queries use the real declared AM texture-size mapping.
+buffer_dims = convert.translate(
+    "void main() { ivec2 dims = textureSize(pre, 0); }",
+    {}, set(), [], {},
+    {"pre": ("buffer", "b0", ["acScreenSize"])},
+)
+buffer_text = " ".join(buffer_dims.toks)
+if "int2" not in buffer_dims.toks or "acScreenSize" not in buffer_text or "pre" in buffer_text:
+    raise SystemExit(f"full-size buffer textureSize did not use host composition dimensions: {buffer_text}")
+
+scaled_dims = convert.translate(
+    "void main() { ivec2 dims = textureSize(downImg, 0); }",
+    {}, set(), [], {},
+    {"downImg": ("buffer", "b1", ["(", "acScreenSize", "*", "0.5", ")"])},
+)
+scaled_text = " ".join(scaled_dims.toks)
+if "int2" not in scaled_dims.toks or "0.5" not in scaled_text or "downImg" in scaled_text:
+    raise SystemExit(f"scaled buffer textureSize lost its pass scale: {scaled_text}")
+
+backdrop_dims = convert.translate(
+    "void main() { ivec2 dims = textureSize(comp, 0); }",
+    {}, set(), [], {},
+    {"comp": ("comp", "backdrop", ["acScreenSize"])},
+)
+if "int2" not in backdrop_dims.toks or "comp" in backdrop_dims.toks:
+    raise SystemExit(f"backdrop textureSize did not use declared host dimensions: {backdrop_dims.toks}")
+
+image_dims = convert.translate(
+    "void main() { ivec2 dims = textureSize(grainTex, 0); }",
+    {}, set(), [], {},
+    {"grainTex": ("image", "i0", ["float2", "(", "512.0", ",", "256.0", ")"])},
+)
+image_text = " ".join(image_dims.toks)
+if "512.0" not in image_text or "256.0" not in image_text or "grainTex" in image_text:
+    raise SystemExit(f"bundled image textureSize did not preserve source dimensions: {image_text}")
+
+try:
+    convert.translate(
+        "void main() { ivec2 dims = textureSize(assetTex, 0); }",
+        {}, set(), [], {},
+        {"assetTex": ("missing", "textures/missing.png", ["acScreenSize"])},
+    )
+except convert.OutOfScope as exc:
+    if "does not include" not in str(exc):
+        raise SystemExit(f"missing external image size was not rejected precisely: {exc}")
+else:
+    raise SystemExit("missing external image textureSize was accepted")
+
+try:
+    convert.translate(
+        "void main() { ivec2 dims = textureSize(pre, 1); }",
+        {}, set(), [], {},
+        {"pre": ("buffer", "b0", ["acScreenSize"])},
+    )
+except convert.Unsupported as exc:
+    if "literal LOD 0" not in str(exc):
+        raise SystemExit(f"nonzero textureSize LOD rejection changed: {exc}")
+else:
+    raise SystemExit("nonzero textureSize LOD was accepted")
 
 print("Native AM converter compatibility regressions passed.")
 
