@@ -54,3 +54,16 @@ Never force transitions, audio, generators or multi-input effects into the singl
 ## Current implementation boundary
 
 The existing branch has a namespaced source inventory, a 10,000-slot plug-in capacity, native Ae renderer registrations for selected effects, a CapCraft ReelFX adapter and an eligible Concat WGSL adapter. These do not yet prove that the standalone AM and CapCraft native Activities consume Ae's runtime catalogue/instances. The Android bridge and cross-surface runtime acceptance above remain required work. Nova Editor is explicitly out of scope for this integration phase.
+
+## Ae integration addendum (2026-12-24)
+
+- PR #89's CapCraft Forge runtime contributions are carried into the current Ae integration branch through `community_capcraft_reelfx.rs` (51 ReelFX routines) and `community_capcraft_concat.rs` (only Concat packages with an eligible WGSL renderer path).
+- The bridge preserves typed source parameters, routes native text settings outside the numeric WASM ABI, and keeps Concat/ReelFX marked SDR-only where the implementation converts through RGBA8.
+- ReelFX frame copies are bounded to 8,294,400 pixels with checked dimensions/allocations; the renderer panic boundary returns an effect error instead of terminating the host.
+- The APK and native-layout validation workflows apply the CapCraft adapter patch twice, inventory the pinned upstream source, run the 10,000-slot plugin-capacity test, validate license/NOTICE files, run `cargo test -p effectcraft-effects`, and type-check `effectcraft-engine`.
+- The catalogue reports 293 Concat source packages and 51 ReelFX routines. The 293 figure is source inventory, not a runtime-success count; audio, transition, unsupported shader and HDR/32-bpc paths remain excluded until separately implemented and tested.
+- Original editor ownership is unchanged: Ae, native AM and native CapCraft keep their own parameter/keyframe/curve UX; NV stays disabled pending a genuine NodeVideo implementation.
+
+### Reproducible Android build
+
+The currently verified optional runtime artifacts from successful Actions run `47494206870` remain available until 2027-01-04. The Ae APK workflow accepts the commit marker `[reuse-runtime-artifacts]` to reuse those five runtime archives while rebuilding the APK against the current source revision. This skips only the optional compatibility-runtime rebuild jobs; it does not skip Ae source patching, native editor preparation, renderer compilation, APK packaging or the current source validation.
