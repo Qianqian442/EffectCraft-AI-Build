@@ -1415,6 +1415,7 @@ jobs:
           python3 workflow-source/.github/scripts/add_am_home_layout_handoff.py
           grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/HelpScreen.kt
           grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt
+          grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt
           grep -Fq 'AE_AM_HOME_TRIM_V1' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
           grep -Fq 'AE_AM_REMOVE_DUPLICATE_CYCLIC_CHIPS_V1' absentmotion/shared/kotlin/app/absentmotion/ui/editor/panels/EasingPanel.kt
           test -s absentmotion/LICENSE
