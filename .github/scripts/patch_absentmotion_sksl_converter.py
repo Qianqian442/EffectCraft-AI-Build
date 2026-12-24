@@ -638,6 +638,96 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter textureSize dimension-resolution anchor changed")
 source = source.replace(old, new, 1)
 
+# Preserve exact integer texelFetch for source-declared multipass buffers.
+# A buffer becomes a child shader only after its producing pass; before then the
+# existing stage_textures constant-zero fallback remains unchanged.
+old = (
+    'class Translated:\n'
+    '    def __init__(self, toks, reads, loops, children, kept):\n'
+    '        self.toks, self.reads, self.loops, self.children, self.kept = toks, reads, loops, children, kept\n'
+)
+new = (
+    'class Translated:\n'
+    '    def __init__(self, toks, reads, loops, children, kept, texel_fetches=None):\n'
+    '        self.toks, self.reads, self.loops, self.children, self.kept = toks, reads, loops, children, kept\n'
+    '        self.texel_fetches = texel_fetches or {}\n'
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter Translated metadata anchor changed")
+source = source.replace(old, new, 1)
+
+old = '    reads = False\n    children = set()\n'
+new = old + '    texel_fetches = {}\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter translate child-state anchor changed")
+source = source.replace(old, new, 1)
+
+old = '    return Translated(toks, reads, loops.rewritten, children, kept)\n'
+new = '    return Translated(toks, reads, loops.rewritten, children, kept, texel_fetches)\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter translate result anchor changed")
+source = source.replace(old, new, 1)
+
+old = 'def build_sksl(toks, uniforms, setup, reads, y_up, children=(), vert=None, screen_stage=False):'
+new = 'def build_sksl(toks, uniforms, setup, reads, y_up, children=(), vert=None, screen_stage=False, texel_fetches=None):'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter build_sksl extended signature anchor changed")
+source = source.replace(old, new, 1)
+
+# In an already-produced buffer, integer indices map to the exact center of the
+# corresponding buffer pixel, using the pass scale reported by stage_textures().
+old = (
+    '                kind, child, _ = others[other]\n'
+    '                if t == "_ac_texelFetch":\n'
+    '                    if kind != "comp" or len(args) != 3 or args[2] != ["0"]:\n'
+    '                        raise OutOfScope("integer texelFetch is supported only for the composition backdrop at LOD 0")\n'
+    '                    out += ["_ac_texelFetch_backdrop", "("] + args[1] + [")"]\n'
+    '                    children.add(child)\n'
+    '                    i = close + 1\n'
+    '                    continue\n'
+)
+new = (
+    '                kind, child, _ = others[other]\n'
+    '                if t == "_ac_texelFetch":\n'
+    '                    if len(args) != 3 or args[2] != ["0"]:\n'
+    '                        raise Unsupported("non-content texelFetch only supports LOD 0")\n'
+    '                    if kind == "comp":\n'
+    '                        out += ["_ac_texelFetch_backdrop", "("] + args[1] + [")"]\n'
+    '                        children.add(child)\n'
+    '                    elif kind == "buffer":\n'
+    '                        texel_fetches[child] = others[other][2]\n'
+    '                        out += ["_ac_texelFetch_" + child, "("] + args[1] + [")"]\n'
+    '                        children.add(child)\n'
+    '                    elif kind == "constant":\n'
+    '                        out += ["float4", "("] + child + [")"]\n'
+    '                    else:\n'
+    '                        raise OutOfScope("integer texelFetch requires a declared pass buffer or composition backdrop")\n'
+    '                    i = close + 1\n'
+    '                    continue\n'
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter integer pass-buffer read anchor changed")
+source = source.replace(old, new, 1)
+
+old = (
+    '    if ("texture", "backdrop") in children and "_ac_texelFetch_backdrop" in used:\n'
+    '        head.append("float4 _ac_texelFetch_backdrop(int2 p) { return _ac_tex_backdrop((float2(p) + 0.5) / max(screen.zw, float2(1.0))); }")\n'
+)
+new = old + (
+    '    for child, dimensions in (texel_fetches or {}).items():\n'
+    '        dims = format_tokens(dimensions)\n'
+    '        head.append("float4 _ac_texelFetch_" + child + "(int2 p) { return _ac_tex_" + child + "((float2(p) + 0.5) / max(float2(" + dims + "), float2(1.0))); }")\n'
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter buffer integer-fetch helper anchor changed")
+source = source.replace(old, new, 1)
+
+old = '            generated = build_sksl(t.toks, uniforms, setup, t.reads or bool(stage.vert and stage.vert.reads), y_up(stage), children, stage.vert, root.get("stage") == "screen")\n'
+new = '            generated = build_sksl(t.toks, uniforms, setup, t.reads or bool(stage.vert and stage.vert.reads), y_up(stage), children, stage.vert, root.get("stage") == "screen", t.texel_fetches)\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter stage texel-fetch metadata call anchor changed")
+source = source.replace(old, new, 1)
+
 path.write_text(source, encoding="utf-8")
 
 import os, re
@@ -1455,6 +1545,65 @@ except convert.OutOfScope:
     pass
 else:
     raise SystemExit("nonzero textureSize LOD should remain out of scope")
+
+# NodeVideo screen effects use texelFetch through a highp sampler2D helper.
+# Verify specialization to a concrete pass target and preserve pixel-center sampling.
+node_buffer_fetch = convert.translate(
+    "vec4 texelDePe(highp sampler2D img) { "
+    "ivec2 T = textureSize(img, 0); "
+    "ivec2 p = ivec2(min(floor(acScreenNorm * vec2(T)), vec2(T) - 1.0)); "
+    "return texelFetch(img, p, 0); "
+    "} "
+    "void main() { fragColor = texelDePe(saidaRt); }",
+    {}, set(), [], {},
+    others={"saidaRt": ("buffer", "b2", ["acScreenSize"])},
+)
+if "sampler2D" in node_buffer_fetch.toks or "saidaRt" in node_buffer_fetch.toks:
+    raise SystemExit(f"highp sampler helper was not specialized to its pass buffer: {node_buffer_fetch.toks}")
+if "_ac_texelFetch_b2" not in node_buffer_fetch.toks or node_buffer_fetch.texel_fetches != {"b2": ["acScreenSize"]}:
+    raise SystemExit(f"pass-buffer texelFetch did not retain its child and size: {node_buffer_fetch.toks}, {node_buffer_fetch.texel_fetches}")
+node_buffer_sksl = convert.build_sksl(
+    node_buffer_fetch.toks, [], [], node_buffer_fetch.reads, True,
+    [("texture", "b2")], None, False, node_buffer_fetch.texel_fetches,
+)
+if "uniform shader b2;" not in node_buffer_sksl or "float4 _ac_texelFetch_b2(int2 p)" not in node_buffer_sksl:
+    raise SystemExit("native buffer integer-fetch helper was not emitted")
+if "(float2(p) + 0.5) / max(float2(acScreenSize), float2(1.0))" not in node_buffer_sksl:
+    raise SystemExit("full-size buffer integer fetch lost pixel-center mapping")
+
+# Preserve the declared downsample ratio when mapping integer coordinates to UV.
+scaled_buffer_fetch = convert.translate(
+    "void main() { fragColor = texelFetch(downImg, ivec2(3, 2), 0); }",
+    {}, set(), [], {},
+    others={"downImg": ("buffer", "b3", ["(", "acScreenSize", "*", "0.5", ")"])},
+)
+scaled_buffer_sksl = convert.build_sksl(
+    scaled_buffer_fetch.toks, [], [], scaled_buffer_fetch.reads, True,
+    [("texture", "b3")], None, False, scaled_buffer_fetch.texel_fetches,
+)
+if "float4 _ac_texelFetch_b3(int2 p)" not in scaled_buffer_sksl or "acScreenSize * 0.5" not in scaled_buffer_sksl:
+    raise SystemExit("scaled buffer integer fetch did not preserve pass dimensions")
+
+# Before a pass target is produced, it remains the existing transparent/zero fallback.
+future_buffer_fetch = convert.translate(
+    "void main() { fragColor = texelFetch(saidaRt, ivec2(3, 2), 0); }",
+    {}, set(), [], {},
+    others={"saidaRt": ("constant", ["0.0", ",", "0.0", ",", "0.0", ",", "0.0"], ["acScreenSize"])},
+)
+if "_ac_texelFetch_saidaRt" in future_buffer_fetch.toks or "0.0" not in future_buffer_fetch.toks:
+    raise SystemExit("future pass buffer did not retain its zero-filled pre-pass fallback")
+
+try:
+    convert.translate(
+        "void main() { fragColor = texelFetch(saidaRt, ivec2(3, 2), 1); }",
+        {}, set(), [], {},
+        others={"saidaRt": ("buffer", "b2", ["acScreenSize"])},
+    )
+except convert.Unsupported as exc:
+    if "LOD 0" not in str(exc):
+        raise SystemExit(f"nonzero buffer texelFetch LOD rejection changed: {exc}")
+else:
+    raise SystemExit("nonzero buffer texelFetch LOD was accepted")
 
 print("Native AM converter compatibility regressions passed.")
 
