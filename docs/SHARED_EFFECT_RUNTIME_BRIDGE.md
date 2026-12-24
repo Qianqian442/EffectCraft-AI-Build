@@ -85,3 +85,12 @@ The currently verified optional runtime artifacts from successful Actions run `4
 
 - The final Android source-patch verifier now enforces the same two-choice theme contract as the Home/Settings patch: selectable palettes are 原版 and 紫色 only; the obsolete English/Darker/Light options and the old fake-layout workbench menu are not reintroduced.
 - The APK build overlays the vendored workspace migration into the pinned upstream EffectCraft checkout before compiling; it does not rely on a repository-only source file that would otherwise be absent from the APK.
+
+## Native AI edit actions (2026-12-24)
+
+- The in-app DeepSeek assistant now exposes two executable editing actions for the selected timeline layers: GMV style (Glow + Echo + CC Force Motion Blur) and Comic style (Cartoon + Find Edges + Posterize).
+- Each action applies its effect chain and a short opacity fade using `engine.batch` with `atomic: true`, so either the whole style is committed as one undoable edit or the batch rolls back.
+- The six effect IDs are implemented in the pinned EffectCraft v0.21.1 registry/GPU renderers; they are not placeholder names.
+- The unsupported `layer.sceneEditDetection` auto-cut button from the older PR #89 helper was deliberately removed because the pinned engine currently marks that command disabled. The UI and model prompt do not claim auto-cut, beat sync, lyrics, auto-shot selection or comic bubbles are implemented.
+- Android CI applies the AI helper twice and verifies both supported buttons, the DeepSeek prompt update, and the absence of the unsupported auto-cut control.
+
