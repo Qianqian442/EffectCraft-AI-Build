@@ -106,6 +106,8 @@ def transform_manifest(path: Path) -> None:
         '<uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="false" />')
     s = re.sub(r'\s+android:icon="@mipmap/ic_launcher"', "", s, count=1)
     s = s.replace('android:label="' + chr(36) + '{appLabel}"', 'android:label="am布局"')
+    s = s.replace('android:authorities="' + chr(36) + '{applicationId}.files"', 'android:authorities="' + chr(36) + '{applicationId}.am.files"')
+    s = s.replace('android:resource="@xml/file_paths"', 'android:resource="@xml/am_file_paths"')
     s, n = re.subn(
         r'\s*<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN"\s*/>\s*'
         r'<category android:name="android\.intent\.category\.LAUNCHER"\s*/>\s*</intent-filter>',
@@ -115,6 +117,27 @@ def transform_manifest(path: Path) -> None:
     if 'android:name=".MainActivity"' not in s:
         raise SystemExit("AbsentMotion MainActivity declaration is missing")
     path.write_text(s.replace("</manifest>", "    <!-- AE_ABSENTMOTION_LIBRARY_PREP_V1 -->\n</manifest>"), encoding="utf-8")
+
+def transform_file_provider(root: Path) -> None:
+    """Give the embedded AM FileProvider a unique authority and a private path scope."""
+    xml_dir = root / "android" / "src" / "main" / "res" / "xml"
+    source_path = xml_dir / "file_paths.xml"
+    target_path = xml_dir / "am_file_paths.xml"
+    if not source_path.is_file():
+        raise SystemExit("AbsentMotion FileProvider file_paths.xml is missing")
+    source = source_path.read_text(encoding="utf-8")
+    expected = '<external-files-path name="files" path="ae_am/" />'
+    original = '<external-files-path name="files" path="." />'
+    if expected in source:
+        target = source
+    elif original in source:
+        target = source.replace(original, expected, 1)
+    else:
+        raise SystemExit("Unexpected AM FileProvider external path declaration")
+    if target_path.exists() and target_path.read_text(encoding="utf-8") != target:
+        raise SystemExit("AM FileProvider resource already exists with unexpected contents")
+    target_path.write_text(target, encoding="utf-8")
+
 
 def transform_effect_runtime(root: Path) -> None:
     """Bind Nova's CPU-defined canvas ratio and pixel-scale uniforms in AM's real renderer."""
@@ -158,6 +181,12 @@ def main() -> None:
         raise SystemExit(f"Not an AbsentMotion source tree: {root}")
     transform_gradle(gradle)
     transform_manifest(manifest)
+    transform_file_provider(root)
+    manifest_text = manifest.read_text(encoding="utf-8")
+    if '"${applicationId}.files"' in manifest_text or '@xml/file_paths' in manifest_text:
+        raise SystemExit("AM FileProvider authority/resource was not isolated")
+    if 'android:authorities="${applicationId}.am.files"' not in manifest_text:
+        raise SystemExit("AM FileProvider authority is not unique")
     transform_effect_runtime(root)
     print("Prepared AbsentMotion Android sources as a library candidate.")
     print("Host Gradle inclusion, Activity routing, native build, and APK validation remain required.")
