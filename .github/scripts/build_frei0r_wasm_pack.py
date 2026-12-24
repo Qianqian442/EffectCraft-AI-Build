@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import subprocess
+import tarfile
 import tempfile
 from pathlib import Path
 
@@ -247,6 +248,19 @@ def main() -> None:
     if not license_source.is_file():
         raise SystemExit("Upstream frei0r COPYING license file is missing")
     shutil.copyfile(license_source, output / "GPL-2.0.txt")
+    source_archive = output / "GPL-2.0-source.tar.gz"
+    with tarfile.open(source_archive, "w:gz") as archive_file:
+        archive_file.add(source_root, arcname="frei0r")
+    with tarfile.open(source_archive, "r:gz") as archive_file:
+        required_sources = {
+            "frei0r/COPYING",
+            "frei0r/UPSTREAM.md",
+            "frei0r/adapter/ae_frei0r_wasm_adapter.c",
+            *(f"frei0r/{item['source']}" for item in PLUGINS),
+        }
+        missing_sources = required_sources.difference(archive_file.getnames())
+        if missing_sources:
+            raise SystemExit("GPL source archive is incomplete: " + "; ".join(sorted(missing_sources)))
     print(f"Built {len(records)} frei0r desktop-plugin compatibility modules from pinned C sources.")
     print("Every module has zero host imports and the EffectCraft API-v1 exports.")
 
