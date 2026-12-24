@@ -94,3 +94,4 @@ The currently verified optional runtime artifacts from successful Actions run `4
 - The unsupported `layer.sceneEditDetection` auto-cut button from the older PR #89 helper was deliberately removed because the pinned engine currently marks that command disabled. The UI and model prompt do not claim auto-cut, beat sync, lyrics, auto-shot selection or comic bubbles are implemented.
 - Android CI applies the AI helper twice and verifies both supported buttons, the DeepSeek prompt update, and the absence of the unsupported auto-cut control.
 
+- The APK verifier additionally checks that both AI actions use atomic `engine.batch`, contain all six implemented effect IDs, and do not call the disabled `layer.sceneEditDetection` command.
