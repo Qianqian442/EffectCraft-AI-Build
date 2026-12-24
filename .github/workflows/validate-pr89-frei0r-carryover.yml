@@ -60,6 +60,7 @@ jobs:
           python .github/scripts/build_frei0r_wasm_pack.py
           test -s effectcraft-source/assets/frei0r/bundle.json
           test -s effectcraft-source/assets/frei0r/GPL-2.0.txt
+          test -s effectcraft-source/assets/frei0r/GPL-2.0-source.tar.gz
           python .github/scripts/add_frei0r_wasm_tests.py
       - name: Load and render every generated WASM filter in the real Wasmi host
         working-directory: effectcraft-source
@@ -82,8 +83,11 @@ jobs:
           for filename in entries:
               marker = f'include_bytes!("../../../assets/frei0r/{filename}")'
               assert source.count(marker) == 2, (filename, source.count(marker))
-          assert source.count('plugins_dir.join("Frei0r-GPL-2.0.txt")') == 2
-          assert source.count('include_str!("../../../assets/frei0r/GPL-2.0.txt")') == 2
+          assert source.count('"Frei0r-GPL-2.0.txt"') == 2
+          assert source.count('"Frei0r-GPL-2.0-source.tar.gz"') == 2
+          assert source.count('include_bytes!("../../../assets/frei0r/GPL-2.0.txt")') == 2
+          assert source.count('include_bytes!("../../../assets/frei0r/GPL-2.0-source.tar.gz")') == 2
+          assert 'BUILTIN_EFFECTS_VERSION: &str = "5.6.0"' in source
 
           workflow = Path(".github/workflows/build-effectcraft-ai.yml").read_text(encoding="utf-8")
           assert "Build six pinned frei0r C-source filters and run real Wasmi render tests" in workflow
