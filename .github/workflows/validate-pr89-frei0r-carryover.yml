@@ -25,10 +25,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ae-pr89-frei0r-carryover
-  cancel-in-progress: false
-
 jobs:
   source-build-and-runtime-render:
     name: Build six frei0r WASM modules and render through Wasmi
