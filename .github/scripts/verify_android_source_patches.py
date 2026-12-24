@@ -1329,13 +1329,34 @@ def verify_account_verification_cache(root: Path) -> None:
 def verify_home_theme_selector(root: Path) -> None:
     account = (root / "crates/ui-egui/src/account.rs").read_text(encoding="utf-8")
     theme = (root / "crates/ui-egui/src/theme.rs").read_text(encoding="utf-8")
-    for label in ("深色主题", "更深主题", "紫色主题", "浅色主题"):
+    choices = (root / "crates/engine/src/settings/prefs/choices.rs").read_text(encoding="utf-8")
+    for label in ("原版主题", "紫色主题"):
         if f'ui.button("{label}")' not in account:
-            raise SystemExit("Home ▸ 主题颜色 is missing a restore option: " + label)
-    for token in ("ThemeKind::Dark", "ThemeKind::Darker", "ThemeKind::Purple", "ThemeKind::Light"):
-        if token not in account or token not in theme:
-            raise SystemExit("Home theme switching is not connected to the persistent palette: " + token)
-    print("Verified the Home theme menu can switch back to Dark, Darker and Light as well as Purple.")
+            raise SystemExit("Home ▸ 主题颜色 is missing one of the only two permitted options: " + label)
+    if any(f'ui.button("{label}")' in account for label in ("深色主题", "更深主题", "浅色主题")):
+        raise SystemExit("The Home theme menu exposes legacy theme options.")
+    if '("原版", "dark")' not in choices or '("紫色", "purple")' not in choices:
+        raise SystemExit("Settings ▸ Appearance must offer exactly 原版 and 紫色.")
+    theme_choice_lines = "\n".join(
+        line for line in choices.splitlines()
+        if any(line.startswith(f"pub const {name}:") for name in ("DARK_THEMES", "LIGHT_THEMES", "THEMES"))
+    )
+    expected_choices = {
+        "DARK_THEMES": ('("原版", "dark")', '("紫色", "purple")'),
+        "LIGHT_THEMES": ('("原版", "light")',),
+        "THEMES": ('("原版", "dark")', '("紫色", "purple")'),
+    }
+    for name, entries in expected_choices.items():
+        line = next((line for line in theme_choice_lines.splitlines() if line.startswith(f"pub const {name}:")), "")
+        if not line or any(entry not in line for entry in entries):
+            raise SystemExit(f"{name} must expose only its original/purple palette entries.")
+        if any(label in line for label in ('("Dark"', '("Darker"', '("Light"')):
+            raise SystemExit(f"{name} still exposes an English legacy theme choice.")
+    if 'ThemeKind::Purple => "purple"' not in theme or "ThemeKind::Purple => Tokens" not in theme:
+        raise SystemExit("Persistent purple palette registration is incomplete.")
+    if '"darker" | "darkest" | "light" => Some(ThemeKind::Dark)' not in theme:
+        raise SystemExit("Legacy saved themes are not migrated to 原版.")
+    print("Verified only 原版主题 and 紫色主题 are selectable; older saved themes migrate to 原版。")
 
 
 
