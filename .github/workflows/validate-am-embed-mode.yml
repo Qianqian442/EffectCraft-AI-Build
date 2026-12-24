@@ -65,6 +65,13 @@ jobs:
           ! grep -Fq 'android.permission.CAMERA' absentmotion/android/src/main/AndroidManifest.xml
           ! grep -Fq 'android.permission.RECORD_AUDIO' absentmotion/android/src/main/AndroidManifest.xml
           ! grep -Fq 'android:name=".ui.home.UpdateService"' absentmotion/android/src/main/AndroidManifest.xml
+          grep -Fq 'android:authorities="${applicationId}.am.files"' absentmotion/android/src/main/AndroidManifest.xml
+          ! grep -Fq 'android:authorities="${applicationId}.files"' absentmotion/android/src/main/AndroidManifest.xml
+          grep -Fq 'android:resource="@xml/am_file_paths"' absentmotion/android/src/main/AndroidManifest.xml
+          grep -Fq 'path="ae_am/"' absentmotion/android/src/main/res/xml/am_file_paths.xml
+          ! grep -Fq '${context.packageName}.files' absentmotion/shared/kotlin/app/absentmotion/ai/AiTools.kt
+          grep -Fq '${context.packageName}.am.files' absentmotion/shared/kotlin/app/absentmotion/ai/AiTools.kt
+          grep -Fq '${context.packageName}.am.files' absentmotion/shared/kotlin/app/absentmotion/tools/custom/ToolRun.kt
           grep -Fq 'fun amFilesDir(context: Context)' absentmotion/shared/kotlin/app/absentmotion/library/AmStorage.kt
           grep -Fq 'this(amFilesDir(context)' absentmotion/shared/kotlin/app/absentmotion/library/ProjectStore.kt
           grep -Fq 'forPhone(amFilesDir(context))' absentmotion/shared/kotlin/app/absentmotion/library/MediaAccess.kt
