@@ -2878,11 +2878,15 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
           export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
           test -d "$ANDROID_NDK_HOME"
+          # Exercise the native timeline/clip/time model and speed curves before packaging.
+          (cd "$CAPCRAFT_WORKSPACE" && cargo test --locked -p concat-core -p concat-project)
           "$CAPCRAFT_WORKSPACE/scripts/ffmpeg-mobile.sh" aarch64-linux-android
           "$CAPCRAFT_WORKSPACE/scripts/sherpa-mobile.sh" aarch64-linux-android
           eval "$("$CAPCRAFT_WORKSPACE/scripts/mobile-env.sh" aarch64-linux-android)"
           test -d "$FFMPEG_DIR/lib"
           test -s "$SHERPA_ONNX_LIB_DIR/libc++_shared.so"
+          # Run existing Android UI/model unit tests before publishing the native editor AAR.
+          (cd "$CAPCRAFT_CRATE/android" && ./gradlew --no-daemon :app:testDebugUnitTest -Pcapcraft.abis=arm64-v8a)
           (cd "$CAPCRAFT_CRATE/android" && ./gradlew --no-daemon :app:publishToMavenLocal -Pcapcraft.abis=arm64-v8a)
           AAR="$HOME/.m2/repository/io/github/artcraftandroid/capcraft-android/0.0.10/capcraft-android-0.0.10.aar"
           POM="$HOME/.m2/repository/io/github/artcraftandroid/capcraft-android/0.0.10/capcraft-android-0.0.10.pom"
