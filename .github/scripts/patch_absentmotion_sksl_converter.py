@@ -472,6 +472,15 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter source-specific SkSL output anchor changed")
 source = source.replace(old, new, 1)
 
+# Native bundled Nova catalogue entries use AM’s dynamic EffectDefinition.params list.
+# Keep the stricter 32-control limit for untrusted user-installed packs; this only
+# raises the pinned source converter limit for APK-bundled, prevalidated effects.
+old = '    if len(params) > 32:\n        raise Unsupported(f"{len(params)} settings (the limit is 32)")\n'
+new = '    if len(params) > 256:\n        raise Unsupported(f"{len(params)} settings (the limit is 256)")\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter bundled-effect parameter limit anchor changed")
+source = source.replace(old, new, 1)
+
 path.write_text(source, encoding="utf-8")
 
 import os, re
@@ -1065,6 +1074,32 @@ for filename, expected_source_id in internal_stage_files.items():
         raise SystemExit(f"{filename} was not kept as a non-standalone internal stage: {stage_info}")
     if not stage_info.get("reason"):
         raise SystemExit(f"{filename} is missing its explicit host-dependency reason")
+
+# Built-in AM effect definitions use a dynamic parameter list; allow large official Nova controls.
+large_count = 228
+large_params_root = ET.fromstring(
+    '<effect><params>' + "".join(
+        f'<slider id="bulk{i}" label="Control {i}" default="0.5" min="0" max="1" step="0.01" />'
+        for i in range(large_count)
+    ) + '</params></effect>'
+)
+large_params, large_uniforms, _, _, _ = convert.convert_params(large_params_root, {})
+if len(large_params) != large_count or len(large_uniforms) != large_count:
+    raise SystemExit(f"AM built-in Nova effects lost controls above 32: {len(large_params)} params / {len(large_uniforms)} uniforms")
+
+too_many_params_root = ET.fromstring(
+    '<effect><params>' + "".join(
+        f'<slider id="bulk{i}" label="Control {i}" default="0.5" min="0" max="1" step="0.01" />'
+        for i in range(257)
+    ) + '</params></effect>'
+)
+try:
+    convert.convert_params(too_many_params_root, {})
+except convert.Unsupported as exc:
+    if "limit is 256" not in str(exc):
+        raise SystemExit(f"Nova parameter upper-bound error changed: {exc}")
+else:
+    raise SystemExit("Nova converter exceeded the bundled 256-control safety bound")
 
 print("Native AM converter compatibility regressions passed.")
 
