@@ -370,7 +370,7 @@ if source.count(old) != 1:
 source = source.replace(old, new, 1)
 
 old = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acBufferNoPonto"})'
-new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acBufferNoPonto", "acCamadaParaTela", "acParaTela"})'
+new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acBufferNoPonto", "acCamadaParaTela", "acParaTela", "fromLayer"})'
 if source.count(old) != 1:
     raise SystemExit("pinned converter screen-matrix layer-host detection anchor changed")
 source = source.replace(old, new, 1)
@@ -464,10 +464,22 @@ def normalize_nova_transform_sample_count(source_id, generated_sksl):
         raise Unsupported("Nova Transform sample-count cast anchor changed")
     return generated_sksl.replace(old, new, 1)
 
+def normalize_nova_screen_matrix_aliases(shader_source, source_stage):
+    """Use AM's current source-buffer transform for Nova's screen-stage matrix alias."""
+    if source_stage != "screen":
+        return shader_source
+    return re.sub(r"\\bacParaTela\\b", "fromLayer", shader_source)
+
 def convert_file(path, taken, patches=(), library=None, helpers=None, texture_dir=None, all_patches=None, fixed=frozenset(), shrink=None):
 """
 if(source.count(old)!=1):
     raise SystemExit("pinned converter convert_file insertion anchor changed")
+
+old = '            source = frag.text or ""\\n'
+new = old + '            source = normalize_nova_screen_matrix_aliases(source, stage.root.get("stage"))\\n'
+if source.count(old) != 1:
+    raise SystemExit("pinned converter screen-stage source mapping anchor changed")
+source = source.replace(old, new, 1)
 source = source.replace(old, new, 1)
 
 old = '    info["category"] = category_of(root, real_id, name)\n'
@@ -1296,18 +1308,22 @@ if not {"acAmostras", "anchorPointFim", "positionFim", "scaleHeightFim", "scaleW
     raise SystemExit("Transform motion-shutter endpoint controls are incomplete")
 
 # Native AM screen-stage coordinate aliases use the renderer's real layer transforms.
-screen_alias = convert.translate(
+screen_source = convert.normalize_nova_screen_matrix_aliases(
     "void main() { vec2 uv = acTela(acScreenNorm); vec3 p = inverse(acCamadaParaTela) * vec3(uv, 1.0); "
-    "vec2 centerPx = acCentroDaCamadaPx; vec2 center = acCentroDaCamada; mat3 identity = acParaTela; }",
-    {}, set(), [], {},
+    "vec2 centerPx = acCentroDaCamadaPx; vec2 center = acCentroDaCamada; mat3 sourceToScreen = acParaTela; }",
+    "screen",
 )
+if "acParaTela" in screen_source or "fromLayer" not in screen_source:
+    raise SystemExit("screen-stage Nova matrix alias was not bound to AM fromLayer")
+if convert.normalize_nova_screen_matrix_aliases("mat3 m = acParaTela;", "image") != "mat3 m = acParaTela;":
+    raise SystemExit("screen matrix alias rewrite leaked into ordinary image effects")
+screen_alias = convert.translate(screen_source, {}, set(), [], {})
 screen_sksl = convert.build_sksl(screen_alias.toks, [], [], False, True, screen_stage=True)
 for required in (
     "float2 acTela(float2 uv) { return uv; }",
+    "uniform float3x3 fromLayer;",
     "float3x3 acCamadaParaTela;",
-    "float3x3 acParaTela;",
     "acCamadaParaTela = float3x3(",
-    "acParaTela = float3x3(1.0);",
     "acLayerCenter = _ac_c.xy / _ac_c.z - screen.xy;",
     "acLayerCenterNorm = _ac_norm(acLayerCenter);",
 ):
