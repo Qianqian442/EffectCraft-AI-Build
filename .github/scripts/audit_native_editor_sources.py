@@ -79,8 +79,8 @@ def main() -> None:
                 "integration": "native_source_audited_not_yet_embedded_in_Ae",
             },
             "capcraft": {
-                "repository": "android-forge/capcraft-forge",
-                "commit": "6983266305cbbed8930a15f2e7502315504ad460",
+                "repository": "bearcraft-studios/capcraft-android",
+                "commit": "31b4109dbee216612c5416eb400532e4d01a8a16",
                 "license": "AGPL-3.0-or-later",
                 "manifest": cap_manifest.relative_to(cap).as_posix(),
                 "activity": cap_activity.relative_to(cap).as_posix(),
