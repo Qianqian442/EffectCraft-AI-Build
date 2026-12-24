@@ -1945,6 +1945,16 @@ jobs:
           grep -Fq '漫画风格代剪' "$AI_UI"
           ! grep -Fq 'AI 自动切镜' "$AI_UI"
           grep -Fq 'AE_AI_GMV_COMIC_PROMPT_V1' "$EFFECTCRAFT_AI_SOURCE/InferenceService.kt"
+          STYLE_HELPER="build-assets/.github/scripts/add_ai_edit_styles.py"
+          grep -Fq 'engine.batch' "$STYLE_HELPER"
+          grep -Fq '"atomic":true' "$STYLE_HELPER"
+          grep -Fq 'ec.stylize.glow' "$STYLE_HELPER"
+          grep -Fq 'ec.time.echo' "$STYLE_HELPER"
+          grep -Fq 'ec.time.ccforcemotionblur' "$STYLE_HELPER"
+          grep -Fq 'ec.stylize.cartoon' "$STYLE_HELPER"
+          grep -Fq 'ec.stylize.findedges' "$STYLE_HELPER"
+          grep -Fq 'ec.stylize.posterize' "$STYLE_HELPER"
+          ! grep -Fq 'layer.sceneEditDetection' "$STYLE_HELPER"
 
       - name: Preserve project import and configure centered export dialog
         env:
