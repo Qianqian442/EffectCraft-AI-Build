@@ -94,9 +94,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - name: Install pinned Android native toolchain
+      - name: Use the runner's preinstalled Android SDK and install pinned native toolchain
         run: |
+          : "${ANDROID_HOME:?GitHub runner Android SDK is not configured}"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager "platforms;android-35" "build-tools;34.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - name: Build ARM64 image-only native renderer with 16KB page alignment
         working-directory: android-gpuimage-plus
@@ -114,9 +115,10 @@ jobs:
           ref: ef552bf8ce2d0d41fa9b979bfb5c7cf79374ca88
           submodules: recursive
           path: gpupixel
-      - uses: android-actions/setup-android@v3
-      - name: Install pinned Android native toolchain
+      - name: Use the runner's preinstalled Android SDK and install pinned native toolchain
         run: |
+          : "${ANDROID_HOME:?GitHub runner Android SDK is not configured}"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
           sdkmanager "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35"
       - name: Compile the real ARM64 C++ filter engine
         working-directory: gpupixel
@@ -166,5 +168,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gl-transitions-wgsl-compatibility
-          path: gl-transitions-compatibility.json
+          path: gl-transitions/gl-transitions-compatibility.json
           if-no-files-found: error
