@@ -184,6 +184,38 @@ on:
       - '.github/scripts/build_gpuimage_compat_pack.py'
       - '.github/workflows/validate-gpuimage-compat.yml'
       - 'assets/free-materials/**'
+      - '.github/scripts/patch_absentmotion_home_import.py'
+      - 'tests/test_patch_absentmotion_home_import.py'
+      - '.github/scripts/add_open_source_craft_plugins.py'
+      - '.github/scripts/build_advanced_mobile_effects_pack.py'
+      - '.github/scripts/build_purzos_mobile_effects_pack.py'
+      - '.github/scripts/build_gpuimage_compat_pack.py'
+      - '.github/scripts/build_frei0r_wasm_pack.py'
+      - '.github/scripts/add_frei0r_wasm_tests.py'
+      - 'tests/test_add_open_source_craft_plugins.py'
+      - 'tests/test_restore_android_plugins.py'
+      - 'vendor/frei0r/**'
+  pull_request:
+    branches:
+      - main
+      - integration/novaeditor-source-parts-audit-20261219
+    paths:
+      - '.github/workflows/build-effectcraft-ai.yml'
+      - '.github/scripts/restore_android_plugins.py'
+      - '.github/scripts/patch_absentmotion_home_import.py'
+      - 'tests/test_patch_absentmotion_home_import.py'
+      - '.github/scripts/add_open_source_craft_plugins.py'
+      - '.github/scripts/build_advanced_mobile_effects_pack.py'
+      - '.github/scripts/build_purzos_mobile_effects_pack.py'
+      - '.github/scripts/build_gpuimage_compat_pack.py'
+      - '.github/scripts/build_frei0r_wasm_pack.py'
+      - '.github/scripts/add_frei0r_wasm_tests.py'
+      - 'tests/test_add_open_source_craft_plugins.py'
+      - 'tests/test_restore_android_plugins.py'
+      - '.github/workflows/validate-purzos-mobile-effect-pack.yml'
+      - '.github/workflows/validate-gpuimage-compat.yml'
+      - '.github/workflows/validate-pr89-frei0r-carryover.yml'
+      - 'vendor/frei0r/**'
   workflow_dispatch:
     inputs:
       reuse_runtime_run_id:
@@ -1409,6 +1441,12 @@ jobs:
           set -euo pipefail
           python3 -m py_compile workflow-source/.github/scripts/patch_absentmotion_external_navigation.py
           python3 workflow-source/.github/scripts/patch_absentmotion_external_navigation.py
+          python3 -m py_compile workflow-source/.github/scripts/patch_absentmotion_home_import.py
+          python3 -m py_compile workflow-source/tests/test_patch_absentmotion_home_import.py
+          python3 workflow-source/tests/test_patch_absentmotion_home_import.py
+          python3 workflow-source/.github/scripts/patch_absentmotion_home_import.py
+          grep -Fq 'AE_AM_SINGLE_PROJECT_IMPORT_ENTRY_V1' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
+          ! grep -Fq 'R.string.home_import_link_row' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
           python3 -m py_compile workflow-source/.github/scripts/trim_absentmotion_home.py
           python3 workflow-source/.github/scripts/trim_absentmotion_home.py
           python3 -m py_compile workflow-source/.github/scripts/add_am_home_layout_handoff.py
@@ -2041,7 +2079,12 @@ jobs:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
           CRAFT_PLUGINS_DIR: ${{ github.workspace }}/craft-plugins-source
         run: |
+          python3 -m py_compile build-assets/.github/scripts/restore_android_plugins.py
+          python3 -m py_compile build-assets/tests/test_restore_android_plugins.py
+          python3 build-assets/tests/test_restore_android_plugins.py
           python3 -m py_compile build-assets/.github/scripts/add_open_source_craft_plugins.py
+          python3 -m py_compile build-assets/tests/test_add_open_source_craft_plugins.py
+          python3 build-assets/tests/test_add_open_source_craft_plugins.py
           python3 build-assets/.github/scripts/add_open_source_craft_plugins.py
 
 
@@ -2694,8 +2737,10 @@ jobs:
           python3 build-assets/.github/scripts/build_purzos_mobile_effects_pack.py
           test "$(find "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat" -maxdepth 1 -name '*.wasm' | wc -l)" -eq 12
           test -s "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat/catalog.json"
-          grep -Fq 'EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1' "$ARTCRAFT_DIR/lib/build-common.sh"
-          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";' "$ARTCRAFT_DIR/lib/build-common.sh"
+          BUILDER_SOURCE="$ARTCRAFT_DIR/lib/launcher_generator.py"
+          [[ -f "$BUILDER_SOURCE" ]] || BUILDER_SOURCE="$ARTCRAFT_DIR/lib/build-common.sh"
+          grep -Fq 'EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1' "$BUILDER_SOURCE"
+          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";' "$BUILDER_SOURCE"
 
       - name: Import MIT purzOS effects into native AM and CapCraft catalogues
         env:

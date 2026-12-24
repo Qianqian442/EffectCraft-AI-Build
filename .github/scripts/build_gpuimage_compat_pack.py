@@ -11,7 +11,7 @@ from pathlib import Path
 
 UPSTREAM_COMMIT = "ceea576ec931c2968431ad46f1fb2e6d68a542e2"
 MARKER = "EFFECTCRAFT_ANDROID_GPUIMAGE_COMPAT_PACK_V1"
-BUILTIN_VERSION = "5.5.0"
+BUILTIN_VERSION = "5.6.0"
 ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
 WIDTH = {"slider": 1, "angle": 1, "checkbox": 1, "popup": 1, "point": 2, "color": 4}
 
@@ -209,7 +209,11 @@ def main() -> None:
     }
     (output / "bundle.json").write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    builder_path = artcraft / "lib" / "build-common.sh"
+    builder_path = artcraft / "lib" / "launcher_generator.py"
+    if not builder_path.is_file():
+        builder_path = artcraft / "lib" / "build-common.sh"
+    if not builder_path.is_file():
+        fail(f"找不到 Android 内置插件生成器：{builder_path}")
     builder = builder_path.read_text(encoding="utf-8")
     required_version = f'const BUILTIN_EFFECTS_VERSION: &str = "{BUILTIN_VERSION}";'
     if required_version not in builder:
@@ -234,6 +238,16 @@ def main() -> None:
             for slug in MODULES
         )
         builder = builder[:anchor.start()] + entries + builder[anchor.start():]
+        if "let bundled_modules: &[(&str, &[u8])] = &[" not in builder:
+            array_pattern = r'let bundled_modules: \[\(&str, &\[u8\]\); \d+\] = \['
+            builder, count = re.subn(
+                array_pattern,
+                "let bundled_modules: &[(&str, &[u8])] = &[",
+                builder,
+                count=1,
+            )
+            if count != 1:
+                fail("无法把固定长度的 Android 内置模块数组转换为可扩展清单")
         builder = builder.replace(
             "let bundled_modules: &[(&str, &[u8])] = &[",
             f"// {MARKER}\nlet bundled_modules: &[(&str, &[u8])] = &[",

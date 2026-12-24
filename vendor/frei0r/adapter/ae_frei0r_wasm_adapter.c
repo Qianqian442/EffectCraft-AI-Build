@@ -231,7 +231,6 @@ static void destroy_instance(void)
         // The selected frei0r filters allocate only their instance object.
         // Reset the module-local arena after the destructor has released it.
         g_plugin_heap_used = 0;
-        g_plugin_heap_used = 0;
     }
 }
 
