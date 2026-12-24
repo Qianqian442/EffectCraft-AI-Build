@@ -1,0 +1,91 @@
+name: Validate Android WASM plug-in autoload patch
+
+on:
+  push:
+    branches:
+      - fix/android-plugin-autoload-modular-launcher-20261219
+    paths:
+      - ".github/scripts/restore_android_plugins.py"
+      - "tests/test_restore_android_plugins.py"
+      - ".github/workflows/validate-android-plugin-autoload-fix.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/scripts/restore_android_plugins.py"
+      - "tests/test_restore_android_plugins.py"
+      - ".github/workflows/validate-android-plugin-autoload-fix.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-modular-launcher-patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile patch and regression test
+        run: |
+          python3 -m py_compile .github/scripts/restore_android_plugins.py tests/test_restore_android_plugins.py
+      - name: Test new modular generator path, idempotency, and safe failure
+        run: |
+          python3 -m unittest discover -s tests -p "test_restore_android_plugins.py" -v
+
+      - name: Check out the exact ArtCraft Android builder revision used by the failed APK build
+        uses: actions/checkout@v4
+        with:
+          repository: MostafaXS1/artcraft-android
+          ref: ff30d8999efe7ba40b74bd593ff9ddc5a1978fb4
+          path: artcraft
+
+      - name: Check out the EffectCraft v0.21.1 engine used by the failed APK build
+        uses: actions/checkout@v4
+        with:
+          repository: storytold/effectcraft
+          ref: v0.21.1
+          path: artcraft/source/effectcraft
+
+      - name: Prepare generated asset paths for the launcher-patch integration check
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("artcraft/source/effectcraft/assets")
+          groups = {
+              "sapphire-compat": (
+                  "ec_sapphire_glow.wasm", "ec_sapphire_aura.wasm", "ec_sapphire_lensflare.wasm",
+                  "ec_sapphire_blur.wasm", "ec_sapphire_distort.wasm", "ec_sapphire_stylize.wasm",
+                  "ec_sapphire_glint.wasm", "ec_sapphire_rays.wasm", "ec_sapphire_halftone.wasm",
+                  "ec_sapphire_pixelsort.wasm", "ec_sapphire_textureflux.wasm",
+              ),
+              "rsmb-compat": ("ec_rsmb_motion_blur.wasm",),
+              "looks-compat": ("ec_looks_studio.wasm",),
+              "free-materials": (
+                  "light_leak.png", "film_burn.png", "anamorphic_flare.png", "halftone.png",
+                  "gradient_wipe.png", "bokeh.png", "dust_scratches.png", "film_grain.png",
+                  "manifest.json", "LICENSE.txt",
+              ),
+          }
+          for directory, names in groups.items():
+              target = root / directory
+              target.mkdir(parents=True, exist_ok=True)
+              for name in names:
+                  path = target / name
+                  if not path.exists():
+                      path.write_bytes(b"validation-only-placeholder")
+          PY
+
+      - name: Run the patch against the exact pinned upstream source
+        env:
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          python3 .github/scripts/restore_android_plugins.py
+          python3 -m py_compile artcraft/lib/launcher_generator.py
+          grep -Fq "EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1" artcraft/lib/launcher_generator.py
+          grep -Fq '"effect.plugins.load"' artcraft/lib/launcher_generator.py
+          python3 .github/scripts/restore_android_plugins.py
