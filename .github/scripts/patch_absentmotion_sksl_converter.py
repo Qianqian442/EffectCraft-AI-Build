@@ -1221,6 +1221,30 @@ except convert.Unsupported as exc:
 else:
     raise SystemExit("nonzero textureSize LOD was accepted")
 
+# A hue-disc without an explicit source default still produces a valid wheel uniform.
+hue_default_root = ET.fromstring(
+    '<effect><params><hue-disc id="color" label="Color" /></params></effect>'
+)
+hue_default_params, hue_default_uniforms, _, _, _ = convert.convert_params(hue_default_root, {})
+if len(hue_default_params) != 1 or hue_default_params[0].get("type") != "wheel":
+    raise SystemExit(f"Nova hue-disc without a default was not mapped to an AM wheel: {hue_default_params}")
+if hue_default_params[0].get("default") != [0, 0, 0]:
+    raise SystemExit(f"Nova hue-disc fallback components changed: {hue_default_params}")
+if hue_default_uniforms != ["uniform float3 color;"]:
+    raise SystemExit(f"Nova default hue-disc did not create one vec3 uniform: {hue_default_uniforms}")
+
+# The existing slider bias wheel path remains unchanged beside hue-disc.
+bias_wheel_root = ET.fromstring(
+    '<effect><params><slider id="tint" label="Tint" bias="true" default="60,0.9,-0.2" /></params></effect>'
+)
+bias_wheel_params, bias_wheel_uniforms, _, _, _ = convert.convert_params(bias_wheel_root, {})
+if len(bias_wheel_params) != 1 or bias_wheel_params[0].get("type") != "wheel":
+    raise SystemExit(f"Legacy bias slider stopped mapping to AM wheel: {bias_wheel_params}")
+if bias_wheel_params[0].get("default") != [60.0, 0.9, -0.2]:
+    raise SystemExit(f"Legacy bias wheel defaults changed: {bias_wheel_params}")
+if bias_wheel_uniforms != ["uniform float3 tint;"]:
+    raise SystemExit(f"Legacy bias wheel uniform changed: {bias_wheel_uniforms}")
+
 print("Native AM converter compatibility regressions passed.")
 
 # AM's native choice controls are integer indices; accept int uniforms for choices.
