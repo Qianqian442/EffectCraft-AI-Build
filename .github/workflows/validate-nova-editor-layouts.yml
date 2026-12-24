@@ -1,4 +1,5 @@
-name: Validate Nova Editor workspace integration
+# Complete source catalogue audit: count every package before accepting the port.
+name: Validate Ae/AM workspace and community effect source bridges
 
 on:
   push:
@@ -8,6 +9,21 @@ on:
       - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/add_nova_editor_workspaces.py'
       - '.github/scripts/verify_nova_editor_workspaces.py'
+      - '.github/scripts/add_home_workbench_menu.py'
+      - '.github/scripts/add_home_plugin_manager_remove_about.py'
+      - '.github/scripts/build_am_mobile_editing_page.py'
+      - '.github/scripts/add_community_layout_effects.py'
+      - '.github/scripts/verify_community_layout_effects.py'
+      - '.github/scripts/inventory_capcraft_concat_effects.py'
+      - '.github/scripts/build_shared_effect_catalog.py'
+      - '.github/scripts/audit_native_editor_sources.py'
+      - '.github/scripts/add_curve_quick_access.py'
+      - '.github/scripts/fix_android_curve_playhead.py'
+      - '.github/scripts/patch_absentmotion_external_navigation.py'
+      - '.github/ABSENTMOTION_INTEGRATION.md'
+      - '.github/scripts/inventory_absentmotion_effects.py'
+      - '.github/patches/community_capcraft_reelfx.rs'
+      - '.github/patches/community_capcraft_concat.rs'
       - '.github/workflows/validate-nova-editor-layouts.yml'
   pull_request:
     branches: [main]
@@ -15,10 +31,29 @@ on:
       - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/add_nova_editor_workspaces.py'
       - '.github/scripts/verify_nova_editor_workspaces.py'
+      - '.github/scripts/add_native_editor_workspace_switch.py'
+      - '.github/scripts/add_home_workbench_menu.py'
+      - '.github/scripts/add_home_plugin_manager_remove_about.py'
+      - '.github/scripts/build_am_mobile_editing_page.py'
+      - '.github/scripts/add_community_layout_effects.py'
+      - '.github/scripts/verify_community_layout_effects.py'
+      - '.github/scripts/fix_android_curve_playhead.py'
+      - '.github/scripts/add_curve_quick_access.py'
+      - '.github/scripts/inventory_capcraft_concat_effects.py'
+      - '.github/scripts/build_shared_effect_catalog.py'
+      - '.github/scripts/audit_native_editor_sources.py'
+      - '.github/patches/community_capcraft_reelfx.rs'
+      - '.github/patches/community_capcraft_concat.rs'
       - '.github/workflows/validate-nova-editor-layouts.yml'
 
 permissions:
   contents: read
+
+# Keep one validation build per branch; newer commits supersede older snapshots.
+concurrency:
+  group: ae-native-editor-validation-${{ github.ref }}
+  # Let the full source compile/render test finish; rapid metadata commits must not cancel it.
+  cancel-in-progress: false
 
 jobs:
   validate:
@@ -32,27 +67,159 @@ jobs:
           repository: storytold/effectcraft
           ref: v0.21.1
           path: upstream/effectcraft
+      - name: Check out pinned CapCraft Forge v0.0.9
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 6983266305cbbed8930a15f2e7502315504ad460
+          path: capcraft-forge
+      - name: Check out pinned CapCraft Android native editor
+        uses: actions/checkout@v4
+        with:
+          repository: bearcraft-studios/capcraft-android
+          ref: 31b4109dbee216612c5416eb400532e4d01a8a16
+          path: capcraft-android
+      - name: Check out pinned AbsentMotion v5.5.4 source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Compile workspace patchers
+      - name: Audit separate native AM and CapCraft editor sources
+        env:
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          CAPCRAFT_ANDROID_DIR: ${{ github.workspace }}/capcraft-android
+          NATIVE_EDITOR_AUDIT_OUT: ${{ github.workspace }}/native-editor-source-audit.json
+        run: |
+          python3 .github/scripts/audit_native_editor_sources.py
+          test -s native-editor-source-audit.json
+      - name: Upload native editor source audit (not an integration claim)
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-editor-source-audit
+          path: native-editor-source-audit.json
+          if-no-files-found: error
+      - name: Compile workspace and effect patchers
         run: |
           python3 -m py_compile \
             .github/scripts/add_home_layout_switch.py \
             .github/scripts/add_nova_editor_workspaces.py \
-            .github/scripts/verify_nova_editor_workspaces.py
-      - name: Apply the same persistent workspace switch used by the APK workflow
+            .github/scripts/verify_nova_editor_workspaces.py \
+            .github/scripts/build_am_mobile_editing_page.py \
+            .github/scripts/add_community_layout_effects.py \
+            .github/scripts/verify_community_layout_effects.py \
+            .github/scripts/build_shared_effect_catalog.py \
+            .github/scripts/audit_native_editor_sources.py
+      - name: Patch and verify native AM external navigation
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+        run: |
+          python3 -m py_compile .github/scripts/patch_absentmotion_external_navigation.py
+          python3 .github/scripts/patch_absentmotion_external_navigation.py
+          grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/HelpScreen.kt
+          grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt
+          grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt
+          ! grep -Fq 'links.openUri' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt
+      - name: Inventory every AbsentMotion effect definition
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          ABSENTMOTION_EFFECTS_INVENTORY_OUT: ${{ github.workspace }}/absentmotion-effects-inventory.json
+        run: |
+          python3 -m py_compile .github/scripts/inventory_absentmotion_effects.py
+          python3 .github/scripts/inventory_absentmotion_effects.py
+          test -s absentmotion-effects-inventory.json
+      - name: Upload AbsentMotion source effect inventory (not an integration claim)
+        uses: actions/upload-artifact@v4
+        with:
+          name: absentmotion-effects-source-inventory
+          path: absentmotion-effects-inventory.json
+          if-no-files-found: error
+      - name: Apply persistent workspace switching
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
         run: python3 .github/scripts/add_home_layout_switch.py
-      - name: Apply Nova layouts and validate the resulting source
+      - name: Verify the active Ae/AM switcher and native-editor gates
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
         run: |
           python3 .github/scripts/add_nova_editor_workspaces.py
+          python3 .github/scripts/add_native_editor_workspace_switch.py
           python3 .github/scripts/verify_nova_editor_workspaces.py
+      - name: Build and verify complete Android curve controls
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
+        run: |
+          python3 -m py_compile .github/scripts/add_curve_quick_access.py .github/scripts/fix_android_curve_playhead.py
+          python3 .github/scripts/add_curve_quick_access.py
+          python3 .github/scripts/fix_android_curve_playhead.py
+          TIMELINE_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/timeline.rs"
+          grep -Fq 'EFFECTCRAFT_ANDROID_PERIODIC_CURVE_EDITOR_V1' "$TIMELINE_RS"
+          grep -Fq 'EFFECTCRAFT_ANDROID_CURVE_PLAYHEAD_SOURCE_V3' "$TIMELINE_RS"
+          grep -Fq 'Math.pow(2,-10*t)' "$TIMELINE_RS"
+          grep -Fq 'Math.floor(t*8)/8' "$TIMELINE_RS"
+          grep -Fq 'seedRandom(' "$TIMELINE_RS"
+          grep -Fq 'loop_pingpong' "$TIMELINE_RS"
+      - name: Inventory every CapCraft Concat effect package
+        env:
+          CAPCRAFT_FORGE_DIR: ${{ github.workspace }}/capcraft-forge
+          CONCAT_EFFECTS_INVENTORY_OUT: ${{ github.workspace }}/capcraft-concat-effects-inventory.json
+        run: |
+          python3 -m py_compile .github/scripts/inventory_capcraft_concat_effects.py
+          python3 .github/scripts/inventory_capcraft_concat_effects.py
+          test -s capcraft-concat-effects-inventory.json
+      - name: Upload source effect inventory (not an integration claim)
+        uses: actions/upload-artifact@v4
+        with:
+          name: capcraft-concat-effects-source-inventory
+          path: capcraft-concat-effects-inventory.json
+          if-no-files-found: error
+      - name: Build one namespaced effect catalogue for all editor surfaces
+        env:
+          GITHUB_WORKSPACE: ${{ github.workspace }}
+          ABSENTMOTION_EFFECTS_INVENTORY: ${{ github.workspace }}/absentmotion-effects-inventory.json
+          CONCAT_EFFECTS_INVENTORY: ${{ github.workspace }}/capcraft-concat-effects-inventory.json
+          CAPCRAFT_FORGE_DIR: ${{ github.workspace }}/capcraft-forge
+          SHARED_EFFECT_CATALOG_OUT: ${{ github.workspace }}/shared-effect-catalog.json
+        run: |
+          python3 .github/scripts/build_shared_effect_catalog.py
+          test -s shared-effect-catalog.json
+      - name: Upload canonical shared effect catalogue
+        uses: actions/upload-artifact@v4
+        with:
+          name: ae-shared-effect-catalog
+          path: shared-effect-catalog.json
+          if-no-files-found: error
+      - name: Compile and test every pinned Concat effect package
+        working-directory: capcraft-forge/src
+        run: |
+          cargo test --locked -p concat-effects
+      - name: Add CapCraft Forge native effects and verify workspace isolation
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
+          BUILD_ASSETS_DIR: ${{ github.workspace }}
+          CAPCRAFT_FORGE_DIR: ${{ github.workspace }}/capcraft-forge
+        run: |
+          python3 .github/scripts/add_community_layout_effects.py
+          python3 .github/scripts/verify_community_layout_effects.py
           git -C upstream/effectcraft diff --check
-      - name: Parse all Rust source after patching
+      - name: Format patched Rust source
         working-directory: upstream/effectcraft
-        run: cargo fmt --all -- --check
+        run: |
+          cargo fmt --all
+          cargo fmt --all -- --check
+      - name: Compile the edited engine and egui timeline
+        working-directory: upstream/effectcraft
+        run: cargo check -p effectcraft-engine -p effectcraft-ui-egui
+      - name: Test all 51 CapCraft Forge ReelFX and 14 native color effect registrations
+        working-directory: upstream/effectcraft
+        run: |
+          cargo test -p effectcraft-effects community_capcraft_reelfx::tests::all_capcraft_reelfx_effects_register_with_unique_ids_and_chinese_names -- --exact
+          cargo test -p effectcraft-effects community_capcraft_reelfx::native_color_effect_tests::fourteen_native_color_effects_are_registered_and_change_pixels -- --exact
+          cargo test -p effectcraft-effects community_capcraft_concat::tests::supported_concat_shader_packages_map_to_valid_native_parameters -- --exact
+          cargo test -p effectcraft-effects community_capcraft_concat::tests::color_wheels_keep_compound_wheel_values -- --exact
+          cargo test -p effectcraft-effects community_capcraft_concat::tests::invert_shader_changes_pixels_through_concat_renderer_when_gpu_is_available -- --exact

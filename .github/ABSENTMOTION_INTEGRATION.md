@@ -3,16 +3,16 @@
 ## Selected upstream source
 
 - Project: [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion)
-- Release: `v5.5.4` (published 14 November 2026)
+- Release: `v5.5.4` (published 7 December 2026)
 - Immutable source commit: `5eac10104630ba40706b825e6ff6878e0e804a61`
-- License for v5.5.4: Apache-2.0. Preserve the upstream `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md` and the required attribution: “Based on AbsentMotion by the AbsentMotion authors”.
+- License at this pinned release: Apache-2.0. Preserve the upstream `LICENSE`, copyright attributions and third-party notices when redistributing modified binaries; verify each bundled dependency and asset under its own licence.
 - This is an independent Android editor with its own Compose editing UI and C++/Skia rendering engine. It is not the proprietary Alight Motion application or its source code.
 
 ## Product naming rules
 
 - Installed app / launcher / Android application label: **Ae**.
 - The standard Ae editing layout continues to display **Ae**.
-- Only while the user is inside the AM-derived editing layout, the in-app brand label is **Ae×am**.
+- Only while the user is inside the AM-derived editing layout, the in-app brand label is **am布局**.
 - Returning to the standard Ae layout restores **Ae**. Do not globally rename upstream identifiers, package namespaces, file formats, copyright notices or license text.
 
 ## Account privacy and local data
@@ -22,15 +22,17 @@
 - Server-side ban and whitelist enforcement must remain active. Hiding the details is a presentation/privacy requirement, not a removal of account checks.
 - The administrator-only app keeps the controls and data it needs to manage bans and whitelist membership; its server endpoint itself is not shown.
 
-## Integration boundary
+## Integration boundary and current status
 
-The AbsentMotion v5.5.4 source is pinned and the build workflow applies guarded source patches to its home navigation and external browser actions. The native application is **not yet integrated into the generated Ae APK**. The remaining engineering work is to:
-1. bring the pinned source into the Android build as a separately namespaced library/activity, retaining its own Compose editor and native rendering engine;
-2. launch that independent editor only when AM layout is selected, while keeping the launcher/app label as Ae;
-3. carry the in-layout brand as Ae×am and return to Ae branding when switching back;
-4. bridge the project/media data and save/export path between Ae and AM without silently flattening or dropping unsupported content;
-5. build the Android 8–12 compatible native library and validate the combined single APK, including signing, native libraries, UI routing and project round trips.
+The PR #89 build pipeline now checks out this pinned AbsentMotion revision, prepares it as an Android Library/AAR, retains its original Compose Activity and C++/Skia renderer, and integrates the AAR into Ae's generated single-APK host. The native editor launcher routes to the real AbsentMotion Activity; the visible layout name is **am布局** and the installed app remains **Ae**.
 
-The home patch removes Community, Templates and Tools as destinations, retains the native Projects library and New Project action, and labels the in-layout header Ae×am. The only editor change is removal of the two duplicate Repeat/Ping-Pong chips from the cyclic-curve overlay; the underlying cyclic easing and all other editor/timeline behavior remain untouched.
+The latest completed native-module build attempt successfully built the AbsentMotion AAR. The same attempt failed later while compiling CapCraft because the Rust Android target was missing. PR #89 now explicitly installs and verifies `aarch64-linux-android` before CapCraft's Gradle/Cargo build. A fresh complete run is pending; this does not yet prove the combined APK or runtime behavior.
 
-No build or feature-parity claim is made until these steps and tests pass.
+Remaining acceptance work:
+1. complete both native AAR builds and verify the source/license bundle;
+2. complete the single Ae APK build and verify both original Activities are packaged and launchable;
+3. verify AM's project/media import, timeline, effects, parameter/keyframe editing, preview, save/reopen and export flows without routing into an Ae imitation page;
+4. verify switching back to Ae preserves the native editor's saved project and Ae's original workspace;
+5. install and exercise the APK on supported Android arm64 phones, including OPPO A55 5G and vivo S16e. CI compilation is not a substitute for device acceptance.
+
+No feature-parity or runtime-completion claim is made until these checks pass.
