@@ -48,6 +48,9 @@ import java.io.File
 fun amFilesDir(context: Context): File = File(context.filesDir, "ae_am").apply { mkdirs() }
 
 fun amCacheDir(context: Context): File = File(context.cacheDir, "ae_am").apply { mkdirs() }
+
+fun amExternalFilesDir(context: Context): File? =
+    context.getExternalFilesDir(null)?.resolve("ae_am")?.apply { mkdirs() }
 """
     if helper.exists():
         if helper.read_text(encoding="utf-8") != helper_text:
@@ -166,7 +169,48 @@ fun amCacheDir(context: Context): File = File(context.cacheDir, "ae_am").apply {
          "preview frame cache"),
     ])
 
-    print("Isolated AM project, media, template, preset, tool, font, backup and cache roots under ae_am/.")
+    # Sweep every remaining Kotlin source path expression, not just the first
+    # audited set, so newly discovered stores cannot silently share Ae folders.
+    source_dirs = (
+        root / "shared/kotlin",
+        root / "android/src/main/kotlin",
+        root / "android/src/foss/kotlin",
+    )
+    files = [
+        path for directory in source_dirs for path in directory.rglob("*.kt")
+        if path.name != "AmStorage.kt"
+        and not any(part in {"test", "androidTest", "build"} for part in path.parts)
+    ]
+    qualifier = r'((?:this\\.)?[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)'
+    path_patterns = (
+        (re.compile(qualifier + r'\\.filesDir\\b'), "amFilesDir"),
+        (re.compile(qualifier + r'\\.cacheDir\\b'), "amCacheDir"),
+        (re.compile(qualifier + r'\\.getExternalFilesDir\\(null\\)(?!\\?\\.resolve\\("ae_am"\\))'), "amExternalFilesDir"),
+    )
+    for path in files:
+        source = path.read_text(encoding="utf-8")
+        updated = source
+        for pattern, helper_name in path_patterns:
+            updated = pattern.sub(
+                lambda match, h=helper_name: f"app.absentmotion.library.{h}({match.group(1)})",
+                updated,
+            )
+        if updated != source:
+            path.write_text(updated, encoding="utf-8")
+
+    # A final production-source assertion guarantees no direct host roots remain.
+    unresolved: list[str] = []
+    for path in files:
+        source = path.read_text(encoding="utf-8")
+        for token in (".filesDir", ".cacheDir"):
+            if token in source:
+                unresolved.append(f"{path.relative_to(root)} still contains {token}")
+        if re.search(r'\\.getExternalFilesDir\\(null\\)(?!\\?\\.resolve\\("ae_am"\\))', source):
+            unresolved.append(f"{path.relative_to(root)} still uses an unisolated external files root")
+    if unresolved:
+        raise SystemExit("Unisolated AM storage roots remain:\\n" + "\\n".join(unresolved[:50]))
+
+    print("Isolated all AM files/cache/external-files roots under ae_am/.")
 
 
 if __name__ == "__main__":
