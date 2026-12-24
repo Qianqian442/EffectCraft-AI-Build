@@ -850,8 +850,185 @@ jobs:
             windows-compat/tools/pe_audit.py
           bash windows-compat/android-runtime/exec-bridge/tests/run_host_tests.sh
 
+  build-native-editor-modules:
+    name: Build genuine AM and CapCraft Android editor modules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - name: Check out Ae integration scripts
+        uses: actions/checkout@v4
+
+      - name: Check out pinned AbsentMotion source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: native-sources/absentmotion
+          submodules: recursive
+
+      - name: Check out pinned CapCraft Forge source
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 6983266305cbbed8930a15f2e7502315504ad460
+          path: native-sources/capcraft-forge
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Use preinstalled Android SDK and install pinned NDK toolchains
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ ! -d "$SDK_ROOT" ]]; then
+            echo "::error::Android SDK directory not found: $SDK_ROOT"
+            exit 1
+          fi
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 5 -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+          fi
+          if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
+            echo "::error::sdkmanager not found under $SDK_ROOT"
+            find "$SDK_ROOT" -maxdepth 5 -type f -name sdkmanager -print 2>/dev/null || true
+            exit 1
+          fi
+          echo "Using Android SDK: $SDK_ROOT"
+          echo "Using sdkmanager: $SDKMANAGER"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          # The hosted runner has the SDK already; accept package licenses without allowing
+          # sdkmanager's interactive stdin / license prompt to abort this job.
+          (yes || true) | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install --verbose \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0" \
+            "cmake;3.31.5" \
+            "ndk;30.0.16248370" \
+            "ndk;29.0.14206865"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_CAPCRAFT=$SDK_ROOT/ndk/29.0.14206865" >> "$GITHUB_ENV"
+
+      - name: Install Rust Android target and pinned cargo-ndk
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Verify and install the CapCraft Rust Android target
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Gradle's cargo-ndk invocation must see the same stable toolchain and target.
+          rustup target add --toolchain stable aarch64-linux-android
+          rustup target list --toolchain stable --installed | grep -Fx 'aarch64-linux-android'
+          TARGET_LIBDIR="$(rustc +stable --print target-libdir --target aarch64-linux-android)"
+          test -d "$TARGET_LIBDIR"
+          echo "Verified Rust Android target: $TARGET_LIBDIR"
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: Prepare the upstream Android apps as AAR libraries
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/prepare_native_editor_aar.py
+          python3 .github/scripts/prepare_native_editor_aar.py \
+            native-sources/absentmotion \
+            native-sources/capcraft-forge
+
+      - name: Build pinned Skia static libraries required by AbsentMotion
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          cd native-sources/absentmotion
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+          export ANDROID_NDK="$ANDROID_NDK_HOME"
+          export ANDROID_HOME
+          command -v clang++
+          command -v ninja
+          sh tools/build_skia.sh
+          test -s third_party/skia/out/android-arm64/libskparagraph.a
+          test -s third_party/skia/out/android-arm64/libskia.a
+          test -s third_party/skia/out/android-arm64/libpathops.a
+
+      - name: Build genuine AbsentMotion Android library
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd native-sources/absentmotion
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+          ./gradlew --no-daemon :app:assembleFossRelease
+          AAR="$(find android/build/outputs/aar -maxdepth 1 -name '*.aar' -print -quit)"
+          test -s "$AAR"
+          mkdir -p "$GITHUB_WORKSPACE/native-editor-modules"
+          cp "$AAR" "$GITHUB_WORKSPACE/native-editor-modules/am-editor.aar"
+
+      - name: Build genuine CapCraft Forge Rust and Android library
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd native-sources/capcraft-forge/src
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          export ANDROID_NDK="$ANDROID_NDK_HOME"
+          scripts/ffmpeg-mobile.sh aarch64-linux-android
+          scripts/sherpa-mobile.sh aarch64-linux-android
+          eval "$(scripts/mobile-env.sh aarch64-linux-android)"
+          cd crates/capcraft-android/android
+          ./gradlew --no-daemon :app:assembleRelease
+          AAR="$(find app/build/outputs/aar -maxdepth 1 -name '*.aar' -print -quit)"
+          test -s "$AAR"
+          mkdir -p "$GITHUB_WORKSPACE/native-editor-modules"
+          cp "$AAR" "$GITHUB_WORKSPACE/native-editor-modules/capcraft-editor.aar"
+
+      - name: Verify native editor AARs and preserve license/source obligations
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$GITHUB_WORKSPACE/native-editor-modules"
+          test -s "$OUT/am-editor.aar"
+          test -s "$OUT/capcraft-editor.aar"
+          unzip -l "$OUT/capcraft-editor.aar" | grep -Fq 'libcapcraft_android.so'
+          unzip -l "$OUT/am-editor.aar" | grep -Eq 'jni/[^ ]+\.so'
+          cat > "$OUT/NOTICE.md" <<'NOTICE'
+          # Ae native editor modules — pinned source and license notices
+
+          * **AM:** Comett1225/AbsentMotion, commit 5eac10104630ba40706b825e6ff6878e0e804a61 — Apache-2.0.
+          * **CapCraft:** android-forge/capcraft-forge, commit 6983266305cbbed8930a15f2e7502315504ad460 — AGPL-3.0-or-later.
+          * **NV:** Not packaged or selectable yet. Its button is intentionally disabled until a genuine NodeVideo editor source/implementation is verified.
+          * **Boundary:** OpenEditz/DoubleClips is a different editor and is not represented as NV.
+
+          AM and CapCraft keep their original Android Activities and editing engines. Source checkouts and
+          upstream LICENSE/NOTICE files are included in Ae-Native-Editor-Sources.tar.gz.
+          NOTICE
+          tar -czf "$OUT/Ae-Native-Editor-Sources.tar.gz" \
+            --exclude='.git' --exclude='*/.git' \
+            --exclude='*/.gradle' --exclude='*/build' --exclude='*/target' \
+            --exclude='*/vendor/ffmpeg' --exclude='*/vendor/sherpa-onnx' \
+            -C native-sources absentmotion capcraft-forge
+          (cd "$OUT" && sha256sum *.aar *.tar.gz > SHA256SUMS)
+          find "$OUT" -maxdepth 2 -type f -printf '%p %s bytes\n' | sort
+
+      - name: Upload the two verified editor AARs for the single Ae APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ae-Native-Editor-Modules
+          path: native-editor-modules/
+          if-no-files-found: error
+          retention-days: 30
+
   build:
-    needs: [validate-patches, validate-desktop-plugin-adapter, validate-main-workflow, validate-sapphire-compat, build-box64-box32, build-fexcore-arm64ec, build-box86-armv7, build-aex-host]
+    needs: [validate-patches, validate-desktop-plugin-adapter, validate-main-workflow, validate-sapphire-compat, build-native-editor-modules, build-box64-box32, build-fexcore-arm64ec, build-box86-armv7, build-aex-host]
     if: ${{ always() && needs.validate-patches.result == 'success' && needs.validate-desktop-plugin-adapter.result == 'success' && needs.validate-main-workflow.result == 'success' && needs.validate-sapphire-compat.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') || contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') || (needs.build-box64-box32.result == 'success' && needs.build-fexcore-arm64ec.result == 'success' && needs.build-aex-host.result == 'success')) }}
     # QEMU is an optional compatibility fallback and must not hold the primary APK build.
     # Its package download remains optional; a slow or unavailable fallback cannot block APK generation.
@@ -894,6 +1071,20 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: build-assets
+
+      - name: Download genuine native editor AARs and source obligations
+        uses: actions/download-artifact@v4
+        with:
+          name: Ae-Native-Editor-Modules
+          path: native-editor-modules
+
+      - name: Integrate native editor Activities and AARs into the Android host generator
+        env:
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/integrate_native_editor_modules.py build-assets/.github/scripts/configure_native_editor_host.py
+          python3 build-assets/.github/scripts/integrate_native_editor_modules.py
 
       - name: Verify Nova archive and generate the shared 1,991-effect catalogue
         shell: bash
@@ -2197,6 +2388,17 @@ jobs:
           grep -Fq "EFFECTCRAFT_PURPLE_THEME_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/theme.rs"
           grep -Fq "EFFECTCRAFT_PURPLE_THEME_CHOICE_V1" "$EFFECTCRAFT_DIR/crates/engine/src/settings/prefs/choices.rs"
           echo "Verified optional purple palette changes colour tokens only; control geometry and actions are unchanged."
+
+      - name: Install genuine AM and CapCraft native layout routing
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/add_home_workbench_menu.py build-assets/.github/scripts/add_native_editor_workspace_switch.py build-assets/.github/scripts/migrate_legacy_am_workspace.py build-assets/.github/scripts/verify_nova_editor_workspaces.py
+          python3 build-assets/.github/scripts/add_home_workbench_menu.py
+          python3 build-assets/.github/scripts/add_native_editor_workspace_switch.py
+          python3 build-assets/.github/scripts/migrate_legacy_am_workspace.py
+          python3 build-assets/.github/scripts/verify_nova_editor_workspaces.py
 
       - name: Verify final Android source patches and repair missing export helper
         env:
