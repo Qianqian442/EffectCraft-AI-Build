@@ -260,8 +260,8 @@ private fun AboutPage(onClose: () -> Unit, onLicences: () -> Unit, onWhatsNew: (
         source = source[:a] + replacement + source[b:]
         about.write_text(source, encoding="utf-8")
     about_check = about.read_text(encoding="utf-8")
-    start = about_check.find("@Composable\\nprivate fun AboutPage(")
-    end = about_check.find("\\nprivate val RowShape", start)
+    start = about_check.find("@Composable\nprivate fun AboutPage(")
+    end = about_check.find("\nprivate val RowShape", start)
     if start < 0 or end < 0:
         raise SystemExit("Cannot verify embedded AboutPage source range.")
     about_page = about_check[start:end]
