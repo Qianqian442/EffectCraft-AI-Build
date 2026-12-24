@@ -95,6 +95,13 @@ jobs:
           repository: Comett1225/AbsentMotion
           ref: 5eac10104630ba40706b825e6ff6878e0e804a61
           path: absentmotion
+
+      - name: Check out pinned ArtCraft Android builder
+        uses: actions/checkout@v4
+        with:
+          repository: MostafaXS1/artcraft-android
+          ref: ff30d8999efe7ba40b74bd593ff9ddc5a1978fb4
+          path: artcraft
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -156,6 +163,7 @@ jobs:
       - name: Install Home account and native editor workbench prerequisites
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
         run: |
           set -euo pipefail
           python3 -m py_compile .github/scripts/add_am_mobile_layout.py .github/scripts/build_am_mobile_editing_page.py .github/scripts/add_home_lan_account_gate.py .github/scripts/add_home_plugin_manager_remove_about.py .github/scripts/add_home_workbench_menu.py
