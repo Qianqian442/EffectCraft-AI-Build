@@ -463,6 +463,28 @@ new = old + (
     '        info["status"] = "out of scope"\n'
     '        info["reason"] = NOVA_AM_INTERNAL_NODEVIDEO_STAGES[real_id]\n'
     '        return info, None, None\n'
+    '    special_buffer_specs = []\n'
+    '    for texture_node in root.iter("texture"):\n'
+    '        source_kind = texture_node.get("srcType") or texture_node.get("src")\n'
+    '        if source_kind != "buffer":\n'
+    '            continue\n'
+    '        try:\n'
+    '            margin = int(float(texture_node.get("margin") or "0"))\n'
+    '        except (TypeError, ValueError):\n'
+    '            special_buffer_specs.append(f"{texture_node.get(\'id\')}: invalid margin")\n'
+    '            continue\n'
+    '        format_name = (texture_node.get("format") or "").strip().lower()\n'
+    '        if margin != 0 or format_name:\n'
+    '            details = []\n'
+    '            if margin:\n'
+    '                details.append(f"margin={margin}")\n'
+    '            if format_name:\n'
+    '                details.append(f"format={format_name}")\n'
+    '            special_buffer_specs.append(f"{texture_node.get(\'id\')}: {\', \'.join(details)}")\n'
+    '    if special_buffer_specs:\n'
+    '        info["status"] = "out of scope"\n'
+    '        info["reason"] = "requires nonstandard intermediate-buffer geometry/format (" + "; ".join(special_buffer_specs) + ")"\n'
+    '        return info, None, None\n'
 )
 if source.count(old) != 1:
     raise SystemExit("pinned converter NodeVideo internal-stage classification anchor changed")
@@ -1604,6 +1626,30 @@ except convert.Unsupported as exc:
         raise SystemExit(f"nonzero buffer texelFetch LOD rejection changed: {exc}")
 else:
     raise SystemExit("nonzero buffer texelFetch LOD was accepted")
+
+# Intermediate render targets with margins or non-default formats must never be
+# promoted to AM's ordinary image-child model, even if their shaders only compile.
+for attrs, expected in (
+    ('margin="256"', "margin=256"),
+    ('margin="128"', "margin=128"),
+    ('format="srgb"', "format=srgb"),
+):
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".xml", delete=False) as fixture:
+        fixture.write(
+            '<effect id="nova.effect.buffer-contract"><params>'
+            f'<texture id="bufferIn" src="buffer" {attrs}/>'
+            '</params><passes><pass target="bufferIn"/><pass/></passes>'
+            '<shader><![CDATA[void main() { fragColor = texelFetch(bufferIn, ivec2(2, 3), 0); }]]></shader></effect>'
+        )
+        guarded_path = Path(fixture.name)
+    try:
+        guarded_info, guarded_effect, guarded_meta = convert.convert_file(guarded_path, set())
+    finally:
+        guarded_path.unlink(missing_ok=True)
+    if guarded_info.get("status") != "out of scope" or guarded_effect is not None:
+        raise SystemExit(f"buffer with {expected} was incorrectly converted to AM SkSL: {guarded_info}")
+    if expected not in guarded_info.get("reason", ""):
+        raise SystemExit(f"buffer safety audit omitted {expected}: {guarded_info}")
 
 print("Native AM converter compatibility regressions passed.")
 
