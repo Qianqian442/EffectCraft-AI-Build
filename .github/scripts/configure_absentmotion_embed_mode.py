@@ -188,7 +188,7 @@ internal fun UpdateSettings(settings: AppSettings) {
     drawer = root / "shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt"
     source = drawer.read_text(encoding="utf-8")
     app_start = "@Composable\nprivate fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {"
-    app_end = "\n@Composable\nprivate fun QuickCard"
+    app_end = "\n@Composable\nprivate fun Pill("
     a = source.find(app_start)
     b = source.find(app_end, a + len(app_start)) if a >= 0 else -1
     if a < 0 or b < 0:
