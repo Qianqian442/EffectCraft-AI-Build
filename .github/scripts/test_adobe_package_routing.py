@@ -60,9 +60,11 @@ class AdobePackageRoutingTests(unittest.TestCase):
     def test_macos_plugin_bundle_resources_are_classified_as_native_candidates(self):
         inventory = self.read("inventory_adobe_ae_plugins.py")
         package = self.read("add_desktop_plugin_package_support.py")
+        migration = self.read("add_plugin_migration_progress.py")
         self.assertIn('part.lower().endswith((".plugin", ".bundle"))', inventory)
         self.assertIn('lower_path.contains(".plugin/")', package)
         self.assertIn('lower_path.contains(".bundle/")', package)
+        self.assertIn('lower.contains(".bundle/")', migration)
 
 
 if __name__ == "__main__":
