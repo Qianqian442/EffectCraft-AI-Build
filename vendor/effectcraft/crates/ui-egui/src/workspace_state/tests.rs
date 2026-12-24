@@ -367,3 +367,36 @@ fn failed_write_keeps_previous_snapshot_and_retries() {
     WorkspaceStore::load(Some(&config), &mut restored);
     assert_eq!(restored.focused, PanelKind::Timeline);
 }
+
+
+#[test]
+fn legacy_am_imitation_workspace_is_removed_without_losing_other_saved_layouts() {
+    let mut snapshot = Snapshot::capture(&UiState::default());
+    snapshot.workspace = "AM 竖屏".into();
+    snapshot.saved_workspaces.insert("AM 竖屏".into(), minimal());
+    snapshot.saved_workspaces.insert("My Layout".into(), minimal());
+    let original = serde_json::to_string_pretty(&snapshot).unwrap();
+
+    let config = MemoryConfig::default();
+    config.write(FILE, &original).unwrap();
+    let mut ui = UiState::default();
+    let mut store = WorkspaceStore::load(Some(&config), &mut ui);
+
+    assert_eq!(store.error, None);
+    assert_eq!(ui.workspace, "Default");
+    assert_eq!(ui.dock, UiState::default().dock);
+    assert!(!ui.saved_workspaces.contains_key("AM 竖屏"));
+    assert!(ui.saved_workspaces.contains_key("My Layout"));
+    assert_eq!(config.read(FILE).as_deref(), Some(original.as_str()));
+    assert_eq!(config.read(BACKUP), None);
+    assert!(store.has_changes(&ui));
+
+    assert!(store.save(Some(&config), &ui).unwrap());
+    assert_eq!(config.read(BACKUP).as_deref(), Some(original.as_str()));
+
+    let rewritten = config.read(FILE).unwrap();
+    let restored_snapshot: Snapshot = serde_json::from_str(&rewritten).unwrap();
+    assert_eq!(restored_snapshot.workspace, "Default");
+    assert!(!restored_snapshot.saved_workspaces.contains_key("AM 竖屏"));
+    assert!(restored_snapshot.saved_workspaces.contains_key("My Layout"));
+}
