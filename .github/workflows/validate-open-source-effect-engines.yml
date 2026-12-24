@@ -124,6 +124,20 @@ jobs:
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
           "$SDKMANAGER" "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35"
+      - name: Exclude the optional face-detector JNI shim when face detection is disabled
+        working-directory: gpupixel
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("src/CMakeLists.txt")
+          source = path.read_text(encoding="utf-8")
+          entry = "    ${CMAKE_CURRENT_SOURCE_DIR}/android/jni/jni_face_detector.cc\n"
+          if entry in source:
+              source = source.replace(entry, "", 1)
+          if "android/jni/jni_face_detector.cc" in source:
+              raise SystemExit("Face-detector JNI shim remains in the face-detector-disabled build.")
+          path.write_text(source, encoding="utf-8")
+          PY
       - name: Compile the real ARM64 C++ filter engine
         working-directory: gpupixel
         run: |
