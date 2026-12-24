@@ -105,7 +105,7 @@ def transform_manifest(path: Path) -> None:
         '<uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="true" />',
         '<uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="false" />')
     s = re.sub(r'\s+android:icon="@mipmap/ic_launcher"', "", s, count=1)
-    s = s.replace('android:label="' + chr(36) + '{appLabel}"', 'android:label="Ae×am"')
+    s = s.replace('android:label="' + chr(36) + '{appLabel}"', 'android:label="am布局"')
     s, n = re.subn(
         r'\s*<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN"\s*/>\s*'
         r'<category android:name="android\.intent\.category\.LAUNCHER"\s*/>\s*</intent-filter>',
