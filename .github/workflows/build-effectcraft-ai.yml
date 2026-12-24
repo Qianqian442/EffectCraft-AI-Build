@@ -2183,6 +2183,10 @@ jobs:
           TIMELINE_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/timeline.rs"
           grep -Fq "EFFECTCRAFT_ANDROID_PERIODIC_CURVE_EDITOR_V1" "$TIMELINE_RS"
           grep -Fq "android_periodic_curve_editor(app, &ctx)" "$TIMELINE_RS"
+          grep -Fq '("弹性回弹", "elastic", "elastic")' "$TIMELINE_RS"
+          grep -Fq '("阶梯变化", "stepped", "stepped")' "$TIMELINE_RS"
+          grep -Fq '("随机跳变", "random", "random")' "$TIMELINE_RS"
+          grep -Fq 'seedRandom(' "$TIMELINE_RS"
 
       - name: Resolve curve presets from the visible Timeline playhead
         env:
@@ -2421,6 +2425,16 @@ jobs:
           python3 build-assets/.github/scripts/add_purple_theme.py
           grep -Fq "EFFECTCRAFT_PURPLE_THEME_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/theme.rs"
           grep -Fq "EFFECTCRAFT_PURPLE_THEME_CHOICE_V1" "$EFFECTCRAFT_DIR/crates/engine/src/settings/prefs/choices.rs"
+          CHOICES_RS="$EFFECTCRAFT_DIR/crates/engine/src/settings/prefs/choices.rs"
+          ACCOUNT_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/account.rs"
+          grep -Fq '("原版", "dark")' "$CHOICES_RS"
+          grep -Fq '("紫色", "purple")' "$CHOICES_RS"
+          grep -Fq '("原版", "light")' "$CHOICES_RS"
+          grep -Fq 'ui.button("原版主题")' "$ACCOUNT_RS"
+          grep -Fq 'ui.button("紫色主题")' "$ACCOUNT_RS"
+          ! grep -Fq 'ui.button("深色主题")' "$ACCOUNT_RS"
+          ! grep -Fq 'ui.button("更深主题")' "$ACCOUNT_RS"
+          ! grep -Fq 'ui.button("浅色主题")' "$ACCOUNT_RS"
           echo "Verified optional purple palette changes colour tokens only; control geometry and actions are unchanged."
 
       - name: Verify final Android source patches and repair missing export helper
