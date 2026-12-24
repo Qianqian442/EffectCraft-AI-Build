@@ -116,7 +116,7 @@ def main() -> None:
         // EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1
         // Match desktop startup: load every API-v1 WASM effect in <settings>/Plug-ins.
         const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";
-        let bundled_modules: [(&str, &[u8]); 13] = [
+        let bundled_modules: [(&str, &[u8]); 19] = [
             ("ec_sapphire_glow.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_glow.wasm")),
             ("ec_sapphire_aura.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_aura.wasm")),
             ("ec_sapphire_lensflare.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_lensflare.wasm")),
@@ -130,7 +130,19 @@ def main() -> None:
             ("ec_rsmb_motion_blur.wasm", include_bytes!("../../../assets/rsmb-compat/ec_rsmb_motion_blur.wasm")),
             ("ec_looks_studio.wasm", include_bytes!("../../../assets/looks-compat/ec_looks_studio.wasm")),
             ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
+            ("ec_frei0r_brightness.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_brightness.wasm")),
+            ("ec_frei0r_invert0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_invert0r.wasm")),
+            ("ec_frei0r_posterize.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_posterize.wasm")),
+            ("ec_frei0r_threshold0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_threshold0r.wasm")),
+            ("ec_frei0r_saturat0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_saturat0r.wasm")),
+            ("ec_frei0r_contrast0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")),
         ];
+        if let Err(error) = std::fs::write(
+            plugins_dir.join("Frei0r-GPL-2.0.txt"),
+            include_str!("../../../assets/frei0r/GPL-2.0.txt"),
+        ) {
+            log::warn!("Could not install frei0r GPL-2.0 license notice: {error}");
+        }
         let legacy_rsmb_module = plugins_dir.join("ec_sapphire_motion.wasm");
         if legacy_rsmb_module.exists() {
             if let Err(error) = std::fs::remove_file(&legacy_rsmb_module) {
@@ -307,7 +319,7 @@ def main() -> None:
         // EFFECTCRAFT_ANDROID_BUILTIN_EFFECTS_V1
         // Ship original compatibility and color-grading modules in the host APK itself.
         const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";
-        let bundled_modules: [(&str, &[u8]); 13] = [
+        let bundled_modules: [(&str, &[u8]); 19] = [
             ("ec_sapphire_glow.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_glow.wasm")),
             ("ec_sapphire_aura.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_aura.wasm")),
             ("ec_sapphire_lensflare.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_lensflare.wasm")),
@@ -321,7 +333,19 @@ def main() -> None:
             ("ec_rsmb_motion_blur.wasm", include_bytes!("../../../assets/rsmb-compat/ec_rsmb_motion_blur.wasm")),
             ("ec_looks_studio.wasm", include_bytes!("../../../assets/looks-compat/ec_looks_studio.wasm")),
             ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
+            ("ec_frei0r_brightness.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_brightness.wasm")),
+            ("ec_frei0r_invert0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_invert0r.wasm")),
+            ("ec_frei0r_posterize.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_posterize.wasm")),
+            ("ec_frei0r_threshold0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_threshold0r.wasm")),
+            ("ec_frei0r_saturat0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_saturat0r.wasm")),
+            ("ec_frei0r_contrast0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")),
         ];
+        if let Err(error) = std::fs::write(
+            plugins_dir.join("Frei0r-GPL-2.0.txt"),
+            include_str!("../../../assets/frei0r/GPL-2.0.txt"),
+        ) {
+            log::warn!("Could not install frei0r GPL-2.0 license notice: {error}");
+        }
         // Remove the legacy RSMB file that older builds incorrectly stored in the Sapphire pack.
         let legacy_rsmb_module = plugins_dir.join("ec_sapphire_motion.wasm");
         if legacy_rsmb_module.exists() {

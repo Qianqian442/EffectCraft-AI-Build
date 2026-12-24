@@ -102,3 +102,7 @@ The currently verified optional runtime artifacts from successful Actions run `4
 - The old quick-start-panel layout selector was removed. The Home panel only polls child Activity return requests; no layout buttons are added to the editor toolbar, timeline, preview, or workspace canvas.
 - The purple/original theme menu remains on the account/plugin settings row; the selector row below does not change editor control geometry.
 - Both the APK workflow and native-layout validation apply the account gate, native JNI hooks, Home return poller, and Home settings/plugin manager patch, then assert the two native launch routes and disabled NV control.
+
+## Frei0r carry-over
+
+- PR #89's six selected frei0r filters are carried into the Android build path as source-built, no-host-import EffectCraft API-v1 WASM modules. The pinned GPL-2.0-or-later C sources, Ae bridge, license text, startup module registration, and Wasmi load/render regression are kept together. The six remain build-time/runtime-test candidates until CI passes; this does not claim the full frei0r catalogue or on-device acceptance.
