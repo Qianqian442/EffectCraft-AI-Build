@@ -120,10 +120,8 @@ def patch_update_check(root: Path) -> None:
     source = path.read_text(encoding="utf-8")
     if MARKER in source and "links.openUri" not in source:
         return
-    # Some upstream build variants qualify this import differently or omit it
-    # when the composable is source-set merged; remove the exact import if present.
-    source = source.replace("import androidx.compose.ui.platform.LocalUriHandler\\n", "")
-    pattern = r"@Composable\\ninternal fun OutdatedHint\\(outdated: Outdated\\?, modifier: Modifier = Modifier\\) \\{.*?\\n\\}"
+    source = source.replace("import androidx.compose.ui.platform.LocalUriHandler\n", "")
+    pattern = r"@Composable\ninternal fun OutdatedHint\(outdated: Outdated\?, modifier: Modifier = Modifier\) \{.*?\n\}"
     new = """// AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1
 @Composable
 internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
