@@ -59,7 +59,9 @@ def patch_home(path: Path) -> None:
         p.text(r.center(), Align2::CENTER_CENTER, label, Tokens::medium(11.5), color);
         app.auto.add(&format!("home.layout.{}", layout.to_ascii_lowercase()), r, label);
         if resp.clicked() && !selected && !disabled {
-            if app.session.is_dirty() {
+            let has_unsaved_project = app.session.is_dirty()
+                || (app.session.path.is_none() && app.session.active_comp().is_some());
+            if has_unsaved_project {
                 app.ui.status = "请先保存当前工程，再切换布局。".to_string();
             } else if let Some(open) = app.hooks.open_native_layout.as_ref() {
                 if let Err(error) = open(layout) {
@@ -92,8 +94,8 @@ def patch_home(path: Path) -> None:
         raise SystemExit("Ae Home native layout selector marker was not installed.")
     if "app.hooks.open_native_layout" not in path.read_text(encoding="utf-8"):
         raise SystemExit("Ae Home layout buttons are not connected to the native Activity bridge.")
-    if "if app.session.is_dirty()" not in path.read_text(encoding="utf-8"):
-        raise SystemExit("Ae Home layout selector does not guard unsaved project state.")
+    if "let has_unsaved_project =" not in path.read_text(encoding="utf-8") or "app.session.path.is_none()" not in path.read_text(encoding="utf-8"):
+        raise SystemExit("Ae Home layout selector does not guard dirty or new unsaved project state.")
     for control in ("home.layout.ae", "home.layout.am", "home.layout.capcraft", "home.layout.nv"):
         if control not in path.read_text(encoding="utf-8"):
             raise SystemExit(f"Missing layout accessibility/action ID: {control}")
