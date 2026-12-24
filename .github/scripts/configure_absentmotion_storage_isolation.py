@@ -49,6 +49,8 @@ fun amFilesDir(context: Context): File = File(context.filesDir, "ae_am").apply {
 
 fun amCacheDir(context: Context): File = File(context.cacheDir, "ae_am").apply { mkdirs() }
 
+fun amNoBackupFilesDir(context: Context): File = File(context.noBackupFilesDir, "ae_am").apply { mkdirs() }
+
 fun amExternalFilesDir(context: Context): File? =
     context.getExternalFilesDir(null)?.resolve("ae_am")?.apply { mkdirs() }
 """
@@ -185,6 +187,7 @@ fun amExternalFilesDir(context: Context): File? =
     path_patterns = (
         (re.compile(qualifier + r'\.filesDir\b'), "amFilesDir"),
         (re.compile(qualifier + r'\.cacheDir\b'), "amCacheDir"),
+        (re.compile(qualifier + r'\.noBackupFilesDir\b'), "amNoBackupFilesDir"),
         (re.compile(qualifier + r'\.getExternalFilesDir\(null\)(?!\?\.resolve\("ae_am"\))'), "amExternalFilesDir"),
     )
     for path in files:
@@ -209,7 +212,7 @@ fun amExternalFilesDir(context: Context): File? =
     unresolved: list[str] = []
     for path in files:
         source = path.read_text(encoding="utf-8")
-        for token in (".filesDir", ".cacheDir"):
+        for token in (".filesDir", ".cacheDir", ".noBackupFilesDir"):
             if token in source:
                 unresolved.append(f"{path.relative_to(root)} still contains {token}")
         if re.search(r'\.getExternalFilesDir\(null\)(?!\?\.resolve\("ae_am"\))', source):
