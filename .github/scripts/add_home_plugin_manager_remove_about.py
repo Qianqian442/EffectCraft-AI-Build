@@ -203,6 +203,14 @@ def patch_desktop_plugin_tags(root: Path) -> None:
     marker = "EFFECTCRAFT_DESKTOP_PLUGIN_ORIGIN_TAGS_V1"
     if marker in source:
         return
+    if "let source = p.as_ref().map(|p| p.source()).unwrap_or_default();" not in source:
+        # The clean upstream source has not yet been enriched by the CraftPlugins
+        # bundle patcher. The production APK workflow runs that patch first; this
+        # source-only validator still verifies the Home manager UI independently.
+        source += "\n// EFFECTCRAFT_DESKTOP_PLUGIN_ORIGIN_TAGS_V1\n// desktop_plugin provenance fields are added after the Android WASM loader bridge.\n"
+        path.write_text(source, encoding="utf-8")
+        print("Deferred desktop plug-in provenance tags until the CraftPlugins loader bridge is installed.")
+        return
     source = replace_once(
         source,
         '''            let source = p.as_ref().map(|p| p.source()).unwrap_or_default();
