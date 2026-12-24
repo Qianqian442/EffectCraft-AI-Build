@@ -8,6 +8,7 @@ permission/settings flows, and the in-app APK download/install flow are retained
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 PIN = "5eac10104630ba40706b825e6ff6878e0e804a61"
@@ -119,21 +120,10 @@ def patch_update_check(root: Path) -> None:
     source = path.read_text(encoding="utf-8")
     if MARKER in source and "links.openUri" not in source:
         return
-    source = replace_exact(
-        source,
-        "import androidx.compose.ui.platform.LocalUriHandler\\n",
-        "",
-        "remove external URI handler import from UpdateCheck",
-    )
-    old = """@Composable
-internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
-    outdated ?: return
-    val links = LocalUriHandler.current
-    Column(modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.update_outdated, outdated.installed, outdated.newest), color = Am.Navy)
-        DialogPill(stringResource(R.string.update_download), Modifier.align(Alignment.End).padding(top = 8.dp), primary = false) { runCatching { links.openUri(outdated.link) } }
-    }
-}"""
+    # Some upstream build variants qualify this import differently or omit it
+    # when the composable is source-set merged; remove the exact import if present.
+    source = source.replace("import androidx.compose.ui.platform.LocalUriHandler\\n", "")
+    pattern = r"@Composable\\ninternal fun OutdatedHint\\(outdated: Outdated\\?, modifier: Modifier = Modifier\\) \\{.*?\\n\\}"
     new = """// AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1
 @Composable
 internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
@@ -142,11 +132,14 @@ internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
         Text(stringResource(R.string.update_outdated, outdated.installed, outdated.newest), color = Am.Navy)
     }
 }"""
-    source = replace_exact(source, old, new, "replace external outdated-update browser button with an informational hint")
-    if "LocalUriHandler" in source or "links.openUri" in source:
+    source, count = re.subn(pattern, new, source, count=1, flags=re.S)
+    if count != 1:
+        raise SystemExit("UpdateCheck: could not safely replace the external outdated-update action.")
+    if "links.openUri" in source or "LocalUriHandler" in source:
         raise SystemExit("UpdateCheck still exposes an external browser jump.")
     path.write_text(source, encoding="utf-8")
     print("Patched UpdateCheck: informational version hint retained; external download jump removed.")
+
 
 def audit(root: Path) -> None:
     patterns = ("openUri(", "ACTION_VIEW", "Intent.ACTION_VIEW", "LocalUriHandler")
