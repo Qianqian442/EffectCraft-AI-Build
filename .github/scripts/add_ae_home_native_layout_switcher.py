@@ -75,6 +75,19 @@ def patch_home(path: Path) -> None:
 """ + anchor
         source = replace_once(source, anchor, switcher, "Ae Home native layout selector")
         path.write_text(source, encoding="utf-8")
+    test_source = path.read_text(encoding="utf-8")
+    test_marker = "AE_HOME_NATIVE_LAYOUT_SWITCHER_TEST_V1"
+    if test_marker not in test_source:
+        test_anchor = '            "home.tab.learn",\n'
+        test_ids = '''            "home.tab.learn",
+            // AE_HOME_NATIVE_LAYOUT_SWITCHER_TEST_V1
+            "home.layout.ae",
+            "home.layout.am",
+            "home.layout.capcraft",
+            "home.layout.nv",
+'''
+        test_source = replace_once(test_source, test_anchor, test_ids, "Home layout accessibility regression IDs")
+        path.write_text(test_source, encoding="utf-8")
     if MARKER not in path.read_text(encoding="utf-8"):
         raise SystemExit("Ae Home native layout selector marker was not installed.")
     if "app.hooks.open_native_layout" not in path.read_text(encoding="utf-8"):
