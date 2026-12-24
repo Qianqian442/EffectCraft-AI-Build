@@ -164,6 +164,9 @@ on:
       - '.github/scripts/build_rsmb_compat.py'
       - '.github/scripts/looks_compat_pack.rs'
       - '.github/scripts/build_looks_compat_pack.py'
+      - '.github/scripts/build_frei0r_wasm_pack.py'
+      - '.github/scripts/add_frei0r_wasm_tests.py'
+      - 'vendor/frei0r/**'
       - '.github/scripts/advanced_mobile_effects_pack.rs'
       - '.github/scripts/build_advanced_mobile_effects_pack.py'
       - '.github/scripts/purzos_mobile_effects_pack.rs'
@@ -2646,6 +2649,21 @@ jobs:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: python3 build-assets/.github/scripts/build_looks_compat_pack.py
 
+      - name: Build six pinned frei0r C-source filters and run real Wasmi render tests
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          FREI0R_SOURCE_DIR: ${{ github.workspace }}/build-assets/vendor/frei0r
+          WASM_LD: wasm-ld-14
+        working-directory: artcraft/source/effectcraft
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+          python3 -m py_compile "$GITHUB_WORKSPACE/build-assets/.github/scripts/build_frei0r_wasm_pack.py" "$GITHUB_WORKSPACE/build-assets/.github/scripts/add_frei0r_wasm_tests.py"
+          python3 "$GITHUB_WORKSPACE/build-assets/.github/scripts/build_frei0r_wasm_pack.py"
+          python3 "$GITHUB_WORKSPACE/build-assets/.github/scripts/add_frei0r_wasm_tests.py"
+          cargo test -p effectcraft-plugin --features wasm frei0r_bundle_tests --lib
+
       - name: Build and register advanced Simplified Chinese mobile effects
         env:
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
@@ -3248,6 +3266,18 @@ jobs:
           done
           test -s "source/effectcraft/assets/rsmb-compat/ec_rsmb_motion_blur.wasm"
           test -s "source/effectcraft/assets/looks-compat/ec_looks_studio.wasm"
+          test -s "source/effectcraft/assets/frei0r/bundle.json"
+          test -s "source/effectcraft/assets/frei0r/GPL-2.0.txt"
+          test -s "source/effectcraft/assets/frei0r/GPL-2.0-source.tar.gz"
+          grep -Fq "EFFECTCRAFT_ANDROID_FREI0R_GPL_SOURCE_V1" "$LAUNCHER_SRC"
+          grep -Fq "GPL-2.0-source.tar.gz" "$LAUNCHER_SRC"
+          for MODULE in brightness invert0r posterize threshold0r saturat0r contrast0r; do
+            test -s "source/effectcraft/assets/frei0r/ec_frei0r_${MODULE}.wasm"
+            grep -Fq "../../../assets/frei0r/ec_frei0r_${MODULE}.wasm" "$LAUNCHER_SRC" || {
+              echo "frei0r module is not embedded in the Android launcher: ${MODULE}" >&2
+              exit 1
+            }
+          done
           grep -Fq '"ec_looks_studio.wasm"' "$LAUNCHER_SRC"
           grep -Fq '"ec_sapphire_textureflux.wasm"' "$LAUNCHER_SRC"
           grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";' "$LAUNCHER_SRC"
@@ -3327,6 +3357,26 @@ jobs:
               exit 1
             }
           done
+          for EFFECT_ID in \
+            "org.effectcraft.frei0r.brightness" \
+            "org.effectcraft.frei0r.invert0r" \
+            "org.effectcraft.frei0r.posterize" \
+            "org.effectcraft.frei0r.threshold0r" \
+            "org.effectcraft.frei0r.saturat0r" \
+            "org.effectcraft.frei0r.contrast0r"; do
+            grep -Fq "$EFFECT_ID" "$SAPPHIRE_STRINGS" || {
+              echo "Frei0r source-built module is missing from APK: $EFFECT_ID" >&2
+              exit 1
+            }
+          done
+          grep -Fq "Frei0r-GPL-2.0.txt" "$SAPPHIRE_STRINGS" || {
+            echo "Frei0r GPL notice is missing from APK." >&2
+            exit 1
+          }
+          grep -Fq "Frei0r-GPL-2.0-source.tar.gz" "$SAPPHIRE_STRINGS" || {
+            echo "Frei0r corresponding-source archive is missing from APK." >&2
+            exit 1
+          }
           for EFFECT_ID in \
             "org.craftplugins.glow" \
             "org.craftplugins.chromatic" \

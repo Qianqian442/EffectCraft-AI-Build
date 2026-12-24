@@ -74,7 +74,7 @@ The currently verified optional runtime artifacts from successful Actions run `4
 - Time Remap, Freeze Frame and Time Reverse are exposed in Properties for footage and precomposition layers through existing `layer.enableTimeRemap`, `layer.freezeFrame` and `layer.timeReverse` engine commands. The Time Remap value uses the normal Property row/keyframe pipeline and renderer source-time mapping.
 - Existing saved Ae workspaces that use the obsolete imitation name `AM 竖屏` are migrated on load to the real Ae `Default` workspace. The obsolete named workspace is removed, other saved workspaces are preserved, and the original JSON is kept as `workspaces.old.json` before the migrated snapshot is written.
 - The migration has a regression test that checks the old file remains untouched until save, the backup contains the byte-identical original snapshot, and a separately named user workspace survives.
-- PR #89's vendored frei0r C filters are not included in this adapter. Their upstream `GPL-2.0-or-later` terms are separate from the CapCraft/ReelFX licensing set; they remain quarantined for independent source-distribution and Android WASM validation rather than being silently mixed into this APK.
+- PR #89's six selected frei0r filters are now included in the Ae Android source-build path as EffectCraft API-v1 WebAssembly modules: brightness, invert0r, posterize, threshold0r, saturat0r and contrast0r. The pinned GPL-2.0-or-later C sources, Ae adapter, startup registration, GPL notice and corresponding-source archive are included in the APK build path. Wasmi load/render and full APK checks are still pending; this is not the full frei0r catalogue or real-device acceptance.
 
 ## Final PR #89 native-editor carry-over
 
