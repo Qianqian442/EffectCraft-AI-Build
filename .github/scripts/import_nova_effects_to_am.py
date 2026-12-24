@@ -315,6 +315,37 @@ def attach_shared_source_metadata(definition: dict, catalog_item: dict) -> None:
     definition["novaSourcePassCount"] = int(catalog_item.get("pass_count") or 0)
 
 
+def is_validated_source_sksl(definition: dict) -> bool:
+    """Require every field that makes a source-converted definition genuinely runnable."""
+    return (
+        definition.get("novaSkSLValidated") is True
+        and definition.get("novaCompatibilityKind") == "source-converted-sksl"
+        and isinstance(definition.get("sksl"), str)
+        and bool(definition["sksl"].strip())
+        and isinstance(definition.get("params"), list)
+    )
+
+
+def clear_stale_source_sksl_metadata(definition: dict) -> bool:
+    """Remove a stale conversion claim without deleting a separate native renderer."""
+    if (
+        definition.get("novaCompatibilityKind") != "source-converted-sksl"
+        or is_validated_source_sksl(definition)
+    ):
+        return False
+    definition.pop("novaSkSLValidated", None)
+    definition.pop("novaConversionDefinitionKey", None)
+    if definition.get("native") is True or bool(definition.get("sksl")):
+        definition["novaCompatibilityKind"] = "reused-existing-native"
+        definition["novaAmRendererOrigin"] = "existing-absentmotion-native"
+        definition["status"] = "ok"
+    else:
+        definition.pop("novaCompatibilityKind", None)
+        definition["novaAmRendererOrigin"] = "pending"
+        definition["status"] = "pending"
+    return True
+
+
 def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict]) -> dict:
     """Attach explicitly mapped, license-aware native renderers to Nova IDs.
 
@@ -447,10 +478,14 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
         # Source-converted Nova SkSL already came from the original XML and passed
         # the pinned AM compiler + uniform lint. Never overwrite it with a fallback
         # approximation or count it as a clean-room crosswalk adapter.
-        if target.get("novaSkSLValidated") is True and target.get("novaCompatibilityKind") == "source-converted-sksl":
+        if is_validated_source_sksl(target):
             target["status"] = "ok"
             target_path.write_text(json.dumps(target, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
             continue
+        # Older catalogues could retain a source-converted marker after a native
+        # definition was replaced/trimmed. Such a marker is not proof of runnable
+        # SkSL; clear it and let the normal existing-native/pending path decide.
+        clear_stale_source_sksl_metadata(target)
 
         # Keep a pre-existing native renderer/parameter schema when one exists.
         # Otherwise use the explicit clean-room MIT SkSL adapter. In both cases
@@ -577,6 +612,8 @@ def apply_native_am_sksl_conversion(
         except (OSError, json.JSONDecodeError):
             continue
         source_id = str(definition.get("novaSourceId", "")).strip().casefold()
+        if clear_stale_source_sksl_metadata(definition):
+            path.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         if source_id and source_id in expected:
             if source_id in linked:
                 raise SystemExit(f"Duplicate indexed AM definitions exist for Nova source ID {source_id}")
