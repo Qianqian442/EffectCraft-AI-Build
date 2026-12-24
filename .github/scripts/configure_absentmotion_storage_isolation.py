@@ -195,6 +195,13 @@ fun amExternalFilesDir(context: Context): File? =
                 lambda match, h=helper_name: f"app.absentmotion.library.{h}({match.group(1)})",
                 updated,
             )
+        # FileProvider authorities are app-global after AAR merging. Keep AM's
+        # provider distinct from both Ae and CapCraft.
+        updated = re.sub(
+            r'(\\$\\{[^}]+\\}|\\$[A-Za-z_][A-Za-z0-9_]*)\\.files(?=["\\'])',
+            lambda match: match.group(0)[:-6] + ".am.files",
+            updated,
+        )
         if updated != source:
             path.write_text(updated, encoding="utf-8")
 
