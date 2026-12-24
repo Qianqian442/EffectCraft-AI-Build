@@ -158,6 +158,11 @@ fun amExternalFilesDir(context: Context): File? =
          'java.io.File(context.noBackupFilesDir, "ae_am-linked-media-meta.txt")',
          "linked media metadata"),
     ])
+    patch(root, "android/src/main/kotlin/app/absentmotion/MainActivity.kt", [
+        ('getExternalFilesDir(null)?.resolve("ai")',
+         'app.absentmotion.library.amExternalFilesDir(this)?.resolve("ai")',
+         "MainActivity AI external root"),
+    ])
     patch(root, "android/src/main/kotlin/app/absentmotion/export/ExportStore.kt", [
         ('File(app.noBackupFilesDir, "export-pending.txt")',
          'File(app.noBackupFilesDir, "ae_am-export-pending.txt")',
@@ -186,7 +191,7 @@ fun amExternalFilesDir(context: Context): File? =
         if path.name != "AmStorage.kt"
         and not any(part in {"test", "androidTest", "build"} for part in path.parts)
     ]
-    qualifier = r'((?:this\.)?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)'
+    qualifier = r'((?:this@[A-Za-z_][A-Za-z0-9_]*|(?:this\.)?[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)'
     path_patterns = (
         (re.compile(qualifier + r'\.filesDir\b'), "amFilesDir"),
         (re.compile(qualifier + r'\.cacheDir\b'), "amCacheDir"),
@@ -220,6 +225,8 @@ fun amExternalFilesDir(context: Context): File? =
                 unresolved.append(f"{path.relative_to(root)} still contains {token}")
         if re.search(r'\.getExternalFilesDir\(null\)(?!\?\.resolve\("ae_am"\))', source):
             unresolved.append(f"{path.relative_to(root)} still uses an unisolated external files root")
+        if re.search(r'(?<![A-Za-z0-9_.])getExternalFilesDir\(null\)(?!\?\.resolve\("ae_am"\))', source):
+            unresolved.append(f"{path.relative_to(root)} still uses an unqualified external files root")
     if unresolved:
         raise SystemExit("Unisolated AM storage roots remain:\n" + "\n".join(unresolved[:50]))
 
