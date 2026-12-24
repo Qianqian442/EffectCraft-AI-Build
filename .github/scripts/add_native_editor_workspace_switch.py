@@ -64,7 +64,7 @@ def patch_account(root: Path) -> None:
                                     home_workspace = Some("Default");
                                     ui.close();
                                 }
-                                if ui.button("AM 原生编辑器").clicked() {
+                                if ui.button("am布局").clicked() {
                                     native_editor = Some("am");
                                     ui.close();
                                 }
@@ -82,7 +82,7 @@ def patch_account(root: Path) -> None:
                         if let Some(editor_id) = native_editor {
                             match crate::native_editors::launch(editor_id) {
                                 Ok(()) => app.ui.status = format!("正在打开 {} 原生编辑器…", match editor_id {
-                                    "am" => "AM",
+                                    "am" => "am布局",
                                     "capcraft" => "CapCraft",
                                                         _ => "原生",
                                 }),
@@ -115,7 +115,7 @@ def patch_am_home(root: Path) -> None:
                     am_home_workspace = Some("Default");
                     close_am_tools = true;
                 }
-                if tool_ui.button("AM 原生编辑器").clicked() {
+                if tool_ui.button("am布局").clicked() {
                     native_editor = Some("am");
                     close_am_tools = true;
                 }
@@ -132,7 +132,7 @@ def patch_am_home(root: Path) -> None:
     if let Some(editor_id) = native_editor {
         match crate::native_editors::launch(editor_id) {
             Ok(()) => app.ui.status = format!("正在打开 {} 原生编辑器…", match editor_id {
-                "am" => "AM",
+                "am" => "am布局",
                 "capcraft" => "CapCraft",
                 _ => "原生",
             }),
