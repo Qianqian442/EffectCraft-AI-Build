@@ -173,7 +173,7 @@ def prepare_manifest(root: Path) -> None:
     if "AE_CAPCRAFT_EMBEDDED_AAR_V1" in source:
         return
     source = re.sub(
-        r'(?m)^[ \t]*<uses-permission android:name="android\.permission\.(?:RECORD_AUDIO|FOREGROUND_SERVICE_MICROPHONE)"[ \t]*/>[ \t]*\n',
+        r'(?m)^[ \t]*<uses-permission android:name="android\.permission\.(?:CAMERA|RECORD_AUDIO|FOREGROUND_SERVICE_MICROPHONE)"[ \t]*/>[ \t]*\n',
         "",
         source,
     )
@@ -194,6 +194,8 @@ def prepare_manifest(root: Path) -> None:
     )
     source = once(source, 'android:resource="@xml/file_paths"', 'android:resource="@xml/capcraft_file_paths"', "unique CapCraft FileProvider resource")
     source = once(source, 'android:foregroundServiceType="mediaProjection|microphone"', 'android:foregroundServiceType="mediaProjection"', "silent screen-record service type")
+    if "android.permission.CAMERA" in source:
+        raise SystemExit("CapCraft manifest still requests camera permission")
     if "android.permission.RECORD_AUDIO" in source or "FOREGROUND_SERVICE_MICROPHONE" in source:
         raise SystemExit("CapCraft manifest still requests microphone")
     source = source.replace("</manifest>", "    <!-- AE_CAPCRAFT_EMBEDDED_AAR_V1 -->\n</manifest>")
@@ -396,6 +398,8 @@ def main() -> None:
     manifest = (root / "android/app/src/main/AndroidManifest.xml").read_text()
     home = (root / "android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/home/HomeScreen.kt").read_text()
     service = (root / "android/app/src/main/java/io/github/artcraftandroid/capcraft/engine/ScreenRecordService.kt").read_text()
+    if "android.permission.CAMERA" in manifest:
+        raise SystemExit("CapCraft manifest still requests camera permission")
     if "android.permission.RECORD_AUDIO" in manifest or "FOREGROUND_SERVICE_MICROPHONE" in manifest:
         raise SystemExit("CapCraft manifest still requests microphone permission")
     if "RECORD_AUDIO" in home or "RequestMultiplePermissions()" in home:
