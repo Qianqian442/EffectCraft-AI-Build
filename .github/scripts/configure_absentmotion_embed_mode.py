@@ -40,60 +40,62 @@ def namespace_local_preferences(root: Path) -> None:
     declaration = re.compile(
         r'(?m)^([ \t]*(?:(?:private|internal|public|protected)\s+)?(?:const\s+)?val\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*)(["\'])([^"\']+)\3'
     )
+    dynamic_call = re.compile(
+        r'\b(?:getSharedPreferences|preferencesDataStoreFile)\s*\(\s*(?:name\s*=\s*)?([A-Za-z_][A-Za-z0-9_.]*)'
+    )
     changed_calls = 0
     changed_constants = 0
+    unresolved: list[str] = []
     for path in files:
         source = path.read_text(encoding="utf-8")
+
         def prefix_literal(match: re.Match[str]) -> str:
             name = match.group(3)
             return match.group(1) + match.group(2) + (name if name.startswith("ae_am_") else "ae_am_" + name) + match.group(2)
-        updated, count = literal_call.subn(prefix_literal, source)
-        if updated != source:
-            path.write_text(updated, encoding="utf-8")
-            changed_calls += count
 
-    # Resolve dynamic preference names that point at local string constants.
-    # This catches legacy keys stored through PREFS-style constants, not just
-    # direct getSharedPreferences("name", ...) calls.
-    constants: dict[str, list[tuple[Path, str]]] = {}
-    for path in files:
-        source = path.read_text(encoding="utf-8")
+        updated, count = literal_call.subn(prefix_literal, source)
+        changed_calls += count
+        source = updated
+
+        # Resolve symbolic names within each source file. Do not merge declarations
+        # by bare identifier across unrelated Kotlin classes/packages.
+        declarations: dict[str, list[str]] = {}
         for match in declaration.finditer(source):
-            constants.setdefault(match.group(2), []).append((path, match.group(4)))
-    dynamic_call = re.compile(
-        r'\b(?:getSharedPreferences|preferencesDataStoreFile)\s*\(\s*(?:name\s*=\s*)?([A-Za-z_][A-Za-z0-9_]*)'
-    )
-    required_constants: set[str] = set()
-    for path in files:
-        source = path.read_text(encoding="utf-8")
-        required_constants.update(
-            match.group(1)
-            for match in dynamic_call.finditer(source)
-            if match.group(1) in constants
-        )
-    for name in sorted(required_constants):
-        values = {value for _, value in constants[name]}
-        if len(values) != 1:
-            raise SystemExit(f"Ambiguous dynamic AM preference constant {name}: {sorted(values)}")
-        value = next(iter(values))
-        if value.startswith("ae_am_"):
-            continue
-        for path, current in constants[name]:
-            if current != value:
+            declarations.setdefault(match.group(2), []).append(match.group(4))
+        required: set[str] = set()
+        for match in dynamic_call.finditer(source):
+            expression = match.group(1)
+            key = expression.rsplit(".", 1)[-1]
+            if key in declarations:
+                required.add(key)
+            elif not expression.isdigit():
+                unresolved.append(
+                    f"{path.relative_to(root)}:{source[:match.start()].count(chr(10))+1}: {expression}"
+                )
+        for name in sorted(required):
+            values = set(declarations[name])
+            if len(values) != 1:
+                raise SystemExit(
+                    f"Ambiguous AM preference constant {name} in {path.relative_to(root)}: {sorted(values)}"
+                )
+            value = next(iter(values))
+            if value.startswith("ae_am_"):
                 continue
-            source = path.read_text(encoding="utf-8")
+
             def prefix_decl(match: re.Match[str]) -> str:
                 return match.group(1) + match.group(3) + "ae_am_" + match.group(4) + match.group(3)
+
             updated, count = declaration.subn(
                 lambda m: prefix_decl(m) if m.group(2) == name and m.group(4) == value else m.group(0),
                 source,
             )
             if count and updated != source:
-                path.write_text(updated, encoding="utf-8")
+                source = updated
                 changed_constants += count
 
+        path.write_text(source, encoding="utf-8")
+
     unprefixed: list[str] = []
-    unresolved: list[str] = []
     literal_check = re.compile(
         r'\b(?:getSharedPreferences|preferencesDataStoreFile)\s*\(\s*(?:name\s*=\s*)?(["\'])([^"\']+)\1'
     )
@@ -101,15 +103,14 @@ def namespace_local_preferences(root: Path) -> None:
         source = path.read_text(encoding="utf-8")
         for match in literal_check.finditer(source):
             if not match.group(2).startswith("ae_am_"):
-                unprefixed.append(f"{path.relative_to(root)}:{source[:match.start()].count(chr(10))+1}: {match.group(2)}")
-        for match in dynamic_call.finditer(source):
-            if match.group(1) not in constants:
-                unresolved.append(f"{path.relative_to(root)}:{source[:match.start()].count(chr(10))+1}: {match.group(1)}")
+                unprefixed.append(
+                    f"{path.relative_to(root)}:{source[:match.start()].count(chr(10))+1}: {match.group(2)}"
+                )
     if unprefixed:
         raise SystemExit("Un-namespaced AM preference names remain:\n" + "\n".join(unprefixed[:30]))
-    print(f"Namespaced {changed_calls} literal AM preference/data-store calls and {changed_constants} constants.")
+    print(f"Namespaced {changed_calls} literal AM preference/data-store calls and {changed_constants} local constants.")
     if unresolved:
-        print("Dynamic preference names without a local string declaration require review:")
+        print("Review dynamic preference names that could not be resolved locally:")
         for item in unresolved[:30]:
             print("  " + item)
 
