@@ -8,6 +8,8 @@ on:
       - '.github/scripts/add_am_home_layout_handoff.py'
       - '.github/scripts/add_capcraft_home_layout_switcher.py'
       - '.github/scripts/wire_native_layout_ui.py'
+      - '.github/scripts/add_ae_puppet_time_controls.py'
+      - '.github/scripts/verify_ae_puppet_time_controls.py'
       - '.github/scripts/add_community_layout_effects.py'
       - '.github/scripts/inventory_capcraft_concat_effects.py'
       - '.github/scripts/verify_community_layout_effects.py'
@@ -76,6 +78,19 @@ jobs:
         run: |
           python3 .github/scripts/add_home_layout_switch.py
           python3 .github/scripts/wire_native_layout_ui.py
+          git -C upstream/effectcraft diff --check
+
+      - name: Apply native Puppet pin and Time Remap controls twice
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            .github/scripts/add_ae_puppet_time_controls.py \
+            .github/scripts/verify_ae_puppet_time_controls.py
+          python3 .github/scripts/add_ae_puppet_time_controls.py
+          python3 .github/scripts/add_ae_puppet_time_controls.py
+          python3 .github/scripts/verify_ae_puppet_time_controls.py
           git -C upstream/effectcraft diff --check
 
       - name: Port and validate CapCraft ReelFX and Concat native renderers
