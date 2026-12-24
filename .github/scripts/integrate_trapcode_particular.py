@@ -25,6 +25,48 @@ MARKERS = {
 }
 
 
+SPHERE_LIT_GPU_FALLBACK_MARKER = "EFFECTCRAFT_TRAPCODE_PARTICULAR_SPHERE_LIT_GPU_FALLBACK_V1"
+SPHERE_LIT_GPU_FALLBACK_ARM = "            Shape::SphereLit { .. } => return None,"
+SPHERE_GPU_ANCHOR = "            Shape::Sphere => (2.0, 0.0, 0.0),"
+
+
+def ensure_sphere_lit_gpu_cpu_fallback(effectcraft: Path) -> str:
+    """Make the pinned GPU sprite path decline custom-lit spheres so the frame uses the CPU oracle."""
+    path = effectcraft / "crates/gpu/src/fx_sim.rs"
+    if not path.is_file():
+        raise SystemExit(f"Particular GPU sprite adapter is missing: {path}")
+    source = path.read_text(encoding="utf-8")
+    if SPHERE_LIT_GPU_FALLBACK_MARKER in source:
+        if source.count(SPHERE_LIT_GPU_FALLBACK_ARM) != 1:
+            raise SystemExit("SphereLit fallback marker exists without exactly one matching GPU fallback arm")
+        return source
+    if source.count(SPHERE_LIT_GPU_FALLBACK_ARM) > 1:
+        raise SystemExit("GPU sprite contains duplicate SphereLit fallback arms")
+    if SPHERE_LIT_GPU_FALLBACK_ARM in source:
+        source = source.replace(
+            SPHERE_LIT_GPU_FALLBACK_ARM,
+            "            // " + SPHERE_LIT_GPU_FALLBACK_MARKER + "\n" + SPHERE_LIT_GPU_FALLBACK_ARM,
+            1,
+        )
+    else:
+        if "Shape::SphereLit" in source:
+            raise SystemExit("GPU sprite has an unrecognized SphereLit implementation; refusing to overwrite it")
+        if source.count(SPHERE_GPU_ANCHOR) != 1:
+            raise SystemExit("GPU sprite Shape::Sphere match anchor changed; cannot add safe SphereLit CPU fallback")
+        source = source.replace(
+            SPHERE_GPU_ANCHOR,
+            SPHERE_GPU_ANCHOR + "\n"
+            "            // " + SPHERE_LIT_GPU_FALLBACK_MARKER + "\n"
+            "            // Preserve the effect's custom light rig through the CPU reference shader.\n"
+            + SPHERE_LIT_GPU_FALLBACK_ARM,
+            1,
+        )
+    if source.count(SPHERE_LIT_GPU_FALLBACK_MARKER) != 1 or source.count(SPHERE_LIT_GPU_FALLBACK_ARM) != 1:
+        raise SystemExit("SphereLit GPU fallback patch did not produce one uniquely marked match arm")
+    path.write_text(source, encoding="utf-8")
+    return source
+
+
 def main() -> None:
     build_assets = Path(os.environ["BUILD_ASSETS_DIR"]).resolve()
     effectcraft = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
@@ -60,6 +102,8 @@ def main() -> None:
         if marker not in copied:
             raise SystemExit(f"Particular source overlay failed for {target}")
 
+    gpu_fx_sim = ensure_sphere_lit_gpu_cpu_fallback(effectcraft)
+
     registry = (target_root / "sim/registry.rs").read_text(encoding="utf-8")
     renderer = (target_root / "sim/particle_fx.rs").read_text(encoding="utf-8")
     sprites = (target_root / "sim/sprites.rs").read_text(encoding="utf-8")
@@ -77,6 +121,8 @@ def main() -> None:
         ("pub sub_emitter_count: u32", engine),
         ("collision_plane_y = (pr.e(\"collision/enabled\") == 1)", renderer),
         ("Shape::SphereLit", sprites),
+        (SPHERE_LIT_GPU_FALLBACK_MARKER, gpu_fx_sim),
+        (SPHERE_LIT_GPU_FALLBACK_ARM, gpu_fx_sim),
         ("lighting/direction", registry),
         ("particular_sphere_lighting_parameters_change_the_rendered_frame", tests),
         ("subEmitter/trigger", registry),

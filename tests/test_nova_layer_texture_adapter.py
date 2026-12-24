@@ -184,17 +184,17 @@ class NovaLayerTextureContractTests(unittest.TestCase):
         shader = "void main() { fragColor = texture(inputImg, acScreenNorm); }"
         self.assertEqual(
             MODULE.single_pass_runtime_texture_ids(
-                [comp], "nova.effect.rays_generate", shader
+                [comp], "com.alightcreative.effects.rays_generate", shader
             ),
             ["inputImg"],
         )
         self.assertEqual(
-            MODULE.runtime_texture_source("nova.effect.rays_generate", comp),
+            MODULE.runtime_texture_source("com.alightcreative.effects.rays_generate", comp),
             "Composition",
         )
         invalid = ET.fromstring('<texture id="inputImg" srcType="comp" external="true"/>')
         self.assertIsNone(
-            MODULE.single_pass_runtime_texture_ids([invalid], "nova.effect.rays_generate", shader)
+            MODULE.single_pass_runtime_texture_ids([invalid], "com.alightcreative.effects.rays_generate", shader)
         )
 
     def test_comp_effect_is_adjustment_layer_only(self):

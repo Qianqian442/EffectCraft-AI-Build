@@ -20,6 +20,7 @@ on:
       - '.github/scripts/fix_android_export_button_crash.py'
       - '.github/scripts/integrate_newton_rapier.py'
       - '.github/scripts/integrate_trapcode_particular.py'
+      - 'tests/test_particular_gpu_fallback.py'
       - 'vendor/effectcraft/crates/effects/src/sim/**'
       - '.github/scripts/fix_android_aep_playback_crash.py'
       - '.github/scripts/add_android_gallery_export.py'
@@ -1699,6 +1700,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile build-assets/.github/scripts/integrate_trapcode_particular.py
+          python3 -m unittest discover -s build-assets/tests -p 'test_particular_gpu_fallback.py' -v
           python3 build-assets/.github/scripts/integrate_trapcode_particular.py
           grep -Fq 'EFFECTCRAFT_TRAPCODE_PARTICULAR_SPEC_V1' "$EFFECTCRAFT_DIR/crates/effects/src/sim/registry.rs"
           grep -Fq '"ec.sim.trapcodeparticular"' "$EFFECTCRAFT_DIR/crates/effects/src/sim/registry.rs"
