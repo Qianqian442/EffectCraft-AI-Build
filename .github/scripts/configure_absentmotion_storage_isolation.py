@@ -107,10 +107,18 @@ fun amCacheDir(context: Context): File = File(context.cacheDir, "ae_am").apply {
          'sweepStorage(amFilesDir(context), listOfNotNull(external?.resolve("ai"), external?.resolve("gif")), now)',
          "storage sweep root"),
     ])
+    backup_ui = root / "shared/kotlin/app/absentmotion/ui/home/BackupUi.kt"
+    backup_source = backup_ui.read_text(encoding="utf-8")
+    old_ai = 'val ai = context.getExternalFilesDir(null)?.resolve("ai")'
+    new_ai = 'val ai = context.getExternalFilesDir(null)?.resolve("ae_am/ai")'
+    if old_ai in backup_source:
+        if backup_source.count(old_ai) != 2:
+            raise SystemExit("Expected the two AM AI backup roots in BackupUi.kt.")
+        backup_source = backup_source.replace(old_ai, new_ai)
+        backup_ui.write_text(backup_source, encoding="utf-8")
+    elif backup_source.count(new_ai) != 2:
+        raise SystemExit("AM AI backup paths are not consistently namespaced.")
     patch(root, "shared/kotlin/app/absentmotion/ui/home/BackupUi.kt", [
-        ('val ai = context.getExternalFilesDir(null)?.resolve("ai")',
-         'val ai = context.getExternalFilesDir(null)?.resolve("ae_am/ai")',
-         "WebDAV AI backup path"),
         ('Backup.files(context.filesDir, includeMedia = true, ai)',
          'Backup.files(app.absentmotion.library.amFilesDir(context), includeMedia = true, ai)',
          "WebDAV backup source"),
@@ -123,9 +131,6 @@ fun amCacheDir(context: Context): File = File(context.cacheDir, "ae_am").apply {
         ('val root = context.filesDir',
          'val root = app.absentmotion.library.amFilesDir(context)',
          "local backup root"),
-        ('val ai = context.getExternalFilesDir(null)?.resolve("ai")',
-         'val ai = context.getExternalFilesDir(null)?.resolve("ae_am/ai")',
-         "local backup AI path"),
         ('context.filesDir.usableSpace',
          'app.absentmotion.library.amFilesDir(context).usableSpace',
          "restore free-space check"),
