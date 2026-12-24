@@ -1116,6 +1116,7 @@ jobs:
 
           sudo apt-get update
           sudo apt-get install -y clang
+          python3 -m py_compile workflow-source/.github/scripts/patch_absentmotion_sksl_converter.py
           NOVA_SOURCE_ROOT="$SOURCE" python3 workflow-source/.github/scripts/patch_absentmotion_sksl_converter.py
           python3 -m py_compile absentmotion/tools/alight_fx/convert.py
           python3 absentmotion/tools/alight_fx/convert.py \
