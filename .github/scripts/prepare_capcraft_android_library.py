@@ -321,6 +321,15 @@ def prepare_isolated_storage(root: Path) -> None:
         raise SystemExit("CapCraft project cache roots are not isolated.")
     home.write_text(source)
 
+    live_photo = java / "engine/LivePhoto.kt"
+    source = live_photo.read_text()
+    old_live = 'File(context.cacheDir, "live-" + System.nanoTime() + ".mp4")'
+    new_live = 'File(File(context.cacheDir, "capcraft").apply { mkdirs() }, "live-" + System.nanoTime() + ".mp4")'
+    source = once(source, old_live, new_live, "isolate CapCraft Live Photo temporary video")
+    live_photo.write_text(source)
+    if old_live in live_photo.read_text():
+        raise SystemExit("CapCraft Live Photo still writes into the host cache root.")
+
     zip_file = java / "engine/ProjectZip.kt"
     source = zip_file.read_text()
     old_staging = 'File(context.cacheDir, "import-" + System.nanoTime())'
