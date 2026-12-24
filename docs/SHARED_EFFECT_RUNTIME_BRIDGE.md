@@ -82,3 +82,6 @@ The currently verified optional runtime artifacts from successful Actions run `4
 - Properties adds Time Remap, Freeze Frame and Time Reverse controls for footage/precomp layers using the existing native layer-time commands. The Time Remap scalar is drawn with the normal transform/property row so keyframe editing remains part of the existing engine pipeline.
 - The migration for old `AM 竖屏` saved workspaces is installed into the actual APK source tree (not merely stored in `vendor/`): on load it returns the active layout to Ae Default, removes only the obsolete fake workspace, preserves all other user layouts, and writes the original file to `workspaces.old.json` before the migrated snapshot is saved.
 - The dedicated workspace regression runs against the pinned EffectCraft source in both the native-layout validation workflow and the APK build.
+
+- The final Android source-patch verifier now enforces the same two-choice theme contract as the Home/Settings patch: selectable palettes are 原版 and 紫色 only; the obsolete English/Darker/Light options and the old fake-layout workbench menu are not reintroduced.
+- The APK build overlays the vendored workspace migration into the pinned upstream EffectCraft checkout before compiling; it does not rely on a repository-only source file that would otherwise be absent from the APK.
