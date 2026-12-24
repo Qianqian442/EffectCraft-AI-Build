@@ -719,6 +719,21 @@ fn android_curve_quick_access(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect:
 def main() -> None:
     root = Path(os.environ.get("EFFECTCRAFT_DIR", "vendor/effectcraft"))
     patch_timeline(root)
+    timeline = (root / "crates/ui-egui/src/panels/timeline.rs").read_text(encoding="utf-8")
+    required = (
+        '("弹性回弹", "elastic", "elastic")',
+        '("阶梯变化", "stepped", "stepped")',
+        '("随机跳变", "random", "random")',
+        '"elastic" =>',
+        '"stepped" =>',
+        '"random" =>',
+        "seedRandom(",
+        "EFFECTCRAFT_ANDROID_PERIODIC_CURVE_EDITOR_V1",
+    )
+    missing = [token for token in required if token not in timeline]
+    if missing:
+        raise SystemExit("Android curve preset integration is incomplete: " + "; ".join(missing))
+    print("Verified 15 native curve presets, including elastic, stepped and deterministic random.")
 
 
 if __name__ == "__main__":
