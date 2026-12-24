@@ -420,6 +420,58 @@ if source.count(old) != 1:
     raise SystemExit("pinned converter host-input validation anchor changed")
 source = source.replace(old, new, 1)
 
+
+# Keep internal NodeVideo pipeline commands out of AM's standalone 2D image-effect path.
+old = "def convert_file(path, taken, patches=(), library=None, helpers=None, texture_dir=None, all_patches=None, fixed=frozenset(), shrink=None):\n"
+new = """NOVA_AM_INTERNAL_NODEVIDEO_STAGES = {
+    "nv.effect.nodevideo-camera-skybox": "requires a live 3D camera/view-projection and scene input; the standalone AM 2D image host does not provide them",
+    "nv.effect.nodevideo-histogram": "requires the NodeVideo histogram storage buffer and channel-selection host stage",
+    "nv.effect.nodevideo-waveform": "requires the NodeVideo waveform storage buffer and audio-frame host stage",
+    "nv.effect.nodevideo-rendercommand-blend": "is an internal NodeVideo render-command stage, not a standalone AM 2D effect",
+    "nv.effect.nodevideo-rendercommand-blend-trans": "requires the NodeVideo render-command transform matrices and stage context",
+    "nv.effect.nodevideo-rendercommand-refine": "requires the NodeVideo dynamic kernel-array stage",
+    "nv.effect.nodevideo-rendercommand-time-displacement-blit-arr": "requires the NodeVideo historical-frame texture array; AM standalone image shaders expose one current input image",
+    "nv.effect.nodevideo-rendercommand-transform2d": "requires NodeVideo motion-warp parameters and current/previous render-command matrices",
+    "nv.effect.nodevideo-rendercommand-transform2d-new": "requires NodeVideo motion-warp, segmentation-mask and camera-tracker stage inputs",
+    "nv.effect.nodevideo-rendercommand-transform2d-repe-tile": "requires NodeVideo motion-warp and current/previous render-command matrices",
+}
+
+def normalize_nova_transform_sample_count(source_id, generated_sksl):
+    """Nova Transform exposes sample count as float but consumes it as an integer loop bound."""
+    if source_id != "nova.effect.transform":
+        return generated_sksl
+    old = "int n=bicubico?min(acAmostras_,6):acAmostras_;"
+    new = "int n=int(bicubico?min(acAmostras_,6.0):acAmostras_);"
+    if generated_sksl.count(old) != 1:
+        raise Unsupported("Nova Transform sample-count cast anchor changed")
+    return generated_sksl.replace(old, new, 1)
+
+def convert_file(path, taken, patches=(), library=None, helpers=None, texture_dir=None, all_patches=None, fixed=frozenset(), shrink=None):
+"""
+if(source.count(old)!=1):
+    raise SystemExit("pinned converter convert_file insertion anchor changed")
+source = source.replace(old, new, 1)
+
+old = '    info["category"] = category_of(root, real_id, name)\n'
+new = old + (
+    '    if real_id in NOVA_AM_INTERNAL_NODEVIDEO_STAGES:\n'
+    '        info["status"] = "out of scope"\n'
+    '        info["reason"] = NOVA_AM_INTERNAL_NODEVIDEO_STAGES[real_id]\n'
+    '        return info, None, None\n'
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter NodeVideo internal-stage classification anchor changed")
+source = source.replace(old, new, 1)
+
+old = '            return build_sksl(t.toks, uniforms, setup, t.reads or bool(stage.vert and stage.vert.reads), y_up(stage), children, stage.vert)\n'
+new = (
+    '            generated = build_sksl(t.toks, uniforms, setup, t.reads or bool(stage.vert and stage.vert.reads), y_up(stage), children, stage.vert)\n'
+    '            return normalize_nova_transform_sample_count(real_id, generated)\n'
+)
+if source.count(old) != 1:
+    raise SystemExit("pinned converter source-specific SkSL output anchor changed")
+source = source.replace(old, new, 1)
+
 path.write_text(source, encoding="utf-8")
 
 import os, re
@@ -980,6 +1032,39 @@ if "uniform float time;" not in time_sksl:
     raise SystemExit("Unity _Time was not bound to the native AM local-time uniform")
 if "_Time = float4(time * 0.05, time, time * 2.0, time * 3.0);" not in time_sksl:
     raise SystemExit("Unity-compatible _Time vector was not initialized from native AM time")
+
+
+# Nova Transform is a standalone visual effect; explicitly narrow its float sample control.
+transform_probe = "int n=bicubico?min(acAmostras_,6):acAmostras_;"
+normalized_transform_probe = convert.normalize_nova_transform_sample_count("nova.effect.transform", transform_probe)
+if normalized_transform_probe != "int n=int(bicubico?min(acAmostras_,6.0):acAmostras_);":
+    raise SystemExit(f"Nova Transform sample count was not explicitly narrowed: {normalized_transform_probe}")
+if convert.normalize_nova_transform_sample_count("nova.effect.other", transform_probe) != transform_probe:
+    raise SystemExit("Nova Transform sample-count normalization leaked into an unrelated effect")
+
+# NodeVideo internal render commands remain explicit out-of-scope records until their
+# camera, SSBO, temporal-frame and render-command hosts exist in the app.
+internal_stage_files = {
+    "nv-nodevideo-camera-skybox.xml": "nv.effect.nodevideo-camera-skybox",
+    "nv-nodevideo-histogram.xml": "nv.effect.nodevideo-histogram",
+    "nv-nodevideo-waveform.xml": "nv.effect.nodevideo-waveform",
+    "nv-nodevideo-rendercommand-blend.xml": "nv.effect.nodevideo-rendercommand-blend",
+    "nv-nodevideo-rendercommand-blend-trans.xml": "nv.effect.nodevideo-rendercommand-blend-trans",
+    "nv-nodevideo-rendercommand-refine.xml": "nv.effect.nodevideo-rendercommand-refine",
+    "nv-nodevideo-rendercommand-time-displacement-blit-arr.xml": "nv.effect.nodevideo-rendercommand-time-displacement-blit-arr",
+    "nv-nodevideo-rendercommand-transform2d.xml": "nv.effect.nodevideo-rendercommand-transform2d",
+    "nv-nodevideo-rendercommand-transform2d-new.xml": "nv.effect.nodevideo-rendercommand-transform2d-new",
+    "nv-nodevideo-rendercommand-transform2d-repe-tile.xml": "nv.effect.nodevideo-rendercommand-transform2d-repe-tile",
+}
+for filename, expected_source_id in internal_stage_files.items():
+    stage_path = Path(os.environ["NOVA_SOURCE_ROOT"]) / "effects_xml" / filename
+    if not stage_path.is_file():
+        raise SystemExit(f"expected NodeVideo internal-stage source is missing: {filename}")
+    stage_info, stage_effect, _ = convert.convert_file(stage_path, set())
+    if stage_info.get("source_id") != expected_source_id or stage_info.get("status") != "out of scope" or stage_effect is not None:
+        raise SystemExit(f"{filename} was not kept as a non-standalone internal stage: {stage_info}")
+    if not stage_info.get("reason"):
+        raise SystemExit(f"{filename} is missing its explicit host-dependency reason")
 
 print("Native AM converter compatibility regressions passed.")
 
