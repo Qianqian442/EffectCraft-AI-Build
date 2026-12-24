@@ -323,11 +323,32 @@ def prepare_isolated_storage(root: Path) -> None:
 
     live_photo = java / "engine/LivePhoto.kt"
     source = live_photo.read_text()
-    old_live = 'File(context.cacheDir, "live-" + System.nanoTime() + ".mp4")'
-    new_live = 'File(File(context.cacheDir, "capcraft").apply { mkdirs() }, "live-" + System.nanoTime() + ".mp4")'
-    source = once(source, old_live, new_live, "isolate CapCraft Live Photo temporary video")
-    live_photo.write_text(source)
-    if old_live in live_photo.read_text():
+    lines = source.splitlines(keepends=True)
+    live_lines = [
+        line for line in lines
+        if "File(context.cacheDir" in line and '"live-' in line and ".mp4" in line
+    ]
+    isolated_lines = [
+        line for line in lines
+        if 'File(File(context.cacheDir, "capcraft")' in line and '"live-' in line and ".mp4" in line
+    ]
+    if len(live_lines) == 1 and not isolated_lines:
+        old_line = live_lines[0]
+        new_line = old_line.replace(
+            "File(context.cacheDir,",
+            'File(File(context.cacheDir, "capcraft").apply { mkdirs() },',
+            1,
+        )
+        source = source.replace(old_line, new_line, 1)
+        live_photo.write_text(source)
+    elif len(isolated_lines) == 1 and not live_lines:
+        pass
+    else:
+        raise SystemExit(
+            "Expected one CapCraft Live Photo cache path (unmodified or already isolated); "
+            f"found {len(live_lines)} unmodified and {len(isolated_lines)} isolated."
+        )
+    if any("File(context.cacheDir" in line and '"live-' in line for line in live_photo.read_text().splitlines()):
         raise SystemExit("CapCraft Live Photo still writes into the host cache root.")
 
     zip_file = java / "engine/ProjectZip.kt"
