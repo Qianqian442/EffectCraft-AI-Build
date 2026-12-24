@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - feature/nova-editor-layout-family
+      - integration/pr89-main-sync-v2
     paths:
       - '.github/scripts/audit_community_effect_sources.py'
       - '.github/workflows/validate-community-effect-sources.yml'
