@@ -2768,6 +2768,19 @@ jobs:
           ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370" \
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" \
             bash -c 'cd absentmotion && ./tools/build_skia.sh'
+          # Run the real upstream AM timeline/keyframe/curve model regressions before publishing its AAR.
+          # The app module is converted to a single Android library variant (debug + release).
+          (
+            cd absentmotion
+            ./gradlew --no-daemon :app:testDebugUnitTest \
+              --tests "app.absentmotion.ui.editor.TimelineMoveTest" \
+              --tests "app.absentmotion.ui.editor.TimelineRowsTest" \
+              --tests "app.absentmotion.ui.editor.TimelineSnapTest" \
+              --tests "app.absentmotion.ui.editor.TimelineTrimGroupTest" \
+              --tests "app.absentmotion.KeyframeMoveTest" \
+              --tests "app.absentmotion.EasingHandlesTest" \
+              --tests "app.absentmotion.editor.CurveCompatibilityTest"
+          )
           for lib in skparagraph skshaper skunicode_core skunicode_icu skia pathops skcms freetype2 harfbuzz icu png jpeg webp wuffs zlib expat cpu-features; do
             test -s "absentmotion/third_party/skia/out/android-arm64/lib$lib.a"
           done
