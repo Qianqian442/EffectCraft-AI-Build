@@ -97,16 +97,92 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
             "nova.effect.unlisted.safechain", "image", "glsl", 2, self.xml, self.shader
         ))
 
-    def test_rejects_chains_longer_than_eight_passes(self):
+    def test_prunes_only_unreferenced_buffer_prepasses(self):
+        xml = ET.fromstring("""
+        <effect catalog="true">
+          <params>
+            <texture id="inputImg" srcType="content"/>
+            <texture id="deadBuffer" srcType="buffer"/>
+            <slider id="amount" default="0.5"/>
+          </params>
+          <passes><pass target="deadBuffer"/><pass/></passes>
+        </effect>
+        """)
+        shader = "void main(){ gl_FragColor = texture2DCv(inputImg.texture, acScreenNorm); }"
+        removed = MODULE.prune_unreferenced_pass_buffers("image", "glsl", xml, shader)
+        self.assertEqual(removed, ["deadBuffer"])
+        self.assertIsNone(xml.find("passes"))
+        textures = [n.get("id") for n in list(xml.find("params")) if n.tag.lower() == "texture"]
+        self.assertEqual(textures, ["inputImg"])
+        normalized = MODULE.normalize_single_pass_gles_shader_source(shader, {"inputImg"})
+        self.assertTrue(MODULE.is_auto_gles_candidate("image", "glsl", 0, xml, normalized))
+
+    def test_keeps_prepasses_when_shader_reads_the_buffer(self):
+        xml = ET.fromstring("""
+        <effect><params>
+          <texture id="inputImg" srcType="content"/>
+          <texture id="usedBuffer" srcType="buffer"/>
+        </params><passes><pass target="usedBuffer"/><pass/></passes></effect>
+        """)
+        shader = "void main(){ gl_FragColor = texture(usedBuffer, acScreenNorm); }"
+        self.assertEqual(
+            MODULE.prune_unreferenced_pass_buffers("image", "glsl", xml, shader), []
+        )
+        self.assertIsNotNone(xml.find("passes"))
+
+    def test_keeps_prepasses_with_nested_effect_or_blend_semantics(self):
+        for extra in ('effect="gaussianBlur"', 'blend="add"'):
+            xml = ET.fromstring(f"""
+            <effect><params>
+              <texture id="inputImg" srcType="content"/>
+              <texture id="deadBuffer" srcType="buffer"/>
+            </params><passes><pass target="deadBuffer" {extra}/><pass/></passes></effect>
+            """)
+            shader = "void main(){ gl_FragColor = texture(inputImg, acScreenNorm); }"
+            self.assertEqual(
+                MODULE.prune_unreferenced_pass_buffers("image", "glsl", xml, shader), []
+            )
+            self.assertIsNotNone(xml.find("passes"))
+
+    def test_keeps_prepasses_when_shader_selects_a_pass_or_shadows_output(self):
+        xml = ET.fromstring("""
+        <effect><params>
+          <texture id="inputImg" srcType="content"/>
+          <texture id="deadBuffer" srcType="buffer"/>
+        </params><passes><pass target="deadBuffer"/><pass/></passes></effect>
+        """)
+        for shader in (
+            "void main(){ if (acPass == 1) gl_FragColor = texture(inputImg, acScreenNorm); }",
+            "void main(){ vec4 fragColor; gl_FragColor = texture(inputImg, acScreenNorm); }",
+        ):
+            candidate = ET.fromstring(ET.tostring(xml, encoding="unicode"))
+            self.assertEqual(
+                MODULE.prune_unreferenced_pass_buffers("image", "glsl", candidate, shader), []
+            )
+            self.assertIsNotNone(candidate.find("passes"))
+
+    def test_accepts_chains_up_to_sixteen_passes(self):
         xml = ET.fromstring(ET.tostring(self.xml, encoding="unicode"))
         passes = xml.find("passes")
         passes.clear()
-        for target in ["blurA", "blurB"] * 4:
+        for target in ["blurA", "blurB"] * 7 + ["blurA"]:
             ET.SubElement(passes, "pass", target=target)
         ET.SubElement(passes, "pass")
-        self.assertEqual(len(list(passes)), 9)
+        self.assertEqual(len(list(passes)), 16)
+        self.assertTrue(MODULE.is_auto_gles_multipass_candidate(
+            "nova.effect.unlisted.longchain", "image", "glsl", 16, xml, self.shader
+        ))
+
+    def test_rejects_chains_longer_than_sixteen_passes(self):
+        xml = ET.fromstring(ET.tostring(self.xml, encoding="unicode"))
+        passes = xml.find("passes")
+        passes.clear()
+        for target in ["blurA", "blurB"] * 8:
+            ET.SubElement(passes, "pass", target=target)
+        ET.SubElement(passes, "pass")
+        self.assertEqual(len(list(passes)), 17)
         self.assertFalse(MODULE.is_auto_gles_multipass_candidate(
-            "nova.effect.unlisted.longchain", "image", "glsl", 9, xml, self.shader
+            "nova.effect.unlisted.longchain", "image", "glsl", 17, xml, self.shader
         ))
 
     def test_rejects_undeclared_sampler(self):

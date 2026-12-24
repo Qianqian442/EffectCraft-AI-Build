@@ -1,21 +1,27 @@
-name: Validate Nova Editor workspace integration
+name: Validate Ae native multi-layout workspace integration
 
 on:
-  push:
-    branches:
-      - feature/nova-editor-layout-family
-    paths:
-      - '.github/scripts/add_home_layout_switch.py'
-      - '.github/scripts/add_nova_editor_workspaces.py'
-      - '.github/scripts/verify_nova_editor_workspaces.py'
-      - '.github/workflows/validate-nova-editor-layouts.yml'
   pull_request:
     branches: [main]
     paths:
+      - '.github/scripts/add_home_lan_account_gate.py'
+      - '.github/scripts/add_home_plugin_manager_remove_about.py'
       - '.github/scripts/add_home_layout_switch.py'
-      - '.github/scripts/add_nova_editor_workspaces.py'
-      - '.github/scripts/verify_nova_editor_workspaces.py'
+      - '.github/scripts/add_am_home_layout_handoff.py'
+      - '.github/scripts/add_capcraft_home_layout_switcher.py'
+      - '.github/scripts/wire_native_layout_ui.py'
+      - '.github/scripts/add_ae_puppet_time_controls.py'
+      - '.github/scripts/verify_ae_puppet_time_controls.py'
+      - 'vendor/effectcraft/crates/ui-egui/src/workspace_state.rs'
+      - 'vendor/effectcraft/crates/ui-egui/src/workspace_state/tests.rs'
+      - '.github/scripts/add_community_layout_effects.py'
+      - '.github/scripts/inventory_capcraft_concat_effects.py'
+      - '.github/scripts/verify_community_layout_effects.py'
+      - '.github/scripts/tests/test_community_plugin_capacity.py'
+      - '.github/patches/community_capcraft_concat.rs'
+      - '.github/patches/community_capcraft_reelfx.rs'
       - '.github/workflows/validate-nova-editor-layouts.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,36 +29,139 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-22.04
+    timeout-minutes: 120
     steps:
-      - name: Check out Ae build repository
+      - name: Check out Ae integration source
         uses: actions/checkout@v4
-      - name: Check out pinned EffectCraft source
+      - name: Check out the pinned EffectCraft source
         uses: actions/checkout@v4
         with:
           repository: storytold/effectcraft
           ref: v0.21.1
           path: upstream/effectcraft
+      - name: Check out the exact pinned Android builder used by the APK workflow
+        uses: actions/checkout@v4
+        with:
+          repository: MostafaXS1/artcraft-android
+          ref: ff30d8999efe7ba40b74bd593ff9ddc5a1978fb4
+          path: artcraft-builder
+      - name: Check out pinned CapCraft Forge native effect source
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 6983266305cbbed8930a15f2e7502315504ad460
+          path: capcraft-forge
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Compile workspace patchers
+      - name: Apply persisted-workspace compatibility migration to pinned EffectCraft
+        run: |
+          set -euo pipefail
+          SOURCE_DIR="vendor/effectcraft/crates/ui-egui/src"
+          TARGET_DIR="upstream/effectcraft/crates/ui-egui/src"
+          install -D -m 0644 "$SOURCE_DIR/workspace_state.rs" "$TARGET_DIR/workspace_state.rs"
+          install -D -m 0644 "$SOURCE_DIR/workspace_state/tests.rs" "$TARGET_DIR/workspace_state/tests.rs"
+          grep -Fq 'EFFECTCRAFT_MIGRATE_LEGACY_AM_IMITATION_WORKSPACE_V1' "$TARGET_DIR/workspace_state.rs"
+          grep -Fq 'legacy_am_imitation_workspace_is_removed_without_losing_other_saved_layouts' "$TARGET_DIR/workspace_state/tests.rs"
+          git -C upstream/effectcraft diff --check
+
+      - name: Compile the current native layout patchers
         run: |
           python3 -m py_compile \
+            .github/scripts/add_home_lan_account_gate.py \
+            .github/scripts/add_home_plugin_manager_remove_about.py \
             .github/scripts/add_home_layout_switch.py \
-            .github/scripts/add_nova_editor_workspaces.py \
-            .github/scripts/verify_nova_editor_workspaces.py
-      - name: Apply the same persistent workspace switch used by the APK workflow
+            .github/scripts/add_am_home_layout_handoff.py \
+            .github/scripts/add_capcraft_home_layout_switcher.py \
+            .github/scripts/wire_native_layout_ui.py
+          python3 - <<'PY'
+          from pathlib import Path
+          checks = {
+              ".github/scripts/add_home_layout_switch.py": "EFFECTCRAFT_HOME_NATIVE_LAYOUT_RESULT_POLLING_V1",
+              ".github/scripts/add_home_plugin_manager_remove_about.py": "EFFECTCRAFT_HOME_NATIVE_LAYOUT_SETTINGS_V1",
+              ".github/scripts/add_am_home_layout_handoff.py": "AE_AM_HOME_LAYOUT_HANDOFF_V1",
+              ".github/scripts/add_capcraft_home_layout_switcher.py": "AE_CAPCRAFT_HOME_LAYOUT_SWITCHER_V1",
+              ".github/scripts/wire_native_layout_ui.py": "AE_NATIVE_LAYOUT_UI_WIRING_V1",
+          }
+          for filename, marker in checks.items():
+              source = Path(filename).read_text(encoding="utf-8")
+              if marker not in source:
+                  raise SystemExit(f"{filename} is missing its stable integration marker {marker}")
+          PY
+      - name: Apply the same persistent layout switch and native UI bridge used by the APK workflow
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
-        run: python3 .github/scripts/add_home_layout_switch.py
-      - name: Apply Nova layouts and validate the resulting source
+          ARTCRAFT_BUILDER_DIR: ${{ github.workspace }}/artcraft-builder
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/add_home_lan_account_gate.py
+          python3 .github/scripts/wire_native_layout_ui.py
+          python3 .github/scripts/wire_native_layout_ui.py
+          python3 .github/scripts/add_home_layout_switch.py
+          python3 .github/scripts/add_home_layout_switch.py
+          python3 .github/scripts/add_home_plugin_manager_remove_about.py
+          python3 .github/scripts/add_home_plugin_manager_remove_about.py
+          HOME_RS="upstream/effectcraft/crates/ui-egui/src/panels/home.rs"
+          ACCOUNT_RS="upstream/effectcraft/crates/ui-egui/src/account.rs"
+          HEADER_RS="upstream/effectcraft/crates/ui-egui/src/header.rs"
+          grep -Fq 'EFFECTCRAFT_HOME_NATIVE_LAYOUT_RESULT_POLLING_V1' "$HOME_RS"
+          ! grep -Fq 'native_layout_switcher(' "$HOME_RS"
+          grep -Fq 'EFFECTCRAFT_HOME_NATIVE_LAYOUT_SETTINGS_V1' "$ACCOUNT_RS"
+          grep -Fq 'ui.button("am布局")' "$ACCOUNT_RS"
+          grep -Fq 'ui.button("CapCraft")' "$ACCOUNT_RS"
+          grep -Fq 'ui.add_enabled(false, egui::Button::new("NV"))' "$ACCOUNT_RS"
+          grep -Fq 'open("AM")' "$ACCOUNT_RS"
+          grep -Fq 'open("CapCraft")' "$ACCOUNT_RS"
+          ! grep -Fq 'native_layout_buttons' "$HEADER_RS"
+          git -C upstream/effectcraft diff --check
+
+      - name: Apply native Puppet pin and Time Remap controls twice
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
         run: |
-          python3 .github/scripts/add_nova_editor_workspaces.py
-          python3 .github/scripts/verify_nova_editor_workspaces.py
+          set -euo pipefail
+          python3 -m py_compile \
+            .github/scripts/add_ae_puppet_time_controls.py \
+            .github/scripts/verify_ae_puppet_time_controls.py
+          python3 .github/scripts/add_ae_puppet_time_controls.py
+          python3 .github/scripts/add_ae_puppet_time_controls.py
+          python3 .github/scripts/verify_ae_puppet_time_controls.py
           git -C upstream/effectcraft diff --check
-      - name: Parse all Rust source after patching
+
+      - name: Port and validate CapCraft ReelFX and Concat native renderers
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
+          BUILD_ASSETS_DIR: ${{ github.workspace }}
+          CAPCRAFT_FORGE_DIR: ${{ github.workspace }}/capcraft-forge
+          CONCAT_EFFECTS_INVENTORY_OUT: ${{ runner.temp }}/concat-effects-inventory.json
+          CARGO_BUILD_JOBS: "2"
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            .github/scripts/add_community_layout_effects.py \
+            .github/scripts/inventory_capcraft_concat_effects.py \
+            .github/scripts/verify_community_layout_effects.py
+          python3 -m unittest discover -s .github/scripts/tests -p "test_community_plugin_capacity.py" -v
+          python3 .github/scripts/inventory_capcraft_concat_effects.py
+          python3 .github/scripts/add_community_layout_effects.py
+          python3 .github/scripts/add_community_layout_effects.py
+          python3 .github/scripts/verify_community_layout_effects.py
+          test -s "$CONCAT_EFFECTS_INVENTORY_OUT"
+          git -C upstream/effectcraft diff --check
+      - name: Parse all patched Rust source
         working-directory: upstream/effectcraft
-        run: cargo fmt --all -- --check
+        run: |
+          cargo fmt --all
+          cargo fmt --all -- --check
+      - name: Compile CapCraft ReelFX and Concat effect registrations
+        working-directory: upstream/effectcraft
+        run: cargo test -p effectcraft-effects
+
+      - name: Type-check native effect engine startup
+        working-directory: upstream/effectcraft
+        run: cargo check -p effectcraft-engine
+
+      - name: Test native workspace persistence and legacy AM migration
+        working-directory: upstream/effectcraft
+        run: cargo test -p effectcraft-ui-egui legacy_am_imitation_workspace_is_removed_without_losing_other_saved_layouts

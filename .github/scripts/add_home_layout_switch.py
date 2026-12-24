@@ -1,11 +1,58 @@
 #!/usr/bin/env python3
-"""Remove the retired Home layout switch; keep the unrelated Home shortcut cleanup."""
+"""Poll native editor return requests on Ae Home; layout controls live under Home settings."""
 from __future__ import annotations
 
 import os
 from pathlib import Path
 
-MARKER = "EFFECTCRAFT_HOME_LAYOUT_SURFACE_MENU_V4"
+POLL_MARKER = "EFFECTCRAFT_HOME_NATIVE_LAYOUT_RESULT_POLLING_V1"
+
+
+def once(source: str, old: str, new: str, label: str) -> str:
+    if new in source:
+        return source
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected exactly one source anchor, found {count}")
+    return source.replace(old, new, 1)
+
+
+def patch_home(path: Path) -> None:
+    source = path.read_text(encoding="utf-8")
+    if POLL_MARKER not in source:
+        show_anchor = "pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {\n"
+        show_patch = """pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
+    // EFFECTCRAFT_HOME_NATIVE_LAYOUT_RESULT_POLLING_V1
+    // Home is a valid return point for the genuine AM and CapCraft Activities.
+    let returned = app.hooks.poll_native_layout_result.as_ref().and_then(|poll| match poll() {
+        Ok(value) => value,
+        Err(error) => { app.ui.status = error; None }
+    });
+    if let Some(layout) = returned {
+        if layout.starts_with("ERROR:") {
+            app.ui.status = layout;
+        } else if layout == "AM" || layout == "CapCraft" {
+            if let Some(open) = app.hooks.open_native_layout.as_ref() {
+                if let Err(error) = open(&layout) { app.ui.status = error; }
+            }
+        }
+    }
+"""
+        source = once(source, show_anchor, show_patch, "Home native Activity result polling")
+
+    # The obsolete repository shortcut is removed; editor layout controls are not drawn
+    # in the Home quick-start panel. They are placed under account/plugin settings instead.
+    github_entry = '        (Icon::Code, "EffectCraft on GitHub", "help.github"),\n'
+    if github_entry in source:
+        source = source.replace(github_entry, "", 1)
+    elif '"EffectCraft on GitHub"' in source or '"help.github"' in source:
+        raise SystemExit("The Home GitHub link changed unexpectedly; refusing a partial removal.")
+
+    if POLL_MARKER not in source:
+        raise SystemExit("Native Activity result polling was not installed on Ae Home.")
+    if "native_layout_switcher(app, ui, p, x0, y, w)" in source:
+        raise SystemExit("Native layout buttons must be placed under Home settings, not the quick-start area.")
+    path.write_text(source, encoding="utf-8")
 
 
 def main() -> None:
@@ -13,45 +60,15 @@ def main() -> None:
     path = root / "crates/ui-egui/src/panels/home.rs"
     if not path.is_file():
         raise SystemExit(f"EffectCraft Home panel source is missing: {path}")
+    patch_home(path)
     source = path.read_text(encoding="utf-8")
-
-    # The layout chooser now lives in the editing toolbar. If a prior patch has
-    # already inserted the Home surface chooser, remove only that exact block.
-    if MARKER in source:
-        begin = source.index("    // " + MARKER)
-        end_marker = "    run_actions(app, &ctx, actions);"
-        end = source.find(end_marker, begin)
-        if end < 0:
-            raise SystemExit("Could not find the end of the obsolete Home layout selector.")
-        source = source[:begin] + source[end:]
-
-    # Retain the previously requested removal of the obsolete GitHub shortcut.
-    github_entry = '        (Icon::Code, "EffectCraft on GitHub", "help.github"),\n'
-    if github_entry in source:
-        source = source.replace(github_entry, "", 1)
-    elif '"EffectCraft on GitHub"' in source or '"help.github"' in source:
-        raise SystemExit("The Home GitHub link changed unexpectedly; refusing an unsafe partial removal.")
-
-    if MARKER in source:
-        raise SystemExit("The obsolete Home layout selector is still present.")
-    path.write_text(source, encoding="utf-8")
-    # Save the AM/Ae workspace selection immediately; Android may be force-stopped before
-    # the normal one-second idle autosave has a chance to run.
-    window_path = root / "crates/ui-egui/src/app/window.rs"
-    if not window_path.is_file():
-        raise SystemExit(f"EffectCraft workspace controller is missing: {window_path}")
-    window_source = window_path.read_text(encoding="utf-8")
-    persist_marker = "EFFECTCRAFT_ANDROID_PERSIST_WORKSPACE_IMMEDIATELY_V1"
-    if persist_marker not in window_source:
-        old_workspace_end = "        self.ui.maximized = None;\n    }"
-        new_workspace_end = "        self.ui.maximized = None;\n        // EFFECTCRAFT_ANDROID_PERSIST_WORKSPACE_IMMEDIATELY_V1\n        self.save_workspace_state();\n    }"
-        if window_source.count(old_workspace_end) != 1:
-            raise SystemExit("Could not locate the single set_workspace completion point.")
-        window_source = window_source.replace(old_workspace_end, new_workspace_end, 1)
-        window_path.write_text(window_source, encoding="utf-8")
-    print("Verified workspace changes are written synchronously on layout switch.")
-    print("Verified no layout selector is drawn on the Home screen.")
-    print("Removed the obsolete EffectCraft GitHub/code-repository shortcut from Home.")
+    if POLL_MARKER not in source:
+        raise SystemExit("Native Activity result polling is missing from the Ae Home page.")
+    if "native_layout_switcher(" in source:
+        raise SystemExit("The obsolete quick-start layout switcher is still present.")
+    if "EffectCraft on GitHub" in source:
+        raise SystemExit("The obsolete EffectCraft code repository shortcut remains on Home.")
+    print("Ae Home polls native Activity return requests; layout controls stay under Home account settings.")
 
 
 if __name__ == "__main__":

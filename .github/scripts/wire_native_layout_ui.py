@@ -28,72 +28,32 @@ def patch_hooks(root: Path) -> None:
     path.write_text(s, encoding="utf-8")
 
 def patch_header(root: Path) -> None:
+    """Poll Activity results without changing Ae's existing editor toolbar layout."""
     path = root / "crates/ui-egui/src/header.rs"
-    s = path.read_text(encoding="utf-8")
-    if MARKER in s:
+    source = path.read_text(encoding="utf-8")
+    marker = "AE_NATIVE_LAYOUT_RESULT_POLLING_V1"
+    if marker in source:
         return
-    s = once(
-        s,
-        "pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {\n",
-        """pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
-    // AE_NATIVE_LAYOUT_UI_WIRING_V1
-    // A child editor returns its next requested layout through the Android Activity result queue.
+    anchor = "pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {\n"
+    polling = """pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
+    // AE_NATIVE_LAYOUT_RESULT_POLLING_V1
+    // Returning from a genuine AM/CapCraft Activity may request another host layout.
     let returned = app.hooks.poll_native_layout_result.as_ref().and_then(|poll| match poll() {
         Ok(value) => value,
         Err(error) => { app.ui.status = error; None }
     });
     if let Some(layout) = returned {
-        if let Some(open) = app.hooks.open_native_layout.as_ref() {
-            if let Err(error) = open(&layout) { app.ui.status = error; }
-        }
-    }
-""",
-        "native layout result polling",
-    )
-    s = once(
-        s,
-        "    let rx = community_buttons(app, ui, p, rect.max.x - 10.0, cy);\n    let mut rx = appearance_button(app, ui, rx, cy);\n",
-        """    // Keep Export visible on compact Android screens without replacing native layout controls.
-    let export_rect = Rect::from_min_max(pos2(rect.max.x - 58.0, cy - 13.0), pos2(rect.max.x - 6.0, cy + 13.0));
-    let export_response = ui.interact(export_rect, egui::Id::new("header-export-render-queue"), Sense::click());
-    p.rect_filled(export_rect, 7.0, if export_response.hovered() { t.accent.gamma_multiply(1.15) } else { t.accent });
-    p.text(export_rect.center(), Align2::CENTER_CENTER, tr("Export"), Tokens::semibold(12.0), Color32::WHITE);
-    app.auto.add_response("header.export", &export_response, "Export");
-    if export_response.clicked() {
-        app.show_panel(crate::dock::PanelKind::RenderQueue);
-    }
-    let mut rx = community_buttons(app, ui, p, export_rect.min.x - 6.0, cy);
-    rx = native_layout_buttons(app, ui, p, rx, cy);
-    rx = appearance_button(app, ui, rx, cy);
-""",
-        "native layout and Export button placement",
-    )
-    anchor = "/// The Discord pill and the GitHub and website buttons, right to left from `rx`; returns the new `rx`.\n"
-    helper = r'''/// Native Android editor layouts. The selected Ae surface remains the current host;
-/// AM and CapCraft are launched as their own native Activities, never as a visual imitation.
-fn native_layout_buttons(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, mut rx: f32, cy: f32) -> f32 {
-    let t = app.tokens;
-    for (label, layout, width) in [("CapCraft", "CapCraft", 58.0), ("AM", "AM", 34.0), ("Ae", "Ae", 34.0)] {
-        let r = Rect::from_min_max(pos2(rx - width, cy - 12.0), pos2(rx, cy + 12.0));
-        let selected = layout == "Ae";
-        let response = ui.interact(r, egui::Id::new(("native-layout", layout)), Sense::click());
-        p.rect_filled(r, 7.0, if selected { t.accent } else if response.hovered() { t.hover } else { t.panel_bg });
-        p.text(r.center(), Align2::CENTER_CENTER, label, Tokens::semibold(10.0), t.text);
-        if response.clicked() && !selected {
-            match app.hooks.open_native_layout.as_ref() {
-                Some(open) => if let Err(error) = open(layout) { app.ui.status = error; },
-                None => app.ui.status = "当前构建未包含原生布局模块".to_owned(),
+        if layout.starts_with("ERROR:") {
+            app.ui.status = layout;
+        } else if layout == "AM" || layout == "CapCraft" {
+            if let Some(open) = app.hooks.open_native_layout.as_ref() {
+                if let Err(error) = open(&layout) { app.ui.status = error; }
             }
         }
-        app.auto.add(&format!("header.nativeLayout.{layout}"), r, label);
-        rx = r.min.x - 3.0;
     }
-    rx
-}
-
-'''
-    s = once(s, anchor, helper + anchor, "native layout button renderer")
-    path.write_text(s, encoding="utf-8")
+"""
+    source = once(source, anchor, polling, "native Activity result polling")
+    path.write_text(source, encoding="utf-8")
 
 def patch_generator(builder: Path) -> None:
     path = builder / "lib/launcher_generator.py"
@@ -119,11 +79,18 @@ def main() -> None:
     patch_hooks(effectcraft)
     patch_header(effectcraft)
     patch_generator(builder)
-    for path in (effectcraft / "crates/ui-egui/src/hooks.rs", effectcraft / "crates/ui-egui/src/header.rs", builder / "lib/launcher_generator.py"):
-        if MARKER not in path.read_text(encoding="utf-8"):
-            raise SystemExit(f"Native layout UI marker missing from {path}")
-    print("Native AM/CapCraft layout requests are wired from the EffectCraft toolbar to the Android JNI bridge.")
-    print("This is source-level UI routing; module inclusion and a successful APK build remain separate gates.")
+    hooks = effectcraft / "crates/ui-egui/src/hooks.rs"
+    header = effectcraft / "crates/ui-egui/src/header.rs"
+    generator = builder / "lib/launcher_generator.py"
+    if MARKER not in hooks.read_text(encoding="utf-8"):
+        raise SystemExit(f"Native layout hook fields are missing from {hooks}")
+    if "AE_NATIVE_LAYOUT_RESULT_POLLING_V1" not in header.read_text(encoding="utf-8"):
+        raise SystemExit(f"Native Activity result polling is missing from {header}")
+    if MARKER not in generator.read_text(encoding="utf-8"):
+        raise SystemExit(f"Native layout JNI closures are missing from {generator}")
+    if "native_layout_buttons" in header.read_text(encoding="utf-8"):
+        raise SystemExit("Native layout buttons must stay on Home; the Ae editor toolbar must remain unchanged.")
+    print("Native Activity result handling is wired; Ae's existing editor toolbar is unchanged.")
 
 if __name__ == "__main__":
     main()

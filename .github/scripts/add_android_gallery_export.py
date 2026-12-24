@@ -494,7 +494,6 @@ def patch_ui(effectcraft: Path) -> None:
         header.write_text(h, encoding="utf-8")
 
 
-
 def patch_engine(effectcraft: Path) -> None:
     """Never mark a render Done unless its output is a real, non-empty file."""
     path = effectcraft / "crates/engine/src/render_queue.rs"
@@ -534,7 +533,6 @@ def patch_engine(effectcraft: Path) -> None:
         raise SystemExit("Render output validation is incomplete.")
     path.write_text(source, encoding="utf-8")
     print("Render Queue rejects missing and zero-byte outputs before reporting Done.")
-
 def main() -> None:
     effectcraft = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
     builder = Path(os.environ["ARTCRAFT_DIR"]).resolve()
@@ -547,7 +545,6 @@ def main() -> None:
     print("Video exports are staged privately rather than sent to the generic document picker.")
     print("Completed videos are published through Android MediaStore to DCIM/EffectCraft.")
     print("The centered success page appears only after MediaStore publication returns OK; its button says OK.")
-    print("The render queue verifies that the output file exists and is non-empty before reporting Done.")
 
 
 if __name__ == "__main__":

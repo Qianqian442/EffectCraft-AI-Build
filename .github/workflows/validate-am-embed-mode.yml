@@ -1,0 +1,88 @@
+name: Validate embedded AM layout preparation
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/configure_absentmotion_embed_mode.py"
+      - ".github/scripts/configure_absentmotion_storage_isolation.py"
+      - ".github/scripts/patch_absentmotion_external_navigation.py"
+      - ".github/scripts/trim_absentmotion_home.py"
+      - ".github/scripts/prepare_absentmotion_android_library.py"
+      - ".github/workflows/validate-am-embed-mode.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  source-transform:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Ae integration scripts
+        uses: actions/checkout@v4
+      - name: Check out pinned AbsentMotion source
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Apply embedded layout transformations twice
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+        run: |
+          set -euo pipefail
+          python -m py_compile .github/scripts/patch_absentmotion_external_navigation.py
+          python -m py_compile .github/scripts/trim_absentmotion_home.py
+          python -m py_compile .github/scripts/configure_absentmotion_embed_mode.py
+          python .github/scripts/patch_absentmotion_external_navigation.py
+          python .github/scripts/trim_absentmotion_home.py
+          python .github/scripts/configure_absentmotion_embed_mode.py
+          python .github/scripts/configure_absentmotion_embed_mode.py
+          python -m py_compile .github/scripts/configure_absentmotion_storage_isolation.py
+          python .github/scripts/configure_absentmotion_storage_isolation.py
+          python .github/scripts/configure_absentmotion_storage_isolation.py
+          python .github/scripts/prepare_absentmotion_android_library.py absentmotion
+          grep -Fq 'Text("am布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          grep -Fq 'Text("am布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsPage.kt
+          grep -Fq 'Text("am布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt
+          grep -Fq 'Text("am布局"' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt
+          grep -Fq 'android:label="am布局"' absentmotion/android/src/main/AndroidManifest.xml
+          ! grep -Fq 'CommunityTab(fill' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          ! grep -Fq 'TemplatesTab(version' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          ! grep -Fq 'ToolsTab(fill' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeScreen.kt
+          ! grep -Fq 'settings.autoUpdateCheck' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsPage.kt
+          ! grep -Fq 'Updates.check(' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt
+          ! grep -Fq 'openUri(' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsPage.kt
+          ! grep -Fq 'openUri(' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt
+          ! grep -Fq 'found.discord' absentmotion/shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt
+          ! grep -Fq 'PackUpdateAlert(settings)' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          ! grep -Fq 'Updater.atLaunch(' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          ! grep -Fq 'Updater.resumed(' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          ! grep -Fq 'REQUEST_INSTALL_PACKAGES' absentmotion/android/src/main/AndroidManifest.xml
+          ! grep -Fq 'android.permission.CAMERA' absentmotion/android/src/main/AndroidManifest.xml
+          ! grep -Fq 'android.permission.RECORD_AUDIO' absentmotion/android/src/main/AndroidManifest.xml
+          ! grep -Fq 'android:name=".ui.home.UpdateService"' absentmotion/android/src/main/AndroidManifest.xml
+          grep -Fq 'android:authorities="${applicationId}.am.files"' absentmotion/android/src/main/AndroidManifest.xml
+          ! grep -Fq 'android:authorities="${applicationId}.files"' absentmotion/android/src/main/AndroidManifest.xml
+          grep -Fq 'android:resource="@xml/am_file_paths"' absentmotion/android/src/main/AndroidManifest.xml
+          grep -Fq 'path="ae_am/"' absentmotion/android/src/main/res/xml/am_file_paths.xml
+          ! grep -Fq '${context.packageName}.files' absentmotion/shared/kotlin/app/absentmotion/ai/AiTools.kt
+          grep -Fq '${context.packageName}.am.files' absentmotion/shared/kotlin/app/absentmotion/ai/AiTools.kt
+          grep -Fq '${context.packageName}.am.files' absentmotion/shared/kotlin/app/absentmotion/tools/custom/ToolRun.kt
+          grep -Fq 'fun amFilesDir(context: Context)' absentmotion/shared/kotlin/app/absentmotion/library/AmStorage.kt
+          grep -Fq 'fun amNoBackupFilesDir(context: Context)' absentmotion/shared/kotlin/app/absentmotion/library/AmStorage.kt
+          grep -Fq 'amExternalFilesDir(this)?.resolve("ai")' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          ! grep -Fq 'getExternalFilesDir(null)?.resolve("ai")' absentmotion/android/src/main/kotlin/app/absentmotion/MainActivity.kt
+          grep -Fq 'this(amFilesDir(context)' absentmotion/shared/kotlin/app/absentmotion/library/ProjectStore.kt
+          grep -Fq 'forPhone(amFilesDir(context))' absentmotion/shared/kotlin/app/absentmotion/library/MediaAccess.kt
+          grep -Fq 'File(amFilesDir(context), "templates")' absentmotion/shared/kotlin/app/absentmotion/library/TemplateStore.kt
+          grep -Fq 'File(app.absentmotion.library.amFilesDir(context), "tools")' absentmotion/shared/kotlin/app/absentmotion/tools/custom/ToolStore.kt
+          grep -Fq 'sweepStorage(amFilesDir(context)' absentmotion/shared/kotlin/app/absentmotion/library/StorageSweep.kt
+          grep -Fq 'ae_am/ai' absentmotion/shared/kotlin/app/absentmotion/ui/home/BackupUi.kt
+          ! grep -Fq 'Backup.restore(ProjectStore(context), context.filesDir' absentmotion/shared/kotlin/app/absentmotion/ui/home/BackupUi.kt
+          ! grep -Fq 'sweepStorage(context.filesDir' absentmotion/shared/kotlin/app/absentmotion/library/StorageSweep.kt
+          test -s absentmotion/LICENSE
+          git -C absentmotion diff --check

@@ -34,7 +34,7 @@ def patch_home(path: Path) -> None:
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                listOf("Ae", "AM", "CapCraft").forEach { layout ->
+                listOf("Ae" to "Ae", "am布局" to "AM", "CapCraft" to "CapCraft").forEach { (label, layout) ->
                     val selected = layout == "CapCraft"
                     Box(
                         Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp))
@@ -42,7 +42,7 @@ def patch_home(path: Path) -> None:
                             .clickable(enabled = !selected) { onSwitchLayout(layout) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(layout, style = ink(13f, FontWeight.SemiBold, if (selected) Color.White else Home.Ink))
+                        Text(label, style = ink(13f, FontWeight.SemiBold, if (selected) Color.White else Home.Ink))
                     }
                 }
                 Box(

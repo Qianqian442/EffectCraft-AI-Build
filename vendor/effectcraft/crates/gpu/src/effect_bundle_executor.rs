@@ -128,6 +128,23 @@ pub fn create_effect_render_pipeline(
     bind_group_layouts: &[&wgpu::BindGroupLayout],
     target_format: wgpu::TextureFormat,
 ) -> wgpu::RenderPipeline {
+    create_effect_render_pipeline_with_targets(
+        device,
+        label,
+        fragment_wgsl,
+        bind_group_layouts,
+        &[target_format],
+    )
+}
+
+/// Create a render pipeline with one color target for each declared GLSL fragment output.
+pub fn create_effect_render_pipeline_with_targets(
+    device: &wgpu::Device,
+    label: &str,
+    fragment_wgsl: &str,
+    bind_group_layouts: &[&wgpu::BindGroupLayout],
+    target_formats: &[wgpu::TextureFormat],
+) -> wgpu::RenderPipeline {
     const VERTEX: &str = r#"
         struct VertexOut {
             @builtin(position) position: vec4<f32>,
@@ -147,6 +164,7 @@ pub fn create_effect_render_pipeline(
             return output;
         }
     "#;
+    debug_assert!(!target_formats.is_empty(), "fragment pipeline needs at least one color target");
     let vertex = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("Nova effect fullscreen vertex"),
         source: wgpu::ShaderSource::Wgsl(VERTEX.into()),
@@ -162,11 +180,13 @@ pub fn create_effect_render_pipeline(
         bind_group_layouts: &layout_entries,
         immediate_size: 0,
     });
-    let targets = [Some(wgpu::ColorTargetState {
-        format: target_format,
-        blend: None,
-        write_mask: wgpu::ColorWrites::ALL,
-    })];
+    let targets: Vec<Option<wgpu::ColorTargetState>> = target_formats.iter().map(|format| {
+        Some(wgpu::ColorTargetState {
+            format: *format,
+            blend: None,
+            write_mask: wgpu::ColorWrites::ALL,
+        })
+    }).collect();
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(label),
         layout: Some(&layout),
@@ -221,6 +241,7 @@ pub fn create_effect_render_target(
 /// An allocated target for one scheduled pass. Keeping the texture alongside its view
 /// guarantees the resource remains alive while later passes sample it.
 pub struct EffectRenderTarget {
+    /// Logical manifest target name (or group-scoped final name); later versions may share it.
     pub id: String,
     pub width: u32,
     pub height: u32,
@@ -228,33 +249,94 @@ pub struct EffectRenderTarget {
     pub view: wgpu::TextureView,
 }
 
+const MAX_EFFECT_GROUP_TARGET_BYTES: u64 = 128 * 1024 * 1024;
+
+fn validate_effect_group_target_budget(
+    plan: &GroupExecutionPlan,
+    format: wgpu::TextureFormat,
+) -> Result<u64, String> {
+    let bytes_per_pixel = match format {
+        wgpu::TextureFormat::Rgba32Float => 16u64,
+        wgpu::TextureFormat::Rgba16Float => 8u64,
+        wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb => 4u64,
+        other => return Err(format!("effect group {} uses unsupported render target format {:?}", plan.group_id, other)),
+    };
+    let mut total = 0u64;
+    for pass in &plan.passes {
+        let attachment_count = pass.output_attachment_count as u64;
+        let pixels = (pass.output_size.width as u64)
+            .checked_mul(pass.output_size.height as u64)
+            .ok_or_else(|| format!("effect group {} pass {} target size overflow", plan.group_id, pass.pass_id))?;
+        let bytes = pixels
+            .checked_mul(bytes_per_pixel)
+            .and_then(|value| value.checked_mul(attachment_count))
+            .ok_or_else(|| format!("effect group {} pass {} attachment memory overflow", plan.group_id, pass.pass_id))?;
+        total = total.checked_add(bytes)
+            .ok_or_else(|| format!("effect group {} target memory total overflow", plan.group_id))?;
+        if total > MAX_EFFECT_GROUP_TARGET_BYTES {
+            return Err(format!(
+                "effect group {} needs {} bytes of render targets, exceeding the 128 MiB mobile budget",
+                plan.group_id, total
+            ));
+        }
+    }
+    Ok(total)
+}
+
 /// Allocate every intermediate and final target for a planned group in pass order.
-/// Intermediate target IDs come from the manifest; the final output gets a group-scoped ID.
+/// Logical intermediate target IDs come from the manifest and may repeat; each pass occurrence
+/// still receives its own physical texture version. The final output gets a group-scoped ID.
 pub fn allocate_effect_group_targets(
     device: &wgpu::Device,
     plan: &GroupExecutionPlan,
     format: wgpu::TextureFormat,
-) -> Result<Vec<EffectRenderTarget>, String> {
-    let mut targets = Vec::with_capacity(plan.passes.len());
+) -> Result<Vec<Vec<EffectRenderTarget>>, String> {
+    validate_effect_group_target_budget(plan, format)?;
+    let max_color_attachments = device.limits().max_color_attachments as usize;
+    let mut pass_targets = Vec::with_capacity(plan.passes.len());
     for scheduled in &plan.passes {
-        let id = scheduled.output_target.clone().unwrap_or_else(|| format!("{}::final", plan.group_id));
-        let texture = create_effect_render_target(
-            device,
-            &format!("Nova effect {} target {}", plan.group_id, id),
-            scheduled.output_size.width,
-            scheduled.output_size.height,
-            format,
-        )?;
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        targets.push(EffectRenderTarget {
-            id,
-            width: scheduled.output_size.width,
-            height: scheduled.output_size.height,
-            texture,
-            view,
-        });
+        if scheduled.output_attachment_count == 0
+            || scheduled.output_attachment_count > max_color_attachments
+            || scheduled.output_attachment_count > effectcraft_effects::effect_bundle::MAX_EFFECT_COLOR_OUTPUTS
+        {
+            return Err(format!(
+                "effect group {} pass {} needs {} color attachments; this device supports at most {}",
+                plan.group_id, scheduled.pass_id, scheduled.output_attachment_count, max_color_attachments
+            ));
+        }
+        let mut output_names = if scheduled.output_target_names.is_empty() {
+            vec![format!("{}::final", plan.group_id)]
+        } else {
+            scheduled.output_target_names.clone()
+        };
+        if output_names.len() > scheduled.output_attachment_count {
+            return Err(format!("effect group {} pass {} declares more logical targets than shader attachments", plan.group_id, scheduled.pass_id));
+        }
+        while output_names.len() < scheduled.output_attachment_count {
+            let index = output_names.len();
+            output_names.push(format!("{}::{}::transient_{}", plan.group_id, scheduled.pass_id, index));
+        }
+        let mut targets = Vec::with_capacity(output_names.len());
+        for id in output_names {
+            let texture = create_effect_render_target(
+                device,
+                &format!("Nova effect {} target {}", plan.group_id, id),
+                scheduled.output_size.width,
+                scheduled.output_size.height,
+                format,
+            )?;
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            targets.push(EffectRenderTarget {
+                id,
+                width: scheduled.output_size.width,
+                height: scheduled.output_size.height,
+                texture,
+                view,
+            });
+        }
+        pass_targets.push(targets);
     }
-    Ok(targets)
+    Ok(pass_targets)
 }
 
 /// Create a sampler suitable for the filterable texture binding layout.
@@ -337,14 +419,15 @@ pub fn create_effect_bind_group_with_uniforms(
     }))
 }
 
-/// One concrete GPU render pass prepared for ordered command encoding.
+/// One concrete GPU render pass prepared for ordered command encoding. Output target names
+/// are logical buffer identities and may repeat across passes; each draw receives one view per color output.
 pub struct EffectPassDraw<'a> {
     pub group_id: &'a str,
     pub id: &'a str,
     pub output_target: Option<&'a str>,
     pub pipeline: &'a wgpu::RenderPipeline,
     pub bind_groups: &'a [(u32, &'a wgpu::BindGroup)],
-    pub output: &'a wgpu::TextureView,
+    pub outputs: &'a [&'a wgpu::TextureView],
     pub clear: Option<wgpu::Color>,
 }
 
@@ -373,6 +456,13 @@ fn validate_planned_pass_order(plan: &GroupExecutionPlan, draws: &[EffectPassDra
             return Err(format!(
                 "effect group {} pass {} target mismatch: planned {:?}, received {:?}",
                 plan.group_id, draw.id, scheduled.output_target, draw.output_target
+            ));
+        }
+        let expected_outputs = scheduled.output_attachment_count;
+        if draw.outputs.len() != expected_outputs {
+            return Err(format!(
+                "effect group {} pass {} planned {} color outputs but received {}",
+                plan.group_id, draw.id, expected_outputs, draw.outputs.len()
             ));
         }
     }
@@ -441,6 +531,9 @@ pub fn encode_effect_pass_chain(
         if !ids.insert(pass.id) {
             return Err(format!("effect execution contains duplicate pass id {}", pass.id));
         }
+        if pass.outputs.is_empty() {
+            return Err(format!("effect pass {} has no color output attachments", pass.id));
+        }
         let mut groups = HashSet::new();
         for (index, _) in pass.bind_groups {
             if !groups.insert(*index) {
@@ -451,15 +544,17 @@ pub fn encode_effect_pass_chain(
 
     for pass in passes {
         {
-            let attachments = [Some(wgpu::RenderPassColorAttachment {
-                view: pass.output,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: pass.clear.map_or(wgpu::LoadOp::Load, wgpu::LoadOp::Clear),
-                    store: wgpu::StoreOp::Store,
-                },
-            })];
+            let attachments: Vec<Option<wgpu::RenderPassColorAttachment<'_>>> = pass.outputs.iter().map(|view| {
+                Some(wgpu::RenderPassColorAttachment {
+                    view: *view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: pass.clear.map_or(wgpu::LoadOp::Load, wgpu::LoadOp::Clear),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })
+            }).collect();
             let mut render = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some(pass.id),
                 color_attachments: &attachments,
@@ -481,6 +576,38 @@ pub fn encode_effect_pass_chain(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn enforces_mobile_render_target_budget_including_mrt_attachments() {
+        let plan = GroupExecutionPlan {
+            group_id: "budget".into(),
+            passes: vec![
+                crate::effect_bundle_plan::ScheduledPass {
+                    group_id: "budget".into(),
+                    pass_id: "mrt".into(),
+                    output_target: Some("left,right".into()),
+                    output_target_names: vec!["left".into(), "right".into()],
+                    output_attachment_count: 2,
+                    output_size: crate::effect_bundle_plan::PassTargetSize { width: 3840, height: 2160 },
+                    is_final_output: false,
+                },
+            ],
+        };
+        let error = validate_effect_group_target_budget(&plan, wgpu::TextureFormat::Rgba32Float)
+            .expect_err("two full-resolution FP32 attachments exceed the mobile budget");
+        assert!(error.contains("128 MiB mobile budget"));
+
+        let mut safe_plan = plan;
+        safe_plan.passes[0].output_size = crate::effect_bundle_plan::PassTargetSize {
+            width: 1280,
+            height: 720,
+        };
+        let safe_bytes = validate_effect_group_target_budget(
+            &safe_plan,
+            wgpu::TextureFormat::Rgba32Float,
+        ).expect("two HD FP32 attachments fit the 128 MiB mobile budget");
+        assert_eq!(safe_bytes, 1280 * 720 * 16 * 2);
+    }
 
     #[test]
     fn rejects_texture_sampler_binding_collision() {
@@ -511,12 +638,16 @@ mod tests {
                 crate::effect_bundle_plan::ScheduledPass {
                     group_id: "blur".into(), pass_id: "downsample".into(),
                     output_target: Some("half".into()),
+                    output_target_names: vec!["half".into()],
+                    output_attachment_count: 1,
                     output_size: crate::effect_bundle_plan::PassTargetSize { width: 10, height: 10 },
                     is_final_output: false,
                 },
                 crate::effect_bundle_plan::ScheduledPass {
                     group_id: "blur".into(), pass_id: "finish".into(),
                     output_target: None,
+                    output_target_names: vec![],
+                    output_attachment_count: 1,
                     output_size: crate::effect_bundle_plan::PassTargetSize { width: 20, height: 20 },
                     is_final_output: true,
                 },
@@ -532,11 +663,11 @@ mod gpu_texture_handoff_tests {
     use super::*;
     use crate::effect_bundle_plan::{GroupExecutionPlan, PassTargetSize, ScheduledPass};
 
-    /// Exercises a real producer -> sampled texture -> consumer chain on an available adapter.
+    /// Exercises real MRT producer attachments -> sampled textures -> consumer on an available adapter.
     /// Headless machines without a wgpu adapter skip; CI can require hardware/software GPU by
     /// setting EFFECTCRAFT_REQUIRE_GPU=1.
     #[test]
-    fn second_pass_samples_the_first_pass_render_target() {
+    fn second_pass_samples_both_first_pass_mrt_outputs() {
         crate::tests::hold_gpu_lock();
         pollster::block_on(async {
             let instance = wgpu::Instance::new(
@@ -573,7 +704,9 @@ mod gpu_texture_handoff_tests {
                     ScheduledPass {
                         group_id: "texture_handoff".into(),
                         pass_id: "producer".into(),
-                        output_target: Some("intermediate".into()),
+                        output_target: Some("intermediate,metadata".into()),
+                        output_target_names: vec!["intermediate".into(), "metadata".into()],
+                        output_attachment_count: 2,
                         output_size: PassTargetSize { width: 8, height: 8 },
                         is_final_output: false,
                     },
@@ -581,6 +714,8 @@ mod gpu_texture_handoff_tests {
                         group_id: "texture_handoff".into(),
                         pass_id: "consumer".into(),
                         output_target: None,
+                        output_target_names: vec![],
+                        output_attachment_count: 1,
                         output_size: PassTargetSize { width: 8, height: 8 },
                         is_final_output: true,
                     },
@@ -589,12 +724,21 @@ mod gpu_texture_handoff_tests {
             let targets = allocate_effect_group_targets(&device, &plan, format)
                 .expect("all planned render targets allocate");
             assert_eq!(targets.len(), 2);
-            assert_eq!(targets[0].id, "intermediate");
+            assert_eq!(targets[0].len(), 2);
+            assert_eq!(targets[0][0].id, "intermediate");
+            assert_eq!(targets[0][1].id, "metadata");
 
             let producer_source = r#"
+                struct ProducerOutput {
+                    @location(0) primary: vec4<f32>,
+                    @location(1) metadata: vec4<f32>,
+                };
                 @fragment
-                fn main() -> @location(0) vec4<f32> {
-                    return vec4<f32>(0.25, 0.5, 0.75, 1.0);
+                fn main() -> ProducerOutput {
+                    var output: ProducerOutput;
+                    output.primary = vec4<f32>(0.25, 0.5, 0.75, 1.0);
+                    output.metadata = vec4<f32>(0.75, 0.25, 0.25, 1.0);
+                    return output;
                 }
             "#;
             let consumer_source = r#"
@@ -609,7 +753,10 @@ mod gpu_texture_handoff_tests {
                         + textureSample(second_texture, second_sampler, uv)) * 0.5) * tint;
                 }
             "#;
-            let producer = create_effect_render_pipeline(&device, "producer", producer_source, &[], format);
+            let producer_formats = [format, format];
+            let producer = create_effect_render_pipeline_with_targets(
+                &device, "producer", producer_source, &[], &producer_formats,
+            );
             let texture_slots = [
                 EffectTextureSlot { texture_binding: 0, sampler_binding: 1 },
                 EffectTextureSlot { texture_binding: 2, sampler_binding: 3 },
@@ -626,13 +773,13 @@ mod gpu_texture_handoff_tests {
                 EffectTextureInput {
                     texture_binding: 0,
                     sampler_binding: 1,
-                    view: &targets[0].view,
+                    view: &targets[0][0].view,
                     sampler: &sampler,
                 },
                 EffectTextureInput {
                     texture_binding: 2,
                     sampler_binding: 3,
-                    view: &targets[0].view,
+                    view: &targets[0][1].view,
                     sampler: &sampler,
                 },
             ];
@@ -649,14 +796,16 @@ mod gpu_texture_handoff_tests {
                 &handoff, &uniform_bindings,
             ).expect("the second pass binds both source textures and its parameter uniform");
 
+            let producer_outputs = [&targets[0][0].view, &targets[0][1].view];
+            let consumer_outputs = [&targets[1][0].view];
             let draws = [
                 EffectPassDraw {
                     group_id: "texture_handoff",
                     id: "producer",
-                    output_target: Some("intermediate"),
+                    output_target: Some("intermediate,metadata"),
                     pipeline: &producer,
                     bind_groups: &[],
-                    output: &targets[0].view,
+                    outputs: &producer_outputs,
                     clear: Some(wgpu::Color::BLACK),
                 },
                 EffectPassDraw {
@@ -665,7 +814,7 @@ mod gpu_texture_handoff_tests {
                     output_target: None,
                     pipeline: &consumer,
                     bind_groups: &[(0, &consumer_bind_group)],
-                    output: &targets[1].view,
+                    outputs: &consumer_outputs,
                     clear: Some(wgpu::Color::BLACK),
                 },
             ];
@@ -691,7 +840,7 @@ mod gpu_texture_handoff_tests {
             });
             copy_encoder.copy_texture_to_buffer(
                 wgpu::TexelCopyTextureInfo {
-                    texture: &targets[1].texture,
+                    texture: &targets[1][0].texture,
                     mip_level: 0,
                     origin: wgpu::Origin3d::ZERO,
                     aspect: wgpu::TextureAspect::All,
@@ -721,7 +870,7 @@ mod gpu_texture_handoff_tests {
                 let actual: Vec<f32> = pixels[0..16].chunks_exact(4)
                     .map(|bytes| f32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
                     .collect();
-                let expected = [0.25f32, 0.5, 0.75, 1.0];
+                let expected = [0.5f32, 0.375, 0.5, 1.0];
                 for (channel, (actual, expected)) in actual.iter().zip(expected).enumerate() {
                     assert!(
                         (actual - expected).abs() <= 0.001,

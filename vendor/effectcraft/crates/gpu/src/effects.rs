@@ -612,11 +612,12 @@ pub(crate) fn run_bundle(
                 let view = match source {
                     "content" => &source_view,
                     "buffer" => {
-                        let target_index = plan.passes.iter().position(|candidate|
-                            candidate.output_target.as_deref() == Some(texture.name.as_str())
+                        let (target_index, attachment_index) = crate::effect_bundle_plan::latest_prior_target_writer(
+                            plan,
+                            texture.name.as_str(),
+                            index,
                         )?;
-                        if target_index >= index { return None; }
-                        &targets.get(target_index)?.view
+                        &targets.get(target_index)?.get(attachment_index)?.view
                     }
                     "backdrop" | "history" => host_views.get(&texture.name)?,
                     source if parse_layer_texture_source(source).is_some()
@@ -644,15 +645,25 @@ pub(crate) fn run_bundle(
                 &layout, &inputs, &uniform_refs,
             ).ok()?;
             uniform_buffers_per_pass.push(uniform_buffers);
-            let pipeline = crate::effect_bundle_executor::create_effect_render_pipeline(
+            let output_count = scheduled.output_attachment_count;
+            if output_count > e.g.device.limits().max_color_attachments as usize
+                || crate::effect_bundle_shader::fragment_output_count(&pass.wgsl)? != output_count
+            {
+                return None;
+            }
+            let target_formats = vec![crate::context::FORMAT; output_count];
+            let pipeline = crate::effect_bundle_executor::create_effect_render_pipeline_with_targets(
                 &e.g.device, &format!("{}:{} pipeline", effect.id, pass.id),
-                &pass.wgsl, &[&layout], crate::context::FORMAT,
+                &pass.wgsl, &[&layout], &target_formats,
             );
             bind_groups.push(bind_group);
             pipelines.push(pipeline);
         }
         let binding_refs: Vec<Vec<(u32, &wgpu::BindGroup)>> =
             bind_groups.iter().map(|group| vec![(0, group)]).collect();
+        let output_views: Vec<Vec<&wgpu::TextureView>> = targets.iter().map(|pass_targets|
+            pass_targets.iter().map(|target| &target.view).collect()
+        ).collect();
         let draws: Vec<crate::effect_bundle_executor::EffectPassDraw<'_>> =
             group.passes.iter().enumerate().map(|(index, pass)| {
                 let scheduled = &plan.passes[index];
@@ -662,14 +673,14 @@ pub(crate) fn run_bundle(
                     output_target: scheduled.output_target.as_deref(),
                     pipeline: &pipelines[index],
                     bind_groups: &binding_refs[index],
-                    output: &targets[index].view,
+                    outputs: &output_views[index],
                     clear: Some(wgpu::Color::TRANSPARENT),
                 }
             }).collect();
         crate::effect_bundle_executor::encode_planned_effect_group(
             e.record(&[&current.img]), plan, &draws,
         ).ok()?;
-        let final_target = targets.into_iter().last()?;
+        let final_target = targets.into_iter().last()?.into_iter().next()?;
         let output_scale = group.passes.last()?.scale as f64;
         current = GBuf {
             img: GpuImage::new(final_target.texture, final_target.width, final_target.height),
@@ -1257,10 +1268,44 @@ mod glsl_texture_binding_translation_tests {
 #[cfg(test)]
 mod api_v2_bundle_binding_tests {
     use super::{
-        audio_spectrum_image, bundle_builtin_uniform_supported, bundle_shader_bindings,
-        encode_bundle_uniform_value, layer_to_screen_components,
+        audio_spectrum_image, bundle_builtin_uniform_supported, bundle_shader_bindings, encode_bundle_uniform_value, layer_to_screen_components,
         parse_audio_spectrum_texture_source, parse_layer_texture_source,
     };
+
+    #[test]
+    fn reflects_two_dense_fragment_color_outputs() {
+        let source = r#"#version 300 es
+            precision highp float;
+            out vec4 primaryColor;
+            out vec4 auxiliaryColor;
+            void main() {
+                primaryColor = vec4(0.25, 0.5, 0.75, 1.0);
+                auxiliaryColor = vec4(0.75, 0.25, 0.25, 1.0);
+            }
+        "#;
+        let wgsl = crate::effect_bundle_shader::compile_glsl_to_wgsl(
+            source, crate::effect_bundle_shader::GlslStage::Fragment,
+        ).expect("two declared GLSL outputs should translate to WGSL fragment outputs");
+        assert_eq!(crate::effect_bundle_shader::fragment_output_count(&wgsl), Some(2), "translated WGSL: {wgsl}");
+    }
+
+    #[test]
+    fn rejects_sparse_fragment_output_locations() {
+        let wgsl = r#"
+            struct FragmentOut {
+                @location(0) primary: vec4<f32>,
+                @location(2) auxiliary: vec4<f32>,
+            };
+            @fragment
+            fn main() -> FragmentOut {
+                var output: FragmentOut;
+                output.primary = vec4<f32>(0.0);
+                output.auxiliary = vec4<f32>(1.0);
+                return output;
+            }
+        "#;
+        assert_eq!(crate::effect_bundle_shader::fragment_output_count(wgsl), None);
+    }
 
     #[test]
     fn rejects_non_finite_and_out_of_range_uniform_values() {

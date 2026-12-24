@@ -81,6 +81,128 @@ fn card_dance_identity_and_rotation() {
 }
 
 #[test]
+fn bcc_shatter_fragment_grid_is_bounded_for_mobile_aspect_ratios() {
+    let landscape = super::bcc_shatter_repetition_limit(3840.0, 2160.0, 500.0);
+    let portrait = super::bcc_shatter_repetition_limit(2160.0, 3840.0, 500.0);
+    assert!(landscape < 43.0 && landscape >= 1.0, "landscape repetitions: {landscape}");
+    assert!(portrait <= 24.0 && portrait >= 1.0, "portrait repetitions: {portrait}");
+    assert_eq!(super::bcc_shatter_repetition_limit(3840.0, 2160.0, 12.0), 12.0);
+    assert_eq!(super::bcc_shatter_repetition_limit(0.0, 2160.0, 500.0), 1.0);
+    assert_eq!(super::bcc_shatter_repetition_limit(f64::NAN, 2160.0, 500.0), 1.0);
+}
+
+#[test]
+fn bcc_3d_image_shatter_is_registered_with_its_native_controls() {
+    const ID: &str = "nova.effect.bcc3dimageshatter";
+    let spec = crate::find(ID).expect("BCC 3D Image Shatter must be registered");
+    assert_eq!(spec.params.len(), 44, "the native BCC control schema must remain complete");
+    assert!(!spec.gpu, "the current polygon-fragment renderer is a CPU path");
+
+    let src = ramp(32, 24);
+    let a = run(ID, &[], src.clone(), 0.5);
+    let b = run(ID, &[], src.clone(), 0.5);
+    assert_eq!(a, b, "the same seed and frame must render deterministically");
+    assert_eq!((a.width, a.height), (src.width, src.height));
+    assert!(sum_diff(&a, &src) > 0.1, "the native shatter entry must alter the source image");
+    assert!(
+        a.data.iter().all(|pixel| pixel.iter().all(|value| value.is_finite())),
+        "the fragment renderer must not emit non-finite pixels"
+    );
+    for mode in 0..5 {
+        let rendered = run(ID, &[("shatter", Value::Enum(mode))], src.clone(), 0.5);
+        assert_eq!((rendered.width, rendered.height), (src.width, src.height));
+        assert!(
+            rendered.data.iter().all(|pixel| pixel.iter().all(|value| value.is_finite())),
+            "cut mode {mode} must not emit non-finite pixels"
+        );
+    }
+    let zero_variance = run(ID, &[("sizeVariance", num(0.0))], src.clone(), 0.5);
+    let negative_variance = run(ID, &[("sizeVariance", num(-50.0))], src.clone(), 0.5);
+    assert_ne!(zero_variance, negative_variance, "negative size variance must affect fragment sizes");
+    // Random Cut uses the native random seed to jitter the cell lattice. Spiral Cut
+    // is intentionally deterministic and therefore does not distinguish seed values.
+    let default_seed = run(
+        ID,
+        &[("shatter", Value::Enum(3)), ("seed", num(0.0))],
+        src.clone(),
+        0.5,
+    );
+    let negative_seed = run(
+        ID,
+        &[("shatter", Value::Enum(3)), ("seed", num(-1.0))],
+        src.clone(),
+        0.5,
+    );
+    assert_eq!(
+        negative_seed,
+        run(ID, &[("shatter", Value::Enum(3)), ("seed", num(-1.0))], src.clone(), 0.5)
+    );
+    assert_ne!(default_seed, negative_seed, "negative random seeds must remain distinct in Random Cut");
+    let original_mix = run(ID, &[("mixWithOriginal", num(100.0))], src.clone(), 0.5);
+    assert_eq!(original_mix, src, "100% original mix must restore the source image");
+
+    // Use a real multi-fragment lattice and a broad force radius. The default
+    // 75 px grid on this 32 px fixture creates a single piece, which cannot
+    // distinguish radial and per-piece random direction reliably.
+    let motion_case = |velocity: u32, automate: u32| {
+        let values = vec![
+            ("grid", num(4.0)),
+            ("radius", num(2000.0)),
+            ("speed", num(6000.0)),
+            ("centerOfVelocity", pt(0.5, 0.5)),
+            ("seed", num(19.0)),
+            ("velocity", Value::Enum(velocity)),
+            ("automate", Value::Enum(automate)),
+        ];
+        run(ID, &values, src.clone(), 0.5)
+    };
+    let radial = motion_case(3, 2);
+    let random = motion_case(0, 2);
+    let reverse_random = motion_case(0, 4);
+    assert_ne!(radial, random, "random velocity must differ from radial motion");
+    assert_ne!(random, reverse_random, "reverse automation must reverse random fragment travel");
+
+    let linear_horizontal = run(
+        ID,
+        &[("velocity", Value::Enum(1)), ("velocityAngle", num(0.0))],
+        src.clone(),
+        0.5,
+    );
+    let linear_vertical = run(
+        ID,
+        &[("velocity", Value::Enum(1)), ("velocityAngle", num(90.0))],
+        src.clone(),
+        0.5,
+    );
+    assert_ne!(linear_horizontal, linear_vertical, "linear velocity must honor its angle");
+
+    let clockwise = run(ID, &[("velocity", Value::Enum(4))], src.clone(), 0.5);
+    let counterclockwise = run(ID, &[("velocity", Value::Enum(5))], src.clone(), 0.5);
+    assert_ne!(clockwise, counterclockwise, "spiral directions must differ");
+
+    let stationary_start = run(ID, &[("velocity", Value::Enum(6))], src.clone(), 0.0);
+    let stationary_later = run(ID, &[("velocity", Value::Enum(6))], src.clone(), 0.5);
+    assert_eq!(stationary_start, stationary_later, "stationary mode must not drift with time");
+
+    let manual_case = |scatter: f64| {
+        let values = vec![
+            ("grid", num(4.0)),
+            ("radius", num(2000.0)),
+            ("speed", num(6000.0)),
+            ("centerOfVelocity", pt(0.5, 0.5)),
+            ("seed", num(19.0)),
+            ("velocity", Value::Enum(3)),
+            ("automate", Value::Enum(0)),
+            ("scatter", num(scatter)),
+        ];
+        run(ID, &values, src.clone(), 0.5)
+    };
+    let manual_still = manual_case(0.0);
+    let manual_scatter = manual_case(1000.0);
+    assert_ne!(manual_still, manual_scatter, "manual mode must use the Scatter control");
+}
+
+#[test]
 fn shatter_at_rest_then_breaks() {
     let v = [("view", Value::Enum(0)), ("force1/force1Position", pt(16.0, 16.0)), ("shape/origin", pt(16.0, 16.0))];
     let src = ramp(32, 32);

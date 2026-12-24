@@ -105,7 +105,9 @@ def transform_manifest(path: Path) -> None:
         '<uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="true" />',
         '<uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="false" />')
     s = re.sub(r'\s+android:icon="@mipmap/ic_launcher"', "", s, count=1)
-    s = s.replace('android:label="' + chr(36) + '{appLabel}"', 'android:label="Ae×am"')
+    s = s.replace('android:label="' + chr(36) + '{appLabel}"', 'android:label="am布局"')
+    s = s.replace('android:authorities="' + chr(36) + '{applicationId}.files"', 'android:authorities="' + chr(36) + '{applicationId}.am.files"')
+    s = s.replace('android:resource="@xml/file_paths"', 'android:resource="@xml/am_file_paths"')
     s, n = re.subn(
         r'\s*<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN"\s*/>\s*'
         r'<category android:name="android\.intent\.category\.LAUNCHER"\s*/>\s*</intent-filter>',
@@ -116,6 +118,61 @@ def transform_manifest(path: Path) -> None:
         raise SystemExit("AbsentMotion MainActivity declaration is missing")
     path.write_text(s.replace("</manifest>", "    <!-- AE_ABSENTMOTION_LIBRARY_PREP_V1 -->\n</manifest>"), encoding="utf-8")
 
+def transform_file_provider(root: Path) -> None:
+    """Give the embedded AM FileProvider a unique authority and a private path scope."""
+    xml_dir = root / "android" / "src" / "main" / "res" / "xml"
+    source_path = xml_dir / "file_paths.xml"
+    target_path = xml_dir / "am_file_paths.xml"
+    if not source_path.is_file():
+        raise SystemExit("AbsentMotion FileProvider file_paths.xml is missing")
+    source = source_path.read_text(encoding="utf-8")
+    expected = '<external-files-path name="files" path="ae_am/" />'
+    original = '<external-files-path name="files" path="." />'
+    if expected in source:
+        target = source
+    elif original in source:
+        target = source.replace(original, expected, 1)
+    else:
+        raise SystemExit("Unexpected AM FileProvider external path declaration")
+    if target_path.exists() and target_path.read_text(encoding="utf-8") != target:
+        raise SystemExit("AM FileProvider resource already exists with unexpected contents")
+    target_path.write_text(target, encoding="utf-8")
+
+
+def transform_effect_runtime(root: Path) -> None:
+    """Bind Nova's CPU-defined canvas ratio and pixel-scale uniforms in AM's real renderer."""
+    path = root / "shared" / "cpp" / "effects.cpp"
+    if not path.is_file():
+        raise SystemExit(f"AbsentMotion effect runtime source is missing: {path}")
+    source = path.read_text(encoding="utf-8")
+    marker = "AE_NOVA_RUNTIME_HOST_UNIFORMS_V1"
+    if marker in source:
+        return
+    anchor = '                    else if (automatic && name == "screen") v = {-area.left() * s, -area.top() * s, scene.width * s, scene.height * s};'
+    replacement = '''                    else if (automatic && name == "acProporcaoDoNode" && n == 2) {
+                        // Unity Vector2.normalized semantics: normalize the actual composition
+                        // pixel dimensions on the CPU using float32, not an approximate shader sqrt.
+                        const float width = static_cast<float>(scene.width);
+                        const float height = static_cast<float>(scene.height);
+                        const float magnitude = std::sqrt(width * width + height * height);
+                        if (magnitude > 1e-5f) v = {width / magnitude, height / magnitude};
+                        else v = {0.0f, 0.0f};
+                    }
+                    else if (automatic && name == "acEscalaDePixel") v = {tPixel > 0 ? tPixel : 1.0f};
+                    else if (automatic && name == "acFrameDuration") { const float fps = scene.fps > 0 ? static_cast<float>(scene.fps) : 30.0f; v = {1.0f / fps}; }
+                    else if (automatic && name == "acIterationCount") v = {1.0f};
+                    else if (automatic && name == "acRascunho") v = {0.0f};
+                    else if (automatic && name == "acCamera3D") v = {0.0f};
+                    else if (automatic && name == "acCameraInvVP" && n == 16) { v.assign(16, 0.0f); v[0] = v[5] = v[10] = v[15] = 1.0f; }
+                    else if (automatic && name == "acCameraOlho" && n == 3) v = {0.0f, 0.0f, 0.0f};
+                    else if (automatic && name == "acCameraOlhoNova" && n == 3) v = {0.0f, 0.0f, 0.0f};
+''' + anchor
+    if source.count(anchor) != 1:
+        raise SystemExit(f"AbsentMotion effect runtime host uniform anchor mismatch: {source.count(anchor)}")
+    source = source.replace(anchor, replacement, 1)
+    source = source.rstrip() + "\n\n// " + marker + "\n"
+    path.write_text(source, encoding="utf-8")
+
 def main() -> None:
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
     gradle = root / "android" / "build.gradle.kts"
@@ -124,6 +181,13 @@ def main() -> None:
         raise SystemExit(f"Not an AbsentMotion source tree: {root}")
     transform_gradle(gradle)
     transform_manifest(manifest)
+    transform_file_provider(root)
+    manifest_text = manifest.read_text(encoding="utf-8")
+    if '"${applicationId}.files"' in manifest_text or '@xml/file_paths' in manifest_text:
+        raise SystemExit("AM FileProvider authority/resource was not isolated")
+    if 'android:authorities="${applicationId}.am.files"' not in manifest_text:
+        raise SystemExit("AM FileProvider authority is not unique")
+    transform_effect_runtime(root)
     print("Prepared AbsentMotion Android sources as a library candidate.")
     print("Host Gradle inclusion, Activity routing, native build, and APK validation remain required.")
 

@@ -13,6 +13,7 @@ pub const EFFECT_BUNDLE_API_VERSION: u32 = 2;
 pub const MAX_BUNDLE_EFFECTS: usize = 4096;
 pub const MAX_EFFECT_PARAMETERS: usize = 512;
 pub const MAX_EFFECT_PASSES: usize = 128;
+pub const MAX_EFFECT_COLOR_OUTPUTS: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EffectBundleCatalog {
@@ -116,6 +117,7 @@ pub struct EffectShaderGroup {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct EffectPass {
     pub id: String,
     pub source: String,
@@ -123,6 +125,26 @@ pub struct EffectPass {
     pub target: Option<String>,
     #[serde(default = "default_pass_scale")]
     pub scale: f32,
+    /// Source-side conditional pass guard. Preserved exactly; the current GPU executor
+    /// rejects guarded passes until conditional scheduling is implemented.
+    #[serde(default)]
+    pub skip_if_zero: Option<String>,
+}
+
+impl EffectPass {
+    /// The logical output texture names written by this pass. Nova source manifests declare
+    /// MRT targets as a comma-separated list in fragment location order; extra shader outputs are
+    /// allocated as transient attachments by the GPU host.
+    pub fn output_targets(&self) -> impl Iterator<Item = &str> {
+        self.target
+            .as_deref()
+            .into_iter()
+            .flat_map(|targets| targets.split(',').map(str::trim))
+    }
+
+    pub fn requires_multiple_render_targets(&self) -> bool {
+        self.output_targets().count() > 1
+    }
 }
 
 fn default_pass_scale() -> f32 {
@@ -470,7 +492,6 @@ impl EffectBundleManifest {
                         return Err(format!("effect {} shader group {} exceeds the pass limit", self.id, group.id));
                     }
                     let mut pass_ids = HashSet::new();
-                    let mut targets = HashSet::new();
                     for (index, pass) in group.passes.iter().enumerate() {
                         if !valid_identifier(&pass.id) || !pass_ids.insert(pass.id.as_str()) {
                             return Err(format!("effect {} has an invalid or duplicate pass id {}", self.id, pass.id));
@@ -479,8 +500,16 @@ impl EffectBundleManifest {
                         if !pass.scale.is_finite() || !(0.00390625..=1.0).contains(&pass.scale) {
                             return Err(format!("effect {} pass {} has an unsafe resolution scale", self.id, pass.id));
                         }
-                        if let Some(target) = &pass.target {
-                            if index + 1 == group.passes.len() || !valid_identifier(target) || !targets.insert(target.as_str()) {
+                        if pass.target.is_some() {
+                            if index + 1 == group.passes.len() {
+                                return Err(format!("effect {} pass {} has an invalid or repeated target", self.id, pass.id));
+                            }
+                            let output_targets: Vec<&str> = pass.output_targets().collect();
+                            if output_targets.is_empty() || output_targets.len() > MAX_EFFECT_COLOR_OUTPUTS {
+                                return Err(format!("effect {} pass {} must declare 1..{} output targets", self.id, pass.id, MAX_EFFECT_COLOR_OUTPUTS));
+                            }
+                            let mut pass_targets = HashSet::new();
+                            if output_targets.iter().any(|target| !valid_identifier(target) || !pass_targets.insert(*target)) {
                                 return Err(format!("effect {} pass {} has an invalid or repeated target", self.id, pass.id));
                             }
                         } else if index + 1 != group.passes.len() {
@@ -565,7 +594,8 @@ mod tests {
                             source: "shaders/test.frag".to_string(),
                             target: None,
                             scale: 1.0,
-                        }],
+                        skip_if_zero: None,
+}],
                     }],
                 },
                 controller: EffectController::None,
@@ -694,7 +724,8 @@ mod tests {
                 source: "shaders/second.frag".to_string(),
                 target: None,
                 scale: 1.0,
-            });
+            skip_if_zero: None,
+});
         }
         assert!(manifest.validate().is_ok());
 
@@ -702,6 +733,81 @@ mod tests {
             groups[0].passes[0].target = None;
         }
         assert!(manifest.validate().is_err());
+    }
+
+    #[test]
+    fn validates_multiple_render_target_names_and_output_limits() {
+        let mut manifest = valid_manifest();
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some("agN0,agN1".to_string());
+            groups[0].passes.push(EffectPass {
+                id: "finish".to_string(),
+                source: "shaders/test.frag".to_string(),
+                target: None,
+                scale: 1.0,
+            skip_if_zero: None,
+});
+        }
+        assert!(manifest.validate().is_ok());
+        let EffectRenderer::Glsl { groups, .. } = &manifest.runtime.renderer else {
+            panic!("test manifest must be GLSL");
+        };
+        let pass = &groups[0].passes[0];
+        assert!(pass.requires_multiple_render_targets());
+        assert_eq!(pass.output_targets().collect::<Vec<_>>(), vec!["agN0", "agN1"]);
+
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some(
+                (0..=MAX_EFFECT_COLOR_OUTPUTS)
+                    .map(|index| format!("target{index}"))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            );
+        }
+        assert!(
+            manifest.validate().unwrap_err().contains("must declare 1..8 output targets"),
+            "an effect must not request more color attachments than the API limit"
+        );
+
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some("agN0,agN0".to_string());
+        }
+        assert!(manifest.validate().is_err(), "duplicate MRT target names must be rejected");
+    }
+
+    #[test]
+    fn preserves_repeated_target_names_between_sequential_passes() {
+        let mut manifest = valid_manifest();
+        manifest.assets.push(EffectAsset {
+            path: "shaders/second.frag".to_string(),
+            kind: EffectAssetKind::FragmentShader,
+        });
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some("buffer0".to_string());
+            groups[0].passes.push(EffectPass {
+                id: "rewrite_buffer0".to_string(),
+                source: "shaders/second.frag".to_string(),
+                target: Some("buffer0".to_string()),
+                scale: 1.0,
+            skip_if_zero: None,
+});
+            groups[0].passes.push(EffectPass {
+                id: "finish".to_string(),
+                source: "shaders/second.frag".to_string(),
+                target: None,
+                scale: 1.0,
+            skip_if_zero: None,
+});
+        }
+        // Source formats may intentionally write the same named buffer more than once.
+        // The API model preserves that information; the runtime host decides whether it
+        // knows how to allocate/alias such a target chain.
+        assert!(manifest.validate().is_ok());
+
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some("buffer0,buffer0".to_string());
+        }
+        assert!(manifest.validate().is_err(), "duplicate targets within one MRT pass are invalid");
     }
 
     #[test]
@@ -717,11 +823,62 @@ mod tests {
                     source: "shaders/test.frag".to_string(),
                     target,
                     scale: 0.00390625,
-                });
+                skip_if_zero: None,
+});
             }
             groups[0].passes = passes;
         }
         assert!(manifest.validate().is_ok());
+    }
+
+    #[test]
+    fn shader_dialect_json_tags_match_the_compact_api_v2_names() {
+        for (encoded, expected) in [
+            (r#""glsl_es100""#, ShaderDialect::GlslEs100),
+            (r#""glsl_es300""#, ShaderDialect::GlslEs300),
+            (r#""glsl_es310""#, ShaderDialect::GlslEs310),
+        ] {
+            let decoded = serde_json::from_str::<ShaderDialect>(encoded)
+                .expect("the normalized dialect tag must deserialize");
+            assert_eq!(decoded, expected, "unexpected dialect value for {encoded}");
+        }
+        assert!(
+            serde_json::from_str::<ShaderDialect>(r#""glsl_es_300""#).is_err(),
+            "the importer-only spelling must be normalized before Rust deserialization"
+        );
+    }
+
+    #[test]
+    fn javascript_controller_json_tag_uses_java_script_spelling() {
+        let valid = serde_json::from_str::<EffectController>(
+            r#"{"kind":"java_script","entry":"control.js","api":"alight_motion_v1"}"#,
+        )
+        .expect("the normalized controller tag must deserialize");
+        assert_eq!(
+            valid,
+            EffectController::JavaScript {
+                entry: "control.js".to_string(),
+                api: "alight_motion_v1".to_string(),
+            }
+        );
+        assert!(
+            serde_json::from_str::<EffectController>(
+                r#"{"kind":"javascript","entry":"control.js","api":"alight_motion_v1"}"#
+            )
+            .is_err(),
+            "the importer spelling must be normalized before Rust deserialization"
+        );
+    }
+
+    #[test]
+    fn javascript_asset_json_tag_uses_java_script_spelling() {
+        let valid = serde_json::from_str::<EffectAssetKind>(r#""java_script""#)
+            .expect("the normalized asset tag must deserialize");
+        assert_eq!(valid, EffectAssetKind::JavaScript);
+        assert!(
+            serde_json::from_str::<EffectAssetKind>(r#""javascript""#).is_err(),
+            "the importer spelling must be normalized before Rust deserialization"
+        );
     }
 
     #[test]

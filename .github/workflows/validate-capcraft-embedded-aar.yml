@@ -1,0 +1,99 @@
+name: Validate native CapCraft Android library preparation
+
+on:
+  pull_request:
+    paths:
+      - ".github/scripts/prepare_capcraft_android_library.py"
+      - ".github/scripts/enable_capcraft_aar_host_dependency.py"
+      - ".github/workflows/build-effectcraft-ai.yml"
+      - ".github/workflows/validate-capcraft-embedded-aar.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  prepare-capcraft-library:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out EffectCraft build scripts
+        uses: actions/checkout@v4
+        with:
+          path: build-assets
+
+      - name: Check out the pinned CapCraft source
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 7980a5af89407a95957570f3a0262aabfb9e0f26
+          path: capcraft-source
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile and run the idempotent library preparation twice
+        shell: bash
+        run: |
+          set -euo pipefail
+          SCRIPT="build-assets/.github/scripts/prepare_capcraft_android_library.py"
+          CRATE="$GITHUB_WORKSPACE/capcraft-source/src/crates/capcraft-android"
+          python3 -m py_compile "$SCRIPT"
+          python3 "$SCRIPT" "$CRATE"
+          python3 "$SCRIPT" "$CRATE"
+
+      - name: Verify host-safe manifest, Activity and permission boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          CRATE="$GITHUB_WORKSPACE/capcraft-source/src/crates/capcraft-android"
+          MANIFEST="$CRATE/android/app/src/main/AndroidManifest.xml"
+          HOME_SCREEN="$CRATE/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/home/HomeScreen.kt"
+          RECORDER="$CRATE/android/app/src/main/java/io/github/artcraftandroid/capcraft/engine/ScreenRecordService.kt"
+          GRADLE="$CRATE/android/app/build.gradle.kts"
+          grep -Fq 'android:name=".MainActivity"' "$MANIFEST"
+          grep -Fq 'androidx.core.content.FileProvider' "$MANIFEST"
+          grep -Fq '.capcraft.files' "$MANIFEST"
+          grep -Fq '@xml/capcraft_file_paths' "$MANIFEST"
+          grep -Fq 'path="capcraft/exports/"' "$CRATE/android/app/src/main/res/xml/capcraft_file_paths.xml"
+          grep -Fq 'path="capcraft/captures/"' "$CRATE/android/app/src/main/res/xml/capcraft_file_paths.xml"
+          grep -Fq 'java.io.File(context.cacheDir, "capcraft")' "$HOME_SCREEN"
+          grep -Fq 'java.io.File(java.io.File(context.filesDir, "capcraft").apply { mkdirs() }, "projects")' "$HOME_SCREEN"
+          ! grep -Fq 'context.cacheDir.listFiles().orEmpty()' "$HOME_SCREEN"
+          ! grep -Fq 'java.io.File(context.filesDir, "projects")' "$HOME_SCREEN"
+          PROJECT_ZIP="$CRATE/android/app/src/main/java/io/github/artcraftandroid/capcraft/engine/ProjectZip.kt"
+          grep -Fq 'File(File(context.cacheDir, "capcraft").apply { mkdirs() }, "import-" + System.nanoTime())' "$PROJECT_ZIP"
+          ! grep -Fq 'File(context.cacheDir, "import-" + System.nanoTime())' "$PROJECT_ZIP"
+          LIVE_PHOTO="$CRATE/android/app/src/main/java/io/github/artcraftandroid/capcraft/engine/LivePhoto.kt"
+          grep -Fq 'File(File(context.cacheDir, "capcraft").apply { mkdirs() }, "live-" + System.nanoTime() + ".mp4")' "$LIVE_PHOTO"
+          ! grep -Fq 'File(context.cacheDir, "live-" + System.nanoTime() + ".mp4")' "$LIVE_PHOTO"
+          ! grep -Fq 'android:name=".CapCraftApplication"' "$MANIFEST"
+          ! grep -Fq 'android.intent.action.MAIN' "$MANIFEST"
+          ! grep -Eq 'android\.permission\.(CAMERA|RECORD_AUDIO|FOREGROUND_SERVICE_MICROPHONE)' "$MANIFEST"
+          ! grep -Fq 'RECORD_AUDIO' "$HOME_SCREEN"
+          ! grep -Fq 'RequestMultiplePermissions()' "$HOME_SCREEN"
+          ! grep -Fq 'RECORD_AUDIO' "$RECORDER"
+          ! grep -Fq 'FOREGROUND_SERVICE_TYPE_MICROPHONE' "$RECORDER"
+          grep -Fq 'ScreenRecordService.start(homeContext, answer.resultCode, data)' "$HOME_SCREEN"
+          grep -Fq 'singleVariant("release")' "$GRADLE"
+          grep -Fq 'io.github.artcraftandroid' "$GRADLE"
+          grep -Fq 'buildConfig = true' "$GRADLE"
+          grep -Fq 'libcapcraft_android.so' "$GRADLE"
+          echo "CapCraft now uses the host Application, an isolated data root, and silent screen recording."
+
+      - name: Validate the generated Ae Maven dependency patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          SCRIPT="build-assets/.github/scripts/enable_capcraft_aar_host_dependency.py"
+          python3 -m py_compile "$SCRIPT"
+          MOCK="$RUNNER_TEMP/mock-artcraft"
+          mkdir -p "$MOCK/lib"
+          cat > "$MOCK/lib/android_project.py" <<'PY'
+          dependencies {
+              implementation 'app.absentmotion:absentmotion-android:5.5.4'
+          }
+          PY
+          python3 "$SCRIPT" "$MOCK"
+          python3 "$SCRIPT" "$MOCK"
+          test "$(grep -Fc 'io.github.artcraftandroid:capcraft-android:0.0.10' "$MOCK/lib/android_project.py")" -eq 1

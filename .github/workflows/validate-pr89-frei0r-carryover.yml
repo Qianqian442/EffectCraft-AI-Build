@@ -1,0 +1,99 @@
+name: Validate PR89 Frei0r Android carry-over
+
+on:
+  pull_request:
+    branches:
+      - main
+      - integration/novaeditor-source-parts-audit-20261219
+    paths:
+      - '.github/scripts/build_frei0r_wasm_pack.py'
+      - '.github/scripts/add_frei0r_wasm_tests.py'
+      - '.github/scripts/restore_android_plugins.py'
+      - '.github/workflows/build-effectcraft-ai.yml'
+      - '.github/workflows/validate-pr89-frei0r-carryover.yml'
+      - 'vendor/frei0r/**'
+  push:
+    branches:
+      - integration/pr89-frei0r-carryover-20261224
+      - integration/novaeditor-source-parts-audit-20261219
+    paths:
+      - '.github/scripts/build_frei0r_wasm_pack.py'
+      - '.github/scripts/add_frei0r_wasm_tests.py'
+      - '.github/scripts/restore_android_plugins.py'
+      - '.github/workflows/build-effectcraft-ai.yml'
+      - '.github/workflows/validate-pr89-frei0r-carryover.yml'
+      - 'vendor/frei0r/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-build-and-runtime-render:
+    name: Build six frei0r WASM modules and render through Wasmi
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install pinned WASM C toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+          clang --version
+          wasm-ld-14 --version
+      - name: Check out the exact EffectCraft source used by the Ae APK
+        uses: actions/checkout@v4
+        with:
+          repository: storytold/effectcraft
+          ref: v0.21.1
+          path: effectcraft-source
+      - name: Compile the six pinned C filters into sandboxed API-v1 modules
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/effectcraft-source
+          FREI0R_SOURCE_DIR: ${{ github.workspace }}/vendor/frei0r
+          WASM_LD: wasm-ld-14
+        run: |
+          set -euo pipefail
+          python -m py_compile .github/scripts/build_frei0r_wasm_pack.py .github/scripts/add_frei0r_wasm_tests.py
+          python .github/scripts/build_frei0r_wasm_pack.py
+          test -s effectcraft-source/assets/frei0r/bundle.json
+          test -s effectcraft-source/assets/frei0r/GPL-2.0.txt
+          test -s effectcraft-source/assets/frei0r/GPL-2.0-source.tar.gz
+          python .github/scripts/add_frei0r_wasm_tests.py
+      - name: Load and render every generated WASM filter in the real Wasmi host
+        working-directory: effectcraft-source
+        run: cargo test -p effectcraft-plugin --features wasm frei0r_bundle_tests --lib
+      - name: Verify the Android startup templates embed all six modules and GPL notice
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          source = Path(".github/scripts/restore_android_plugins.py").read_text(encoding="utf-8")
+          assert source.count("let bundled_modules: [(&str, &[u8]); 19] = [") == 2
+          entries = [
+              "ec_frei0r_brightness.wasm",
+              "ec_frei0r_invert0r.wasm",
+              "ec_frei0r_posterize.wasm",
+              "ec_frei0r_threshold0r.wasm",
+              "ec_frei0r_saturat0r.wasm",
+              "ec_frei0r_contrast0r.wasm",
+          ]
+          for filename in entries:
+              marker = f'include_bytes!("../../../assets/frei0r/{filename}")'
+              assert source.count(marker) == 2, (filename, source.count(marker))
+          assert source.count('"Frei0r-GPL-2.0.txt"') == 2
+          assert source.count('"Frei0r-GPL-2.0-source.tar.gz"') == 2
+          assert source.count('include_bytes!("../../../assets/frei0r/GPL-2.0.txt")') == 2
+          assert source.count('include_bytes!("../../../assets/frei0r/GPL-2.0-source.tar.gz")') == 2
+          assert 'BUILTIN_EFFECTS_VERSION: &str = "5.6.0"' in source
+
+          workflow = Path(".github/workflows/build-effectcraft-ai.yml").read_text(encoding="utf-8")
+          assert "Build six pinned frei0r C-source filters and run real Wasmi render tests" in workflow
+          assert "cargo test -p effectcraft-plugin --features wasm frei0r_bundle_tests --lib" in workflow
+          assert 'test -s "source/effectcraft/assets/frei0r/bundle.json"' in workflow
+          print("Android source templates, build step, module embed checks and GPL notice are all wired.")
+          PY

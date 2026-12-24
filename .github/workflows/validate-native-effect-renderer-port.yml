@@ -4,9 +4,12 @@ on:
   push:
     branches: [ae/native-effects-clean-port-20261219]
   pull_request:
-    branches: [main]
+    branches: [main, integration/novaeditor-source-parts-audit-20261219]
     paths:
       - '.github/scripts/integrate_nova_native_effects.py'
+      - 'vendor/effectcraft/crates/effects/src/sim2.rs'
+      - 'vendor/effectcraft/crates/effects/src/sim2/**'
+      - '.github/workflows/validate-native-effect-renderer-port.yml'
       - '.github/scripts/generate_nova_effect_covers.py'
       - 'vendor/effectcraft/crates/effects/src/**'
       - '.github/workflows/validate-native-effect-renderer-port.yml'
@@ -44,6 +47,7 @@ jobs:
           set -euo pipefail
           python3 -m pip install --disable-pip-version-check numpy pillow
           python3 -m py_compile .github/scripts/generate_nova_effect_covers.py .github/scripts/integrate_nova_native_effects.py
+          python3 -m unittest discover -s tests -p "test_nova_bcc_shatter_engine_installer.py" -v
           python3 .github/scripts/generate_nova_effect_covers.py --self-test
 
       - name: Integrate audited native renderers into the pinned engine
@@ -58,7 +62,13 @@ jobs:
             grep -Fq "mod ${module};" target/effectcraft/crates/effects/src/lib.rs
             grep -Fq "v.extend(${module}::specs());" target/effectcraft/crates/effects/src/lib.rs
           done
+          grep -Fq 'pub(crate) fn bcc_shatter_repetition_limit' target/effectcraft/crates/effects/src/sim2.rs
           grep -Fq 'pub(crate) fn bcc_image_shatter' target/effectcraft/crates/effects/src/sim2.rs
+          grep -Fq 'fn bcc_pattern_cells(' target/effectcraft/crates/effects/src/sim2/shatter.rs
+          grep -Fq 'fn bcc_3d_image_shatter_is_registered_with_its_native_controls()' target/effectcraft/crates/effects/src/sim2/tests.rs
+          grep -Fq 'assert_eq!(spec.params.len(), 44' target/effectcraft/crates/effects/src/sim2/tests.rs
+          grep -Fq 'id: "nova.effect.bcc3dimageshatter"' target/effectcraft/crates/effects/src/sim2/registry.rs
+          grep -Fq 'p("mixWithOriginal", "与原画面混合"' target/effectcraft/crates/effects/src/sim2/registry.rs
           grep -Fq 'name: "Card Dance（三维卡片舞）"' target/effectcraft/crates/effects/src/sim2/registry.rs
           grep -Fq 'nova.effect.bcc3dimageshatter' target/effectcraft/crates/effects/src/lib.rs
           grep -Fq 'No private dog reference photo supplied' target/effectcraft/crates/effects/src/lib.rs || true

@@ -1,36 +1,45 @@
-# AbsentMotion open-source AM integration
+# AbsentMotion native AM layout integration
 
 ## Selected upstream source
 
 - Project: [Comett1225/AbsentMotion](https://github.com/Comett1225/AbsentMotion)
-- Release: `v5.5.4` (published 14 November 2026)
+- Release: `v5.5.4`
 - Immutable source commit: `5eac10104630ba40706b825e6ff6878e0e804a61`
-- License for v5.5.4: Apache-2.0. Preserve the upstream `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md` and the required attribution: “Based on AbsentMotion by the AbsentMotion authors”.
-- This is an independent Android editor with its own Compose editing UI and C++/Skia rendering engine. It is not the proprietary Alight Motion application or its source code.
+- License: Apache-2.0. Preserve the upstream `LICENSE`, `NOTICE`, `THIRD_PARTY_NOTICES.md` and required attribution.
+- This is the genuine AbsentMotion open-source Android editor, with its own Compose UI and C++/Skia rendering engine. It is not the proprietary Alight Motion application or its source code.
 
-## Product naming rules
+## Product naming
 
-- Installed app / launcher / Android application label: **Ae**.
-- The standard Ae editing layout continues to display **Ae**.
-- Only while the user is inside the AM-derived editing layout, the in-app brand label is **Ae×am**.
-- Returning to the standard Ae layout restores **Ae**. Do not globally rename upstream identifiers, package namespaces, file formats, copyright notices or license text.
+- Installed app / launcher label: **Ae**.
+- In Ae's Home layout selector, the visible layout label is **am布局**.
+- Internal Android package, Activity class, upstream brand/legal notices and source identifiers remain unchanged. The upstream editor is not globally renamed.
 
-## Account privacy and local data
+## Actual Android integration route
 
-- The main Ae client continues to download and store the hashed whitelist snapshot and the server-issued ban state in app-private local storage.
-- The normal Ae/AM user interface must not show whitelist contents/counts, ban reasons/expiry details, or account-server host/IP/URL.
-- Server-side ban and whitelist enforcement must remain active. Hiding the details is a presentation/privacy requirement, not a removal of account checks.
-- The administrator-only app keeps the controls and data it needs to manage bans and whitelist membership; its server endpoint itself is not shown.
+The main Android build prepares the pinned AbsentMotion source as a separately namespaced Android library and publishes the real AAR to the build's local Maven repository:
 
-## Integration boundary
+- Maven coordinate: `app.absentmotion:absentmotion-android:5.5.4`
+- The generated Ae Android host includes this dependency and merges the real AbsentMotion `MainActivity`, Compose screens, Java/Kotlin code and ARM64 native renderer into the Ae APK.
+- The Ae host's JNI bridge starts `app.absentmotion.MainActivity`; it does not display a hand-drawn AM imitation or route AM selection to the Ae DockArea.
+- The genuine AM Home screen can return a layout request to the Ae host. The visible switcher labels are Ae, am布局, CapCraft and disabled NV.
+- Camera and microphone permissions are not added for this integration. Any upstream project/media permissions are handled separately from the native editor UI.
 
-The AbsentMotion v5.5.4 source is pinned and the build workflow applies guarded source patches to its home navigation and external browser actions. The native application is **not yet integrated into the generated Ae APK**. The remaining engineering work is to:
-1. bring the pinned source into the Android build as a separately namespaced library/activity, retaining its own Compose editor and native rendering engine;
-2. launch that independent editor only when AM layout is selected, while keeping the launcher/app label as Ae;
-3. carry the in-layout brand as Ae×am and return to Ae branding when switching back;
-4. bridge the project/media data and save/export path between Ae and AM without silently flattening or dropping unsupported content;
-5. build the Android 8–12 compatible native library and validate the combined single APK, including signing, native libraries, UI routing and project round trips.
+The matching genuine CapCraft source is also prepared as its own AAR (`io.github.artcraftandroid:capcraft-android:0.0.10`) and launched through its own native `MainActivity`.
 
-The home patch removes Community, Templates and Tools as destinations, retains the native Projects library and New Project action, and labels the in-layout header Ae×am. The only editor change is removal of the two duplicate Repeat/Ping-Pong chips from the cyclic-curve overlay; the underlying cyclic easing and all other editor/timeline behavior remain untouched.
+## Shared Nova effect catalogue
 
-No build or feature-parity claim is made until these steps and tests pass.
+AM's native `EffectCatalog` imports all 1,991 visual entries from the canonical shared Nova catalogue, including the source categories and full original parameter schema. The import keeps `novaSourceId`, category ID/label, source parameter metadata, stage, implementation kind and pass count on every entry.
+
+- Pending entries use the shared source parameters as their AM browser controls and are marked pending; they are not presented as renderable.
+- Entries with an existing verified AM-native renderer keep that renderer's own native parameter schema and interaction model. The shared source schema is stored separately for cross-layout identity and validation.
+- The build checks the exact 1,991 source IDs, category labels and source parameter schemas against the canonical catalogue before continuing.
+
+CapCraft performs the same 1,991-ID comparison and preserves each entry's full source parameter schema in its native effect picker. Only effects with a real compatible native WGSL package are marked as executable there.
+
+## Remaining validation and known boundary
+
+A source-level Android AAR integration is not the same as a release APK passing every device test. The current pull request must still complete its AAR, Gradle/DEX and native renderer checks; OPPO A55 5G and Vivo S16e physical-device validation has not been claimed.
+
+Project/media transfer between an already-open Ae project and a child AM or CapCraft Activity is not yet a verified round trip. The current layout Activity request launches the genuine editor; it does not claim to serialize unsaved Ae state, translate every project feature, or merge edits back losslessly. That bridge must be implemented and round-trip tested before claiming seamless project switching.
+
+No custom Rust/egui page is accepted as the AM layout. The formal AM entry is the pinned upstream AbsentMotion Activity and its native editor.

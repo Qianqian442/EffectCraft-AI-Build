@@ -44,6 +44,8 @@ mod noise;
 mod noise2;
 mod noise3;
 mod nova_native;
+#[cfg(target_os = "android")]
+mod nova_runtime;
 mod city_sdf;
 mod point_cloud3d;
 mod stylize_port;
@@ -521,6 +523,27 @@ pub trait EffectHost: Sync {
         None
     }
 
+    /// Composition dimensions in pixels. Hosts that cannot provide a reliable size leave this unavailable.
+    fn comp_size(&self) -> Option<[u32; 2]> {
+        None
+    }
+
+    /// The layer's animated anchor / location in composition pixels (Y down).
+    fn layer_location(&self) -> Option<[f64; 2]> {
+        None
+    }
+
+    /// Layer-anchor displacement over one composition frame in composition pixels (Y down).
+    fn layer_velocity(&self) -> Option<[f64; 2]> {
+        None
+    }
+
+    /// Current animated text glyph bounds in layer pixels [left, top, right, bottom]
+    /// and the largest active character font size. Unavailable for non-text/empty layers.
+    fn text_metrics(&self) -> Option<([f64; 4], f64)> {
+        None
+    }
+
     /// Layer `id` with its masks but none of its effects (a layer parameter's "Masks" choice).
     /// Defaults to the plain source.
     fn layer_masks(&self, id: u64) -> Option<LayerPixels> {
@@ -748,6 +771,17 @@ pub fn registry() -> &'static [EffectSpec] {
 }
 
 /// A built-in effect or a registered plug-in by id.
+/// True when an Android Nova GLES effect samples the pre-effect composition backdrop.
+#[cfg(target_os = "android")]
+pub fn nova_uses_composition_input(id: &str) -> bool {
+    nova_runtime::uses_composition_input(id)
+}
+/// Desktop builds do not bundle the Android-only Nova GLES runtime.
+#[cfg(not(target_os = "android"))]
+pub fn nova_uses_composition_input(_id: &str) -> bool {
+    false
+}
+
 pub fn find(id: &str) -> Option<&'static EffectSpec> {
     registry().iter().find(|s| s.id == id).or_else(|| plugin::plugins().into_iter().find(|s| s.id == id))
 }
@@ -1556,6 +1590,7 @@ pub const TIME_DEPENDENT: &[&str] = &[
     roto::ID,
     object_matte::ID,
     "com.alightcreative.effects.city_sdf",
+    "com.alightcreative.effects.city_sdf_procedural",
     "nova.effect.ultramotion.galaxy",
     "nova.effect.ultramotion.neon_grid",
     "nova.effect.crt",

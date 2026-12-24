@@ -112,6 +112,12 @@ impl PreparedEffect {
                 for group in groups {
                     let mut passes = Vec::with_capacity(group.passes.len());
                     for pass in &group.passes {
+                        if let Some(condition) = &pass.skip_if_zero {
+                            return Err(format!(
+                                "effect {} pass {} is conditional on skipIfZero={}; the current GPU host does not implement conditional pass scheduling",
+                                manifest.id, pass.id, condition
+                            ));
+                        }
                         let source = assets.get(&pass.source).ok_or_else(|| {
                             format!(
                                 "effect {} is missing shader asset {}",
@@ -395,6 +401,61 @@ mod tests {
         assert_eq!(groups[0].passes[0].id, "trace");
         assert_eq!(groups[0].passes[0].target.as_deref(), Some("scene"));
         assert_eq!(groups[0].passes[1].id, "composite");
+    }
+
+    #[test]
+    fn prepares_multiple_render_target_passes_without_collapsing_outputs() {
+        let mut manifest = glsl_manifest();
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some("scene,scene_aux".to_string());
+        }
+        let assets = BTreeMap::from([
+            ("shaders/city.frag".to_string(), Arc::<str>::from("void main() {}")),
+            ("shaders/compose.frag".to_string(), Arc::<str>::from("void main() {}")),
+        ]);
+        let capabilities = RuntimeCapabilities {
+            features: HashSet::from([EffectCapability::Gles30, EffectCapability::MultiPass]),
+            native_handlers: HashSet::new(),
+        };
+        let prepared = PreparedEffect::prepare(&manifest, &assets, &capabilities)
+            .expect("MRT output metadata is preserved for the GPU host");
+        let PreparedRenderer::Glsl { groups, .. } = prepared.renderer else {
+            panic!("GLSL manifest must prepare as GLSL");
+        };
+        assert_eq!(groups[0].passes[0].target.as_deref(), Some("scene,scene_aux"));
+    }
+
+    #[test]
+    fn prepares_sequential_render_target_reuse_for_versioned_gpu_buffers() {
+        let mut manifest = glsl_manifest();
+        if let EffectRenderer::Glsl { groups, .. } = &mut manifest.runtime.renderer {
+            groups[0].passes[0].target = Some("scene".to_string());
+            groups[0].passes[1].target = Some("scene".to_string());
+            groups[0].passes.push(crate::effect_bundle::EffectPass {
+                id: "finish".to_string(),
+                source: "shaders/compose.frag".to_string(),
+                target: None,
+                scale: 1.0,
+                skip_if_zero: None,
+            });
+        }
+        let assets = BTreeMap::from([
+            ("shaders/city.frag".to_string(), Arc::<str>::from("void main() {}")),
+            ("shaders/compose.frag".to_string(), Arc::<str>::from("void main() {}")),
+        ]);
+        let capabilities = RuntimeCapabilities {
+            features: HashSet::from([EffectCapability::Gles30, EffectCapability::MultiPass]),
+            native_handlers: HashSet::new(),
+        };
+        let prepared = PreparedEffect::prepare(&manifest, &assets, &capabilities)
+            .expect("sequential target writes are valid when each pass gets its own texture version");
+        let PreparedRenderer::Glsl { groups, .. } = prepared.renderer else {
+            panic!("GLSL manifest must prepare as GLSL");
+        };
+        assert_eq!(groups[0].passes.len(), 3);
+        assert_eq!(groups[0].passes[0].target.as_deref(), Some("scene"));
+        assert_eq!(groups[0].passes[1].target.as_deref(), Some("scene"));
+        assert_eq!(groups[0].passes[2].target, None);
     }
 
     #[test]

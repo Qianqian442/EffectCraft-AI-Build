@@ -96,6 +96,53 @@ fn rewrite_combined_sampler_calls(source: &str, sampler_names: &[String]) -> Str
     output
 }
 
+/// Find numbered fragColor outputs referenced by GLSL without counting comments or strings.
+fn max_frag_color_suffix(source: &str) -> u32 {
+    let bytes = source.as_bytes();
+    let mut index = 0usize;
+    let mut max_suffix = 0u32;
+    while index < bytes.len() {
+        if bytes[index..].starts_with(b"//") {
+            while index < bytes.len() && bytes[index] != b'\n' { index += 1; }
+            continue;
+        }
+        if bytes[index..].starts_with(b"/*") {
+            index += 2;
+            while index + 1 < bytes.len() && !bytes[index..].starts_with(b"*/") { index += 1; }
+            index = (index + 2).min(bytes.len());
+            continue;
+        }
+        if bytes[index] == b'"' || bytes[index] == b'\'' {
+            let quote = bytes[index];
+            index += 1;
+            while index < bytes.len() {
+                if bytes[index] == b'\\' { index = (index + 2).min(bytes.len()); continue; }
+                if bytes[index] == quote { index += 1; break; }
+                index += 1;
+            }
+            continue;
+        }
+        if bytes[index].is_ascii_alphabetic() || bytes[index] == b'_' {
+            let start = index;
+            index += 1;
+            while index < bytes.len() && (bytes[index].is_ascii_alphanumeric() || bytes[index] == b'_') {
+                index += 1;
+            }
+            let token = &source[start..index];
+            if let Some(suffix) = token.strip_prefix("fragColor") {
+                if !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_digit()) {
+                    if let Ok(value) = suffix.parse::<u32>() {
+                        max_suffix = max_suffix.max(value);
+                    }
+                }
+            }
+            continue;
+        }
+        index += 1;
+    }
+    max_suffix
+}
+
 /// Normalize the portable GLSL ES 3.00 declaration subset for Naga.
 /// Unsupported declaration forms remain unchanged and therefore fail closed at parsing.
 fn normalize_glsl_es300_for_naga(source: &str) -> String {
@@ -109,6 +156,17 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
 
     let mut next_input_location = 0u32;
     let mut next_output_location = 0u32;
+    let max_frag_color_output = max_frag_color_suffix(source);
+    let mut declared_output_names: std::collections::HashSet<String> = source.lines()
+        .filter_map(|line| {
+            let code = line.split("//").next()?.trim();
+            let declaration = code.strip_prefix("out ")?;
+            if !declaration.ends_with(';') || declaration.contains('=') {
+                return None;
+            }
+            declaration.trim_end_matches(';').split_whitespace().last().map(str::to_owned)
+        })
+        .collect();
     let mut next_texture_binding = 0u32;
     let mut sampler_names = Vec::new();
     let mut normalized = Vec::with_capacity(source.lines().count() + 4);
@@ -133,11 +191,30 @@ fn normalize_glsl_es300_for_naga(source: &str) -> String {
             }
         } else if let Some(declaration) = trimmed.strip_prefix("out ") {
             if declaration.ends_with(';') && !declaration.contains('=') {
+                let output_name = declaration
+                    .trim_end_matches(';')
+                    .split_whitespace()
+                    .last()
+                    .unwrap_or_default()
+                    .to_owned();
                 normalized.push(format!(
                     "layout(location = {}) out {}",
                     next_output_location, declaration
                 ));
                 next_output_location += 1;
+                declared_output_names.insert(output_name.clone());
+                if output_name == "fragColor" {
+                    for suffix in 1..=max_frag_color_output {
+                        let synthetic_name = format!("fragColor{suffix}");
+                        if declared_output_names.insert(synthetic_name.clone()) {
+                            normalized.push(format!(
+                                "layout(location = {}) out vec4 {};",
+                                next_output_location, synthetic_name
+                            ));
+                            next_output_location += 1;
+                        }
+                    }
+                }
             } else {
                 normalized.push(line.to_owned());
             }
@@ -283,6 +360,57 @@ pub fn compile_glsl_to_wgsl(source: &str, stage: GlslStage) -> Result<String, St
 mod tests {
     use super::*;
     #[test]
+    fn synthesizes_undeclared_numbered_frag_color_outputs_used_by_nova_passes() {
+        let source = r#"#version 300 es
+            precision highp float;
+            out vec4 fragColor;
+            void main() {
+                fragColor = vec4(0.25);
+                fragColor1 = vec4(0.75);
+            }
+        "#;
+        let normalized = normalize_glsl_es300_for_naga(source);
+        assert!(normalized.contains("layout(location = 0) out vec4 fragColor;"));
+        assert!(normalized.contains("layout(location = 1) out vec4 fragColor1;"));
+        let wgsl = compile_glsl_to_wgsl(source, GlslStage::Fragment)
+            .expect("Nova's implicit secondary output must translate to WGSL");
+        assert_eq!(fragment_output_count(&wgsl), Some(2), "translated WGSL: {wgsl}");
+    }
+
+    #[test]
+    fn does_not_duplicate_explicit_numbered_frag_color_declarations() {
+        let source = r#"#version 300 es
+            precision highp float;
+            out vec4 fragColor;
+            out vec4 fragColor1;
+            void main() {
+                fragColor = vec4(0.25);
+                fragColor1 = vec4(0.75);
+            }
+        "#;
+        let normalized = normalize_glsl_es300_for_naga(source);
+        assert_eq!(normalized.matches("out vec4 fragColor1;").count(), 1);
+        let wgsl = compile_glsl_to_wgsl(source, GlslStage::Fragment)
+            .expect("explicitly declared numbered outputs must remain valid");
+        assert_eq!(fragment_output_count(&wgsl), Some(2));
+    }
+
+    #[test]
+    fn ignores_numbered_frag_color_names_inside_comments() {
+        let source = r#"#version 300 es
+            precision highp float;
+            out vec4 fragColor;
+            // fragColor4 is only a documentation note, not an attachment.
+            void main() { fragColor = vec4(1.0); }
+        "#;
+        let normalized = normalize_glsl_es300_for_naga(source);
+        assert!(!normalized.contains("out vec4 fragColor4;"));
+        let wgsl = compile_glsl_to_wgsl(source, GlslStage::Fragment)
+            .expect("single-output shader with a numbered comment should compile");
+        assert_eq!(fragment_output_count(&wgsl), Some(1));
+    }
+
+    #[test]
     fn translates_a_valid_fragment_shader() {
         let source = r#"#version 450
             layout(location = 0) out vec4 out_color;
@@ -406,6 +534,8 @@ mod tests {
 pub struct CompiledEffectPass {
     pub id: String,
     pub target: Option<String>,
+    /// Actual number of fragment color outputs declared by the translated shader.
+    pub output_count: usize,
     pub scale: f32,
     pub wgsl: String,
 }
@@ -432,9 +562,13 @@ pub fn compile_prepared_effect(
         for pass in &group.passes {
             let wgsl = compile_glsl_to_wgsl(&pass.source, GlslStage::Fragment)
                 .map_err(|error| format!("effect {} pass {}: {error}", effect.id, pass.id))?;
+            let output_count = fragment_output_count(&wgsl).ok_or_else(|| {
+                format!("effect {} pass {} has no dense fragment color outputs", effect.id, pass.id)
+            })?;
             compiled_passes.push(CompiledEffectPass {
                 id: pass.id.clone(),
                 target: pass.target.clone(),
+                output_count,
                 scale: pass.scale,
                 wgsl,
             });
@@ -445,6 +579,39 @@ pub fn compile_prepared_effect(
         });
     }
     Ok(compiled_groups)
+}
+
+/// Return the number of dense color outputs on the WGSL fragment entry point `main`.
+/// Sparse locations, missing results, and built-in-only returns are rejected so render target
+/// metadata can be checked against the actual shader outputs before a GPU pipeline is created.
+pub fn fragment_output_count(wgsl: &str) -> Option<usize> {
+    let module = naga::front::wgsl::parse_str(wgsl).ok()?;
+    let entry = module.entry_points.iter().find(|entry|
+        entry.name == "main" && entry.stage == naga::ShaderStage::Fragment
+    )?;
+    let result = entry.function.result.as_ref()?;
+    let mut locations = Vec::<u32>::new();
+    if let Some(binding) = &result.binding {
+        if let naga::Binding::Location { location, .. } = binding {
+            locations.push(*location);
+        }
+    } else if let naga::TypeInner::Struct { members, .. } = &module.types[result.ty].inner {
+        for member in members {
+            if let Some(naga::Binding::Location { location, .. }) = &member.binding {
+                locations.push(*location);
+            }
+        }
+    }
+    if locations.is_empty() {
+        return None;
+    }
+    locations.sort_unstable();
+    locations.dedup();
+    let count = locations.len();
+    if locations.iter().copied().enumerate().any(|(index, location)| index as u32 != location) {
+        return None;
+    }
+    Some(count)
 }
 
 
@@ -513,6 +680,40 @@ mod prepared_effect_tests {
             },
             controller: PreparedController::None,
         }
+    }
+
+    #[test]
+    fn reflects_multiple_dense_fragment_color_outputs() {
+        let source = r#"#version 300 es
+            precision highp float;
+            out vec4 primaryColor;
+            out vec4 auxiliaryColor;
+            void main() {
+                primaryColor = vec4(0.25, 0.5, 0.75, 1.0);
+                auxiliaryColor = vec4(0.75, 0.25, 0.25, 1.0);
+            }
+        "#;
+        let wgsl = compile_glsl_to_wgsl(source, GlslStage::Fragment)
+            .expect("two GLSL outputs should translate to WGSL");
+        assert_eq!(fragment_output_count(&wgsl), Some(2), "translated WGSL: {wgsl}");
+    }
+
+    #[test]
+    fn rejects_sparse_fragment_color_output_locations() {
+        let wgsl = r#"
+            struct FragmentOut {
+                @location(0) primary: vec4<f32>,
+                @location(2) auxiliary: vec4<f32>,
+            };
+            @fragment
+            fn main() -> FragmentOut {
+                var output: FragmentOut;
+                output.primary = vec4<f32>(0.0);
+                output.auxiliary = vec4<f32>(1.0);
+                return output;
+            }
+        "#;
+        assert_eq!(fragment_output_count(wgsl), None);
     }
 
     #[test]

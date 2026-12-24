@@ -9,7 +9,7 @@ use effectcraft_project::ParamUi;
 
 use crate::{Buf, EffectCtx, EffectSpec, col, num, p, slider};
 
-pub(crate) const CITY_SDF_EFFECT_ID: &str = "com.alightcreative.effects.city_sdf";
+pub(crate) const CITY_SDF_EFFECT_ID: &str = "com.alightcreative.effects.city_sdf_procedural";
 const CITY_CELL: f64 = 4.2;
 const CITY_MAX_DISTANCE: f64 = 110.0;
 
@@ -474,7 +474,7 @@ fn city_sdf(ctx: &EffectCtx, mut buf: Buf) -> Buf {
 pub fn specs() -> Vec<EffectSpec> {
     vec![EffectSpec {
         id: CITY_SDF_EFFECT_ID,
-        name: "3D 城市",
+        name: "三维城市（程序化）",
         category: "三维",
         params: vec![
             p("time", "时间偏移", num(0.0), slider(0.0, 600.0, 0.0, 60.0, 2)),

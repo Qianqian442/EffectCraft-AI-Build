@@ -29,6 +29,9 @@ on:
       - '.github/scripts/run_nova_effect_batch.py'
       - '.github/scripts/test_run_nova_effect_batch.py'
       - 'docs/nova-effect-bundle-api-v2.md'
+      - 'vendor/nova-effects-source/**'
+      - '.github/scripts/run_nova_effect_batch.py'
+      - '.github/scripts/test_run_nova_effect_batch.py'
       - '.github/workflows/validate-nova-effect-bundle.yml'
   workflow_dispatch:
     inputs:
@@ -66,15 +69,17 @@ permissions:
 jobs:
   batch-import:
     name: Import and compile all 1,997 Nova effects
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - uses: dtolnay/rust-toolchain@stable
-      - name: Validate archive URL and checksum input
+      - name: Validate archive URL and checksum input for a manual run
+        if: github.event_name == 'workflow_dispatch'
         env:
           ARCHIVE_URL: ${{ inputs.archive_url }}
           EXPECTED_SHA256: ${{ inputs.archive_sha256 }}
@@ -86,7 +91,8 @@ jobs:
         run: |
           set -euo pipefail
           base64 --decode .github/scripts/import_nova_effect_bundle.py.gz.b64 | gzip --decompress > .github/scripts/import_nova_effect_bundle.py
-      - name: Download and verify source archive
+      - name: Download and verify manually supplied source archive
+        if: github.event_name == 'workflow_dispatch'
         env:
           ARCHIVE_URL: ${{ inputs.archive_url }}
           EXPECTED_SHA256: ${{ inputs.archive_sha256 }}
@@ -94,6 +100,14 @@ jobs:
           set -euo pipefail
           curl --fail --location --retry 3 --retry-all-errors --output /tmp/nova-effects.zip "$ARCHIVE_URL"
           printf '%s  %s\n' "$EXPECTED_SHA256" /tmp/nova-effects.zip | sha256sum --check -
+      - name: Verify and stage the committed source archive for pull-request validation
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          ARCHIVE='vendor/nova-effects-source/Nova效果库-完整提取.zip'
+          test -s "$ARCHIVE"
+          sha256sum "$ARCHIVE" | tee /tmp/nova-effects-source.sha256
+          cp "$ARCHIVE" /tmp/nova-effects.zip
       - name: Batch-import all effects and declared assets
         run: |
           python .github/scripts/run_nova_effect_batch.py \
@@ -111,7 +125,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nova-1997-effect-batch-audit
-          path: /tmp/nova-effect-batch/
+          path: |
+            /tmp/nova-effect-batch/
+            /tmp/nova-effects-source.sha256
           if-no-files-found: error
           retention-days: 30
   importer:

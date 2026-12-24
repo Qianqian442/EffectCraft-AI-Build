@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 import import_nova_effect_bundle as importer
 
@@ -66,6 +67,30 @@ class NovaImportTests(unittest.TestCase):
         shatter = catalog["effects"][2]
         self.assertEqual(shatter["runtime"]["renderer"]["kind"], "native_stage")
         self.assertIn("third_party_algorithm_rights_review", shatter["review_flags"])
+
+    def test_selector_numeric_choice_values_match_integer_default(self) -> None:
+        element = ET.fromstring(
+            '<selector id="rowsColumns" default="1" '
+            'options="Independent|Columns Follows Rows" values="1|2" />'
+        )
+        parameter = importer.parse_param(element, 0, None, set(), set(), set())
+        self.assertEqual(parameter["default"], 1)
+        self.assertEqual(parameter["choices"], [
+            {"label": "Independent", "value": 1},
+            {"label": "Columns Follows Rows", "value": 2},
+        ])
+
+    def test_nested_choice_numeric_values_match_integer_default(self) -> None:
+        element = ET.fromstring(
+            '<selector id="mode" default="2"><choice label="First" value="1" />'
+            '<choice label="Second" value="2" /></selector>'
+        )
+        parameter = importer.parse_param(element, 0, None, set(), set(), set())
+        self.assertEqual(parameter["default"], 2)
+        self.assertEqual(parameter["choices"], [
+            {"label": "First", "value": 1},
+            {"label": "Second", "value": 2},
+        ])
 
     def test_asset_path_rejects_traversal(self) -> None:
         self.assertFalse(importer.safe_path("../shader.frag"))
