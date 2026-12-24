@@ -8,6 +8,12 @@ on:
       - '.github/scripts/add_am_home_layout_handoff.py'
       - '.github/scripts/add_capcraft_home_layout_switcher.py'
       - '.github/scripts/wire_native_layout_ui.py'
+      - '.github/scripts/add_community_layout_effects.py'
+      - '.github/scripts/inventory_capcraft_concat_effects.py'
+      - '.github/scripts/verify_community_layout_effects.py'
+      - '.github/scripts/tests/test_community_plugin_capacity.py'
+      - '.github/patches/community_capcraft_concat.rs'
+      - '.github/patches/community_capcraft_reelfx.rs'
       - '.github/workflows/validate-nova-editor-layouts.yml'
   workflow_dispatch:
 
@@ -17,7 +23,7 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
       - name: Check out Ae integration source
         uses: actions/checkout@v4
@@ -33,6 +39,12 @@ jobs:
           repository: MostafaXS1/artcraft-android
           ref: ff30d8999efe7ba40b74bd593ff9ddc5a1978fb4
           path: artcraft-builder
+      - name: Check out pinned CapCraft Forge native effect source
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 6983266305cbbed8930a15f2e7502315504ad460
+          path: capcraft-forge
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -65,8 +77,36 @@ jobs:
           python3 .github/scripts/add_home_layout_switch.py
           python3 .github/scripts/wire_native_layout_ui.py
           git -C upstream/effectcraft diff --check
+
+      - name: Port and validate CapCraft ReelFX and Concat native renderers
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/upstream/effectcraft
+          BUILD_ASSETS_DIR: ${{ github.workspace }}
+          CAPCRAFT_FORGE_DIR: ${{ github.workspace }}/capcraft-forge
+          CONCAT_EFFECTS_INVENTORY_OUT: ${{ runner.temp }}/concat-effects-inventory.json
+          CARGO_BUILD_JOBS: "2"
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            .github/scripts/add_community_layout_effects.py \
+            .github/scripts/inventory_capcraft_concat_effects.py \
+            .github/scripts/verify_community_layout_effects.py
+          python3 -m unittest discover -s .github/scripts/tests -p "test_community_plugin_capacity.py" -v
+          python3 .github/scripts/inventory_capcraft_concat_effects.py
+          python3 .github/scripts/add_community_layout_effects.py
+          python3 .github/scripts/add_community_layout_effects.py
+          python3 .github/scripts/verify_community_layout_effects.py
+          test -s "$CONCAT_EFFECTS_INVENTORY_OUT"
+          git -C upstream/effectcraft diff --check
       - name: Parse all patched Rust source
         working-directory: upstream/effectcraft
         run: |
           cargo fmt --all
           cargo fmt --all -- --check
+      - name: Compile CapCraft ReelFX and Concat effect registrations
+        working-directory: upstream/effectcraft
+        run: cargo test -p effectcraft-effects
+
+      - name: Type-check native effect engine startup
+        working-directory: upstream/effectcraft
+        run: cargo check -p effectcraft-engine
