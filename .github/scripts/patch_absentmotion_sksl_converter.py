@@ -479,8 +479,8 @@ def convert_file(path, taken, patches=(), library=None, helpers=None, texture_di
 if(source.count(old)!=1):
     raise SystemExit("pinned converter convert_file insertion anchor changed")
 
-old = '            source = frag.text or ""\\n'
-new = old + '            source = normalize_nova_screen_matrix_aliases(source, stage.root.get("stage"))\\n'
+old = '            source = frag.text or ""\n'
+new = old + '            source = normalize_nova_screen_matrix_aliases(source, stage.root.get("stage"))\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter screen-stage source mapping anchor changed")
 source = source.replace(old, new, 1)
