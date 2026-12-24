@@ -282,6 +282,13 @@ fn android_curve_sample(kind: &str, x: f32) -> f32 {
                 n * t * t + 0.984375
             }
         }
+        "elastic" => 1.0 + 2.0_f32.powf(-10.0 * x) * ((x - 0.075) * std::f32::consts::TAU / 0.3).sin(),
+        "stepped" => if x >= 1.0 { 1.0 } else { (x * 8.0).floor() / 8.0 },
+        "random" => {
+            let step = (x * 8.0).floor() as i32;
+            let hash = ((step * 73 + 19) as f32 * 12.9898).sin() * 43758.5453;
+            (hash - hash.floor()).clamp(0.0, 1.0)
+        }
         _ => x,
     }
 }
@@ -335,16 +342,30 @@ fn android_apply_curve(app: &mut EffectcraftApp, segment: AndroidCurveSegment, c
                 }
             }
         }
-        "bounce" => {
+        "bounce" | "elastic" | "stepped" | "random" => {
             if !segment.numeric {
-                app.ui.status = "弹跳曲线仅适用于数值、位置、缩放等数值属性".into();
+                app.ui.status = "弹跳、弹性、阶梯和随机曲线仅适用于数值、位置、缩放等数值属性".into();
                 return;
             }
-            let expression = format!(
-                "var a = key({}); var b = key({}); var u = (time-a.time)/(b.time-a.time); var r = value; if (time >= a.time && time <= b.time) {{ var t = clamp(u,0,1); var n = 7.5625; var d = 2.75; var p; if (t < 1/d) p = n*t*t; else if (t < 2/d) {{ t -= 1.5/d; p = n*t*t + 0.75; }} else if (t < 2.5/d) {{ t -= 2.25/d; p = n*t*t + 0.9375; }} else {{ t -= 2.625/d; p = n*t*t + 0.984375; }} r = a.value + (b.value-a.value)*p; }} r;",
-                segment.first_index,
-                segment.second_index
-            );
+            let expression = match curve {
+                "bounce" => format!(
+                    "var a = key({}); var b = key({}); var u = (time-a.time)/(b.time-a.time); var r = value; if (time >= a.time && time <= b.time) {{ var t = clamp(u,0,1); var n = 7.5625; var d = 2.75; var p; if (t < 1/d) p = n*t*t; else if (t < 2/d) {{ t -= 1.5/d; p = n*t*t + 0.75; }} else if (t < 2.5/d) {{ t -= 2.25/d; p = n*t*t + 0.9375; }} else {{ t -= 2.625/d; p = n*t*t + 0.984375; }} r = a.value + (b.value-a.value)*p; }} r;",
+                    segment.first_index, segment.second_index
+                ),
+                "elastic" => format!(
+                    "var a = key({}); var b = key({}); var u = (time-a.time)/(b.time-a.time); var r = value; if (time >= a.time && time <= b.time) {{ var t = clamp(u,0,1); var p = 0.3; var q = Math.pow(2,-10*t)*Math.sin((t-p/4)*(2*Math.PI)/p)+1; r = a.value + (b.value-a.value)*q; }} r;",
+                    segment.first_index, segment.second_index
+                ),
+                "stepped" => format!(
+                    "var a = key({}); var b = key({}); var u = (time-a.time)/(b.time-a.time); var r = value; if (time >= a.time && time <= b.time) {{ var t = clamp(u,0,1); var q = t >= 1 ? 1 : Math.floor(t*8)/8; r = a.value + (b.value-a.value)*q; }} r;",
+                    segment.first_index, segment.second_index
+                ),
+                "random" => format!(
+                    "var a = key({}); var b = key({}); var u = (time-a.time)/(b.time-a.time); var r = value; if (time >= a.time && time <= b.time) {{ var t = clamp(u,0,1); seedRandom({}*1009+{}*917+Math.floor(t*8), true); var q = t >= 1 ? 1 : random(); r = a.value + (b.value-a.value)*q; }} r;",
+                    segment.first_index, segment.second_index, segment.first_index, segment.second_index
+                ),
+                _ => String::new(),
+            };
             app.session.execute("prop.setExpression", serde_json::json!({
                 "comp": segment.comp,
                 "layer": segment.layer,
@@ -366,6 +387,12 @@ fn android_apply_curve(app: &mut EffectcraftApp, segment: AndroidCurveSegment, c
         app.ui.status = error.to_string();
     } else if curve == "bounce" {
         app.ui.status = "已应用 AM 风格弹跳周期：多次回弹并逐渐收敛到终点".into();
+    } else if curve == "elastic" {
+        app.ui.status = "已应用弹性回弹曲线：带过冲并逐渐收敛到终点".into();
+    } else if curve == "stepped" {
+        app.ui.status = "已应用八段阶梯曲线：数值分段跳变".into();
+    } else if curve == "random" {
+        app.ui.status = "已应用可复现随机曲线：每段随机但预览与导出保持一致".into();
     } else if curve.starts_with("loop_") {
         // Open the native, editable Value Graph after applying the cycle expression.
         // The selected segment's Bezier handles remain the source curve repeated by loopOut.
@@ -593,7 +620,7 @@ fn android_curve_quick_access(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect:
                         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                         .show(ui, |ui| {
                             ui.horizontal(|ui| {
-                                let presets: [(&str, &str, &str); 12] = [
+                                let presets: [(&str, &str, &str); 15] = [
                                     ("线性", "linear", "linear"),
                                     ("缓入", "ease_in", "ease_in"),
                                     ("缓出", "ease_out", "ease_out"),
@@ -606,6 +633,9 @@ fn android_curve_quick_access(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect:
                                     ("往返周期", "loop_pingpong", "loop_pingpong"),
                                     ("偏移周期", "loop_offset", "loop_offset"),
                                     ("弹跳周期", "bounce", "bounce"),
+                                    ("弹性回弹", "elastic", "elastic"),
+                                    ("阶梯变化", "stepped", "stepped"),
+                                    ("随机跳变", "random", "random"),
                                 ];
                                 for (label, preview, curve) in presets {
                                     let (card, response) = ui.allocate_exact_size(vec2(88.0, 94.0), Sense::click());
