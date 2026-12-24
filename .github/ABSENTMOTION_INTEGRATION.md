@@ -22,13 +22,17 @@
 - Server-side ban and whitelist enforcement must remain active. Hiding the details is a presentation/privacy requirement, not a removal of account checks.
 - The administrator-only app keeps the controls and data it needs to manage bans and whitelist membership; its server endpoint itself is not shown.
 
-## Integration boundary
+## Integration boundary and current status
 
-The AbsentMotion project is selected and source-audited, but it is **not yet integrated into the generated Ae APK**. The remaining engineering work is to:
-1. bring the pinned source into the Android build as a separately namespaced library/activity, retaining its own Compose editor and native rendering engine;
-2. launch that independent editor only when AM layout is selected, while keeping the launcher/app label as Ae;
-3. carry the in-layout brand as am布局 and return to Ae branding when switching back;
-4. bridge the project/media data and save/export path between Ae and AM without silently flattening or dropping unsupported content;
-5. build the Android 8–12 compatible native library and validate the combined single APK, including signing, native libraries, UI routing and project round trips.
+The PR #89 build pipeline now checks out this pinned AbsentMotion revision, prepares it as an Android Library/AAR, retains its original Compose Activity and C++/Skia renderer, and integrates the AAR into Ae's generated single-APK host. The native editor launcher routes to the real AbsentMotion Activity; the visible layout name is **am布局** and the installed app remains **Ae**.
 
-No build or feature-parity claim is made until these steps and tests pass.
+The latest completed native-module build attempt successfully built the AbsentMotion AAR. The same attempt failed later while compiling CapCraft because the Rust Android target was missing. PR #89 now explicitly installs and verifies `aarch64-linux-android` before CapCraft's Gradle/Cargo build. A fresh complete run is pending; this does not yet prove the combined APK or runtime behavior.
+
+Remaining acceptance work:
+1. complete both native AAR builds and verify the source/license bundle;
+2. complete the single Ae APK build and verify both original Activities are packaged and launchable;
+3. verify AM's project/media import, timeline, effects, parameter/keyframe editing, preview, save/reopen and export flows without routing into an Ae imitation page;
+4. verify switching back to Ae preserves the native editor's saved project and Ae's original workspace;
+5. install and exercise the APK on supported Android arm64 phones, including OPPO A55 5G and vivo S16e. CI compilation is not a substitute for device acceptance.
+
+No feature-parity or runtime-completion claim is made until these checks pass.
