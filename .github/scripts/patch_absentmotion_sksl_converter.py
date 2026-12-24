@@ -642,10 +642,11 @@ if source.count(old) != 1:
 source = source.replace(old, new, 1)
 
 old = '    src = re.sub(r"\\btextureSize\\s*\\(\\s*inputImg\\s*,\\s*0\\s*\\)", "int2(acScreenSize)", src)\\n'
-new = old + '    src = re.sub(r"\\btextureSize\\s*\\(\\s*pre\\s*,\\s*0\\s*\\)", "int2(acScreenSize)", src)\\n'
 if source.count(old) != 1:
-    raise SystemExit("pinned converter source-pre dimensions anchor changed")
-source = source.replace(old, new, 1)
+    raise SystemExit("pinned converter source-input dimensions anchor changed")
+source = source.replace(old, old, 1)
+# Do not rewrite textureSize(pre, 0) globally: per-stage texture routing decides
+# whether pre aliases the original content frame or a downsampled pass buffer.
 
 # Resolve textureSize(name, 0) from the declared source/buffer dimensions.
 # This preserves downsampled intermediate sizes instead of assuming full-screen size.
@@ -1558,13 +1559,20 @@ if "pre" in pre_translation.toks or "acScreenSize" not in pre_translation.toks:
     raise SystemExit(f"source pre alias or dimensions were not normalized: {pre_translation.toks}")
 
 # A pass-owned buffer named pre must remain an intermediate, not the main image.
-pre_buffer_stage = convert.Stage(pre_root, "b0", 0, 1, None, {})
+# This example is downsampled, so textureSize(pre, 0) must use its actual 0.5 scale.
+pre_buffer_stage = convert.Stage(pre_root, "b0", 0, 2, None, {})
 pre_stage_owned = convert.Stage(pre_root, None, 1, 1, None, {"pre": "b0"})
 owned_content, owned_others = convert.stage_textures(
     pre_stage_owned, {"stages": [pre_buffer_stage, pre_stage_owned], "images": {}, "shrink": {}}, None,
 )
 if "pre" in owned_content or owned_others.get("pre", (None,))[0] != "buffer":
     raise SystemExit(f"pass-owned pre buffer was incorrectly aliased to the source image: {owned_content}, {owned_others}")
+pre_buffer_size = convert.translate(
+    "void main() { ivec2 T = textureSize(pre, 0); }",
+    {}, owned_content, [], {}, others=owned_others,
+)
+if "pre" in pre_buffer_size.toks or "0.5" not in pre_buffer_size.toks:
+    raise SystemExit(f"pass-owned pre textureSize ignored its downsample ratio: {pre_buffer_size.toks}, {owned_others}")
 
 # textureSize uses the actual source dimensions: full input, backdrop and scaled buffers.
 texture_size_translation = convert.translate(
