@@ -1156,7 +1156,6 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                 }
             }
         }
-        ui.ctx().data_mut(|d| d.remove::<TimelineGesture>(gesture_id));
     }
     if timeline_pan_active {
         ui.ctx().request_repaint();
@@ -1171,6 +1170,10 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     }
     let ruler_touch_active = primary_down
         && ui.ctx().data(|d| d.get_temp::<(f32, f64)>(ruler_gesture_id)).is_some();
+
+    if primary_released {
+        ui.ctx().data_mut(|d| d.remove::<TimelineGesture>(gesture_id));
+    }
 
     // Horizontal finger movement scrolls clips beneath the fixed playhead and updates
     // the composition time at the center line, matching a conventional mobile editor.
