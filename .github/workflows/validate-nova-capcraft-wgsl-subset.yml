@@ -1,0 +1,174 @@
+name: Validate conservative Nova GLSL-to-CapCraft WGSL subset
+
+on:
+  push:
+    branches:
+      - experiment/nova-capcraft-wgsl-subset-20261225
+    paths:
+      - ".github/scripts/convert_nova_effects_to_capcraft.py"
+      - ".github/scripts/test_convert_nova_effects_to_capcraft.py"
+      - ".github/scripts/nova_generated_packages.rs"
+      - ".github/workflows/validate-nova-capcraft-wgsl-subset.yml"
+      - "vendor/effectcraft/crates/gpu/examples/nova_glsl_to_wgsl.rs"
+      - "vendor/nova-effects-source/Nova效果库-完整提取.zip"
+  pull_request:
+    paths:
+      - ".github/scripts/convert_nova_effects_to_capcraft.py"
+      - ".github/scripts/test_convert_nova_effects_to_capcraft.py"
+      - ".github/scripts/nova_generated_packages.rs"
+      - ".github/workflows/validate-nova-capcraft-wgsl-subset.yml"
+      - "vendor/effectcraft/crates/gpu/examples/nova_glsl_to_wgsl.rs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-conversion:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out conversion tools and pinned EffectCraft source
+        uses: actions/checkout@v4
+
+      - name: Check out pinned native CapCraft source
+        uses: actions/checkout@v4
+        with:
+          repository: android-forge/capcraft-forge
+          ref: 6983266305cbbed8930a15f2e7502315504ad460
+          path: capcraft-source
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install stable Rust for Naga and the native EffectCraft example
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Unit-test the conservative source contract
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/convert_nova_effects_to_capcraft.py .github/scripts/test_convert_nova_effects_to_capcraft.py
+          python3 .github/scripts/test_convert_nova_effects_to_capcraft.py -v
+
+      - name: Extract the licensed Nova XML source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="vendor/nova-effects-source/Nova效果库-完整提取.zip"
+          test -s "$ARCHIVE"
+          mkdir -p "$RUNNER_TEMP/nova-source"
+          unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/nova-source"
+          python3 - "$RUNNER_TEMP/nova-source" <<'PY'
+          import sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          matches = [path.parent for path in root.rglob("effects_xml") if path.is_dir()]
+          if len(matches) != 1:
+              raise SystemExit(f"expected exactly one Nova effects_xml directory, found {len(matches)}")
+          source = matches[0]
+          if not (source / "effects_catalog.csv").is_file() or not (source / "LICENSE").is_file():
+              raise SystemExit("Nova source root lacks effects_catalog.csv or LICENSE")
+          with open("/tmp/nova-source-root", "w", encoding="utf-8") as handle:
+              handle.write(str(source))
+          PY
+          echo "NOVA_XML_SOURCE_ROOT=$(cat /tmp/nova-source-root)" >> "$GITHUB_ENV"
+
+      - name: Normalize only single-input, single-pass GLSL effects
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/convert_nova_effects_to_capcraft.py prepare \
+            --source-root "$NOVA_XML_SOURCE_ROOT" \
+            --work-dir "$RUNNER_TEMP/nova-capcraft-work"
+          test -s "$RUNNER_TEMP/nova-capcraft-work/normalization-report.json"
+          python3 - "$RUNNER_TEMP/nova-capcraft-work/normalization-report.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          rows = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          normalized = sum(row.get("status") == "normalized" for row in rows)
+          rejected = sum(row.get("status") == "rejected" for row in rows)
+          print(f"Conservative Nova GLSL gate: {normalized} normalized; {rejected} rejected/unsupported; non-visual rows kept out.")
+          if normalized == 0:
+              raise SystemExit("no GLSL source passed the single-input/single-pass contract")
+          PY
+
+      - name: Translate normalized GLSL through EffectCraft Naga
+        working-directory: vendor/effectcraft
+        run: |
+          set -euo pipefail
+          cargo run --locked -p effectcraft-gpu --example nova_glsl_to_wgsl -- \
+            "$RUNNER_TEMP/nova-capcraft-work/normalized-glsl" \
+            "$RUNNER_TEMP/nova-capcraft-work/wgsl"
+          test -s "$RUNNER_TEMP/nova-capcraft-work/wgsl/naga-report.json"
+
+      - name: Emit CapCraft-native packages only for translated single-stage shaders
+        run: |
+          set -euo pipefail
+          mkdir -p nova-capcraft-audit
+          python3 .github/scripts/convert_nova_effects_to_capcraft.py finalize \
+            --work-dir "$RUNNER_TEMP/nova-capcraft-work" \
+            --wgsl-dir "$RUNNER_TEMP/nova-capcraft-work/wgsl" \
+            --output-dir "$GITHUB_WORKSPACE/nova-capcraft-audit/packages" \
+            --report "$GITHUB_WORKSPACE/nova-capcraft-audit/conversion-report.json"
+          test -s "$GITHUB_WORKSPACE/nova-capcraft-audit/conversion-report.json"
+          cp "$RUNNER_TEMP/nova-capcraft-work/normalization-report.json" nova-capcraft-audit/
+          cp "$RUNNER_TEMP/nova-capcraft-work/wgsl/naga-report.json" nova-capcraft-audit/
+          python3 - "$GITHUB_WORKSPACE/nova-capcraft-audit/packages" "$GITHUB_WORKSPACE/capcraft-source/src/crates/concat-effects/packages" "$NOVA_XML_SOURCE_ROOT/LICENSE" "$GITHUB_WORKSPACE/capcraft-source/src" <<'PY'
+          import shutil, sys
+          from pathlib import Path
+          generated, target, license_file, capcraft_root = map(Path, sys.argv[1:])
+          target.mkdir(parents=True, exist_ok=True)
+          copied = 0
+          for folder in sorted(generated.iterdir()):
+              if not folder.is_dir():
+                  continue
+              if not (folder / "effect.toml").is_file() or not (folder / "effect.wgsl").is_file():
+                  raise SystemExit(f"incomplete generated package: {folder}")
+              destination = target / folder.name
+              if destination.exists():
+                  raise SystemExit(f"package ID collision with pinned CapCraft content: {folder.name}")
+              shutil.copytree(folder, destination)
+              copied += 1
+          if copied == 0:
+              raise SystemExit("no generated CapCraft package directory was copied")
+          shutil.copy2(license_file, capcraft_root / "NOVA-EFFECTS-MIT-LICENSE.txt")
+          print(f"Copied {copied} source-converted WGSL packages into the pinned CapCraft catalogue.")
+          PY
+
+      - name: Install CapCraft Forge pinned Rust toolchain
+        run: rustup toolchain install 1.93.1 --profile minimal
+
+      - name: Validate every generated package with the native CapCraft shader loader
+        working-directory: capcraft-source/src
+        env:
+          NOVA_CONVERTED_PACKAGES: ${{ github.workspace }}/nova-capcraft-audit/packages
+        run: |
+          set -euo pipefail
+          mkdir -p crates/concat-effects/tests
+          cp "$GITHUB_WORKSPACE/.github/scripts/nova_generated_packages.rs" crates/concat-effects/tests/nova_generated_packages.rs
+          cargo +1.93.1 test --locked -p concat-effects --test nova_generated_packages -- --nocapture
+          python3 - "$GITHUB_WORKSPACE/nova-capcraft-audit/packages/conversion-summary.json" "$NOVA_CONVERTED_PACKAGES" <<'PY'
+          import json, sys
+          from pathlib import Path
+          report = Path(sys.argv[1])
+          packages = Path(sys.argv[2])
+          summary = json.loads(report.read_text(encoding="utf-8"))
+          count = sum(1 for path in packages.iterdir() if path.is_dir() and (path / "effect.toml").is_file())
+          summary["native_capcraft_package_validation"] = "passed"
+          summary["native_capcraft_validated_packages"] = count
+          summary["note"] = "Each generated package was accepted by CapCraft Package::from_folder and compiled by the native WGSL shader loader; runtime visual parity and device export remain separate checks."
+          report.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(summary, ensure_ascii=False))
+          PY
+
+      - name: Publish conversion audit reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nova-CapCraft-WGSL-subset-audit
+          path: |
+            nova-capcraft-audit
+            capcraft-source/src/NOVA-EFFECTS-MIT-LICENSE.txt
+          if-no-files-found: warn
+          retention-days: 7
