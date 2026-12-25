@@ -32,7 +32,7 @@ void main() { gl_FragColor = texture2D(inputImg, acScreenNorm) * amount; }
 ]]></shader></effect>""")
         shader, metadata = MODULE.normalize_shader(path, "nova.effect.safe-brightness")
         self.assertIn("vec4 effect(vec2 uv)", shader)
-        self.assertIn("novaSample(uv)", shader)
+        self.assertRegex(shader, r"novaSample\\(\\s*uv\\s*\\)")
         self.assertIn("params.amount", shader)
         self.assertTrue(metadata["native_id"].startswith("capcraft.nova-"))
 
