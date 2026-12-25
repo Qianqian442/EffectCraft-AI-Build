@@ -1168,7 +1168,7 @@ jobs:
           assert len(linked)==1991 and len(set(source_ids))==1991 and set(source_ids)==set(shared_by_id), (len(linked),report)
           converted=[item for item in linked if item.get("novaCompatibilityKind")=="source-converted-sksl"]
           assert len(converted)==first["native_sksl_converted_entries"], (len(converted),first)
-          assert all(item.get("novaSkSLValidated") is True and item.get("sksl") and item.get("params") for item in converted)
+          assert all(item.get("novaSkSLValidated") is True and isinstance(item.get("sksl"), str) and item.get("sksl").strip() and isinstance(item.get("params"), list) for item in converted)
           assert (effects/"licenses/NOVA-EFFECTS-MIT.txt").is_file()
           print(f"AM AAR source prepared: 1,991 IDs; {len(converted)} compiler-validated SkSL effects; unsupported rows remain pending.")
           PY
