@@ -3,10 +3,12 @@ on:
   pull_request:
     paths:
       - '.github/scripts/import_gpuimage_effects_to_capcraft.py'
+      - '.github/scripts/import_gpuimage_extra_effects_to_native_layouts.py'
+      - '.github/scripts/nova-native-cleanroom-crosswalk.json'
       - '.github/workflows/validate-gpuimage-capcraft-catalog.yml'
       - '.github/workflows/build-effectcraft-ai.yml'
   push:
-    branches: [main]
+    branches: [main, integration/pr89-main-sync-v2]
     paths:
       - '.github/scripts/import_gpuimage_effects_to_capcraft.py'
       - '.github/workflows/validate-gpuimage-capcraft-catalog.yml'
