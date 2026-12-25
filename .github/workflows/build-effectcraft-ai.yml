@@ -1224,7 +1224,7 @@ jobs:
           python3 .github/scripts/import_gpuimage_effects_to_capcraft.py
           python3 .github/scripts/import_gpuimage_effects_to_capcraft.py
           CAP="native-sources/capcraft-forge"
-          test "$(find "$CAP/src/crates/concat-effects/packages" -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)" -eq 42
+          test "$(find "$CAP/src/crates/concat-effects/packages" -mindepth 1 -maxdepth 1 -type d -name 'capcraft.gpuimage-*' | wc -l)" -eq 42
           test -s "$CAP/LICENSE-GPUIMAGE-REFERENCE.txt"
           test -s "$CAP/GPUIMAGE-CAPCRAFT-NOTICE.txt"
           echo "Verified 42 distinct native GPUImage-compatible WGSL packages and attribution."
@@ -1769,7 +1769,7 @@ jobs:
           python3 -m py_compile workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
           python3 workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
           python3 workflow-source/.github/scripts/import_gpuimage_effects_to_capcraft.py
-          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)" -eq 42
+          test "$(find capcraft-source/src/crates/concat-effects/packages -mindepth 1 -maxdepth 1 -type d -name 'capcraft.gpuimage-*' | wc -l)" -eq 42
           test -s capcraft-source/LICENSE-GPUIMAGE-REFERENCE.txt
           test -s capcraft-source/GPUIMAGE-CAPCRAFT-NOTICE.txt
           echo "Generated 42 distinct native WGSL GPUImage-compatible packages in CapCraft's effect catalogue."
@@ -1786,7 +1786,7 @@ jobs:
           root = Path(os.environ["CAPCRAFT_DIR"])
           crosswalk = json.loads(Path("workflow-source/.github/scripts/nova-native-cleanroom-crosswalk.json").read_text(encoding="utf-8"))
           packages = root / "src/crates/concat-effects/packages"
-          mapped = [row for row in crosswalk["entries"] if str(row.get("adapter_package_id", "")).startswith("gpuimage.")]
+          mapped = [row for row in crosswalk["entries"] if str(row.get("adapter_package_id", "")).startswith("capcraft.gpuimage-")]
           missing = [
               row["adapter_package_id"] for row in mapped
               if not (packages / row["adapter_package_id"] / "effect.toml").is_file()
@@ -3009,7 +3009,7 @@ jobs:
           python3 build-assets/.github/scripts/import_gpuimage_extra_effects_to_native_layouts.py
           test -s "$ABSENTMOTION_DIR/shared/assets/effects/licenses/GPUIMAGE-APACHE-2.0.txt"
           test -s "$CAPCRAFT_DIR/LICENSE-GPUIMAGE-APACHE-2.0.txt"
-          test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 1 -maxdepth 1 -type d -name 'ae.gpuimage-*' | wc -l)" -eq 8
+          test "$(find "$CAPCRAFT_DIR/src/crates/concat-effects/packages" -mindepth 1 -maxdepth 1 -type d -name 'capcraft.gpuimage-extra-*' | wc -l)" -eq 8
           echo "Imported eight additional shader effects into AM SkSL and CapCraft WGSL native catalogues."
         
       - name: Configure preinstalled Android SDK

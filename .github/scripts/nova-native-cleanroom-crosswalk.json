@@ -171,7 +171,7 @@
     {
       "source_id": "nova.effect.am-hue-shift",
       "adapter_key": "hueshift",
-      "adapter_package_id": "gpuimage.hue",
+      "adapter_package_id": "capcraft.gpuimage-hue",
       "name_zh": "色相偏移",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -181,7 +181,7 @@
     {
       "source_id": "nova.effect.am-vibrance-saturation",
       "adapter_key": "saturationvibrance",
-      "adapter_package_id": "gpuimage.saturation",
+      "adapter_package_id": "capcraft.gpuimage-saturation",
       "name_zh": "饱和度与自然饱和度",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -191,7 +191,7 @@
     {
       "source_id": "nova.effect.channelmixer",
       "adapter_key": "channelmixer",
-      "adapter_package_id": "gpuimage.rgb",
+      "adapter_package_id": "capcraft.gpuimage-rgb",
       "name_zh": "RGB通道混合",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -201,7 +201,7 @@
     {
       "source_id": "nova.effect.am-color-temperature",
       "adapter_key": "temperature",
-      "adapter_package_id": "gpuimage.white-balance",
+      "adapter_package_id": "capcraft.gpuimage-white-balance",
       "name_zh": "色温",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -211,7 +211,7 @@
     {
       "source_id": "nova.effect.aelevels",
       "adapter_key": "levels",
-      "adapter_package_id": "gpuimage.levels",
+      "adapter_package_id": "capcraft.gpuimage-levels",
       "name_zh": "色阶",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -221,7 +221,7 @@
     {
       "source_id": "nova.effect.shadowhighlight",
       "adapter_key": "highlightshadow",
-      "adapter_package_id": "gpuimage.highlight-shadow",
+      "adapter_package_id": "capcraft.gpuimage-highlight-shadow",
       "name_zh": "阴影与高光",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -231,7 +231,7 @@
     {
       "source_id": "nova.effect.vignette",
       "adapter_key": "vignette",
-      "adapter_package_id": "gpuimage.vignette",
+      "adapter_package_id": "capcraft.gpuimage-vignette",
       "name_zh": "暗角",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -241,7 +241,7 @@
     {
       "source_id": "nova.effect.sharpen",
       "adapter_key": "sharpen",
-      "adapter_package_id": "gpuimage.sharpen",
+      "adapter_package_id": "capcraft.gpuimage-sharpen",
       "name_zh": "锐化",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -251,7 +251,7 @@
     {
       "source_id": "nova.effect.ae.fastboxblur",
       "adapter_key": "boxblur",
-      "adapter_package_id": "gpuimage.box-blur",
+      "adapter_package_id": "capcraft.gpuimage-box-blur",
       "name_zh": "方框模糊",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -261,7 +261,7 @@
     {
       "source_id": "nova.effect.ae.fastblur",
       "adapter_key": "gaussianblur",
-      "adapter_package_id": "gpuimage.gaussian-blur",
+      "adapter_package_id": "capcraft.gpuimage-gaussian-blur",
       "name_zh": "高斯模糊",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -271,7 +271,7 @@
     {
       "source_id": "nova.effect.ae.findedges",
       "adapter_key": "edgedetect",
-      "adapter_package_id": "gpuimage.sobel",
+      "adapter_package_id": "capcraft.gpuimage-sobel",
       "name_zh": "边缘检测",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -281,7 +281,7 @@
     {
       "source_id": "nova.effect.capcut.sepia",
       "adapter_key": "sepia",
-      "adapter_package_id": "gpuimage.sepia",
+      "adapter_package_id": "capcraft.gpuimage-sepia",
       "name_zh": "棕褐色调",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -291,7 +291,7 @@
     {
       "source_id": "nova.effect.capcut.posterize",
       "adapter_key": "posterize",
-      "adapter_package_id": "gpuimage.posterize",
+      "adapter_package_id": "capcraft.gpuimage-posterize",
       "name_zh": "色调分离",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -301,7 +301,7 @@
     {
       "source_id": "nova.effect.capcut.pixelate",
       "adapter_key": "pixelate",
-      "adapter_package_id": "gpuimage.pixelation",
+      "adapter_package_id": "capcraft.gpuimage-pixelation",
       "name_zh": "像素化",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -311,7 +311,7 @@
     {
       "source_id": "nova.effect.emboss",
       "adapter_key": "emboss",
-      "adapter_package_id": "gpuimage.emboss",
+      "adapter_package_id": "capcraft.gpuimage-emboss",
       "name_zh": "浮雕",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -321,7 +321,7 @@
     {
       "source_id": "nova.effect.capcut.halftone",
       "adapter_key": "halftone",
-      "adapter_package_id": "gpuimage.halftone",
+      "adapter_package_id": "capcraft.gpuimage-halftone",
       "name_zh": "半调网点",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -331,7 +331,7 @@
     {
       "source_id": "nova.effect.ae.spherize",
       "adapter_key": "spherize",
-      "adapter_package_id": "gpuimage.sphere-refraction",
+      "adapter_package_id": "capcraft.gpuimage-sphere-refraction",
       "name_zh": "球面折射",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
@@ -341,7 +341,7 @@
     {
       "source_id": "nova.effect.capcut.threshold",
       "adapter_key": "threshold",
-      "adapter_package_id": "gpuimage.luminance-threshold",
+      "adapter_package_id": "capcraft.gpuimage-luminance-threshold",
       "name_zh": "亮度阈值",
       "adapter_family": "gpuimage",
       "capcraft_license": "Apache-2.0",
