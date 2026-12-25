@@ -900,6 +900,20 @@ jobs:
           ref: 6983266305cbbed8930a15f2e7502315504ad460
           path: native-sources/capcraft-forge
 
+      - name: Check out pinned Kadro MIT effects source
+        uses: actions/checkout@v4
+        with:
+          repository: kadro-studio/kadro
+          ref: 4074a1e84d81f3b0c1b0b8d97376ad12bdcac31a
+          path: native-sources/kadro-source
+
+      - name: Check out pinned Apache-2.0 GPUImage filter sources
+        uses: actions/checkout@v4
+        with:
+          repository: wasabeef/android-gpuimage
+          ref: ceea576ec931c2968431ad46f1fb2e6d68a542e2
+          path: native-sources/android-gpuimage-source
+
       - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
@@ -1010,6 +1024,35 @@ jobs:
           test -s third_party/skia/out/android-arm64/libskia.a
           test -s third_party/skia/out/android-arm64/libpathops.a
 
+      - name: Import licensed Kadro effects into the native AM catalogue before AAR build
+        env:
+          ABSENTMOTION_DIR: \${{ github.workspace }}/native-sources/absentmotion
+          KADRO_DIR: \${{ github.workspace }}/native-sources/kadro-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_kadro_effects_to_am.py
+          python3 .github/scripts/import_kadro_effects_to_am.py
+          python3 .github/scripts/import_kadro_effects_to_am.py
+          test -s native-sources/absentmotion/shared/assets/effects/licenses/KADRO-MIT.txt
+          test -s native-sources/absentmotion/shared/assets/effects/KADRO-NOTICE.txt
+          test "$(find native-sources/absentmotion/shared/assets/effects -maxdepth 1 -name 'kadro-*.json' | wc -l)" -eq 26
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root=Path("native-sources/absentmotion/shared/assets/effects")
+          index=json.loads((root/"index.json").read_text(encoding="utf-8"))
+          imported=sorted(p.stem for p in root.glob("kadro-*.json"))
+          assert len(imported)==26 and all(key in index for key in imported)
+          for key in imported:
+              item=json.loads((root/f"{key}.json").read_text(encoding="utf-8"))
+              assert item["category"] in {"color","drawing","blur","distort","procedural","move","other"}
+              assert item["sksl"].startswith("// KADRO_MIT_EFFECT_PORT_V1")
+              assert item["sksl"].count("half4 main(float2 coord)")==1
+              assert all(p["label"] and p["type"]=="float" for p in item["params"])
+          print("Validated 26 indexed Kadro AM definitions and MIT notices before compiling the AAR.")
+          PY
+
       - name: Convert, normalize and compile-check Nova effects for native AM SkSL
         shell: bash
         working-directory: native-sources
@@ -1064,6 +1107,7 @@ jobs:
           cp absentmotion/tools/effect_lint.py "$EFFECT_CHECK/tools/"
           cp absentmotion/tools/effectcheck.sh "$EFFECT_CHECK/tools/"
           cp "$RUNNER_TEMP/nova-am-validated-effects/"*.json "$EFFECT_CHECK/shared/assets/effects/"
+          cp absentmotion/shared/assets/effects/kadro-*.json "$EFFECT_CHECK/shared/assets/effects/"
           META_NORMALIZER="../.github/scripts/normalize_am_effect_metadata.py"
           python3 -m py_compile "$META_NORMALIZER"
           python3 "$META_NORMALIZER" "$EFFECT_CHECK/shared/assets/effects"
@@ -1141,6 +1185,83 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/native-editor-modules"
           cp "$AAR" "$GITHUB_WORKSPACE/native-editor-modules/am-editor.aar"
 
+      - name: Import 26 licensed Kadro packages into native CapCraft before AAR build
+        env:
+          CAPCRAFT_DIR: \${{ github.workspace }}/native-sources/capcraft-forge
+          ABSENTMOTION_DIR: \${{ github.workspace }}/native-sources/absentmotion
+          KADRO_DIR: \${{ github.workspace }}/native-sources/kadro-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_kadro_effects_to_capcraft.py
+          python3 .github/scripts/import_kadro_effects_to_capcraft.py
+          python3 .github/scripts/import_kadro_effects_to_capcraft.py
+          CAP="native-sources/capcraft-forge"
+          test -s "$CAP/LICENSE-KADRO-MIT.txt"
+          test -s "$CAP/KADRO-EFFECTS-NOTICE.txt"
+          test "$(find "$CAP/src/crates/concat-effects/packages" -mindepth 1 -maxdepth 1 -type d -name 'capcraft.kadro-*' | wc -l)" -eq 26
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          crosswalk=json.loads(Path(".github/scripts/nova-native-cleanroom-crosswalk.json").read_text(encoding="utf-8"))
+          packages=Path("native-sources/capcraft-forge/src/crates/concat-effects/packages")
+          mapped=[row for row in crosswalk["entries"] if str(row.get("adapter_package_id","")).startswith("capcraft.kadro-")]
+          missing=[row["adapter_package_id"] for row in mapped if not (packages/row["adapter_package_id"]/"effect.toml").is_file() or not (packages/row["adapter_package_id"]/"effect.wgsl").is_file()]
+          assert len(mapped)==26 and not missing,(len(mapped),missing)
+          print("Validated 26 CapCraft-native Kadro WGSL packages before importing the shared Nova crosswalk.")
+          PY
+
+      - name: Import 42 Apache-2.0 GPUImage-compatible WGSL packages into CapCraft
+        env:
+          CAPCRAFT_DIR: \${{ github.workspace }}/native-sources/capcraft-forge
+          GPUIMAGE_DIR: \${{ github.workspace }}/native-sources/android-gpuimage-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_gpuimage_effects_to_capcraft.py
+          python3 .github/scripts/import_gpuimage_effects_to_capcraft.py
+          python3 .github/scripts/import_gpuimage_effects_to_capcraft.py
+          CAP="native-sources/capcraft-forge"
+          test "$(find "$CAP/src/crates/concat-effects/packages" -mindepth 1 -maxdepth 1 -type d -name 'gpuimage.*' | wc -l)" -eq 42
+          test -s "$CAP/LICENSE-GPUIMAGE-REFERENCE.txt"
+          test -s "$CAP/GPUIMAGE-CAPCRAFT-NOTICE.txt"
+          echo "Verified 42 distinct native GPUImage-compatible WGSL packages and attribution."
+
+      - name: Import all 1,991 shared Nova effect cards into the native CapCraft browser
+        env:
+          CAPCRAFT_DIR: \${{ github.workspace }}/native-sources/capcraft-forge
+          NOVA_CATALOG_JSON: \${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/import_nova_effects_to_capcraft.py
+          python3 .github/scripts/import_nova_effects_to_capcraft.py
+          cp native-sources/capcraft-forge/NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json "$RUNNER_TEMP/nova-capcraft-first-import.json"
+          python3 .github/scripts/import_nova_effects_to_capcraft.py
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root=Path("native-sources/capcraft-forge")
+          report=json.loads((root/"NOVA-EFFECTS-CAPCRAFT-IMPORT-REPORT.json").read_text(encoding="utf-8"))
+          first=json.loads((Path(os.environ["RUNNER_TEMP"])/"nova-capcraft-first-import.json").read_text(encoding="utf-8"))
+          asset=root/"src/crates/capcraft-android/android/app/src/main/assets/effects/nova-effects-catalog.json"
+          catalog=json.loads(asset.read_text(encoding="utf-8"))
+          ids=[item["source_id"] for item in catalog["entries"]]
+          assert first["source_entries"]==1991,first
+          assert first["native_wgsl_adapter_links"]==45 and first["metadata_only_effects"]==1946,first
+          assert report["browser_entries"]==1991 and report["unique_source_ids"]==1991,report
+          assert report["native_wgsl_adapter_links"]==45 and report["metadata_only_effects"]==1946,report
+          assert report["new_wgsl_packages_created"]==0 and report["reused_native_wgsl_packages"]==45,report
+          assert len(ids)==1991 and len(set(ids))==1991,report
+          compatible=[item for item in catalog["entries"] if item["status"]=="compatible"]
+          pending=[item for item in catalog["entries"] if item["status"]=="pending"]
+          assert len(compatible)==45 and len(pending)==1946,(len(compatible),len(pending),report)
+          assert {item["source_id"] for item in compatible}==set(report["native_wgsl_adapter_source_ids"]),report
+          assert all(item.get("adapter_id") for item in compatible)
+          assert all(not item.get("adapter_id") for item in pending)
+          print("CapCraft AAR input verified: 1,991 unique cards; 45 mapped to existing native WGSL packages; 1,946 honestly marked pending.")
+          PY
+
       - name: Build genuine CapCraft Forge Rust and Android library
         shell: bash
         run: |
@@ -1168,17 +1289,56 @@ jobs:
           test -s "$OUT/capcraft-editor.aar"
           unzip -l "$OUT/capcraft-editor.aar" | grep -Fq 'libcapcraft_android.so'
           unzip -l "$OUT/am-editor.aar" | grep -Eq 'jni/[^ ]+\.so'
+          python3 - "$OUT/am-editor.aar" "$OUT/capcraft-editor.aar" <<'PY'
+          import json, sys, zipfile
+          from pathlib import Path
+          am_aar, cap_aar = map(Path, sys.argv[1:3])
+          with zipfile.ZipFile(am_aar) as archive:
+              names=set(archive.namelist())
+              required="assets/effects/index.json"
+              assert required in names, f"AM AAR omits {required}"
+              assert "assets/effects/licenses/NOVA-EFFECTS-MIT.txt" in names, "AM AAR omits Nova MIT attribution"
+              nova=[]
+              for name in names:
+                  if not name.startswith("assets/effects/") or not name.endswith(".json") or name.count("/")!=2:
+                      continue
+                  try: item=json.loads(archive.read(name))
+                  except Exception: continue
+                  if item.get("novaSourceId"): nova.append(item)
+              ids=[str(item["novaSourceId"]).casefold() for item in nova]
+              assert len(nova)==1991 and len(set(ids))==1991, (len(nova),len(set(ids)))
+              converted=[item for item in nova if item.get("novaSkSLValidated") is True and item.get("novaCompatibilityKind")=="source-converted-sksl"]
+              assert converted and all(item.get("sksl") and item.get("params") for item in converted)
+              print(f"AM AAR payload verified: {len(nova)} shared Nova effects, {len(converted)} compiler-validated SkSL entries, and MIT source attribution.")
+          with zipfile.ZipFile(cap_aar) as archive:
+              asset="assets/effects/nova-effects-catalog.json"
+              assert asset in archive.namelist(), f"CapCraft AAR omits {asset}"
+              catalog=json.loads(archive.read(asset))
+              entries=catalog.get("entries", [])
+              ids=[str(item.get("source_id","")) for item in entries]
+              compatible=[item for item in entries if item.get("status")=="compatible"]
+              pending=[item for item in entries if item.get("status")=="pending"]
+              assert len(entries)==1991 and len(set(ids))==1991, (len(entries),len(set(ids)))
+              assert len(compatible)==45 and len(pending)==1946, (len(compatible),len(pending))
+              assert all(item.get("adapter_id") for item in compatible)
+              assert all(not item.get("adapter_id") for item in pending)
+              print("CapCraft AAR payload verified: 1,991 unique cards; 45 existing WGSL adapters; 1,946 pending with no fake WGSL package.")
+          PY
           cat > "$OUT/NOTICE.md" <<'NOTICE'
           # Ae native editor modules — pinned source and license notices
 
           * **AM:** Comett1225/AbsentMotion, commit 5eac10104630ba40706b825e6ff6878e0e804a61 — Apache-2.0.
           * **CapCraft:** android-forge/capcraft-forge, commit 6983266305cbbed8930a15f2e7502315504ad460 — AGPL-3.0-or-later.
+          * **Kadro effects:** kadro-studio/kadro, commit 4074a1e84d81f3b0c1b0b8d97376ad12bdcac31a — MIT; native AM/CapCraft ports retain source notices.
+          * **GPUImage compatibility:** wasabeef/android-gpuimage, commit ceea576ec931c2968431ad46f1fb2e6d68a542e2 — Apache-2.0 reference; CapCraft WGSL ports and notices are included in the source package.
           * **NV:** Not packaged or selectable yet. Its button is intentionally disabled until a genuine NodeVideo editor source/implementation is verified.
           * **Boundary:** OpenEditz/DoubleClips is a different editor and is not represented as NV.
 
           AM and CapCraft keep their original Android Activities and editing engines. Source checkouts and
           upstream LICENSE/NOTICE files are included in Ae-Native-Editor-Sources.tar.gz.
           NOTICE
+          cp native-sources/capcraft-forge/LICENSE-KADRO-MIT.txt "$OUT/KADRO-MIT-LICENSE.txt"
+          cp native-sources/capcraft-forge/LICENSE-GPUIMAGE-REFERENCE.txt "$OUT/GPUIMAGE-APACHE-2.0-LICENSE.txt"
           tar -czf "$OUT/Ae-Native-Editor-Sources.tar.gz" \
             --exclude='.git' --exclude='*/.git' \
             --exclude='*/.gradle' --exclude='*/build' --exclude='*/target' \
