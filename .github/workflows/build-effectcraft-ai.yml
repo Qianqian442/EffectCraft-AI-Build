@@ -1022,14 +1022,14 @@ jobs:
           unzip -q "$GITHUB_WORKSPACE/vendor/nova-effects-source/Nova效果库-完整提取.zip" -d "$OUTER"
           EFFECTS_XML_DIR="$(find "$OUTER" -type d -name effects_xml -print -quit || true)"
           if [ -n "$EFFECTS_XML_DIR" ]; then
-            SOURCE_ROOT="\${EFFECTS_XML_DIR%/effects_xml}"
+            SOURCE_ROOT="${EFFECTS_XML_DIR%/effects_xml}"
           else
             NESTED="$(find "$OUTER" -type f -name 'Nova效果库-完整提取.zip' -print -quit || true)"
             test -n "$NESTED"
             unzip -q "$NESTED" -d "$SOURCE_TMP"
             EFFECTS_XML_DIR="$(find "$SOURCE_TMP" -type d -name effects_xml -print -quit || true)"
             test -n "$EFFECTS_XML_DIR"
-            SOURCE_ROOT="\${EFFECTS_XML_DIR%/effects_xml}"
+            SOURCE_ROOT="${EFFECTS_XML_DIR%/effects_xml}"
           fi
           test -n "$SOURCE_ROOT"
           test "$(find "$SOURCE_ROOT/effects_xml" -maxdepth 1 -type f -name '*.xml' | wc -l)" -eq 1997
@@ -1086,15 +1086,15 @@ jobs:
 
       - name: Import all 1,991 effects into native AbsentMotion before creating its AAR
         env:
-          ABSENTMOTION_DIR: \${{ github.workspace }}/native-sources/absentmotion
-          NOVA_CATALOG_JSON: \${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
-          NOVA_AM_SKSL_DIR: \${{ runner.temp }}/nova-am-sksl
+          ABSENTMOTION_DIR: ${{ github.workspace }}/native-sources/absentmotion
+          NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
+          NOVA_AM_SKSL_DIR: ${{ runner.temp }}/nova-am-sksl
           NOVA_AM_SKSL_VALIDATED: "1"
-          NOVA_SOURCE_ROOT: \${{ runner.temp }}/nova-source
         shell: bash
         working-directory: native-sources
         run: |
           set -euo pipefail
+          test -s "$NOVA_SOURCE_ROOT/LICENSE"
           python3 -m py_compile ../.github/scripts/import_nova_effects_to_am.py ../tests/test_nova_am_sksl_import.py
           PYTHONPATH=../.github/scripts python3 ../tests/test_nova_am_sksl_import.py -v
           python3 ../.github/scripts/import_nova_effects_to_am.py
