@@ -1313,7 +1313,7 @@ jobs:
               ids=[str(item["novaSourceId"]).casefold() for item in nova]
               assert len(nova)==1991 and len(set(ids))==1991, (len(nova),len(set(ids)))
               converted=[item for item in nova if item.get("novaSkSLValidated") is True and item.get("novaCompatibilityKind")=="source-converted-sksl"]
-              assert converted and all(item.get("sksl") and item.get("params") for item in converted)
+              assert converted and all(isinstance(item.get("sksl"), str) and item.get("sksl").strip() and isinstance(item.get("params"), list) for item in converted), (len(converted), sum(not isinstance(item.get("params"), list) for item in converted))
               print(f"AM AAR payload verified: {len(nova)} shared Nova effects, {len(converted)} compiler-validated SkSL entries, and MIT source attribution.")
           with zipfile.ZipFile(cap_aar) as archive:
               asset="assets/effects/nova-effects-catalog.json"
