@@ -97,7 +97,7 @@ jobs:
         working-directory: vendor/effectcraft
         run: |
           set -euo pipefail
-          cargo run --locked -p effectcraft-gpu --example nova_glsl_to_wgsl -- \
+          cargo run --offline -p effectcraft-gpu --example nova_glsl_to_wgsl -- \
             "$RUNNER_TEMP/nova-capcraft-work/normalized-glsl" \
             "$RUNNER_TEMP/nova-capcraft-work/wgsl"
           test -s "$RUNNER_TEMP/nova-capcraft-work/wgsl/naga-report.json"
