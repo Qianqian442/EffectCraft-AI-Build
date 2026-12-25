@@ -31,6 +31,7 @@ const ROW_H: f32 = 36.0;
 const NAME_W: f32 = 88.0;
 const AM_TIMELINE_DEFAULT_SPAN_SECS: f64 = 10.0;
 const AM_TIMELINE_CLIP_MOVE_HOLD_SECS: f64 = 0.42;
+const AM_TIMELINE_REORDER_VERTICAL_THRESHOLD: f32 = 9.0;
 
 #[derive(Clone, Copy)]
 struct TimelineView {
@@ -51,6 +52,7 @@ enum TimelineGestureMode {
     PanX,
     ScrollY,
     MoveClip,
+    ReorderLayers,
 }
 
 #[derive(Clone, Copy)]
@@ -888,6 +890,33 @@ fn am_collect_keyframe_times(
     }
 }
 
+// EFFECTCRAFT_AM_TIMELINE_LAYER_REORDER_V1
+fn am_layer_reorder_target(
+    layer_ids: &[u64],
+    content: Rect,
+    scroll_y: f32,
+    pointer_y: f32,
+    moving: u64,
+) -> (Option<u64>, f32) {
+    let mut insertion_index = None;
+    let mut line_y = content.min.y;
+    for (index, _) in layer_ids.iter().enumerate() {
+        let row_top = content.min.y + index as f32 * ROW_H - scroll_y;
+        if pointer_y < row_top + ROW_H * 0.5 {
+            insertion_index = Some(index);
+            line_y = row_top;
+            break;
+        }
+    }
+    let target = insertion_index.and_then(|index| {
+        layer_ids.iter().copied().skip(index).find(|layer_id| *layer_id != moving)
+    });
+    if insertion_index.is_none() {
+        line_y = content.min.y + layer_ids.len() as f32 * ROW_H - scroll_y;
+    }
+    (target, line_y.clamp(content.min.y, content.max.y))
+}
+
 fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let t = app.tokens;
     let p = ui.painter().with_clip_rect(rect);
@@ -976,30 +1005,36 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let gesture_now = ui.input(|i| i.time);
 
     if primary_pressed {
-        if let Some(origin) = ui.input(|i| i.pointer.press_origin()).filter(|pt| tracks.contains(*pt)) {
+        if let Some(origin) = ui.input(|i| i.pointer.press_origin()).filter(|pt| content.contains(*pt)) {
             let row_index = ((origin.y - content.min.y + view.scroll_y) / ROW_H).floor() as usize;
             let row_layer = comp.layers.get(row_index);
+            let on_layer_name = origin.x >= rect.min.x + 45.0 && origin.x < labels.max.x;
+            let on_layer_track = tracks.contains(origin);
             let edge_positions = row_layer.map(|layer| {
                 (
                     tracks.min.x + ((layer.in_point.seconds() - view.start) * pps) as f32,
                     tracks.min.x + ((layer.out_point.seconds() - view.start) * pps) as f32,
                 )
             });
-            let starts_on_trim_grip = edge_positions.is_some_and(|(left, right)| {
+            let starts_on_trim_grip = on_layer_track && edge_positions.is_some_and(|(left, right)| {
                 [left, right].iter().any(|edge_x| {
                     *edge_x >= tracks.min.x - 11.0
                         && *edge_x <= tracks.max.x + 11.0
                         && (origin.x - *edge_x).abs() <= 11.0
                 })
             });
-            let clip_layer = row_layer.and_then(|layer| {
+            let layer_body_hit = row_layer.is_some_and(|layer| {
                 let x0 = tracks.min.x + ((layer.in_point.seconds() - view.start) * pps) as f32;
                 let x1 = tracks.min.x + ((layer.out_point.seconds() - view.start) * pps) as f32;
                 let body_min = x0.max(tracks.min.x + 1.0);
                 let body_max = x1.min(tracks.max.x - 1.0);
-                (origin.x > body_min + 11.0 && origin.x < body_max - 11.0).then_some(layer.id.0)
+                origin.x > body_min + 11.0 && origin.x < body_max - 11.0
             });
-            if !starts_on_trim_grip {
+            let clip_layer = row_layer.and_then(|layer| {
+                (!layer.switches.locked && (on_layer_name || layer_body_hit))
+                    .then_some(layer.id.0)
+            });
+            if !starts_on_trim_grip && (on_layer_name || on_layer_track) {
                 ui.ctx().data_mut(|d| {
                     d.insert_temp(gesture_id, TimelineGesture {
                         origin,
@@ -1017,6 +1052,7 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     let mut timeline_pan_active = false;
     let mut timeline_time_pan_active = false;
     let mut timeline_touch_active = false;
+    let mut reorder_preview_y: Option<f32> = None;
     if primary_down {
         if let Some(mut gesture) = ui.ctx().data(|d| d.get_temp::<TimelineGesture>(gesture_id)) {
             timeline_touch_active = true;
@@ -1037,6 +1073,20 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                 }
             }
 
+            if gesture.mode == TimelineGestureMode::MoveClip {
+                if let Some(current) = ui.input(|i| i.pointer.interact_pos()) {
+                    let delta = current - gesture.origin;
+                    if delta.y.abs() >= AM_TIMELINE_REORDER_VERTICAL_THRESHOLD
+                        && delta.y.abs() > delta.x.abs() * 1.2
+                    {
+                        gesture.mode = TimelineGestureMode::ReorderLayers;
+                        if let Some(moving) = gesture.clip_layer {
+                            select_layer(app, moving);
+                        }
+                    }
+                }
+            }
+
             if let Some(current) = ui.input(|i| i.pointer.interact_pos()) {
                 let delta = current - gesture.origin;
                 match gesture.mode {
@@ -1050,13 +1100,62 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
                         view.scroll_y = (gesture.scroll_y - delta.y).clamp(0.0, max_scroll);
                         timeline_pan_active = true;
                     }
+                    TimelineGestureMode::ReorderLayers => {
+                        timeline_pan_active = true;
+                        if let Some(moving) = gesture.clip_layer {
+                            let layer_ids: Vec<u64> = comp.layers.iter().map(|layer| layer.id.0).collect();
+                            let (_, line_y) = am_layer_reorder_target(
+                                &layer_ids, content, view.scroll_y, current.y, moving,
+                            );
+                            reorder_preview_y = Some(line_y);
+                        }
+                    }
                     TimelineGestureMode::Undecided | TimelineGestureMode::MoveClip => {}
                 }
+            }
+            if gesture.clip_layer.is_some()
+                && matches!(gesture.mode, TimelineGestureMode::Undecided | TimelineGestureMode::MoveClip)
+            {
+                ui.ctx().request_repaint();
             }
             ui.ctx().data_mut(|d| d.insert_temp(gesture_id, gesture));
         }
     }
     if primary_released {
+        if let Some(gesture) = ui.ctx().data(|d| d.get_temp::<TimelineGesture>(gesture_id)) {
+            if gesture.mode == TimelineGestureMode::ReorderLayers {
+                timeline_pan_active = true;
+                if let (Some(moving), Some(drop_pos)) = (
+                    gesture.clip_layer,
+                    ui.input(|i| i.pointer.interact_pos().or(i.pointer.latest_pos())),
+                ) {
+                    if content.contains(drop_pos) {
+                        let original: Vec<u64> = comp.layers.iter().map(|layer| layer.id.0).collect();
+                        if original.contains(&moving) {
+                            let (target, _) = am_layer_reorder_target(
+                                &original, content, view.scroll_y, drop_pos.y, moving,
+                            );
+                            let mut reordered: Vec<u64> = original.iter().copied()
+                                .filter(|layer_id| *layer_id != moving)
+                                .collect();
+                            let insertion = target
+                                .and_then(|target_id| reordered.iter().position(|id| *id == target_id))
+                                .unwrap_or(reordered.len());
+                            reordered.insert(insertion, moving);
+                            if reordered != original {
+                                let params = match target {
+                                    Some(target_id) => json!({"layers": [moving], "above": target_id}),
+                                    None => json!({"layers": [moving], "to": "back"}),
+                                };
+                                if let Err(error) = app.session.execute("layer.arrange", params) {
+                                    app.ui.status = error.to_string();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         ui.ctx().data_mut(|d| d.remove::<TimelineGesture>(gesture_id));
     }
     if timeline_pan_active {
@@ -1406,6 +1505,12 @@ fn draw_timeline(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     p.text(time_pill.center(), Align2::CENTER_CENTER, time_label, Tokens::ui(9.5), Color32::WHITE);
     p.circle_filled(pos2(visible_playhead_x, ruler.min.y + 18.0), 3.0, Color32::WHITE);
     ui.ctx().data_mut(|d| d.insert_temp(view_id, view));
+    if let Some(line_y) = reorder_preview_y {
+        p.line_segment(
+            [pos2(rect.min.x + 2.0, line_y), pos2(rect.max.x - 2.0, line_y)],
+            Stroke::new(2.5, t.accent),
+        );
+    }
 }
 
 fn bottom_tools(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) -> () {
