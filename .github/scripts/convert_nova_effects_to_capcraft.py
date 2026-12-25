@@ -113,7 +113,8 @@ def matching_brace(source: str, start: int) -> int:
 
 def normalize_shader(xml_path: Path, source_id: str) -> tuple[str, dict]:
     root = ET.parse(xml_path).getroot()
-    nodes = list(root.find("params") or [])
+    params_node = root.find("params")
+    nodes = list(params_node) if params_node is not None else []
     textures = [item for item in nodes if item.tag.lower() == "texture"]
     if len(textures) != 1 or textures[0].get("id") != "inputImg" or textures[0].get("src") != "content":
         raise ValueError("requires one content texture named inputImg")
@@ -148,9 +149,6 @@ def normalize_shader(xml_path: Path, source_id: str) -> tuple[str, dict]:
     shader, sample_count = re.subn(r"\btexture(?:2D)?\s*\(\s*inputImg\s*,", "novaSample(", shader)
     if sample_count == 0:
         raise ValueError("no texture(inputImg, uv) call found")
-    if re.search(r"\binputImg\b", shader):
-        raise ValueError("inputImg is referenced outside the supported sample call")
-
     shader = re.sub(r"\bacScreenNorm\b", "uv", shader)
     shader = re.sub(r"\bacResolution\b", "frame.size", shader)
     shader = re.sub(r"\bacTexelSize\b", "(vec2(1.0) / frame.size)", shader)
@@ -172,6 +170,8 @@ def normalize_shader(xml_path: Path, source_id: str) -> tuple[str, dict]:
         raise ValueError(f"additional uniform/resource {glsl_type} {name} is not supported")
 
     shader = re.sub(r"\buniform\s+(?:(?:lowp|mediump|highp)\s+)?([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*;", strip_uniform, shader)
+    if re.search(r"\binputImg\b", shader):
+        raise ValueError("inputImg is referenced outside the supported sample call")
     for param in params:
         shader = re.sub(rf"\b{re.escape(param['source_id'])}\b", f"params.{param['key']}", shader)
 
