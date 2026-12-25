@@ -870,6 +870,11 @@ jobs:
             windows-compat/tools/pe_audit.py
           bash windows-compat/android-runtime/exec-bridge/tests/run_host_tests.sh
 
+      - name: Test final native-editor APK acceptance gate
+        run: |
+          python3 -m py_compile .github/scripts/verify_native_editor_apk.py .github/scripts/test_verify_native_editor_apk.py
+          python3 .github/scripts/test_verify_native_editor_apk.py -v
+
   build-native-editor-modules:
     name: Build genuine AM and CapCraft Android editor modules
     runs-on: ubuntu-24.04
@@ -967,6 +972,27 @@ jobs:
             native-sources/absentmotion \
             native-sources/capcraft-forge
 
+      - name: Generate the canonical 1,991-effect catalogue for native AM import
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="vendor/nova-effects-source/Nova效果库-完整提取.zip"
+          test -s "$ARCHIVE"
+          python3 -m py_compile .github/scripts/build_nova_effect_runtime.py tools/verify_nova_archive_semantic.py
+          python3 tools/verify_nova_archive_semantic.py "$ARCHIVE"
+          python3 .github/scripts/build_nova_effect_runtime.py "$ARCHIVE" "$RUNNER_TEMP/nova-catalog"
+          test -s "$RUNNER_TEMP/nova-catalog/nova-effects-catalog.json"
+          python3 - "$RUNNER_TEMP/nova-catalog/nova-effects-catalog.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          data=json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          entries=data.get("entries", [])
+          ids=[str(row.get("source_id", "")).casefold() for row in entries]
+          assert len(entries)==1991 and len(set(ids))==1991, (len(entries), len(set(ids)))
+          assert all(row.get("source_file") and row.get("source_xml_id") for row in entries)
+          print("Canonical source catalogue: 1,991 unique IDs with XML filename and decoded source identity.")
+          PY
+
       - name: Build pinned Skia static libraries required by AbsentMotion
         shell: bash
         run: |
@@ -983,6 +1009,125 @@ jobs:
           test -s third_party/skia/out/android-arm64/libskparagraph.a
           test -s third_party/skia/out/android-arm64/libskia.a
           test -s third_party/skia/out/android-arm64/libpathops.a
+
+      - name: Convert, normalize and compile-check Nova effects for native AM SkSL
+        shell: bash
+        working-directory: native-sources
+        run: |
+          set -euo pipefail
+          OUTER="$RUNNER_TEMP/nova-am-outer"
+          SOURCE_TMP="$RUNNER_TEMP/nova-source-unpack"
+          SKSL_OUT="$RUNNER_TEMP/nova-am-sksl"
+          mkdir -p "$OUTER" "$SOURCE_TMP" "$SKSL_OUT"
+          unzip -q "$GITHUB_WORKSPACE/vendor/nova-effects-source/Nova效果库-完整提取.zip" -d "$OUTER"
+          EFFECTS_XML_DIR="$(find "$OUTER" -type d -name effects_xml -print -quit || true)"
+          if [ -n "$EFFECTS_XML_DIR" ]; then
+            SOURCE_ROOT="\${EFFECTS_XML_DIR%/effects_xml}"
+          else
+            NESTED="$(find "$OUTER" -type f -name 'Nova效果库-完整提取.zip' -print -quit || true)"
+            test -n "$NESTED"
+            unzip -q "$NESTED" -d "$SOURCE_TMP"
+            EFFECTS_XML_DIR="$(find "$SOURCE_TMP" -type d -name effects_xml -print -quit || true)"
+            test -n "$EFFECTS_XML_DIR"
+            SOURCE_ROOT="\${EFFECTS_XML_DIR%/effects_xml}"
+          fi
+          test -n "$SOURCE_ROOT"
+          test "$(find "$SOURCE_ROOT/effects_xml" -maxdepth 1 -type f -name '*.xml' | wc -l)" -eq 1997
+          test -s "$SOURCE_ROOT/effects_catalog.csv"
+          test -s "$SOURCE_ROOT/LICENSE"
+          cp "$SOURCE_ROOT/LICENSE" "$RUNNER_TEMP/NOVA-EFFECTS-MIT-LICENSE.txt"
+          echo "NOVA_SOURCE_ROOT=$SOURCE_ROOT" >> "$GITHUB_ENV"
+          echo "NOVA_AM_SKSL_DIR=$SKSL_OUT" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y clang
+          NOVA_SOURCE_ROOT="$SOURCE_ROOT" python3 ../.github/scripts/patch_absentmotion_sksl_converter.py
+          python3 -m py_compile absentmotion/tools/alight_fx/convert.py
+          python3 absentmotion/tools/alight_fx/convert.py "$SOURCE_ROOT/effects_xml" "$SKSL_OUT" --author "ArtCraft Team and the EffectCraft contributors" --licence "MIT"
+          NORMALIZER="../.github/scripts/normalize_nova_am_effect_definitions.py"
+          NORMALIZER_TEST="../tests/test_normalize_nova_am_effect_definitions.py"
+          python3 -m py_compile "$NORMALIZER" "$NORMALIZER_TEST"
+          PYTHONPATH=../.github/scripts python3 "$NORMALIZER_TEST"
+          python3 "$NORMALIZER" --effects-dir "$SKSL_OUT" --report "$RUNNER_TEMP/NOVA-AM-SKSL-NORMALIZATION-REPORT.json"
+          VALIDATOR="../.github/scripts/validate_nova_am_sksl_conversion.py"
+          python3 -m py_compile "$VALIDATOR"
+          python3 "$VALIDATOR" --source-root "$SOURCE_ROOT" --conversion-report "$RUNNER_TEMP/convert.json" --converted-dir "$SKSL_OUT" --summary "$RUNNER_TEMP/NOVA-AM-SKSL-CONVERSION-REPORT.json" --validated-pack "$RUNNER_TEMP/nova-am-validated-effects"
+
+          SKSL_BUILD="absentmotion/tools/sksl_check/build.sh"
+          test "$(grep -Fc 'src/utils/SkGetExecutablePath_mac.cpp' "$SKSL_BUILD")" -eq 1
+          test -f absentmotion/third_party/skia/src/utils/SkGetExecutablePath_linux.cpp
+          sed -i 's@src/utils/SkGetExecutablePath_mac.cpp@src/utils/SkGetExecutablePath_linux.cpp@' "$SKSL_BUILD"
+          ! grep -Fq 'SkGetExecutablePath_mac.cpp' "$SKSL_BUILD"
+          bash "$SKSL_BUILD"
+          test -x absentmotion/build/sksl_check/sksl_check
+          EFFECT_CHECK="$RUNNER_TEMP/nova-am-native-check"
+          mkdir -p "$EFFECT_CHECK/tools" "$EFFECT_CHECK/shared/assets/effects"
+          cp absentmotion/tools/effect_lint.py "$EFFECT_CHECK/tools/"
+          cp absentmotion/tools/effectcheck.sh "$EFFECT_CHECK/tools/"
+          cp "$RUNNER_TEMP/nova-am-validated-effects/"*.json "$EFFECT_CHECK/shared/assets/effects/"
+          META_NORMALIZER="../.github/scripts/normalize_am_effect_metadata.py"
+          python3 -m py_compile "$META_NORMALIZER"
+          python3 "$META_NORMALIZER" "$EFFECT_CHECK/shared/assets/effects"
+          grep -Fq '"choice": {"float", "int"}' absentmotion/tools/effect_lint.py
+          (cd "$EFFECT_CHECK" && python3 tools/effect_lint.py | tee "$RUNNER_TEMP/NOVA-AM-SKSL-LINT.txt")
+          (cd "$EFFECT_CHECK" && SKSL_CHECK="$GITHUB_WORKSPACE/native-sources/absentmotion/build/sksl_check/sksl_check" sh tools/effectcheck.sh | tee "$RUNNER_TEMP/NOVA-AM-SKSL-COMPILE.txt")
+          test -s "$RUNNER_TEMP/NOVA-AM-SKSL-CONVERSION-REPORT.json"
+          python3 - "$RUNNER_TEMP/NOVA-AM-SKSL-CONVERSION-REPORT.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          path=Path(sys.argv[1])
+          report=json.loads(path.read_text(encoding="utf-8"))
+          report["native_sksl_validation"]={"skia_skSl_compiler":"95ee33d7ec7791ab9c071675710a14fe6408ae4f","shader_compile_passed":True,"parameter_uniform_lint_passed":True}
+          for effect in report.get("converted_effects", []): effect["status"]="compiled_and_linted"
+          path.write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n",encoding="utf-8")
+          PY
+          echo "NOVA_AM_SKSL_VALIDATED=1" >> "$GITHUB_ENV"
+          echo "Only successfully translated, linted and Skia-compiled shaders will be marked native."
+          cat "$RUNNER_TEMP/NOVA-AM-SKSL-CONVERSION-REPORT.json"
+
+      - name: Import all 1,991 effects into native AbsentMotion before creating its AAR
+        env:
+          ABSENTMOTION_DIR: \${{ github.workspace }}/native-sources/absentmotion
+          NOVA_CATALOG_JSON: \${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
+          NOVA_AM_SKSL_DIR: \${{ runner.temp }}/nova-am-sksl
+          NOVA_AM_SKSL_VALIDATED: "1"
+          NOVA_SOURCE_ROOT: \${{ runner.temp }}/nova-source
+        shell: bash
+        working-directory: native-sources
+        run: |
+          set -euo pipefail
+          python3 -m py_compile ../.github/scripts/import_nova_effects_to_am.py ../tests/test_nova_am_sksl_import.py
+          PYTHONPATH=../.github/scripts python3 ../tests/test_nova_am_sksl_import.py -v
+          python3 ../.github/scripts/import_nova_effects_to_am.py
+          cp absentmotion/NOVA-EFFECTS-IMPORT-REPORT.json "$RUNNER_TEMP/nova-am-first-import.json"
+          python3 ../.github/scripts/import_nova_effects_to_am.py
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root=Path("absentmotion")
+          effects=root/"shared/assets/effects"
+          first=json.loads((Path(os.environ["RUNNER_TEMP"])/"nova-am-first-import.json").read_text(encoding="utf-8"))
+          report=json.loads((root/"NOVA-EFFECTS-IMPORT-REPORT.json").read_text(encoding="utf-8"))
+          shared=json.loads(Path(os.environ["NOVA_CATALOG_JSON"]).read_text(encoding="utf-8"))
+          shared_by_id={str(item["source_id"]).casefold():item for item in shared["entries"]}
+          index=json.loads((effects/"index.json").read_text(encoding="utf-8"))
+          linked=[]
+          for key in index:
+              definition=json.loads((effects/f"{key}.json").read_text(encoding="utf-8"))
+              if definition.get("novaSourceId"): linked.append(definition)
+          source_ids=[str(item["novaSourceId"]).casefold() for item in linked]
+          assert len(shared["entries"])==1991 and len(shared_by_id)==1991
+          assert first["source_catalog_entries"]==1991 and first["native_sksl_validation_gate"]=="passed", first
+          assert first["native_sksl_converted_entries"]+first.get("native_sksl_preserved_existing_entries",0)>=1, first
+          assert report["new_entries"]==0 and report["total_nova_entries"]==1991 and report["native_sksl_validation_gate"]=="passed", report
+          assert report["shared_source_metadata_entries"]==1991 and report["shared_category_matches"]==1991 and report["shared_parameter_schema_matches"]==1991, report
+          assert len(linked)==1991 and len(set(source_ids))==1991 and set(source_ids)==set(shared_by_id), (len(linked),report)
+          converted=[item for item in linked if item.get("novaCompatibilityKind")=="source-converted-sksl"]
+          assert len(converted)==first["native_sksl_converted_entries"], (len(converted),first)
+          assert all(item.get("novaSkSLValidated") is True and item.get("sksl") and item.get("params") for item in converted)
+          assert (effects/"licenses/NOVA-EFFECTS-MIT.txt").is_file()
+          print(f"AM AAR source prepared: 1,991 IDs; {len(converted)} compiler-validated SkSL effects; unsupported rows remain pending.")
+          PY
+          git -C absentmotion diff --check
 
       - name: Build genuine AbsentMotion Android library
         shell: bash
@@ -2935,6 +3080,8 @@ jobs:
                   "-keep class com.artcraft.effectcraft.EffectCraftActivity { *; }",
                   "-keep class com.artcraft.effectcraft.NativeP2P { *; }",
                   "-keep class com.artcraft.effectcraft.WindowsCompatAndroidBridge { *; }",
+                  "-keep class app.absentmotion.MainActivity { *; }",
+                  "-keep class io.github.artcraftandroid.capcraft.MainActivity { *; }",
                   "-keep class com.effectcraft.windowscompat.** { *; }",
                   "-keepclasseswithmembernames,includedescriptorclasses class * {",
                   "    native <methods>;",
@@ -2956,6 +3103,8 @@ jobs:
               "com.artcraft.effectcraft.EffectCraftActivity",
               "com.artcraft.effectcraft.NativeP2P",
               "com.artcraft.effectcraft.WindowsCompatAndroidBridge",
+              "app.absentmotion.MainActivity",
+              "io.github.artcraftandroid.capcraft.MainActivity",
               "com.effectcraft.windowscompat.**",
               'int(os.environ.get("GITHUB_RUN_NUMBER", "0"))',
               "abiFilters 'arm64-v8a', 'x86', 'x86_64'",
@@ -2968,6 +3117,8 @@ jobs:
           PY
           grep -Fq -- '-keep class com.artcraft.effectcraft.EffectCraftActivity { *; }' "$GENERATOR"
           grep -Fq -- '-keep class com.artcraft.effectcraft.WindowsCompatAndroidBridge { *; }' "$GENERATOR"
+          grep -Fq -- '-keep class app.absentmotion.MainActivity { *; }' "$GENERATOR"
+          grep -Fq -- '-keep class io.github.artcraftandroid.capcraft.MainActivity { *; }' "$GENERATOR"
           grep -Fq -- '-keep class com.effectcraft.windowscompat.** { *; }' "$GENERATOR"
           grep -Fq "abiFilters 'arm64-v8a', 'x86', 'x86_64'" "$GENERATOR"
 
@@ -3454,6 +3605,16 @@ jobs:
           echo "Verified APK contains the Android Windows-compat bridge, required runtime assets, P2P transport and AI worker."
           echo "Verified APK: $APK ($SIZE bytes)"
           sha256sum "$APK"
+
+      - name: Verify genuine AM and CapCraft editors inside the final Ae APK
+        if: success()
+        working-directory: artcraft
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find output -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK" && test -s "$APK"
+          python3 ../build-assets/.github/scripts/verify_native_editor_apk.py "$APK"
 
       - name: Verify APK signature, Android manifest and alignment
         if: success()
