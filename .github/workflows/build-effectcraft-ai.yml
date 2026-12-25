@@ -1405,6 +1405,11 @@ jobs:
           ref: 6983266305cbbed8930a15f2e7502315504ad460
           path: capcraft-forge
 
+      - name: Set up Python 3.12 for TOML inventory
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Inventory every CapCraft Concat effect package
         env:
           CAPCRAFT_FORGE_DIR: ${{ github.workspace }}/capcraft-forge
