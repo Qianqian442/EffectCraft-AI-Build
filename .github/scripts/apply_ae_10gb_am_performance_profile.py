@@ -118,7 +118,8 @@ struct EffectBrowserInertia {
             }
         }
     }''', "effect browser inertia")
-        am = once(am,
+        if "EFFECTCRAFT_AM_TIMELINE_LAYER_REORDER_V1" not in am:
+            am = once(am,
 '''        if let Some(origin) = ui.input(|i| i.pointer.press_origin()).filter(|pt| tracks.contains(*pt)) {
             let row_index = ((origin.y - content.min.y + view.scroll_y) / ROW_H).floor() as usize;
             let row_layer = comp.layers.get(row_index);''',
