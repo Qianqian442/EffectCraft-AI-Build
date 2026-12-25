@@ -40,7 +40,7 @@ def main() -> None:
     wrapper.write_text(source, encoding="utf-8")
 
     source = common.read_text(encoding="utf-8")
-    anchor = 'python3 "$ROOT/lib/android_project.py" "$ROOT" "$ANDROID_DIR" "$APP" "$APP_VERSION"\n'
+    anchor = 'bash "$ROOT/lib/fullscreen_toggle.sh" --wire-launcher "$ROOT/$SRC" "$APP" "$ANDROID_DIR"\n'
     helper = anchor + r'''
 # EFFECTCRAFT_GENUINE_NATIVE_EDITORS_AAR_V1
 # AM and CapCraft were built as independent upstream Android Library modules.
