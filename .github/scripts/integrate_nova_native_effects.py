@@ -260,12 +260,35 @@ def patch_build_script(path: Path, manifest_path: Path) -> None:
 def patch_bcc_adapter(effectcraft: Path, assets_repo: Path) -> None:
     source_path = assets_repo / "vendor/effectcraft/crates/effects/src/sim2.rs"
     target_path = effectcraft / "crates/effects/src/sim2.rs"
-    if not source_path.is_file() or not target_path.is_file():
-        raise SystemExit(f"3D shatter adapter source is missing: {source_path if not source_path.is_file() else target_path}")
-    marker = "// NOVA_BCC_IMAGE_SHATTER_ADAPTER_V1"
+    source_shatter_path = assets_repo / "vendor/effectcraft/crates/effects/src/sim2/shatter.rs"
+    target_shatter_path = effectcraft / "crates/effects/src/sim2/shatter.rs"
+    source_registry_path = assets_repo / "vendor/effectcraft/crates/effects/src/sim2/registry.rs"
+    target_registry_path = effectcraft / "crates/effects/src/sim2/registry.rs"
+    source_tests_path = assets_repo / "vendor/effectcraft/crates/effects/src/sim2/tests.rs"
+    target_tests_path = effectcraft / "crates/effects/src/sim2/tests.rs"
+    for path in (source_path, target_path, source_shatter_path, target_shatter_path, source_registry_path, target_registry_path, source_tests_path, target_tests_path):
+        if not path.is_file():
+            raise SystemExit(f"3D shatter adapter source is missing: {path}")
+
     source = source_path.read_text(encoding="utf-8")
-    if source.count(marker) != 1 or "pub(crate) fn bcc_image_shatter" not in source:
+    marker = "// NOVA_BCC_IMAGE_SHATTER_ADAPTER_V1"
+    helper_fn = "pub(crate) fn bcc_shatter_repetition_limit("
+    if source.count(marker) != 1 or source.count("pub(crate) fn bcc_image_shatter") != 1:
         raise SystemExit("Nova BCC 3D shatter adapter marker/function is missing or duplicated")
+    if source.count(helper_fn) != 1:
+        raise SystemExit("Nova BCC 3D shatter repetition-limit helper is missing or duplicated")
+
+    # The helper is deliberately kept separate from the adapter block and must be
+    # staged into the pinned engine too; otherwise the copied adapter will not compile.
+    helper_fn_start = source.index(helper_fn)
+    helper_start = source.rfind("/// Bound the BCC fragment grid", 0, helper_fn_start)
+    if helper_start < 0:
+        helper_start = source.rfind("\n", 0, helper_fn_start) + 1
+    helper_end = source.find("\n\n" + marker, helper_fn_start)
+    if helper_end < 0:
+        raise SystemExit("Could not isolate the BCC fragment-grid helper")
+    helper = source[helper_start:helper_end].strip() + "\n"
+
     start = source.index(marker)
     end_anchor = "\n#[cfg(test)]\nmod tests;"
     end = source.find(end_anchor, start)
@@ -279,13 +302,71 @@ def patch_bcc_adapter(effectcraft: Path, assets_repo: Path) -> None:
         old_imports = "use crate::{Buf, EffectCtx, EffectSpec, col, num, p, popup, slider};"
         new_imports = "use crate::{Buf, EffectCtx, EffectEnv, EffectSpec, Params, col, num, p, popup, slider};"
         target = replace_once(target, old_imports, new_imports, "import adapter effect context types")
-        target = replace_once(target, end_anchor, "\n" + adapter + end_anchor, "install BCC 3D shatter renderer adapter")
-    if target.count(marker) != 1 or target.count("pub(crate) fn bcc_image_shatter") != 1:
-        raise SystemExit("BCC 3D shatter adapter overlay did not produce exactly one renderer")
-    for token in ("EffectEnv{", "Params{values}", "shatter::shatter(&mapped,buf)"):
+        target = replace_once(target, end_anchor, "\n" + helper + "\n" + adapter + end_anchor, "install BCC shatter helper and renderer adapter")
+    else:
+        if helper_fn not in target:
+            target = replace_once(target, marker, helper + "\n" + marker, "install BCC fragment-grid helper")
+        if "pub(crate) fn bcc_image_shatter" not in target:
+            target = replace_once(target, end_anchor, "\n" + adapter + end_anchor, "install BCC 3D shatter renderer adapter")
+
+    if target.count(marker) != 1 or target.count("pub(crate) fn bcc_image_shatter") != 1 or target.count(helper_fn) != 1:
+        raise SystemExit("BCC 3D shatter adapter overlay did not produce exactly one renderer/helper")
+    for token in ("EffectEnv{", "Params{values}", "shatter::shatter(&mapped,buf)", "bcc_shatter_repetition_limit("):
         if token not in target:
             raise SystemExit(f"BCC 3D shatter adapter is missing required implementation token: {token}")
     target_path.write_text(target, encoding="utf-8")
+
+    # The adapter's custom shape, physics, wipe, and appearance controls are consumed
+    # inside Shatter's core renderer. Copy the audited source implementation as well;
+    # installing only the wrapper would silently degrade back to generic Shatter.
+    source_shatter = source_shatter_path.read_text(encoding="utf-8")
+    shatter_required = (
+        "fn bcc_pattern_cells(",
+        'let bcc_mode = pr.b("bcc3d/adapter")',
+        'let bcc_velocity_angle = if bcc_mode',
+        'let bcc_wipe_mode = if bcc_mode',
+        'let piece_alpha = if bcc_mode',
+        'let moving = broken && t > wipe_delay && (!bcc_mode || bcc_velocity != 6)',
+    )
+    missing = [token for token in shatter_required if token not in source_shatter]
+    if missing:
+        raise SystemExit(f"BCC Shatter core renderer source is incomplete: {missing}")
+    target_shatter = target_shatter_path.read_text(encoding="utf-8")
+    if "fn shatter_impl(" not in target_shatter:
+        raise SystemExit("Pinned engine Shatter implementation is not compatible with the BCC overlay")
+    target_shatter_path.write_text(source_shatter, encoding="utf-8")
+
+    # The renderer is only usable when its EffectSpec and all 44 source controls
+    # are in the simulation registry; copying only the wrapper creates a dead effect.
+    source_registry = source_registry_path.read_text(encoding="utf-8")
+    registry_required = (
+        'id: "nova.effect.bcc3dimageshatter"',
+        'name: "BCC 三维图像碎片"',
+        'render: super::bcc_image_shatter',
+        'p("mixWithOriginal", "与原画面混合"',
+    )
+    missing_registry = [token for token in registry_required if token not in source_registry]
+    if missing_registry:
+        raise SystemExit(f"BCC 3D Shatter registry entry is incomplete: {missing_registry}")
+    target_registry = target_registry_path.read_text(encoding="utf-8")
+    if "fn specs()" not in target_registry:
+        raise SystemExit("Pinned engine simulation registry is not compatible with BCC Shatter")
+    target_registry_path.write_text(source_registry, encoding="utf-8")
+
+    # Run the same BCC pixel/parameter regressions against the pinned engine,
+    # not only against the vendored source copy.
+    source_tests = source_tests_path.read_text(encoding="utf-8")
+    test_required = (
+        "fn bcc_shatter_fragment_grid_is_bounded_for_mobile_aspect_ratios()",
+        "fn bcc_3d_image_shatter_is_registered_with_its_native_controls()",
+        "assert_eq!(spec.params.len(), 44",
+        "assert_eq!(original_mix, src",
+        "assert_eq!(stationary_start, stationary_later",
+    )
+    missing_tests = [token for token in test_required if token not in source_tests]
+    if missing_tests:
+        raise SystemExit(f"BCC Shatter renderer regression tests are incomplete: {missing_tests}")
+    target_tests_path.write_text(source_tests, encoding="utf-8")
 
 def integrate(effectcraft: Path, assets_repo: Path) -> None:
     source = assets_repo / "vendor/effectcraft/crates/effects/src/nova_native.rs"

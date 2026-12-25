@@ -179,6 +179,76 @@ fn pattern_cells(kind: u32, cell: f64, x0: f64, y0: f64, x1: f64, y1: f64, seed:
     out
 }
 
+/// BCC's five cut modes, kept separate from EffectCraft's ordinary Shatter presets.
+fn bcc_pattern_cells(kind: u32, cell: f64, x0: f64, y0: f64, x1: f64, y1: f64, seed: u32) -> Vec<Vec<[f64; 2]>> {
+    match kind {
+        // Rectangles and triangles use the native shatter tiling primitives.
+        10 => pattern_cells(3, cell, x0, y0, x1, y1, seed),
+        11 => pattern_cells(4, cell, x0, y0, x1, y1, seed),
+        // Shredded: four independently jittered, narrow strips per source grid cell.
+        12 => {
+            let mut out = Vec::new();
+            let i0 = (x0 / cell).floor() as i64 - 1;
+            let i1 = (x1 / cell).ceil() as i64 + 1;
+            let j0 = (y0 / cell).floor() as i64 - 1;
+            let j1 = (y1 / cell).ceil() as i64 + 1;
+            for j in j0..=j1 {
+                for i in i0..=i1 {
+                    for strip in 0..4i64 {
+                        let x = i as f64 * cell + strip as f64 * cell * 0.25;
+                        let w = cell * 0.25;
+                        let slant = (hs(i as u32, (j as u32).wrapping_add(strip as u32 * 13), seed) as f64 - 0.5) * w * 0.45;
+                        let y = j as f64 * cell;
+                        out.push(vec![
+                            [x, y],
+                            [x + w, y + slant],
+                            [x + w, y + cell],
+                            [x, y + cell + slant],
+                        ]);
+                    }
+                }
+            }
+            out
+        }
+        // Random Cut: jittered lattice split into two independently seeded triangles.
+        13 => pattern_cells(1, cell, x0, y0, x1, y1, seed),
+        // Spiral Cut: concentric annular sectors with a progressively rotated seam.
+        14 => {
+            let center = [(x0 + x1) * 0.5, (y0 + y1) * 0.5];
+            let radius = ((x1 - x0).hypot(y1 - y0) * 0.5).max(cell);
+            let rings = (radius / cell).ceil().clamp(1.0, 12.0) as usize;
+            let sectors = ((std::f64::consts::TAU * radius / cell).ceil()).clamp(12.0, 48.0) as usize;
+            let mut out = Vec::with_capacity(rings.saturating_mul(sectors));
+            for ring in 0..rings {
+                let r0 = radius * ring as f64 / rings as f64;
+                let r1 = radius * (ring + 1) as f64 / rings as f64;
+                for sector in 0..sectors {
+                    let twist = ring as f64 * std::f64::consts::PI / (sectors as f64 * 2.0);
+                    let a0 = std::f64::consts::TAU * sector as f64 / sectors as f64 + twist;
+                    let a1 = std::f64::consts::TAU * (sector + 1) as f64 / sectors as f64 + twist;
+                    let outer0 = [center[0] + r1 * a0.cos(), center[1] + r1 * a0.sin()];
+                    let outer1 = [center[0] + r1 * a1.cos(), center[1] + r1 * a1.sin()];
+                    if ring == 0 {
+                        let middle = (a0 + a1) * 0.5;
+                        out.push(vec![
+                            center,
+                            outer0,
+                            [center[0] + r1 * middle.cos(), center[1] + r1 * middle.sin()],
+                            outer1,
+                        ]);
+                    } else {
+                        let inner0 = [center[0] + r0 * a0.cos(), center[1] + r0 * a0.sin()];
+                        let inner1 = [center[0] + r0 * a1.cos(), center[1] + r0 * a1.sin()];
+                        out.push(vec![inner0, outer0, outer1, inner1]);
+                    }
+                }
+            }
+            out
+        }
+        _ => pattern_cells(3, cell, x0, y0, x1, y1, seed),
+    }
+}
+
 /// `∫0^t e^{-ks} ds` and `∫0^t ∫0^u e^{-ks} ds du` (drag-damped ballistic factors).
 fn drag_factors(k: f64, t: f64) -> (f64, f64) {
     if k < 1e-6 {
@@ -235,7 +305,22 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
     let view = pr.e("view");
     let render = pr.e("render");
     let kind = pr.e("shape/pattern");
-    let custom = kind as usize == SHATTER_PATTERNS.len() - 1;
+    let bcc_mode = pr.b("bcc3d/adapter");
+    let custom = !bcc_mode && kind as usize == SHATTER_PATTERNS.len() - 1;
+    let bcc_size = if bcc_mode { (pr.f("bcc3d/size") / 100.0).clamp(0.0, 10.0) } else { 1.0 };
+    let bcc_ratio = if bcc_mode {
+        ((pr.f("bcc3d/xyRatio") + 100.0) / 105.0).clamp(0.01, 4.0)
+    } else { 1.0 };
+    let bcc_size_variance = if bcc_mode {
+        (pr.f("bcc3d/sizeVariance") / 100.0).clamp(-0.999, 5.0)
+    } else { 0.0 };
+    let bcc_opacity = if bcc_mode { (pr.f("bcc3d/opacity") / 100.0).clamp(0.0, 1.0) } else { 1.0 };
+    let bcc_opacity_variance = if bcc_mode {
+        (pr.f("bcc3d/opacityVariance") / 100.0).clamp(0.0, 1.0)
+    } else { 0.0 };
+    let bcc_frame_scale = if bcc_mode {
+        (pr.f("bcc3d/frameSize") / 100.0).clamp(0.0, 6.0)
+    } else { 1.0 };
     let reps = pr.f("shape/repetitions").clamp(1.0, 500.0);
     let dir = pr.f("shape/direction").to_radians();
     let origin = pr.v2("shape/origin");
@@ -284,7 +369,11 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
     let (px0, px1) = (corners.iter().map(|c| c[0]).fold(f64::INFINITY, f64::min), corners.iter().map(|c| c[0]).fold(f64::NEG_INFINITY, f64::max));
     let (py0, py1) = (corners.iter().map(|c| c[1]).fold(f64::INFINITY, f64::min), corners.iter().map(|c| c[1]).fold(f64::NEG_INFINITY, f64::max));
     // Custom Shatter Map: square cells grouped by the map's colour.
-    let cells = pattern_cells(if custom { 3 } else { kind }, cell, px0, py0, px1, py1, seed);
+    let cells = if bcc_mode {
+        bcc_pattern_cells(kind, cell, px0, py0, px1, py1, seed)
+    } else {
+        pattern_cells(if custom { 3 } else { kind }, cell, px0, py0, px1, py1, seed)
+    };
     let polys: Vec<Vec<[f64; 2]>> = cells.iter().map(|poly| poly.iter().map(|&q| to_layer(q)).collect()).collect();
     let centre = |lp: &[[f64; 2]]| [lp.iter().map(|v| v[0]).sum::<f64>() / lp.len() as f64, lp.iter().map(|v| v[1]).sum::<f64>() / lp.len() as f64];
     let keys: Vec<u32> = match &custom_map {
@@ -307,6 +396,20 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
         e.1 += 1.0;
     }
     let g3 = [gdir.sin() * ginc.cos() * gravity * unit, -gdir.cos() * ginc.cos() * gravity * unit, ginc.sin() * gravity * unit];
+    let bcc_gravity_type = if bcc_mode { pr.e("bcc3d/gravityType") } else { 1 };
+    let bcc_gravity_center = if bcc_mode { pr.v2("bcc3d/centerOfGravity") } else { origin };
+    let bcc_velocity = if bcc_mode { pr.e("bcc3d/velocity") } else { 1 };
+    let bcc_velocity_angle = if bcc_mode { pr.f("bcc3d/velocityAngle").to_radians() } else { 0.0 };
+    let bcc_direction_sign = if bcc_mode {
+        if pr.f("bcc3d/directionSign") < 0.0 { -1.0 } else { 1.0 }
+    } else { 1.0 };
+    let bcc_rotate_mode = if bcc_mode { pr.e("bcc3d/rotateMode") } else { 2 };
+    let bcc_velocity3d = if bcc_mode { pr.e("bcc3d/velocity3d") } else { 2 };
+    let bcc_chaos_wind = if bcc_mode { pr.f("bcc3d/chaosWind") / 100.0 } else { 0.0 };
+    let bcc_wipe_mode = if bcc_mode { pr.e("bcc3d/wipe") } else { 0 };
+    let bcc_wipe_angle = if bcc_mode { pr.f("bcc3d/wipeAngle").to_radians() } else { 0.0 };
+    let bcc_wipe_speed = if bcc_mode { (pr.f("bcc3d/wipeSpeed") / 3200.0).max(0.01) } else { 1.0 };
+    let bcc_invert_wipe = bcc_mode && pr.f("bcc3d/invertGradient") >= 0.5;
     let mut pieces: Vec<Piece> = polys
         .par_iter()
         .zip(keys.par_iter())
@@ -317,10 +420,15 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
             if mxx < 0.0 || mxy < 0.0 || mnx > lw || mny > lh || key == u32::MAX {
                 return out.into_iter();
             }
-            let pc_c = centre(lp);
+            let i = key;
+            let mut pc_c = centre(lp);
+            if bcc_mode {
+                let variance = (pr.f("bcc3d/positionVariance") / 1000.0).clamp(0.0, 1.0) * cell;
+                pc_c[0] += (hs(i, 41, seed) as f64 - 0.5) * 2.0 * variance;
+                pc_c[1] += (hs(i, 43, seed) as f64 - 0.5) * 2.0 * variance;
+            }
             let (gsum, gn) = groups[&key];
             let gc = [gsum[0] / gn, gsum[1] / gn];
-            let i = key;
             // Broken when inside a force sphere (centred `depth` in front of the layer).
             let mut v = [0.0f64; 3];
             let mut broken = false;
@@ -350,20 +458,81 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
             if broken && custom && white_fixed && key == 0xfff {
                 broken = false;
             }
+            if bcc_mode && broken {
+                let magnitude = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+                match bcc_velocity {
+                    // Random directions are deterministic per-piece and per-seed.
+                    0 => {
+                        let angle = hs(i, 107, seed) as f64 * std::f64::consts::TAU;
+                        v[0] = angle.cos() * magnitude * bcc_direction_sign;
+                        v[1] = angle.sin() * magnitude * bcc_direction_sign;
+                    }
+                    // Linear motion follows the user-selected velocity angle.
+                    1 => {
+                        v[0] = bcc_velocity_angle.cos() * magnitude * bcc_direction_sign;
+                        v[1] = bcc_velocity_angle.sin() * magnitude * bcc_direction_sign;
+                    }
+                    // Spiral modes rotate the radial vector by a quarter turn.
+                    4 => {
+                        let x = v[0];
+                        v[0] = v[1] * bcc_direction_sign;
+                        v[1] = -x * bcc_direction_sign;
+                    }
+                    5 => {
+                        let x = v[0];
+                        v[0] = -v[1] * bcc_direction_sign;
+                        v[1] = x * bcc_direction_sign;
+                    }
+                    _ => {}
+                }
+            }
             if (broken && render == 1) || (!broken && render == 2) {
                 return out.into_iter();
             }
             let mut gpos = [gc[0], gc[1], 0.0];
             let mut r = rot_axis([1.0, 0.0, 0.0], 0.0);
-            let moving = broken && t > 0.0;
+            let wipe_delay = if bcc_mode && bcc_wipe_mode != 0 {
+                let dx = (gc[0] - origin[0]) / lw.max(1.0);
+                let dy = (gc[1] - origin[1]) / lh.max(1.0);
+                let projected = (dx * bcc_wipe_angle.cos() + dy * bcc_wipe_angle.sin()).clamp(-0.75, 0.75);
+                let sweep = if bcc_wipe_mode == 3 {
+                    hs(i, 71, seed) as f64
+                } else {
+                    let linear = (projected + 0.75) / 1.5;
+                    if (bcc_wipe_mode == 2) ^ bcc_invert_wipe { 1.0 - linear } else { linear }
+                };
+                sweep / bcc_wipe_speed
+            } else { 0.0 };
+            let moving = broken && t > wipe_delay && (!bcc_mode || bcc_velocity != 6);
             if moving {
                 let mass = 1.0 + mass_var * hs(i, 1, seed) as f64;
                 for q in 0..3 {
                     v[q] = v[q] / mass + randomness * unit * hs(i, 2 + q as u32, seed) as f64 * 2.0;
                 }
-                let (f1, f2) = drag_factors(k, t);
+                if bcc_mode {
+                    v[0] += (hs(i, 53, seed) as f64 - 0.5) * 2.0 * bcc_chaos_wind * unit;
+                    v[1] += (hs(i, 59, seed) as f64 - 0.5) * 2.0 * bcc_chaos_wind * unit;
+                    v[2] *= match bcc_velocity3d {
+                        0 => 1.0,
+                        1 => -1.0,
+                        _ => if hs(i, 61, seed) > 0.5 { 1.0 } else { -1.0 },
+                    };
+                }
+                let (f1, f2) = drag_factors(k, t - wipe_delay);
+                let piece_gravity = if !bcc_mode || bcc_gravity_type == 1 {
+                    g3
+                } else if bcc_gravity_type == 0 {
+                    let angle = hs(i, 67, seed) as f64 * std::f64::consts::TAU;
+                    [angle.cos() * gravity * unit, angle.sin() * gravity * unit, g3[2]]
+                } else {
+                    let mut dx = bcc_gravity_center[0] - gc[0];
+                    let mut dy = bcc_gravity_center[1] - gc[1];
+                    if bcc_gravity_type == 3 { dx = -dx; dy = -dy; }
+                    let length = dx.hypot(dy).max(1e-6);
+                    [dx / length * gravity * unit, dy / length * gravity * unit, g3[2]]
+                };
                 for q in 0..3 {
-                    gpos[q] += v[q] * f1 + g3[q] * f2;
+                    gpos[q] += v[q] * f1 + piece_gravity[q] * f2;
                 }
                 let axis = match tumble {
                     1 => [0.0, 0.0, 0.0],
@@ -378,16 +547,53 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
                 let speed = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt() / unit;
                 let omega = rot_speed * std::f64::consts::TAU * (0.5 + h(i, 9, seed) as f64) * speed.min(10.0);
                 r = rot_axis(axis, omega * f1);
+                if bcc_mode {
+                    let sign = match bcc_rotate_mode {
+                        0 => 1.0,
+                        1 => -1.0,
+                        _ => if hs(i, 73, seed) > 0.5 { 1.0 } else { -1.0 },
+                    };
+                    let variance = (pr.f("bcc3d/rotateVariance") / 200.0).clamp(0.0, 1.0);
+                    let noise = |salt: u32| 1.0 + (hs(i, salt, seed) as f64 - 0.5) * 2.0 * variance;
+                    r = rot_xyz(
+                        pr.f("bcc3d/rotX").to_radians() * (t - wipe_delay) * sign * noise(79),
+                        pr.f("bcc3d/rotY").to_radians() * (t - wipe_delay) * sign * noise(83),
+                        pr.f("bcc3d/rotZ").to_radians() * (t - wipe_delay) * sign * noise(89),
+                    );
+                }
             }
             // The piece's centre: its offset from the group centre, rotated with the group.
             let off = [pc_c[0] - gc[0], pc_c[1] - gc[1], 0.0];
-            let pos: [f64; 3] = std::array::from_fn(|q| gpos[q] + (0..3).map(|k| r[q][k] * off[k]).sum::<f64>());
+            let mut draw_r = r;
+            let position = std::array::from_fn::<_, 3, _>(|q| gpos[q] + (0..3).map(|k| r[q][k] * off[k]).sum::<f64>());
+            let mut pos = position;
+            if bcc_mode {
+                let frame_origin = origin;
+                pos[0] = frame_origin[0] + (pos[0] - frame_origin[0]) * bcc_frame_scale;
+                pos[1] = frame_origin[1] + (pos[1] - frame_origin[1]) * bcc_frame_scale;
+                let jitter = 1.0 + (hs(i, 97, seed) as f64 - 0.5) * 2.0 * bcc_size_variance;
+                let ratio = bcc_ratio.sqrt();
+                let sx = (bcc_size * ratio * jitter).clamp(0.001, 10.0);
+                let sy = (bcc_size / ratio * jitter).clamp(0.001, 10.0);
+                for row in &mut draw_r {
+                    row[0] *= sx * bcc_frame_scale;
+                    row[1] *= sy * bcc_frame_scale;
+                }
+            }
             let tex: Vec<[f32; 2]> = lp.iter().map(|v| [(v[0] * s + b.offset[0]) as f32, (v[1] * s + b.offset[1]) as f32]).collect();
             let c0 = [(pc_c[0] * s + b.offset[0]) as f32, (pc_c[1] * s + b.offset[1]) as f32];
             let posb = [pos[0] * s + b.offset[0], pos[1] * s + b.offset[1], pos[2] * s];
-            let Some(mut pc) = Piece::new(&tex, c0, &r, posb, cam) else { return out.into_iter() };
-            pc.light(&light, &r, posb, eye);
-            pc.alpha = tex_opacity;
+            let Some(mut pc) = Piece::new(&tex, c0, &draw_r, posb, cam) else { return out.into_iter() };
+            pc.light(&light, &draw_r, posb, eye);
+            let alpha_variation = if bcc_mode {
+                1.0 + (hs(i, 101, seed) as f64 - 0.5) * 2.0 * bcc_opacity_variance
+            } else { 1.0 };
+            let piece_alpha = if bcc_mode {
+                (bcc_opacity * alpha_variation).clamp(0.0, 1.0)
+            } else {
+                tex_opacity as f64
+            };
+            pc.alpha = piece_alpha as f32;
             let face = if pc.back { &backf } else { &front };
             if face.mode == 0 {
                 pc.flat = Some([tex_color[0], tex_color[1], tex_color[2]]);
@@ -416,7 +622,7 @@ pub(super) fn shatter_impl(ctx: &EffectCtx, b: &Buf) -> ShatterPlan {
                     let quad = [[cs[0] - hl, cs[1] - hd], [cs[0] + hl, cs[1] - hd], [cs[0] + hl, cs[1] + hd], [cs[0] - hl, cs[1] + hd]];
                     if let Some(mut sp) = Piece::new(&quad, cs, &rs, mw, cam) {
                         sp.light(&light, &rs, mw, eye);
-                        sp.alpha = tex_opacity;
+                        sp.alpha = piece_alpha as f32;
                         let colour = match (&side.img, side.mode) {
                             (Some(img), m) if m != 0 => {
                                 let (c, _) = unpremul(img.sample_bilinear(cs[0] as f64, cs[1] as f64));

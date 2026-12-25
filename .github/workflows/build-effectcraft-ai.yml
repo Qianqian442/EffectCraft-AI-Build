@@ -1189,6 +1189,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile build-assets/.github/scripts/integrate_nova_native_effects.py build-assets/.github/scripts/generate_nova_effect_covers.py
+          python3 -m unittest discover -s build-assets/tests -p "test_nova_bcc_shatter_engine_installer.py" -v
           if [[ -n "${AE_DOG_REFERENCE_IMAGE_B64:-}" ]]; then
             python3 build-assets/.github/scripts/generate_nova_effect_covers.py
             test -s "$EFFECTCRAFT_DIR/crates/ui-egui/assets/nova-effect-covers/manifest.json"
