@@ -52,7 +52,18 @@ def strip_launcher_and_application_metadata(path: Path, activity_name: str, them
     for match in reversed(blocks):
         block = match.group(0)
         if MAIN in block or LAUNCHER in block:
-            text = text[:match.start()] + text[match.end():]
+            # Remove the whole indented filter line, not just its XML token. Leaving
+            # the original indentation behind creates whitespace-only lines that
+            # fail git diff --check in the native AAR preparation job.
+            line_start = text.rfind("\n", 0, match.start()) + 1
+            prefix = text[line_start:match.start()]
+            start = match.start() if prefix.strip() else line_start
+            end = match.end()
+            if text[end:end + 2] == "\r\n":
+                end += 2
+            elif text[end:end + 1] == "\n":
+                end += 1
+            text = text[:start] + text[end:]
             removed += 1
     if removed == 0:
         raise SystemExit(f"Could not identify and remove the upstream launcher filter in {path}")
@@ -72,6 +83,11 @@ def strip_launcher_and_application_metadata(path: Path, activity_name: str, them
             tag = tag[:-1] + f' android:theme="{theme}">'
         return tag
     text = re.sub(r"<activity\b[^>]*>", ensure_theme, text)
+    # Strip whitespace-only lines left by upstream manifest formatting and ensure
+    # the generated library manifest passes the repository's whitespace gate.
+    text = re.sub(r"(?m)^[ \t]+$", "", text)
+    if re.search(r"(?m)[ \t]+$", text):
+        raise SystemExit(f"Generated Android manifest contains trailing whitespace: {path}")
     path.write_text(text, encoding="utf-8")
 
 
