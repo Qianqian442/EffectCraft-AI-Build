@@ -111,7 +111,7 @@ def convert_glsl_to_sksl(glsl: str, params: list[dict]) -> str:
     shader = glsl.strip()
     replacements = [
         (r"\bvec2\b", "float2"), (r"\bvec3\b", "float3"), (r"\bvec4\b", "float4"),
-        (r"\bmat2\b", "float2x2"), (r"\bu_size\b", "size"), (r"\bu_time\b", "time"),
+        (r"\bmat2\b", "float2x2"), (r"\bu_size\b", "imageSize"), (r"\bu_time\b", "time"),
         (r"\bPI\b", "3.14159265358979323846"), (r"\bsrc\s*\(", "sourceAt("),
         (r"\brand\s*\(", "hashNoise("), (r"\bluma\s*\(", "lumaValue("),
         (r"\binverse\s*\(\s*rot\s*\)", "transpose(rot)"),
@@ -121,7 +121,7 @@ def convert_glsl_to_sksl(glsl: str, params: list[dict]) -> str:
     uniforms = "\n".join(f"uniform float {p['id']};" for p in params)
     return f"""// {MARKER}: converted from Kadro MIT GLSL source.
 uniform shader image;
-uniform float2 size;
+uniform float2 imageSize;
 uniform float time;
 {uniforms}
 const float PI = 3.14159265358979323846;
@@ -131,9 +131,9 @@ float hashNoise(float2 p) {{
     p += dot(p, p + 45.32);
     return fract(p.x * p.y);
 }}
-half4 sourceAt(float2 uv) {{ return image.eval(uv * size); }}
+half4 sourceAt(float2 uv) {{ return image.eval(uv * imageSize); }}
 {shader}
-half4 main(float2 coord) {{ return half4(effect(coord / size)); }}
+half4 main(float2 coord) {{ return half4(effect(coord / imageSize)); }}
 """
 
 def parse_source(source: str) -> list[tuple[str, dict]]:
