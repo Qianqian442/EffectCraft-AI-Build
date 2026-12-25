@@ -1032,6 +1032,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile .github/scripts/import_kadro_effects_to_am.py
+          PYTHONPATH=.github/scripts python3 .github/scripts/test_import_kadro_effects_to_am.py
           python3 .github/scripts/import_kadro_effects_to_am.py
           python3 .github/scripts/import_kadro_effects_to_am.py
           test -s native-sources/absentmotion/shared/assets/effects/licenses/KADRO-MIT.txt
