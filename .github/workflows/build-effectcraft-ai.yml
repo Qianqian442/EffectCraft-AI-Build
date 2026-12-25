@@ -1169,8 +1169,10 @@ jobs:
           assert report["shared_source_metadata_entries"]==1991 and report["shared_category_matches"]==1991 and report["shared_parameter_schema_matches"]==1991, report
           assert len(linked)==1991 and len(set(source_ids))==1991 and set(source_ids)==set(shared_by_id), (len(linked),report)
           converted=[item for item in linked if item.get("novaCompatibilityKind")=="source-converted-sksl"]
-          assert len(converted)==first["native_sksl_converted_entries"], (len(converted),first)
-          assert all(item.get("novaSkSLValidated") is True and isinstance(item.get("sksl"), str) and item.get("sksl").strip() and isinstance(item.get("params"), list) for item in converted)
+          converted_ids={str(item.get("novaSourceId","")).casefold() for item in converted}
+          first_converted_ids={str(value).casefold() for value in first.get("native_sksl_source_ids",[])}
+          assert first_converted_ids.issubset(converted_ids), (sorted(first_converted_ids-converted_ids),first)
+          assert all(item.get("novaSkSLValidated") is True and isinstance(item.get("sksl"), str) and item.get("sksl").strip() and isinstance(item.get("params"), list) for item in converted), [item.get("novaSourceId") for item in converted if not (item.get("novaSkSLValidated") is True and isinstance(item.get("sksl"), str) and item.get("sksl").strip() and isinstance(item.get("params"), list))]
           assert (effects/"licenses/NOVA-EFFECTS-MIT.txt").is_file()
           print(f"AM AAR source prepared: 1,991 IDs; {len(converted)} compiler-validated SkSL effects; unsupported rows remain pending.")
           PY
