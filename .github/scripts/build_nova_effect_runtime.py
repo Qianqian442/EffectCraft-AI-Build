@@ -1193,11 +1193,21 @@ def main() -> int:
                 seen_params = set()
                 xml_name = item.get("file")
                 xml_root = None
+                source_xml_id = effect_id
                 shader_source = ""
                 pass_count = 0
                 if xml_name:
                     try:
                         xml_root = ET.fromstring(archive.read("effects_xml/" + xml_name))
+                        # Match AbsentMotion's decode_id() exactly: XML identifiers that are
+                        # even-length hex byte sequences (8+ chars) decode as UTF-8.
+                        raw_xml_id = str(xml_root.get("id") or Path(xml_name).stem)
+                        if len(raw_xml_id) >= 8 and re.fullmatch(r"(?:[0-9a-fA-F]{2})+", raw_xml_id):
+                            try:
+                                raw_xml_id = bytes.fromhex(raw_xml_id).decode("utf-8")
+                            except (ValueError, UnicodeDecodeError):
+                                pass
+                        source_xml_id = raw_xml_id
                         shader_source = (xml_root.findtext("shader") or "").strip()
                         add_sblurmocurves_endpoint_controls(effect_id, xml_root, shader_source)
                         if shader_source:
@@ -1482,7 +1492,7 @@ def main() -> int:
                     "key": key,
                     "source_id": effect_id,
                     "source_file": str(item.get("file") or ""),
-                    "source_xml_id": str(item.get("decoded_id") or effect_id),
+                    "source_xml_id": str(source_xml_id),
                     "source_name": source_name,
                     "name": display_name,
                     "category_id": "nova_" + slug(raw_category),
