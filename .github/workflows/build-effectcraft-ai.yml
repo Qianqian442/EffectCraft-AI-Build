@@ -1307,7 +1307,7 @@ jobs:
                       continue
                   try: item=json.loads(archive.read(name))
                   except Exception: continue
-                  if item.get("novaSourceId"): nova.append(item)
+                  if isinstance(item, dict) and item.get("novaSourceId"): nova.append(item)
               ids=[str(item["novaSourceId"]).casefold() for item in nova]
               assert len(nova)==1991 and len(set(ids))==1991, (len(nova),len(set(ids)))
               converted=[item for item in nova if item.get("novaSkSLValidated") is True and item.get("novaCompatibilityKind")=="source-converted-sksl"]
