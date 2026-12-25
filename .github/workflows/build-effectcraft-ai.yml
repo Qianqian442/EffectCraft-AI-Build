@@ -182,6 +182,8 @@ on:
       - '.github/scripts/inventory_capcraft_concat_effects.py'
       - '.github/scripts/build_shared_effect_catalog.py'
       - '.github/scripts/audit_native_editor_sources.py'
+      - '.github/scripts/integrate_native_editor_modules.py'
+      - '.github/scripts/configure_native_editor_host.py'
       - '.github/scripts/add_community_layout_effects.py'
       - '.github/scripts/verify_community_layout_effects.py'
       - '.github/patches/community_capcraft_concat.rs'
