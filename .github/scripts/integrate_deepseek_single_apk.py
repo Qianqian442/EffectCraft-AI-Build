@@ -30,7 +30,7 @@ def main() -> None:
     legacy_bridge = repo / ".github" / "scripts" / "install_ai_plugin_bridge.py"
     for required in (
         effectcraft / "crates/ui-egui",
-        builder / "lib/build-common.sh",
+        builder / "lib/launcher_generator.py",
         builder / "lib/android_project.py",
         builder / "templates/android/SafActivity.java",
         llama / "examples/llama.android/lib/build.gradle.kts",
@@ -69,12 +69,16 @@ def main() -> None:
     runpy.run_path(str(legacy_bridge), run_name="__main__")
 
     # Stage the Kotlin model manager and inference service beside the generated NativeActivity.
-    common = builder / "lib/build-common.sh"
-    c = common.read_text(encoding="utf-8")
-    import_anchor = "from pathlib import Path\nimport re, shutil, sys, tomllib"
+    # The pinned builder moved Java source generation out of build-common.sh and into
+    # launcher_generator.py. Inject the Kotlin components where the host NativeActivity
+    # source is staged, before android_project.py emits the Gradle project.
+    launcher = builder / "lib/launcher_generator.py"
+    c = launcher.read_text(encoding="utf-8")
+    launcher_imports = "from pathlib import Path\nimport re\nimport shutil\nimport sys\nimport tomllib"
     if "EFFECTCRAFT_DEEPSEEK_SINGLE_APK_V1" not in c:
-        c = once(c, import_anchor, "from pathlib import Path\nimport os\nimport re, shutil, sys, tomllib",
-                 "build-common Python environment import")
+        if "import os\n" not in c:
+            c = once(c, launcher_imports, "from pathlib import Path\nimport os\nimport re\nimport shutil\nimport sys\nimport tomllib",
+                     "launcher generator Python environment import")
         java_anchor = """        (java_dir / f"{saf['activity']}.java").write_text(java_src)
 """
         java_add = java_anchor + """        # EFFECTCRAFT_DEEPSEEK_SINGLE_APK_V1: both Kotlin components live in the host APK.
@@ -88,7 +92,7 @@ def main() -> None:
             (ai_dir / ai_file).write_bytes(source_file.read_bytes())
 """
         c = once(c, java_anchor, java_add, "launcher Kotlin source staging")
-        common.write_text(c, encoding="utf-8")
+        launcher.write_text(c, encoding="utf-8")
 
     # Make llama.cpp's Android library compatible with the host app's API 28 minimum and
     # the mobile memory target already chosen for this project.
