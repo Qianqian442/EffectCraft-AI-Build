@@ -174,7 +174,7 @@ public final class NativeEditorsApplication
                 intent.setClassName(activity, activityName);
                 activity.startActivity(intent);
             } catch (Throwable error) {
-                Log.e(TAG, "Could not launch native editor " + editorId, error);
+                ALogger.e(TAG, "Could not launch native editor " + editorId, error);
                 android.widget.Toast.makeText(activity,
                     "编辑器启动失败：" + error.getMessage(), android.widget.Toast.LENGTH_LONG).show();
             }
