@@ -1026,8 +1026,8 @@ jobs:
 
       - name: Import licensed Kadro effects into the native AM catalogue before AAR build
         env:
-          ABSENTMOTION_DIR: \${{ github.workspace }}/native-sources/absentmotion
-          KADRO_DIR: \${{ github.workspace }}/native-sources/kadro-source
+          ABSENTMOTION_DIR: ${{ github.workspace }}/native-sources/absentmotion
+          KADRO_DIR: ${{ github.workspace }}/native-sources/kadro-source
         shell: bash
         run: |
           set -euo pipefail
@@ -1187,9 +1187,9 @@ jobs:
 
       - name: Import 26 licensed Kadro packages into native CapCraft before AAR build
         env:
-          CAPCRAFT_DIR: \${{ github.workspace }}/native-sources/capcraft-forge
-          ABSENTMOTION_DIR: \${{ github.workspace }}/native-sources/absentmotion
-          KADRO_DIR: \${{ github.workspace }}/native-sources/kadro-source
+          CAPCRAFT_DIR: ${{ github.workspace }}/native-sources/capcraft-forge
+          ABSENTMOTION_DIR: ${{ github.workspace }}/native-sources/absentmotion
+          KADRO_DIR: ${{ github.workspace }}/native-sources/kadro-source
         shell: bash
         run: |
           set -euo pipefail
@@ -1213,8 +1213,8 @@ jobs:
 
       - name: Import 42 Apache-2.0 GPUImage-compatible WGSL packages into CapCraft
         env:
-          CAPCRAFT_DIR: \${{ github.workspace }}/native-sources/capcraft-forge
-          GPUIMAGE_DIR: \${{ github.workspace }}/native-sources/android-gpuimage-source
+          CAPCRAFT_DIR: ${{ github.workspace }}/native-sources/capcraft-forge
+          GPUIMAGE_DIR: ${{ github.workspace }}/native-sources/android-gpuimage-source
         shell: bash
         run: |
           set -euo pipefail
@@ -1229,8 +1229,8 @@ jobs:
 
       - name: Import all 1,991 shared Nova effect cards into the native CapCraft browser
         env:
-          CAPCRAFT_DIR: \${{ github.workspace }}/native-sources/capcraft-forge
-          NOVA_CATALOG_JSON: \${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
+          CAPCRAFT_DIR: ${{ github.workspace }}/native-sources/capcraft-forge
+          NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
         shell: bash
         run: |
           set -euo pipefail
