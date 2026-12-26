@@ -124,7 +124,6 @@ on:
       - '.github/scripts/add_am_style_undo_redo.py'
       - '.github/scripts/add_purple_theme.py'
       - '.github/scripts/add_home_layout_switch.py'
-      - '.github/scripts/add_ae_home_native_layout_switcher.py'
       - '.github/scripts/add_am_home_layout_handoff.py'
       - '.github/scripts/add_capcraft_home_layout_switcher.py'
       - '.github/scripts/add_native_layout_host_handoff.py'
@@ -2442,7 +2441,7 @@ jobs:
           echo "AM and CapCraft are separate genuine native AAR Activities; the custom AM 竖屏 imitation is excluded."
           echo "AM/CapCraft source Activity and renderer behavior remain owned by their respective upstream projects."
 
-      - name: Put native layout selection on Ae Home, not the editing toolbar
+      - name: Keep layout controls under Home Settings and poll native Activity returns
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         shell: bash
@@ -2450,19 +2449,15 @@ jobs:
           set -euo pipefail
           python3 -m py_compile build-assets/.github/scripts/add_home_layout_switch.py
           python3 build-assets/.github/scripts/add_home_layout_switch.py
-          python3 -m py_compile build-assets/.github/scripts/add_ae_home_native_layout_switcher.py
-          python3 build-assets/.github/scripts/add_ae_home_native_layout_switcher.py
           HOME_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/home.rs"
           HEADER_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
           grep -Fq 'EFFECTCRAFT_HOME_NATIVE_LAYOUT_RESULT_POLLING_V1' "$HOME_RS"
-          grep -Fq 'AE_HOME_NATIVE_LAYOUT_SWITCHER_V1' "$HOME_RS"
-          grep -Fq 'home.layout.capcraft' "$HOME_RS"
-          grep -Fq 'home.layout.nv' "$HOME_RS"
+          ! grep -Fq 'AE_HOME_NATIVE_LAYOUT_SWITCHER_V1' "$HOME_RS"
           ! grep -Fq 'native_layout_switcher(' "$HOME_RS"
           ! grep -Fq 'native_layout_buttons' "$HEADER_RS"
           ! grep -Fq 'EFFECTCRAFT_HOME_LAYOUT_SURFACE_MENU_V4' "$HOME_RS"
           ! grep -Fq 'Icon::Code, "EffectCraft on GitHub", "help.github"' "$HOME_RS"
-          echo "Ae Home selects genuine AM/CapCraft AAR Activities; NV is disabled and the editor toolbar remains unchanged."
+          echo "Home only polls native Activity returns; Ae/am布局/CapCraft controls are installed in the account/settings area, not on the Home rail or editor toolbar."
       - name: Rename all visible application branding to Ae
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
