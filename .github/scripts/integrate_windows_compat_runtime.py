@@ -38,7 +38,7 @@ def ensure_native_copy_hook(source: str, anchor: str, block: str) -> str:
             # Remove the incomplete block while preserving the canonical package anchor.
             source = source[:marker_at] + source[anchor_at:]
         elif marker_at >= 0:
-            source = source[:marker_at] + source[marker_at:].replace(marker_line + "\\n", "", 1)
+            source = source[:marker_at] + source[marker_at:].replace(marker_line + "\n", "", 1)
     if NATIVE_HOOK_PATH not in source:
         source = replace_once(
             source, anchor, block, "Android Bionic exec bridge copy hook"
@@ -214,7 +214,7 @@ pub(crate) fn start_windows_compat_aex_test_with_backend(
         launcher_generator.write_text(launcher_source, encoding="utf-8")
 
     native_anchor = (
-        "# Package and sign APK with Gradle, verify file bridge\\n"
+        "# Package and sign APK with Gradle, verify file bridge\n"
         "package_and_sign_apk"
     )
     native_block = '''# EFFECTCRAFT_ANDROID_WINDOWS_COMPAT_NATIVE_V1
