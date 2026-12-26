@@ -12,6 +12,8 @@ on:
       - ".github/workflows/validate-plugin-id-collision.yml"
   pull_request:
     paths:
+      - ".github/scripts/apply_plugin_id_collision_import.py"
+      - ".github/scripts/expand_effect_plugin_capacity.py"
       - "vendor/effectcraft/crates/effects/src/plugin.rs"
       - "vendor/effectcraft/crates/effects/Cargo.toml"
       - "vendor/effectcraft/Cargo.toml"
