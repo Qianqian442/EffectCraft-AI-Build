@@ -106,7 +106,7 @@ def load_manifest(source: str, name: str, expected_id: str) -> dict:
                           "gpuimage_adaptive_threshold": 4, "gpuimage_lbp": 4,
                           "gpuimage_polka_dot": 5, "gpuimage_perlin": 13,
                           "gpuimage_threshold_sketch": 4, "gpuimage_tilt_shift": 6}
-    if flattened != expected_flattened:
+    if flattened != expected_flattened[name]:
         raise SystemExit(f"参数布局不匹配：{name}，清单={flattened}，渲染器={expected_flattened}")
     return data
 
@@ -142,21 +142,32 @@ def main() -> None:
               "format": "效果工坊安全隔离效果模块", "desktop_binary_support": False, "effects": records}
     (output / "bundle.json").write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    builder = artcraft / "lib" / "build-common.sh"
+    builder = artcraft / "lib" / "launcher_generator.py"
     if not builder.is_file():
-        raise SystemExit(f"找不到 Android 内置插件清单：{builder}")
+        builder = artcraft / "lib" / "build-common.sh"
+    if not builder.is_file():
+        raise SystemExit(f"找不到 Android 内置插件生成器：{builder}")
     build_text = builder.read_text(encoding="utf-8")
-    required_version = 'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";'
-    if required_version not in build_text:
-        raise SystemExit("Android built-in effect cache version must be 5.5.0 so updated WASM modules overwrite older installations")
+    if not re.search(r'const BUILTIN_EFFECTS_VERSION: &str = "[^"]+";', build_text):
+        raise SystemExit("Android 内置效果缓存版本声明缺失")
     entries = "".join(
         f'            ("ec_advanced_{name}.wasm", include_bytes!("../../../assets/advanced-mobile-compat/ec_advanced_{name}.wasm")),\n'
         for name in MODULES
     )
     if MARKER not in build_text:
         if build_text.count(ANCHOR) != 1:
-            raise SystemExit("无法唯一定位内置效果数组，拒绝盲目修改构建脚本")
+            raise SystemExit("无法唯一定位内置效果数组，拒绝盲目修改生成器")
         build_text = build_text.replace(ANCHOR, entries + ANCHOR, 1)
+        if 'let bundled_modules: &[(&str, &[u8])] = &[' not in build_text:
+            array_pattern = r'let bundled_modules: \[\(&str, &\[u8\]\); \d+\] = \['
+            build_text, count = re.subn(
+                array_pattern,
+                'let bundled_modules: &[(&str, &[u8])] = &[',
+                build_text,
+                count=1,
+            )
+            if count != 1:
+                raise SystemExit("无法把固定长度的 Android 内置模块数组转换为可扩展清单")
         build_text = build_text.replace(
             'let bundled_modules: &[(&str, &[u8])] = &[',
             f'// {MARKER}\nlet bundled_modules: &[(&str, &[u8])] = &[',
@@ -168,6 +179,7 @@ def main() -> None:
                    for name in MODULES if f'include_bytes!("../../../assets/advanced-mobile-compat/ec_advanced_{name}.wasm")' not in build_text]
         if missing:
             raise SystemExit("高级效果标记存在，但内置列表不完整：" + "；".join(missing))
+
     print(f"已编译并注册 {len(records)} 个简体中文高级效果模块。")
     print("所有效果均使用 Ae 的隔离 WASM 接口；未加载或执行外部电脑原生插件。")
 

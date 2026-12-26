@@ -61,7 +61,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$EFFECTCRAFT_DIR/assets" "$ARTCRAFT_DIR/lib"
           cat > "$ARTCRAFT_DIR/lib/build-common.sh" <<'EOF'
-          const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";
+          const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";
           let bundled_modules: &[(&str, &[u8])] = &[
                       ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
           ];

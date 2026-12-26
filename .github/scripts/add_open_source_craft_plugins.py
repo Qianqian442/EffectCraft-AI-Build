@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from pathlib import Path
 
 UPSTREAM_COMMIT = "c50a4b51e58dbfac3aa0a9cfd945d023aeb011e6"
@@ -73,33 +74,42 @@ def main() -> None:
 
     (output / "LICENSE").write_text(license_source.read_text(encoding="utf-8"), encoding="utf-8")
 
-    builder_path = artcraft / "lib" / "build-common.sh"
+    # ArtCraft moved the EffectCraft persistence recipe from build-common.sh into
+    # launcher_generator.py. Patch the live generator first, retaining the old builder
+    # path only for pinned legacy revisions.
+    generator_path = artcraft / "lib" / "launcher_generator.py"
+    builder_path = generator_path if generator_path.is_file() else artcraft / "lib" / "build-common.sh"
     builder = builder_path.read_text(encoding="utf-8")
     if MARKER not in builder:
-        # The Android startup patch can already have converted the original fixed-size
-        # array to a larger array (13 existing modules + the frei0r source batch).
-        # Accept either representation and normalize to a Rust slice before insertion.
-        import re
+        array_pattern = r'let bundled_modules: \[\(&str, &\[u8\]\); \d+\] = \['
         builder, array_count = re.subn(
-            r'let bundled_modules: \[\(&str, &\[u8\]\); \d+\] = \[',
+            array_pattern,
             'let bundled_modules: &[(&str, &[u8])] = &[',
             builder,
             count=1,
         )
         if array_count == 0 and 'let bundled_modules: &[(&str, &[u8])] = &[' not in builder:
-            raise SystemExit("Could not find the Android bundled WASM module list")
+            raise SystemExit(
+                f"Could not find the EffectCraft built-in module array in {builder_path}; "
+                "run restore_android_plugins.py first."
+            )
 
+        if any(f'assets/craft-plugins/{filename}' in builder for filename, _ in MODULES):
+            raise SystemExit("CraftPlugins entries are present without the bundle marker; refusing to duplicate them")
         module_entries = "".join(
             f'            ("{filename}", include_bytes!("../../../assets/craft-plugins/{filename}")),\n'
             for filename, _ in MODULES
         )
-        insertion_anchor = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
-        if insertion_anchor not in builder:
-            raise SystemExit("Could not find the final built-in module entry for CraftPlugins insertion")
-        if any(f'assets/craft-plugins/{filename}' in builder for filename, _ in MODULES):
-            raise SystemExit("CraftPlugins entries are present without the bundle marker; refusing to duplicate them")
-        builder = builder.replace(insertion_anchor, module_entries + insertion_anchor, 1)
-
+        insertion_anchor = (
+            '            ("ec_sapphire_textureflux.wasm", '
+            'include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
+        )
+        builder = replace_once(
+            builder,
+            insertion_anchor,
+            insertion_anchor + module_entries,
+            "built-in WASM module insertion",
+        )
         if not re.search(r'const BUILTIN_EFFECTS_VERSION: &str = "[^"]+";', builder):
             raise SystemExit("Android built-in plug-in cache version declaration is missing")
         builder = replace_once(
@@ -119,9 +129,11 @@ def main() -> None:
         builder_path.write_text(builder, encoding="utf-8")
     else:
         required = [
-            f'include_bytes!("../../../assets/craft-plugins/{filename}")'
-            for filename, _ in MODULES
+            'const BUILTIN_EFFECTS_VERSION: &str = ',
+            '("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm"))',
+            'plugins_dir.join("CraftPlugins-MIT-LICENSE.txt")',
         ]
+        required.extend(f'include_bytes!("../../../assets/craft-plugins/{filename}")' for filename, _ in MODULES)
         missing = [item for item in required if item not in builder]
         if missing:
             raise SystemExit("CraftPlugins bundle marker exists but expected entries are missing: " + "; ".join(missing))

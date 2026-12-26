@@ -20,7 +20,7 @@ class RestoreAndroidPluginsTest(unittest.TestCase):
         (self.effectcraft / "crates/engine/src/cmd").mkdir(parents=True)
         (self.effectcraft / "crates/ui-egui/src/menus").mkdir(parents=True)
         assets = self.effectcraft / "assets"
-        for folder in ("free-materials", "sapphire-compat", "rsmb-compat", "looks-compat"):
+        for folder in ("free-materials", "sapphire-compat", "rsmb-compat", "looks-compat", "frei0r"):
             (assets / folder).mkdir(parents=True)
         for name in ("light_leak.png", "film_burn.png", "anamorphic_flare.png", "halftone.png",
                      "gradient_wipe.png", "bokeh.png", "dust_scratches.png", "film_grain.png",
@@ -33,6 +33,11 @@ class RestoreAndroidPluginsTest(unittest.TestCase):
             (assets / "sapphire-compat" / name).write_bytes(b"fixture")
         (assets / "rsmb-compat/ec_rsmb_motion_blur.wasm").write_bytes(b"fixture")
         (assets / "looks-compat/ec_looks_studio.wasm").write_bytes(b"fixture")
+        (assets / "frei0r/GPL-2.0.txt").write_text("GNU GENERAL PUBLIC LICENSE", encoding="utf-8")
+        (assets / "frei0r/GPL-2.0-source.tar.gz").write_bytes(b"source archive fixture")
+        for name in ("ec_frei0r_brightness.wasm", "ec_frei0r_invert0r.wasm", "ec_frei0r_posterize.wasm",
+                     "ec_frei0r_threshold0r.wasm", "ec_frei0r_saturat0r.wasm", "ec_frei0r_contrast0r.wasm"):
+            (assets / "frei0r" / name).write_bytes(b"fixture")
 
         (self.effectcraft / "crates/host/Cargo.toml").write_text(
             'effectcraft-plugin = { workspace = true, features = ["wasm"] }\n'
@@ -85,10 +90,34 @@ SPECIAL = {"effectcraft": {"construct": "EffectcraftApp::new(effectcraft_host::s
         for name in ("ec_sapphire_glow.wasm", "ec_rsmb_motion_blur.wasm", "ec_looks_studio.wasm",
                      "light_leak.png", "LICENSE.txt"):
             self.assertIn(name, patched)
+        for name in ("ec_frei0r_brightness.wasm", "ec_frei0r_invert0r.wasm", "ec_frei0r_posterize.wasm",
+                     "ec_frei0r_threshold0r.wasm", "ec_frei0r_saturat0r.wasm", "ec_frei0r_contrast0r.wasm"):
+            self.assertIn(name, patched)
+        self.assertIn("Frei0r-GPL-2.0.txt", patched)
+        self.assertIn("../../../assets/frei0r/GPL-2.0.txt", patched)
+        self.assertIn("EFFECTCRAFT_ANDROID_FREI0R_GPL_SOURCE_V1", patched)
+        self.assertIn("Frei0r-GPL-2.0-source.tar.gz", patched)
+        self.assertIn("../../../assets/frei0r/GPL-2.0-source.tar.gz", patched)
         second = self.run_script()
         self.assertEqual(second.returncode, 0, second.stdout)
         self.assertEqual(target.read_text(encoding="utf-8"), patched)
         self.assertIn("already patched", second.stdout)
+
+    def test_refuses_partial_frei0r_bundle_when_marker_exists(self):
+        target = self.artcraft / "lib/launcher_generator.py"
+        first = self.run_script()
+        self.assertEqual(first.returncode, 0, first.stdout)
+        patched = target.read_text(encoding="utf-8")
+        damaged = patched.replace(
+            'include_bytes!("../../../assets/frei0r/ec_frei0r_brightness.wasm")',
+            'include_bytes!("../../../assets/frei0r/missing_brightness.wasm")',
+            1,
+        )
+        self.assertNotEqual(damaged, patched)
+        target.write_text(damaged, encoding="utf-8")
+        result = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("incomplete Frei0r GPL bundle", result.stdout)
 
     def test_refuses_unknown_modular_anchor(self):
         target = self.artcraft / "lib/launcher_generator.py"
