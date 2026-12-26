@@ -154,6 +154,11 @@ def main() -> None:
     root = Path(root_value).resolve()
     if not (root / "LICENSE").is_file():
         raise SystemExit("AbsentMotion source checkout is incomplete or missing its licence.")
+    # The native editor build uses editor-only mode: its editing page must remain
+    # byte-for-byte upstream except for the two explicitly removed cyclic chips.
+    if os.environ.get("ABSENTMOTION_EDITOR_ONLY") == "1":
+        patch_cyclic_curve_chips(root)
+        return
     patch_home(root)
     patch_cyclic_curve_chips(root)
 
