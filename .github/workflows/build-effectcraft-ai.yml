@@ -1076,6 +1076,11 @@ jobs:
           ref: 6983266305cbbed8930a15f2e7502315504ad460
           path: capcraft-forge
 
+      - name: Set up Python 3.11 for TOML inventory tooling
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Port CapCraft ReelFX and Concat WGSL into Ae's shared effect registry
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
