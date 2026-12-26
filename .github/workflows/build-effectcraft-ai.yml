@@ -3435,7 +3435,7 @@ jobs:
           # The builder stores jniLibs in its generated Android template directory,
           # not under apps/effectcraft-android. Verify the actual packaged .so below.
           echo "Verified the main EffectCraft Android launcher starts the native P2P transport."
-          grep -Fq "EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1" "$LAUNCHER_SRC"
+          grep -Fq "EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V2" "$LAUNCHER_SRC"
           grep -Fq "EFFECTCRAFT_ANDROID_AM_PORTRAIT_WORKSPACE_V1" source/effectcraft/crates/ui-egui/src/app/window.rs
           grep -Fq "AM 竖屏" source/effectcraft/crates/ui-egui/src/dock.rs
           grep -Fq "setWorkspacePortrait" "$P2P_ACTIVITY_DIR"/*.java
