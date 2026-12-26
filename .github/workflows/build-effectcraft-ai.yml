@@ -48,6 +48,7 @@ on:
       - '.github/workflows/validate-pr89-frei0r-carryover.yml'
       - 'vendor/frei0r/**'
       - '.github/scripts/expand_effect_plugin_capacity.py'
+      - '.github/scripts/apply_plugin_id_collision_import.py'
       - '.github/workflows/validate-plugin-capacity-expansion.yml'
       - '.github/scripts/gpuimage_compat_effects_pack.rs'
       - '.github/scripts/build_gpuimage_compat_pack.py'
@@ -957,6 +958,21 @@ jobs:
           grep -Eq '^[[:space:]]*240 241 242 243 244 245 246 247 248 249 250 251 252 253 254 255$' "$EFFECTCRAFT_DIR/crates/effects/src/plugin.rs"
 
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for this source-only APK rebuild.
+
+      - name: Apply duplicate effect-ID import aliases to the actual Android runtime
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          VENDOR_EFFECTCRAFT_DIR: ${{ github.workspace }}/build-assets/vendor/effectcraft
+        run: |
+          set -euo pipefail
+          python3 -m py_compile build-assets/.github/scripts/apply_plugin_id_collision_import.py
+          python3 build-assets/.github/scripts/apply_plugin_id_collision_import.py
+          python3 build-assets/.github/scripts/apply_plugin_id_collision_import.py
+          grep -Fq 'EFFECTCRAFT_IMPORT_ID_COLLISION_V1' "$EFFECTCRAFT_DIR/crates/effects/src/plugin.rs"
+          grep -Fq 'fn resolve_import_manifest(' "$EFFECTCRAFT_DIR/crates/effects/src/plugin.rs"
+          grep -Fq 'struct ImportedAliasPlugin' "$EFFECTCRAFT_DIR/crates/effects/src/plugin.rs"
+          cargo test -p effectcraft-effects import_id_tests --lib --manifest-path "$EFFECTCRAFT_DIR/Cargo.toml"
+          echo "Verified duplicate effect IDs receive safe import aliases in the actual Android EffectCraft runtime."
 
       - name: Integrate audited Nova native renderers into the shared Ae engine
         env:
