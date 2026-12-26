@@ -871,6 +871,7 @@ jobs:
             windows-compat/tools/patch_box64_box32_alloc_bionic.py \
             windows-compat/tools/pe_audit.py
           bash windows-compat/android-runtime/exec-bridge/tests/run_host_tests.sh
+          python3 .github/scripts/test_windows_compat_native_hook.py
 
       - name: Test final native-editor APK acceptance gate
         run: |
@@ -945,7 +946,7 @@ jobs:
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          dirname "$SDKMANAGER" >> "$GITHUB_PATH"
           # The hosted runner has the SDK already; accept package licenses without allowing
           # sdkmanager's interactive stdin / license prompt to abort this job.
           (yes || true) | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
@@ -1369,7 +1370,7 @@ jobs:
             --exclude='*/.gradle' --exclude='*/build' --exclude='*/target' \
             --exclude='*/vendor/ffmpeg' --exclude='*/vendor/sherpa-onnx' \
             -C native-sources absentmotion capcraft-forge
-          (cd "$OUT" && sha256sum *.aar *.tar.gz > SHA256SUMS)
+          (cd "$OUT" && sha256sum -- ./*.aar ./*.tar.gz > SHA256SUMS)
           find "$OUT" -maxdepth 2 -type f -printf '%p %s bytes\n' | sort
 
       - name: Upload the two verified editor AARs for the single Ae APK
@@ -2357,7 +2358,7 @@ jobs:
             --assets-dir "$EFFECTCRAFT_DIR/assets" \
             --bridge-java "$ARTCRAFT_DIR/templates/windows-compat-java/com/artcraft/effectcraft/WindowsCompatAndroidBridge.java"
           grep -Fq 'EFFECTCRAFT_ANDROID_WINDOWS_COMPAT_RUNTIME_V1' "$ARTCRAFT_DIR/templates/android/SafActivity.java"
-          grep -Fq 'init_android_windows_compat_bridge' "$ARTCRAFT_DIR/lib/build-common.sh"
+          grep -Fq 'init_android_windows_compat_bridge' "$ARTCRAFT_DIR/lib/launcher_generator.py"
           grep -Fq 'libeffectcraft-exec.so' "$ARTCRAFT_DIR/lib/build-common.sh"
 
       - name: Route QQ downloads to the plug-in importer and QQ receive folder
