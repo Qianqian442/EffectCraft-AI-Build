@@ -106,7 +106,7 @@ def load_manifest(source: str, name: str, expected_id: str) -> dict:
                           "gpuimage_adaptive_threshold": 4, "gpuimage_lbp": 4,
                           "gpuimage_polka_dot": 5, "gpuimage_perlin": 13,
                           "gpuimage_threshold_sketch": 4, "gpuimage_tilt_shift": 6}
-    if flattened != expected_flattened:
+    if flattened != expected_flattened[name]:
         raise SystemExit(f"参数布局不匹配：{name}，清单={flattened}，渲染器={expected_flattened}")
     return data
 
