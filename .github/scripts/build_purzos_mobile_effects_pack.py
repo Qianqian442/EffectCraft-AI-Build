@@ -174,7 +174,7 @@ def main() -> None:
         if builder.count(log_statement) != 1:
             raise SystemExit("无法唯一定位 Android 插件自动加载入口")
         log_position = builder.index(log_statement)
-        line_start = builder.rfind("\\n", 0, log_position) + 1
+        line_start = builder.rfind("\n", 0, log_position) + 1
         indent = builder[line_start:log_position]
         if indent.strip():
             raise SystemExit("Android 插件自动加载日志行缩进异常，拒绝注入")
@@ -192,7 +192,7 @@ if let Err(error) = std::fs::write(
     log::warn!("Could not install purzOS OFX catalog: {error}");
 }
 """ + log_statement
-        replacement = license_block.replace("\\n", "\\n" + indent)
+        replacement = license_block.replace("\n", "\n" + indent)
         builder = builder[:line_start] + indent + replacement + builder[log_position + len(log_statement):]
         builder_path.write_text(builder, encoding="utf-8")
     else:
