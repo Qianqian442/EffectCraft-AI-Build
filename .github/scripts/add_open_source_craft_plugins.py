@@ -96,7 +96,7 @@ def main() -> None:
         if any(f"assets/craft-plugins/{filename}" in generator for filename, _ in MODULES):
             raise SystemExit("CraftPlugins entries exist without the bundle marker; refusing duplicate insertion")
         module_entries = "".join(
-            f'        ("{filename}", include_bytes!("../../../assets/craft-plugins/{filename}")),\\n'
+            f'        ("{filename}", include_bytes!("../../../assets/craft-plugins/{filename}")),\n'
             for filename, _ in MODULES
         )
         generator = (
