@@ -54,6 +54,7 @@ on:
       - '.github/scripts/build_gpuimage_compat_pack.py'
       - '.github/workflows/validate-gpuimage-compat.yml'
       - '.github/scripts/add_open_source_craft_plugins.py'
+      - 'tests/test_add_open_source_craft_plugins.py'
       - '.github/scripts/add_plugin_import_button.py'
       - '.github/scripts/add_zip_plugin_support.py'
       - '.github/scripts/add_desktop_plugin_package_support.py'
@@ -2059,7 +2060,8 @@ jobs:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
           CRAFT_PLUGINS_DIR: ${{ github.workspace }}/craft-plugins-source
         run: |
-          python3 -m py_compile build-assets/.github/scripts/add_open_source_craft_plugins.py
+          python3 -m py_compile build-assets/.github/scripts/add_open_source_craft_plugins.py build-assets/tests/test_add_open_source_craft_plugins.py
+          python3 build-assets/tests/test_add_open_source_craft_plugins.py
           python3 build-assets/.github/scripts/add_open_source_craft_plugins.py
 
 
