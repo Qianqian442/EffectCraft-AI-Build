@@ -279,10 +279,6 @@ internal fun UpdateSettings(settings: AppSettings) {
         if "openUri(" in source or "found.discord" in source:
             raise SystemExit("The embedded AM settings drawer still exposes external support links.")
         drawer.write_text(source, encoding="utf-8")
-    drawer_check = drawer.read_text(encoding="utf-8")
-    if 'Text("AbsentMotion"' in drawer_check or "Updates.check(" in drawer_check or "settings.autoUpdateCheck" in drawer_check:
-        raise SystemExit("The embedded AM settings drawer still exposes a standalone identity/updater control.")
-
     # About screen keeps licence and compatibility information, but all external
     # brand/community destinations are removed from the embedded native layout.
     about = root / "shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt"
@@ -403,6 +399,10 @@ private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
         source = source[:a] + replacement + source[b:]
         drawer.write_text(source, encoding="utf-8")
 
+    drawer_check = drawer.read_text(encoding="utf-8")
+    if 'Text("AbsentMotion"' in drawer_check or "Updates.check(" in drawer_check or "settings.autoUpdateCheck" in drawer_check:
+        raise SystemExit("The embedded AM settings drawer still exposes a standalone identity/updater control.")
+
 
 def patch_update_runtime(root: Path) -> None:
     activity = root / "android/src/main/kotlin/app/absentmotion/MainActivity.kt"
@@ -521,30 +521,39 @@ internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
 internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit // """ + MARKER
     if "internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit" not in source:
         source = replace_once(source, old_hint, new_hint, "disable standalone AM update link hint")
-    start = "@Composable\ninternal fun UpdateAskDialog(settings: AppSettings) {"
-    end = "\n@Composable\ninternal fun WideUpdateCard"
-    a = source.find(start)
-    b = source.find(end, a + len(start)) if a >= 0 else -1
-    if a < 0 or b < 0:
-        raise SystemExit("Cannot safely locate UpdateAskDialog() in the pinned source.")
-    if MARKER not in source[a:b]:
+    # Idempotent: the workflow deliberately applies this transformation twice.
+    # Recognize our exact replacement before attempting to locate the upstream body.
+    prompt_marker = "Ae owns update preference prompts."
+    if prompt_marker not in source:
+        start_pattern = re.compile(r"(?m)^\s*@Composable\s+internal\s+fun\s+UpdateAskDialog\s*\(\s*settings\s*:\s*AppSettings\s*\)\s*\{")
+        end_pattern = re.compile(r"(?m)^\s*@Composable\s+internal\s+fun\s+WideUpdateCard\b")
+        starts = list(start_pattern.finditer(source))
+        if len(starts) != 1:
+            raise SystemExit(f"Cannot safely locate UpdateAskDialog() declaration: found {len(starts)}.")
+        a = starts[0].start()
+        ends = [m for m in end_pattern.finditer(source, starts[0].end())]
+        if not ends:
+            raise SystemExit("Cannot safely locate the declaration following UpdateAskDialog().")
+        b = ends[0].start()
         replacement = """// """ + MARKER + """: Ae owns update preference prompts.
 @Composable
 @Suppress("UNUSED_PARAMETER")
 internal fun UpdateAskDialog(settings: AppSettings) = Unit
+
 """
         source = source[:a] + replacement + source[b:]
     update.write_text(source, encoding="utf-8")
 
     dialog = root / "android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt"
     source = dialog.read_text(encoding="utf-8")
-    start = "@Composable\ninternal fun UpdateDialog() {"
-    end = "\nprivate fun rememberUpdateNotifyAsk"
-    a = source.find(start)
-    b = source.find(end, a + len(start)) if a >= 0 else -1
-    if a < 0 or b < 0:
-        raise SystemExit("Cannot safely locate UpdateDialog() in the pinned source.")
-    if MARKER not in source[a:b]:
+    update_dialog_marker = "embedded AM does not download or install application APKs."
+    if update_dialog_marker not in source:
+        start = "@Composable\ninternal fun UpdateDialog() {"
+        end = "\nprivate fun rememberUpdateNotifyAsk"
+        a = source.find(start)
+        b = source.find(end, a + len(start)) if a >= 0 else -1
+        if a < 0 or b < 0:
+            raise SystemExit("Cannot safely locate UpdateDialog() in the pinned source.")
         replacement = """// """ + MARKER + """: embedded AM does not download or install application APKs.
 @Composable
 internal fun UpdateDialog() = Unit
