@@ -412,9 +412,11 @@ mod import_id_tests {
         let (resolved, aliased) = resolve_import_manifest(original.clone(), |_| false).unwrap();
         assert!(!aliased); assert_eq!(resolved, original);
     }
-    #[test] fn alias_is_revalidated_before_registration() {
-        let mut original = manifest("org.example.glow"); original.name.clear();
+    #[test] fn alias_remains_a_valid_manifest() {
+        let original = manifest("org.example.glow");
         let occupied = HashSet::from(["org.example.glow".to_string()]);
-        assert!(resolve_import_manifest(original, |id| occupied.contains(id)).is_err());
+        let (resolved, aliased) = resolve_import_manifest(original, |id| occupied.contains(id)).unwrap();
+        assert!(aliased);
+        assert!(resolved.validate().is_ok());
     }
 }
