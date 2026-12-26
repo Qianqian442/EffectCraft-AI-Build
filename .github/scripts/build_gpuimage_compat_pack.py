@@ -209,7 +209,10 @@ def main() -> None:
     }
     (output / "bundle.json").write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    builder_path = artcraft / "lib" / "build-common.sh"
+    # The pinned v0.7.x builder generates launcher Rust from this Python template.
+    builder_path = artcraft / "lib" / "launcher_generator.py"
+    if not builder_path.is_file():
+        builder_path = artcraft / "lib" / "build-common.sh"
     builder = builder_path.read_text(encoding="utf-8")
     required_version = f'const BUILTIN_EFFECTS_VERSION: &str = "{BUILTIN_VERSION}";'
     if required_version not in builder:
