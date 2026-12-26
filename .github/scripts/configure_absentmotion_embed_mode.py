@@ -284,10 +284,16 @@ internal fun UpdateSettings(settings: AppSettings) {
             '        "app" -> AppCard { onOpen("whatsNew") }',
             "remove AppSettings dependency from embedded app identity card",
         )
-        card_start = "@Composable\nprivate fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {"
-        card_end = "\n@Composable\nprivate fun Pill("
-        card_a = source.find(card_start)
-        card_b = source.find(card_end, card_a + len(card_start)) if card_a >= 0 else -1
+        # Normalize checkout line endings, then find the surrounding composables safely.
+        source = source.replace("\r\n", "\n").replace("\r", "\n")
+        card_match = re.search(r"(?m)^@Composable\s+private fun AppCard\(settings: AppSettings, onWhatsNew: \(\) -> Unit\) \{", source)
+        if card_match is None:
+            raise SystemExit("Cannot safely locate embedded AM AppCard() signature.")
+        pill_match = re.search(r"(?m)^@Composable\s+private fun Pill\(", source[card_match.end():])
+        if pill_match is None:
+            raise SystemExit("Cannot safely locate SettingsDrawer Pill() after AppCard().")
+        card_a = card_match.start()
+        card_b = card_match.end() + pill_match.start()
         if card_a < 0 or card_b < 0:
             raise SystemExit("Cannot safely locate embedded AM AppCard().")
         if "AE_AM_EMBEDDED_APP_CARD_V1" not in source[card_a:card_b]:
