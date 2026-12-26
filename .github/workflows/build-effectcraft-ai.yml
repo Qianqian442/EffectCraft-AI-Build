@@ -1416,6 +1416,7 @@ jobs:
           path: build-assets
 
       # [reuse-runtime-artifacts] Reuse the checksum-verified AM/CapCraft AARs and runtime bundles from run 51924577136; never rebuild these pinned modules for this integration-only change.
+      # AM source-fidelity validation now rejects the retired Ae-owned AM editor imitation.
       - name: Download genuine native editor AARs and source obligations
         uses: actions/download-artifact@v4
         with:
