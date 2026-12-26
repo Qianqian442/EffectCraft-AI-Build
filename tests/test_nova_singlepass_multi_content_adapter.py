@@ -227,9 +227,9 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         )
         self.assertTrue(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
 
-    def test_rejects_non_content_src_type(self):
+    def test_rejects_unsupported_src_type(self):
         xml = ET.fromstring(
-            '<effect><params><texture id="inputImg" srcType="comp"/></params></effect>'
+            '<effect><params><texture id="inputImg" srcType="unsupported"/></params></effect>'
         )
         self.assertFalse(
             runtime.is_auto_gles_candidate(
