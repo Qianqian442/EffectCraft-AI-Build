@@ -1414,6 +1414,20 @@ jobs:
           PY
           git -C absentmotion diff --check
 
+      - name: Upload Nova effect import diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ae-Nova-Effect-Import-Reports
+          path: |
+            ${{ runner.temp }}/nova-catalog/nova-import-report.json
+            ${{ runner.temp }}/nova-catalog/nova-effect-execution-plan.json
+            ${{ runner.temp }}/nova-am-sksl/native_am_sksl_validation.json
+            ${{ runner.temp }}/nova-am-first-import.json
+            absentmotion/NOVA-EFFECTS-IMPORT-REPORT.json
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Patch native AM external navigation and trim home navigation
         env:
           ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
