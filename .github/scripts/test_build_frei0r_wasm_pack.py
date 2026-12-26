@@ -37,9 +37,9 @@ def main() -> None:
     # Minimal valid module with one memory and one function export, but no
     # memory export (the shape produced by LLVM 14 without --export-memory).
     wasm = (
-        b"\\0asm\\x01\\0\\0\\0"
-        + b"\\x05\\x03\\x01\\x00\\x01"
-        + b"\\x07\\x05\\x01\\x01f\\x00\\x00"
+        b"\0asm\x01\0\0\0"
+        + b"\\x05\\x03\x01\\x00\x01"
+        + b"\x07\\x05\x01\x01f\\x00\\x00"
     )
     patched = MODULE.ensure_memory_export(wasm)
     assert exports(patched) == {"f": (0, 0), "memory": (2, 0)}
