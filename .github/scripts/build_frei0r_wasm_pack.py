@@ -95,6 +95,66 @@ def parse_name(data: bytes, offset: int) -> tuple[str, int]:
     return data[offset:end].decode("utf-8"), end
 
 
+def encode_leb(value: int) -> bytes:
+    if value < 0:
+        raise ValueError("LEB128 values must be non-negative")
+    encoded = bytearray()
+    while True:
+        byte = value & 0x7F
+        value >>= 7
+        if value:
+            encoded.append(byte | 0x80)
+        else:
+            encoded.append(byte)
+            return bytes(encoded)
+
+
+def ensure_memory_export(data: bytes) -> bytes:
+    """Export the module's single linear memory even with older LLVM wasm-ld."""
+    if len(data) < 8 or data[:8] != b"\\0asm\\x01\\0\\0\\0":
+        raise SystemExit("Cannot add memory export to an invalid WebAssembly module")
+    offset = 8
+    memory_found = False
+    export_section = None
+    while offset < len(data):
+        section_start = offset
+        section_id = data[offset]
+        offset += 1
+        section_size, payload_start = read_leb(data, offset)
+        section_end = payload_start + section_size
+        if section_end > len(data):
+            raise SystemExit("Truncated WebAssembly section while exporting memory")
+        payload = data[payload_start:section_end]
+        if section_id == 5:
+            count, _ = read_leb(payload, 0)
+            memory_found = count > 0
+        elif section_id == 7:
+            count, cursor = read_leb(payload, 0)
+            for _ in range(count):
+                name, cursor = parse_name(payload, cursor)
+                if cursor >= len(payload):
+                    raise SystemExit("Malformed WebAssembly export section")
+                kind = payload[cursor]
+                cursor += 1
+                _, cursor = read_leb(payload, cursor)
+                if name == "memory" and kind == 2:
+                    return data
+            export_section = (section_start, section_end, payload, cursor, count)
+        offset = section_end
+
+    if not memory_found:
+        raise SystemExit("WebAssembly module has no linear memory section")
+    if export_section is None:
+        raise SystemExit("WebAssembly module has no export section for the memory export")
+
+    section_start, section_end, payload, entries_end, count = export_section
+    # Export index zero is the sole linear memory in this single-memory module.
+    memory_entry = encode_leb(6) + b"memory" + b"\\x02" + encode_leb(0)
+    new_payload = encode_leb(count + 1) + payload[read_leb(payload, 0)[1]:entries_end] + memory_entry
+    new_section = b"\\x07" + encode_leb(len(new_payload)) + new_payload
+    return data[:section_start] + new_section + data[section_end:]
+
+
 def validate_wasm(path: Path, effect_id: str) -> dict:
     data = path.read_bytes()
     if len(data) < 512 or data[:8] != b"\0asm\x01\0\0\0":
@@ -195,7 +255,6 @@ def build_one(clang: str, root: Path, source_root: Path, output: Path, item: dic
             str(source_root / "adapter" / "ae_frei0r_wasm_adapter.c"),
             str(source),
             "-Wl,--no-entry",
-            "-Wl,--export-memory",
             "-Wl,--export=ec_api_version",
             "-Wl,--export=ec_manifest_ptr",
             "-Wl,--export=ec_manifest_len",
@@ -209,6 +268,7 @@ def build_one(clang: str, root: Path, source_root: Path, output: Path, item: dic
         print("Building frei0r source:", item["id"])
         subprocess.run(command, check=True)
 
+    target.write_bytes(ensure_memory_export(target.read_bytes()))
     record = validate_wasm(target, item["id"])
     record["name"] = item["name"]
     record["source"] = f"dyne/frei0r@{UPSTREAM_COMMIT}:{item['source']}"
