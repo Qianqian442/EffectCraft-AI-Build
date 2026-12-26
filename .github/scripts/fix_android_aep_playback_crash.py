@@ -141,6 +141,30 @@ fn effectcraft_preview_worker_threads(reported: Option<usize>, _android: bool) -
             raise SystemExit("Android GPU preview budget was not applied at cache initialization.")
         frames_path.write_text(frames, encoding="utf-8")
 
+    # Keep the default CPU frame-cache budget uncapped even when an earlier
+    # performance-profile patch was skipped or a later patch rewrote frames.rs.
+    # This is deliberately outside the V2 marker guard so reruns repair drift.
+    default_budget_prefix = "const RAM_PREVIEW_DEFAULT_BUDGET: usize ="
+    default_budget_lines = [line for line in frames.splitlines() if line.startswith(default_budget_prefix)]
+    if len(default_budget_lines) > 1:
+        raise SystemExit("Expected at most one RAM_PREVIEW_DEFAULT_BUDGET declaration.")
+    if default_budget_lines:
+        frames = frames.replace(
+            default_budget_lines[0],
+            "const RAM_PREVIEW_DEFAULT_BUDGET: usize = usize::MAX;",
+            1,
+        )
+    else:
+        desktop_gpu_anchor = "const DESKTOP_GPU_BUDGET: usize = 1 << 30;"
+        if frames.count(desktop_gpu_anchor) != 1:
+            raise SystemExit("Could not uniquely locate the Android preview-cache default-budget insertion point.")
+        frames = frames.replace(
+            desktop_gpu_anchor,
+            "const RAM_PREVIEW_DEFAULT_BUDGET: usize = usize::MAX;\\n" + desktop_gpu_anchor,
+            1,
+        )
+    frames_path.write_text(frames, encoding="utf-8")
+
     cache_prefs_marker = "EFFECTCRAFT_ANDROID_RAM_RESERVATION_CAP_V1"
     if cache_prefs_marker not in cache_prefs:
         old_reserved = "            let reserved = (self.memory.ram_reserved_gb as u64) << 30;"
