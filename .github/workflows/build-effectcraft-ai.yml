@@ -1105,6 +1105,28 @@ jobs:
           grep -Fq 'EFFECTCRAFT_CAPCRAFT_CONCAT_WGSL_V1' "$EFFECTCRAFT_DIR/crates/effects/src/community_capcraft_concat.rs"
           git -C "$EFFECTCRAFT_DIR" diff --check
           cd "$EFFECTCRAFT_DIR"
+          # Community effect imports extend the pinned registry after checkout. Refresh its
+          # generated catalogue and keep the upstream README's effect counts in sync before
+          # running the full crate suite; never skip or weaken the catalogue tests.
+          UPDATE_DOCS=1 cargo test -p effectcraft-effects --lib effects_doc_is_current
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path.cwd()
+          docs = (root / "docs/effects.md").read_text(encoding="utf-8")
+          match = re.search(r"EffectCraft ships (\d+) effects", docs)
+          if not match:
+              raise SystemExit("Generated effects catalogue does not contain its registry count.")
+          count = match.group(1)
+          readme_path = root / "README.md"
+          readme = readme_path.read_text(encoding="utf-8")
+          updated, replacements = re.subn(r"\b\d+(?=\s+effects\b)", count, readme)
+          if replacements == 0:
+              raise SystemExit("README has no effect-count references to synchronize.")
+          readme_path.write_text(updated, encoding="utf-8")
+          print(f"Synchronized {replacements} README effect-count reference(s) to {count}.")
+          PY
           cargo test -p effectcraft-effects
           cargo check -p effectcraft-engine
           echo "Validated native CapCraft ReelFX and supported Concat WGSL adapters in the shared Ae registry."
