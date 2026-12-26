@@ -171,6 +171,31 @@ jobs:
           # Skia's POSIX implementation on this Ubuntu runner before compiling.
           python3 - <<'PY'
           from pathlib import Path
+          script = Path("absentmotion/tools/sksl_check/build.sh")
+          text = script.read_text(encoding="utf-8")
+          mac = "src/utils/SkGetExecutablePath_mac.cpp"
+          linux = "src/utils/SkGetExecutablePath_linux.cpp"
+          skia = Path("absentmotion/third_party/skia")
+          if mac not in text:
+              raise SystemExit("pinned SkSL build script no longer contains the expected platform source")
+          if not (skia / linux).is_file():
+              raise SystemExit("pinned Skia checkout has no POSIX executable-path implementation")
+          script.write_text(text.replace(mac, linux), encoding="utf-8")
+          PY
+          bash absentmotion/tools/sksl_check/build.sh
+          test -x absentmotion/build/sksl_check/sksl_check
+
+      - name: Run native AM parameter and uniform lint on every converted effect
+        shell: bash
+        run: |
+          set -euo pipefail
+          VALIDATOR="$RUNNER_TEMP/nova-am-lint"
+          mkdir -p "$VALIDATOR/tools" "$VALIDATOR/shared/assets/effects"
+          cp absentmotion/tools/effect_lint.py "$VALIDATOR/tools/"
+          cp "$RUNNER_TEMP/nova-am-validated-effects/"*.json "$VALIDATOR/shared/assets/effects/"
+          # Nova selector controls are intentionally represented by integer SkSL uniforms.
+          python3 - "$VALIDATOR/tools/effect_lint.py" <<'PY'
+          from pathlib import Path
           import re
           import sys
           path = Path(sys.argv[1])
