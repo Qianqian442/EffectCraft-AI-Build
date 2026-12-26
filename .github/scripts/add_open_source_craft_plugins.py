@@ -30,6 +30,7 @@ EXPORTED_SYMBOLS = (
     b"ec_render",
 )
 
+
 def replace_once(source: str, old: str, new: str, label: str) -> str:
     if new in source:
         return source
@@ -48,7 +49,8 @@ def main() -> None:
 
     readme = (upstream / "README.md").read_text(encoding="utf-8")
     license_source = upstream / "LICENSE"
-    if "API-v1" not in readme or "MIT License" not in license_source.read_text(encoding="utf-8"):
+    license_text = license_source.read_text(encoding="utf-8")
+    if "API-v1" not in readme or "MIT License" not in license_text:
         raise SystemExit("The pinned CraftPlugins source does not match the expected API-v1/MIT project")
 
     dist = upstream / "dist"
@@ -71,16 +73,20 @@ def main() -> None:
         (output / filename).write_bytes(data)
         records.append((filename, effect_id, len(data), hashlib.sha256(data).hexdigest()))
 
-    (output / "LICENSE").write_text(license_source.read_text(encoding="utf-8"), encoding="utf-8")
+    (output / "LICENSE").write_text(license_text, encoding="utf-8")
 
-    builder_path = artcraft / "lib" / "build-common.sh"
+    # The pinned builder generates the NativeActivity Rust source from this Python template.
+    # Patch the generator, not build-common.sh (which only invokes the generator in v0.7.x).
+    builder_path = artcraft / "lib" / "launcher_generator.py"
+    if not builder_path.is_file():
+        raise SystemExit(f"Missing pinned Android launcher generator: {builder_path}")
     builder = builder_path.read_text(encoding="utf-8")
     if MARKER not in builder:
         builder = replace_once(
             builder,
-            'let bundled_modules: [(&str, &[u8]); 13] = [',
-            'let bundled_modules: &[(&str, &[u8])] = &[',
-            "built-in WASM module array length",
+            "let bundled_modules: [(&str, &[u8]); 13] = [",
+            "let bundled_modules: &[(&str, &[u8])] = &[",
+            "built-in WASM module array declaration",
         )
         module_entries = "".join(
             f'            ("{filename}", include_bytes!("../../../assets/craft-plugins/{filename}")),\n'
@@ -88,18 +94,10 @@ def main() -> None:
         )
         builder = replace_once(
             builder,
-            '            ("ec_looks_studio.wasm", include_bytes!("../../../assets/looks-compat/ec_looks_studio.wasm")),\n            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n        ];',
-            '            ("ec_looks_studio.wasm", include_bytes!("../../../assets/looks-compat/ec_looks_studio.wasm")),\n'
-            f'{module_entries}'
-            '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
-            '        ];',
-            "built-in WASM module array insertion",
-        )
-        builder = replace_once(
-            builder,
-            'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";',
-            'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";',
-            "built-in effects cache version",
+            '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n',
+            module_entries
+            + '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n',
+            "built-in WASM module insertion point",
         )
         builder = replace_once(
             builder,
@@ -118,13 +116,20 @@ def main() -> None:
         builder_path.write_text(builder, encoding="utf-8")
     else:
         required = [
-            'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";',
+            "let bundled_modules: &[(&str, &[u8])] = &[",
             '("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm"))',
+            "EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1",
         ]
-        required.extend(f'include_bytes!("../../../assets/craft-plugins/{filename}")' for filename, _ in MODULES)
+        required.extend(
+            f'include_bytes!("../../../assets/craft-plugins/{filename}")'
+            for filename, _ in MODULES
+        )
         missing = [item for item in required if item not in builder]
         if missing:
-            raise SystemExit("CraftPlugins bundle marker exists but expected entries are missing: " + "; ".join(missing))
+            raise SystemExit(
+                "CraftPlugins bundle marker exists but expected entries are missing: "
+                + "; ".join(missing)
+            )
 
     print(f"Bundled {len(records)} prebuilt EffectCraft API-v1 CraftPlugins modules from {UPSTREAM_COMMIT}:")
     for filename, effect_id, size, digest in records:
