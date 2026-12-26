@@ -276,6 +276,41 @@ internal fun UpdateSettings(settings: AppSettings) {
             'internal fun quickGap(last: String?, id: String): Boolean = last != null',
             "remove Discord-specific drawer spacing",
         )
+        # The drawer's app card is a second, separate updater surface from
+        # UpdateSettings. Keep local release notes/version only; Ae owns updates.
+        source = replace_once(
+            source,
+            '        "app" -> AppCard(settings) { onOpen("whatsNew") }',
+            '        "app" -> AppCard { onOpen("whatsNew") }',
+            "remove AppSettings dependency from embedded app identity card",
+        )
+        card_start = "@Composable\nprivate fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {"
+        card_end = "\n@Composable\nprivate fun Pill("
+        card_a = source.find(card_start)
+        card_b = source.find(card_end, card_a + len(card_start)) if card_a >= 0 else -1
+        if card_a < 0 or card_b < 0:
+            raise SystemExit("Cannot safely locate embedded AM AppCard().")
+        if "AE_AM_EMBEDDED_APP_CARD_V1" not in source[card_a:card_b]:
+            replacement = """@Composable
+private fun AppCard(onWhatsNew: () -> Unit) {
+    // AE_AM_EMBEDDED_APP_CARD_V1: no independent updater or app identity in Ae.
+    val context = LocalContext.current
+    val version = app.absentmotion.platform.appVersion().trim()
+    val notes = remember { WhatsNewNotes.currentName(context) != null }
+    Column(Modifier.padding(horizontal = 6.dp).fillMaxWidth().clip(PanelShape).background(PanelColor).padding(start = 12.dp, end = 10.dp, top = 10.dp, bottom = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Column(Modifier.widthIn(max = 160.dp).padding(end = 8.dp)) {
+                Text("am布局", color = Am.HomeInk, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                if (version.isNotEmpty()) Text(stringResource(R.string.about_version, version), color = Am.HomeMid, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (notes) Pill(stringResource(R.string.settings_whats_new), Am.Card, Am.HomeInk, onClick = onWhatsNew)
+        }
+    }
+}
+"""
+            source = source[:card_a] + replacement + source[card_b:]
+        if "Updates.check(" in source or "settings.autoUpdateCheck" in source or 'Text("AbsentMotion"' in source:
+            raise SystemExit("The embedded AM app card still contains an independent updater/identity.")
         if "openUri(" in source or "found.discord" in source:
             raise SystemExit("The embedded AM settings drawer still exposes external support links.")
         drawer.write_text(source, encoding="utf-8")
