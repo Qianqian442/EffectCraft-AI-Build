@@ -1833,7 +1833,7 @@ for expected in ("a.y>>uint(n)", "s<<uint((32-n))", "uint(n)<<uint(20)", "s>>uin
     if expected not in shift_probe_text:
         raise SystemExit(f"unsigned shift/constant normalization missing {expected}: {shift_probe_text}")
 scope_probe = convert.translate(
-    "uvec2 shiftUnsigned(uvec2 a, int n) { return uvec2(a.x >> n, a.y << (32-n)); } int shiftSigned(int a, int n) { return a >> n; }",
+    "uvec2 shiftUnsigned(uvec2 a, int n) { return uvec2(a.x >> n, a.y << (32-n)); } int shiftSigned(int a, int n) { return a >> n; } void main() { uvec2 r = shiftUnsigned(uvec2(1), 2); int q = shiftSigned(8, 1); _ac_out = float4(float(r.x) + float(q)); }",
     {}, set(), [], {},
 )
 scope_probe_text = "".join(scope_probe.toks)
