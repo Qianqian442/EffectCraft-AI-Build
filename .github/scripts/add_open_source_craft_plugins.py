@@ -73,59 +73,73 @@ def main() -> None:
 
     (output / "LICENSE").write_text(license_source.read_text(encoding="utf-8"), encoding="utf-8")
 
-    builder_path = artcraft / "lib" / "build-common.sh"
-    builder = builder_path.read_text(encoding="utf-8")
-    if MARKER not in builder:
-        # The Android startup patch can already have converted the original fixed-size
-        # array to a larger array (13 existing modules + the frei0r source batch).
-        # Accept either representation and normalize to a Rust slice before insertion.
+    # The pinned Android launcher embeds its EffectCraft session bootstrap in
+    # launcher_generator.py; build-common.sh is not part of this source revision.
+    generator_path = artcraft / "lib" / "launcher_generator.py"
+    generator = generator_path.read_text(encoding="utf-8")
+    if MARKER not in generator:
         import re
-        builder, array_count = re.subn(
-            r'let bundled_modules: \[\(&str, &\[u8\]\); \d+\] = \[',
-            'let bundled_modules: &[(&str, &[u8])] = &[',
-            builder,
-            count=1,
-        )
-        if array_count == 0 and 'let bundled_modules: &[(&str, &[u8])] = &[' not in builder:
-            raise SystemExit("Could not find the Android bundled WASM module list")
-
+        array_pattern = r'let bundled_modules: \[\(&str, &\[u8\]\); (\d+)\] = \['
+        match = re.search(array_pattern, generator)
+        if match is None:
+            raise SystemExit("Could not find the Android bundled WASM module list in launcher_generator.py")
+        count = int(match.group(1))
+        if count != 19:
+            raise SystemExit(f"Unexpected Android built-in WASM module count: {count}; expected 19")
+        array_start = match.end()
+        array_end = generator.find("    ];", array_start)
+        if array_end < 0:
+            raise SystemExit("Could not find the end of the Android bundled WASM module list")
+        existing_array = generator[array_start:array_end]
+        if "ec_sapphire_textureflux.wasm" not in existing_array:
+            raise SystemExit("Android bundled WASM list does not contain the expected final compatibility module")
+        if any(f"assets/craft-plugins/{filename}" in generator for filename, _ in MODULES):
+            raise SystemExit("CraftPlugins entries exist without the bundle marker; refusing duplicate insertion")
         module_entries = "".join(
-            f'            ("{filename}", include_bytes!("../../../assets/craft-plugins/{filename}")),\n'
+            f'        ("{filename}", include_bytes!("../../../assets/craft-plugins/{filename}")),\\n'
             for filename, _ in MODULES
         )
-        insertion_anchor = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
-        if insertion_anchor not in builder:
-            raise SystemExit("Could not find the final built-in module entry for CraftPlugins insertion")
-        if any(f'assets/craft-plugins/{filename}' in builder for filename, _ in MODULES):
-            raise SystemExit("CraftPlugins entries are present without the bundle marker; refusing to duplicate them")
-        builder = builder.replace(insertion_anchor, module_entries + insertion_anchor, 1)
-
-        if not re.search(r'const BUILTIN_EFFECTS_VERSION: &str = "[^"]+";', builder):
-            raise SystemExit("Android built-in plug-in cache version declaration is missing")
-        builder = replace_once(
-            builder,
-            '        log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());',
-            '''        // EFFECTCRAFT_ANDROID_CRAFTPLUGINS_BUNDLE_V1
-        // Preserve the MIT license notice next to the bundled third-party WASM modules.
-        if let Err(error) = std::fs::write(
-            plugins_dir.join("CraftPlugins-MIT-LICENSE.txt"),
-            include_str!("../../../assets/craft-plugins/LICENSE"),
-        ) {
-            log::warn!("Could not write CraftPlugins MIT license notice: {error}");
-        }
-        log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());''',
-            "CraftPlugins MIT license installation",
+        generator = (
+            generator[:match.start()]
+            + f'let bundled_modules: [(&str, &[u8]); {count + len(MODULES)}] = ['
+            + generator[array_start:array_end]
+            + module_entries
+            + generator[array_end:]
         )
-        builder_path.write_text(builder, encoding="utf-8")
+        version_pattern = r'const BUILTIN_EFFECTS_VERSION: &str = "([^"]+)";'
+        version_match = re.search(version_pattern, generator)
+        if version_match is None:
+            raise SystemExit("Android built-in plug-in cache version declaration is missing")
+        old_version = version_match.group(1)
+        pieces = old_version.split(".")
+        try:
+            pieces[-1] = str(int(pieces[-1]) + 1)
+        except (ValueError, IndexError):
+            raise SystemExit(f"Cannot safely advance built-in plug-in cache version: {old_version}")
+        new_version = ".".join(pieces)
+        generator = generator[:version_match.start(1)] + new_version + generator[version_match.end(1):]
+        license_anchor = '    log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V2: scanning {}", plugins_dir.display());'
+        if generator.count(license_anchor) != 1:
+            raise SystemExit("Could not find the Android plug-in autoload point for the CraftPlugins MIT notice")
+        license_code = '''    // EFFECTCRAFT_ANDROID_CRAFTPLUGINS_BUNDLE_V1
+    // Preserve the upstream MIT license notice beside the installed third-party modules.
+    if let Err(error) = std::fs::write(
+        plugins_dir.join("CraftPlugins-MIT-LICENSE.txt"),
+        include_str!("../../../assets/craft-plugins/LICENSE"),
+    ) {
+        log::warn!("Could not write CraftPlugins MIT license notice: {error}");
+    }
+'''
+        generator = generator.replace(license_anchor, license_code + license_anchor, 1)
+        generator_path.write_text(generator, encoding="utf-8")
     else:
         required = [
             f'include_bytes!("../../../assets/craft-plugins/{filename}")'
             for filename, _ in MODULES
         ]
-        missing = [item for item in required if item not in builder]
+        missing = [item for item in required if item not in generator]
         if missing:
             raise SystemExit("CraftPlugins bundle marker exists but expected entries are missing: " + "; ".join(missing))
-
     print(f"Bundled {len(records)} prebuilt EffectCraft API-v1 CraftPlugins modules from {UPSTREAM_COMMIT}:")
     for filename, effect_id, size, digest in records:
         print(f"  {filename}: {effect_id}, {size} bytes, sha256={digest}")
