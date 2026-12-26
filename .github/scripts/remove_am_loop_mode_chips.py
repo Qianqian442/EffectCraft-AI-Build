@@ -30,6 +30,6 @@ if source.count(row) != 1:
     raise SystemExit("Expected exactly one Repeat/Ping-Pong chip row; refusing unsafe patch")
 
 source = source.replace(decls, "", 1)
-source = source.replace(row, "                    // " + marker + ": loop mode selector hidden; Repeat remains the default.\\n", 1)
+source = source.replace(row, "                    // " + marker + ": loop mode selector hidden; Repeat remains the default.\n", 1)
 path.write_text(source, encoding="utf-8")
 print("Removed only the Repeat/Ping-Pong chips from the loop-curve sheet; default Repeat behavior retained.")
