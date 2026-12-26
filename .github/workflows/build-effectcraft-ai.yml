@@ -2384,8 +2384,8 @@ jobs:
           python3 build-assets/.github/scripts/build_purzos_mobile_effects_pack.py
           test "$(find "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat" -maxdepth 1 -name '*.wasm' | wc -l)" -eq 12
           test -s "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat/catalog.json"
-          grep -Fq 'EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1' "$ARTCRAFT_DIR/lib/build-common.sh"
-          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";' "$ARTCRAFT_DIR/lib/build-common.sh"
+          grep -Fq 'EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1' "$ARTCRAFT_DIR/lib/launcher_generator.py"
+          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";' "$ARTCRAFT_DIR/lib/launcher_generator.py"
 
       - name: Import MIT purzOS effects into native AM and CapCraft catalogues
         env:
