@@ -37,7 +37,7 @@ MODULES = {
     "gpuimage_tilt_shift": "org.effectcraft.gpuimage.tilt-shift",
 }
 MARKER = "EFFECTCRAFT_ANDROID_ADVANCED_MOBILE_EFFECTS_V1"
-ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
+ANCHOR = '        ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
 WIDTH = {"slider": 1, "angle": 1, "checkbox": 1, "popup": 1, "point": 2, "color": 4}
 EXPECTED_ANGLE_CONTROLS = {
     "chromatic": {"angle"},
@@ -142,26 +142,27 @@ def main() -> None:
               "format": "效果工坊安全隔离效果模块", "desktop_binary_support": False, "effects": records}
     (output / "bundle.json").write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    builder = artcraft / "lib" / "build-common.sh"
+    builder = artcraft / "lib" / "launcher_generator.py"
     if not builder.is_file():
         raise SystemExit(f"找不到 Android 内置插件清单：{builder}")
     build_text = builder.read_text(encoding="utf-8")
-    required_version = 'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";'
+    required_version = 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";'
     if required_version not in build_text:
         raise SystemExit("Android built-in effect cache version must be 5.5.0 so updated WASM modules overwrite older installations")
     entries = "".join(
-        f'            ("ec_advanced_{name}.wasm", include_bytes!("../../../assets/advanced-mobile-compat/ec_advanced_{name}.wasm")),\n'
+        f'        ("ec_advanced_{name}.wasm", include_bytes!("../../../assets/advanced-mobile-compat/ec_advanced_{name}.wasm")),\n'
         for name in MODULES
     )
     if MARKER not in build_text:
         if build_text.count(ANCHOR) != 1:
             raise SystemExit("无法唯一定位内置效果数组，拒绝盲目修改构建脚本")
         build_text = build_text.replace(ANCHOR, entries + ANCHOR, 1)
-        build_text = build_text.replace(
-            'let bundled_modules: &[(&str, &[u8])] = &[',
-            f'// {MARKER}\nlet bundled_modules: &[(&str, &[u8])] = &[',
-            1,
-        )
+        array_pattern = r'let bundled_modules: \[\(&str, &\[u8\]\); (\d+)\] = \['
+        array_match = re.search(array_pattern, build_text)
+        if array_match is None:
+            raise SystemExit("找不到生成式 Android launcher 的内置 WASM 数组")
+        count = int(array_match.group(1))
+        build_text = build_text[:array_match.start()] + f"// {MARKER}\nlet bundled_modules: [(&str, &[u8]); {count + len(MODULES)}] = [" + build_text[array_match.end():]
         builder.write_text(build_text, encoding="utf-8")
     else:
         missing = [f'include_bytes!("../../../assets/advanced-mobile-compat/ec_advanced_{name}.wasm")'
