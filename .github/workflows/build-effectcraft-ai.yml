@@ -1178,6 +1178,26 @@ jobs:
           PY
           git -C absentmotion diff --check
 
+      - name: Apply the only permitted AM editor change before AAR packaging
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/native-sources/absentmotion
+          ABSENTMOTION_EDITOR_ONLY: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/trim_absentmotion_home.py
+          python3 .github/scripts/trim_absentmotion_home.py
+          CURVE_SOURCE="native-sources/absentmotion/shared/kotlin/app/absentmotion/ui/editor/panels/EasingPanel.kt"
+          TIMELINE_SOURCE="native-sources/absentmotion/shared/kotlin/app/absentmotion/ui/editor/Timeline.kt"
+          grep -Fq 'AE_AM_REMOVE_DUPLICATE_CYCLIC_CHIPS_V1' "$CURVE_SOURCE"
+          ! grep -Fq 'RampChip(stringResource(R.string.loop_repeat)' "$CURVE_SOURCE"
+          ! grep -Fq 'RampChip(stringResource(R.string.loop_ping_pong)' "$CURVE_SOURCE"
+          # The upstream timeline, including its native layer drag-reorder implementation, is untouched.
+          git -C native-sources/absentmotion diff --exit-code -- shared/kotlin/app/absentmotion/ui/editor/Timeline.kt
+          grep -Fq 'private fun reorderTo(y: Float)' "$TIMELINE_SOURCE"
+          grep -Fq 'it.reorderBlock(group + id, id, layers.lastIndex - to)' "$TIMELINE_SOURCE"
+          git -C native-sources/absentmotion diff --check
+
       - name: Build genuine AbsentMotion Android library
         shell: bash
         run: |
