@@ -9,6 +9,15 @@ MARKER = "EFFECTCRAFT_HOME_LAYOUT_SURFACE_MENU_V4"
 ACCOUNT_MARKER = "EFFECTCRAFT_HOME_NATIVE_LAYOUT_SWITCHER_V1"
 
 
+
+def replace_once(source: str, old: str, new: str, label: str) -> str:
+    if new in source:
+        return source
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected exactly one anchor, found {count}")
+    return source.replace(old, new, 1)
+
 def patch_account_settings(root: Path) -> None:
     path = root / "crates/ui-egui/src/account.rs"
     if not path.is_file():
