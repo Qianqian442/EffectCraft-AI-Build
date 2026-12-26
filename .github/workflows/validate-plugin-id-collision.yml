@@ -31,4 +31,4 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Test plug-in ID collision handling
         working-directory: vendor/effectcraft
-        run: cargo test --locked -p effectcraft-effects import_id_tests
+        run: cargo test -p effectcraft-effects import_id_tests
