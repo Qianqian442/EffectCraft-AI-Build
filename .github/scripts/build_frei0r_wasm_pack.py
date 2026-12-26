@@ -111,7 +111,7 @@ def encode_leb(value: int) -> bytes:
 
 def ensure_memory_export(data: bytes) -> bytes:
     """Export the module's single linear memory even with older LLVM wasm-ld."""
-    if len(data) < 8 or data[:8] != b"\\0asm\\x01\\0\\0\\0":
+    if len(data) < 8 or data[:8] != b"\0asm\x01\0\0\0":
         raise SystemExit("Cannot add memory export to an invalid WebAssembly module")
     offset = 8
     memory_found = False
@@ -149,9 +149,9 @@ def ensure_memory_export(data: bytes) -> bytes:
 
     section_start, section_end, payload, entries_end, count = export_section
     # Export index zero is the sole linear memory in this single-memory module.
-    memory_entry = encode_leb(6) + b"memory" + b"\\x02" + encode_leb(0)
+    memory_entry = encode_leb(6) + b"memory" + b"\x02" + encode_leb(0)
     new_payload = encode_leb(count + 1) + payload[read_leb(payload, 0)[1]:entries_end] + memory_entry
-    new_section = b"\\x07" + encode_leb(len(new_payload)) + new_payload
+    new_section = b"\x07" + encode_leb(len(new_payload)) + new_payload
     return data[:section_start] + new_section + data[section_end:]
 
 
