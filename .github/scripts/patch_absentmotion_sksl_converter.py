@@ -1687,8 +1687,9 @@ scaled_buffer_sksl = convert.build_sksl(
     scaled_buffer_fetch.toks, [], [], scaled_buffer_fetch.reads, True,
     [("texture", "b3")], None, False, scaled_buffer_fetch.texel_fetches,
 )
-if "float4 _ac_texelFetch_b3(int2 p)" not in scaled_buffer_sksl or "acScreenSize * 0.5" not in scaled_buffer_sksl:
-    raise SystemExit("scaled buffer integer fetch did not preserve pass dimensions")
+scaled_buffer_compact = re.sub(r"\\s+", "", scaled_buffer_sksl)
+if "float4 _ac_texelFetch_b3(int2 p)" not in scaled_buffer_sksl or "acScreenSize*0.5" not in scaled_buffer_compact:
+    raise SystemExit(f"scaled buffer integer fetch did not preserve pass dimensions: {scaled_buffer_sksl}")
 
 # Before a pass target is produced, it remains the existing transparent/zero fallback.
 future_buffer_fetch = convert.translate(
