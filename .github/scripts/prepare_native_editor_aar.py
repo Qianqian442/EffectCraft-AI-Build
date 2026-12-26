@@ -91,30 +91,6 @@ def strip_launcher_and_application_metadata(path: Path, activity_name: str, them
     path.write_text(text, encoding="utf-8")
 
 
-def patch_am_curve_popup(root: Path) -> None:
-    """Remove only the two cyclic-curve mode chips requested for the AM phone editor.
-
-    The cyclic easing itself and all graph editing/preset controls remain untouched.
-    """
-    path = root / "shared/kotlin/app/absentmotion/ui/editor/panels/EasingPanel.kt"
-    source = path.read_text(encoding="utf-8")
-    marker = "EFFECTCRAFT_AM_REMOVE_CYCLIC_MODE_CHIPS_V1"
-    if marker in source:
-        return
-    block = """        if (easing.type == "cyclic") {
-            val crest = easing.p.getOrNull(2) ?: 0.5f
-            Row(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                RampChip(stringResource(R.string.loop_repeat), true, crest >= 0.9f) { state.setEasing(easing.with(2, 1f)) }
-                RampChip(stringResource(R.string.loop_ping_pong), true, crest < 0.9f) { state.setEasing(easing.with(2, 0.5f)) }
-            }
-        }
-"""
-    if source.count(block) != 1:
-        raise SystemExit("AM cyclic curve popup: expected the exact Repeat/Ping-pong block once; refusing a broad editor UI edit.")
-    source = source.replace(block, f"        // {marker}: cyclic easing remains available without the two popup buttons.\n", 1)
-    path.write_text(source, encoding="utf-8")
-
-
 def patch_am_home_import(root: Path) -> None:
     """Use the native project-file picker as the single AM home import entry."""
     home_import = root / "shared/kotlin/app/absentmotion/ui/home/HomeImport.kt"
