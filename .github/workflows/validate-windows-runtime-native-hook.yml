@@ -1,0 +1,37 @@
+name: Validate Windows runtime native hook repair
+
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/integrate_windows_compat_runtime.py'
+      - '.github/scripts/test_windows_compat_native_hook.py'
+      - '.github/workflows/validate-windows-runtime-native-hook.yml'
+  push:
+    branches:
+      - integration/pr89-main-sync-v2
+    paths:
+      - '.github/scripts/integrate_windows_compat_runtime.py'
+      - '.github/scripts/test_windows_compat_native_hook.py'
+      - '.github/workflows/validate-windows-runtime-native-hook.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  native-hook-regression:
+    name: Test fresh, stale and repeated native-hook integration
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile integration and regression test
+        run: |
+          python3 -m py_compile \
+            .github/scripts/integrate_windows_compat_runtime.py \
+            .github/scripts/test_windows_compat_native_hook.py
+      - name: Run native hook regression tests
+        run: python3 .github/scripts/test_windows_compat_native_hook.py
