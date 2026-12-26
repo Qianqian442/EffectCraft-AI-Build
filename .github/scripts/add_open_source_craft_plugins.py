@@ -111,13 +111,10 @@ def main() -> None:
         if version_match is None:
             raise SystemExit("Android built-in plug-in cache version declaration is missing")
         old_version = version_match.group(1)
-        pieces = old_version.split(".")
-        try:
-            pieces[-1] = str(int(pieces[-1]) + 1)
-        except (ValueError, IndexError):
-            raise SystemExit(f"Cannot safely advance built-in plug-in cache version: {old_version}")
-        new_version = ".".join(pieces)
-        generator = generator[:version_match.start(1)] + new_version + generator[version_match.end(1):]
+        if old_version != "5.6.0":
+            raise SystemExit(f"Unexpected Android built-in plug-in cache version: {old_version}; expected 5.6.0")
+        # All bundled WASM packs share this final cache version. Missing-file detection
+        # installs newly bundled modules even when an older APK used the same version.
         license_anchor = '    log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V2: scanning {}", plugins_dir.display());'
         if generator.count(license_anchor) != 1:
             raise SystemExit("Could not find the Android plug-in autoload point for the CraftPlugins MIT notice")
