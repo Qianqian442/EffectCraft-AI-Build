@@ -1,0 +1,28 @@
+name: Validate imported plug-in ID collision handling
+
+on:
+  pull_request:
+    paths:
+      - "vendor/effectcraft/crates/effects/src/plugin.rs"
+      - "vendor/effectcraft/crates/effects/Cargo.toml"
+      - "vendor/effectcraft/Cargo.toml"
+      - "vendor/effectcraft/Cargo.lock"
+      - ".github/workflows/validate-plugin-id-collision.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plugin-id-collision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Test plug-in ID collision handling
+        working-directory: vendor/effectcraft
+        run: |
+          cargo test --locked -p effectcraft-effects import_id_tests
