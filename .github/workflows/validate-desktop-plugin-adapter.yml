@@ -17,6 +17,7 @@ on:
       - '.github/scripts/add_ae_dual_project_import.py'
       - '.github/scripts/add_five_project_import_buttons.py'
       - '.github/scripts/verify_android_source_patches.py'
+      - '.github/scripts/wire_native_layout_ui.py'
       - '.github/workflows/validate-desktop-plugin-adapter.yml'
       - '.github/workflows/build-effectcraft-ai.yml'
       - 'docs/android-arm64-desktop-plugin-compatibility.md'
@@ -321,6 +322,12 @@ jobs:
           ! grep -Fq '"app.about"' "$FRONTEND_RS"
           ! grep -Fq 'app.about' "$MENUS_RS"
           echo "Verified Home plug-in management is beside account management and About Ae is removed."
+
+      - name: Apply native editor layout hooks to the v0.21.1 validation checkout
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/effectcraft
+          ARTCRAFT_BUILDER_DIR: ${{ github.workspace }}/artcraft
+        run: python3 .github/scripts/wire_native_layout_ui.py
 
       - name: Compile-check v0.21.1 engine and Android UI integration
         working-directory: effectcraft
