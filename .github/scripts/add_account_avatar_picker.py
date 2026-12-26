@@ -198,40 +198,46 @@ def patch_java(builder: Path) -> None:
 
 
 def patch_build_common(builder: Path) -> None:
-    path = builder / "lib/build-common.sh"
+    # The pinned ArtCraft builder moved the generated NativeActivity SAF setup
+    # from lib/build-common.sh into lib/launcher_generator.py. Patch the actual
+    # template source so regenerated launchers receive the image picker route.
+    path = builder / "lib/launcher_generator.py"
     source = path.read_text(encoding="utf-8")
     marker = "EFFECTCRAFT_RFD_IMAGE_PICKER_V1"
     if marker in source:
         return
     prefix = "RFD_SAF_SETUP = '''"
-    start = source.index(prefix)
+    start = source.find(prefix)
+    if start < 0:
+        raise SystemExit(f"Could not find RFD_SAF_SETUP template in {path}")
     body_start = start + len(prefix)
-    end = source.index("'''", body_start)
+    end = source.find("'''", body_start)
+    if end < 0:
+        raise SystemExit(f"Could not find end of RFD_SAF_SETUP template in {path}")
     block = source[body_start:end]
-    block = replace_once(
-        block,
-        "            rfd::artcraft_saf::Kind::Open { multiple } => { launcher_bridge.request_open(id, multiple).ok(); }\n",
-        "            rfd::artcraft_saf::Kind::Open { multiple } => { launcher_bridge.request_open(id, multiple).ok(); }\n            // EFFECTCRAFT_RFD_IMAGE_PICKER_V1\n            rfd::artcraft_saf::Kind::Image => {\n                if let Err(error) = launcher_bridge.request_image(id) {\n                    log::error!(\"Could not start the Android image picker: {error}\");\n                    // Wake the waiting account UI instead of leaving its button disabled forever.\n                    rfd::artcraft_saf::deliver(id, None);\n                }\n            }\n",
-        "async RFD image picker route",
-    )
-    block = replace_once(
-        block,
-        '''            rfd::artcraft_saf::Kind::Folder => blocking_bridge.pick_folder_blocking(id, saf::PICK_TIMEOUT),
-''',
-        '''            rfd::artcraft_saf::Kind::Folder => blocking_bridge.pick_folder_blocking(id, saf::PICK_TIMEOUT),
-            rfd::artcraft_saf::Kind::Image => {
+
+    async_old = "            rfd::artcraft_saf::Kind::Open { multiple } => launcher_bridge.request_open(id, multiple).is_ok(),\n"
+    async_new = async_old + "            // EFFECTCRAFT_RFD_IMAGE_PICKER_V1\n            rfd::artcraft_saf::Kind::Image => launcher_bridge.request_image(id).is_ok(),\n"
+    if block.count(async_old) != 1:
+        raise SystemExit("RFD_SAF_SETUP: expected one current async Open route")
+    block = block.replace(async_old, async_new, 1)
+
+    blocking_old = "            rfd::artcraft_saf::Kind::Folder => blocking_bridge.pick_folder_blocking(id, saf::PICK_TIMEOUT),\n"
+    blocking_new = blocking_old + """            rfd::artcraft_saf::Kind::Image => {
                 let answer = blocking_bridge.pick_image_blocking(id, saf::PICK_TIMEOUT);
                 if let Ok(saf::PickAnswer::Paths(ref paths)) = answer {
-                    for path in paths { blocking_state.mirror.track(id, path); }
+                    for path in paths {
+                        blocking_state.mirror.track(id, path);
+                    }
                 }
                 answer
             }
-''',
-        "blocking RFD image picker route",
-    )
+"""
+    if block.count(blocking_old) != 1:
+        raise SystemExit("RFD_SAF_SETUP: expected one current blocking Folder route")
+    block = block.replace(blocking_old, blocking_new, 1)
     source = source[:body_start] + block + source[end:]
     path.write_text(source, encoding="utf-8")
-
 
 def patch_account_source(effectcraft: Path) -> None:
     path = effectcraft / "crates/ui-egui/src/account.rs"
