@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from pathlib import Path
 
 UPSTREAM_COMMIT = "c50a4b51e58dbfac3aa0a9cfd945d023aeb011e6"
@@ -82,12 +83,17 @@ def main() -> None:
         raise SystemExit(f"Missing pinned Android launcher generator: {builder_path}")
     builder = builder_path.read_text(encoding="utf-8")
     if MARKER not in builder:
-        builder = replace_once(
-            builder,
-            "let bundled_modules: [(&str, &[u8]); 13] = [",
+        array_pattern = r'let bundled_modules: \\[\\(&str, &\\[u8\\]\\); \\d+\\] = \\['
+        builder, array_count = re.subn(
+            array_pattern,
             "let bundled_modules: &[(&str, &[u8])] = &[",
-            "built-in WASM module array declaration",
+            builder,
+            count=1,
         )
+        if array_count == 0 and "let bundled_modules: &[(&str, &[u8])] = &[" not in builder:
+            raise SystemExit("Could not find a fixed-size or slice-form built-in WASM module array")
+        if any(f'assets/craft-plugins/{filename}' in builder for filename, _ in MODULES):
+            raise SystemExit("CraftPlugins entries are present without the bundle marker; refusing to duplicate them")
         module_entries = "".join(
             f'            ("{filename}", include_bytes!("../../../assets/craft-plugins/{filename}")),\n'
             for filename, _ in MODULES
@@ -95,8 +101,8 @@ def main() -> None:
         builder = replace_once(
             builder,
             '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n',
-            module_entries
-            + '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n',
+            '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
+            + module_entries,
             "built-in WASM module insertion point",
         )
         builder = replace_once(
@@ -116,8 +122,10 @@ def main() -> None:
         builder_path.write_text(builder, encoding="utf-8")
     else:
         required = [
+            "const BUILTIN_EFFECTS_VERSION: &str = ",
             "let bundled_modules: &[(&str, &[u8])] = &[",
             '("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm"))',
+            'plugins_dir.join("CraftPlugins-MIT-LICENSE.txt")',
             "EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1",
         ]
         required.extend(
