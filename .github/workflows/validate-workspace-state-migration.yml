@@ -4,7 +4,7 @@ on:
   workflow_call:
   workflow_dispatch:
   pull_request:
-    branches: [main]
+    branches: [main, integration/novaeditor-source-parts-audit-20261219]
     paths:
       - '.github/workflows/validate-workspace-state-migration.yml'
       - '.github/scripts/add_native_workspace_persistence.py'
