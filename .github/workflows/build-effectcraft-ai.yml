@@ -49,6 +49,7 @@ on:
       - '.github/scripts/build_gpuimage_compat_pack.py'
       - '.github/workflows/validate-gpuimage-compat.yml'
       - '.github/scripts/add_open_source_craft_plugins.py'
+      - '.github/scripts/test_add_open_source_craft_plugins.py'
       - '.github/scripts/add_plugin_import_button.py'
       - '.github/scripts/add_zip_plugin_support.py'
       - '.github/scripts/add_desktop_plugin_package_support.py'
@@ -836,6 +837,7 @@ jobs:
             .github/scripts/add_home_layout_switch.py \
             .github/scripts/pin_android_signing_certificate.py \
             .github/scripts/add_open_source_craft_plugins.py \
+            .github/scripts/test_add_open_source_craft_plugins.py \
             .github/scripts/add_windows_runtime_ui.py \
             .github/scripts/integrate_windows_compat_runtime.py \
             .github/scripts/integrate_binary_reconstruction.py \
@@ -849,6 +851,7 @@ jobs:
             windows-compat/tools/patch_box64_box32_alloc_bionic.py \
             windows-compat/tools/pe_audit.py
           bash windows-compat/android-runtime/exec-bridge/tests/run_host_tests.sh
+          python3 .github/scripts/test_add_open_source_craft_plugins.py
 
   build:
     needs: [validate-patches, validate-desktop-plugin-adapter, validate-main-workflow, validate-sapphire-compat, build-box64-box32, build-fexcore-arm64ec, build-box86-armv7, build-aex-host]
