@@ -160,7 +160,7 @@ fn effectcraft_preview_worker_threads(reported: Option<usize>, _android: bool) -
             raise SystemExit("Could not uniquely locate the Android preview-cache default-budget insertion point.")
         frames = frames.replace(
             desktop_gpu_anchor,
-            "const RAM_PREVIEW_DEFAULT_BUDGET: usize = usize::MAX;\\n" + desktop_gpu_anchor,
+            "const RAM_PREVIEW_DEFAULT_BUDGET: usize = usize::MAX;\n" + desktop_gpu_anchor,
             1,
         )
     frames_path.write_text(frames, encoding="utf-8")
