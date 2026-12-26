@@ -11,7 +11,7 @@ from pathlib import Path
 
 UPSTREAM_COMMIT = "ceea576ec931c2968431ad46f1fb2e6d68a542e2"
 MARKER = "EFFECTCRAFT_ANDROID_GPUIMAGE_COMPAT_PACK_V1"
-BUILTIN_VERSION = "5.5.0"
+BUILTIN_VERSION = "5.6.0"
 ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
 WIDTH = {"slider": 1, "angle": 1, "checkbox": 1, "popup": 1, "point": 2, "color": 4}
 
@@ -209,7 +209,7 @@ def main() -> None:
     }
     (output / "bundle.json").write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    builder_path = artcraft / "lib" / "build-common.sh"
+    builder_path = artcraft / "lib" / "launcher_generator.py"
     builder = builder_path.read_text(encoding="utf-8")
     required_version = f'const BUILTIN_EFFECTS_VERSION: &str = "{BUILTIN_VERSION}";'
     if required_version not in builder:
@@ -234,11 +234,24 @@ def main() -> None:
             for slug in MODULES
         )
         builder = builder[:anchor.start()] + entries + builder[anchor.start():]
-        builder = builder.replace(
-            "let bundled_modules: &[(&str, &[u8])] = &[",
-            f"// {MARKER}\nlet bundled_modules: &[(&str, &[u8])] = &[",
-            1,
-        )
+        array_pattern = r'let bundled_modules: \[\(&str, &\[u8\]\); (\d+)\] = \['
+        array_match = re.search(array_pattern, builder)
+        if array_match is None:
+            fail("找不到生成式 Android launcher 的内置 WASM 数组")
+        count = int(array_match.group(1))
+        builder = builder[:array_match.start()] + f"// {MARKER}\nlet bundled_modules: [(&str, &[u8]); {count + len(MODULES)}] = [" + builder[array_match.end():]
+        license_anchor = '    log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V2: scanning {}", plugins_dir.display());'
+        license_code = '''    // GPUImage-compatible pack: retain Apache-2.0 attribution beside the installed modules.
+    if let Err(error) = std::fs::write(plugins_dir.join("GPUImage-APACHE-2.0-LICENSE.txt"), include_str!("../../../assets/gpuimage-compat/LICENSE-APACHE-2.0.txt")) {
+        log::warn!("Could not write GPUImage Apache-2.0 license: {error}");
+    }
+    if let Err(error) = std::fs::write(plugins_dir.join("GPUImage-NOTICE.txt"), include_str!("../../../assets/gpuimage-compat/NOTICE.txt")) {
+        log::warn!("Could not write GPUImage notice: {error}");
+    }
+'''
+        if builder.count(license_anchor) != 1:
+            fail("无法定位 Android WASM 自动加载点以写入 GPUImage 许可声明")
+        builder = builder.replace(license_anchor, license_code + license_anchor, 1)
         builder_path.write_text(builder, encoding="utf-8")
     else:
         missing = [
