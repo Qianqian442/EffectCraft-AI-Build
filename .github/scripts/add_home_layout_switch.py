@@ -25,8 +25,8 @@ def patch_account_settings(root: Path) -> None:
     source = path.read_text(encoding="utf-8")
     if ACCOUNT_MARKER in source:
         return
-    old_state = "                        let mut home_workspace: Option<&'static str> = None;\\n"
-    new_state = old_state + "                        let mut native_layout: Option<&'static str> = None;\\n"
+    old_state = "                        let mut home_workspace: Option<&'static str> = None;\n"
+    new_state = old_state + "                        let mut native_layout: Option<&'static str> = None;\n"
     source = replace_once(source, old_state, new_state, "Home native layout selection state")
     old_menu = '''                            ui.menu_button("切换布局", |ui| {
                                 if ui.button("Ae 原版布局").clicked() {
