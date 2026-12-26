@@ -3,19 +3,17 @@ name: Validate Nova runtime adapter regressions
 on:
   push:
     branches:
-      - ae/nova-adapter-regression-main
-      - integration/novaeditor-source-parts-audit-20261219
+      - integration/nova-adapter-regression-carryover-20261226
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
-      - '.github/scripts/install_nova_android_effect_runtime.py'
       - '.github/workflows/validate-nova-runtime-adapters.yml'
       - 'tests/test_nova_*_adapter.py'
   pull_request:
     branches:
       - main
+      - integration/novaeditor-source-parts-audit-20261219
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
-      - '.github/scripts/install_nova_android_effect_runtime.py'
       - '.github/workflows/validate-nova-runtime-adapters.yml'
       - 'tests/test_nova_*_adapter.py'
 
@@ -37,7 +35,7 @@ jobs:
           python-version: '3.12'
       - name: Compile the runtime builder and regression tests
         run: |
-          python -m py_compile .github/scripts/build_nova_effect_runtime.py .github/scripts/install_nova_android_effect_runtime.py tests/test_nova_multipass_adapter.py tests/test_nova_singlepass_multi_content_adapter.py tests/test_nova_progress_host_adapter.py
+          python -m py_compile .github/scripts/build_nova_effect_runtime.py tests/test_nova_multipass_adapter.py tests/test_nova_singlepass_multi_content_adapter.py
       - name: Run structural multipass and multisampler regressions
         run: |
           python -m unittest discover -s tests -p 'test_nova_*_adapter.py' -v

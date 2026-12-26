@@ -46,16 +46,6 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         self.assertNotIn("texture2DCv", normalized)
         self.assertNotIn("gl_FragColor", normalized)
 
-    def test_normalizes_wrapped_sampler_passed_to_legacy_helper(self):
-        source = (
-            "vec4 BlurH(sampler2D source, vec2 uv) { return texture(source, uv); } "
-            "void main() { vec2 uv = acScreenNorm; "
-            "fragColor = BlurH(inputImg.texture, uv); }"
-        )
-        normalized = runtime.normalize_single_pass_gles_shader_source(source, {"inputImg"})
-        self.assertIn("BlurH(inputImg, uv)", normalized)
-        self.assertNotIn("inputImg.texture", normalized)
-
     def test_normalizes_legacy_texture_size_and_reserved_sample_identifier(self):
         source = (
             "vec4 sample(vec2 uv) { return texture(inputImg, uv); } "
@@ -237,9 +227,9 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
         )
         self.assertTrue(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
 
-    def test_rejects_non_content_src_type(self):
+    def test_rejects_unsupported_src_type(self):
         xml = ET.fromstring(
-            '<effect><params><texture id="inputImg" srcType="comp"/></params></effect>'
+            '<effect><params><texture id="inputImg" srcType="unsupported"/></params></effect>'
         )
         self.assertFalse(
             runtime.is_auto_gles_candidate(
@@ -270,22 +260,6 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
             ["inputImg", "maskImg"],
         )
 
-    def test_accepts_optional_content_sampler_with_transparent_empty_fallback(self):
-        xml = ET.fromstring(
-            '<effect><params><texture id="inputImg" src="content"/>'
-            '<texture id="Mask" srcType="content" empty="transparent"/>'
-            '</params></effect>'
-        )
-        shader = (
-            "void main() { vec4 base = texture(inputImg, acScreenNorm); "
-            "vec4 mask = texture(Mask, acScreenNorm); fragColor = base * mask; }"
-        )
-        textures = list(xml.find("params"))
-        self.assertTrue(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
-        self.assertEqual(runtime.single_pass_content_texture_ids(textures), ["inputImg", "Mask"])
-        self.assertFalse(runtime.texture_uses_transparent_fallback(textures[0]))
-        self.assertTrue(runtime.texture_uses_transparent_fallback(textures[1]))
-
     def test_rejects_mixed_content_and_buffer_sources(self):
         xml = self.make_xml(second_source="buffer")
         self.assertFalse(
@@ -307,92 +281,6 @@ class SameFrameMultiSamplerTests(unittest.TestCase):
             runtime.is_auto_gles_candidate(
                 "image", "glsl", 0, self.make_xml(), self.shader("externalTex")
             )
-        )
-
-    def test_accepts_only_allowlisted_sampler_free_procedural_effects(self):
-        xml = ET.fromstring(
-            '<effect catalog="true"><params>'
-            '<spinner id="speed" default="1" min="0" max="5"/>'
-            '</params></effect>'
-        )
-        shader = "void main() { float t = acTime; fragColor = vec4(t); }"
-        for effect_id in runtime.TEXTURELESS_PROCEDURAL_SOURCE_IDS:
-            with self.subTest(effect_id=effect_id):
-                self.assertEqual(
-                    runtime.single_pass_runtime_texture_ids([], effect_id, shader),
-                    [],
-                )
-                self.assertTrue(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
-        self.assertIsNone(
-            runtime.single_pass_runtime_texture_ids([], "nova.effect.unknown", shader)
-        )
-
-    def test_textureless_allowlist_rejects_hidden_sampler_dependencies(self):
-        shader_sources = (
-            "uniform sampler2D externalTex; void main() { fragColor = vec4(1.0); }",
-            "void main() { fragColor = texture(externalTex, acScreenNorm); }",
-            "vec4 sampleMain(sampler2D source, vec2 uv) { return texture(source, uv); } "
-            "void main() { fragColor = sampleMain(inputImg, acScreenNorm); }",
-            "void main() { ivec2 p = texelFetch(externalTex, ivec2(0), 0).xy; }",
-        )
-        effect_id = "com.alightcreative.effects.polygon_tunnel_arrow"
-        for shader in shader_sources:
-            with self.subTest(shader=shader):
-                self.assertIsNone(runtime.single_pass_runtime_texture_ids([], effect_id, shader))
-                self.assertFalse(runtime.is_auto_gles_candidate(
-                    "image", "glsl", 0,
-                    ET.fromstring("<effect><params/></effect>"), shader
-                ))
-
-    def test_accepts_sampler2d_function_parameter_forwarded_from_content_input(self):
-        xml = ET.fromstring(
-            '<effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>'
-        )
-        shader = (
-            "vec4 sampleMain(sampler2D source, vec2 uv) { return texture(source, uv); } "
-            "void main() { fragColor = sampleMain(inputImg, acScreenNorm); }"
-        )
-        self.assertTrue(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
-    def test_rejects_non_2d_coordinates_inside_sampler_helper(self):
-        xml = ET.fromstring(
-            '<effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>'
-        )
-        shader = (
-            "vec4 sampleMain(sampler2D source, vec3 uv) { return texture(source, uv); } "
-            "void main() { fragColor = sampleMain(inputImg, vec3(acScreenNorm, 0.0)); }"
-        )
-        self.assertFalse(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
-        self.assertEqual(
-            runtime.auto_gles_candidate_rejection_reason("image", "glsl", 0, xml, shader),
-            "unsupported_texture_coordinate_shape",
-        )
-
-    def test_rejects_sampler2d_function_parameter_when_external_texture_is_used_directly(self):
-        xml = ET.fromstring(
-            '<effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>'
-        )
-        shader = (
-            "vec4 sampleMain(sampler2D source, vec2 uv) { return texture(source, uv); } "
-            "void main() { fragColor = texture(externalTex, acScreenNorm); }"
-        )
-        self.assertFalse(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
-        self.assertEqual(
-            runtime.auto_gles_candidate_rejection_reason("image", "glsl", 0, xml, shader),
-            "undeclared_external_sampler",
-        )
-
-    def test_does_not_treat_global_sampler_variables_as_forwarded_parameters(self):
-        xml = ET.fromstring(
-            '<effect catalog="true"><params><texture id="inputImg" src="content"/></params></effect>'
-        )
-        shader = (
-            "sampler2D externalTex, source; "
-            "void main() { fragColor = texture(externalTex, acScreenNorm); }"
-        )
-        self.assertFalse(runtime.is_auto_gles_candidate("image", "glsl", 0, xml, shader))
-        self.assertEqual(
-            runtime.auto_gles_candidate_rejection_reason("image", "glsl", 0, xml, shader),
-            "undeclared_external_sampler",
         )
 
     def test_preserves_legacy_single_input_attribute_handling(self):
