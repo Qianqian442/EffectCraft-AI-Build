@@ -90,6 +90,7 @@ on:
       - '.github/scripts/add_home_plugin_manager_remove_about.py'
       - '.github/scripts/add_effect_plugin_uninstall.py'
       - '.github/scripts/add_account_avatar_picker.py'
+      - '.github/scripts/test_add_account_avatar_picker.py'
       - '.github/scripts/add_account_whitelist_local_cache.py'
       - '.github/scripts/hide_account_security_details.py'
       - '.github/scripts/convert_account_gate_to_cloud.py'
@@ -860,6 +861,11 @@ jobs:
             windows-compat/tools/pe_audit.py
           bash windows-compat/android-runtime/exec-bridge/tests/run_host_tests.sh
           python3 .github/scripts/test_windows_compat_native_hook.py
+
+      - name: Test Android account photo-picker patch generation
+        run: |
+          python3 -m py_compile .github/scripts/test_add_account_avatar_picker.py
+          python3 .github/scripts/test_add_account_avatar_picker.py
 
       - name: Test final native-editor APK acceptance gate
         run: |
