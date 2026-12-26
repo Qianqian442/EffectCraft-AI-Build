@@ -216,6 +216,28 @@ fun amExternalFilesDir(context: Context): File? =
         if updated != source:
             path.write_text(updated, encoding="utf-8")
 
+    # Handle nullable/parenthesized Android Context expressions that the
+    # conservative qualifier matcher intentionally does not rewrite.
+    crash_logs = root / "shared/kotlin/app/absentmotion/library/CrashLogs.kt"
+    crash_source = crash_logs.read_text(encoding="utf-8")
+    crash_replacements = (
+        ("File(app.filesDir,", "File(app.absentmotion.library.amFilesDir(app),"),
+        ("RandomAccessFile(File(app.filesDir,", "RandomAccessFile(File(app.absentmotion.library.amFilesDir(app),"),
+        ("(app ?: return null).filesDir", "app.absentmotion.library.amFilesDir(app ?: return null)"),
+        ("File(context.filesDir,", "File(app.absentmotion.library.amFilesDir(context),"),
+    )
+    for old, new in crash_replacements:
+        crash_source = crash_source.replace(old, new)
+    crash_logs.write_text(crash_source, encoding="utf-8")
+
+    engine_thread = root / "android/src/main/kotlin/app/absentmotion/engine/EngineThread.kt"
+    engine_source = engine_thread.read_text(encoding="utf-8")
+    engine_source = engine_source.replace(
+        "private val gpuCache = context?.cacheDir",
+        "private val gpuCache = context?.let { app.absentmotion.library.amCacheDir(it) }",
+    )
+    engine_thread.write_text(engine_source, encoding="utf-8")
+
     # A final production-source assertion guarantees no direct host roots remain.
     unresolved: list[str] = []
     for path in files:
