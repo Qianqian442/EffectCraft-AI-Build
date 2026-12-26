@@ -194,7 +194,7 @@ on:
   workflow_dispatch:
     inputs:
       reuse_runtime_run_id:
-        description: 'Reuse the five verified runtime artifacts from this run ID'
+        description: 'Reuse verified runtime and AM/CapCraft editor-module artifacts from this run ID'
         required: false
         default: ''
         type: string
@@ -879,6 +879,7 @@ jobs:
           python3 .github/scripts/test_verify_native_editor_apk.py -v
 
   build-native-editor-modules:
+    if: ${{ !((github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') || contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]')) }}
     name: Build genuine AM and CapCraft Android editor modules
     runs-on: ubuntu-24.04
     timeout-minutes: 180
@@ -1383,7 +1384,7 @@ jobs:
 
   build:
     needs: [validate-patches, validate-desktop-plugin-adapter, validate-main-workflow, validate-sapphire-compat, build-native-editor-modules, build-box64-box32, build-fexcore-arm64ec, build-box86-armv7, build-aex-host]
-    if: ${{ always() && needs.validate-patches.result == 'success' && needs.validate-desktop-plugin-adapter.result == 'success' && needs.validate-main-workflow.result == 'success' && needs.validate-sapphire-compat.result == 'success' && needs.build-native-editor-modules.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') || contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') || (needs.build-box64-box32.result == 'success' && needs.build-fexcore-arm64ec.result == 'success' && needs.build-aex-host.result == 'success')) }}
+    if: ${{ always() && needs.validate-patches.result == 'success' && needs.validate-desktop-plugin-adapter.result == 'success' && needs.validate-main-workflow.result == 'success' && needs.validate-sapphire-compat.result == 'success' && (needs.build-native-editor-modules.result == 'success' || ((github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') || contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]'))) && ((github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') || contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') || (needs.build-box64-box32.result == 'success' && needs.build-fexcore-arm64ec.result == 'success' && needs.build-aex-host.result == 'success')) }}
     # QEMU is an optional compatibility fallback and must not hold the primary APK build.
     # Its package download remains optional; a slow or unavailable fallback cannot block APK generation.
     # Keep the main APK account client on direct HTTPS to the configured Cloudflare account server; do not route account traffic through P2P or public proxies.
@@ -1430,7 +1431,21 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: Ae-Native-Editor-Modules
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '51924577136' || github.run_id) }}
           path: native-editor-modules
+
+      - name: Verify downloaded native editor AAR checksums and payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd native-editor-modules
+          test -s am-editor.aar
+          test -s capcraft-editor.aar
+          test -s Ae-Native-Editor-Sources.tar.gz
+          test -s SHA256SUMS
+          sha256sum --check SHA256SUMS
 
       - name: Integrate native editor Activities and AARs into the Android host generator
         env:
@@ -1571,7 +1586,7 @@ jobs:
           name: EffectCraft-Box64-BOX32-Android-ARM64
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '47494206870' || github.run_id) }}
+          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '51924577136' || github.run_id) }}
           path: runtime-artifacts/box32
 
       - name: Download optional Box86 ARMv7 Bionic runtime
@@ -1581,7 +1596,7 @@ jobs:
           name: EffectCraft-Box86-Android-ARMv7-Optional
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '47494206870' || github.run_id) }}
+          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '51924577136' || github.run_id) }}
           path: runtime-artifacts/box86
       - name: Download source-built FEXCore ARM64EC and WoW64 DLL pair
         uses: actions/download-artifact@v4
@@ -1589,7 +1604,7 @@ jobs:
           name: EffectCraft-FEXCore-Arm64EC-WoW64-CurrentMain
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '47494206870' || github.run_id) }}
+          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '51924577136' || github.run_id) }}
           path: runtime-artifacts/fexcore
 
       - name: Download optional QEMU x86-64 Linux-user packages
@@ -1599,7 +1614,7 @@ jobs:
           name: EffectCraft-QEMU-x86-64-Android-Fallback
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '47494206870' || github.run_id) }}
+          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '51924577136' || github.run_id) }}
           path: runtime-artifacts/qemu
       - name: Download tested Windows x64/x86 AEX host workers
         uses: actions/download-artifact@v4
@@ -1607,7 +1622,7 @@ jobs:
           name: EffectCraft-AE-Host-Binaries
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '47494206870' || github.run_id) }}
+          run-id: ${{ (github.event_name == 'workflow_dispatch' && inputs.reuse_runtime_run_id != '') && inputs.reuse_runtime_run_id || (contains(github.event.head_commit.message || '', '[reuse-runtime-artifacts]') && '51924577136' || github.run_id) }}
           path: runtime-artifacts/aex-hosts
 
       - name: Check out pinned native AbsentMotion source
