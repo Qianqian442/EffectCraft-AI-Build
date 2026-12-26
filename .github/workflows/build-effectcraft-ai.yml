@@ -1115,13 +1115,13 @@ jobs:
 
           root = Path.cwd()
           docs = (root / "docs/effects.md").read_text(encoding="utf-8")
-          match = re.search(r"EffectCraft ships (\\d+) effects", docs)
+          match = re.search(r"EffectCraft ships (\d+) effects", docs)
           if not match:
               raise SystemExit("Generated effects catalogue does not contain its registry count.")
           count = match.group(1)
           readme_path = root / "README.md"
           readme = readme_path.read_text(encoding="utf-8")
-          updated, replacements = re.subn(r"\\b\\d+(?=\\s+effects\\b)", count, readme)
+          updated, replacements = re.subn(r"\b\d+(?=\s+effects\b)", count, readme)
           if replacements == 0:
               raise SystemExit("README has no effect-count references to synchronize.")
           readme_path.write_text(updated, encoding="utf-8")
