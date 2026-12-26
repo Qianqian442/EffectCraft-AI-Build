@@ -521,18 +521,20 @@ internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
 internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit // """ + MARKER
     if "internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit" not in source:
         source = replace_once(source, old_hint, new_hint, "disable standalone AM update link hint")
-    # Upstream Kotlin formatting can vary; match declaration boundaries safely.
-    start_pattern = re.compile(r"(?m)^\s*@Composable\s+internal\s+fun\s+UpdateAskDialog\s*\(\s*settings\s*:\s*AppSettings\s*\)\s*\{")
-    end_pattern = re.compile(r"(?m)^\s*@Composable\s+internal\s+fun\s+WideUpdateCard\b")
-    starts = list(start_pattern.finditer(source))
-    if len(starts) != 1:
-        raise SystemExit(f"Cannot safely locate UpdateAskDialog() declaration: found {len(starts)}.")
-    a = starts[0].start()
-    ends = [m for m in end_pattern.finditer(source, starts[0].end())]
-    if not ends:
-        raise SystemExit("Cannot safely locate the declaration following UpdateAskDialog().")
-    b = ends[0].start()
-    if MARKER not in source[a:b]:
+    # Idempotent: the workflow deliberately applies this transformation twice.
+    # Recognize our exact replacement before attempting to locate the upstream body.
+    prompt_marker = "Ae owns update preference prompts."
+    if prompt_marker not in source:
+        start_pattern = re.compile(r"(?m)^\s*@Composable\s+internal\s+fun\s+UpdateAskDialog\s*\(\s*settings\s*:\s*AppSettings\s*\)\s*\{")
+        end_pattern = re.compile(r"(?m)^\s*@Composable\s+internal\s+fun\s+WideUpdateCard\b")
+        starts = list(start_pattern.finditer(source))
+        if len(starts) != 1:
+            raise SystemExit(f"Cannot safely locate UpdateAskDialog() declaration: found {len(starts)}.")
+        a = starts[0].start()
+        ends = [m for m in end_pattern.finditer(source, starts[0].end())]
+        if not ends:
+            raise SystemExit("Cannot safely locate the declaration following UpdateAskDialog().")
+        b = ends[0].start()
         replacement = """// """ + MARKER + """: Ae owns update preference prompts.
 @Composable
 @Suppress("UNUSED_PARAMETER")
@@ -544,13 +546,14 @@ internal fun UpdateAskDialog(settings: AppSettings) = Unit
 
     dialog = root / "android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt"
     source = dialog.read_text(encoding="utf-8")
-    start = "@Composable\ninternal fun UpdateDialog() {"
-    end = "\nprivate fun rememberUpdateNotifyAsk"
-    a = source.find(start)
-    b = source.find(end, a + len(start)) if a >= 0 else -1
-    if a < 0 or b < 0:
-        raise SystemExit("Cannot safely locate UpdateDialog() in the pinned source.")
-    if MARKER not in source[a:b]:
+    update_dialog_marker = "embedded AM does not download or install application APKs."
+    if update_dialog_marker not in source:
+        start = "@Composable\ninternal fun UpdateDialog() {"
+        end = "\nprivate fun rememberUpdateNotifyAsk"
+        a = source.find(start)
+        b = source.find(end, a + len(start)) if a >= 0 else -1
+        if a < 0 or b < 0:
+            raise SystemExit("Cannot safely locate UpdateDialog() in the pinned source.")
         replacement = """// """ + MARKER + """: embedded AM does not download or install application APKs.
 @Composable
 internal fun UpdateDialog() = Unit
