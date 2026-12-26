@@ -53,7 +53,7 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
     src = re.sub(r"\btextureSize\s*\(\s*([A-Za-z_]\w*)\s*,\s*0\s*\)", r"int2(getTexSize(\1.size))", src)
     src = re.sub(r"\btextureSize\s*\(\s*0\s*\)", "int2(acScreenSize)", src)
     if re.search(r"\btextureSize\s*\(", src):
-        raise Unsupported("textureSize supports only declared samplers with literal LOD 0")
+        raise OutOfScope("textureSize supports only declared samplers with literal LOD 0")
     src = re.sub(r"\btexelFetch\s*\(", "_ac_texelFetch(", src)
     # Strip GLSL comments before inspecting integer literals: several Nova XML
     # shaders document original 64-bit plug-in function addresses in comments.
