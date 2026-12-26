@@ -122,6 +122,35 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
         return match.group(0)
     src = re.sub(r"\bint\s*\(\s*(\d+)\s*\)", normalize_signed_decimal_cast, src)
 
+    # These Nova passes use min(iteration, 0), which is exactly zero for the
+    # non-negative pass index. Do not invent a missing host iteration uniform.
+    src = re.sub(r"\bmin\s*\(\s*acIteration\s*,\s*0(?:\.0+)?\s*\)", "0", src)
+    # AM exposes the clip duration through its standard duration input.
+    src = re.sub(r"\bacDuracaoDaCamada\b", "duration", src)
+    # Preserve the explicit half-precision round-trip used by BCC Prism.
+    src = re.sub(r"\bunpackHalf2x16\s*\(\s*packHalf2x16\s*\(([^()]*)\)\s*\)", r"half2(\1)", src)
+    # This BCC integer expression is signed throughout; the explicit uint cast
+    # on its multiplier creates a GLSL/SkSL mixed-int type mismatch.
+    src = re.sub(r"\buint\s*\(\s*32897\s*\)", "32897", src, count=1)
+
+    # SkSL requires matching signedness for both operands of integer shifts.
+    # Only cast the right operand when the left expression is known uint/uvec.
+    unsigned_names = set(re.findall(r"\buint\s+([A-Za-z_]\w*)\b", src))
+    unsigned_names.update(re.findall(r"\buvec[234]\s+([A-Za-z_]\w*)\b", src))
+    shift_pattern = re.compile(
+        r"(?P<lhs>uint\s*\([^()]*\)|[A-Za-z_]\w*(?:\s*(?:\.[xyzwrgba]{1,4}|\[[^\]]+\]))?)"
+        r"\s*(?P<op><<|>>)\s*(?P<rhs>\([^()]*\)|[A-Za-z_]\w*|\d+)"
+    )
+    def normalize_unsigned_shift(match):
+        lhs = match.group("lhs").strip()
+        root = re.match(r"[A-Za-z_]\w*", lhs)
+        is_unsigned = lhs.startswith("uint(") or bool(root and root.group(0) in unsigned_names)
+        rhs = match.group("rhs").strip()
+        if not is_unsigned or rhs.startswith("uint("):
+            return match.group(0)
+        return f"{lhs}{match.group('op')}uint({rhs})"
+    src = shift_pattern.sub(normalize_unsigned_shift, src)
+
     toks, nls = preprocess(src)
 '''
 if source.count(old) != 1:
@@ -338,6 +367,7 @@ new = old + (
     '    "acTamanhoDaCamada": "float2 acTamanhoDaCamada;",\n'
     '    "acEntradaDePe": "int acEntradaDePe;",\n'
     '    "acFrameDuration": "float acFrameDuration;",\n'
+    '    "duration": "float duration;",\n'
     '    "acIterationCount": "int acIterationCount;",\n'
     '    "acRascunho": "int acRascunho;",\n'
     '    "acCamera3D": "int acCamera3D;",\n'
@@ -377,7 +407,7 @@ if source.count(old) != 1:
 source = source.replace(old, new, 1)
 
 old = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acBufferNoPonto"})'
-new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acBufferNoPonto", "acCamadaParaTela", "acParaTela", "fromLayer"})'
+new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acBufferNoPonto", "acCamadaParaTela", "acParaTela", "fromLayer", "acCamadaNaTela", "acPontoNoBuffer"})'
 if source.count(old) != 1:
     raise SystemExit("pinned converter screen-matrix layer-host detection anchor changed")
 source = source.replace(old, new, 1)
@@ -395,7 +425,7 @@ if source.count(old) != 1:
 source = source.replace(old, new, 1)
 
 old = '    head.append("float2 _ac_pixel(float2 uv) { return float2(uv.x, %suv.y) * screen.zw; }" % fy)\n'
-new = old + '    if "acTela" in used:\n        head.append("float2 acTela(float2 uv) { return uv; }")\n    if "acBufferNoPonto" in used:\n        head.append("float2 acBufferNoPonto(float2 uv) { float3 p = toLayer * float3(screen.xy + _ac_pixel(uv), 1.0); float2 n = (p.xy / p.z) / max(layer, float2(1.0)); return float2(n.x, %sn.y); }" % fy)\n'
+new = old + '    if "acTela" in used:\n        head.append("float2 acTela(float2 uv) { return uv; }")\n    if "acBufferNoPonto" in used:\n        head.append("float2 acBufferNoPonto(float2 uv) { float3 p = toLayer * float3(screen.xy + _ac_pixel(uv), 1.0); float2 n = (p.xy / p.z) / max(layer, float2(1.0)); return float2(n.x, %sn.y); }" % fy)\n    if "acCamadaNaTela" in used:\n        head.append("float2 acCamadaNaTela(float2 uv) { float3 a = fromLayer * float3(float2(uv.x, %suv.y) * layer, 1.0); return _ac_norm(a.xy / a.z - screen.xy); }" % fy)\n    if "acPontoNoBuffer" in used:\n        head.append("float2 acPontoNoBuffer(float2 uv) { float3 a = fromLayer * float3(float2(uv.x, %suv.y) * layer, 1.0); return _ac_norm(a.xy / a.z - screen.xy); }" % fy)\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter acTela helper anchor changed")
 source = source.replace(old, new, 1)
@@ -461,6 +491,14 @@ new = """NOVA_AM_INTERNAL_NODEVIDEO_STAGES = {
     "nv.effect.nodevideo-rendercommand-transform2d-repe-tile": "requires NodeVideo motion-warp and current/previous render-command matrices",
 }
 
+NOVA_AM_NATIVE_HOST_GAPS = {
+    "nova.effect.bccrippledissolve": "source shader references rd* controls that are absent from its XML parameter/uniform contract",
+    "nova.effect.bccripple": "source shader references rp* controls that are absent from its XML parameter/uniform contract",
+    "nova.effect.am-motion-blur": "requires per-frame AM motion velocity, rotation, scale and pivot host data not exposed by AbsentMotion 5.5.4's standalone effect shader host",
+    "nova.effect.minimax": "requires a current per-pass acIteration index; AbsentMotion 5.5.4 exposes an iteration count but not the current iteration index",
+    "nova.effect.aewarp": "requires undeclared mt* tile-warp controls and an expanded-layer input not exposed by the native AM effect host",
+}
+
 def normalize_nova_transform_sample_count(source_id, generated_sksl):
     # Nova Transform exposes sample count as float but consumes it as an integer loop bound.
     if source_id != "nova.effect.transform":
@@ -484,6 +522,7 @@ if(source.count(old)!=1):
 source = source.replace(old, new, 1)
 for required in (
     "NOVA_AM_INTERNAL_NODEVIDEO_STAGES",
+    "NOVA_AM_NATIVE_HOST_GAPS",
     "def normalize_nova_transform_sample_count",
     "def normalize_nova_screen_matrix_aliases",
 ):
@@ -501,6 +540,10 @@ new = old + (
     '    if real_id in NOVA_AM_INTERNAL_NODEVIDEO_STAGES:\n'
     '        info["status"] = "out of scope"\n'
     '        info["reason"] = NOVA_AM_INTERNAL_NODEVIDEO_STAGES[real_id]\n'
+    '        return info, None, None\n'
+    '    if real_id in NOVA_AM_NATIVE_HOST_GAPS:\n'
+    '        info["status"] = "out of scope"\n'
+    '        info["reason"] = NOVA_AM_NATIVE_HOST_GAPS[real_id]\n'
     '        return info, None, None\n'
     '    special_buffer_specs = []\n'
     '    for texture_node in root.iter("texture"):\n'
@@ -802,6 +845,12 @@ old = '            generated = build_sksl(t.toks, uniforms, setup, t.reads or bo
 new = '            generated = build_sksl(t.toks, uniforms, setup, t.reads or bool(stage.vert and stage.vert.reads), y_up(stage), children, stage.vert, root.get("stage") == "screen", t.texel_fetches)\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter stage texel-fetch metadata call anchor changed")
+source = source.replace(old, new, 1)
+
+old = '        elif prev and (is_ident(prev) or is_number(prev)) and (is_ident(t) or is_number(t)):\n'
+new = '        elif prev == "-" and t == "-":\n            out.append(" ")\n' + old
+if source.count(old) != 1:
+    raise SystemExit("pinned converter negative-literal spacing anchor changed")
 source = source.replace(old, new, 1)
 
 path.write_text(source, encoding="utf-8")
@@ -1735,6 +1784,23 @@ for attrs, expected in (
         raise SystemExit(f"buffer with {expected} was incorrectly converted to AM SkSL: {guarded_info}")
     if expected not in guarded_info.get("reason", ""):
         raise SystemExit(f"buffer safety audit omitted {expected}: {guarded_info}")
+
+# Verify unsigned shift operands and the point-to-screen host adapters used by converted Nova effects.
+shift_probe = convert.translate(
+    "uvec2 a; uint s; int n; void main() { uint x = a.y >> n; uint y = s << (32-n); uint z = uint(n) << 20; }",
+    {}, set(), [], {},
+)
+shift_probe_text = "".join(shift_probe.toks)
+for expected in ("a.y>>uint(n)", "s<<uint((32-n))", "uint(n)<<uint(20)"):
+    if expected not in shift_probe_text:
+        raise SystemExit(f"unsigned shift operand normalization missing {expected}: {shift_probe_text}")
+helper_probe = convert.build_sksl(
+    ["void", "main", "(", ")", "{", "vec2", "a", "=", "acCamadaNaTela", "(", "vec2", "(", "0.5", ")", ")", ";",
+     "vec2", "b", "=", "acPontoNoBuffer", "(", "a", ")", ";", "_ac_out", "=", "float4", "(", "b", ",", "0.0", ",", "1.0", ")", ";", "}"],
+    [], [], True, True,
+)
+if "float2 acCamadaNaTela(float2 uv)" not in helper_probe or "float2 acPontoNoBuffer(float2 uv)" not in helper_probe:
+    raise SystemExit("native AM did not emit the layer-to-screen coordinate helpers")
 
 print("Native AM converter compatibility regressions passed.")
 
