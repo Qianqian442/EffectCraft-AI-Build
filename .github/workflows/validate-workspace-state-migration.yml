@@ -34,4 +34,4 @@ jobs:
             vendor/effectcraft -> target
 
       - name: Test legacy AM migration preserves other saved layouts
-        run: cargo test --locked --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-ui-egui legacy_am_imitation_workspace_is_removed_without_losing_other_saved_layouts -- --nocapture
+        run: cargo test --manifest-path vendor/effectcraft/Cargo.toml -p effectcraft-ui-egui legacy_am_imitation_workspace_is_removed_without_losing_other_saved_layouts -- --nocapture
