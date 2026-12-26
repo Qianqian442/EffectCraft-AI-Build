@@ -13,7 +13,7 @@ UPSTREAM_COMMIT = "a7adb40f5be5c5c26afdfed08de3b5ce6ec4990c"
 MARKER = "EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1"
 CACHE_OLD = 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";'
 CACHE_NEW = 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";'
-ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
+ANCHOR = '        ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
 
 MODULES = {
     "pixel_sort": ("org.purzbeats.ofx.pixel-sort", "pixelsort/pixelsort.cpp"),
@@ -143,45 +143,50 @@ def main() -> None:
     }
     (output / "catalog.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    builder_path = artcraft / "lib" / "build-common.sh"
-    builder = builder_path.read_text(encoding="utf-8")
-    if MARKER not in builder:
-        if builder.count(ANCHOR) != 1:
-            raise SystemExit("找不到唯一的 Android 内置 WASM 模块插入点")
+    generator_path = artcraft / "lib" / "launcher_generator.py"
+    generator = generator_path.read_text(encoding="utf-8")
+    if CACHE_OLD not in generator:
+        raise SystemExit("Android 效果缓存版本不是预期的 5.6.0，拒绝继续")
+    if MARKER not in generator:
+        if generator.count(ANCHOR) != 1:
+            raise SystemExit("找不到唯一的 launcher_generator.py Android WASM 模块插入点")
         entries = "".join(
-            f'            ("ec_purz_{name}.wasm", include_bytes!("../../../assets/purzos-ofx-compat/ec_purz_{name}.wasm")),\n'
+            f'        ("ec_purz_{name}.wasm", include_bytes!("../../../assets/purzos-ofx-compat/ec_purz_{name}.wasm")),\n'
             for name in MODULES
         )
-        builder = builder.replace(ANCHOR, entries + ANCHOR, 1)
-        if CACHE_OLD not in builder:
-            raise SystemExit("Android 效果缓存版本不是预期的 5.5.0，拒绝继续")
-        builder = builder.replace(CACHE_OLD, CACHE_NEW, 1)
-        builder = builder.replace(
-            '        log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());',
-            '''        // EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1
-        if let Err(error) = std::fs::write(
-            plugins_dir.join("PurzOS-OFX-MIT-LICENSE.txt"),
-            include_str!("../../../assets/purzos-ofx-compat/LICENSE"),
-        ) {
-            log::warn!("Could not install purzOS OFX MIT license: {error}");
-        }
-        if let Err(error) = std::fs::write(
-            plugins_dir.join("PurzOS-OFX-CATALOG.json"),
-            include_str!("../../../assets/purzos-ofx-compat/catalog.json"),
-        ) {
-            log::warn!("Could not install purzOS OFX catalog: {error}");
-        }
-        log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());''',
-            1,
-        )
-        builder_path.write_text(builder, encoding="utf-8")
+        generator = generator.replace(ANCHOR, entries + ANCHOR, 1)
+        array_pattern = r'let bundled_modules: \[\(&str, &\[u8\]\); (\d+)\] = \['
+        match = re.search(array_pattern, generator)
+        if match is None:
+            raise SystemExit("找不到生成式 Android launcher 的内置 WASM 数组")
+        count = int(match.group(1))
+        generator = generator[:match.start()] + f"// {MARKER}\nlet bundled_modules: [(&str, &[u8]); {count + len(MODULES)}] = [" + generator[match.end():]
+        license_anchor = '    log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V2: scanning {}", plugins_dir.display());'
+        license_code = '''    // EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1
+    if let Err(error) = std::fs::write(
+        plugins_dir.join("PurzOS-OFX-MIT-LICENSE.txt"),
+        include_str!("../../../assets/purzos-ofx-compat/LICENSE"),
+    ) {
+        log::warn!("Could not install purzOS OFX MIT license: {error}");
+    }
+    if let Err(error) = std::fs::write(
+        plugins_dir.join("PurzOS-OFX-CATALOG.json"),
+        include_str!("../../../assets/purzos-ofx-compat/catalog.json"),
+    ) {
+        log::warn!("Could not install purzOS OFX catalog: {error}");
+    }
+'''
+        if generator.count(license_anchor) != 1:
+            raise SystemExit("找不到 Android WASM 自动加载点以写入 purzOS 许可证")
+        generator = generator.replace(license_anchor, license_code + license_anchor, 1)
+        generator_path.write_text(generator, encoding="utf-8")
     else:
-        required = [CACHE_NEW, '(\"ec_purz_pixel_sort.wasm\", include_bytes!(\"../../../assets/purzos-ofx-compat/ec_purz_pixel_sort.wasm\"))']
+        required = [CACHE_NEW, '("ec_purz_pixel_sort.wasm", include_bytes!("../../../assets/purzos-ofx-compat/ec_purz_pixel_sort.wasm"))']
         required.extend(
             f'include_bytes!("../../../assets/purzos-ofx-compat/ec_purz_{name}.wasm")'
             for name in MODULES
         )
-        missing = [item for item in required if item not in builder]
+        missing = [item for item in required if item not in generator]
         if missing:
             raise SystemExit("purzOS WASM 标记已存在，但模块注册不完整：" + "; ".join(missing))
 
