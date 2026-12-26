@@ -2299,12 +2299,6 @@ jobs:
           done
           echo "Generated eight original CC0 overlays and transition mattes for offline use."
 
-      - name: Restore original EffectCraft WASM plug-in auto-loading on Android
-        env:
-          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
-          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
-        run: python3 build-assets/.github/scripts/restore_android_plugins.py
-
       - name: Bundle pinned MIT CraftPlugins into the original Effects & Presets list
         env:
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
@@ -2973,6 +2967,13 @@ jobs:
           python3 build-assets/.github/scripts/add_frei0r_wasm_tests.py
           cargo test -p effectcraft-plugin --features wasm frei0r_bundle_tests --lib
         working-directory: artcraft/source/effectcraft
+
+      - name: Restore original EffectCraft WASM plug-in auto-loading on Android
+        env:
+          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: python3 build-assets/.github/scripts/restore_android_plugins.py
+
 
       - name: Build and register advanced Simplified Chinese mobile effects
         env:
