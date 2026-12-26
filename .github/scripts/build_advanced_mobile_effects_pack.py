@@ -148,7 +148,7 @@ def main() -> None:
     build_text = builder.read_text(encoding="utf-8")
     required_version = 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";'
     if required_version not in build_text:
-        raise SystemExit("Android built-in effect cache version must be 5.5.0 so updated WASM modules overwrite older installations")
+        raise SystemExit("Android built-in effect cache version must be 5.6.0")
     entries = "".join(
         f'        ("ec_advanced_{name}.wasm", include_bytes!("../../../assets/advanced-mobile-compat/ec_advanced_{name}.wasm")),\n'
         for name in MODULES
