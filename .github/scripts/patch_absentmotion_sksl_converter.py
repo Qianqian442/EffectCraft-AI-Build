@@ -1897,7 +1897,7 @@ if lint_source.count(wheel_validation_anchor) != 1:
 lint_source = lint_source.replace(wheel_validation_anchor, wheel_validation_replacement, 1)
 
 for expected in (
-    '"wheel" in KINDS',
+    'KINDS = {"float", "angle", "point", "wheel", "color"',
     '"wheel": {"float3"}',
     'wheel default {default!r} is not three finite numbers',
 ):
