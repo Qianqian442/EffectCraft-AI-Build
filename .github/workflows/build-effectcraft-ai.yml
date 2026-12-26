@@ -871,6 +871,7 @@ jobs:
             windows-compat/tools/patch_box64_box32_alloc_bionic.py \
             windows-compat/tools/pe_audit.py
           bash windows-compat/android-runtime/exec-bridge/tests/run_host_tests.sh
+          python3 .github/scripts/test_windows_compat_native_hook.py
 
       - name: Test final native-editor APK acceptance gate
         run: |
