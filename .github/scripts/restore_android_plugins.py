@@ -28,6 +28,28 @@ def require_text(path: Path, snippets: tuple[str, ...], label: str) -> str:
     return content
 
 
+
+def validate_frei0r_bundle(source: str, label: str) -> None:
+    expected = (
+        "EFFECTCRAFT_ANDROID_FREI0R_GPL_SOURCE_V1",
+        'include_bytes!("../../../assets/frei0r/ec_frei0r_brightness.wasm")',
+        'include_bytes!("../../../assets/frei0r/ec_frei0r_invert0r.wasm")',
+        'include_bytes!("../../../assets/frei0r/ec_frei0r_posterize.wasm")',
+        'include_bytes!("../../../assets/frei0r/ec_frei0r_threshold0r.wasm")',
+        'include_bytes!("../../../assets/frei0r/ec_frei0r_saturat0r.wasm")',
+        'include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")',
+        'plugins_dir.join("Frei0r-GPL-2.0.txt")',
+        'include_bytes!("../../../assets/frei0r/COPYING")',
+        'plugins_dir.join("Frei0r-GPL-2.0-source.tar.gz")',
+        'include_bytes!("../../../assets/frei0r/GPL-2.0-source.tar.gz")',
+    )
+    missing = [item for item in expected if item not in source]
+    if missing:
+        raise SystemExit(
+            f"{label} has an incomplete Frei0r GPL bundle: " + "; ".join(missing)
+        )
+
+
 def main() -> None:
     effectcraft = Path(os.environ.get("EFFECTCRAFT_DIR", "")).resolve()
     artcraft = Path(os.environ.get("ARTCRAFT_DIR", "")).resolve()
@@ -83,7 +105,8 @@ def main() -> None:
         "ArtCraft Android EffectCraft launcher generator",
     )
     if MARKER in builder:
-        print("Android WASM plug-in auto-loading is already patched; nothing to change.")
+        validate_frei0r_bundle(builder, "Android launcher generator")
+        print("Android WASM plug-in auto-loading and Frei0r GPL source are already patched.")
         return
     materials = effectcraft / "assets/free-materials"
     required_materials = (
@@ -118,7 +141,7 @@ def main() -> None:
         // EFFECTCRAFT_ANDROID_BUILTIN_EFFECTS_V1
         // Ship original compatibility and color-grading modules in the host APK itself.
         const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";
-        let bundled_modules: [(&str, &[u8]); 13] = [
+        let bundled_modules: [(&str, &[u8]); 19] = [
             ("ec_sapphire_glow.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_glow.wasm")),
             ("ec_sapphire_aura.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_aura.wasm")),
             ("ec_sapphire_lensflare.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_lensflare.wasm")),
@@ -132,7 +155,27 @@ def main() -> None:
             ("ec_rsmb_motion_blur.wasm", include_bytes!("../../../assets/rsmb-compat/ec_rsmb_motion_blur.wasm")),
             ("ec_looks_studio.wasm", include_bytes!("../../../assets/looks-compat/ec_looks_studio.wasm")),
             ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
+            ("ec_frei0r_brightness.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_brightness.wasm")),
+            ("ec_frei0r_invert0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_invert0r.wasm")),
+            ("ec_frei0r_posterize.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_posterize.wasm")),
+            ("ec_frei0r_threshold0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_threshold0r.wasm")),
+            ("ec_frei0r_saturat0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_saturat0r.wasm")),
+            ("ec_frei0r_contrast0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")),
         ];
+        // EFFECTCRAFT_ANDROID_FREI0R_GPL_SOURCE_V1
+        // Preserve the complete GPL-2.0 notice and Corresponding Source beside the six bundled filters.
+        if let Err(error) = std::fs::write(
+            plugins_dir.join("Frei0r-GPL-2.0.txt"),
+            include_bytes!("../../../assets/frei0r/COPYING"),
+        ) {
+            log::warn!("Could not install the Frei0r GPL-2.0 license notice: {error}");
+        }
+        if let Err(error) = std::fs::write(
+            plugins_dir.join("Frei0r-GPL-2.0-source.tar.gz"),
+            include_bytes!("../../../assets/frei0r/GPL-2.0-source.tar.gz"),
+        ) {
+            log::warn!("Could not install the Frei0r corresponding-source archive: {error}");
+        }
         // Remove the legacy RSMB file that older builds incorrectly stored in the Sapphire pack.
         let legacy_rsmb_module = plugins_dir.join("ec_sapphire_motion.wasm");
         if legacy_rsmb_module.exists() {
