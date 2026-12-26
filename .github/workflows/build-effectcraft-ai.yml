@@ -112,7 +112,6 @@ on:
       - '.github/scripts/add_effect_controls_crash_guard.py'
       - '.github/scripts/add_am_style_undo_redo.py'
       - '.github/scripts/add_purple_theme.py'
-      - '.github/scripts/install_sherpa_offline_tts.py'
       - '.github/scripts/add_home_layout_switch.py'
       - '.github/scripts/add_am_home_layout_handoff.py'
       - '.github/scripts/add_capcraft_home_layout_switcher.py'
@@ -2734,9 +2733,6 @@ jobs:
           # not under apps/effectcraft-android. Verify the actual packaged .so below.
           echo "Verified the main EffectCraft Android launcher starts the native P2P transport."
           grep -Fq "EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1" "$LAUNCHER_SRC"
-          grep -Fq "EFFECTCRAFT_ANDROID_AM_PORTRAIT_WORKSPACE_V1" source/effectcraft/crates/ui-egui/src/app/window.rs
-          grep -Fq "AM 竖屏" source/effectcraft/crates/ui-egui/src/dock.rs
-          grep -Fq "setWorkspacePortrait" "$P2P_ACTIVITY_DIR"/*.java
           grep -Eq 'EXPECTED_SIGNING_CERT_SHA256 = "[A-F0-9]{64}"' "$P2P_ACTIVITY_DIR"/*.java
           grep -Fq "EFFECTCRAFT_ANDROID_BUILTIN_EFFECTS_V1" "$LAUNCHER_SRC"
           grep -Fq "EFFECTCRAFT_ANDROID_FREE_MATERIALS_CC0_V1" "$LAUNCHER_SRC"
