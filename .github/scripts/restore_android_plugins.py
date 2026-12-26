@@ -121,7 +121,7 @@ fn effectcraft_android_session() -> effectcraft_engine::Session {
     ));
     session.load_settings();
 
-    const BUILTIN_EFFECTS_VERSION: &str = "5.2.0";
+    const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";
     let bundled_modules: [(&str, &[u8]); 19] = [
         ("ec_sapphire_glow.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_glow.wasm")),
         ("ec_sapphire_aura.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_aura.wasm")),
