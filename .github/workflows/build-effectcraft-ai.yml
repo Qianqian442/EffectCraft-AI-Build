@@ -16,6 +16,7 @@ on:
     paths:
       - '.github/workflows/build-effectcraft-ai.yml'
       - '.github/workflows/validate-desktop-plugin-adapter.yml'
+      - '.github/workflows/validate-workspace-state-migration.yml'
       - '.github/scripts/patch_export_dialog.py'
       - '.github/scripts/fix_android_export_button_crash.py'
       - '.github/scripts/integrate_newton_rapier.py'
@@ -930,7 +931,7 @@ jobs:
           install -D -m 0644 "$SOURCE_DIR/workspace_state/tests.rs" "$TARGET_DIR/workspace_state/tests.rs"
           grep -Fq 'EFFECTCRAFT_MIGRATE_LEGACY_AM_IMITATION_WORKSPACE_V1' "$TARGET_DIR/workspace_state.rs"
           grep -Fq 'legacy_am_imitation_workspace_is_removed_without_losing_other_saved_layouts' "$TARGET_DIR/workspace_state/tests.rs"
-          # The host-side migration unit test runs in validate-nova-editor-layouts.yml.
+          # The host-side migration unit test runs in the parallel workspace-state validation job.
           # The Android APK build below compiles the patched UI crate for the target ABI.
           cd "$EFFECTCRAFT_DIR"
 
@@ -3877,3 +3878,7 @@ jobs:
           prerelease: true
 
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for this source-only APK rebuild.
+
+  validate-workspace-state-migration:
+    name: Validate workspace state migration
+    uses: ./.github/workflows/validate-workspace-state-migration.yml
