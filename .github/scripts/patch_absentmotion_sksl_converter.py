@@ -137,16 +137,32 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
     # Preserve the type and remove the unsupported trailing suffix token.
     src = re.sub(r"(?<!uint\()(?<![\w.])(\d+)[uU]\b", lambda m: f"uint({m.group(1)})", src)
 
-    # SkSL requires matching signedness for both operands of integer shifts.
-    # Infer uint-typed names conservatively across the shader; a name that is
-    # declared with both signed/float and unsigned types in different functions
-    # is ambiguous and must not be blindly coerced.
-    unsigned_names = set(re.findall(r"\b(?:uint|uvec[234])\s+([A-Za-z_]\w*)\b", src))
-    non_unsigned_names = set(re.findall(
-        r"\b(?:int|ivec[234]|float|vec[234]|half|half[234]|bool|bvec[234])\s+([A-Za-z_]\w*)\b",
-        src,
-    ))
-    unsigned_names.difference_update(non_unsigned_names)
+    # Resolve unsigned operand types within the containing GLSL function.
+    # A shader may reuse the same local name as int in one function and uint in
+    # another; a whole-file name set incorrectly conflates those scopes.
+    declaration_pattern = re.compile(
+        r"\b(?P<type>uint|uvec[234]|int|ivec[234]|float|vec[234]|half|half[234]|bool|bvec[234])"
+        r"\s+(?P<name>[A-Za-z_]\w*)\b"
+    )
+    function_pattern = re.compile(
+        r"\b(?:void|float|half|int|uint|bool|vec[234]|ivec[234]|uvec[234]|half[234]|mat[234])"
+        r"\s+[A-Za-z_]\w*\s*\([^{};]*\)\s*\{"
+    )
+    function_ranges = []
+    for function in function_pattern.finditer(src):
+        brace = function.end() - 1
+        depth = 1
+        cursor = brace + 1
+        while cursor < len(src) and depth:
+            if src[cursor] == "{":
+                depth += 1
+            elif src[cursor] == "}":
+                depth -= 1
+            cursor += 1
+        function_ranges.append((function.start(), cursor))
+    first_function = function_ranges[0][0] if function_ranges else len(src)
+    global_source = src[:first_function]
+
     shift_pattern = re.compile(
         r"(?P<lhs>uint\s*\([^()]*\)|[A-Za-z_]\w*(?:\s*(?:\.[xyzwrgba]{1,4}|\[[^\]]+\]))?)"
         r"\s*(?P<op><<|>>)\s*(?P<rhs>(?:uint|int)\s*\([^()]*\)|\([^()]*\)|[A-Za-z_]\w*|\d+)"
@@ -154,7 +170,19 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
     def normalize_unsigned_shift(match):
         lhs = match.group("lhs").strip()
         root = re.match(r"[A-Za-z_]\w*", lhs)
-        is_unsigned = lhs.startswith("uint(") or bool(root and root.group(0) in unsigned_names)
+        if lhs.startswith("uint("):
+            is_unsigned = True
+        elif root:
+            position = match.start()
+            region = next(
+                ((start, end) for start, end in function_ranges if start <= position < end),
+                None,
+            )
+            context = global_source + src[region[0]:position] if region else src[:position]
+            types = {item.group("name"): item.group("type") for item in declaration_pattern.finditer(context)}
+            is_unsigned = types.get(root.group(0)) in {"uint", "uvec2", "uvec3", "uvec4"}
+        else:
+            is_unsigned = False
         rhs = match.group("rhs").strip()
         if not is_unsigned or rhs.startswith("uint("):
             return match.group(0)
@@ -1804,6 +1832,16 @@ shift_probe_text = "".join(shift_probe.toks)
 for expected in ("a.y>>uint(n)", "s<<uint((32-n))", "uint(n)<<uint(20)", "s>>uint(3)", "h.x<<uint(16)", "&uint(255)"):
     if expected not in shift_probe_text:
         raise SystemExit(f"unsigned shift/constant normalization missing {expected}: {shift_probe_text}")
+scope_probe = convert.translate(
+    "uvec2 shiftUnsigned(uvec2 a, int n) { return uvec2(a.x >> n, a.y << (32-n)); } int shiftSigned(int a, int n) { return a >> n; }",
+    {}, set(), [], {},
+)
+scope_probe_text = "".join(scope_probe.toks)
+for expected in ("a.x>>uint(n)", "a.y<<uint((32-n))", "returna>>n"):
+    if expected not in scope_probe_text:
+        raise SystemExit(f"function-scoped shift typing missing {expected}: {scope_probe_text}")
+if "returna>>uint(n)" in scope_probe_text:
+    raise SystemExit(f"signed shift was incorrectly coerced: {scope_probe_text}")
 helper_probe = convert.build_sksl(
     ["void", "main", "(", ")", "{", "vec2", "a", "=", "acCamadaNaTela", "(", "vec2", "(", "0.5", ")", ")", ";",
      "vec2", "b", "=", "acPontoNoBuffer", "(", "a", ")", ";", "_ac_out", "=", "float4", "(", "b", ",", "0.0", ",", "1.0", ")", ";", "}"],
