@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Trim the AbsentMotion home navigation without touching its native editor."""
+"""Apply narrow AM packaging trims and the sole permitted cyclic-curve chip edit."""
 from __future__ import annotations
 
 import os
@@ -123,6 +123,7 @@ def patch_home(root: Path) -> None:
 
 
 
+# This function is the single owner of the two-chip editor change; AAR preparation must not edit EasingPanel.kt.
 def patch_cyclic_curve_chips(root: Path) -> None:
     path = root / "shared/kotlin/app/absentmotion/ui/editor/panels/EasingPanel.kt"
     source = path.read_text(encoding="utf-8")
