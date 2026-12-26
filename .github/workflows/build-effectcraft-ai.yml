@@ -1121,7 +1121,7 @@ jobs:
           count = match.group(1)
           readme_path = root / "README.md"
           readme = readme_path.read_text(encoding="utf-8")
-          updated, replacements = re.subn(r"\b\d+(?=\s+effects\b)", count, readme)
+          updated, replacements = re.subn(r"\b\d+(?=\s+(?:built-in\s+)?effects\b)", count, readme)
           if replacements == 0:
               raise SystemExit("README has no effect-count references to synchronize.")
           readme_path.write_text(updated, encoding="utf-8")
