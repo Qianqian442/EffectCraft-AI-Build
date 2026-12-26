@@ -39,7 +39,7 @@ def validate_frei0r_bundle(source: str, label: str) -> None:
         'include_bytes!("../../../assets/frei0r/ec_frei0r_saturat0r.wasm")',
         'include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")',
         'plugins_dir.join("Frei0r-GPL-2.0.txt")',
-        'include_bytes!("../../../assets/frei0r/COPYING")',
+        'include_bytes!("../../../assets/frei0r/GPL-2.0.txt")',
         'plugins_dir.join("Frei0r-GPL-2.0-source.tar.gz")',
         'include_bytes!("../../../assets/frei0r/GPL-2.0-source.tar.gz")',
     )
@@ -166,7 +166,7 @@ def main() -> None:
         // Preserve the complete GPL-2.0 notice and Corresponding Source beside the six bundled filters.
         if let Err(error) = std::fs::write(
             plugins_dir.join("Frei0r-GPL-2.0.txt"),
-            include_bytes!("../../../assets/frei0r/COPYING"),
+            include_bytes!("../../../assets/frei0r/GPL-2.0.txt"),
         ) {
             log::warn!("Could not install the Frei0r GPL-2.0 license notice: {error}");
         }
