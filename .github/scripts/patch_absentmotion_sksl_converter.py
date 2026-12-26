@@ -1859,4 +1859,48 @@ old = '"choice": {"float"}'
 new = '"choice": {"float", "int"}'
 if lint_source.count(old) != 1:
     raise SystemExit("pinned AM choice-uniform lint anchor changed")
-lint_path.write_text(lint_source.replace(old, new, 1), encoding="utf-8")
+lint_source = lint_source.replace(old, new, 1)
+
+# AM has a native three-component colour-wheel control. Keep the metadata linter
+# in sync with EffectParam.Kinds and the converter's float3 uniform contract.
+wheel_kinds_old = 'KINDS = {"float", "angle", "point", "color", "switch", "choice", "text"}'
+wheel_kinds_new = 'KINDS = {"float", "angle", "point", "wheel", "color", "switch", "choice", "text"}'
+if lint_source.count(wheel_kinds_old) != 1:
+    raise SystemExit("pinned AM wheel-kind lint anchor changed")
+lint_source = lint_source.replace(wheel_kinds_old, wheel_kinds_new, 1)
+
+wheel_uniform_old = '"choice": {"float", "int"}, "switch": {"float"}'
+wheel_uniform_new = '"choice": {"float", "int"}, "wheel": {"float3"}, "switch": {"float"}'
+if lint_source.count(wheel_uniform_old) != 1:
+    raise SystemExit("pinned AM wheel-uniform lint anchor changed")
+lint_source = lint_source.replace(wheel_uniform_old, wheel_uniform_new, 1)
+
+wheel_validation_anchor = '''        elif kind == "choice":
+            options = p.get("options") or []'''
+wheel_validation_replacement = '''        elif kind == "wheel":
+            if not (
+                isinstance(default, list)
+                and len(default) == 3
+                and all(
+                    isinstance(value, (int, float))
+                    and not isinstance(value, bool)
+                    and value == value
+                    and abs(value) != float("inf")
+                    for value in default
+                )
+            ):
+                here(f"{pid}: wheel default {default!r} is not three finite numbers")
+        elif kind == "choice":
+            options = p.get("options") or []'''
+if lint_source.count(wheel_validation_anchor) != 1:
+    raise SystemExit("pinned AM wheel-default lint anchor changed")
+lint_source = lint_source.replace(wheel_validation_anchor, wheel_validation_replacement, 1)
+
+for expected in (
+    'KINDS = {"float", "angle", "point", "wheel", "color"',
+    '"wheel": {"float3"}',
+    'wheel default {default!r} is not three finite numbers',
+):
+    if expected not in lint_source:
+        raise SystemExit(f"AM wheel lint patch missing {expected}")
+lint_path.write_text(lint_source, encoding="utf-8")

@@ -233,7 +233,8 @@ jobs:
               mapping_line = mapping_line.replace(needle, '"text": set(), "wheel": {"float3", "half3"}', 1)
           else:
               wheel_types = {value.strip().strip("'\"") for value in wheel.group(2).split(",") if value.strip()}
-              if not {"float3", "half3"}.issubset(wheel_types):
+              # The pinned native AM linter declares wheel as float3 (not half3).
+              if "float3" not in wheel_types:
                   raise SystemExit(f"AbsentMotion wheel uniform mapping changed unexpectedly: {wheel.group(2)}")
 
           source = source[:mapping_match.start()] + mapping_line + source[mapping_match.end():]
