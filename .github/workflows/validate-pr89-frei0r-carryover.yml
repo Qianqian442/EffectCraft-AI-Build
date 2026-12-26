@@ -56,7 +56,8 @@ jobs:
           WASM_LD: wasm-ld-14
         run: |
           set -euo pipefail
-          python -m py_compile .github/scripts/build_frei0r_wasm_pack.py .github/scripts/add_frei0r_wasm_tests.py
+          python -m py_compile .github/scripts/build_frei0r_wasm_pack.py .github/scripts/add_frei0r_wasm_tests.py .github/scripts/test_build_frei0r_wasm_pack.py
+          python .github/scripts/test_build_frei0r_wasm_pack.py
           python .github/scripts/build_frei0r_wasm_pack.py
           test -s effectcraft-source/assets/frei0r/bundle.json
           test -s effectcraft-source/assets/frei0r/GPL-2.0.txt
