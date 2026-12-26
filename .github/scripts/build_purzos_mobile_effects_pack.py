@@ -170,27 +170,30 @@ def main() -> None:
             )
             if count != 1:
                 raise SystemExit("无法把固定长度的 Android 内置模块数组转换为可扩展清单")
-        log_anchor = '        log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());'
-        if builder.count(log_anchor) != 1:
+        log_statement = 'log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());'
+        if builder.count(log_statement) != 1:
             raise SystemExit("无法唯一定位 Android 插件自动加载入口")
-        builder = builder.replace(
-            log_anchor,
-            '''        // EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1
-        if let Err(error) = std::fs::write(
-            plugins_dir.join("PurzOS-OFX-MIT-LICENSE.txt"),
-            include_str!("../../../assets/purzos-ofx-compat/LICENSE"),
-        ) {
-            log::warn!("Could not install purzOS OFX MIT license: {error}");
-        }
-        if let Err(error) = std::fs::write(
-            plugins_dir.join("PurzOS-OFX-CATALOG.json"),
-            include_str!("../../../assets/purzos-ofx-compat/catalog.json"),
-        ) {
-            log::warn!("Could not install purzOS OFX catalog: {error}");
-        }
-        log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());''',
-            1,
-        )
+        log_position = builder.index(log_statement)
+        line_start = builder.rfind("\\n", 0, log_position) + 1
+        indent = builder[line_start:log_position]
+        if indent.strip():
+            raise SystemExit("Android 插件自动加载日志行缩进异常，拒绝注入")
+        license_block = """// EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1
+if let Err(error) = std::fs::write(
+    plugins_dir.join("PurzOS-OFX-MIT-LICENSE.txt"),
+    include_str!("../../../assets/purzos-ofx-compat/LICENSE"),
+) {
+    log::warn!("Could not install purzOS OFX MIT license: {error}");
+}
+if let Err(error) = std::fs::write(
+    plugins_dir.join("PurzOS-OFX-CATALOG.json"),
+    include_str!("../../../assets/purzos-ofx-compat/catalog.json"),
+) {
+    log::warn!("Could not install purzOS OFX catalog: {error}");
+}
+""" + log_statement
+        replacement = license_block.replace("\\n", "\\n" + indent)
+        builder = builder[:line_start] + indent + replacement + builder[log_position + len(log_statement):]
         builder_path.write_text(builder, encoding="utf-8")
     else:
         required = [CACHE_NEW, '(\"ec_purz_pixel_sort.wasm\", include_bytes!(\"../../../assets/purzos-ofx-compat/ec_purz_pixel_sort.wasm\"))',
