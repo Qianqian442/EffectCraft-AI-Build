@@ -500,7 +500,7 @@ mod import_id_tests {
     #[test]
     fn alias_is_revalidated_before_registration() {
         let mut original = manifest("org.example.glow");
-        original.name.clear();
+        original.api = PLUGIN_API_VERSION + 1;
         let occupied = HashSet::from(["org.example.glow".to_string()]);
         let result = resolve_import_manifest(original, |id| occupied.contains(id));
 
