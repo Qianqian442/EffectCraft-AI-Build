@@ -104,7 +104,7 @@ fun amExternalFilesDir(context: Context): File? =
     ])
     patch(root, "shared/kotlin/app/absentmotion/library/StorageSweep.kt", [
         ('val stamp = File(context.noBackupFilesDir, "storage-sweep")',
-         'val stamp = File(context.noBackupFilesDir, "ae_am-storage-sweep")',
+         'val stamp = File(amNoBackupFilesDir(context), "storage-sweep")',
          "storage sweep marker"),
         ('val external = context.getExternalFilesDir(null)',
          'val external = context.getExternalFilesDir(null)?.resolve("ae_am")',
@@ -228,6 +228,16 @@ fun amExternalFilesDir(context: Context): File? =
     )
     for old, new in crash_replacements:
         crash_source = crash_source.replace(old, new)
+    # CrashLogs.kt is already in app.absentmotion.library; use the local
+    # helper name because its local variable "app" shadows the root package.
+    crash_source = crash_source.replace(
+        "app.absentmotion.library.amFilesDir(app)", "amFilesDir(app)"
+    ).replace(
+        "app.absentmotion.library.amFilesDir(app ?: return null)",
+        "amFilesDir(app ?: return null)"
+    ).replace(
+        "app.absentmotion.library.amFilesDir(context)", "amFilesDir(context)"
+    )
     crash_logs.write_text(crash_source, encoding="utf-8")
 
     engine_thread = root / "android/src/main/kotlin/app/absentmotion/engine/EngineThread.kt"
