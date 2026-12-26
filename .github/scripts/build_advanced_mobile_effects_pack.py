@@ -142,7 +142,10 @@ def main() -> None:
               "format": "效果工坊安全隔离效果模块", "desktop_binary_support": False, "effects": records}
     (output / "bundle.json").write_text(json.dumps(bundle, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    builder = artcraft / "lib" / "build-common.sh"
+    # Patch the generated NativeActivity template on the pinned v0.7.x builder.
+    builder = artcraft / "lib" / "launcher_generator.py"
+    if not builder.is_file():
+        builder = artcraft / "lib" / "build-common.sh"
     if not builder.is_file():
         raise SystemExit(f"找不到 Android 内置插件清单：{builder}")
     build_text = builder.read_text(encoding="utf-8")
