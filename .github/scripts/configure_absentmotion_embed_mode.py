@@ -521,17 +521,23 @@ internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
 internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit // """ + MARKER
     if "internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit" not in source:
         source = replace_once(source, old_hint, new_hint, "disable standalone AM update link hint")
-    start = "@Composable\ninternal fun UpdateAskDialog(settings: AppSettings) {"
-    end = "\n@Composable\ninternal fun WideUpdateCard"
-    a = source.find(start)
-    b = source.find(end, a + len(start)) if a >= 0 else -1
-    if a < 0 or b < 0:
-        raise SystemExit("Cannot safely locate UpdateAskDialog() in the pinned source.")
+    # Upstream Kotlin formatting can vary; match declaration boundaries safely.
+    start_pattern = re.compile(r"(?m)^\s*@Composable\s+internal\s+fun\s+UpdateAskDialog\s*\(\s*settings\s*:\s*AppSettings\s*\)\s*\{")
+    end_pattern = re.compile(r"(?m)^\s*@Composable\s+internal\s+fun\s+WideUpdateCard\b")
+    starts = list(start_pattern.finditer(source))
+    if len(starts) != 1:
+        raise SystemExit(f"Cannot safely locate UpdateAskDialog() declaration: found {len(starts)}.")
+    a = starts[0].start()
+    ends = [m for m in end_pattern.finditer(source, starts[0].end())]
+    if not ends:
+        raise SystemExit("Cannot safely locate the declaration following UpdateAskDialog().")
+    b = ends[0].start()
     if MARKER not in source[a:b]:
         replacement = """// """ + MARKER + """: Ae owns update preference prompts.
 @Composable
 @Suppress("UNUSED_PARAMETER")
 internal fun UpdateAskDialog(settings: AppSettings) = Unit
+
 """
         source = source[:a] + replacement + source[b:]
     update.write_text(source, encoding="utf-8")
