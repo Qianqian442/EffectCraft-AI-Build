@@ -11,7 +11,7 @@ from pathlib import Path
 
 UPSTREAM_COMMIT = "a7adb40f5be5c5c26afdfed08de3b5ce6ec4990c"
 MARKER = "EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1"
-CACHE_OLD = 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";'
+CACHE_OLD = 'const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";'
 CACHE_NEW = 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";'
 ANCHOR = '            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),\n'
 
@@ -143,7 +143,10 @@ def main() -> None:
     }
     (output / "catalog.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    builder_path = artcraft / "lib" / "build-common.sh"
+    # Patch the generated NativeActivity template on the pinned v0.7.x builder.
+    builder_path = artcraft / "lib" / "launcher_generator.py"
+    if not builder_path.is_file():
+        builder_path = artcraft / "lib" / "build-common.sh"
     builder = builder_path.read_text(encoding="utf-8")
     if MARKER not in builder:
         if builder.count(ANCHOR) != 1:
