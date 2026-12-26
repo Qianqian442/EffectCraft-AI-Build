@@ -53,7 +53,7 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
     src = re.sub(r"\btextureSize\s*\(\s*([A-Za-z_]\w*)\s*,\s*0\s*\)", r"int2(getTexSize(\1.size))", src)
     src = re.sub(r"\btextureSize\s*\(\s*0\s*\)", "int2(acScreenSize)", src)
     if re.search(r"\btextureSize\s*\(", src):
-        raise Unsupported("textureSize supports only declared samplers with literal LOD 0")
+        raise OutOfScope("textureSize supports only declared samplers with literal LOD 0")
     src = re.sub(r"\btexelFetch\s*\(", "_ac_texelFetch(", src)
     # Strip GLSL comments before inspecting integer literals: several Nova XML
     # shaders document original 64-bit plug-in function addresses in comments.
@@ -121,6 +121,73 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
             return str(value - 0x100000000)
         return match.group(0)
     src = re.sub(r"\bint\s*\(\s*(\d+)\s*\)", normalize_signed_decimal_cast, src)
+
+    # These Nova passes use min(iteration, 0), which is exactly zero for the
+    # non-negative pass index. Do not invent a missing host iteration uniform.
+    src = re.sub(r"\bmin\s*\(\s*acIteration\s*,\s*0(?:\.0+)?\s*\)", "0", src)
+    # AM exposes the clip duration through its standard duration input.
+    src = re.sub(r"\bacDuracaoDaCamada\b", "duration", src)
+    # Preserve the explicit half-precision round-trip used by BCC Prism.
+    src = re.sub(r"\bunpackHalf2x16\s*\(\s*packHalf2x16\s*\(([^()]*)\)\s*\)", r"half2(\1)", src)
+    # This BCC integer expression is signed throughout; the explicit uint cast
+    # on its multiplier creates a GLSL/SkSL mixed-int type mismatch.
+    src = re.sub(r"\buint\s*\(\s*32897\s*\)", "32897", src, count=1)
+
+    # GLSL permits decimal unsigned suffixes; SkSL requires an explicit uint cast.
+    # Preserve the type and remove the unsupported trailing suffix token.
+    src = re.sub(r"(?<!uint\()(?<![\w.])(\d+)[uU]\b", lambda m: f"uint({m.group(1)})", src)
+
+    # Resolve unsigned operand types within the containing GLSL function.
+    # A shader may reuse the same local name as int in one function and uint in
+    # another; a whole-file name set incorrectly conflates those scopes.
+    declaration_pattern = re.compile(
+        r"\b(?P<type>uint|uvec[234]|int|ivec[234]|float|vec[234]|half|half[234]|bool|bvec[234])"
+        r"\s+(?P<name>[A-Za-z_]\w*)\b"
+    )
+    function_pattern = re.compile(
+        r"\b(?:void|float|half|int|uint|bool|vec[234]|ivec[234]|uvec[234]|half[234]|mat[234])"
+        r"\s+[A-Za-z_]\w*\s*\([^{};]*\)\s*\{"
+    )
+    function_ranges = []
+    for function in function_pattern.finditer(src):
+        brace = function.end() - 1
+        depth = 1
+        cursor = brace + 1
+        while cursor < len(src) and depth:
+            if src[cursor] == "{":
+                depth += 1
+            elif src[cursor] == "}":
+                depth -= 1
+            cursor += 1
+        function_ranges.append((function.start(), cursor))
+    first_function = function_ranges[0][0] if function_ranges else len(src)
+    global_source = src[:first_function]
+
+    shift_pattern = re.compile(
+        r"(?P<lhs>uint\s*\([^()]*\)|[A-Za-z_]\w*(?:\s*(?:\.[xyzwrgba]{1,4}|\[[^\]]+\]))?)"
+        r"\s*(?P<op><<|>>)\s*(?P<rhs>(?:uint|int)\s*\([^()]*\)|\([^()]*\)|[A-Za-z_]\w*|\d+)"
+    )
+    def normalize_unsigned_shift(match):
+        lhs = match.group("lhs").strip()
+        root = re.match(r"[A-Za-z_]\w*", lhs)
+        if lhs.startswith("uint("):
+            is_unsigned = True
+        elif root:
+            position = match.start()
+            region = next(
+                ((start, end) for start, end in function_ranges if start <= position < end),
+                None,
+            )
+            context = global_source + src[region[0]:position] if region else src[:position]
+            types = {item.group("name"): item.group("type") for item in declaration_pattern.finditer(context)}
+            is_unsigned = types.get(root.group(0)) in {"uint", "uvec2", "uvec3", "uvec4"}
+        else:
+            is_unsigned = False
+        rhs = match.group("rhs").strip()
+        if not is_unsigned or rhs.startswith("uint("):
+            return match.group(0)
+        return f"{lhs}{match.group('op')}uint({rhs})"
+    src = shift_pattern.sub(normalize_unsigned_shift, src)
 
     toks, nls = preprocess(src)
 '''
@@ -338,6 +405,7 @@ new = old + (
     '    "acTamanhoDaCamada": "float2 acTamanhoDaCamada;",\n'
     '    "acEntradaDePe": "int acEntradaDePe;",\n'
     '    "acFrameDuration": "float acFrameDuration;",\n'
+    '    "duration": "float duration;",\n'
     '    "acIterationCount": "int acIterationCount;",\n'
     '    "acRascunho": "int acRascunho;",\n'
     '    "acCamera3D": "int acCamera3D;",\n'
@@ -377,7 +445,7 @@ if source.count(old) != 1:
 source = source.replace(old, new, 1)
 
 old = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acBufferNoPonto"})'
-new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acBufferNoPonto", "acCamadaParaTela", "acParaTela", "fromLayer"})'
+new = 'needs_layer = bool(used & {"acLayerSize", "acLayerSizeNorm", "acCamada", "acTamanhoDaCamada", "acLayerCenter", "acLayerCenterNorm", "acLayerNorm", "acLayerPivot", "acLayerToScreen", "acBufferNoPonto", "acCamadaParaTela", "acParaTela", "fromLayer", "acCamadaNaTela", "acPontoNoBuffer"})'
 if source.count(old) != 1:
     raise SystemExit("pinned converter screen-matrix layer-host detection anchor changed")
 source = source.replace(old, new, 1)
@@ -395,7 +463,7 @@ if source.count(old) != 1:
 source = source.replace(old, new, 1)
 
 old = '    head.append("float2 _ac_pixel(float2 uv) { return float2(uv.x, %suv.y) * screen.zw; }" % fy)\n'
-new = old + '    if "acTela" in used:\n        head.append("float2 acTela(float2 uv) { return uv; }")\n    if "acBufferNoPonto" in used:\n        head.append("float2 acBufferNoPonto(float2 uv) { float3 p = toLayer * float3(screen.xy + _ac_pixel(uv), 1.0); float2 n = (p.xy / p.z) / max(layer, float2(1.0)); return float2(n.x, %sn.y); }" % fy)\n'
+new = old + '    if "acTela" in used:\n        head.append("float2 acTela(float2 uv) { return uv; }")\n    if "acBufferNoPonto" in used:\n        head.append("float2 acBufferNoPonto(float2 uv) { float3 p = toLayer * float3(screen.xy + _ac_pixel(uv), 1.0); float2 n = (p.xy / p.z) / max(layer, float2(1.0)); return float2(n.x, %sn.y); }" % fy)\n    if "acCamadaNaTela" in used:\n        head.append("float2 acCamadaNaTela(float2 uv) { float3 a = fromLayer * float3(float2(uv.x, %suv.y) * layer, 1.0); return _ac_norm(a.xy / a.z - screen.xy); }" % fy)\n    if "acPontoNoBuffer" in used:\n        head.append("float2 acPontoNoBuffer(float2 uv) { float3 a = fromLayer * float3(float2(uv.x, %suv.y) * layer, 1.0); return _ac_norm(a.xy / a.z - screen.xy); }" % fy)\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter acTela helper anchor changed")
 source = source.replace(old, new, 1)
@@ -461,6 +529,14 @@ new = """NOVA_AM_INTERNAL_NODEVIDEO_STAGES = {
     "nv.effect.nodevideo-rendercommand-transform2d-repe-tile": "requires NodeVideo motion-warp and current/previous render-command matrices",
 }
 
+NOVA_AM_NATIVE_HOST_GAPS = {
+    "nova.effect.bccrippledissolve": "source shader references rd* controls that are absent from its XML parameter/uniform contract",
+    "nova.effect.bccripple": "source shader references rp* controls that are absent from its XML parameter/uniform contract",
+    "nova.effect.am-motion-blur": "requires per-frame AM motion velocity, rotation, scale and pivot host data not exposed by AbsentMotion 5.5.4's standalone effect shader host",
+    "nova.effect.minimax": "requires a current per-pass acIteration index; AbsentMotion 5.5.4 exposes an iteration count but not the current iteration index",
+    "nova.effect.aewarp": "requires undeclared mt* tile-warp controls and an expanded-layer input not exposed by the native AM effect host",
+}
+
 def normalize_nova_transform_sample_count(source_id, generated_sksl):
     # Nova Transform exposes sample count as float but consumes it as an integer loop bound.
     if source_id != "nova.effect.transform":
@@ -484,6 +560,7 @@ if(source.count(old)!=1):
 source = source.replace(old, new, 1)
 for required in (
     "NOVA_AM_INTERNAL_NODEVIDEO_STAGES",
+    "NOVA_AM_NATIVE_HOST_GAPS",
     "def normalize_nova_transform_sample_count",
     "def normalize_nova_screen_matrix_aliases",
 ):
@@ -501,6 +578,10 @@ new = old + (
     '    if real_id in NOVA_AM_INTERNAL_NODEVIDEO_STAGES:\n'
     '        info["status"] = "out of scope"\n'
     '        info["reason"] = NOVA_AM_INTERNAL_NODEVIDEO_STAGES[real_id]\n'
+    '        return info, None, None\n'
+    '    if real_id in NOVA_AM_NATIVE_HOST_GAPS:\n'
+    '        info["status"] = "out of scope"\n'
+    '        info["reason"] = NOVA_AM_NATIVE_HOST_GAPS[real_id]\n'
     '        return info, None, None\n'
     '    special_buffer_specs = []\n'
     '    for texture_node in root.iter("texture"):\n'
@@ -593,7 +674,12 @@ new = (
     '            if t == "_ac_texelFetch" and not other and not texture_ref(first, textures):\n'
     '                if len(args) not in (1, 2) or (len(args) == 2 and args[1] != ["0"]):\n'
     '                    raise Unsupported("implicit texelFetch only supports LOD 0")\n'
-    '                out += ["_ac_texelFetch", "("] + args + [")"]\n'
+    '                fetch_args = []\n'
+    '                for index, argument in enumerate(args):\n'
+    '                    if index:\n'
+    '                        fetch_args.append(",")\n'
+    '                    fetch_args.extend(argument)\n'
+    '                out += ["_ac_texelFetch", "("] + fetch_args + [")"]\n'
     '                reads = True\n'
     '                i = close + 1\n'
     '                continue\n'
@@ -626,7 +712,12 @@ new = (
     '                if t == "_ac_texelFetch":\n'
     '                    if len(args) not in (2, 3) or (len(args) == 3 and args[2] != ["0"]):\n'
     '                        raise Unsupported("content texelFetch only supports LOD 0")\n'
-    '                    out += ["_ac_texelFetch", "("] + args[1:] + [")"]\n'
+    '                    fetch_args = []\n'
+    '                    for index, argument in enumerate(args[1:]):\n'
+    '                        if index:\n'
+    '                            fetch_args.append(",")\n'
+    '                        fetch_args.extend(argument)\n'
+    '                    out += ["_ac_texelFetch", "("] + fetch_args + [")"]\n'
     '                else:\n'
     '                    out += ["_ac_tex", "("] + args[1] + [")"]\n'
     '                reads = True\n'
@@ -654,17 +745,21 @@ source = source.replace(tail, tail_new, 1)
 old = (
     '        if kind == "content":\n'
     '            content.add(ident)\n'
+    '        elif kind == "layer":\n'
+    '            raise OutOfScope("requires the selected-layer input bridge in Ae Nova GLES; AM 5.5.4 has no arbitrary layer selector")\n'
     '        elif kind == "comp":\n'
 )
 new = (
     '        if kind == "content":\n'
     '            content.add(ident)\n'
+    '        elif kind == "layer":\n'
+    '            raise OutOfScope("requires the selected-layer input bridge in Ae Nova GLES; AM 5.5.4 has no arbitrary layer selector")\n'
     '        elif kind == "buffer" and ident == "pre" and ident not in stage.own:\n'
     '            content.add(ident)\n'
     '        elif kind == "comp":\n'
 )
 if source.count(old) != 1:
-    raise SystemExit("pinned converter source-pre buffer alias anchor changed")
+    raise SystemExit("pinned converter source-pre buffer alias anchor changed after selected-layer guard")
 source = source.replace(old, new, 1)
 
 old = '    src = re.sub(r"\\btextureSize\\s*\\(\\s*inputImg\\s*,\\s*0\\s*\\)", "int2(acScreenSize)", src)\n'
@@ -788,6 +883,12 @@ old = '            generated = build_sksl(t.toks, uniforms, setup, t.reads or bo
 new = '            generated = build_sksl(t.toks, uniforms, setup, t.reads or bool(stage.vert and stage.vert.reads), y_up(stage), children, stage.vert, root.get("stage") == "screen", t.texel_fetches)\n'
 if source.count(old) != 1:
     raise SystemExit("pinned converter stage texel-fetch metadata call anchor changed")
+source = source.replace(old, new, 1)
+
+old = '        elif prev and (is_ident(prev) or is_number(prev)) and (is_ident(t) or is_number(t)):\n'
+new = '        elif prev == "-" and t == "-":\n            out.append(" ")\n' + old
+if source.count(old) != 1:
+    raise SystemExit("pinned converter negative-literal spacing anchor changed")
 source = source.replace(old, new, 1)
 
 path.write_text(source, encoding="utf-8")
@@ -1673,8 +1774,9 @@ scaled_buffer_sksl = convert.build_sksl(
     scaled_buffer_fetch.toks, [], [], scaled_buffer_fetch.reads, True,
     [("texture", "b3")], None, False, scaled_buffer_fetch.texel_fetches,
 )
-if "float4 _ac_texelFetch_b3(int2 p)" not in scaled_buffer_sksl or "acScreenSize * 0.5" not in scaled_buffer_sksl:
-    raise SystemExit("scaled buffer integer fetch did not preserve pass dimensions")
+scaled_buffer_compact = re.sub(r"\\s+", "", scaled_buffer_sksl)
+if "float4 _ac_texelFetch_b3(int2 p)" not in scaled_buffer_sksl or "acScreenSize*0.5" not in scaled_buffer_compact:
+    raise SystemExit(f"scaled buffer integer fetch did not preserve pass dimensions: {scaled_buffer_sksl}")
 
 # Before a pass target is produced, it remains the existing transparent/zero fallback.
 future_buffer_fetch = convert.translate(
@@ -1720,6 +1822,33 @@ for attrs, expected in (
         raise SystemExit(f"buffer with {expected} was incorrectly converted to AM SkSL: {guarded_info}")
     if expected not in guarded_info.get("reason", ""):
         raise SystemExit(f"buffer safety audit omitted {expected}: {guarded_info}")
+
+# Verify unsigned shift operands and the point-to-screen host adapters used by converted Nova effects.
+shift_probe = convert.translate(
+    "uvec2 a; uint s; int n; void main() { uint x = a.y >> n; uint y = s << (32-n); uint z = uint(n) << 20; uint w = s >> 3u; uvec2 h; uint v = (h.x << 16u) & 255u; }",
+    {}, set(), [], {},
+)
+shift_probe_text = "".join(shift_probe.toks)
+for expected in ("a.y>>uint(n)", "s<<uint((32-n))", "uint(n)<<uint(20)", "s>>uint(3)", "h.x<<uint(16)", "&uint(255)"):
+    if expected not in shift_probe_text:
+        raise SystemExit(f"unsigned shift/constant normalization missing {expected}: {shift_probe_text}")
+scope_probe = convert.translate(
+    "uvec2 shiftUnsigned(uvec2 a, int n) { return uvec2(a.x >> n, a.y << (32-n)); } int shiftSigned(int a, int n) { return a >> n; } void main() { uvec2 r = shiftUnsigned(uvec2(1), 2); int q = shiftSigned(8, 1); _ac_out = float4(float(r.x) + float(q)); }",
+    {}, set(), [], {},
+)
+scope_probe_text = "".join(scope_probe.toks)
+for expected in ("a.x>>uint(n)", "a.y<<uint((32-n))", "returna>>n"):
+    if expected not in scope_probe_text:
+        raise SystemExit(f"function-scoped shift typing missing {expected}: {scope_probe_text}")
+if "returna>>uint(n)" in scope_probe_text:
+    raise SystemExit(f"signed shift was incorrectly coerced: {scope_probe_text}")
+helper_probe = convert.build_sksl(
+    ["void", "main", "(", ")", "{", "vec2", "a", "=", "acCamadaNaTela", "(", "vec2", "(", "0.5", ")", ")", ";",
+     "vec2", "b", "=", "acPontoNoBuffer", "(", "a", ")", ";", "_ac_out", "=", "float4", "(", "b", ",", "0.0", ",", "1.0", ")", ";", "}"],
+    [], [], True, True,
+)
+if "float2 acCamadaNaTela(float2 uv)" not in helper_probe or "float2 acPontoNoBuffer(float2 uv)" not in helper_probe:
+    raise SystemExit("native AM did not emit the layer-to-screen coordinate helpers")
 
 print("Native AM converter compatibility regressions passed.")
 
