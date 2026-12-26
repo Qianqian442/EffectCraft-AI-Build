@@ -654,17 +654,21 @@ source = source.replace(tail, tail_new, 1)
 old = (
     '        if kind == "content":\n'
     '            content.add(ident)\n'
+    '        elif kind == "layer":\n'
+    '            raise OutOfScope("requires the selected-layer input bridge in Ae Nova GLES; AM 5.5.4 has no arbitrary layer selector")\n'
     '        elif kind == "comp":\n'
 )
 new = (
     '        if kind == "content":\n'
     '            content.add(ident)\n'
+    '        elif kind == "layer":\n'
+    '            raise OutOfScope("requires the selected-layer input bridge in Ae Nova GLES; AM 5.5.4 has no arbitrary layer selector")\n'
     '        elif kind == "buffer" and ident == "pre" and ident not in stage.own:\n'
     '            content.add(ident)\n'
     '        elif kind == "comp":\n'
 )
 if source.count(old) != 1:
-    raise SystemExit("pinned converter source-pre buffer alias anchor changed")
+    raise SystemExit("pinned converter source-pre buffer alias anchor changed after selected-layer guard")
 source = source.replace(old, new, 1)
 
 old = '    src = re.sub(r"\\btextureSize\\s*\\(\\s*inputImg\\s*,\\s*0\\s*\\)", "int2(acScreenSize)", src)\n'
