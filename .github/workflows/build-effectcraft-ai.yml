@@ -42,6 +42,11 @@ on:
       - '.github/scripts/add_ai_person_segmentation_model.py'
       - '.github/scripts/add_ai_person_cutout_effect.py'
       - '.github/scripts/restore_android_plugins.py'
+      - '.github/scripts/build_frei0r_wasm_pack.py'
+      - '.github/scripts/test_build_frei0r_wasm_pack.py'
+      - '.github/scripts/add_frei0r_wasm_tests.py'
+      - '.github/workflows/validate-pr89-frei0r-carryover.yml'
+      - 'vendor/frei0r/**'
       - '.github/scripts/expand_effect_plugin_capacity.py'
       - '.github/workflows/validate-plugin-capacity-expansion.yml'
       - '.github/scripts/gpuimage_compat_effects_pack.rs'
@@ -1714,6 +1719,28 @@ jobs:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: python3 build-assets/.github/scripts/restore_android_plugins.py
 
+      - name: Build six pinned Frei0r GPL filters and run Wasmi render tests
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          FREI0R_SOURCE_DIR: ${{ github.workspace }}/build-assets/vendor/frei0r
+          WASM_LD: wasm-ld-14
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y clang lld
+          python3 -m py_compile build-assets/.github/scripts/build_frei0r_wasm_pack.py build-assets/.github/scripts/test_build_frei0r_wasm_pack.py build-assets/.github/scripts/add_frei0r_wasm_tests.py
+          python3 build-assets/.github/scripts/test_build_frei0r_wasm_pack.py
+          python3 build-assets/.github/scripts/build_frei0r_wasm_pack.py
+          python3 build-assets/.github/scripts/add_frei0r_wasm_tests.py
+          test -s "$EFFECTCRAFT_DIR/assets/frei0r/bundle.json"
+          test -s "$EFFECTCRAFT_DIR/assets/frei0r/GPL-2.0.txt"
+          test -s "$EFFECTCRAFT_DIR/assets/frei0r/GPL-2.0-source.tar.gz"
+          for FILTER in brightness invert0r posterize threshold0r saturat0r contrast0r; do
+            test -s "$EFFECTCRAFT_DIR/assets/frei0r/ec_frei0r_${FILTER}.wasm"
+          done
+          cargo test -p effectcraft-plugin --features wasm frei0r_bundle_tests --lib --manifest-path "$EFFECTCRAFT_DIR/Cargo.toml"
+          echo "Six Frei0r GPL filters compiled, memory-export patched, and rendered in the real Wasmi host."
+      
       - name: Bundle pinned MIT CraftPlugins into the original Effects & Presets list
         env:
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
