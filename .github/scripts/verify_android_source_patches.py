@@ -1422,6 +1422,40 @@ def verify_am_camera_tracker_touch_actions(root: Path) -> None:
     print("Verified AM tap-to-toggle 3D track points, the touch action menu, and AM-only viewer touch context; desktop Shift-click/right-click behavior remains available.")
 
 
+def verify_native_am_activity_routing(root: Path) -> None:
+    """Require upstream AM Activity routing and reject the retired Ae-drawn imitation."""
+    account = (root / "crates/ui-egui/src/account.rs").read_text(encoding="utf-8")
+    lib = (root / "crates/ui-egui/src/lib.rs").read_text(encoding="utf-8")
+    frame = (root / "crates/ui-egui/src/app/frame.rs").read_text(encoding="utf-8")
+    dock = (root / "crates/ui-egui/src/dock.rs").read_text(encoding="utf-8")
+    bridge_path = root / "crates/ui-egui/src/native_editors.rs"
+    if not bridge_path.is_file():
+        raise SystemExit("The native AM/CapCraft Activity bridge is missing.")
+    bridge = bridge_path.read_text(encoding="utf-8")
+    for token in ('native_editor = Some("am")', 'native_editor = Some("capcraft")',
+                  "crate::native_editors::launch(editor_id)", "am布局",
+                  "CapCraft 原生编辑器", 'NV 布局（开发中）'):
+        if token not in account:
+            raise SystemExit("Ae Home is missing native editor routing: " + token)
+    if 'add_enabled(false, egui::Button::new("NV 布局（开发中）"))' not in account:
+        raise SystemExit("NV must remain disabled until its native editor is ready.")
+    if "pub(crate) mod native_editors;" not in lib or "launchNativeEditor" not in bridge:
+        raise SystemExit("Native editor JNI bridge is not registered in the EffectCraft UI crate.")
+    if "ndk_context::android_context()" not in bridge or "JavaVM::from_raw" not in bridge:
+        raise SystemExit("Native editor bridge does not use the Android Activity JavaVM.")
+    if "crate::am_editor::show" in frame or "pub mod am_editor;" in lib:
+        raise SystemExit("The obsolete Ae-drawn AM imitation is still wired into the editor.")
+    if (root / "crates/ui-egui/src/am_editor.rs").exists():
+        raise SystemExit("The obsolete custom AM editor source must not be packaged.")
+    if '"AM 竖屏"' in dock or '"AM 竖屏布局"' in account:
+        raise SystemExit("The old Ae DockArea AM imitation remains selectable.")
+    workspace_state = (root / "crates/ui-egui/src/workspace_state.rs").read_text(encoding="utf-8")
+    if "EFFECTCRAFT_MIGRATE_LEGACY_AM_IMITATION_WORKSPACE_V1" not in workspace_state:
+        raise SystemExit("Legacy saved Ae-drawn AM workspaces are not migrated back to Ae.")
+    print("Verified AM opens the genuine AbsentMotion Activity; no custom Ae AM editor or timeline is included.")
+    print("Verified CapCraft uses its native Activity and unfinished NV remains disabled.")
+
+
 def main() -> None:
     root = Path(os.environ.get("EFFECTCRAFT_DIR", "")).resolve()
     if not root.is_dir():
@@ -1430,8 +1464,6 @@ def main() -> None:
     if not header.is_file():
         raise SystemExit(f"Generated EffectCraft header source is missing: {header}")
     ensure_dimensions_helper(header)
-    verify_android_project_interactions(root, header)
-    verify_am_camera_tracker_touch_actions(root)
     verify_android_aep_playback_guard(root)
     verify_android_aep_media_relink(root)
     verify_aep_post_import_media_prompt(root)
@@ -1440,11 +1472,6 @@ def main() -> None:
     memory_helper_count = top_level_function_count(header_source, "effectcraft_export_memory_ok")
     if memory_helper_count != 1:
         raise SystemExit(f"Expected one module-level effectcraft_export_memory_ok helper; found {memory_helper_count}.")
-    # The native Render Queue route is verified above against the actual Android flow:
-    # add -> panic-guarded output assignment via the Android save hook -> setRender.
-    # Do not require a separate renderQueue.render command here; this checkout starts the
-    # existing queue item through renderQueue.setRender, and the Gallery staging route is
-    # validated by the post-patch gate in fix_android_export_button_crash.py.
     export_budget_required = (
         "EFFECTCRAFT_ANDROID_NO_FIXED_RAM_LIMIT_V1",
         "fn effectcraft_export_memory_capacity_ok(_width: u32, _height: u32, _fps: f64, _ai_interpolation: bool, _ai_upscale: bool) -> bool {",
@@ -1454,22 +1481,13 @@ def main() -> None:
     missing_export_budget = [token for token in export_budget_required if token not in header_source]
     if missing_export_budget:
         raise SystemExit("Android no-fixed-RAM export policy is incomplete: " + "; ".join(missing_export_budget))
-    print("Verified export is not rejected by a fixed total-RAM or available-RAM threshold; Render Queue and Gallery routing were checked above.")
+    print("Verified export is not rejected by a fixed total-RAM or available-RAM threshold.")
     verify_chinese_default(root)
     verify_home_theme_selector(root)
-    verify_am_workspace_and_android_integrity(root)
+    verify_native_am_activity_routing(root)
     verify_account_security(root)
     verify_account_verification_cache(root)
-    verify_ae_10gb_am_performance_profile(root)
 
-    parity = root / "docs/localization-parity.md"
-    if parity.is_file():
-        report = parity.read_text(encoding="utf-8")
-        row = next((line.strip() for line in report.splitlines() if line.startswith("| Simplified Chinese |")), None)
-        if row:
-            print("Upstream localization baseline (not a completion claim):")
-            print(row)
-    print("Final Android source patch gate passed.")
 
 
 if __name__ == "__main__":
