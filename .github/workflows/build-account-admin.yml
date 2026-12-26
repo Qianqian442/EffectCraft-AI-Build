@@ -2,7 +2,7 @@ name: Build EffectCraft Account Admin APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, ae/cpp-mobile-core-20261209]
     paths:
       - 'admin-app/**'
       - '.github/scripts/fetch_public_proxy_bootstrap.py'
@@ -12,7 +12,6 @@ on:
     branches: [main]
     paths:
       - 'admin-app/**'
-      - '.github/workflows/build-account-admin.yml'
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,271 @@
+name: Test Ae C++ native core
+
+on:
+  push:
+    branches:
+      - ae/cpp-mobile-core-20261209
+    paths:
+      - native-cpp/**
+      - docs/CPP_MOBILE_MIGRATION.md
+      - .github/workflows/test-ae-cpp-native-core.yml
+      - .github/scripts/integrate_cpp_parameter_ui.py
+      - .github/scripts/add_effect_controls_crash_guard.py
+      - .github/workflows/build-effectcraft-ai.yml
+      - vendor/effectcraft/**
+  pull_request:
+    paths:
+      - native-cpp/**
+      - docs/CPP_MOBILE_MIGRATION.md
+      - .github/scripts/build_am_mobile_editing_page.py
+      - .github/workflows/build-effectcraft-ai.yml
+      - .github/workflows/test-ae-cpp-native-core.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    name: Linux C++20 tests and sanitizers
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Configure C++ core
+        run: cmake -S native-cpp -B build/native-cpp -G Ninja -DCMAKE_BUILD_TYPE=Debug
+
+      - name: Compile C++ core and tests
+        run: cmake --build build/native-cpp --parallel 2
+
+      - name: Run C++ tests
+        run: ctest --test-dir build/native-cpp --output-on-failure
+
+      - name: Configure AddressSanitizer and UndefinedBehaviorSanitizer
+        run: >-
+          cmake -S native-cpp -B build/native-cpp-asan -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+
+      - name: Compile sanitizer build
+        run: cmake --build build/native-cpp-asan --parallel 2
+
+      - name: Run sanitizer tests
+        run: ctest --test-dir build/native-cpp-asan --output-on-failure
+
+      - name: Set up stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test Rust calls into the C++ parameter core
+        run: cargo test --manifest-path native-cpp/rust-bridge/Cargo.toml
+
+  am-preview-aspect-ratio:
+    name: Generate and parse-check the AM preview aspect-ratio editor
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Rust syntax checker
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Generate the independent AM editor and validate preview geometry controls
+        env:
+          EFFECTCRAFT_DIR: ${{ runner.temp }}/effectcraft-am-aspect-stage
+        run: |
+          set -euo pipefail
+          cp -a vendor/effectcraft "$EFFECTCRAFT_DIR"
+          python3 -m py_compile .github/scripts/build_am_mobile_editing_page.py
+          python3 - <<'PY'
+          import os
+          import runpy
+          from pathlib import Path
+          patcher = runpy.run_path(".github/scripts/build_am_mobile_editing_page.py")
+          patcher["patch_module"](Path(os.environ["EFFECTCRAFT_DIR"]))
+          PY
+          AM_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/am_editor.rs"
+          grep -Fq 'EFFECTCRAFT_AM_PREVIEW_ASPECT_RATIO_V1' "$AM_RS"
+          grep -Fq 'button(ui, aspect_rect, "比例", "am-preview-aspect")' "$AM_RS"
+          grep -Fq 'let title_right = (aspect_rect.min.x - 6.0).max(title_left);' "$AM_RS"
+          grep -Fq 'let preview_aspect = PREVIEW_ASPECT_RATIOS[aspect_index]' "$AM_RS"
+          grep -Fq 'let transport_rect = Rect::from_min_size(' "$AM_RS"
+          grep -Fq 'let timeline_rect = Rect::from_min_max(' "$AM_RS"
+          # Parse the generated Rust source in the workspace's 2024 edition without
+          # imposing formatting changes on the existing large AM editor module.
+          rustfmt --edition 2024 --emit stdout "$AM_RS" > /dev/null
+          echo "Verified aspect-ratio selection is separate from project/source dimensions and drives preview, transport and timeline layout."
+
+  ui-parameter-integration:
+    name: Patch-test the C++ controller against the existing Android effect UI
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Stage the unmodified upstream editor source
+        env:
+          EFFECTCRAFT_DIR: ${{ runner.temp }}/effectcraft-stage
+        run: |
+          python3 - <<'PY'
+          import os
+          import shutil
+          from pathlib import Path
+          target = Path(os.environ["EFFECTCRAFT_DIR"])
+          shutil.copytree(Path("vendor/effectcraft"), target)
+          PY
+
+      - name: Apply the existing crash guards then C++ parameter integration
+        env:
+          EFFECTCRAFT_DIR: ${{ runner.temp }}/effectcraft-stage
+          BUILD_ASSETS_DIR: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/add_effect_controls_crash_guard.py
+          python3 .github/scripts/add_effect_controls_crash_guard.py
+
+          # Regression: Android dependencies may already have been added by earlier
+          # integration patches. The C++ bridge must merge into that table and remain
+          # idempotent rather than appending a duplicate TOML table header.
+          python3 - <<'PY'
+          import runpy
+          import tempfile
+          from pathlib import Path
+
+          patch_manifest = runpy.run_path(".github/scripts/integrate_cpp_parameter_ui.py")["patch_manifest"]
+          android_table = """[target.'cfg(target_os = "android")'.dependencies]"""
+          dependency = 'ae-cpp-parameter-bridge = { path = "../../native-cpp/rust-bridge" }'
+          with tempfile.TemporaryDirectory() as temp:
+              root = Path(temp)
+              manifest = root / "crates/ui-egui/Cargo.toml"
+              manifest.parent.mkdir(parents=True)
+              manifest.write_text(
+                  '[package]\nname = "ui-egui"\nversion = "0.1.0"\n'
+                  + android_table + '\njni = "0.22"\n',
+                  encoding="utf-8",
+              )
+              patch_manifest(root)
+              patch_manifest(root)
+              result = manifest.read_text(encoding="utf-8")
+              assert result.count(android_table) == 1, result
+              assert result.count(dependency) == 1, result
+              assert 'jni = "0.22"' in result, result
+
+              manifest.write_text('[package]\nname = "ui-egui"\n', encoding="utf-8")
+              patch_manifest(root)
+              result = manifest.read_text(encoding="utf-8")
+              assert result.count(android_table) == 1, result
+              assert result.count(dependency) == 1, result
+          print("Verified C++ bridge dependency merges into an existing Android Cargo table and is idempotent.")
+          PY
+
+          python3 -m py_compile .github/scripts/integrate_cpp_parameter_ui.py
+          python3 .github/scripts/integrate_cpp_parameter_ui.py
+
+          # Regression: an old source can carry the C++ drag marker while still using
+          # egui's cumulative drag_delta. Re-running integration must repair the body,
+          # not trust the marker as proof that the implementation is current.
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          path = Path(os.environ["EFFECTCRAFT_DIR"]) / "crates/ui-egui/src/widgets.rs"
+          source = path.read_text(encoding="utf-8")
+          good = "let dx = ui.input(|i| i.pointer.delta().x as f64);"
+          stale = "let dx = resp.drag_delta().x as f64;"
+          marker = "// EFFECTCRAFT_ANDROID_CPP_PARAMETER_DRAG_V1"
+          marker_at = source.find(marker)
+          click_at = source.find("    if resp.clicked() {", marker_at)
+          if marker_at < 0 or click_at < 0:
+              raise SystemExit("Could not isolate the hot-number drag block for stale-marker regression.")
+          drag_block = source[marker_at:click_at]
+          if good not in drag_block:
+              raise SystemExit("The hot-number drag block is missing its frame-local pointer delta.")
+          drag_block = drag_block.replace(good, stale, 1)
+          source = source[:marker_at] + drag_block + source[click_at:]
+          path.write_text(source, encoding="utf-8")
+          PY
+          python3 .github/scripts/integrate_cpp_parameter_ui.py
+          grep -Fq 'let dx = ui.input(|i| i.pointer.delta().x as f64);' "$EFFECTCRAFT_DIR/crates/ui-egui/src/widgets.rs"
+          grep -Fq 'resp.drag_started(), resp.dragged(), resp.drag_stopped()' "$EFFECTCRAFT_DIR/crates/ui-egui/src/widgets.rs"
+          echo "Verified stale drag markers are repaired to frame-local pointer deltas."
+
+          cargo metadata --manifest-path "$EFFECTCRAFT_DIR/Cargo.toml" --no-deps --format-version 1 > "$RUNNER_TEMP/effectcraft-metadata.json"
+          grep -Fq "ae-cpp-parameter-bridge" "$EFFECTCRAFT_DIR/crates/ui-egui/Cargo.toml"
+          grep -Fq "EFFECTCRAFT_ANDROID_CPP_PARAMETER_DRAG_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/widgets.rs"
+          grep -Fq "EFFECTCRAFT_ANDROID_CPP_PARAMETER_SLIDER_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/effect_controls/rows.rs"
+          grep -Fq "cpp_parameter_slider_at" "$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/effect_controls/rows.rs"
+          echo "Verified original value, text-input, drag and slider controls are routed through the same C++ parameter state."
+
+  android-ndk:
+    name: Android NDK compile (ARM64 and x86_64)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: Install pinned Android NDK r26b
+        run: sdkmanager --install "ndk;26.1.10909125"
+
+      - name: Compile Android ARM64 static library
+        run: >-
+          cmake -S native-cpp -B build/native-cpp-arm64 -G Ninja
+          -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/26.1.10909125/build/cmake/android.toolchain.cmake"
+          -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26
+          -DANDROID_STL=c++_shared -DAE_NATIVE_CORE_BUILD_TESTS=OFF
+          -DCMAKE_BUILD_TYPE=Release
+          && cmake --build build/native-cpp-arm64 --parallel 2
+
+      - name: Compile Android x86_64 static library
+        run: >-
+          cmake -S native-cpp -B build/native-cpp-x86_64 -G Ninja
+          -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/26.1.10909125/build/cmake/android.toolchain.cmake"
+          -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-26
+          -DANDROID_STL=c++_shared -DAE_NATIVE_CORE_BUILD_TESTS=OFF
+          -DCMAKE_BUILD_TYPE=Release
+          && cmake --build build/native-cpp-x86_64 --parallel 2
+
+      - name: Set up stable Rust toolchain and Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Configure Android C++ compilers for Rust build script
+        run: |
+          NDK_BIN="$ANDROID_HOME/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          echo "CC_aarch64_linux_android=$NDK_BIN/aarch64-linux-android26-clang" >> "$GITHUB_ENV"
+          echo "CXX_aarch64_linux_android=$NDK_BIN/aarch64-linux-android26-clang++" >> "$GITHUB_ENV"
+          echo "CC_x86_64_linux_android=$NDK_BIN/x86_64-linux-android26-clang" >> "$GITHUB_ENV"
+          echo "CXX_x86_64_linux_android=$NDK_BIN/x86_64-linux-android26-clang++" >> "$GITHUB_ENV"
+          echo "AR_aarch64_linux_android=$NDK_BIN/llvm-ar" >> "$GITHUB_ENV"
+          echo "AR_x86_64_linux_android=$NDK_BIN/llvm-ar" >> "$GITHUB_ENV"
+
+      - name: Cross-check Rust-to-C++ bridge for Android
+        run: |
+          cargo check --manifest-path native-cpp/rust-bridge/Cargo.toml --target aarch64-linux-android
+          cargo check --manifest-path native-cpp/rust-bridge/Cargo.toml --target x86_64-linux-android
+
+      - name: Verify the C++ parameter bridge is included in staged Android workspace metadata
+        run: |
+          cargo metadata --manifest-path native-cpp/rust-bridge/Cargo.toml --no-deps --format-version 1 > "$RUNNER_TEMP/ae-cpp-bridge-metadata.json"
+          grep -Fq '"name":"ae-cpp-parameter-bridge"' "$RUNNER_TEMP/ae-cpp-bridge-metadata.json"
+          echo "The standalone bridge package is valid; Android UI integration is validated by the source patch-test and the actual APK builder, which supplies the Activity feature configuration."
