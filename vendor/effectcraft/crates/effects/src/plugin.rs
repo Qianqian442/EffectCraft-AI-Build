@@ -274,26 +274,53 @@ fn param_spec(p: &PluginParam) -> ParamSpec {
     ParamSpec { id: leak(&p.id), name: leak(&p.name), default, ui }
 }
 
-/// Register a plug-in effect: it appears in Effects & Presets under its category and is
-/// applied by id like a built-in. Fails for a bad manifest, a taken id or when
-/// [`MAX_PLUGINS`] are registered.
-pub fn register_plugin(plugin: Arc<dyn EffectPlugin>) -> Result<&'static EffectSpec, String> {
-    let m = plugin.manifest().clone();
-    m.validate()?;
-    let mut specs = plugin_specs().write().map_err(|_| "plug-in registry poisoned".to_string())?;
-    if crate::registry().iter().any(|s| s.id == m.id) || specs.iter().any(|s| s.id == m.id) {
-        return Err(format!("an effect with id `{}` is already registered", m.id));
+/// Resolve an imported manifest id without changing the source plug-in.
+/// Conflicting ids receive a deterministic .importN alias.
+fn resolve_import_manifest(mut manifest: PluginManifest, id_is_taken: impl Fn(&str) -> bool) -> Result<(PluginManifest, bool), String> {
+    if !id_is_taken(&manifest.id) { return Ok((manifest, false)); }
+    let original_id = manifest.id.clone();
+    let mut suffix = 2usize;
+    loop {
+        let candidate = format!("{original_id}.import{suffix}");
+        if !id_is_taken(&candidate) {
+            manifest.id = candidate;
+            manifest.name = format!("{}（导入副本 {suffix}）", manifest.name);
+            manifest.validate()?;
+            return Ok((manifest, true));
+        }
+        suffix = suffix.checked_add(1).ok_or_else(|| format!("could not allocate a unique effect id for {original_id}"))?;
     }
+}
+
+/// Preserve the original renderer while exposing the imported alias manifest.
+struct ImportedAliasPlugin { inner: Arc<dyn EffectPlugin>, manifest: PluginManifest }
+impl EffectPlugin for ImportedAliasPlugin {
+    fn manifest(&self) -> &PluginManifest { &self.manifest }
+    fn render(&self, frame: &mut PluginFrame, params: &PluginParams, time: f64) -> Result<(), String> {
+        self.inner.render(frame, params, time)
+    }
+    fn source(&self) -> String { self.inner.source() }
+}
+/// Register a plug-in effect. Conflicting ids from different imported sources receive
+/// a deterministic .importN alias; re-importing the same source is rejected.
+pub fn register_plugin(plugin: Arc<dyn EffectPlugin>) -> Result<&'static EffectSpec, String> {
+    let mut manifest = plugin.manifest().clone();
+    manifest.validate()?;
+    let source = plugin.source();
+    let mut specs = plugin_specs().write().map_err(|_| "plug-in registry poisoned".to_string())?;
+    if source != "built-in" && SLOTS.iter().filter_map(|slot| slot.get()).any(|loaded| loaded.source() == source) {
+        return Err(format!("plug-in source {source} is already installed"));
+    }
+    let id_is_taken = |id: &str| crate::registry().iter().any(|spec| spec.id == id) || specs.iter().any(|spec| spec.id == id);
+    let (manifest, aliased) = resolve_import_manifest(manifest, id_is_taken)?;
+    let registered_plugin = if aliased {
+        Arc::new(ImportedAliasPlugin { inner: plugin, manifest: manifest.clone() }) as Arc<dyn EffectPlugin>
+    } else { plugin };
     let slot = SLOTS.iter().position(|s| s.get().is_none()).ok_or_else(|| format!("too many plug-ins (at most {MAX_PLUGINS})"))?;
-    SLOTS[slot].set(plugin).map_err(|_| "plug-in slot taken".to_string())?;
+    SLOTS[slot].set(registered_plugin).map_err(|_| "plug-in slot taken".to_string())?;
     let spec: &'static EffectSpec = Box::leak(Box::new(EffectSpec {
-        id: leak(&m.id),
-        name: leak(&m.name),
-        category: leak(&m.category),
-        params: m.params.iter().map(param_spec).collect(),
-        render: TRAMPOLINES[slot],
-        gpu: false,
-        float: true,
+        id: leak(&manifest.id), name: leak(&manifest.name), category: leak(&manifest.category),
+        params: manifest.params.iter().map(param_spec).collect(), render: TRAMPOLINES[slot], gpu: false, float: true,
     }));
     specs.push(spec);
     Ok(spec)
@@ -363,4 +390,31 @@ fn run_slot(slot: usize, ctx: &EffectCtx, mut buf: Buf) -> Buf {
         buf.img.data = before;
     }
     buf
+}
+
+#[cfg(test)]
+mod import_id_tests {
+    use super::*;
+    use std::collections::HashSet;
+    fn manifest(id: &str) -> PluginManifest {
+        PluginManifest { api: PLUGIN_API_VERSION, id: id.into(), name: "Glow".into(), category: "Stylize".into(), version: "1.0.0".into(), author: "Test".into(), description: "Test plug-in".into(),
+            params: vec![PluginParam { id: "amount".into(), name: "Amount".into(), kind: PluginParamKind::Slider { default: 0.5, min: 0.0, max: 1.0, slider_min: None, slider_max: None, decimals: 2 } }] }
+    }
+    #[test] fn duplicate_effect_ids_get_next_free_import_alias() {
+        let occupied = HashSet::from(["org.example.glow".to_string(), "org.example.glow.import2".to_string()]);
+        let original = manifest("org.example.glow");
+        let (resolved, aliased) = resolve_import_manifest(original.clone(), |id| occupied.contains(id)).unwrap();
+        assert!(aliased); assert_eq!(resolved.id, "org.example.glow.import3"); assert_eq!(resolved.name, "Glow（导入副本 3）");
+        assert_eq!(resolved.params, original.params); assert_eq!(resolved.api, original.api);
+    }
+    #[test] fn unique_effect_id_is_not_renamed() {
+        let original = manifest("org.example.unique");
+        let (resolved, aliased) = resolve_import_manifest(original.clone(), |_| false).unwrap();
+        assert!(!aliased); assert_eq!(resolved, original);
+    }
+    #[test] fn alias_is_revalidated_before_registration() {
+        let mut original = manifest("org.example.glow"); original.name.clear();
+        let occupied = HashSet::from(["org.example.glow".to_string()]);
+        assert!(resolve_import_manifest(original, |id| occupied.contains(id)).is_err());
+    }
 }
