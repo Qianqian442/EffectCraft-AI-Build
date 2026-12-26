@@ -56,18 +56,43 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/effectcraft/assets" "$RUNNER_TEMP/artcraft/lib"
-          cat > "$RUNNER_TEMP/artcraft/lib/build-common.sh" <<'EOF'
-          const BUILTIN_EFFECTS_VERSION: &str = "5.5.0";
-          let bundled_modules: &[(&str, &[u8])] = &[
-              ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
-          ];
+          # Mirror the real modular launcher bootstrap emitted by restore_android_plugins.py.
+          # The build script must extend this generated launcher source, not the retired shell template.
+          cat > "$RUNNER_TEMP/artcraft/lib/launcher_generator.py" <<'EOF'
+          effectcraft_plugin_bootstrap = r"""
+              const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";
+              let bundled_modules: [(&str, &[u8]); 19] = [
+                  ("ec_sapphire_glow.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_glow.wasm")),
+                  ("ec_sapphire_aura.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_aura.wasm")),
+                  ("ec_sapphire_lensflare.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_lensflare.wasm")),
+                  ("ec_sapphire_blur.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_blur.wasm")),
+                  ("ec_sapphire_distort.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_distort.wasm")),
+                  ("ec_sapphire_stylize.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_stylize.wasm")),
+                  ("ec_sapphire_glint.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_glint.wasm")),
+                  ("ec_sapphire_rays.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_rays.wasm")),
+                  ("ec_sapphire_halftone.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_halftone.wasm")),
+                  ("ec_sapphire_pixelsort.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_pixelsort.wasm")),
+                  ("ec_rsmb_motion_blur.wasm", include_bytes!("../../../assets/rsmb-compat/ec_rsmb_motion_blur.wasm")),
+                  ("ec_looks_studio.wasm", include_bytes!("../../../assets/looks-compat/ec_looks_studio.wasm")),
+                  ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
+                  ("ec_frei0r_brightness.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_brightness.wasm")),
+                  ("ec_frei0r_invert0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_invert0r.wasm")),
+                  ("ec_frei0r_posterize.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_posterize.wasm")),
+                  ("ec_frei0r_threshold0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_threshold0r.wasm")),
+                  ("ec_frei0r_saturat0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_saturat0r.wasm")),
+                  ("ec_frei0r_contrast0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")),
+              ];
+              log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V2: scanning {}", plugins_dir.display());
+          """
           EOF
           EFFECTCRAFT_DIR="$RUNNER_TEMP/effectcraft" \
           ARTCRAFT_DIR="$RUNNER_TEMP/artcraft" \
           GPUIMAGE_DIR="$GITHUB_WORKSPACE/android-gpuimage-source" \
             python3 .github/scripts/build_gpuimage_compat_pack.py
           test "$(find "$RUNNER_TEMP/effectcraft/assets/gpuimage-compat" -maxdepth 1 -name '*.wasm' | wc -l)" -eq 44
-          grep -Fq "EFFECTCRAFT_ANDROID_GPUIMAGE_COMPAT_PACK_V1" "$RUNNER_TEMP/artcraft/lib/build-common.sh"
+          grep -Fq "EFFECTCRAFT_ANDROID_GPUIMAGE_COMPAT_PACK_V1" "$RUNNER_TEMP/artcraft/lib/launcher_generator.py"
+          grep -Fq 'let bundled_modules: [(&str, &[u8]); 63] = [' "$RUNNER_TEMP/artcraft/lib/launcher_generator.py"
+          grep -Fq 'GPUImage-APACHE-2.0-LICENSE.txt' "$RUNNER_TEMP/artcraft/lib/launcher_generator.py"
           python3 - <<'PY'
           import json, os
           from pathlib import Path
