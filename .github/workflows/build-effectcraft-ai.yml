@@ -45,6 +45,8 @@ on:
       - '.github/scripts/add_ai_person_cutout_effect.py'
       - '.github/scripts/restore_android_plugins.py'
       - '.github/scripts/prepare_absentmotion_android_library.py'
+      - '.github/scripts/remove_am_loop_mode_chips.py'
+      - 'tests/test_remove_am_loop_mode_chips.py'
       - '.github/scripts/prepare_absentmotion_maven_aar.py'
       - '.github/scripts/expand_effect_plugin_capacity.py'
       - '.github/workflows/validate-plugin-capacity-expansion.yml'
@@ -2799,8 +2801,16 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile \
+            workflow-source/.github/scripts/remove_am_loop_mode_chips.py \
+            workflow-source/tests/test_remove_am_loop_mode_chips.py \
             workflow-source/.github/scripts/prepare_absentmotion_android_library.py \
             workflow-source/.github/scripts/prepare_absentmotion_maven_aar.py
+          python3 workflow-source/tests/test_remove_am_loop_mode_chips.py
+          ABSENTMOTION_DIR=absentmotion python3 workflow-source/.github/scripts/remove_am_loop_mode_chips.py
+          ABSENTMOTION_DIR=absentmotion python3 workflow-source/.github/scripts/remove_am_loop_mode_chips.py
+          grep -Fq 'AE_AM_LOOP_MODE_CHIPS_REMOVED_V1' absentmotion/shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt
+          ! grep -Fq 'RampChip(repeatLabel' absentmotion/shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt
+          ! grep -Fq 'RampChip(pingPongLabel' absentmotion/shared/kotlin/app/absentmotion/ui/editor/LoopSheet.kt
           python3 workflow-source/.github/scripts/prepare_absentmotion_android_library.py absentmotion
           python3 workflow-source/.github/scripts/prepare_absentmotion_android_library.py absentmotion
           python3 workflow-source/.github/scripts/prepare_absentmotion_maven_aar.py absentmotion
