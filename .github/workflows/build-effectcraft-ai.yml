@@ -2382,7 +2382,7 @@ jobs:
           grep -Fq 'safRequestPluginOpen' artcraft/templates/android/SafActivity.java
           grep -Fq 'Tencent/QQfile_recv' artcraft/templates/android/SafActivity.java
           grep -Fq 'pick_plugin_open_blocking_worker' artcraft/templates/android/saf_bridge.rs
-          grep -Fq 'saf_open_plugin_paths' artcraft/lib/build-common.sh
+          grep -Fq 'saf_open_plugin_paths' artcraft/lib/launcher_generator.py
           grep -Fq 'looks_like_plugin_archive' "$EFFECTCRAFT_DIR/crates/ui-egui/src/plugin_migration.rs"
           grep -Fq 'effectcraft_ui_egui::plugin_migration::looks_like_plugin_archive(path)' "$GITHUB_WORKSPACE/build-assets/.github/scripts/configure_android_storage_fallback.py"
 
