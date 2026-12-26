@@ -67,13 +67,18 @@ def main() -> None:
         "EffectCraft plug-in and script menus",
     )
 
-    builder_file = artcraft / "lib/build-common.sh"
+    # The pinned v0.7.x builder moved generated NativeActivity Rust templates
+    # from build-common.sh into lib/launcher_generator.py. Patch the EffectCraft
+    # recipe there so every freshly generated Android launcher gets the startup scan.
+    builder_file = artcraft / "lib/launcher_generator.py"
     builder = require_text(
         builder_file,
         (
             '"effectcraft": {',
+            '"load":',
             "effectcraft_host::session()",
             "inner.session.load_settings();",
+            "@ENGINE@::config::DirConfig::new(dir)",
         ),
         "ArtCraft Android EffectCraft launcher generator",
     )
@@ -98,7 +103,7 @@ def main() -> None:
     if builder.count(anchor) != 1:
         raise SystemExit(
             "Could not uniquely locate the EffectCraft Android startup settings block "
-            "in lib/build-common.sh; refusing to patch an unexpected builder version."
+            "in lib/launcher_generator.py; refusing to patch an unexpected builder version."
         )
 
     replacement = """    // Keep the plug-in folder before DirConfig takes ownership of the path.
