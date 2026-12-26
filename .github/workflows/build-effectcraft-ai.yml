@@ -1171,6 +1171,8 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/patch_absentmotion_home_import.py
           python3 build-assets/tests/test_patch_absentmotion_home_import.py
           python3 build-assets/.github/scripts/patch_absentmotion_home_import.py
+          grep -Fq 'AE_AM_SINGLE_PROJECT_IMPORT_ENTRY_V1' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
+          ! grep -Fq 'R.string.home_import_link_row' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
           python3 -m py_compile workflow-source/.github/scripts/add_am_home_layout_handoff.py
           python3 workflow-source/.github/scripts/add_am_home_layout_handoff.py
           grep -Fq 'AE_AM_EXTERNAL_NAVIGATION_CLEANUP_V1' absentmotion/android/src/main/kotlin/app/absentmotion/ui/home/HelpScreen.kt
