@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use std::vec::Vec;
 
 #[cfg(purz_pixel_sort)]
-const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.pixel-sort","name":"像素排序","category":"故障与像素","version":"1.0.0","author":"开源插件移植","description":"按亮度阈值把连续像素段按明暗重新排序，支持横向和纵向排序。基于 MIT 许可公开算法移植。","params":[{"id":"direction","name":"排序方向","type":"popup","default":0,"options":["横向","纵向"]},{"id":"threshold","name":"亮度阈值","type":"slider","default":0.55,"min":0,"max":1,"decimals":3},{"id":"bright","name":"处理亮部","type":"checkbox","default":true},{"id":"descending","name":"反向排序","type":"checkbox","default":false},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
+const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.pixel-sort","name":"像素排序","category":"故障与像素","version":"1.0.0","author":"开源插件移植","description":"按亮度阈值把连续像素段按明暗重新排序，支持横向和纵向排序。","params":[{"id":"direction","name":"排序方向","type":"popup","default":0,"options":["横向","纵向"]},{"id":"threshold","name":"亮度阈值","type":"slider","default":0.55,"min":0,"max":1,"decimals":3},{"id":"bright","name":"处理亮部","type":"checkbox","default":true},{"id":"descending","name":"反向排序","type":"checkbox","default":false},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
 
 #[cfg(purz_bloom)]
 const MANIFEST: &str = r#"{"api":1,"id":"org.purzbeats.ofx.bloom","name":"柔光泛光","category":"光效","version":"1.0.0","author":"开源插件移植","description":"提取高亮区域，进行双向盒式模糊，再把柔光叠加回画面。","params":[{"id":"threshold","name":"高光阈值","type":"slider","default":0.62,"min":0,"max":1.5,"decimals":3},{"id":"radius","name":"扩散半径","type":"slider","default":12,"min":1,"max":64,"decimals":0},{"id":"intensity","name":"泛光强度","type":"slider","default":1,"min":0,"max":4,"decimals":2},{"id":"mix","name":"混合强度","type":"slider","default":100,"min":0,"max":100,"decimals":1}]}"#;
@@ -235,6 +235,7 @@ fn render(frame:&mut [[f32;4]],_w:usize,_h:usize,p:&[f64])->i32 {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     fn source(w:usize,h:usize)->Vec<[f32;4]>{let mut v=Vec::new();for y in 0..h{for x in 0..w{v.push([x as f32/w as f32,y as f32/h as f32,(x+y) as f32/(w+h) as f32,1.0]);}}v}
     fn check(a:&[[f32;4]],b:&[[f32;4]]){assert!(a.iter().flatten().all(|v|v.is_finite()));assert!(a.iter().zip(b).any(|(x,y)|(0..4).any(|c|(x[c]-y[c]).abs()>1e-4)));}
     #[test] fn render_changes_pixels(){let(w,h)=(32,32);let before=source(w,h);let mut frame=before.clone();

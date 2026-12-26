@@ -143,7 +143,11 @@ def main() -> None:
     }
     (output / "catalog.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    builder_path = artcraft / "lib" / "build-common.sh"
+    builder_path = artcraft / "lib" / "launcher_generator.py"
+    if not builder_path.is_file():
+        builder_path = artcraft / "lib" / "build-common.sh"
+    if not builder_path.is_file():
+        raise SystemExit(f"找不到 Android 内置插件生成器：{builder_path}")
     builder = builder_path.read_text(encoding="utf-8")
     if MARKER not in builder:
         if builder.count(ANCHOR) != 1:
@@ -154,29 +158,46 @@ def main() -> None:
         )
         builder = builder.replace(ANCHOR, entries + ANCHOR, 1)
         if CACHE_OLD not in builder:
-            raise SystemExit("Android 效果缓存版本不是预期的 5.5.0，拒绝继续")
+            raise SystemExit("Android 效果缓存版本不是预期的 5.6.0，拒绝继续")
         builder = builder.replace(CACHE_OLD, CACHE_NEW, 1)
-        builder = builder.replace(
-            '        log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());',
-            '''        // EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1
-        if let Err(error) = std::fs::write(
-            plugins_dir.join("PurzOS-OFX-MIT-LICENSE.txt"),
-            include_str!("../../../assets/purzos-ofx-compat/LICENSE"),
-        ) {
-            log::warn!("Could not install purzOS OFX MIT license: {error}");
-        }
-        if let Err(error) = std::fs::write(
-            plugins_dir.join("PurzOS-OFX-CATALOG.json"),
-            include_str!("../../../assets/purzos-ofx-compat/catalog.json"),
-        ) {
-            log::warn!("Could not install purzOS OFX catalog: {error}");
-        }
-        log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());''',
-            1,
-        )
+        if 'let bundled_modules: &[(&str, &[u8])] = &[' not in builder:
+            array_pattern = r'let bundled_modules: \[\(&str, &\[u8\]\); \d+\] = \['
+            builder, count = re.subn(
+                array_pattern,
+                'let bundled_modules: &[(&str, &[u8])] = &[',
+                builder,
+                count=1,
+            )
+            if count != 1:
+                raise SystemExit("无法把固定长度的 Android 内置模块数组转换为可扩展清单")
+        log_statement = 'log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());'
+        if builder.count(log_statement) != 1:
+            raise SystemExit("无法唯一定位 Android 插件自动加载入口")
+        log_position = builder.index(log_statement)
+        line_start = builder.rfind("\n", 0, log_position) + 1
+        indent = builder[line_start:log_position]
+        if indent.strip():
+            raise SystemExit("Android 插件自动加载日志行缩进异常，拒绝注入")
+        license_block = """// EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1
+if let Err(error) = std::fs::write(
+    plugins_dir.join("PurzOS-OFX-MIT-LICENSE.txt"),
+    include_str!("../../../assets/purzos-ofx-compat/LICENSE"),
+) {
+    log::warn!("Could not install purzOS OFX MIT license: {error}");
+}
+if let Err(error) = std::fs::write(
+    plugins_dir.join("PurzOS-OFX-CATALOG.json"),
+    include_str!("../../../assets/purzos-ofx-compat/catalog.json"),
+) {
+    log::warn!("Could not install purzOS OFX catalog: {error}");
+}
+""" + log_statement
+        replacement = license_block.replace("\n", "\n" + indent)
+        builder = builder[:line_start] + indent + replacement + builder[log_position + len(log_statement):]
         builder_path.write_text(builder, encoding="utf-8")
     else:
-        required = [CACHE_NEW, '(\"ec_purz_pixel_sort.wasm\", include_bytes!(\"../../../assets/purzos-ofx-compat/ec_purz_pixel_sort.wasm\"))']
+        required = [CACHE_NEW, '(\"ec_purz_pixel_sort.wasm\", include_bytes!(\"../../../assets/purzos-ofx-compat/ec_purz_pixel_sort.wasm\"))',
+                    'plugins_dir.join("PurzOS-OFX-MIT-LICENSE.txt")']
         required.extend(
             f'include_bytes!("../../../assets/purzos-ofx-compat/ec_purz_{name}.wasm")'
             for name in MODULES

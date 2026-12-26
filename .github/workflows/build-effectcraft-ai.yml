@@ -44,6 +44,7 @@ on:
       - '.github/scripts/add_ai_person_segmentation_model.py'
       - '.github/scripts/add_ai_person_cutout_effect.py'
       - '.github/scripts/restore_android_plugins.py'
+      - 'tests/test_restore_android_plugins.py'
       - '.github/scripts/prepare_absentmotion_android_library.py'
       - '.github/scripts/remove_am_loop_mode_chips.py'
       - 'tests/test_remove_am_loop_mode_chips.py'
@@ -152,6 +153,8 @@ on:
       - '.github/workflows/validate-nova-am-native-sksl-conversion.yml'
       - '.github/scripts/import_nova_effects_to_capcraft.py'
       - '.github/scripts/patch_absentmotion_external_navigation.py'
+      - '.github/scripts/patch_absentmotion_home_import.py'
+      - 'tests/test_patch_absentmotion_home_import.py'
       - '.github/scripts/configure_absentmotion_embed_mode.py'
       - '.github/scripts/configure_absentmotion_storage_isolation.py'
       - '.github/scripts/trim_absentmotion_home.py'
@@ -172,6 +175,7 @@ on:
       - '.github/scripts/build_looks_compat_pack.py'
       - '.github/scripts/build_frei0r_wasm_pack.py'
       - '.github/scripts/add_frei0r_wasm_tests.py'
+      - '.github/scripts/test_build_frei0r_wasm_pack.py'
       - 'vendor/frei0r/**'
       - '.github/scripts/advanced_mobile_effects_pack.rs'
       - '.github/scripts/build_advanced_mobile_effects_pack.py'
@@ -184,6 +188,7 @@ on:
       - '.github/workflows/validate-purzos-mobile-effect-pack.yml'
       - '.github/scripts/build_free_materials_pack.py'
       - '.github/scripts/restore_android_plugins.py'
+      - 'tests/test_restore_android_plugins.py'
       - '.github/scripts/expand_effect_plugin_capacity.py'
       - '.github/workflows/validate-plugin-capacity-expansion.yml'
       - '.github/scripts/gpuimage_compat_effects_pack.rs'
@@ -1415,6 +1420,12 @@ jobs:
           set -euo pipefail
           python3 -m py_compile workflow-source/.github/scripts/patch_absentmotion_external_navigation.py
           python3 workflow-source/.github/scripts/patch_absentmotion_external_navigation.py
+          python3 -m py_compile workflow-source/.github/scripts/patch_absentmotion_home_import.py
+          python3 -m py_compile workflow-source/tests/test_patch_absentmotion_home_import.py
+          python3 workflow-source/tests/test_patch_absentmotion_home_import.py
+          python3 workflow-source/.github/scripts/patch_absentmotion_home_import.py
+          grep -Fq 'AE_AM_SINGLE_PROJECT_IMPORT_ENTRY_V1' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
+          ! grep -Fq 'R.string.home_import_link_row' absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeImport.kt
           python3 -m py_compile workflow-source/.github/scripts/trim_absentmotion_home.py
           python3 workflow-source/.github/scripts/trim_absentmotion_home.py
           python3 -m py_compile workflow-source/.github/scripts/configure_absentmotion_embed_mode.py
@@ -2052,7 +2063,10 @@ jobs:
         env:
           ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
-        run: python3 build-assets/.github/scripts/restore_android_plugins.py
+        run: |
+          python3 -m py_compile build-assets/.github/scripts/restore_android_plugins.py build-assets/tests/test_restore_android_plugins.py
+          python3 build-assets/tests/test_restore_android_plugins.py
+          python3 build-assets/.github/scripts/restore_android_plugins.py
 
       - name: Bundle pinned MIT CraftPlugins into the original Effects & Presets list
         env:
@@ -2684,7 +2698,8 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y clang lld
-          python3 -m py_compile "$GITHUB_WORKSPACE/build-assets/.github/scripts/build_frei0r_wasm_pack.py" "$GITHUB_WORKSPACE/build-assets/.github/scripts/add_frei0r_wasm_tests.py"
+          python3 -m py_compile "$GITHUB_WORKSPACE/build-assets/.github/scripts/build_frei0r_wasm_pack.py" "$GITHUB_WORKSPACE/build-assets/.github/scripts/add_frei0r_wasm_tests.py" "$GITHUB_WORKSPACE/build-assets/.github/scripts/test_build_frei0r_wasm_pack.py"
+          python3 "$GITHUB_WORKSPACE/build-assets/.github/scripts/test_build_frei0r_wasm_pack.py"
           python3 "$GITHUB_WORKSPACE/build-assets/.github/scripts/build_frei0r_wasm_pack.py"
           python3 "$GITHUB_WORKSPACE/build-assets/.github/scripts/add_frei0r_wasm_tests.py"
           cargo test -p effectcraft-plugin --features wasm frei0r_bundle_tests --lib
@@ -2719,8 +2734,10 @@ jobs:
           python3 build-assets/.github/scripts/build_purzos_mobile_effects_pack.py
           test "$(find "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat" -maxdepth 1 -name '*.wasm' | wc -l)" -eq 12
           test -s "$EFFECTCRAFT_DIR/assets/purzos-ofx-compat/catalog.json"
-          grep -Fq 'EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1' "$ARTCRAFT_DIR/lib/build-common.sh"
-          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";' "$ARTCRAFT_DIR/lib/build-common.sh"
+          BUILDER_SOURCE="$ARTCRAFT_DIR/lib/launcher_generator.py"
+          [[ -f "$BUILDER_SOURCE" ]] || BUILDER_SOURCE="$ARTCRAFT_DIR/lib/build-common.sh"
+          grep -Fq 'EFFECTCRAFT_ANDROID_PURZOS_OFX_WASM_V1' "$BUILDER_SOURCE"
+          grep -Fq 'const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";' "$BUILDER_SOURCE"
 
       - name: Import MIT purzOS effects into native AM and CapCraft catalogues
         env:
