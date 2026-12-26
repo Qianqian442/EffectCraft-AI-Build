@@ -83,7 +83,7 @@ def main() -> None:
         raise SystemExit(f"Missing pinned Android launcher generator: {builder_path}")
     builder = builder_path.read_text(encoding="utf-8")
     if MARKER not in builder:
-        array_pattern = r'let bundled_modules: \\[\\(&str, &\\[u8\\]\\); \\d+\\] = \\['
+        array_pattern = r'let bundled_modules: \[\(&str, &\[u8\]\); \d+\] = \['
         builder, array_count = re.subn(
             array_pattern,
             "let bundled_modules: &[(&str, &[u8])] = &[",
