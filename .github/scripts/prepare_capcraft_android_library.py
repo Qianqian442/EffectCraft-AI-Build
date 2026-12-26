@@ -326,7 +326,7 @@ def prepare_isolated_storage(root: Path) -> None:
     lines = source.splitlines(keepends=True)
     live_lines = [
         line for line in lines
-        if "File(context.cacheDir" in line and '"live-' in line and ".mp4" in line
+        if "File(context.cacheDir," in line and "File(File(context.cacheDir," not in line and '"live-' in line and ".mp4" in line
     ]
     isolated_lines = [
         line for line in lines
@@ -348,7 +348,7 @@ def prepare_isolated_storage(root: Path) -> None:
             "Expected one CapCraft Live Photo cache path (unmodified or already isolated); "
             f"found {len(live_lines)} unmodified and {len(isolated_lines)} isolated."
         )
-    if any("File(context.cacheDir" in line and '"live-' in line for line in live_photo.read_text().splitlines()):
+    if any("File(context.cacheDir," in line and "File(File(context.cacheDir," not in line and '"live-' in line for line in live_photo.read_text().splitlines()):
         raise SystemExit("CapCraft Live Photo still writes into the host cache root.")
 
     zip_file = java / "engine/ProjectZip.kt"
