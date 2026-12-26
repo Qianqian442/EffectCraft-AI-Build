@@ -296,7 +296,7 @@ jobs:
             .github/scripts/wire_native_layout_ui.py
           grep -Fq 'AE_AM_HOME_LAYOUT_HANDOFF_V1' .github/scripts/add_am_home_layout_handoff.py
           grep -Fq 'AE_CAPCRAFT_HOME_LAYOUT_SWITCHER_V1' .github/scripts/add_capcraft_home_layout_switcher.py
-          grep -Fq 'EFFECTCRAFT_HOME_NATIVE_LAYOUT_SWITCHER_V1' .github/scripts/add_home_layout_switch.py
+          grep -Fq 'EFFECTCRAFT_HOME_NATIVE_LAYOUT_RESULT_POLLING_V1' .github/scripts/add_home_layout_switch.py
           grep -Fq 'AE_NATIVE_LAYOUT_UI_WIRING_V1' .github/scripts/wire_native_layout_ui.py
           echo "Verified the current AM and CapCraft native Home handoff and layout switcher contracts."
 
