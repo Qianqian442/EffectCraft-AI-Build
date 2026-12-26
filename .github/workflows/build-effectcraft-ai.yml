@@ -930,8 +930,9 @@ jobs:
           install -D -m 0644 "$SOURCE_DIR/workspace_state/tests.rs" "$TARGET_DIR/workspace_state/tests.rs"
           grep -Fq 'EFFECTCRAFT_MIGRATE_LEGACY_AM_IMITATION_WORKSPACE_V1' "$TARGET_DIR/workspace_state.rs"
           grep -Fq 'legacy_am_imitation_workspace_is_removed_without_losing_other_saved_layouts' "$TARGET_DIR/workspace_state/tests.rs"
+          # The host-side migration unit test runs in validate-nova-editor-layouts.yml.
+          # The Android APK build below compiles the patched UI crate for the target ABI.
           cd "$EFFECTCRAFT_DIR"
-          cargo test -p effectcraft-ui-egui legacy_am_imitation_workspace_is_removed_without_losing_other_saved_layouts
 
       - name: Verify Nova archive and generate the shared 1,991-effect catalogue
         shell: bash
