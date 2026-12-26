@@ -11,6 +11,7 @@ on:
   pull_request:
     branches:
       - main
+      - integration/novaeditor-source-parts-audit-20261219
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/workflows/validate-nova-runtime-adapters.yml'
