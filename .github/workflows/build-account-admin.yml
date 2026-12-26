@@ -30,6 +30,16 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Verify standalone manager app identity and restricted permissions
+        shell: bash
+        run: |
+          set -euo pipefail
+          MANIFEST="admin-app/app/src/main/AndroidManifest.xml"
+          grep -Fq 'android:label="Ae账号管理"' "$MANIFEST"
+          grep -Fq 'android:icon="@mipmap/ic_launcher"' "$MANIFEST"
+          ! grep -Eq 'android.permission.(CAMERA|RECORD_AUDIO|RECORD_AUDIO)' "$MANIFEST"
+          echo "Verified exact Ae账号管理 display name, launcher icon declaration, and no camera/microphone permissions."
+
       - name: Verify both APKs use the same cloud account database
         shell: bash
         run: |
