@@ -197,7 +197,7 @@ def patch_am(root: Path) -> None:
                     code.write_text(text.replace('".files"', '".am.files"'), encoding="utf-8")
     if not (root / "LICENSE").is_file():
         raise SystemExit("AbsentMotion Apache-2.0 LICENSE is required.")
-    patch_am_curve_popup(root)
+    # The editor-only cyclic-chip change is applied once, later by trim_absentmotion_home.py.
     patch_am_home_import(root)
 
 
