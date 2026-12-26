@@ -22,6 +22,31 @@ def replace_once(source: str, old: str, new: str, label: str, count: int = 1) ->
     return source.replace(old, new, count)
 
 
+
+
+NATIVE_HOOK_MARKER = "EFFECTCRAFT_ANDROID_WINDOWS_COMPAT_NATIVE_V1"
+NATIVE_HOOK_PATH = 'WINDOWS_COMPAT_NATIVE_SOURCE="$ROOT/templates/windows-compat-native/arm64-v8a/libeffectcraft-exec.so"'
+
+
+def ensure_native_copy_hook(source: str, anchor: str, block: str) -> str:
+    """Insert or repair the native-library copy hook, including stale marker-only states."""
+    marker_line = f"# {NATIVE_HOOK_MARKER}"
+    if NATIVE_HOOK_MARKER in source and NATIVE_HOOK_PATH not in source:
+        marker_at = source.find(marker_line)
+        anchor_at = source.find(anchor, marker_at + len(marker_line)) if marker_at >= 0 else -1
+        if marker_at >= 0 and anchor_at >= 0:
+            # Remove the incomplete block while preserving the canonical package anchor.
+            source = source[:marker_at] + source[anchor_at:]
+        elif marker_at >= 0:
+            source = source[:marker_at] + source[marker_at:].replace(marker_line + "\\n", "", 1)
+    if NATIVE_HOOK_PATH not in source:
+        source = replace_once(
+            source, anchor, block, "Android Bionic exec bridge copy hook"
+        )
+    if NATIVE_HOOK_MARKER not in source or NATIVE_HOOK_PATH not in source:
+        raise SystemExit("Android Bionic exec bridge copy hook is incomplete after repair.")
+    return source
+
 def main() -> None:
     effectcraft = Path(os.environ["EFFECTCRAFT_DIR"]).resolve()
     builder = Path(os.environ["ARTCRAFT_DIR"]).resolve()
@@ -189,7 +214,7 @@ pub(crate) fn start_windows_compat_aex_test_with_backend(
         launcher_generator.write_text(launcher_source, encoding="utf-8")
 
     native_anchor = (
-        "# Package and sign APK with Gradle, verify file bridge\n"
+        "# Package and sign APK with Gradle, verify file bridge\\n"
         "package_and_sign_apk"
     )
     native_block = '''# EFFECTCRAFT_ANDROID_WINDOWS_COMPAT_NATIVE_V1
@@ -203,12 +228,8 @@ fi
 
 # Package and sign APK with Gradle, verify file bridge
 package_and_sign_apk'''
-    if "EFFECTCRAFT_ANDROID_WINDOWS_COMPAT_NATIVE_V1" not in common:
-        common = replace_once(
-            common, native_anchor, native_block,
-            "Android Bionic exec bridge copy hook"
-        )
-        build_common.write_text(common, encoding="utf-8")
+    common = ensure_native_copy_hook(common, native_anchor, native_block)
+    build_common.write_text(common, encoding="utf-8")
 
 
     print("Integrated the app-private Windows runtime manager, Java/JNI bridge and Wine/Proton/FEXCore/Box64 orchestration.")
