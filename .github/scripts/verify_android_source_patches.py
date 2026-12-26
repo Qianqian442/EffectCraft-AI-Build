@@ -1428,6 +1428,7 @@ def verify_native_am_activity_routing(root: Path) -> None:
     lib = (root / "crates/ui-egui/src/lib.rs").read_text(encoding="utf-8")
     frame = (root / "crates/ui-egui/src/app/frame.rs").read_text(encoding="utf-8")
     dock = (root / "crates/ui-egui/src/dock.rs").read_text(encoding="utf-8")
+    header = (root / "crates/ui-egui/src/header.rs").read_text(encoding="utf-8")
     bridge_path = root / "crates/ui-egui/src/native_editors.rs"
     if not bridge_path.is_file():
         raise SystemExit("The native AM/CapCraft Activity bridge is missing.")
@@ -1447,8 +1448,10 @@ def verify_native_am_activity_routing(root: Path) -> None:
         raise SystemExit("The obsolete Ae-drawn AM imitation is still wired into the editor.")
     if (root / "crates/ui-egui/src/am_editor.rs").exists():
         raise SystemExit("The obsolete custom AM editor source must not be packaged.")
-    if '"AM 竖屏"' in dock or '"AM 竖屏布局"' in account:
-        raise SystemExit("The old Ae DockArea AM imitation remains selectable.")
+    if '"AM 竖屏布局"' in account:
+        raise SystemExit("The old Ae DockArea AM imitation remains selectable from Ae Home.")
+    if '"AM 竖屏"' in dock and 'filter(|name| *name != "AM 竖屏")' not in header:
+        raise SystemExit("The legacy AM DockArea is still selectable from Window > Workspace.")
     workspace_state = (root / "crates/ui-egui/src/workspace_state.rs").read_text(encoding="utf-8")
     if "EFFECTCRAFT_MIGRATE_LEGACY_AM_IMITATION_WORKSPACE_V1" not in workspace_state:
         raise SystemExit("Legacy saved Ae-drawn AM workspaces are not migrated back to Ae.")
