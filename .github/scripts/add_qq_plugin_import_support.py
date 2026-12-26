@@ -41,19 +41,21 @@ pub fn looks_like_plugin_archive(path: &str) -> bool {
     let Ok(file) = File::open(path) else { return false };
     let Ok(mut archive) = ZipArchive::new(file) else { return false };
     const PLUGIN_EXTENSIONS: &[&str] = &[
-        "wasm", "wat", "jsx", "js", "aex", "dll", "ofx", "so",
-        "dylib", "plugin", "bundle", "prm", "8bf",
+        "wasm", "wat", "jsx", "js", "aex", "pbk", "pbg", "8bi", "8bf", "dll", "ofx", "so",
+        "dylib", "plugin", "bundle", "prm", "jsxbin", "ffx",
     ];
     for index in 0..archive.len() {
         let Ok(entry) = archive.by_index(index) else { continue };
         if entry.is_dir() { continue; }
         let Ok(name) = entry.name() else { continue };
+        let lower_name = name.as_ref().to_ascii_lowercase();
         let extension = Path::new(name.as_ref())
             .extension()
             .and_then(|value| value.to_str())
             .unwrap_or_default()
             .to_ascii_lowercase();
-        if PLUGIN_EXTENSIONS.contains(&extension.as_str()) {
+        let bundle_resource = lower_name.contains(".plugin/") || lower_name.contains(".bundle/");
+        if PLUGIN_EXTENSIONS.contains(&extension.as_str()) || bundle_resource {
             return true;
         }
     }
@@ -209,8 +211,8 @@ fn saf_open_plugin_paths(bridge: &saf::Bridge, state: &SafState) -> Vec<String> 
             FileDialog::Open { exts, many: false }
                 if exts.iter().any(|extension| matches!(
                     extension.as_str(),
-                    "wasm" | "wat" | "zip" | "zxp" | "ccx" | "aex" | "dll" | "ofx" | "so"
-                    | "dylib" | "plugin" | "bundle" | "prm" | "8bf" | "jsx" | "js"
+                    "wasm" | "wat" | "zip" | "zxp" | "ccx" | "aex" | "pbk" | "pbg" | "8bi" | "8bf" | "dll" | "ofx" | "so"
+                    | "dylib" | "plugin" | "bundle" | "prm" | "jsxbin" | "ffx" | "jsx" | "js"
                 ))
         );
         let paths = if is_plugin_dialog {
