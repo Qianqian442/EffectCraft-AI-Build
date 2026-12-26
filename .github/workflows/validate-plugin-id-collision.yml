@@ -3,6 +3,8 @@ name: Validate imported plug-in ID collision handling
 on:
   push:
     paths:
+      - ".github/scripts/apply_plugin_id_collision_import.py"
+      - ".github/scripts/expand_effect_plugin_capacity.py"
       - "vendor/effectcraft/crates/effects/src/plugin.rs"
       - "vendor/effectcraft/crates/effects/Cargo.toml"
       - "vendor/effectcraft/Cargo.toml"
@@ -27,8 +29,21 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
+      - name: Check out the pinned EffectCraft source
+        uses: actions/checkout@v4
+        with:
+          repository: storytold/effectcraft
+          ref: v0.21.1
+          path: effectcraft-source
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
-      - name: Test plug-in ID collision handling
-        working-directory: vendor/effectcraft
-        run: cargo test -p effectcraft-effects import_id_tests
+      - name: Apply the same plug-in patches used by the Android build
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/effectcraft-source
+          VENDOR_EFFECTCRAFT_DIR: ${{ github.workspace }}/vendor/effectcraft
+        run: |
+          python3 .github/scripts/expand_effect_plugin_capacity.py
+          python3 .github/scripts/apply_plugin_id_collision_import.py
+          python3 .github/scripts/apply_plugin_id_collision_import.py
+      - name: Test plug-in ID collision handling in the Android source
+        run: cargo test -p effectcraft-effects import_id_tests --lib --manifest-path effectcraft-source/Cargo.toml
