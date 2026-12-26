@@ -198,6 +198,7 @@ jobs:
           from pathlib import Path
           import re
           import sys
+
           path = Path(sys.argv[1])
           source = path.read_text(encoding="utf-8")
 
@@ -206,14 +207,15 @@ jobs:
               raise SystemExit("AbsentMotion KINDS contract is missing or no longer a single-line set")
           kinds = {value.strip().strip("'\"") for value in kinds_match.group(1).split(",") if value.strip()}
           if "wheel" not in kinds:
-              updated_kinds = kinds_match.group(0).replace(kinds_match.group(1), kinds_match.group(1).rstrip() + ', "wheel"')
-              source = source[:kinds_match.start()] + updated_kinds + source[kinds_match.end():]
+              kinds_line = kinds_match.group(0).replace(kinds_match.group(1), kinds_match.group(1).rstrip() + ', "wheel"')
+              source = source[:kinds_match.start()] + kinds_line + source[kinds_match.end():]
 
-          assignment = re.search(r"(?m)^UNIFORM_TYPES\s*=\s*(\{[^\n]*\})\s*$", source)
-          if assignment is None:
+          mapping_match = re.search(r"(?m)^UNIFORM_TYPES\s*=\s*\{[^\n]*\}$", source)
+          if mapping_match is None:
               raise SystemExit("AbsentMotion UNIFORM_TYPES contract is missing or no longer a single-line mapping")
-          mapping = assignment.group(1)
-          choice = re.search(r"""(["'])choice\1\s*:\s*\{([^}]*)\}""", mapping)
+          mapping_line = mapping_match.group(0)
+
+          choice = re.search(r"""(["'])choice\1\s*:\s*\{([^}]*)\}""", mapping_line)
           if choice is None:
               raise SystemExit("AbsentMotion choice-uniform contract is missing")
           allowed = {value.strip().strip("'\"") for value in choice.group(2).split(",") if value.strip()}
@@ -221,17 +223,20 @@ jobs:
               raise SystemExit("AbsentMotion choice uniform no longer accepts float")
           if "int" not in allowed:
               updated = choice.group(0).replace(choice.group(2), choice.group(2).rstrip() + ', "int"')
-              mapping = mapping[:choice.start()] + updated + mapping[choice.end():]
+              mapping_line = mapping_line[:choice.start()] + updated + mapping_line[choice.end():]
 
-          wheel = re.search(r"""(["'])wheel\1\s*:\s*\{([^}]*)\}""", mapping)
+          wheel = re.search(r"""(["'])wheel\1\s*:\s*\{([^}]*)\}""", mapping_line)
           if wheel is None:
-              mapping += ', "wheel": {"float3", "half3"}'
+              needle = '"text": set()'
+              if mapping_line.count(needle) != 1:
+                  raise SystemExit("Cannot safely locate text uniform entry to add native wheel mapping")
+              mapping_line = mapping_line.replace(needle, '"text": set(), "wheel": {"float3", "half3"}', 1)
           else:
               wheel_types = {value.strip().strip("'\"") for value in wheel.group(2).split(",") if value.strip()}
               if not {"float3", "half3"}.issubset(wheel_types):
                   raise SystemExit(f"AbsentMotion wheel uniform mapping changed unexpectedly: {wheel.group(2)}")
 
-          source = source[:assignment.start(1)] + mapping + source[assignment.end(1):]
+          source = source[:mapping_match.start()] + mapping_line + source[mapping_match.end():]
           path.write_text(source, encoding="utf-8")
           print("Validated native AM choice uniforms accept float and int, and wheel parameters map to float3/half3.")
           PY
