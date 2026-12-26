@@ -279,10 +279,6 @@ internal fun UpdateSettings(settings: AppSettings) {
         if "openUri(" in source or "found.discord" in source:
             raise SystemExit("The embedded AM settings drawer still exposes external support links.")
         drawer.write_text(source, encoding="utf-8")
-    drawer_check = drawer.read_text(encoding="utf-8")
-    if 'Text("AbsentMotion"' in drawer_check or "Updates.check(" in drawer_check or "settings.autoUpdateCheck" in drawer_check:
-        raise SystemExit("The embedded AM settings drawer still exposes a standalone identity/updater control.")
-
     # About screen keeps licence and compatibility information, but all external
     # brand/community destinations are removed from the embedded native layout.
     about = root / "shared/kotlin/app/absentmotion/ui/home/AboutScreen.kt"
@@ -402,6 +398,10 @@ private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
         )
         source = source[:a] + replacement + source[b:]
         drawer.write_text(source, encoding="utf-8")
+
+    drawer_check = drawer.read_text(encoding="utf-8")
+    if 'Text("AbsentMotion"' in drawer_check or "Updates.check(" in drawer_check or "settings.autoUpdateCheck" in drawer_check:
+        raise SystemExit("The embedded AM settings drawer still exposes a standalone identity/updater control.")
 
 
 def patch_update_runtime(root: Path) -> None:
