@@ -946,7 +946,7 @@ jobs:
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          dirname "$SDKMANAGER" >> "$GITHUB_PATH"
           # The hosted runner has the SDK already; accept package licenses without allowing
           # sdkmanager's interactive stdin / license prompt to abort this job.
           (yes || true) | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
@@ -1370,7 +1370,7 @@ jobs:
             --exclude='*/.gradle' --exclude='*/build' --exclude='*/target' \
             --exclude='*/vendor/ffmpeg' --exclude='*/vendor/sherpa-onnx' \
             -C native-sources absentmotion capcraft-forge
-          (cd "$OUT" && sha256sum *.aar *.tar.gz > SHA256SUMS)
+          (cd "$OUT" && sha256sum -- ./*.aar ./*.tar.gz > SHA256SUMS)
           find "$OUT" -maxdepth 2 -type f -printf '%p %s bytes\n' | sort
 
       - name: Upload the two verified editor AARs for the single Ae APK
