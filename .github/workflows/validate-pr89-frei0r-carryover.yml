@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/scripts/build_frei0r_wasm_pack.py'
       - '.github/scripts/add_frei0r_wasm_tests.py'
+      - '.github/scripts/test_build_frei0r_wasm_pack.py'
       - '.github/scripts/restore_android_plugins.py'
       - '.github/workflows/build-effectcraft-ai.yml'
       - 'vendor/frei0r/**'
@@ -90,7 +91,7 @@ jobs:
           assert 'BUILTIN_EFFECTS_VERSION: &str = "5.5.0"' in source
 
           workflow = Path(".github/workflows/build-effectcraft-ai.yml").read_text(encoding="utf-8")
-          assert "Build six pinned frei0r C-source filters and run real Wasmi render tests" in workflow
+          assert "Build six pinned Frei0r GPL filters and run Wasmi render tests" in workflow
           assert "cargo test -p effectcraft-plugin --features wasm frei0r_bundle_tests --lib" in workflow
           assert 'test -s "$EFFECTCRAFT_DIR/assets/frei0r/bundle.json"' in workflow
           print("Android source templates, build step, module embed checks and GPL notice are all wired.")
