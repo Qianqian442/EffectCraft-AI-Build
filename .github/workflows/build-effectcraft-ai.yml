@@ -3688,6 +3688,17 @@ jobs:
           grep -Fq "NativeP2P" "$P2P_DEX_STRINGS"
           grep -Fq "app/absentmotion/MainActivity" "$P2P_DEX_STRINGS"
           grep -Fq "io/github/artcraftandroid/capcraft/MainActivity" "$P2P_DEX_STRINGS"
+          grep -Fq "openNativeLayout" "$P2P_DEX_STRINGS"
+          grep -Fq "pollNativeLayoutResult" "$P2P_DEX_STRINGS"
+          # AAR class and .so presence alone is insufficient: both upstream Activities
+          # must also be registered in the merged host APK manifest.
+          NATIVE_LAYOUT_MANIFEST="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump xmltree "$APK" AndroidManifest.xml)"
+          for NATIVE_ACTIVITY in app.absentmotion.MainActivity io.github.artcraftandroid.capcraft.MainActivity; do
+            grep -Fq "$NATIVE_ACTIVITY" <<< "$NATIVE_LAYOUT_MANIFEST" || {
+              echo "Packaged APK manifest is missing native editor Activity: $NATIVE_ACTIVITY" >&2
+              exit 1
+            }
+          done
           # Rust calls these Android Activity methods through JNI. R8 must retain their
           # exact names and signatures, or file handoff and album export fail at runtime.
           for JNI_METHOD in safRequestStoragePermission safRequestMicrophonePermission safRequestOpen safRequestSave safRequestFolder printDocument safPoll intentPoll intentPending safFilesDir safCommit createGalleryStagingPath startGalleryPublish pollGalleryPublish startTextToSpeech pollTextToSpeech cancelTextToSpeech shareProjectFile shareProjectPackage; do
