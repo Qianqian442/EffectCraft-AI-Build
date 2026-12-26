@@ -133,13 +133,23 @@ new = r'''    src = re.sub(r"\(\s*void\s*\)\s*[A-Za-z_]\w*\s*;", "", src)
     # on its multiplier creates a GLSL/SkSL mixed-int type mismatch.
     src = re.sub(r"\buint\s*\(\s*32897\s*\)", "32897", src, count=1)
 
+    # GLSL permits decimal unsigned suffixes; SkSL requires an explicit uint cast.
+    # Preserve the type and remove the unsupported trailing suffix token.
+    src = re.sub(r"(?<!uint\()(?<![\w.])(\d+)[uU]\b", lambda m: f"uint({m.group(1)})", src)
+
     # SkSL requires matching signedness for both operands of integer shifts.
-    # Only cast the right operand when the left expression is known uint/uvec.
-    unsigned_names = set(re.findall(r"\buint\s+([A-Za-z_]\w*)\b", src))
-    unsigned_names.update(re.findall(r"\buvec[234]\s+([A-Za-z_]\w*)\b", src))
+    # Infer uint-typed names conservatively across the shader; a name that is
+    # declared with both signed/float and unsigned types in different functions
+    # is ambiguous and must not be blindly coerced.
+    unsigned_names = set(re.findall(r"\b(?:uint|uvec[234])\s+([A-Za-z_]\w*)\b", src))
+    non_unsigned_names = set(re.findall(
+        r"\b(?:int|ivec[234]|float|vec[234]|half|half[234]|bool|bvec[234])\s+([A-Za-z_]\w*)\b",
+        src,
+    ))
+    unsigned_names.difference_update(non_unsigned_names)
     shift_pattern = re.compile(
         r"(?P<lhs>uint\s*\([^()]*\)|[A-Za-z_]\w*(?:\s*(?:\.[xyzwrgba]{1,4}|\[[^\]]+\]))?)"
-        r"\s*(?P<op><<|>>)\s*(?P<rhs>\([^()]*\)|[A-Za-z_]\w*|\d+)"
+        r"\s*(?P<op><<|>>)\s*(?P<rhs>(?:uint|int)\s*\([^()]*\)|\([^()]*\)|[A-Za-z_]\w*|\d+)"
     )
     def normalize_unsigned_shift(match):
         lhs = match.group("lhs").strip()
@@ -1787,13 +1797,13 @@ for attrs, expected in (
 
 # Verify unsigned shift operands and the point-to-screen host adapters used by converted Nova effects.
 shift_probe = convert.translate(
-    "uvec2 a; uint s; int n; void main() { uint x = a.y >> n; uint y = s << (32-n); uint z = uint(n) << 20; }",
+    "uvec2 a; uint s; int n; void main() { uint x = a.y >> n; uint y = s << (32-n); uint z = uint(n) << 20; uint w = s >> 3u; uvec2 h; uint v = (h.x << 16u) & 255u; }",
     {}, set(), [], {},
 )
 shift_probe_text = "".join(shift_probe.toks)
-for expected in ("a.y>>uint(n)", "s<<uint((32-n))", "uint(n)<<uint(20)"):
+for expected in ("a.y>>uint(n)", "s<<uint((32-n))", "uint(n)<<uint(20)", "s>>uint(3)", "h.x<<uint(16)", "&uint(255)"):
     if expected not in shift_probe_text:
-        raise SystemExit(f"unsigned shift operand normalization missing {expected}: {shift_probe_text}")
+        raise SystemExit(f"unsigned shift/constant normalization missing {expected}: {shift_probe_text}")
 helper_probe = convert.build_sksl(
     ["void", "main", "(", ")", "{", "vec2", "a", "=", "acCamadaNaTela", "(", "vec2", "(", "0.5", ")", ")", ";",
      "vec2", "b", "=", "acPontoNoBuffer", "(", "a", ")", ";", "_ac_out", "=", "float4", "(", "b", ",", "0.0", ",", "1.0", ")", ";", "}"],
