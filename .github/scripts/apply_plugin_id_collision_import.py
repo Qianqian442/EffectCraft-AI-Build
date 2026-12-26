@@ -30,7 +30,7 @@ def main() -> None:
         print("Plugin ID collision import handling is already installed.")
         return
 
-    start = vendor.index("/// Resolve an imported manifest id")
+    start = vendor.index("/// Resolve a manifest id against the registry")
     end = vendor.index("/// Each slot needs its own", start)
     replacement = "// " + MARKER + "\n" + vendor[start:end]
 
