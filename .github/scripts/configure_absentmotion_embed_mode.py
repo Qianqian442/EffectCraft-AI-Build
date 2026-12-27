@@ -575,18 +575,22 @@ internal fun UpdateAskDialog(settings: AppSettings) = Unit
     dialog = root / "android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt"
     source = dialog.read_text(encoding="utf-8")
     start = "@Composable\ninternal fun UpdateDialog() {"
-    end = "\nprivate fun rememberUpdateNotifyAsk"
-    a = source.find(start)
-    b = source.find(end, a + len(start)) if a >= 0 else -1
-    if a < 0 or b < 0:
-        raise SystemExit("Cannot safely locate UpdateDialog() in the pinned source.")
-    if MARKER not in source[a:b]:
+    end = "\n@Composable\nprivate fun rememberUpdateNotifyAsk"
+    already_stubbed = (
+        MARKER in source
+        and "internal fun UpdateDialog() = Unit" in source
+    )
+    if not already_stubbed:
+        a = source.find(start)
+        b = source.find(end, a + len(start)) if a >= 0 else -1
+        if a < 0 or b < 0:
+            raise SystemExit("Cannot safely locate UpdateDialog() in the pinned source.")
         replacement = """// """ + MARKER + """: embedded AM does not download or install application APKs.
 @Composable
 internal fun UpdateDialog() = Unit
 """
         source = source[:a] + replacement + source[b:]
-        dialog.write_text(source, encoding="utf-8")
+    dialog.write_text(source, encoding="utf-8")
 
     manifest = root / "android/src/main/AndroidManifest.xml"
     source = manifest.read_text(encoding="utf-8")
