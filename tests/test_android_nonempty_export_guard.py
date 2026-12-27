@@ -60,5 +60,49 @@ class NonEmptyRenderOutputGuardTests(unittest.TestCase):
         self.assertIn("patch_engine(effectcraft)\n    patch_ui(effectcraft)", source)
 
 
+class AndroidGalleryBuilderRoutingTests(unittest.TestCase):
+    def test_patches_active_build_common_and_generator_idempotently(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            lib = root / "lib"
+            lib.mkdir()
+            common = lib / "build-common.sh"
+            generator = lib / "launcher_generator.py"
+            state_anchor = "/// Open the picker allowing several files at once (imports take a list); empty on cancel or error."
+            common.write_text(
+                "SYNC_SAF_STATE = '''\\nbase\\n'''\\n"
+                "SAF_RECIPES = {\\n    \"effectcraft\": {\\n"
+                "        \"state\": SYNC_SAF_STATE + '''\\n" + state_anchor + "\\n''',\\n"
+                "        \"services\": '''\\nfn dialog() {\\n            let paths = match dialog {\\n"
+                "            FileDialog::Save { default, .. } => saf_save_path(&bridge, &state, &default).into_iter().collect(),\\n"
+                "            };\\n}\\n''',\\n    },\\n}\\n",
+                encoding="utf-8",
+            )
+            generator.write_text(
+                "SYNC_SAF_STATE = '''\\nbase\\n'''\\n"
+                "SAF_RECIPES = {\\n    \"effectcraft\": {\\n"
+                "        \"state\": SYNC_SAF_STATE + '''\\n" + state_anchor + "\\n''',\\n"
+                "        \"services\": '''\\nfn dialog() {\\n            let paths = match dialog {\\n"
+                "            FileDialog::Save { default, .. } | FileDialog::ScriptSave { default, .. } => saf_save_path(&bridge, &state, &default).into_iter().collect(),\\n"
+                "            };\\n}\\n''',\\n    },\\n}\\n"
+                "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());\\n"
+                "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());\\n",
+                encoding="utf-8",
+            )
+
+            MODULE.patch_builder(root)
+            first_common = common.read_text(encoding="utf-8")
+            first_generator = generator.read_text(encoding="utf-8")
+            for source in (first_common, first_generator):
+                self.assertEqual(source.count("fn saf_video_gallery_stage_path(default: &str)"), 1)
+                self.assertIn("match saf_video_gallery_stage_path(&default)", source)
+                self.assertIn("effectcraft_ui_egui::android_gallery::staging_path(name)", source)
+            self.assertIn("android_gallery::init_android_gallery_vm", first_generator)
+
+            MODULE.patch_builder(root)
+            self.assertEqual(first_common, common.read_text(encoding="utf-8"))
+            self.assertEqual(first_generator, generator.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
