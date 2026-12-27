@@ -56,16 +56,48 @@ def main() -> None:
     puppet = require(
         root / "crates/engine/src/cmd/puppet.rs",
         (
-            '"puppet.addPin"',
-            '"position | advanced | bend | starch | overlap"',
-            "PinKind::Advanced",
-            "PinKind::Bend",
-            "PinKind::Starch",
-            "PinKind::Overlap",
+            'let cmd = "puppet.addPin";',
+            "PinKind::from_name(k)",
+            "PinKind::Position",
         ),
         "Puppet engine command",
     )
     del puppet
+
+    pin_kinds = require(
+        root / "crates/effects/src/puppet.rs",
+        (
+            "pub const ALL: [PinKind; 5]",
+            '"position" | "puppet" | "puppetposition" => PinKind::Position',
+            '"advanced" | "puppetadvanced" => PinKind::Advanced',
+            '"bend" | "puppetbend" => PinKind::Bend',
+            '"starch" | "puppetstarch" => PinKind::Starch',
+            '"overlap" | "puppetoverlap" => PinKind::Overlap',
+        ),
+        "Native Puppet pin-kind parser",
+    )
+    del pin_kinds
+
+    tool_mapping = require(
+        root / "crates/ui-egui/src/state.rs",
+        (
+            "pub fn puppet_kind(self) -> Option<&'static str>",
+            'Tool::Puppet => "position"',
+            'Tool::PuppetStarch => "starch"',
+            'Tool::PuppetBend => "bend"',
+            'Tool::PuppetAdvanced => "advanced"',
+            'Tool::PuppetOverlap => "overlap"',
+        ),
+        "Native Puppet viewer tool mapping",
+    )
+    del tool_mapping
+
+    viewer = require(
+        root / "crates/ui-egui/src/panels/viewer.rs",
+        ('"kind": t.puppet_kind()', '"puppet.addPin"'),
+        "Native Puppet viewer command dispatch",
+    )
+    del viewer
 
     timing = require(
         root / "crates/engine/src/cmd/layer_time.rs",
