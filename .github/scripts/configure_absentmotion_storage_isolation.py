@@ -187,8 +187,13 @@ fun amExternalFilesDir(context: Context): File? =
     ])
     patch(root, "shared/kotlin/app/absentmotion/editor/PreviewCache.kt", [
         ('val folder = app.cacheDir',
-         'val folder = java.io.File(app.cacheDir, "ae_am/preview").apply { mkdirs() }',
+         'val folder = java.io.File(app.absentmotion.library.amCacheDir(app), "preview").apply { mkdirs() }',
          "preview frame cache"),
+        # On the second run the generic storage sweep has already rewritten
+        # app.cacheDir; normalize that intermediate form to the dedicated preview subdirectory.
+        ('val folder = app.absentmotion.library.amCacheDir(app)',
+         'val folder = java.io.File(app.absentmotion.library.amCacheDir(app), "preview").apply { mkdirs() }',
+         "preview frame cache after storage sweep"),
     ])
     # Crash diagnostics use nullable and shadowed Context references that the
     # generic path-expression sweep cannot safely rewrite.
