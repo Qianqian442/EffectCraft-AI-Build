@@ -23,12 +23,15 @@ MODULES = (
     ("craft_reveal.wasm", "org.craftplugins.reveal"),
 )
 
-STARTUP = '''const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";
-let bundled_modules: [(&str, &[u8]); 19] = [
-    ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
-    ("ec_frei0r_contrast0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")),
-];
-log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());
+# Match the indentation of the Rust startup block embedded by
+# restore_android_plugins.py. The production insertion anchor is deliberately
+# indentation-sensitive so we do not patch an unrelated similarly named row.
+STARTUP = '''        const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";
+        let bundled_modules: [(&str, &[u8]); 19] = [
+            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
+            ("ec_frei0r_contrast0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")),
+        ];
+        log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());
 '''
 
 
@@ -46,8 +49,8 @@ class CraftPluginsBuilderIntegrationTest(unittest.TestCase):
         (self.upstream / "LICENSE").write_text("MIT License\nfixture", encoding="utf-8")
         symbols = b"ec_api_version ec_manifest_ptr ec_manifest_len ec_alloc ec_render"
         for filename, effect_id in MODULES:
-            payload = b"\x00asm\x01\x00\x00\x00" + symbols + effect_id.encode("utf-8")
-            payload += b"\x00" * max(0, 1100 - len(payload))
+            payload = b"\\x00asm\\x01\\x00\\x00\\x00" + symbols + effect_id.encode("utf-8")
+            payload += b"\\x00" * max(0, 1100 - len(payload))
             (self.upstream / "dist" / filename).write_bytes(payload)
 
     def tearDown(self) -> None:
@@ -79,7 +82,7 @@ class CraftPluginsBuilderIntegrationTest(unittest.TestCase):
 
     def test_patches_modern_launcher_generator_and_is_idempotent(self) -> None:
         generator = self.artcraft / "lib" / "launcher_generator.py"
-        generator.write_text("PERSIST_RECIPES = {\n    \"effectcraft\": {\n" + STARTUP + "    },\n}\n", encoding="utf-8")
+        generator.write_text("PERSIST_RECIPES = {\\n    \\"effectcraft\\": {\\n" + STARTUP + "    },\\n}\\n", encoding="utf-8")
 
         first = self.run_script()
         self.assertEqual(first.returncode, 0, first.stdout)
