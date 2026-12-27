@@ -179,7 +179,7 @@ fun amExternalFilesDir(context: Context): File? =
     # Crash diagnostics use nullable and shadowed Context references that the
     # generic path-expression sweep cannot safely rewrite.
     patch(root, "shared/kotlin/app/absentmotion/library/CrashLogs.kt", [
-        ('File(app.filesDir, "crashlogs")', 'File(amFilesDir(app), "crashlogs")', "crash log folder"),
+        ('folder = File(app.filesDir, "crashlogs")', 'folder = File(amFilesDir(app), "crashlogs")', "crash log folder"),
         ('File(app.filesDir, "crash-state")', 'File(amFilesDir(app), "crash-state")', "crash state mapping"),
         ('android.os.StatFs(app.filesDir.path)', 'android.os.StatFs(amFilesDir(app).path)', "crash storage measurement"),
         ('File((app ?: return null).filesDir, "crash-state")', 'File(amFilesDir(app ?: return null), "crash-state")', "previous crash state"),
