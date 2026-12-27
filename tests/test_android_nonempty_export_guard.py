@@ -70,23 +70,23 @@ class AndroidGalleryBuilderRoutingTests(unittest.TestCase):
             generator = lib / "launcher_generator.py"
             state_anchor = "/// Open the picker allowing several files at once (imports take a list); empty on cancel or error."
             common.write_text(
-                "SYNC_SAF_STATE = '''\\nbase\\n'''\\n"
-                "SAF_RECIPES = {\\n    \"effectcraft\": {\\n"
-                "        \"state\": SYNC_SAF_STATE + '''\\n" + state_anchor + "\\n''',\\n"
-                "        \"services\": '''\\nfn dialog() {\\n            let paths = match dialog {\\n"
-                "            FileDialog::Save { default, .. } => saf_save_path(&bridge, &state, &default).into_iter().collect(),\\n"
-                "            };\\n}\\n''',\\n    },\\n}\\n",
+                "SYNC_SAF_STATE = '''\nbase\n'''\n"
+                "SAF_RECIPES = {\n    \"effectcraft\": {\n"
+                "        \"state\": SYNC_SAF_STATE + '''\n" + state_anchor + "\n''',\n"
+                "        \"services\": '''\nfn dialog() {\n            let paths = match dialog {\n"
+                "            FileDialog::Save { default, .. } => saf_save_path(&bridge, &state, &default).into_iter().collect(),\n"
+                "            };\n}\n''',\n    },\n}\n",
                 encoding="utf-8",
             )
             generator.write_text(
-                "SYNC_SAF_STATE = '''\\nbase\\n'''\\n"
-                "SAF_RECIPES = {\\n    \"effectcraft\": {\\n"
-                "        \"state\": SYNC_SAF_STATE + '''\\n" + state_anchor + "\\n''',\\n"
-                "        \"services\": '''\\nfn dialog() {\\n            let paths = match dialog {\\n"
-                "            FileDialog::Save { default, .. } | FileDialog::ScriptSave { default, .. } => saf_save_path(&bridge, &state, &default).into_iter().collect(),\\n"
-                "            };\\n}\\n''',\\n    },\\n}\\n"
-                "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());\\n"
-                "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());\\n",
+                "SYNC_SAF_STATE = '''\nbase\n'''\n"
+                "SAF_RECIPES = {\n    \"effectcraft\": {\n"
+                "        \"state\": SYNC_SAF_STATE + '''\n" + state_anchor + "\n''',\n"
+                "        \"services\": '''\nfn dialog() {\n            let paths = match dialog {\n"
+                "            FileDialog::Save { default, .. } | FileDialog::ScriptSave { default, .. } => saf_save_path(&bridge, &state, &default).into_iter().collect(),\n"
+                "            };\n}\n''',\n    },\n}\n"
+                "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());\n"
+                "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());\n",
                 encoding="utf-8",
             )
 
