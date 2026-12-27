@@ -117,13 +117,24 @@ fun amExternalFilesDir(context: Context): File? =
     backup_source = backup_ui.read_text(encoding="utf-8")
     old_ai = 'val ai = context.getExternalFilesDir(null)?.resolve("ai")'
     new_ai = 'val ai = context.getExternalFilesDir(null)?.resolve("ae_am/ai")'
-    if old_ai in backup_source:
-        if backup_source.count(old_ai) != 2:
-            raise SystemExit("Expected the two AM AI backup roots in BackupUi.kt.")
+    # Normalize both backup entry points independently. Earlier transformations
+    # may already have rewritten one of the two call sites.
+    old_count = backup_source.count(old_ai)
+    if old_count:
         backup_source = backup_source.replace(old_ai, new_ai)
         backup_ui.write_text(backup_source, encoding="utf-8")
-    elif backup_source.count(new_ai) != 2:
-        raise SystemExit("AM AI backup paths are not consistently namespaced.")
+    remaining_ai_roots = [
+        line.strip() for line in backup_source.splitlines()
+        if 'val ai = context.getExternalFilesDir(null)?.resolve(' in line
+        and 'resolve("ae_am/ai")' not in line
+    ]
+    namespaced_ai_count = backup_source.count(new_ai)
+    if remaining_ai_roots or namespaced_ai_count != 2:
+        raise SystemExit(
+            "AM AI backup paths are not consistently namespaced: "
+            f"found {namespaced_ai_count} namespaced roots and "
+            f"{len(remaining_ai_roots)} unnamespaced roots."
+        )
     patch(root, "shared/kotlin/app/absentmotion/ui/home/BackupUi.kt", [
         ('Backup.files(context.filesDir, includeMedia = true, ai)',
          'Backup.files(app.absentmotion.library.amFilesDir(context), includeMedia = true, ai)',
