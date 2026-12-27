@@ -271,10 +271,8 @@ def patch_android_activity(builder: Path) -> None:
 
 
 def patch_builder(builder: Path) -> None:
-    # The pinned ArtCraft Android builder owns SAF_RECIPES in launcher_generator.py.
-    # build-common.sh only invokes that generator and does not contain the recipe table.
-    path = builder / "lib/launcher_generator.py"
-    source = path.read_text(encoding="utf-8")
+    # Both the generator template and the checked-in build-common SAF recipe are
+    # consumed by the Android build. Keep their EffectCraft recipe in sync.
     recipe_anchor = "/// Open the picker allowing several files at once (imports take a list); empty on cancel or error.\n"
     stage_fn = r'''
 /// Route movie exports to a private staging file. The completed file is later published through
@@ -300,38 +298,43 @@ fn saf_video_gallery_stage_path(default: &str) -> Result<Option<String>, String>
     Ok(Some(staged))
 }
 '''
-    if "fn saf_video_gallery_stage_path(" not in source:
-        # Locate the EffectCraft entry inside SAF_RECIPES, not the unrelated SPECIAL map
-        # in launcher_generator.py. Restrict the insertion to the EffectCraft entry's state
-        # literal so the same comment in LightCraft is not counted as a second match.
-        recipes_marker = "SAF_RECIPES = {"
-        if recipes_marker not in source:
-            raise SystemExit("Could not find SAF_RECIPES")
-        recipes_start = source.index(recipes_marker)
-        effectcraft_marker = '    "effectcraft": {'
-        effectcraft_start = source.find(effectcraft_marker, recipes_start)
-        if effectcraft_start < 0:
-            raise SystemExit("Could not find the EffectCraft SAF recipe")
-        state_marker = '"state": SYNC_SAF_STATE + '
-        state_start = source.find(state_marker, effectcraft_start)
-        if state_start < 0:
-            raise SystemExit("Could not find the EffectCraft SAF state block")
-        state_open = source.find("'''", state_start)
-        if state_open < 0:
-            raise SystemExit("Could not find the EffectCraft SAF state string")
-        state_body_start = state_open + 3
-        state_body_end = source.find("'''", state_body_start)
-        if state_body_end < 0:
-            raise SystemExit("Could not find the end of the EffectCraft SAF state string")
-        state_body = source[state_body_start:state_body_end]
-        state_body = replace_once(
-            state_body, recipe_anchor, stage_fn + "\\n" + recipe_anchor,
-            "Video gallery staging helper",
-        )
-        source = source[:state_body_start] + state_body + source[state_body_end:]
+    targets = [
+        builder / "lib/build-common.sh",
+        builder / "lib/launcher_generator.py",
+    ]
+    patched = []
+    for path in targets:
+        if not path.is_file():
+            continue
+        source = path.read_text(encoding="utf-8")
+        if "fn saf_video_gallery_stage_path(" not in source:
+            recipes_marker = "SAF_RECIPES = {"
+            if recipes_marker not in source:
+                raise SystemExit(f"{path.name}: could not find SAF_RECIPES")
+            recipes_start = source.index(recipes_marker)
+            effectcraft_marker = '    "effectcraft": {'
+            effectcraft_start = source.find(effectcraft_marker, recipes_start)
+            if effectcraft_start < 0:
+                raise SystemExit(f"{path.name}: could not find the EffectCraft SAF recipe")
+            state_marker = '"state": SYNC_SAF_STATE + '
+            state_start = source.find(state_marker, effectcraft_start)
+            if state_start < 0:
+                raise SystemExit(f"{path.name}: could not find the EffectCraft SAF state block")
+            state_open = source.find("'''", state_start)
+            if state_open < 0:
+                raise SystemExit(f"{path.name}: could not find the EffectCraft SAF state string")
+            state_body_start = state_open + 3
+            state_body_end = source.find("'''", state_body_start)
+            if state_body_end < 0:
+                raise SystemExit(f"{path.name}: could not find the end of the EffectCraft SAF state string")
+            state_body = source[state_body_start:state_body_end]
+            state_body = replace_once(
+                state_body, recipe_anchor, stage_fn + "\n" + recipe_anchor,
+                f"{path.name} video gallery staging helper",
+            )
+            source = source[:state_body_start] + state_body + source[state_body_end:]
 
-    old_save = '            FileDialog::Save { default, .. } | FileDialog::ScriptSave { default, .. } => saf_save_path(&bridge, &state, &default).into_iter().collect(),'
-    new_save = r'''            FileDialog::Save { default, .. } => {
+        new_save = r'''            FileDialog::Save { default, .. } => {
                 match saf_video_gallery_stage_path(&default) {
                     Ok(Some(path)) => vec![path],
                     Ok(None) => saf_save_path(&bridge, &state, &default).into_iter().collect(),
@@ -341,20 +344,39 @@ fn saf_video_gallery_stage_path(default: &str) -> Result<Option<String>, String>
                     }
                 }
             },'''
-    if new_save not in source:
-        source = replace_once(source, old_save, new_save, "Video export SAF routing")
+        save_patterns = (
+            '            FileDialog::Save { default, .. } | FileDialog::ScriptSave { default, .. } => saf_save_path(&bridge, &state, &default).into_iter().collect(),',
+            '            FileDialog::Save { default, .. } => saf_save_path(&bridge, &state, &default).into_iter().collect(),',
+        )
+        if new_save not in source:
+            matches = [old for old in save_patterns if old in source]
+            if len(matches) != 1:
+                raise SystemExit(
+                    f"{path.name}: expected one EffectCraft Save-dialog SAF route, found {len(matches)}"
+                )
+            source = replace_once(source, matches[0], new_save, f"{path.name} video export SAF routing")
 
-    if "effectcraft_ui_egui::android_gallery::staging_path(name)" not in source:
-        raise SystemExit("Video export staging must use the Android app-private cache bridge.")
-    if 'std::env::temp_dir().join("EffectCraftExports")' in source:
-        raise SystemExit("Video export staging must not use /data/local/tmp on Android 12.")
+        if "effectcraft_ui_egui::android_gallery::staging_path(name)" not in source:
+            raise SystemExit(f"{path.name}: video staging does not use the app-private cache bridge")
+        if "match saf_video_gallery_stage_path(&default)" not in source:
+            raise SystemExit(f"{path.name}: video Save dialog is not routed through the staging helper")
+        if 'std::env::temp_dir().join("EffectCraftExports")' in source:
+            raise SystemExit(f"{path.name}: Android video staging must not use /data/local/tmp")
 
-    anchor_vm = "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());"
-    gallery_call = anchor_vm + "\n    effectcraft_ui_egui::android_gallery::init_android_gallery_vm(android_app.vm_as_ptr());"
-    if "android_gallery::init_android_gallery_vm" not in source:
-        source = replace_once(source, anchor_vm, gallery_call, "Android Gallery JNI initialization", 2)
-    path.write_text(source, encoding="utf-8")
+        # JNI VM initialization belongs to the generated launcher source, not the
+        # generic shell build helper. Keep it in the generator and verify it there.
+        if path.name == "launcher_generator.py":
+            anchor_vm = "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());"
+            gallery_call = anchor_vm + "\n    effectcraft_ui_egui::android_gallery::init_android_gallery_vm(android_app.vm_as_ptr());"
+            if "android_gallery::init_android_gallery_vm" not in source:
+                source = replace_once(source, anchor_vm, gallery_call, "Android Gallery JNI initialization", 2)
+        path.write_text(source, encoding="utf-8")
+        patched.append(path.name)
 
+    if "build-common.sh" not in patched:
+        raise SystemExit("Android builder lib/build-common.sh is missing; cannot patch the active SAF recipe.")
+    if "launcher_generator.py" not in patched:
+        raise SystemExit("Android launcher_generator.py is missing; cannot initialize the Gallery JNI bridge.")
 
 def patch_ui(effectcraft: Path) -> None:
     ui = effectcraft / "crates/ui-egui/src"
