@@ -175,11 +175,14 @@ fun amExternalFilesDir(context: Context): File? =
          "MainActivity AI external root"),
     ])
     patch(root, "android/src/main/kotlin/app/absentmotion/export/ExportStore.kt", [
-        ('File(app.noBackupFilesDir, "export-pending.txt")',
-         'File(app.noBackupFilesDir, "ae_am-export-pending.txt")',
+        ('import app.absentmotion.i18n.txt',
+         'import app.absentmotion.i18n.txt\\nimport app.absentmotion.library.amNoBackupFilesDir',
+         "export storage helper import"),
+        ('private val pending = PendingExports(File(app.noBackupFilesDir, "export-pending.txt"))',
+         'private val pending = PendingExports(File(amNoBackupFilesDir(app), "export-pending.txt"))',
          "MediaStore pending export journal"),
-        ('File(appContext.noBackupFilesDir, "export-pending.txt")',
-         'File(appContext.noBackupFilesDir, "ae_am-export-pending.txt")',
+        ('private val pending = PendingExports(File(appContext.noBackupFilesDir, "export-pending.txt"))',
+         'private val pending = PendingExports(File(amNoBackupFilesDir(appContext), "export-pending.txt"))',
          "SAF pending export journal"),
     ])
     patch(root, "shared/kotlin/app/absentmotion/editor/PreviewCache.kt", [
