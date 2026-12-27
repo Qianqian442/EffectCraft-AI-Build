@@ -174,14 +174,10 @@ fun amExternalFilesDir(context: Context): File? =
          'app.absentmotion.library.amExternalFilesDir(this)?.resolve("ai")',
          "MainActivity AI external root"),
     ])
-    patch(root, "android/src/main/kotlin/app/absentmotion/export/ExportStore.kt", [
-        ('File(app.noBackupFilesDir, "export-pending.txt")',
-         'File(app.noBackupFilesDir, "ae_am-export-pending.txt")',
-         "MediaStore pending export journal"),
-        ('File(appContext.noBackupFilesDir, "export-pending.txt")',
-         'File(appContext.noBackupFilesDir, "ae_am-export-pending.txt")',
-         "SAF pending export journal"),
-    ])
+    # ExportStore.kt is covered by the broad storage-root sweep below.
+    # Do not add a filename prefix here: amNoBackupFilesDir() already places
+    # the journal inside the private ae_am directory, and the broad sweep runs
+    # before any file-specific export handling.
     patch(root, "shared/kotlin/app/absentmotion/editor/PreviewCache.kt", [
         ('val folder = app.cacheDir',
          'val folder = java.io.File(app.cacheDir, "ae_am/preview").apply { mkdirs() }',
