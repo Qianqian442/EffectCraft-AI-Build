@@ -23,12 +23,15 @@ MODULES = (
     ("craft_reveal.wasm", "org.craftplugins.reveal"),
 )
 
-STARTUP = '''const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";
-let bundled_modules: [(&str, &[u8]); 19] = [
-    ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
-    ("ec_frei0r_contrast0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")),
-];
-log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());
+# Match the indentation of the Rust startup block embedded by
+# restore_android_plugins.py. The production insertion anchor is deliberately
+# indentation-sensitive so we do not patch an unrelated similarly named row.
+STARTUP = '''        const BUILTIN_EFFECTS_VERSION: &str = "5.6.0";
+        let bundled_modules: [(&str, &[u8]); 19] = [
+            ("ec_sapphire_textureflux.wasm", include_bytes!("../../../assets/sapphire-compat/ec_sapphire_textureflux.wasm")),
+            ("ec_frei0r_contrast0r.wasm", include_bytes!("../../../assets/frei0r/ec_frei0r_contrast0r.wasm")),
+        ];
+        log::info!("EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1: scanning {}", plugins_dir.display());
 '''
 
 
