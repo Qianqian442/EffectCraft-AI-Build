@@ -69,18 +69,18 @@ class AndroidGalleryBuilderRoutingTests(unittest.TestCase):
             # The pinned builder's build-common.sh is a shell orchestrator and
             # intentionally has no SAF_RECIPES table.
             common = lib / "build-common.sh"
-            common.write_text("#!/usr/bin/env bash\\nset -euo pipefail\\n", encoding="utf-8")
+            common.write_text("#!/usr/bin/env bash\nset -euo pipefail\n", encoding="utf-8")
             generator = lib / "launcher_generator.py"
             state_anchor = "/// Open the picker allowing several files at once (imports take a list); empty on cancel or error."
             generator.write_text(
-                "SYNC_SAF_STATE = '''\\nbase\\n'''\\n"
-                "SAF_RECIPES = {\\n    \"effectcraft\": {\\n"
-                "        \"state\": SYNC_SAF_STATE + '''\\n" + state_anchor + "\\n''',\\n"
-                "        \"services\": '''\\nfn dialog() {\\n            let paths = match dialog {\\n"
-                "            FileDialog::Save { default, .. } | FileDialog::ScriptSave { default, .. } => saf_save_path(&bridge, &state, &default).into_iter().collect(),\\n"
-                "            };\\n}\\n''',\\n    },\\n}\\n"
-                "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());\\n"
-                "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());\\n",
+                "SYNC_SAF_STATE = '''\nbase\n'''\n"
+                "SAF_RECIPES = {\n    \"effectcraft\": {\n"
+                "        \"state\": SYNC_SAF_STATE + '''\n" + state_anchor + "\n''',\n"
+                "        \"services\": '''\nfn dialog() {\n            let paths = match dialog {\n"
+                "            FileDialog::Save { default, .. } | FileDialog::ScriptSave { default, .. } => saf_save_path(&bridge, &state, &default).into_iter().collect(),\n"
+                "            };\n}\n''',\n    },\n}\n"
+                "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());\n"
+                "egui_winit::android_activity::set_vm(android_app.vm_as_ptr());\n",
                 encoding="utf-8",
             )
 
@@ -90,7 +90,7 @@ class AndroidGalleryBuilderRoutingTests(unittest.TestCase):
             self.assertIn("match saf_video_gallery_stage_path(&default)", first_generator)
             self.assertIn("effectcraft_ui_egui::android_gallery::staging_path(name)", first_generator)
             self.assertIn("android_gallery::init_android_gallery_vm", first_generator)
-            self.assertEqual(common.read_text(encoding="utf-8"), "#!/usr/bin/env bash\\nset -euo pipefail\\n")
+            self.assertEqual(common.read_text(encoding="utf-8"), "#!/usr/bin/env bash\nset -euo pipefail\n")
 
             MODULE.patch_builder(root)
             self.assertEqual(first_generator, generator.read_text(encoding="utf-8"))
