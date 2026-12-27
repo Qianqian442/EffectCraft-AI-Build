@@ -116,7 +116,7 @@ fun amExternalFilesDir(context: Context): File? =
     backup_ui = root / "shared/kotlin/app/absentmotion/ui/home/BackupUi.kt"
     backup_source = backup_ui.read_text(encoding="utf-8")
     old_ai = 'val ai = context.getExternalFilesDir(null)?.resolve("ai")'
-    new_ai = 'val ai = context.getExternalFilesDir(null)?.resolve("ae_am/ai")'
+    new_ai = 'val ai = app.absentmotion.library.amExternalFilesDir(context)?.resolve("ai")'
     # Normalize both backup entry points independently. Earlier transformations
     # may already have rewritten one of the two call sites.
     old_count = backup_source.count(old_ai)
