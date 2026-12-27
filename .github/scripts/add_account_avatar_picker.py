@@ -198,7 +198,9 @@ def patch_java(builder: Path) -> None:
 
 
 def patch_build_common(builder: Path) -> None:
-    path = builder / "lib/build-common.sh"
+    # RFD_SAF_SETUP lives in launcher_generator.py in the pinned builder revision.
+    # build-common.sh only orchestrates generation and no longer embeds this Rust block.
+    path = builder / "lib/launcher_generator.py"
     source = path.read_text(encoding="utf-8")
     marker = "EFFECTCRAFT_RFD_IMAGE_PICKER_V1"
     if marker in source:
