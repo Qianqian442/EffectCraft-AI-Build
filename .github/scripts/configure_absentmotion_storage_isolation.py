@@ -165,8 +165,8 @@ fun amExternalFilesDir(context: Context): File? =
          "weekly backup writer"),
     ])
     patch(root, "android/src/main/kotlin/app/absentmotion/platform/LinkedMediaTrees.kt", [
-        ('java.io.File(context.noBackupFilesDir, "linked-media-meta.txt")',
-         'java.io.File(context.noBackupFilesDir, "ae_am-linked-media-meta.txt")',
+        ('private fun metaFile(context: Context) = java.io.File(context.noBackupFilesDir, "linked-media-meta.txt")',
+         'private fun metaFile(context: Context) = java.io.File(amNoBackupFilesDir(context), "linked-media-meta.txt")',
          "linked media metadata"),
     ])
     patch(root, "android/src/main/kotlin/app/absentmotion/MainActivity.kt", [
