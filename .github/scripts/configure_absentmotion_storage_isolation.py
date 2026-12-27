@@ -178,11 +178,9 @@ fun amExternalFilesDir(context: Context): File? =
     # Do not add a filename prefix here: amNoBackupFilesDir() already places
     # the journal inside the private ae_am directory, and the broad sweep runs
     # before any file-specific export handling.
-    patch(root, "shared/kotlin/app/absentmotion/editor/PreviewCache.kt", [
-        ('val folder = app.cacheDir',
-         'val folder = java.io.File(app.cacheDir, "ae_am/preview").apply { mkdirs() }',
-         "preview frame cache"),
-    ])
+    # PreviewCache.kt is covered by the broad cache-root sweep below.
+    # Avoid a second patch against the original app.cacheDir expression.
+
 
     # Sweep every remaining Kotlin source path expression, not just the first
     # audited set, so newly discovered stores cannot silently share Ae folders.
