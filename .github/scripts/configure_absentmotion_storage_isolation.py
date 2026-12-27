@@ -183,7 +183,15 @@ fun amExternalFilesDir(context: Context): File? =
         ('File(app.filesDir, "crash-state")', 'File(amFilesDir(app), "crash-state")', "crash state mapping"),
         ('android.os.StatFs(app.filesDir.path)', 'android.os.StatFs(amFilesDir(app).path)', "crash storage measurement"),
         ('File((app ?: return null).filesDir, "crash-state")', 'File(amFilesDir(app ?: return null), "crash-state")', "previous crash state"),
-        ('File(context.filesDir, "crashlogs")', 'File(amFilesDir(context), "crashlogs")', "crash log listing and clear"),
+        ('fun list(context: Context): List<CrashEntry> = crashEntries(File(context.filesDir, "crashlogs"))',
+         'fun list(context: Context): List<CrashEntry> = crashEntries(File(amFilesDir(context), "crashlogs"))',
+         "crash log listing root"),
+        ('crashEntries(File(context.filesDir, "crashlogs")).forEach { it.file.delete() }',
+         'crashEntries(File(amFilesDir(context), "crashlogs")).forEach { it.file.delete() }',
+         "crash log clear root"),
+        ('val dir = File(app.filesDir, "crashlogs")',
+         'val dir = File(amFilesDir(app), "crashlogs")',
+         "crash collection root"),
     ])
     patch(root, "android/src/main/kotlin/app/absentmotion/engine/EngineThread.kt", [
         ('private val gpuCache = context?.cacheDir',
