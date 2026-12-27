@@ -174,10 +174,17 @@ fun amExternalFilesDir(context: Context): File? =
          'app.absentmotion.library.amExternalFilesDir(this)?.resolve("ai")',
          "MainActivity AI external root"),
     ])
+    export_store = root / "android/src/main/kotlin/app/absentmotion/export/ExportStore.kt"
+    export_source = export_store.read_text(encoding="utf-8")
+    if "import app.absentmotion.library.amNoBackupFilesDir" not in export_source:
+        export_source = replace_once(
+            export_source,
+            "import app.absentmotion.i18n.txt",
+            "import app.absentmotion.i18n.txt\nimport app.absentmotion.library.amNoBackupFilesDir",
+            "export storage helper import",
+        )
+        export_store.write_text(export_source, encoding="utf-8")
     patch(root, "android/src/main/kotlin/app/absentmotion/export/ExportStore.kt", [
-        ('import app.absentmotion.i18n.txt',
-         'import app.absentmotion.i18n.txt\nimport app.absentmotion.library.amNoBackupFilesDir',
-         "export storage helper import"),
         ('private val pending = PendingExports(File(app.noBackupFilesDir, "export-pending.txt"))',
          'private val pending = PendingExports(File(amNoBackupFilesDir(app), "export-pending.txt"))',
          "MediaStore pending export journal"),
