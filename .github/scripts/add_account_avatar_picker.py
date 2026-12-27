@@ -212,7 +212,7 @@ def patch_build_common(builder: Path) -> None:
     block = source[body_start:end]
     block = replace_once(
         block,
-        "            rfd::artcraft_saf::Kind::Open { multiple } => { launcher_bridge.request_open(id, multiple).ok(); }\n",
+        "            rfd::artcraft_saf::Kind::Open { multiple } => launcher_bridge.request_open(id, multiple).is_ok(),\n",
         "            rfd::artcraft_saf::Kind::Open { multiple } => launcher_bridge.request_open(id, multiple).is_ok(),\n            // EFFECTCRAFT_RFD_IMAGE_PICKER_V1\n            rfd::artcraft_saf::Kind::Image => {\n                let started = launcher_bridge.request_image(id).is_ok();\n                if !started {\n                    // Wake the waiting account UI rather than leaving its button disabled.\n                    rfd::artcraft_saf::deliver(id, None);\n                }\n                started\n            }\n",
         "async RFD image picker route",
     )
