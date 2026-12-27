@@ -294,9 +294,12 @@ internal fun UpdateSettings(settings: AppSettings) {
         raise SystemExit("Cannot verify the embedded AM drawer identity/update surfaces.")
     update_surface = drawer_check[update_start:update_end]
     app_surface = drawer_check[app_start:app_end]
-    combined_surface = update_surface + app_surface
-    if 'Text("AbsentMotion"' in combined_surface or "Updates.check(" in combined_surface or "settings.autoUpdateCheck" in combined_surface:
-        raise SystemExit("The embedded AM settings drawer still exposes a standalone identity/updater control.")
+    # UpdateSettings is already transformed at this point. AppCard is intentionally
+    # transformed below, so auditing it here observes pristine upstream controls and
+    # fails before the transformation can run. Keep this early audit scoped to the
+    # surface that has actually been patched.
+    if 'Text("AbsentMotion"' in update_surface or "Updates.check(" in update_surface or "settings.autoUpdateCheck" in update_surface:
+        raise SystemExit("The embedded AM settings drawer UpdateSettings() still exposes a standalone updater control.")
 
     # About screen keeps licence and compatibility information, but all external
     # brand/community destinations are removed from the embedded native layout.
@@ -418,8 +421,18 @@ private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
         source = source[:a] + replacement + source[b:]
         drawer.write_text(source, encoding="utf-8")
 
+    # Verify AppCard only after its native upstream updater controls have been
+    # replaced; this is the correct point for the identity/update audit.
+    drawer_check = drawer.read_text(encoding="utf-8")
+    app_start = drawer_check.find("@Composable\\nprivate fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {")
+    app_end = drawer_check.find("\\n@Composable\\nprivate fun Pill(", app_start) if app_start >= 0 else -1
+    if app_start < 0 or app_end < 0:
+        raise SystemExit("Cannot verify the transformed embedded AM AppCard().")
+    app_surface = drawer_check[app_start:app_end]
+    if 'Text("AbsentMotion"' in app_surface or "Updates.check(" in app_surface or "settings.autoUpdateCheck" in app_surface:
+        raise SystemExit("The transformed embedded AM AppCard still exposes a standalone identity/updater control.")
 
-def patch_update_runtime(root: Path) -> None:
+def patch_update_runtime(root: Path) -> None
     activity = root / "android/src/main/kotlin/app/absentmotion/MainActivity.kt"
     source = activity.read_text(encoding="utf-8")
     if MARKER not in source:
