@@ -116,7 +116,7 @@ fun amExternalFilesDir(context: Context): File? =
     backup_ui = root / "shared/kotlin/app/absentmotion/ui/home/BackupUi.kt"
     backup_source = backup_ui.read_text(encoding="utf-8")
     old_ai = 'val ai = context.getExternalFilesDir(null)?.resolve("ai")'
-    new_ai = 'val ai = context.getExternalFilesDir(null)?.resolve("ae_am/ai")'
+    new_ai = 'val ai = context.getExternalFilesDir(null)?.resolve("ai")'
     if old_ai in backup_source:
         if backup_source.count(old_ai) != 2:
             raise SystemExit("Expected the two AM AI backup roots in BackupUi.kt.")
