@@ -271,8 +271,8 @@ def patch_android_activity(builder: Path) -> None:
 
 
 def patch_builder(builder: Path) -> None:
-    # Both the generator template and the checked-in build-common SAF recipe are
-    # consumed by the Android build. Keep their EffectCraft recipe in sync.
+    # The pinned Android builder keeps SAF_RECIPES in launcher_generator.py.
+    # build-common.sh is a shell build orchestrator, not a SAF recipe source.
     recipe_anchor = "/// Open the picker allowing several files at once (imports take a list); empty on cancel or error.\n"
     stage_fn = r'''
 /// Route movie exports to a private staging file. The completed file is later published through
@@ -299,7 +299,6 @@ fn saf_video_gallery_stage_path(default: &str) -> Result<Option<String>, String>
 }
 '''
     targets = [
-        builder / "lib/build-common.sh",
         builder / "lib/launcher_generator.py",
     ]
     patched = []
@@ -373,10 +372,8 @@ fn saf_video_gallery_stage_path(default: &str) -> Result<Option<String>, String>
         path.write_text(source, encoding="utf-8")
         patched.append(path.name)
 
-    if "build-common.sh" not in patched:
-        raise SystemExit("Android builder lib/build-common.sh is missing; cannot patch the active SAF recipe.")
     if "launcher_generator.py" not in patched:
-        raise SystemExit("Android launcher_generator.py is missing; cannot initialize the Gallery JNI bridge.")
+        raise SystemExit("Android builder lib/launcher_generator.py is missing; cannot patch the active SAF recipe or initialize the Gallery JNI bridge.")
 
 def patch_ui(effectcraft: Path) -> None:
     ui = effectcraft / "crates/ui-egui/src"
