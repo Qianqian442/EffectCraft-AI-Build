@@ -287,9 +287,9 @@ internal fun UpdateSettings(settings: AppSettings) {
     # SettingsDrawer also contains unrelated editor preference helpers, so a
     # file-wide search for update-related symbols creates false positives.
     update_start = drawer_check.find("internal fun UpdateSettings(settings: AppSettings) {")
-    update_end = drawer_check.find("\\n@Composable", update_start)
+    update_end = drawer_check.find("\n@Composable", update_start)
     app_start = drawer_check.find("@Composable\\nprivate fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {")
-    app_end = drawer_check.find("\\n@Composable", app_start)
+    app_end = drawer_check.find("\n@Composable", app_start)
     if min(update_start, update_end, app_start, app_end) < 0:
         raise SystemExit("Cannot verify the embedded AM drawer identity/update surfaces.")
     update_surface = drawer_check[update_start:update_end]
