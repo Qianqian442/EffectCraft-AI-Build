@@ -176,6 +176,20 @@ fun amExternalFilesDir(context: Context): File? =
          'val folder = java.io.File(app.cacheDir, "ae_am/preview").apply { mkdirs() }',
          "preview frame cache"),
     ])
+    # Crash diagnostics use nullable and shadowed Context references that the
+    # generic path-expression sweep cannot safely rewrite.
+    patch(root, "shared/kotlin/app/absentmotion/library/CrashLogs.kt", [
+        ('File(app.filesDir, "crashlogs")', 'File(amFilesDir(app), "crashlogs")', "crash log folder"),
+        ('File(app.filesDir, "crash-state")', 'File(amFilesDir(app), "crash-state")', "crash state mapping"),
+        ('android.os.StatFs(app.filesDir.path)', 'android.os.StatFs(amFilesDir(app).path)', "crash storage measurement"),
+        ('File((app ?: return null).filesDir, "crash-state")', 'File(amFilesDir(app ?: return null), "crash-state")', "previous crash state"),
+        ('File(context.filesDir, "crashlogs")', 'File(amFilesDir(context), "crashlogs")', "crash log listing and clear"),
+    ])
+    patch(root, "android/src/main/kotlin/app/absentmotion/engine/EngineThread.kt", [
+        ('private val gpuCache = context?.cacheDir',
+         'private val gpuCache = context?.let { app.absentmotion.library.amCacheDir(it) }',
+         "AM GPU cache root"),
+    ])
 
     # Sweep every remaining Kotlin source path expression, not just the first
     # audited set, so newly discovered stores cannot silently share Ae folders.
