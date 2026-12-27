@@ -2481,8 +2481,8 @@ jobs:
           grep -Fq 'app.absentmotion.MainActivity' "$SAF"
           grep -Fq 'io.github.artcraftandroid.capcraft.MainActivity' "$SAF"
           grep -Fq 'openNativeLayout' "$SAF"
-          grep -Fq "app.absentmotion:absentmotion-android:5.5.4" "$ARTCRAFT_DIR/lib/android_project.py"
-          grep -Fq "io.github.artcraftandroid:capcraft-android:0.0.10" "$ARTCRAFT_DIR/lib/android_project.py"
+          # AAR dependencies are injected later, after both native AARs are built and published.
+          # The dedicated dependency-integration step below validates both Maven coordinates.
           grep -Fq 'AE_NATIVE_LAYOUT_RESULT_POLLING_V1' "$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
           echo "AM and CapCraft are separate genuine native AAR Activities; the custom AM 竖屏 imitation is excluded."
           echo "AM/CapCraft source Activity and renderer behavior remain owned by their respective upstream projects."
