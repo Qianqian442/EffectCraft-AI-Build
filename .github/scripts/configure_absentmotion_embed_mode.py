@@ -424,15 +424,15 @@ private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
     # Verify AppCard only after its native upstream updater controls have been
     # replaced; this is the correct point for the identity/update audit.
     drawer_check = drawer.read_text(encoding="utf-8")
-    app_start = drawer_check.find("@Composable\\nprivate fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {")
-    app_end = drawer_check.find("\\n@Composable\\nprivate fun Pill(", app_start) if app_start >= 0 else -1
+    app_start = drawer_check.find("@Composable\nprivate fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {")
+    app_end = drawer_check.find("\n@Composable\nprivate fun Pill(", app_start) if app_start >= 0 else -1
     if app_start < 0 or app_end < 0:
         raise SystemExit("Cannot verify the transformed embedded AM AppCard().")
     app_surface = drawer_check[app_start:app_end]
     if 'Text("AbsentMotion"' in app_surface or "Updates.check(" in app_surface or "settings.autoUpdateCheck" in app_surface:
         raise SystemExit("The transformed embedded AM AppCard still exposes a standalone identity/updater control.")
 
-def patch_update_runtime(root: Path) -> None
+def patch_update_runtime(root: Path) -> None:
     activity = root / "android/src/main/kotlin/app/absentmotion/MainActivity.kt"
     source = activity.read_text(encoding="utf-8")
     if MARKER not in source:
