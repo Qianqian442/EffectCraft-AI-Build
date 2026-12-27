@@ -176,7 +176,7 @@ fun amExternalFilesDir(context: Context): File? =
     ])
     patch(root, "android/src/main/kotlin/app/absentmotion/export/ExportStore.kt", [
         ('import app.absentmotion.i18n.txt',
-         'import app.absentmotion.i18n.txt\\nimport app.absentmotion.library.amNoBackupFilesDir',
+         'import app.absentmotion.i18n.txt\nimport app.absentmotion.library.amNoBackupFilesDir',
          "export storage helper import"),
         ('private val pending = PendingExports(File(app.noBackupFilesDir, "export-pending.txt"))',
          'private val pending = PendingExports(File(amNoBackupFilesDir(app), "export-pending.txt"))',
