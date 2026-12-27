@@ -551,11 +551,19 @@ internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = 
         source = replace_once(source, old_hint, new_hint, "disable standalone AM update link hint")
     start = "@Composable\ninternal fun UpdateAskDialog(settings: AppSettings) {"
     end = "\n@Composable\ninternal fun WideUpdateCard"
-    a = source.find(start)
-    b = source.find(end, a + len(start)) if a >= 0 else -1
-    if a < 0 or b < 0:
-        raise SystemExit("Cannot safely locate UpdateAskDialog() in the pinned source.")
-    if MARKER not in source[a:b]:
+    # This script is intentionally executed twice by the build workflow. The
+    # replacement adds an annotation between @Composable and the function, so
+    # the original signature is absent on the second pass. Recognize our exact
+    # marked stub before attempting to locate the upstream implementation.
+    already_stubbed = (
+        MARKER in source
+        and "internal fun UpdateAskDialog(settings: AppSettings) = Unit" in source
+    )
+    if not already_stubbed:
+        a = source.find(start)
+        b = source.find(end, a + len(start)) if a >= 0 else -1
+        if a < 0 or b < 0:
+            raise SystemExit("Cannot safely locate UpdateAskDialog() in the pinned source.")
         replacement = """// """ + MARKER + """: Ae owns update preference prompts.
 @Composable
 @Suppress("UNUSED_PARAMETER")
