@@ -283,7 +283,19 @@ internal fun UpdateSettings(settings: AppSettings) {
             raise SystemExit("The embedded AM settings drawer still exposes external support links.")
         drawer.write_text(source, encoding="utf-8")
     drawer_check = drawer.read_text(encoding="utf-8")
-    if 'Text("AbsentMotion"' in drawer_check or "Updates.check(" in drawer_check or "settings.autoUpdateCheck" in drawer_check:
+    # Audit only the two identity/update surfaces we intentionally replaced.
+    # SettingsDrawer also contains unrelated editor preference helpers, so a
+    # file-wide search for update-related symbols creates false positives.
+    update_start = drawer_check.find("internal fun UpdateSettings(settings: AppSettings) {")
+    update_end = drawer_check.find("\\n@Composable", update_start)
+    app_start = drawer_check.find("@Composable\\nprivate fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {")
+    app_end = drawer_check.find("\\n@Composable", app_start)
+    if min(update_start, update_end, app_start, app_end) < 0:
+        raise SystemExit("Cannot verify the embedded AM drawer identity/update surfaces.")
+    update_surface = drawer_check[update_start:update_end]
+    app_surface = drawer_check[app_start:app_end]
+    combined_surface = update_surface + app_surface
+    if 'Text("AbsentMotion"' in combined_surface or "Updates.check(" in combined_surface or "settings.autoUpdateCheck" in combined_surface:
         raise SystemExit("The embedded AM settings drawer still exposes a standalone identity/updater control.")
 
     # About screen keeps licence and compatibility information, but all external
