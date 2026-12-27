@@ -282,21 +282,6 @@ internal fun UpdateSettings(settings: AppSettings) {
         if "openUri(" in source or "found.discord" in source:
             raise SystemExit("The embedded AM settings drawer still exposes external support links.")
         drawer.write_text(source, encoding="utf-8")
-    drawer_check = drawer.read_text(encoding="utf-8")
-    # Audit only the two identity/update surfaces we intentionally replaced.
-    # SettingsDrawer also contains unrelated editor preference helpers, so a
-    # file-wide search for update-related symbols creates false positives.
-    update_start = drawer_check.find("internal fun UpdateSettings(settings: AppSettings) {")
-    update_end = drawer_check.find("\n@Composable", update_start)
-    app_start = drawer_check.find("@Composable\nprivate fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {")
-    app_end = drawer_check.find("\n@Composable", app_start)
-    if min(update_start, update_end, app_start, app_end) < 0:
-        raise SystemExit("Cannot verify the embedded AM drawer identity/update surfaces.")
-    update_surface = drawer_check[update_start:update_end]
-    app_surface = drawer_check[app_start:app_end]
-    combined_surface = update_surface + app_surface
-    if 'Text("AbsentMotion"' in combined_surface or "Updates.check(" in combined_surface or "settings.autoUpdateCheck" in combined_surface:
-        raise SystemExit("The embedded AM settings drawer still exposes a standalone identity/updater control.")
 
     # About screen keeps licence and compatibility information, but all external
     # brand/community destinations are removed from the embedded native layout.
@@ -418,6 +403,22 @@ private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
         source = source[:a] + replacement + source[b:]
         drawer.write_text(source, encoding="utf-8")
 
+    drawer_check = drawer.read_text(encoding="utf-8")
+    # Audit only the two identity/update surfaces we intentionally replaced.
+    # SettingsDrawer also contains unrelated editor preference helpers, so a
+    # file-wide search for update-related symbols creates false positives.
+    update_start = drawer_check.find("internal fun UpdateSettings(settings: AppSettings) {")
+    update_end = drawer_check.find("\n@Composable", update_start)
+    app_start = drawer_check.find("@Composable\nprivate fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {")
+    app_end = drawer_check.find("\n@Composable", app_start)
+    if min(update_start, update_end, app_start, app_end) < 0:
+        raise SystemExit("Cannot verify the embedded AM drawer identity/update surfaces.")
+    update_surface = drawer_check[update_start:update_end]
+    app_surface = drawer_check[app_start:app_end]
+    combined_surface = update_surface + app_surface
+    if 'Text("AbsentMotion"' in combined_surface or "Updates.check(" in combined_surface or "settings.autoUpdateCheck" in combined_surface:
+        raise SystemExit("The embedded AM settings drawer still exposes a standalone identity/updater control.")
+
 
 def patch_update_runtime(root: Path) -> None:
     activity = root / "android/src/main/kotlin/app/absentmotion/MainActivity.kt"
@@ -536,13 +537,13 @@ internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
 internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit // """ + MARKER
     if "internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit" not in source:
         source = replace_once(source, old_hint, new_hint, "disable standalone AM update link hint")
-    start = "@Composable\ninternal fun UpdateAskDialog(settings: AppSettings) {"
-    end = "\n@Composable\ninternal fun WideUpdateCard"
-    a = source.find(start)
-    b = source.find(end, a + len(start)) if a >= 0 else -1
-    if a < 0 or b < 0:
-        raise SystemExit("Cannot safely locate UpdateAskDialog() in the pinned source.")
-    if MARKER not in source[a:b]:
+    if MARKER not in source:
+        start = "@Composable\ninternal fun UpdateAskDialog(settings: AppSettings) {"
+        end = "\n@Composable\ninternal fun WideUpdateCard"
+        a = source.find(start)
+        b = source.find(end, a + len(start)) if a >= 0 else -1
+        if a < 0 or b < 0:
+            raise SystemExit("Cannot safely locate UpdateAskDialog() in the pinned source.")
         replacement = """// """ + MARKER + """: Ae owns update preference prompts.
 @Composable
 @Suppress("UNUSED_PARAMETER")
@@ -553,19 +554,19 @@ internal fun UpdateAskDialog(settings: AppSettings) = Unit
 
     dialog = root / "android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt"
     source = dialog.read_text(encoding="utf-8")
-    start = "@Composable\ninternal fun UpdateDialog() {"
-    end = "\nprivate fun rememberUpdateNotifyAsk"
-    a = source.find(start)
-    b = source.find(end, a + len(start)) if a >= 0 else -1
-    if a < 0 or b < 0:
-        raise SystemExit("Cannot safely locate UpdateDialog() in the pinned source.")
-    if MARKER not in source[a:b]:
+    if MARKER not in source:
+        start = "@Composable\ninternal fun UpdateDialog() {"
+        end = "\nprivate fun rememberUpdateNotifyAsk"
+        a = source.find(start)
+        b = source.find(end, a + len(start)) if a >= 0 else -1
+        if a < 0 or b < 0:
+            raise SystemExit("Cannot safely locate UpdateDialog() in the pinned source.")
         replacement = """// """ + MARKER + """: embedded AM does not download or install application APKs.
 @Composable
 internal fun UpdateDialog() = Unit
 """
         source = source[:a] + replacement + source[b:]
-        dialog.write_text(source, encoding="utf-8")
+    dialog.write_text(source, encoding="utf-8")
 
     manifest = root / "android/src/main/AndroidManifest.xml"
     source = manifest.read_text(encoding="utf-8")

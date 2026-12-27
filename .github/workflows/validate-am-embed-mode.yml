@@ -81,7 +81,7 @@ jobs:
           grep -Fq 'File(amFilesDir(context), "templates")' absentmotion/shared/kotlin/app/absentmotion/library/TemplateStore.kt
           grep -Fq 'File(app.absentmotion.library.amFilesDir(context), "tools")' absentmotion/shared/kotlin/app/absentmotion/tools/custom/ToolStore.kt
           grep -Fq 'sweepStorage(amFilesDir(context)' absentmotion/shared/kotlin/app/absentmotion/library/StorageSweep.kt
-          grep -Fq 'ae_am/ai' absentmotion/shared/kotlin/app/absentmotion/ui/home/BackupUi.kt
+          grep -Fq 'app.absentmotion.library.amExternalFilesDir(context)?.resolve("ai")' absentmotion/shared/kotlin/app/absentmotion/ui/home/BackupUi.kt
           ! grep -Fq 'Backup.restore(ProjectStore(context), context.filesDir' absentmotion/shared/kotlin/app/absentmotion/ui/home/BackupUi.kt
           ! grep -Fq 'sweepStorage(context.filesDir' absentmotion/shared/kotlin/app/absentmotion/library/StorageSweep.kt
           test -s absentmotion/LICENSE
