@@ -104,7 +104,7 @@ fun amExternalFilesDir(context: Context): File? =
     ])
     patch(root, "shared/kotlin/app/absentmotion/library/StorageSweep.kt", [
         ('val stamp = File(context.noBackupFilesDir, "storage-sweep")',
-         'val stamp = File(context.noBackupFilesDir, "ae_am-storage-sweep")',
+         'val stamp = File(amNoBackupFilesDir(context), "storage-sweep")',
          "storage sweep marker"),
         ('val external = context.getExternalFilesDir(null)',
          'val external = context.getExternalFilesDir(null)?.resolve("ae_am")',
@@ -116,14 +116,25 @@ fun amExternalFilesDir(context: Context): File? =
     backup_ui = root / "shared/kotlin/app/absentmotion/ui/home/BackupUi.kt"
     backup_source = backup_ui.read_text(encoding="utf-8")
     old_ai = 'val ai = context.getExternalFilesDir(null)?.resolve("ai")'
-    new_ai = 'val ai = context.getExternalFilesDir(null)?.resolve("ae_am/ai")'
-    if old_ai in backup_source:
-        if backup_source.count(old_ai) != 2:
-            raise SystemExit("Expected the two AM AI backup roots in BackupUi.kt.")
+    new_ai = 'val ai = app.absentmotion.library.amExternalFilesDir(context)?.resolve("ai")'
+    # Normalize both backup entry points independently. Earlier transformations
+    # may already have rewritten one of the two call sites.
+    old_count = backup_source.count(old_ai)
+    if old_count:
         backup_source = backup_source.replace(old_ai, new_ai)
         backup_ui.write_text(backup_source, encoding="utf-8")
-    elif backup_source.count(new_ai) != 2:
-        raise SystemExit("AM AI backup paths are not consistently namespaced.")
+    remaining_ai_roots = [
+        line.strip() for line in backup_source.splitlines()
+        if 'val ai = context.getExternalFilesDir(null)?.resolve(' in line
+        and 'resolve("ae_am/ai")' not in line
+    ]
+    namespaced_ai_count = backup_source.count(new_ai)
+    if remaining_ai_roots or namespaced_ai_count != 2:
+        raise SystemExit(
+            "AM AI backup paths are not consistently namespaced: "
+            f"found {namespaced_ai_count} namespaced roots and "
+            f"{len(remaining_ai_roots)} unnamespaced roots."
+        )
     patch(root, "shared/kotlin/app/absentmotion/ui/home/BackupUi.kt", [
         ('Backup.files(context.filesDir, includeMedia = true, ai)',
          'Backup.files(app.absentmotion.library.amFilesDir(context), includeMedia = true, ai)',
@@ -154,8 +165,8 @@ fun amExternalFilesDir(context: Context): File? =
          "weekly backup writer"),
     ])
     patch(root, "android/src/main/kotlin/app/absentmotion/platform/LinkedMediaTrees.kt", [
-        ('java.io.File(context.noBackupFilesDir, "linked-media-meta.txt")',
-         'java.io.File(context.noBackupFilesDir, "ae_am-linked-media-meta.txt")',
+        ('private fun metaFile(context: Context) = java.io.File(context.noBackupFilesDir, "linked-media-meta.txt")',
+         'private fun metaFile(context: Context) = java.io.File(amNoBackupFilesDir(context), "linked-media-meta.txt")',
          "linked media metadata"),
     ])
     patch(root, "android/src/main/kotlin/app/absentmotion/MainActivity.kt", [
@@ -164,17 +175,47 @@ fun amExternalFilesDir(context: Context): File? =
          "MainActivity AI external root"),
     ])
     patch(root, "android/src/main/kotlin/app/absentmotion/export/ExportStore.kt", [
-        ('File(app.noBackupFilesDir, "export-pending.txt")',
-         'File(app.noBackupFilesDir, "ae_am-export-pending.txt")',
+        ('import app.absentmotion.i18n.txt',
+         'import app.absentmotion.i18n.txt\\nimport app.absentmotion.library.amNoBackupFilesDir',
+         "export storage helper import"),
+        ('private val pending = PendingExports(File(app.noBackupFilesDir, "export-pending.txt"))',
+         'private val pending = PendingExports(File(amNoBackupFilesDir(app), "export-pending.txt"))',
          "MediaStore pending export journal"),
-        ('File(appContext.noBackupFilesDir, "export-pending.txt")',
-         'File(appContext.noBackupFilesDir, "ae_am-export-pending.txt")',
+        ('private val pending = PendingExports(File(appContext.noBackupFilesDir, "export-pending.txt"))',
+         'private val pending = PendingExports(File(amNoBackupFilesDir(appContext), "export-pending.txt"))',
          "SAF pending export journal"),
     ])
     patch(root, "shared/kotlin/app/absentmotion/editor/PreviewCache.kt", [
         ('val folder = app.cacheDir',
-         'val folder = java.io.File(app.cacheDir, "ae_am/preview").apply { mkdirs() }',
+         'val folder = java.io.File(app.absentmotion.library.amCacheDir(app), "preview").apply { mkdirs() }',
          "preview frame cache"),
+        # On the second run the generic storage sweep has already rewritten
+        # app.cacheDir; normalize that intermediate form to the dedicated preview subdirectory.
+        ('val folder = app.absentmotion.library.amCacheDir(app)',
+         'val folder = java.io.File(app.absentmotion.library.amCacheDir(app), "preview").apply { mkdirs() }',
+         "preview frame cache after storage sweep"),
+    ])
+    # Crash diagnostics use nullable and shadowed Context references that the
+    # generic path-expression sweep cannot safely rewrite.
+    patch(root, "shared/kotlin/app/absentmotion/library/CrashLogs.kt", [
+        ('folder = File(app.filesDir, "crashlogs")', 'folder = File(amFilesDir(app), "crashlogs")', "crash log folder"),
+        ('File(app.filesDir, "crash-state")', 'File(amFilesDir(app), "crash-state")', "crash state mapping"),
+        ('android.os.StatFs(app.filesDir.path)', 'android.os.StatFs(amFilesDir(app).path)', "crash storage measurement"),
+        ('File((app ?: return null).filesDir, "crash-state")', 'File(amFilesDir(app ?: return null), "crash-state")', "previous crash state"),
+        ('fun list(context: Context): List<CrashEntry> = crashEntries(File(context.filesDir, "crashlogs"))',
+         'fun list(context: Context): List<CrashEntry> = crashEntries(File(amFilesDir(context), "crashlogs"))',
+         "crash log listing root"),
+        ('crashEntries(File(context.filesDir, "crashlogs")).forEach { it.file.delete() }',
+         'crashEntries(File(amFilesDir(context), "crashlogs")).forEach { it.file.delete() }',
+         "crash log clear root"),
+        ('val dir = File(app.filesDir, "crashlogs")',
+         'val dir = File(amFilesDir(app), "crashlogs")',
+         "crash collection root"),
+    ])
+    patch(root, "android/src/main/kotlin/app/absentmotion/engine/EngineThread.kt", [
+        ('private val gpuCache = context?.cacheDir',
+         'private val gpuCache = context?.let { app.absentmotion.library.amCacheDir(it) }',
+         "AM GPU cache root"),
     ])
 
     # Sweep every remaining Kotlin source path expression, not just the first
