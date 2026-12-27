@@ -218,7 +218,10 @@ private fun SupportCard(onCrashLogs: () -> Unit) {
 
     drawer = root / "shared/kotlin/app/absentmotion/ui/home/SettingsDrawer.kt"
     source = drawer.read_text(encoding="utf-8")
-    if MARKER not in source:
+    # Do not use the file-wide MARKER here: AppCard() also carries that marker.
+    # Guard this transformation by its own function-specific marker so the
+    # drawer updater controls are still removed on a clean, already-branded source.
+    if "Ae owns application update delivery." not in source:
         old = '''internal fun UpdateSettings(settings: AppSettings) {
     val context = LocalContext.current
     SwitchRow(stringResource(R.string.update_check_on_open), settings.autoUpdateCheck, enabled = true) { settings.chooseUpdates(it) }
