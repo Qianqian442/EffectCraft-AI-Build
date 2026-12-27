@@ -104,7 +104,7 @@ fun amExternalFilesDir(context: Context): File? =
     ])
     patch(root, "shared/kotlin/app/absentmotion/library/StorageSweep.kt", [
         ('val stamp = File(context.noBackupFilesDir, "storage-sweep")',
-         'val stamp = File(context.noBackupFilesDir, "ae_am-storage-sweep")',
+         'val stamp = File(amNoBackupFilesDir(context), "storage-sweep")',
          "storage sweep marker"),
         ('val external = context.getExternalFilesDir(null)',
          'val external = context.getExternalFilesDir(null)?.resolve("ae_am")',
