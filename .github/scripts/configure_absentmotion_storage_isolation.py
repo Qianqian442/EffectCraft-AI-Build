@@ -157,11 +157,18 @@ fun amExternalFilesDir(context: Context): File? =
          'Backup.write(app.absentmotion.library.amFilesDir(context), it, includeMedia = false)',
          "weekly backup writer"),
     ])
-    patch(root, "android/src/main/kotlin/app/absentmotion/platform/LinkedMediaTrees.kt", [
-        ('java.io.File(context.noBackupFilesDir, "linked-media-meta.txt")',
-         'java.io.File(context.noBackupFilesDir, "ae_am-linked-media-meta.txt")',
-         "linked media metadata"),
-    ])
+    linked_media_path = root / "android/src/main/kotlin/app/absentmotion/platform/LinkedMediaTrees.kt"
+    linked_media_source = linked_media_path.read_text(encoding="utf-8")
+    linked_meta_legacy = 'java.io.File(context.noBackupFilesDir, "linked-media-meta.txt")'
+    linked_meta_isolated = 'java.io.File(app.absentmotion.library.amNoBackupFilesDir(context), "linked-media-meta.txt")'
+    if linked_meta_isolated not in linked_media_source:
+        linked_media_source = replace_once(
+            linked_media_source,
+            linked_meta_legacy,
+            'java.io.File(app.absentmotion.library.amNoBackupFilesDir(context), "linked-media-meta.txt")',
+            "linked media metadata",
+        )
+        linked_media_path.write_text(linked_media_source, encoding="utf-8")
     patch(root, "android/src/main/kotlin/app/absentmotion/MainActivity.kt", [
         ('getExternalFilesDir(null)?.resolve("ai")',
          'app.absentmotion.library.amExternalFilesDir(this)?.resolve("ai")',
