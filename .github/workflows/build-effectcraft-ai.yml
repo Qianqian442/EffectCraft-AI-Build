@@ -2339,6 +2339,24 @@ jobs:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: python3 build-assets/.github/scripts/make_header_scrollable.py
 
+      - name: Restore native AM and CapCraft Activity result polling after toolbar rewrite
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          ARTCRAFT_BUILDER_DIR: ${{ github.workspace }}/artcraft
+        shell: bash
+        run: |
+          set -euo pipefail
+          # make_header_scrollable.py replaces header.rs::show(); re-apply the native
+          # Activity result bridge afterwards so AM/CapCraft return handling survives.
+          python3 -m py_compile build-assets/.github/scripts/wire_native_layout_ui.py
+          python3 build-assets/.github/scripts/wire_native_layout_ui.py
+          grep -Fq 'AE_NATIVE_LAYOUT_UI_WIRING_V1' "$EFFECTCRAFT_DIR/crates/ui-egui/src/hooks.rs"
+          grep -Fq 'AE_NATIVE_LAYOUT_RESULT_POLLING_V1' "$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
+          grep -Fq 'open_native_layout: Some' "$ARTCRAFT_BUILDER_DIR/lib/launcher_generator.py"
+          grep -Fq 'poll_native_layout_result: Some' "$ARTCRAFT_BUILDER_DIR/lib/launcher_generator.py"
+          ! grep -Fq 'native_layout_buttons' "$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
+          echo "Verified native AM/CapCraft result polling after the final toolbar rewrite."
+
       - name: Verify the native AM Home project importer (do not generate a duplicate editor page)
         shell: bash
         run: |
