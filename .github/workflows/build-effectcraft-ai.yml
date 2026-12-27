@@ -2339,12 +2339,16 @@ jobs:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: python3 build-assets/.github/scripts/make_header_scrollable.py
 
-      - name: Add unified project import shortcut without removing existing import actions
-        env:
-          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+      - name: Verify the native AM Home project importer (do not generate a duplicate editor page)
+        shell: bash
         run: |
-          python3 -m py_compile build-assets/.github/scripts/add_unified_project_import_toolbar_button.py
-          python3 build-assets/.github/scripts/add_unified_project_import_toolbar_button.py
+          set -euo pipefail
+          HOME_IMPORT="absentmotion/shared/kotlin/app/absentmotion/ui/home/HomeImport.kt"
+          test -s "$HOME_IMPORT"
+          grep -Fq 'AE_AM_SINGLE_PROJECT_IMPORT_ENTRY_V1' "$HOME_IMPORT"
+          grep -Fq 'HomeImportRow' "$HOME_IMPORT"
+          ! grep -Fq 'R.string.home_import_link_row' "$HOME_IMPORT"
+          echo "Verified the real AbsentMotion Home project importer; no duplicate Rust-generated AM editor page is created."
 
       - name: Enable touch scrolling across Android panels and timelines
         env:
