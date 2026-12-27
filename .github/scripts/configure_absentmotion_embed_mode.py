@@ -282,24 +282,6 @@ internal fun UpdateSettings(settings: AppSettings) {
         if "openUri(" in source or "found.discord" in source:
             raise SystemExit("The embedded AM settings drawer still exposes external support links.")
         drawer.write_text(source, encoding="utf-8")
-    drawer_check = drawer.read_text(encoding="utf-8")
-    # Audit only the two identity/update surfaces we intentionally replaced.
-    # SettingsDrawer also contains unrelated editor preference helpers, so a
-    # file-wide search for update-related symbols creates false positives.
-    update_start = drawer_check.find("internal fun UpdateSettings(settings: AppSettings) {")
-    update_end = drawer_check.find("\n@Composable", update_start)
-    app_start = drawer_check.find("@Composable\nprivate fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {")
-    app_end = drawer_check.find("\n@Composable", app_start)
-    if min(update_start, update_end, app_start, app_end) < 0:
-        raise SystemExit("Cannot verify the embedded AM drawer identity/update surfaces.")
-    update_surface = drawer_check[update_start:update_end]
-    app_surface = drawer_check[app_start:app_end]
-    # UpdateSettings is already transformed at this point. AppCard is intentionally
-    # transformed below, so auditing it here observes pristine upstream controls and
-    # fails before the transformation can run. Keep this early audit scoped to the
-    # surface that has actually been patched.
-    if 'Text("AbsentMotion"' in update_surface or "Updates.check(" in update_surface or "settings.autoUpdateCheck" in update_surface:
-        raise SystemExit("The embedded AM settings drawer UpdateSettings() still exposes a standalone updater control.")
 
     # About screen keeps licence and compatibility information, but all external
     # brand/community destinations are removed from the embedded native layout.
@@ -421,16 +403,22 @@ private fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {
         source = source[:a] + replacement + source[b:]
         drawer.write_text(source, encoding="utf-8")
 
-    # Verify AppCard only after its native upstream updater controls have been
-    # replaced; this is the correct point for the identity/update audit.
     drawer_check = drawer.read_text(encoding="utf-8")
+    # Audit only the two identity/update surfaces we intentionally replaced.
+    # SettingsDrawer also contains unrelated editor preference helpers, so a
+    # file-wide search for update-related symbols creates false positives.
+    update_start = drawer_check.find("internal fun UpdateSettings(settings: AppSettings) {")
+    update_end = drawer_check.find("\n@Composable", update_start)
     app_start = drawer_check.find("@Composable\nprivate fun AppCard(settings: AppSettings, onWhatsNew: () -> Unit) {")
-    app_end = drawer_check.find("\n@Composable\nprivate fun Pill(", app_start) if app_start >= 0 else -1
-    if app_start < 0 or app_end < 0:
-        raise SystemExit("Cannot verify the transformed embedded AM AppCard().")
+    app_end = drawer_check.find("\n@Composable", app_start)
+    if min(update_start, update_end, app_start, app_end) < 0:
+        raise SystemExit("Cannot verify the embedded AM drawer identity/update surfaces.")
+    update_surface = drawer_check[update_start:update_end]
     app_surface = drawer_check[app_start:app_end]
-    if 'Text("AbsentMotion"' in app_surface or "Updates.check(" in app_surface or "settings.autoUpdateCheck" in app_surface:
-        raise SystemExit("The transformed embedded AM AppCard still exposes a standalone identity/updater control.")
+    combined_surface = update_surface + app_surface
+    if 'Text("AbsentMotion"' in combined_surface or "Updates.check(" in combined_surface or "settings.autoUpdateCheck" in combined_surface:
+        raise SystemExit("The embedded AM settings drawer still exposes a standalone identity/updater control.")
+
 
 def patch_update_runtime(root: Path) -> None:
     activity = root / "android/src/main/kotlin/app/absentmotion/MainActivity.kt"
@@ -549,17 +537,9 @@ internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) {
 internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit // """ + MARKER
     if "internal fun OutdatedHint(outdated: Outdated?, modifier: Modifier = Modifier) = Unit" not in source:
         source = replace_once(source, old_hint, new_hint, "disable standalone AM update link hint")
-    start = "@Composable\ninternal fun UpdateAskDialog(settings: AppSettings) {"
-    end = "\n@Composable\ninternal fun WideUpdateCard"
-    # This script is intentionally executed twice by the build workflow. The
-    # replacement adds an annotation between @Composable and the function, so
-    # the original signature is absent on the second pass. Recognize our exact
-    # marked stub before attempting to locate the upstream implementation.
-    already_stubbed = (
-        MARKER in source
-        and "internal fun UpdateAskDialog(settings: AppSettings) = Unit" in source
-    )
-    if not already_stubbed:
+    if MARKER not in source:
+        start = "@Composable\ninternal fun UpdateAskDialog(settings: AppSettings) {"
+        end = "\n@Composable\ninternal fun WideUpdateCard"
         a = source.find(start)
         b = source.find(end, a + len(start)) if a >= 0 else -1
         if a < 0 or b < 0:
@@ -574,13 +554,9 @@ internal fun UpdateAskDialog(settings: AppSettings) = Unit
 
     dialog = root / "android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt"
     source = dialog.read_text(encoding="utf-8")
-    start = "@Composable\ninternal fun UpdateDialog() {"
-    end = "\n@Composable\nprivate fun rememberUpdateNotifyAsk"
-    already_stubbed = (
-        MARKER in source
-        and "internal fun UpdateDialog() = Unit" in source
-    )
-    if not already_stubbed:
+    if MARKER not in source:
+        start = "@Composable\ninternal fun UpdateDialog() {"
+        end = "\nprivate fun rememberUpdateNotifyAsk"
         a = source.find(start)
         b = source.find(end, a + len(start)) if a >= 0 else -1
         if a < 0 or b < 0:
