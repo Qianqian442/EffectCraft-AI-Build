@@ -122,8 +122,12 @@ fun amExternalFilesDir(context: Context): File? =
             raise SystemExit("Expected the two AM AI backup roots in BackupUi.kt.")
         backup_source = backup_source.replace(old_ai, new_ai)
         backup_ui.write_text(backup_source, encoding="utf-8")
-    elif backup_source.count(new_ai) != 2:
-        raise SystemExit("AM AI backup paths are not consistently namespaced.")
+    else:
+        # The broad storage sweep may already have rewritten these expressions
+        # to the shared AM helper before this targeted backup-path check runs.
+        helper_ai = 'app.absentmotion.library.amExternalFilesDir(context)?.resolve("ai")'
+        if backup_source.count(new_ai) + backup_source.count(helper_ai) != 2:
+            raise SystemExit("AM AI backup paths are not consistently namespaced.")
     patch(root, "shared/kotlin/app/absentmotion/ui/home/BackupUi.kt", [
         ('Backup.files(context.filesDir, includeMedia = true, ai)',
          'Backup.files(app.absentmotion.library.amFilesDir(context), includeMedia = true, ai)',
