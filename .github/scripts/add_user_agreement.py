@@ -164,7 +164,7 @@ fn ae_user_agreement_gate(app: &mut EffectcraftApp, ctx: &egui::Context) -> bool
 
 
 '''
-    agreement_const = 'const AGREEMENT_TEXT: &str = r#"' + AGREEMENT_TEXT + r'"#;\n\n'
+    agreement_const = 'const AGREEMENT_TEXT: &str = r#"' + AGREEMENT_TEXT + '"#;\n\n'
 
     # Draw helper is split out so a missing ConfigStore fails closed without opening the editor.
     fallback = r'''
