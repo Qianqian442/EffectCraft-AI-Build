@@ -529,23 +529,13 @@ def clean_effect_ui_label(value: object, fallback: str | None = None) -> str:
 
 
 def clean_effect_ui_name(value: object, source_id: str = "", fallback: str = "") -> str:
-    tag = r"(?:Nova|开源|第三方|移植|版权|授权|来源|open[\s-]*source|third[\s-]*party|ported|copyright|licen[cs]e)"
-    name = str(value or "").strip()
-    for _ in range(5):
-        previous = name
-        name = re.sub(r"^\s*[\(\[（【]\s*" + tag + r"\s*[\)\]）】]\s*", "", name, flags=re.IGNORECASE)
-        name = re.sub(r"\s*[\(\[（【]\s*" + tag + r"\s*[\)\]）】]\s*$", "", name, flags=re.IGNORECASE)
-        name = re.sub(r"^\s*" + tag + r"\s*(?:[·:：|—–-]\s*|\s+)", "", name, flags=re.IGNORECASE)
-        name = re.sub(r"\s*[·:：|—–-]\s*" + tag + r"\s*$", "", name, flags=re.IGNORECASE)
-        name = re.sub(r"\s+", " ", name).strip(" \t·:：|—–-")
-        if name == previous:
-            break
+    default = fallback or (str(source_id).split(".")[-1] if source_id else "")
+    name = clean_effect_ui_label(value, default)
     if source_id:
         suffix = str(source_id).split(".")[-1]
-        name = re.sub(r"\s*\(" + re.escape(suffix) + r"\)$", "", name, flags=re.IGNORECASE)
-    if not name or re.fullmatch(tag, name, re.IGNORECASE):
-        return fallback or (str(source_id).split(".")[-1] if source_id else "")
-    return name.strip()
+        name = re.sub(rf"\\s*\\({re.escape(suffix)}\\)$", "", name, flags=re.IGNORECASE)
+    return name.strip() or default
+
 
 
 def clean_effect_ui_description(value: object) -> str:
@@ -571,9 +561,11 @@ def normalize_existing_effect_ui(effects_dir: Path) -> int:
         name = clean_effect_ui_name(definition.get("name"), source_id)
         description = clean_effect_ui_description(definition.get("description"))
         category = clean_effect_ui_name(definition.get("category"), fallback="其他")
-        if name != definition.get("name") or description != definition.get("description", ""):
+        if (name != definition.get("name") or description != definition.get("description", "")
+                or category != definition.get("category")):
             definition["name"] = name
             definition["description"] = description
+            definition["category"] = category
             path.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
             changed += 1
     return changed
