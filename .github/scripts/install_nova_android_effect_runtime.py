@@ -71,20 +71,29 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
     trait_source = trait_path.read_text(encoding="utf-8")
     signature = "fn layer_time_range(&self) -> Option<(f64, f64)>"
     if signature not in trait_source:
-        anchor = """    fn original(&self) -> Option<&Buf> {
-        None
-    }
-
-"""
-        method = """    /// Returns the in-point to out-point interval in layer seconds, preserving stretch direction.
+        # The pinned v0.21.1 trait carries documentation between default methods.
+        # Do not depend on a blank-line-only textual anchor: locate the end of the
+        # original() method body, then insert before the next method's documentation.
+        import re
+        match = re.search(r"(?m)^    fn original\\(&self\\) -> Option<&Buf>\\s*\\{", trait_source)
+        if match is None:
+            raise SystemExit("Cannot locate EffectHost::original method in pinned EffectCraft source")
+        depth = 0
+        end = None
+        for index in range(match.end() - 1, len(trait_source)):
+            if trait_source[index] == "{":
+                depth += 1
+            elif trait_source[index] == "}":
+                depth -= 1
+                if depth == 0:
+                    end = index + 1
+                    break
+        if end is None:
+            raise SystemExit("EffectHost::original method has an unterminated body")
+        trait_source = trait_source[:end] + "\\n\\n" + """    /// Returns the in-point to out-point interval in layer seconds, preserving stretch direction.
     fn layer_time_range(&self) -> Option<(f64, f64)> {
         None
-    }
-
-"""
-        trait_source = replace_once(
-            trait_source, anchor, anchor + method, "EffectHost layer-time capability declaration"
-        )
+    }""" + trait_source[end:]
         trait_path.write_text(trait_source, encoding="utf-8")
     elif "pub trait EffectHost" not in trait_source:
         raise SystemExit("Existing EffectHost layer_time_range declaration is incompatible")
