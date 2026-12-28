@@ -280,15 +280,15 @@ def patch_browser_source(path: Path) -> None:
                 .clip(RoundedCornerShape(3.dp)).background(Am.Field.copy(alpha = 0.92f))
                 .padding(horizontal = 4.dp, vertical = 2.dp), color = Am.OnDark, fontSize = 8.sp, maxLines = 1)
 '''
-    new_badge = '''            // NOVA_PENDING_EFFECT_BADGE_V2: neutral availability status only; no provenance label.
+    if "NOVA_PENDING_EFFECT_BADGE_V1" in source:
+        if legacy_badge not in source:
+            raise SystemExit("AM pending badge changed; refusing to keep a source/status label visible")
+        replacement = '''            // NOVA_PENDING_EFFECT_BADGE_V2: neutral availability status only; no provenance label.
             if (!effect.available) Text("暂不可用", Modifier.align(Alignment.TopEnd).padding(3.dp)
                 .clip(RoundedCornerShape(3.dp)).background(Am.Field.copy(alpha = 0.92f))
                 .padding(horizontal = 4.dp, vertical = 2.dp), color = Am.OnDark, fontSize = 8.sp, maxLines = 1)
 '''
-    if "NOVA_PENDING_EFFECT_BADGE_V1" in source:
-        if legacy_badge not in source:
-            raise SystemExit("AM pending badge changed; refusing to leave a provenance label visible")
-        source = source.replace(legacy_badge, new_badge, 1)
+        source = source.replace(legacy_badge, replacement, 1)
         path.write_text(source, encoding="utf-8")
         return
     old = '''            Thumbnail(catalog, preset?.let(effect::thumbnail) ?: effect.thumbnail, Modifier.size((width - 7).dp).clip(RoundedCornerShape(5.dp)))
@@ -299,7 +299,6 @@ def patch_browser_source(path: Path) -> None:
                 .clip(RoundedCornerShape(3.dp)).background(Am.Field.copy(alpha = 0.92f))
                 .padding(horizontal = 4.dp, vertical = 2.dp), color = Am.OnDark, fontSize = 8.sp, maxLines = 1)
             if (effect.isAdded) {'''
-
     if old not in source:
         raise SystemExit("AM EffectTile anchor changed")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
