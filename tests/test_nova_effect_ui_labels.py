@@ -79,6 +79,7 @@ class NovaEffectUiLabelsTests(unittest.TestCase):
             patched = path.read_text(encoding="utf-8")
         self.assertIn("NOVA_PENDING_EFFECT_BADGE_V2", patched)
         self.assertNotIn('Text("待接入"', patched)
+        self.assertIn('Text("暂不可用"', patched)
 
     def test_runtime_and_importers_do_not_generate_source_labels(self):
         builder = (ROOT / ".github/scripts/build_nova_effect_runtime.py").read_text(encoding="utf-8")

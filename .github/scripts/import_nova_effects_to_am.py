@@ -275,8 +275,8 @@ def patch_browser_source(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     if "NOVA_PENDING_EFFECT_BADGE_V2" in source:
         return
-    legacy_badge = '''            // NOVA_PENDING_EFFECT_BADGE_V1
-            if (!effect.available) Text("待接入", Modifier.align(Alignment.TopEnd).padding(3.dp)
+    legacy_badge = '''            // NOVA_PENDING_EFFECT_BADGE_V2: neutral availability status only; no provenance label.
+            if (!effect.available) Text("暂不可用", Modifier.align(Alignment.TopEnd).padding(3.dp)
                 .clip(RoundedCornerShape(3.dp)).background(Am.Field.copy(alpha = 0.92f))
                 .padding(horizontal = 4.dp, vertical = 2.dp), color = Am.OnDark, fontSize = 8.sp, maxLines = 1)
 '''
