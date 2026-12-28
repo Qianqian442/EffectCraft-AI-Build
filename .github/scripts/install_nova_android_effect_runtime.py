@@ -287,7 +287,12 @@ def patch_effect_cache_dependencies(root: Path, effectcraft: Path) -> None:
         target_ids = set(re.findall(r'"([^"]+)"', target_match.group(2)))
         missing = [effect_id for effect_id in source_ids if effect_id not in target_ids]
         if missing:
-            addition = "".join(f'\n    "{effect_id}",' for effect_id in missing)
+            existing_items = target_match.group(2)
+            # The pinned renderer may format the final existing ID without a
+            # trailing comma. Add one before appending new entries so both
+            # single-line and multi-line tables remain valid Rust.
+            separator = "" if existing_items.rstrip().endswith(",") else ","
+            addition = separator + "".join(f'\n    "{effect_id}",' for effect_id in missing)
             insert_at = target_match.end(2)
             target = target[:insert_at] + addition + target[insert_at:]
     target_path.write_text(target, encoding="utf-8")
