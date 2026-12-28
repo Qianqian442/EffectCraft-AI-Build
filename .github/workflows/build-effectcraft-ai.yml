@@ -114,7 +114,8 @@ on:
       - '.github/scripts/add_curve_quick_access.py'
       - '.github/scripts/fix_android_curve_playhead.py'
       - '.github/scripts/fix_android_curve_playhead.py'
-      - '.github/scripts/add_startup_attribution_notice.py'
+      - '.github/scripts/add_ae_user_agreement.py'
+      - 'tests/test_ae_user_agreement.py'
       - '.github/scripts/add_chroma_key_effect.py'
       - '.github/scripts/add_bottom_left_media_import.py'
       - '.github/scripts/fix_viewer_drag_selection.py'
@@ -2033,12 +2034,13 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/add_mobile_rsmb_controls.py
           python3 build-assets/.github/scripts/add_mobile_rsmb_controls.py
 
-      - name: Add creator attribution notice on every app launch
+      - name: Add first-run Ae user agreement
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
         run: |
-          python3 -m py_compile build-assets/.github/scripts/add_startup_attribution_notice.py
-          python3 build-assets/.github/scripts/add_startup_attribution_notice.py
+          python3 -m py_compile build-assets/.github/scripts/add_ae_user_agreement.py
+          python3 -m unittest discover -s build-assets/tests -p 'test_ae_user_agreement.py'
+          python3 build-assets/.github/scripts/add_ae_user_agreement.py
 
       - name: Add Chroma Key effect with color presets and eyedropper
         env:
