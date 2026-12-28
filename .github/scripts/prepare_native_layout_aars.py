@@ -298,6 +298,10 @@ def prepare_absentmotion(root: Path) -> None:
     ):
         s = re.sub(pattern, "", s, flags=re.M)
     s = remove_signing_file_block(s)
+    # Dependency metadata controls APK/AAB manifests and is not part of an AAR.
+    # The upstream AbsentMotion application DSL declares this unconditionally;
+    # remove it when converting the original editor to an Android library.
+    s = remove_block(s, "    dependenciesInfo {", "AbsentMotion application dependency metadata")
     s = remove_block(s, "    buildTypes {", "AbsentMotion application-only build types")
     build_types = """    buildTypes {
         debug {
@@ -776,9 +780,33 @@ def locate_ae_source_root() -> Path:
     )
 
 
+def self_test_absentmotion_application_metadata() -> None:
+    """Ensure app-only dependency metadata is removed from the AAR DSL."""
+    source = (
+        "android {\\n"
+        "    namespace = \\\"app.absentmotion\\\"\\n"
+        "    dependenciesInfo {\\n"
+        "        includeInApk = false\\n"
+        "        includeInBundle = false\\n"
+        "    }\\n"
+        "    buildFeatures {\\n        buildConfig = true\\n    }\\n"
+        "}\\n"
+    )
+    patched = remove_block(
+        source,
+        "    dependenciesInfo {",
+        "AbsentMotion application dependency metadata test",
+    )
+    if "dependenciesInfo" in patched or "includeInApk" in patched or "includeInBundle" in patched:
+        raise AssertionError("application dependency metadata remained in the AAR DSL")
+    if "namespace = \\\"app.absentmotion\\\"" not in patched or "buildConfig = true" not in patched:
+        raise AssertionError("removing dependency metadata damaged unrelated Android library settings")
+
+
 def main() -> None:
     self_test_cpp_runtime_packaging()
     self_test_native_compile_sdk()
+    self_test_absentmotion_application_metadata()
     workspace_root = locate_ae_source_root()
     verify_vendored_native_sources(workspace_root)
     absentmotion = Path(os.environ["ABSENTMOTION_DIR"]).resolve()
