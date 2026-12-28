@@ -388,7 +388,7 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
                 "id": target_key,
                 "name": str(mapping.get("name_zh") or catalog_item.get("name") or source_id),
                 "category": str(catalog_item.get("category_id") or "nova_other"),
-                "description": str(mapping.get("notice_zh") or "使用 AM 原生参数与渲染实现；不代表与来源效果逐像素一致。"),
+                "description": str(catalog_item.get("description_zh") or catalog_item.get("description") or ""),
                 "params": convert_shared_params(catalog_item.get("params", [])),
                 "status": "pending",
                 "aliases": list(dict.fromkeys(
@@ -426,12 +426,14 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
             for key in ("category", "params", "sksl", "native", "author", "licence", "license", "source", "sourceCommit"):
                 if key in adapter:
                     target[key] = adapter[key]
-        target["name"] = str(mapping.get("name_zh") or adapter.get("name") or target.get("name"))
-        target["description"] = (
-            str(target.get("description") or adapter.get("description") or "")
-            + " "
-            + str(mapping.get("notice_zh") or "此入口沿用 AM 原生渲染器与参数；兼容映射并非来源效果逐像素复刻。")
-        )
+        target["name"] = str(mapping.get("name_zh") or adapter.get("name") or target.get("name")).strip()
+        target["name"] = re.sub(r"^Nova\\s*[·:：-]\\s*", "", target["name"], flags=re.IGNORECASE)
+        target["description"] = str(
+            mapping.get("description_zh")
+            or catalog_item.get("description_zh")
+            or catalog_item.get("description")
+            or ""
+        ).strip()
         target["status"] = "ok"
         previous_source_id = str(target.get("novaSourceId", "")).strip()
         target["novaSourceId"] = source_id
@@ -579,12 +581,13 @@ def main() -> int:
             seen_source_ids_exact.add(source_identity)
             seen_source_ids_norm.add(source_norm)
             continue
-        display_name = str(item.get("name") or source_name)
+        display_name = str(item.get("name_zh") or item.get("name") or source_name).strip()
+        display_name = re.sub(r"^Nova\\s*[·:：-]\\s*", "", display_name, flags=re.IGNORECASE)
         raw_category = str(item.get("source_category") or "other")
         category = str(item.get("category_id") or ("nova_" + slug(raw_category)))
-        categories[category] = str(item.get("category_label") or (
-            "Nova · " + CATEGORY_NAMES.get(raw_category.lower(), CATEGORY_NAMES["other"])
-        ))
+        category_label = str(item.get("category_label") or CATEGORY_NAMES.get(raw_category.lower(), CATEGORY_NAMES["other"])).strip()
+        category_label = re.sub(r"^Nova\\s*[·:：-]\\s*", "", category_label, flags=re.IGNORECASE)
+        categories[category] = category_label
 
         key = str(item.get("key") or ("nova_" + slug(source_id.replace(".", "_")))).replace("-", "_")
         # Never overwrite an existing JSON definition, including an unindexed legacy
@@ -602,7 +605,7 @@ def main() -> int:
 
         params = convert_shared_params(item.get("params", []))
         aliases = list(dict.fromkeys([source_name, source_id]))[:40]
-        description = "已收录到统一效果目录。此条目目前仅供浏览；渲染后端需单独授权实现并验证后才能应用。"
+        description = "该效果当前暂不可用。"
         new_defs.append((key, {
             "id": key,
             "name": display_name,
