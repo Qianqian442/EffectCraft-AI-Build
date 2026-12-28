@@ -1,0 +1,28 @@
+name: Validate Ae first-run user agreement
+
+on:
+  push:
+    branches: [Qianqian442-patch-1]
+    paths:
+      - '.github/scripts/add_user_agreement.py'
+      - '.github/scripts/test_add_user_agreement.py'
+      - '.github/workflows/validate-ae-user-agreement.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  agreement-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile agreement patch scripts
+        run: python3 -m py_compile .github/scripts/add_user_agreement.py .github/scripts/test_add_user_agreement.py
+      - name: Run agreement UI and persistence regression tests
+        run: python3 .github/scripts/test_add_user_agreement.py
