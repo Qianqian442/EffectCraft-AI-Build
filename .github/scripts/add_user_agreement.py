@@ -206,7 +206,7 @@ fn ae_user_agreement_draw(ctx: &egui::Context, error: Option<&str>) {
     if source.count(anchor) != 1:
         raise SystemExit("Ae user agreement: expected one eframe::App implementation anchor")
     source = source.replace(old_ui, new_ui, 1)
-    source = source.replace(anchor, helper + fallback + "\n" + anchor, 1)
+    source = source.replace(anchor, helper + agreement_const + fallback + "\n" + anchor, 1)
     return source
 
 
