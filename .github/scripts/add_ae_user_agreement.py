@@ -131,21 +131,21 @@ def patch_source(source: str) -> str:
     # of its existing body, preserving every pre-existing statement.
     import re
     signature = re.compile(
-        r"(?m)^[ \\t]*fn\\s+ui\\s*\\(\\s*&mut self\\s*,\\s*"
-        r"ui\\s*:\\s*&mut egui::Ui\\s*,\\s*"
-        r"frame\\s*:\\s*&mut eframe::Frame\\s*\\)\\s*\\{"
+        r"(?m)^[ \t]*fn\s+ui\s*\(\s*&mut self\s*,\s*"
+        r"ui\s*:\s*&mut egui::Ui\s*,\s*"
+        r"frame\s*:\s*&mut eframe::Frame\s*\)\s*\{"
     )
     matches = list(signature.finditer(source))
     if len(matches) != 1:
         raise SystemExit(f"EffectcraftApp::ui signature: expected exactly one match, found {len(matches)}")
 
-    impl_anchor = "impl eframe::App for EffectcraftApp {\\n"
+    impl_anchor = "impl eframe::App for EffectcraftApp {\n"
     if source.count(impl_anchor) != 1:
         raise SystemExit(f"eframe App impl anchor: expected exactly one match, found {source.count(impl_anchor)}")
 
     match = matches[0]
     source = source[:match.end()] + UI_GATE + source[match.end():]
-    return source.replace(impl_anchor, HELPER + "\\n" + impl_anchor, 1)
+    return source.replace(impl_anchor, HELPER + "\n" + impl_anchor, 1)
 
 def main() -> None:
     root = Path(os.environ.get("EFFECTCRAFT_DIR", "")).resolve()
