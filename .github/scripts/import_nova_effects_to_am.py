@@ -437,8 +437,10 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
             for key in ("category", "params", "sksl", "native", "author", "licence", "license", "source", "sourceCommit"):
                 if key in adapter:
                     target[key] = adapter[key]
-        target["name"] = str(mapping.get("name_zh") or adapter.get("name") or target.get("name")).strip()
-        target["name"] = clean_effect_ui_name(target["name"], source_id)
+        target["name"] = clean_effect_ui_name(
+            mapping.get("name_zh") or adapter.get("name") or target.get("name"),
+            source_id,
+        )
         target["description"] = str(
             mapping.get("description_zh")
             or catalog_item.get("description_zh")
@@ -526,11 +528,23 @@ def clean_effect_ui_label(value: object, fallback: str | None = None) -> str:
     return label
 
 
-def clean_effect_ui_name(value: object, source_id: str = "") -> str:
-    name = clean_effect_ui_label(value)
+def clean_effect_ui_name(value: object, source_id: str = "", fallback: str = "") -> str:
+    tag = r"(?:Nova|开源|第三方|移植|版权|授权|来源|open[\s-]*source|third[\s-]*party|ported|copyright|licen[cs]e)"
+    name = str(value or "").strip()
+    for _ in range(5):
+        previous = name
+        name = re.sub(r"^\s*[\(\[（【]\s*" + tag + r"\s*[\)\]）】]\s*", "", name, flags=re.IGNORECASE)
+        name = re.sub(r"\s*[\(\[（【]\s*" + tag + r"\s*[\)\]）】]\s*$", "", name, flags=re.IGNORECASE)
+        name = re.sub(r"^\s*" + tag + r"\s*(?:[·:：|—–-]\s*|\s+)", "", name, flags=re.IGNORECASE)
+        name = re.sub(r"\s*[·:：|—–-]\s*" + tag + r"\s*$", "", name, flags=re.IGNORECASE)
+        name = re.sub(r"\s+", " ", name).strip(" \t·:：|—–-")
+        if name == previous:
+            break
     if source_id:
         suffix = str(source_id).split(".")[-1]
-        name = re.sub(rf"\s*\({re.escape(suffix)}\)$", "", name, flags=re.IGNORECASE)
+        name = re.sub(r"\s*\(" + re.escape(suffix) + r"\)$", "", name, flags=re.IGNORECASE)
+    if not name or re.fullmatch(tag, name, re.IGNORECASE):
+        return fallback or (str(source_id).split(".")[-1] if source_id else "")
     return name.strip()
 
 
@@ -556,6 +570,7 @@ def normalize_existing_effect_ui(effects_dir: Path) -> int:
         source_id = str(definition.get("novaSourceId") or "")
         name = clean_effect_ui_name(definition.get("name"), source_id)
         description = clean_effect_ui_description(definition.get("description"))
+        category = clean_effect_ui_name(definition.get("category"), fallback="其他")
         if name != definition.get("name") or description != definition.get("description", ""):
             definition["name"] = name
             definition["description"] = description
@@ -663,12 +678,13 @@ def main() -> int:
             seen_source_ids_exact.add(source_identity)
             seen_source_ids_norm.add(source_norm)
             continue
-        display_name = str(item.get("name_zh") or item.get("name") or source_name).strip()
-        display_name = re.sub(r"^Nova\s*[·:：-]\s*", "", display_name, flags=re.IGNORECASE)
+        display_name = clean_effect_ui_name(item.get("name_zh") or item.get("name") or source_name, source_id)
         raw_category = str(item.get("source_category") or "other")
         category = str(item.get("category_id") or ("nova_" + slug(raw_category)))
-        category_label = str(item.get("category_label") or CATEGORY_NAMES.get(raw_category.lower(), CATEGORY_NAMES["other"])).strip()
-        category_label = clean_effect_ui_label(category_label, "其他效果")
+        category_label = clean_effect_ui_name(
+            item.get("category_label") or CATEGORY_NAMES.get(raw_category.lower(), CATEGORY_NAMES["other"]),
+            fallback="其他",
+        )
         categories[category] = category_label
 
         key = str(item.get("key") or ("nova_" + slug(source_id.replace(".", "_")))).replace("-", "_")
@@ -745,6 +761,8 @@ def main() -> int:
     # Link only source IDs with an explicit, existing AM-native SkSL adapter.
     # All unmatched Nova definitions remain non-applicable/pending.
     native_adapter_report = apply_cleanroom_native_crosswalk(effects, items)
+    # Normalize all newly imported and crosswalk-updated definitions before packaging.
+    normalize_existing_effect_ui(effects)
 
     # Crosswalk reuse can attach one Nova source ID to an existing native Kadro
     # definition while the metadata importer has already created a pending Nova
