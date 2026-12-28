@@ -35,7 +35,7 @@ class AeUserAgreementPatchTests(unittest.TestCase):
         buttons_start = patched.index('ui.button("不同意")')
         self.assertLess(scroll_start, buttons_start)
         self.assertIn(".max_height(body_height)", patched)
-        self.assertIn("output.state.clamped_offset().y", patched)
+        self.assertIn("scroll_output.state.clamped_offset().y", patched)
         self.assertIn('ui.add_enabled(has_read, egui::Button::new("同意并继续"))', patched)
         self.assertIn("请向下滚动至协议末尾", patched)
 
