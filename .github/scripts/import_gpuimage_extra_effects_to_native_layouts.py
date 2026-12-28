@@ -168,7 +168,7 @@ def capcraft_manifest(effect: dict, order: int) -> str:
 def am_json(effect: dict) -> dict:
     categories={"扭曲":"distort","风格化":"drawing","绘制与边缘":"drawing","纹理生成":"procedural","模糊与锐化":"blur"}
     params=[{"id":k,"label":label,"type":"float","default":default,"min":lo,"max":hi,"step":step} for k,label,lo,hi,default,step in effect["params"]]
-    return {"id":"ae-gpuimage-"+effect["slug"],"name":effect["name"],"category":categories[effect["category"]],"description":effect["description"],"aliases":["GPUImage兼容","开源滤镜"],"author":"Ae 开源兼容移植","licence":"独立实现","source":UPSTREAM,"sourceCommit":UPSTREAM_COMMIT,"params":params,"sksl":"\n".join(["uniform shader image;","uniform float2 size;","uniform float time;"]+[f"uniform float {p[0]};" for p in effect["params"]]+[effect["sksl"].strip()])}
+    return {"id":"ae-gpuimage-"+effect["slug"],"name":effect["name"],"category":categories[effect["category"]],"description":effect["description"],"aliases":[],"author":"内置","licence":"独立实现","source":UPSTREAM,"sourceCommit":UPSTREAM_COMMIT,"params":params,"sksl":"\n".join(["uniform shader image;","uniform float2 size;","uniform float time;"]+[f"uniform float {p[0]};" for p in effect["params"]]+[effect["sksl"].strip()])}
 
 def validate_upstream(gpuimage: Path) -> str:
     readme=(gpuimage/"README.md").read_text(encoding="utf-8")

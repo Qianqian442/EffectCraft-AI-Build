@@ -534,20 +534,66 @@ SOURCE_FILES = {
     "bilateral_blur":"GPUImageBilateralBlurFilter.java","transform":"GPUImageTransformFilter.java",
 }
 
+CATEGORY_BY_SLUG = {
+    "brightness": "颜色校正",
+    "contrast": "颜色校正",
+    "saturation": "颜色校正",
+    "gamma": "颜色校正",
+    "exposure": "颜色校正",
+    "rgb": "颜色校正",
+    "hue": "颜色校正",
+    "white_balance": "颜色校正",
+    "monochrome": "颜色校正",
+    "false_color": "颜色校正",
+    "invert": "颜色校正",
+    "solarize": "颜色校正",
+    "vibrance": "颜色校正",
+    "sepia": "颜色校正",
+    "levels": "颜色校正",
+    "haze": "光效",
+    "highlight_shadow": "颜色校正",
+    "cga": "风格化",
+    "grayscale": "颜色校正",
+    "color_balance": "颜色校正",
+    "luminance_threshold": "绘制与边缘",
+    "posterize": "风格化",
+    "emboss": "风格化",
+    "halftone": "风格化",
+    "crosshatch": "绘制与边缘",
+    "sobel": "绘制与边缘",
+    "sketch": "绘制与边缘",
+    "toon": "风格化",
+    "laplacian": "绘制与边缘",
+    "dilation": "绘制与边缘",
+    "box_blur": "模糊与锐化",
+    "gaussian_blur": "模糊与锐化",
+    "zoom_blur": "模糊与锐化",
+    "bilateral_blur": "模糊与锐化",
+    "sharpen": "模糊与锐化",
+    "vignette": "光效",
+    "pixelation": "风格化",
+    "smooth_toon": "风格化",
+    "swirl": "镜头与扭曲",
+    "bulge": "镜头与扭曲",
+    "sphere_refraction": "镜头与扭曲",
+    "transform": "镜头与扭曲"
+}
+
 def toml_quote(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 def build_manifest(slug: str, definition: tuple) -> tuple[str,str]:
     name, description, params, shader = definition
     effect_id = f"gpuimage.{slug.replace('_','-')}"
+    category = CATEGORY_BY_SLUG.get(slug, "其他")
     lines = [
         "format = 2", "",
         "[effect]",
         f"id = {toml_quote(effect_id)}",
         f"name = {toml_quote(name)}",
         'kind = "effect"',
-        'category = "GPUImage 兼容"',
-        'shelves = ["颜色与光效", "GPUImage 兼容"]',
+        f"category = {toml_quote(category)}",
+        f"shelves = [{toml_quote(category)}]",
         f"order = {100 + list(EFFECTS).index(slug)}",
         'intensity = "amount"',
         f"description = {toml_quote(description)}",

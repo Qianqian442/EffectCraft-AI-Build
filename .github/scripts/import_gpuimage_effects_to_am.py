@@ -11,46 +11,46 @@ SOURCE_DIR = Path("library/src/main/java/jp/co/cyberagent/android/gpuimage/filte
 # Search aliases point to an existing native AM effect. These are native equivalents,
 # not copied GPUImage binaries and not claims of pixel-identical rendering.
 ALIASES = {
-    "brightness": ("brightnesscontrast", ["GPUImageBrightnessFilter", "开源滤镜亮度调整"]),
-    "contrast": ("brightnesscontrast", ["GPUImageContrastFilter", "开源滤镜对比度调整"]),
-    "saturation": ("saturationvibrance", ["GPUImageSaturationFilter", "开源滤镜饱和度调整"]),
-    "gamma": ("levels", ["GPUImageGammaFilter", "开源滤镜伽马校正"]),
-    "exposure": ("exposure", ["GPUImageExposureFilter", "开源滤镜曝光调整"]),
-    "rgb": ("channelmixer", ["GPUImageRGBFilter", "开源滤镜三原色通道调整"]),
-    "hue": ("hueshift", ["GPUImageHueFilter", "开源滤镜色相旋转"]),
-    "white_balance": ("temperature", ["GPUImageWhiteBalanceFilter", "开源滤镜白平衡"]),
-    "monochrome": ("duotone", ["GPUImageMonochromeFilter", "开源滤镜单色着色"]),
-    "false_color": ("gradientmap", ["GPUImageFalseColorFilter", "开源滤镜双色映射"]),
-    "invert": ("invert", ["GPUImageColorInvertFilter", "开源滤镜颜色反相"]),
-    "vibrance": ("saturationvibrance", ["GPUImageVibranceFilter", "开源滤镜自然饱和度"]),
-    "luminance_threshold": ("threshold", ["GPUImageLuminanceThresholdFilter", "开源滤镜亮度阈值"]),
-    "posterize": ("posterize", ["GPUImagePosterizeFilter", "开源滤镜色阶海报化"]),
-    "emboss": ("emboss", ["GPUImageEmbossFilter", "开源滤镜浮雕"]),
-    "halftone": ("halftone", ["GPUImageHalftoneFilter", "开源滤镜网点印刷"]),
-    "sobel": ("edgedetect", ["GPUImageSobelEdgeDetectionFilter", "开源滤镜梯度边缘检测"]),
-    "toon": ("cartoon", ["GPUImageToonFilter", "开源滤镜卡通描边"]),
-    "box_blur": ("boxblur", ["GPUImageBoxBlurFilter", "开源滤镜方框模糊"]),
-    "gaussian_blur": ("gaussianblur", ["GPUImageGaussianBlurFilter", "开源滤镜高斯模糊"]),
-    "zoom_blur": ("chromaticzoomblur", ["GPUImageZoomBlurFilter", "开源滤镜缩放模糊"]),
-    "swirl": ("twirl", ["GPUImageSwirlFilter", "开源滤镜旋涡扭曲"]),
-    "bulge": ("bulge", ["GPUImageBulgeDistortionFilter", "开源滤镜鱼眼膨胀"]),
-    "sphere_refraction": ("spherize", ["GPUImageSphereRefractionFilter", "开源滤镜球面折射"]),
-    "sepia": ("sepia", ["GPUImageSepiaToneFilter", "开源滤镜棕褐色调"]),
-    "levels": ("levels", ["GPUImageLevelsFilter", "开源滤镜色阶"]),
-    "highlight_shadow": ("highlightshadow", ["GPUImageHighlightShadowFilter", "开源滤镜高光与阴影"]),
-    "laplacian": ("edgedetect", ["GPUImageLaplacianFilter", "开源滤镜拉普拉斯轮廓"]),
-    "pixelation": ("pixelate", ["GPUImagePixelationFilter", "开源滤镜像素块重采样"]),
-    "vignette": ("vignette", ["GPUImageVignetteFilter", "开源滤镜镜头暗角"]),
-    "sharpen": ("sharpen", ["GPUImageSharpenFilter", "开源滤镜细节锐化"]),
-    "color_balance": ("colorbalance", ["GPUImageColorBalanceFilter", "开源滤镜三通道色彩平衡"]),
-    "smooth_toon": ("cartoon", ["GPUImageSmoothToonFilter", "开源滤镜平滑卡通"]),
-    "transform": ("rastertransform", ["GPUImageTransformFilter", "开源滤镜二维画面变换"]),
+    "brightness": ("brightnesscontrast", ["GPUImageBrightnessFilter", "亮度调整"]),
+    "contrast": ("brightnesscontrast", ["GPUImageContrastFilter", "对比度调整"]),
+    "saturation": ("saturationvibrance", ["GPUImageSaturationFilter", "饱和度调整"]),
+    "gamma": ("levels", ["GPUImageGammaFilter", "伽马校正"]),
+    "exposure": ("exposure", ["GPUImageExposureFilter", "曝光调整"]),
+    "rgb": ("channelmixer", ["GPUImageRGBFilter", "三原色通道调整"]),
+    "hue": ("hueshift", ["GPUImageHueFilter", "色相旋转"]),
+    "white_balance": ("temperature", ["GPUImageWhiteBalanceFilter", "白平衡"]),
+    "monochrome": ("duotone", ["GPUImageMonochromeFilter", "单色着色"]),
+    "false_color": ("gradientmap", ["GPUImageFalseColorFilter", "双色映射"]),
+    "invert": ("invert", ["GPUImageColorInvertFilter", "颜色反相"]),
+    "vibrance": ("saturationvibrance", ["GPUImageVibranceFilter", "自然饱和度"]),
+    "luminance_threshold": ("threshold", ["GPUImageLuminanceThresholdFilter", "亮度阈值"]),
+    "posterize": ("posterize", ["GPUImagePosterizeFilter", "色阶海报化"]),
+    "emboss": ("emboss", ["GPUImageEmbossFilter", "浮雕"]),
+    "halftone": ("halftone", ["GPUImageHalftoneFilter", "网点印刷"]),
+    "sobel": ("edgedetect", ["GPUImageSobelEdgeDetectionFilter", "梯度边缘检测"]),
+    "toon": ("cartoon", ["GPUImageToonFilter", "卡通描边"]),
+    "box_blur": ("boxblur", ["GPUImageBoxBlurFilter", "方框模糊"]),
+    "gaussian_blur": ("gaussianblur", ["GPUImageGaussianBlurFilter", "高斯模糊"]),
+    "zoom_blur": ("chromaticzoomblur", ["GPUImageZoomBlurFilter", "缩放模糊"]),
+    "swirl": ("twirl", ["GPUImageSwirlFilter", "旋涡扭曲"]),
+    "bulge": ("bulge", ["GPUImageBulgeDistortionFilter", "鱼眼膨胀"]),
+    "sphere_refraction": ("spherize", ["GPUImageSphereRefractionFilter", "球面折射"]),
+    "sepia": ("sepia", ["GPUImageSepiaToneFilter", "棕褐色调"]),
+    "levels": ("levels", ["GPUImageLevelsFilter", "色阶"]),
+    "highlight_shadow": ("highlightshadow", ["GPUImageHighlightShadowFilter", "高光与阴影"]),
+    "laplacian": ("edgedetect", ["GPUImageLaplacianFilter", "拉普拉斯轮廓"]),
+    "pixelation": ("pixelate", ["GPUImagePixelationFilter", "像素块重采样"]),
+    "vignette": ("vignette", ["GPUImageVignetteFilter", "镜头暗角"]),
+    "sharpen": ("sharpen", ["GPUImageSharpenFilter", "细节锐化"]),
+    "color_balance": ("colorbalance", ["GPUImageColorBalanceFilter", "三通道色彩平衡"]),
+    "smooth_toon": ("cartoon", ["GPUImageSmoothToonFilter", "平滑卡通"]),
+    "transform": ("rastertransform", ["GPUImageTransformFilter", "二维画面变换"]),
 }
 NEW_EFFECTS = {
     "gpuimage_solarize": {
-        "name": "曝光反转（开源兼容）", "category": "color",
+        "name": "曝光反转", "category": "color",
         "description": "超过阈值的亮部反转，形成胶片曝光效果。",
-        "aliases": ["GPUImageSolarizeFilter", "开源滤镜曝光反转"],
+        "aliases": ["GPUImageSolarizeFilter", "曝光反转"],
         "params": [
             {"id": "threshold", "label": "反转阈值", "type": "float", "default": 0.45, "min": 0.0, "max": 1.0, "step": 0.005},
             {"id": "amount", "label": "反转强度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01},
@@ -72,9 +72,9 @@ half4 main(float2 coord) {
 """,
     },
     "gpuimage_crosshatch": {
-        "name": "交叉排线（开源兼容）", "category": "drawing",
+        "name": "交叉排线", "category": "drawing",
         "description": "根据亮度叠加两组交叉网线，形成素描印刷效果。",
-        "aliases": ["GPUImageCrosshatchFilter", "开源滤镜交叉排线"],
+        "aliases": ["GPUImageCrosshatchFilter", "交叉排线"],
         "params": [
             {"id": "spacing", "label": "线条间距", "type": "float", "default": 7.0, "min": 2.0, "max": 32.0, "step": 0.5},
             {"id": "strength", "label": "线条强度", "type": "float", "default": 0.9, "min": 0.0, "max": 1.0, "step": 0.01},
@@ -99,9 +99,9 @@ half4 main(float2 coord) {
 """,
     },
     "gpuimage_sketch": {
-        "name": "铅笔素描（开源兼容）", "category": "drawing",
+        "name": "铅笔素描", "category": "drawing",
         "description": "结合亮度反相和邻域边缘响应生成铅笔素描线条。",
-        "aliases": ["GPUImageSketchFilter", "开源滤镜铅笔素描"],
+        "aliases": ["GPUImageSketchFilter", "铅笔素描"],
         "params": [
             {"id": "strength", "label": "线稿强度", "type": "float", "default": 1.3, "min": 0.0, "max": 5.0, "step": 0.05},
             {"id": "threshold", "label": "线条阈值", "type": "float", "default": 0.15, "min": 0.0, "max": 1.0, "step": 0.005},
@@ -129,9 +129,9 @@ half4 main(float2 coord) {
 """,
     },
     "gpuimage_haze": {
-        "name": "薄雾（开源兼容）", "category": "color",
+        "name": "薄雾", "category": "color",
         "description": "模拟空气雾化，提升远景亮度并降低局部对比。",
-        "aliases": ["GPUImageHazeFilter", "开源滤镜薄雾"],
+        "aliases": ["GPUImageHazeFilter", "薄雾"],
         "params": [
             {"id": "distance", "label": "雾化距离", "type": "float", "default": 0.2, "min": -1.0, "max": 1.0, "step": 0.01},
             {"id": "slope", "label": "雾化斜率", "type": "float", "default": 0.0, "min": -1.0, "max": 1.0, "step": 0.01},
@@ -153,9 +153,9 @@ half4 main(float2 coord) {
 """,
     },
     "gpuimage_cga": {
-        "name": "复古四彩映射（开源兼容）", "category": "color",
+        "name": "复古四彩映射", "category": "color",
         "description": "将亮度映射到低色数复古显示器调色板。",
-        "aliases": ["GPUImageCGAColorspaceFilter", "开源滤镜复古四色映射"],
+        "aliases": ["GPUImageCGAColorspaceFilter", "复古四色映射"],
         "params": [
             {"id": "palette", "label": "调色板", "type": "choice", "default": 0, "options": ["青紫黑", "绿橙黑", "红黄黑", "蓝绿白"]},
             {"id": "amount", "label": "混合强度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01},
@@ -185,9 +185,9 @@ half4 main(float2 coord) {
 """,
     },
     "gpuimage_grayscale": {
-        "name": "灰度转换（开源兼容）", "category": "color",
+        "name": "灰度转换", "category": "color",
         "description": "将画面转换为标准亮度灰度，可调灰度混合强度。",
-        "aliases": ["GPUImageGrayscaleFilter", "开源滤镜灰度转换"],
+        "aliases": ["GPUImageGrayscaleFilter", "灰度转换"],
         "params": [
             {"id": "amount", "label": "灰度混合强度", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.01}
         ],
@@ -205,9 +205,9 @@ half4 main(float2 coord) {
 """,
     },
     "gpuimage_bilateral_blur": {
-        "name": "保边双边模糊（开源兼容）", "category": "blur",
+        "name": "保边双边模糊", "category": "blur",
         "description": "根据空间距离和亮度差异进行加权平滑，尽量保留明显边缘。",
-        "aliases": ["GPUImageBilateralBlurFilter", "开源滤镜保边双边模糊"],
+        "aliases": ["GPUImageBilateralBlurFilter", "保边双边模糊"],
         "params": [
             {"id": "radius", "label": "采样半径", "type": "float", "default": 2.0, "min": 1.0, "max": 8.0, "step": 0.5},
             {"id": "sigma", "label": "颜色保边强度", "type": "float", "default": 0.12, "min": 0.01, "max": 0.8, "step": 0.01},
@@ -248,9 +248,9 @@ half4 main(float2 coord) {
 """,
     },
     "gpuimage_dilation": {
-        "name": "形态膨胀（开源兼容）", "category": "drawing",
+        "name": "形态膨胀", "category": "drawing",
         "description": "扩张邻域中的亮色区域，增强亮线和高亮细节。",
-        "aliases": ["GPUImageDilationFilter", "开源滤镜形态膨胀"],
+        "aliases": ["GPUImageDilationFilter", "形态膨胀"],
         "params": [{"id": "radius", "label": "扩张半径", "type": "float", "default": 2.0, "min": 1.0, "max": 6.0, "step": 1.0}],
         "sksl": r"""
 uniform shader image;
@@ -356,10 +356,7 @@ def main() -> None:
         card["id"] = card_id
         card["native_effect"] = effect_id
         card["name"] = aliases[-1]
-        card["description"] = (
-            f"GPUImage 兼容目录项；使用 AM 原生“{definition.get('name', effect_id)}”渲染路径。"
-            "参数和视觉效果按 AM 原生实现提供，并非逐像素复制上游滤镜。"
-        )
+        card["description"] = "使用 AM 原生渲染实现，支持参数调整与关键帧动画。"
         card_aliases = list(card.get("aliases", []))
         for alias in aliases:
             if alias not in card_aliases:
