@@ -42,7 +42,7 @@ def patch_source(source: str) -> str:
     if MARKER in source:
         return source
 
-    use_anchor = "use super::clock::AppClock;\\n"
+    use_anchor = "use super::clock::AppClock;\n"
     config_import = "use effectcraft_engine::config::ConfigStore;\n"
     if config_import not in source:
         if source.count(use_anchor) != 1:
