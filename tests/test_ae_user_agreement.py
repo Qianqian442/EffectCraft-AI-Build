@@ -28,6 +28,9 @@ class AeUserAgreementPatchTests(unittest.TestCase):
         self.assertIn("effectcraft_ae_user_agreement(ui.ctx(), &self.session)", patched)
         self.assertIn("ViewportCommand::Close", patched)
         self.assertIn("Ae 用户协议", patched)
+        agreement = MODULE.HELPER.split('const AE_USER_AGREEMENT_TEXT: &str = r#"', 1)[1].split('"#;', 1)[0]
+        self.assertIn("\n\n", agreement)
+        self.assertNotIn(r"\n\n", agreement)
 
     def test_scroll_area_does_not_contain_decision_buttons(self):
         patched = MODULE.patch_source(FIXTURE)
