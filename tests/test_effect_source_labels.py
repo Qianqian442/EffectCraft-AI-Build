@@ -57,7 +57,9 @@ class EffectSourceLabelTests(unittest.TestCase):
 
     def test_distribution_license_checks_are_kept(self) -> None:
         gpu = (SCRIPTS / "build_gpuimage_compat_pack.py").read_text(encoding="utf-8")
-        self.assertIn("LICENSE-GPUIMAGE-REFERENCE.txt", gpu)
+        self.assertIn("LICENSE-APACHE-2.0.txt", gpu)
+        self.assertIn("(output / \"LICENSE-APACHE-2.0.txt\").write_text", gpu)
+        self.assertIn("(output / \"NOTICE.txt\").write_text", gpu)
         purz = (SCRIPTS / "import_purzOS_effects_to_native_layouts.py").read_text(encoding="utf-8")
         self.assertIn('"licence":"MIT"', purz)
 
