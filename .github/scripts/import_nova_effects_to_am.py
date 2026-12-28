@@ -493,10 +493,10 @@ SOURCE_NOTICE_TOKENS = (
 
 
 def clean_effect_ui_name(value: object, source_id: str = "") -> str:
-    name = re.sub(r"^Nova\\s*[·:：-]\\s*", "", str(value or "").strip(), flags=re.IGNORECASE)
+    name = re.sub(r"^Nova\s*[·:：-]\s*", "", str(value or "").strip(), flags=re.IGNORECASE)
     if source_id:
         suffix = str(source_id).split(".")[-1]
-        name = re.sub(rf"\\s*\\({re.escape(suffix)}\\)$", "", name, flags=re.IGNORECASE)
+        name = re.sub(rf"\s*\({re.escape(suffix)}\)$", "", name, flags=re.IGNORECASE)
     return name.strip()
 
 
@@ -525,7 +525,7 @@ def normalize_existing_effect_ui(effects_dir: Path) -> int:
         if name != definition.get("name") or description != definition.get("description", ""):
             definition["name"] = name
             definition["description"] = description
-            path.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\\n", encoding="utf-8")
+            path.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
             changed += 1
     return changed
 
