@@ -533,9 +533,8 @@ def clean_effect_ui_name(value: object, source_id: str = "", fallback: str = "")
     name = clean_effect_ui_label(value, default)
     if source_id:
         suffix = str(source_id).split(".")[-1]
-        name = re.sub(rf"\\s*\\({re.escape(suffix)}\\)$", "", name, flags=re.IGNORECASE)
+        name = re.sub(r"\s*\(" + re.escape(suffix) + r"\)$", "", name, flags=re.IGNORECASE)
     return name.strip() or default
-
 
 
 def clean_effect_ui_description(value: object) -> str:
