@@ -305,6 +305,8 @@ def main() -> int:
         if not category or not name:
             raise SystemExit(f"{source_id}: missing localized browser name/category")
         mapping = crosswalk.get(source_id)
+        display_name = str(mapping.get("name_zh") if mapping else name).strip()
+        display_name = re.sub(r"^Nova\\s*[·:：-]\\s*", "", display_name, flags=re.IGNORECASE)
         adapter_id = None
         adapter_package = None
         generated_adapter = False
@@ -323,7 +325,7 @@ def main() -> int:
             generated_adapter_ids.append(source_id)
         browser_entries.append({
             "id": str(item.get("id") or source_id),
-            "name": str(mapping.get("name_zh")) if mapping else name,
+            "name": display_name,
             "category": category,
             "source_id": source_id,
             "aliases": list(dict.fromkeys(
