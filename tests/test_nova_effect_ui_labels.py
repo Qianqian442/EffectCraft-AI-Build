@@ -70,7 +70,7 @@ class NovaEffectUiLabelsTests(unittest.TestCase):
         self.assertNotIn('"Nova · " + CATEGORY_NAMES', am_importer)
         self.assertIn('description = "该效果当前暂不可用。"', am_importer)
         self.assertIn('"availability_note": "可用" if adapter_package else "暂不可用"', cap_importer)
-        self.assertEqual(cap_importer.count('Text("NOVA"'), 1)  # legacy migration matcher only
+        self.assertEqual(cap_importer.count('Text("NOVA"'), 2)  # legacy migration matcher and fail-closed guard
 
 
 if __name__ == "__main__":
