@@ -862,6 +862,11 @@ jobs:
         with:
           path: build-assets
 
+      - name: Set up Python 3.12 for Android build patch checks
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Syntax-check Android build patch scripts before APK assembly
         working-directory: build-assets
         run: |
