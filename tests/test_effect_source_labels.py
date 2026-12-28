@@ -49,7 +49,7 @@ class EffectSourceLabelTests(unittest.TestCase):
         self.assertNotIn('"aliases":["GPUImage兼容","开源滤镜"]', extra)
         self.assertNotIn('"author":"Ae 开源兼容移植"', extra)
         purzos = (SCRIPTS / "import_purzOS_effects_to_native_layouts.py").read_text(encoding="utf-8")
-        self.assertNotIn('["MIT", "purzOS OFX"]', purzos)
+        self.assertNotIn("purzOS OFX", purzos)
         self.assertNotIn('"author":"purzOS contributors"', purzos)
         kadro = (SCRIPTS / "import_kadro_effects_to_am.py").read_text(encoding="utf-8")
         self.assertNotIn('"Kadro"]', kadro)

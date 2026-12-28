@@ -342,7 +342,7 @@ def am_json(effect: dict) -> dict:
         "name":effect["name"],
         "category":am_categories[effect["category"]],
         "description":effect["description"],
-        "aliases":effect["aliases"],
+        "aliases":[alias for alias in effect["aliases"] if alias != "purzOS OFX"],
         "author":"内置",
         "licence":"MIT",
         "source":UPSTREAM,
