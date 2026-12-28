@@ -1434,7 +1434,7 @@ def main() -> int:
                 raw_category = (item.get("category") or "other").strip().lower()
                 source_stage = (item.get("stage") or "image").strip().lower()
                 source_impl = (item.get("impl") or "none").strip().lower()
-                category_label = "Nova · " + CATEGORY_ZH.get(raw_category, "其他效果")
+                category_label = CATEGORY_ZH.get(raw_category, "其他效果")
                 if source_impl == "glsl" and source_stage == "image" and pass_count <= 1 and shader_source:
                     execution_class = "glsl_image_single_pass_candidates"
                 elif source_impl == "glsl" and source_stage == "image" and pass_count > 1 and shader_source:
@@ -1461,15 +1461,14 @@ def main() -> int:
                     import hashlib
                     key += "-" + hashlib.sha1(effect_id.encode("utf-8")).hexdigest()[:8]
                 seen_keys.add(key)
-                display_name = f"Nova · {source_name} ({effect_id.split('.')[-1]})"
+                display_name = str(item.get("name_zh") or source_name).strip()
                 manifest = {
                     "api": 1,
                     "id": "nova." + key[5:],
                     "name": display_name,
                     "category": category_label,
                     "version": "catalogue",
-                    "author": "Nova effect catalogue metadata",
-                    "description": "已收录到统一目录；渲染后端尚待单独授权实现与验证。",
+                    "description": "该效果当前暂不可用。",
                     "params": params,
                 }
                 if len({p["id"] for p in params}) != len(params):
@@ -1625,9 +1624,7 @@ def main() -> int:
                         )
 
                     manifest["description"] = (
-                        "GLES3 双 Pass 执行入口已接入；仍需设备像素验收。"
-                        if is_multipass_runtime
-                        else "GLES3 单 Pass 执行入口已接入；仍需设备像素验收。"
+                        "已接入渲染入口，效果表现以实际预览为准。"
                     )
                     manifest_json = json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
                     shader = "\n".join([
