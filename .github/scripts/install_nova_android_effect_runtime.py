@@ -72,10 +72,9 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
     signature = "fn layer_time_range(&self) -> Option<(f64, f64)>"
     if signature not in trait_source:
         # The pinned v0.21.1 trait carries documentation between default methods.
-        # Do not depend on a blank-line-only textual anchor: locate the end of the
-        # original() method body, then insert before the next method's documentation.
+        # Locate the end of original() rather than assuming a blank-line-only anchor.
         import re
-        match = re.search(r"(?m)^    fn original\\(&self\\) -> Option<&Buf>\\s*\\{", trait_source)
+        match = re.search(r"(?m)^    fn original\(&self\) -> Option<&Buf>\s*\{", trait_source)
         if match is None:
             raise SystemExit("Cannot locate EffectHost::original method in pinned EffectCraft source")
         depth = 0
@@ -90,10 +89,11 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
                     break
         if end is None:
             raise SystemExit("EffectHost::original method has an unterminated body")
-        trait_source = trait_source[:end] + "\\n\\n" + """    /// Returns the in-point to out-point interval in layer seconds, preserving stretch direction.
+        method = """    /// Returns the in-point to out-point interval in layer seconds, preserving stretch direction.
     fn layer_time_range(&self) -> Option<(f64, f64)> {
         None
-    }""" + trait_source[end:]
+    }"""
+        trait_source = trait_source[:end] + "\n\n" + method + trait_source[end:]
         trait_path.write_text(trait_source, encoding="utf-8")
     elif "pub trait EffectHost" not in trait_source:
         raise SystemExit("Existing EffectHost layer_time_range declaration is incompatible")
