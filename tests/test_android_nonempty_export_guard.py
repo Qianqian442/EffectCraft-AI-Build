@@ -61,23 +61,17 @@ class NonEmptyRenderOutputGuardTests(unittest.TestCase):
 
 
 class AndroidGalleryBuilderRoutingTests(unittest.TestCase):
-    def test_patches_active_build_common_and_generator_idempotently(self) -> None:
+    def test_patches_only_the_real_launcher_generator_idempotently(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             lib = root / "lib"
             lib.mkdir()
+            # The pinned builder's build-common.sh is a shell orchestrator and
+            # intentionally has no SAF_RECIPES table.
             common = lib / "build-common.sh"
+            common.write_text("#!/usr/bin/env bash\nset -euo pipefail\n", encoding="utf-8")
             generator = lib / "launcher_generator.py"
             state_anchor = "/// Open the picker allowing several files at once (imports take a list); empty on cancel or error."
-            common.write_text(
-                "SYNC_SAF_STATE = '''\nbase\n'''\n"
-                "SAF_RECIPES = {\n    \"effectcraft\": {\n"
-                "        \"state\": SYNC_SAF_STATE + '''\n" + state_anchor + "\n''',\n"
-                "        \"services\": '''\nfn dialog() {\n            let paths = match dialog {\n"
-                "            FileDialog::Save { default, .. } => saf_save_path(&bridge, &state, &default).into_iter().collect(),\n"
-                "            };\n}\n''',\n    },\n}\n",
-                encoding="utf-8",
-            )
             generator.write_text(
                 "SYNC_SAF_STATE = '''\nbase\n'''\n"
                 "SAF_RECIPES = {\n    \"effectcraft\": {\n"
@@ -91,16 +85,14 @@ class AndroidGalleryBuilderRoutingTests(unittest.TestCase):
             )
 
             MODULE.patch_builder(root)
-            first_common = common.read_text(encoding="utf-8")
             first_generator = generator.read_text(encoding="utf-8")
-            for source in (first_common, first_generator):
-                self.assertEqual(source.count("fn saf_video_gallery_stage_path(default: &str)"), 1)
-                self.assertIn("match saf_video_gallery_stage_path(&default)", source)
-                self.assertIn("effectcraft_ui_egui::android_gallery::staging_path(name)", source)
+            self.assertEqual(first_generator.count("fn saf_video_gallery_stage_path(default: &str)"), 1)
+            self.assertIn("match saf_video_gallery_stage_path(&default)", first_generator)
+            self.assertIn("effectcraft_ui_egui::android_gallery::staging_path(name)", first_generator)
             self.assertIn("android_gallery::init_android_gallery_vm", first_generator)
+            self.assertEqual(common.read_text(encoding="utf-8"), "#!/usr/bin/env bash\nset -euo pipefail\n")
 
             MODULE.patch_builder(root)
-            self.assertEqual(first_common, common.read_text(encoding="utf-8"))
             self.assertEqual(first_generator, generator.read_text(encoding="utf-8"))
 
 
