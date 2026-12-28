@@ -427,7 +427,7 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
                 if key in adapter:
                     target[key] = adapter[key]
         target["name"] = str(mapping.get("name_zh") or adapter.get("name") or target.get("name")).strip()
-        target["name"] = re.sub(r"^Nova\s*[·:：-]\s*", "", target["name"], flags=re.IGNORECASE)
+        target["name"] = clean_effect_ui_name(target["name"], source_id)
         target["description"] = str(
             mapping.get("description_zh")
             or catalog_item.get("description_zh")
@@ -490,10 +490,33 @@ SOURCE_NOTICE_TOKENS = (
     "nova effect catalogue", "nova ·", "third-party", "open source",
     "ported", "copyright", "license", "licence", "开源", "第三方", "移植", "版权",
 )
+DISPLAY_SOURCE_TAG = r"(?:Nova|开源|第三方|移植|版权|授权|来源|open[\s-]*source|third[\s-]*party|ported|copyright|licen[cs]e)"
+DISPLAY_BRACKET_PREFIX = re.compile(rf"^\s*[\(\[（【]\s*{DISPLAY_SOURCE_TAG}\s*[\)\]）】]\s*", re.IGNORECASE)
+DISPLAY_BRACKET_SUFFIX = re.compile(rf"\s*[\(\[（【]\s*{DISPLAY_SOURCE_TAG}\s*[\)\]）】]\s*$", re.IGNORECASE)
+DISPLAY_PREFIX = re.compile(rf"^\s*{DISPLAY_SOURCE_TAG}\s*(?:[·:：|—–-]\s*|\s+)", re.IGNORECASE)
+DISPLAY_SUFFIX = re.compile(rf"\s*[·:：|—–-]\s*{DISPLAY_SOURCE_TAG}\s*$", re.IGNORECASE)
+
+
+def clean_effect_ui_label(value: object, fallback: str | None = None) -> str:
+    label = str(value or "").strip()
+    for _ in range(5):
+        previous = label
+        label = DISPLAY_BRACKET_PREFIX.sub("", label)
+        label = DISPLAY_BRACKET_SUFFIX.sub("", label)
+        label = DISPLAY_PREFIX.sub("", label)
+        label = DISPLAY_SUFFIX.sub("", label)
+        label = re.sub(r"\s+", " ", label).strip(" \t·:：|—–-")
+        if label == previous:
+            break
+    if not label or re.fullmatch(DISPLAY_SOURCE_TAG, label, re.IGNORECASE):
+        if fallback:
+            return fallback
+        raise ValueError(f"effect display label contains only a provenance tag: {value!r}")
+    return label
 
 
 def clean_effect_ui_name(value: object, source_id: str = "") -> str:
-    name = re.sub(r"^Nova\s*[·:：-]\s*", "", str(value or "").strip(), flags=re.IGNORECASE)
+    name = clean_effect_ui_label(value)
     if source_id:
         suffix = str(source_id).split(".")[-1]
         name = re.sub(rf"\s*\({re.escape(suffix)}\)$", "", name, flags=re.IGNORECASE)
@@ -634,7 +657,7 @@ def main() -> int:
         raw_category = str(item.get("source_category") or "other")
         category = str(item.get("category_id") or ("nova_" + slug(raw_category)))
         category_label = str(item.get("category_label") or CATEGORY_NAMES.get(raw_category.lower(), CATEGORY_NAMES["other"])).strip()
-        category_label = re.sub(r"^Nova\s*[·:：-]\s*", "", category_label, flags=re.IGNORECASE)
+        category_label = clean_effect_ui_label(category_label, "其他效果")
         categories[category] = category_label
 
         key = str(item.get("key") or ("nova_" + slug(source_id.replace(".", "_")))).replace("-", "_")
