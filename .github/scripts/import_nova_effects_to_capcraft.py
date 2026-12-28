@@ -214,12 +214,8 @@ private fun rememberNovaEffectCards(): List<NovaEffectCard> {
                         Modifier.fillMaxSize().background(tileBrush(item.id)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("NOVA", style = Type.BodyStrong.copy(color = Color.White, fontSize = 17.sp))
-                            Text(
-                                if (adapter != null) "兼容实现" else "待接入",
-                                style = Type.Small.copy(color = Color.White, fontSize = 11.sp),
-                            )
+                        if (adapter == null) {
+                            Text("暂不可用", style = Type.Small.copy(color = Color.White, fontSize = 11.sp))
                         }
                     }
                 }
@@ -284,7 +280,9 @@ def main() -> int:
             raise SystemExit(f"Missing or duplicate Nova source ID: {source_id!r}")
         seen.add(source_id)
         category = str(item.get("category_label") or "").strip()
-        name = str(item.get("name") or "").strip()
+        name = str(item.get("name_zh") or item.get("name") or "").strip()
+        category = re.sub(r"^Nova\\s*[·:：-]\\s*", "", category, flags=re.IGNORECASE)
+        name = re.sub(r"^Nova\\s*[·:：-]\\s*", "", name, flags=re.IGNORECASE)
         if not category or not name:
             raise SystemExit(f"{source_id}: missing localized browser name/category")
         mapping = crosswalk.get(source_id)
@@ -326,12 +324,7 @@ def main() -> int:
                 else None
             ),
             "status": "compatible" if adapter_package else "pending",
-            "availability_note": (
-                str(mapping.get("notice_zh") or "独立原生兼容实现，沿用 CapCraft 原生参数控件；并非来源效果逐像素复刻。")
-                if mapping else
-                "通过 AM SkSL 编译与 CapCraft Naga/WGSL 包加载检查；独立原生转换实现，不保证与来源逐像素相同。"
-                if generated_adapter else "渲染适配尚未完成"
-            ),
+            "availability_note": "可用" if adapter_package else "暂不可用",
         })
 
     if len(seen) != 1991:
