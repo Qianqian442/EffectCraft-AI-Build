@@ -70,7 +70,7 @@ class NovaEffectUiLabelsTests(unittest.TestCase):
         am_importer = (ROOT / ".github/scripts/import_nova_effects_to_am.py").read_text(encoding="utf-8")
         cap_importer = (ROOT / ".github/scripts/import_nova_effects_to_capcraft.py").read_text(encoding="utf-8")
         self.assertIn("category_label = CATEGORY_ZH.get(raw_category", builder)
-        self.assertIn("display_name = re.sub(", builder)
+        self.assertIn("display_name = clean_effect_display_label(", builder)
         self.assertNotIn('"author": "Nova effect catalogue metadata"', builder)
         self.assertNotIn('"Nova · " + CATEGORY_NAMES', am_importer)
         self.assertIn('description = "该效果当前暂不可用。"', am_importer)
