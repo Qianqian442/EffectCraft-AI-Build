@@ -427,7 +427,7 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
                 if key in adapter:
                     target[key] = adapter[key]
         target["name"] = str(mapping.get("name_zh") or adapter.get("name") or target.get("name")).strip()
-        target["name"] = re.sub(r"^Nova\\s*[·:：-]\\s*", "", target["name"], flags=re.IGNORECASE)
+        target["name"] = re.sub(r"^Nova\s*[·:：-]\s*", "", target["name"], flags=re.IGNORECASE)
         target["description"] = str(
             mapping.get("description_zh")
             or catalog_item.get("description_zh")
@@ -582,11 +582,11 @@ def main() -> int:
             seen_source_ids_norm.add(source_norm)
             continue
         display_name = str(item.get("name_zh") or item.get("name") or source_name).strip()
-        display_name = re.sub(r"^Nova\\s*[·:：-]\\s*", "", display_name, flags=re.IGNORECASE)
+        display_name = re.sub(r"^Nova\s*[·:：-]\s*", "", display_name, flags=re.IGNORECASE)
         raw_category = str(item.get("source_category") or "other")
         category = str(item.get("category_id") or ("nova_" + slug(raw_category)))
         category_label = str(item.get("category_label") or CATEGORY_NAMES.get(raw_category.lower(), CATEGORY_NAMES["other"])).strip()
-        category_label = re.sub(r"^Nova\\s*[·:：-]\\s*", "", category_label, flags=re.IGNORECASE)
+        category_label = re.sub(r"^Nova\s*[·:：-]\s*", "", category_label, flags=re.IGNORECASE)
         categories[category] = category_label
 
         key = str(item.get("key") or ("nova_" + slug(source_id.replace(".", "_")))).replace("-", "_")
