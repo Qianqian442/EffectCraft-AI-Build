@@ -754,10 +754,32 @@ def verify_vendored_native_sources(repo_root: Path) -> dict[str, object]:
     return report
 
 
+def locate_ae_source_root() -> Path:
+    """Locate the checked-out Ae repository, not the outer Actions workspace.
+
+    The APK job checks the Ae repository out under build-assets/, while
+    GITHUB_WORKSPACE points to the parent workspace that also contains the
+    isolated upstream source checkouts (AbsentMotion and CapCraft).
+    """
+    script_root = Path(__file__).resolve().parents[2]
+    if (script_root / "vendor/SOURCE-VERSIONS.md").is_file():
+        return script_root
+
+    workspace_root = Path(os.environ.get("GITHUB_WORKSPACE", Path.cwd())).resolve()
+    if (workspace_root / "vendor/SOURCE-VERSIONS.md").is_file():
+        return workspace_root
+
+    raise SystemExit(
+        "Could not locate the Ae repository root: expected vendor/SOURCE-VERSIONS.md "
+        f"beside the build script or in GITHUB_WORKSPACE (script root: {script_root}, "
+        f"workspace: {workspace_root})."
+    )
+
+
 def main() -> None:
     self_test_cpp_runtime_packaging()
     self_test_native_compile_sdk()
-    workspace_root = Path(os.environ.get("GITHUB_WORKSPACE", Path.cwd())).resolve()
+    workspace_root = locate_ae_source_root()
     verify_vendored_native_sources(workspace_root)
     absentmotion = Path(os.environ["ABSENTMOTION_DIR"]).resolve()
     capcraft = Path(os.environ["CAPCRAFT_DIR"]).resolve()
