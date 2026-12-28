@@ -34,6 +34,8 @@ def test_gate_precedes_editor_and_actions_stay_outside_scroll() -> None:
     assert 'ui.button("同意并继续")' in patched
     assert 'ui.button("不同意")' in patched
     assert "egui::ViewportCommand::Close" in patched
+    assert "第三方组件及知识产权" in MODULE.AGREEMENT_TEXT
+    assert "隐私政策" in MODULE.AGREEMENT_TEXT
 
 
 def test_patch_is_idempotent() -> None:
