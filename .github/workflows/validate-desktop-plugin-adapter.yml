@@ -35,8 +35,10 @@ on:
       - '.github/scripts/inspect_adobe_ae_native_pe.py'
       - '.github/scripts/test_inspect_adobe_ae_native_pe.py'
 
+# A reusable validation is invoked once per APK build. Include run_id so a newer
+# build does not cancel the adapter validation that its own build job requires.
 concurrency:
-  group: desktop-plugin-adapter-validation-${{ github.ref }}
+  group: desktop-plugin-adapter-validation-${{ github.ref }}-${{ github.run_id }}
   cancel-in-progress: true
 
 permissions:
