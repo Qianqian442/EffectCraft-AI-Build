@@ -13,7 +13,7 @@ SPEC.loader.exec_module(MODULE)
 
 
 def fixture() -> str:
-    return """impl eframe::App for EffectcraftApp {
+    return """use super::clock::AppClock;\n\nimpl eframe::App for EffectcraftApp {
     /// Draw one UI pass through `draw`.
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.draw(ui, frame);
