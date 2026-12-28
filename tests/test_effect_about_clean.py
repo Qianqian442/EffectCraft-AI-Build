@@ -12,8 +12,8 @@ SPEC.loader.exec_module(MODULE)
 
 AM_FIXTURE = """@Composable
 internal fun AddedEffectDialogs(importer: AddedEffectImport) {
-    if (effect.author.isNotBlank()) Text(stringResource(R.string.added_effect_author, effect.author), color = Am.HomeMid)
-    if (effect.licence.isNotBlank()) Text(effect.licence, color = Am.HomeMid)
+            if (effect.author.isNotBlank()) Text(stringResource(R.string.added_effect_author, effect.author), color = Am.HomeMid)
+            if (effect.licence.isNotBlank()) Text(effect.licence, color = Am.HomeMid)
     Text(stringResource(R.string.added_effect_version, definition.addedVersion), color = Am.HomeMid)
     if (definition.description.isNotBlank()) Text(definition.description, color = Am.HomeMid)
 }
