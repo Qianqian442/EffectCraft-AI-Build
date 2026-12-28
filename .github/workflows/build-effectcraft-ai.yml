@@ -2052,6 +2052,8 @@ jobs:
           ABOUT_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/effect_controls/panel.rs"
           ! grep -Fq 'EffectCraft built-in effect (MIT OR Apache-2.0)' "$ABOUT_RS"
           grep -Fq 'AE_EFFECT_ABOUT_NO_SOURCE_LABELS_V1' "$ABOUT_RS"
+          grep -Fq 'crate::i18n::effects::name(spec.id, spec.name)' "$ABOUT_RS"
+          grep -Fq 'crate::i18n::effects::category(spec.category)' "$ABOUT_RS"
 
       - name: Add Chroma Key effect with color presets and eyedropper
         env:
