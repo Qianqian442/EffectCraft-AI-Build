@@ -19,11 +19,11 @@ KNOWN_PARAM_TAGS = {
     "slider", "spinner", "selector", "switch", "checkbox", "point", "color",
     "xyz", "orient", "float", "hue-disc",
 }
-DISPLAY_SOURCE_TAG = r"(?:Nova|开源|第三方|移植|版权|授权|来源|open[\\s-]*source|third[\\s-]*party|ported|copyright|licen[cs]e)"
-DISPLAY_BRACKET_PREFIX = re.compile(rf"^\\s*[\\(\\[（【]\\s*{DISPLAY_SOURCE_TAG}\\s*[\\)\\]）】]\\s*", re.IGNORECASE)
-DISPLAY_BRACKET_SUFFIX = re.compile(rf"\\s*[\\(\\[（【]\\s*{DISPLAY_SOURCE_TAG}\\s*[\\)\\]）】]\\s*$", re.IGNORECASE)
-DISPLAY_PREFIX = re.compile(rf"^\\s*{DISPLAY_SOURCE_TAG}\\s*(?:[·:：|—–-]\\s*|\\s+)", re.IGNORECASE)
-DISPLAY_SUFFIX = re.compile(rf"\\s*[·:：|—–-]\\s*{DISPLAY_SOURCE_TAG}\\s*$", re.IGNORECASE)
+DISPLAY_SOURCE_TAG = r"(?:Nova|开源|第三方|移植|版权|授权|来源|open[\s-]*source|third[\s-]*party|ported|copyright|licen[cs]e)"
+DISPLAY_BRACKET_PREFIX = re.compile(rf"^\s*[\(\[（【]\s*{DISPLAY_SOURCE_TAG}\s*[\)\]）】]\s*", re.IGNORECASE)
+DISPLAY_BRACKET_SUFFIX = re.compile(rf"\s*[\(\[（【]\s*{DISPLAY_SOURCE_TAG}\s*[\)\]）】]\s*$", re.IGNORECASE)
+DISPLAY_PREFIX = re.compile(rf"^\s*{DISPLAY_SOURCE_TAG}\s*(?:[·:：|—–-]\s*|\s+)", re.IGNORECASE)
+DISPLAY_SUFFIX = re.compile(rf"\s*[·:：|—–-]\s*{DISPLAY_SOURCE_TAG}\s*$", re.IGNORECASE)
 
 
 def clean_effect_display_label(value: object, fallback: str | None = None) -> str:
@@ -35,7 +35,7 @@ def clean_effect_display_label(value: object, fallback: str | None = None) -> st
         label = DISPLAY_BRACKET_SUFFIX.sub("", label)
         label = DISPLAY_PREFIX.sub("", label)
         label = DISPLAY_SUFFIX.sub("", label)
-        label = re.sub(r"\\s+", " ", label).strip(" \\t·:：|—–-")
+        label = re.sub(r"\s+", " ", label).strip(" \t·:：|—–-")
         if label == previous:
             break
     if not label or re.fullmatch(DISPLAY_SOURCE_TAG, label, re.IGNORECASE):
