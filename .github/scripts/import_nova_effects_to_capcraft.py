@@ -12,6 +12,32 @@ import os
 import re
 from pathlib import Path
 
+DISPLAY_SOURCE_TAG = r"(?:Nova|开源|第三方|移植|版权|授权|来源|open[\s-]*source|third[\s-]*party|ported|copyright|licen[cs]e)"
+DISPLAY_BRACKET_PREFIX = re.compile(rf"^\s*[\(\[（【]\s*{DISPLAY_SOURCE_TAG}\s*[\)\]）】]\s*", re.IGNORECASE)
+DISPLAY_BRACKET_SUFFIX = re.compile(rf"\s*[\(\[（【]\s*{DISPLAY_SOURCE_TAG}\s*[\)\]）】]\s*$", re.IGNORECASE)
+DISPLAY_PREFIX = re.compile(rf"^\s*{DISPLAY_SOURCE_TAG}\s*(?:[·:：|—–-]\s*|\s+)", re.IGNORECASE)
+DISPLAY_SUFFIX = re.compile(rf"\s*[·:：|—–-]\s*{DISPLAY_SOURCE_TAG}\s*$", re.IGNORECASE)
+
+
+def clean_effect_display_label(value: object, fallback: str | None = None) -> str:
+    """Keep formal display names/categories free of provenance badges."""
+    label = str(value or "").strip()
+    for _ in range(5):
+        previous = label
+        label = DISPLAY_BRACKET_PREFIX.sub("", label)
+        label = DISPLAY_BRACKET_SUFFIX.sub("", label)
+        label = DISPLAY_PREFIX.sub("", label)
+        label = DISPLAY_SUFFIX.sub("", label)
+        label = re.sub(r"\s+", " ", label).strip(" \t·:：|—–-")
+        if label == previous:
+            break
+    if not label or re.fullmatch(DISPLAY_SOURCE_TAG, label, re.IGNORECASE):
+        if fallback:
+            return fallback
+        raise ValueError(f"effect display label contains only a provenance tag: {value!r}")
+    return label
+
+
 MARKER = "// NOVA_SHARED_EFFECT_CATALOG_V3"
 UI_RELATIVE = Path(
     "src/crates/capcraft-android/android/app/src/main/java/"
@@ -300,8 +326,8 @@ def main() -> int:
         seen.add(source_id)
         category = str(item.get("category_label") or "").strip()
         name = str(item.get("name_zh") or item.get("name") or "").strip()
-        category = re.sub(r"^Nova\s*[·:：-]\s*", "", category, flags=re.IGNORECASE)
-        name = re.sub(r"^Nova\s*[·:：-]\s*", "", name, flags=re.IGNORECASE)
+        category = clean_effect_display_label(category, "其他")
+        name = clean_effect_display_label(name)
         if not category or not name:
             raise SystemExit(f"{source_id}: missing localized browser name/category")
         mapping = crosswalk.get(source_id)
