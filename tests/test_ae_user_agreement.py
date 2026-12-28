@@ -50,6 +50,26 @@ class AeUserAgreementPatchTests(unittest.TestCase):
         once = MODULE.patch_source(FIXTURE)
         self.assertEqual(MODULE.patch_source(once), once)
 
+
+    def test_preserves_existing_ui_body(self):
+        source = """use super::*;
+
+impl eframe::App for EffectcraftApp {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        if self.session.is_active() {
+            self.draw(ui, frame);
+        }
+        self.draw(ui, frame);
+    }
+}
+"""
+        patched = MODULE.patch_source(source)
+        gate = patched.index("effectcraft_ae_user_agreement(ui.ctx(), &self.session)")
+        existing = patched.index("if self.session.is_active()")
+        self.assertLess(gate, existing)
+        self.assertIn("if self.session.is_active()", patched)
+        self.assertIn("self.draw(ui, frame);", patched)
+
     def test_rejects_ambiguous_source(self):
         with self.assertRaises(SystemExit):
             MODULE.patch_source("impl eframe::App for EffectcraftApp {}")
