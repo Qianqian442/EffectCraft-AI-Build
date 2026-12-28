@@ -2060,6 +2060,7 @@ jobs:
         run: |
           python3 -m py_compile build-assets/.github/scripts/remove_effect_about_license_label.py
           python3 -m unittest discover -s build-assets/tests -p 'test_effect_about_clean.py'
+          python3 tests/test_nova_effect_ui_labels.py
           python3 build-assets/.github/scripts/remove_effect_about_license_label.py
           ABOUT_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/effect_controls/panel.rs"
           ! grep -Fq 'EffectCraft built-in effect (MIT OR Apache-2.0)' "$ABOUT_RS"
