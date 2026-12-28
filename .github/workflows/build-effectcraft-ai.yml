@@ -19,6 +19,10 @@ on:
     branches: [main, Qianqian442-patch-1]
     paths:
       - '.github/workflows/build-effectcraft-ai.yml'
+      - '.github/scripts/add_ae_user_agreement.py'
+      - '.github/scripts/remove_effect_about_license_label.py'
+      - 'tests/test_ae_user_agreement.py'
+      - 'tests/test_effect_about_clean.py'
       - '.github/scripts/prepare_native_layout_aars.py'
       - '.github/workflows/validate-desktop-plugin-adapter.yml'
       - '.github/scripts/patch_export_dialog.py'
