@@ -14,7 +14,7 @@ FIXTURE = """fn about_button(app: &mut EffectcraftApp) {
     let lines = vec![
         effect_name,
         category_name,
-        "EffectCraft built-in effect (MIT OR Apache-2.0)".to_string(),
+            "EffectCraft built-in effect (MIT OR Apache-2.0)".to_string(),
     ];
 }
 """
