@@ -19,6 +19,32 @@ KNOWN_PARAM_TAGS = {
     "slider", "spinner", "selector", "switch", "checkbox", "point", "color",
     "xyz", "orient", "float", "hue-disc",
 }
+DISPLAY_SOURCE_TAG = r"(?:Nova|开源|第三方|移植|版权|授权|来源|open[\\s-]*source|third[\\s-]*party|ported|copyright|licen[cs]e)"
+DISPLAY_BRACKET_PREFIX = re.compile(rf"^\\s*[\\(\\[（【]\\s*{DISPLAY_SOURCE_TAG}\\s*[\\)\\]）】]\\s*", re.IGNORECASE)
+DISPLAY_BRACKET_SUFFIX = re.compile(rf"\\s*[\\(\\[（【]\\s*{DISPLAY_SOURCE_TAG}\\s*[\\)\\]）】]\\s*$", re.IGNORECASE)
+DISPLAY_PREFIX = re.compile(rf"^\\s*{DISPLAY_SOURCE_TAG}\\s*(?:[·:：|—–-]\\s*|\\s+)", re.IGNORECASE)
+DISPLAY_SUFFIX = re.compile(rf"\\s*[·:：|—–-]\\s*{DISPLAY_SOURCE_TAG}\\s*$", re.IGNORECASE)
+
+
+def clean_effect_display_label(value: object, fallback: str | None = None) -> str:
+    """Remove provenance badges from a user-facing effect name/category, not from IDs."""
+    label = str(value or "").strip()
+    for _ in range(5):
+        previous = label
+        label = DISPLAY_BRACKET_PREFIX.sub("", label)
+        label = DISPLAY_BRACKET_SUFFIX.sub("", label)
+        label = DISPLAY_PREFIX.sub("", label)
+        label = DISPLAY_SUFFIX.sub("", label)
+        label = re.sub(r"\\s+", " ", label).strip(" \\t·:：|—–-")
+        if label == previous:
+            break
+    if not label or re.fullmatch(DISPLAY_SOURCE_TAG, label, re.IGNORECASE):
+        if fallback:
+            return fallback
+        raise ValueError(f"effect display label contains only a provenance tag: {value!r}")
+    return label
+
+
 CATEGORY_ZH = {
     "stylize": "风格化", "procedural": "程序化", "key": "抠像与键控",
     "color": "颜色校正", "generate": "生成", "generative": "生成",
@@ -1434,7 +1460,7 @@ def main() -> int:
                 raw_category = (item.get("category") or "other").strip().lower()
                 source_stage = (item.get("stage") or "image").strip().lower()
                 source_impl = (item.get("impl") or "none").strip().lower()
-                category_label = CATEGORY_ZH.get(raw_category, "其他效果")
+                category_label = clean_effect_display_label(CATEGORY_ZH.get(raw_category, "其他效果"), "其他效果")
                 if source_impl == "glsl" and source_stage == "image" and pass_count <= 1 and shader_source:
                     execution_class = "glsl_image_single_pass_candidates"
                 elif source_impl == "glsl" and source_stage == "image" and pass_count > 1 and shader_source:
