@@ -43,7 +43,7 @@ def patch_source(source: str) -> str:
         return source
 
     use_anchor = "use super::clock::AppClock;\\n"
-    config_import = "use effectcraft_engine::config::ConfigStore;\\n"
+    config_import = "use effectcraft_engine::config::ConfigStore;\n"
     if config_import not in source:
         if source.count(use_anchor) != 1:
             raise SystemExit("Ae user agreement: could not locate the app module import anchor")
