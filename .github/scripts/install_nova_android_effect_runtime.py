@@ -122,17 +122,25 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
     }
 
 """
-    anchor = """    fn original(&self) -> Option<&Buf> {
-        self.original
-    }
-
-    fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {"""
-    replacement = """    fn original(&self) -> Option<&Buf> {
-        self.original
-    }
-
-""" + method + """    fn particles(&self) -> Option<&dyn effectcraft_effects::psim::ParticleSim> {"""
-    host_source = replace_once(host_source, anchor, replacement, "EffectHost visible layer-time interval")
+    # Do not depend on the next method being particles(): upstream versions may
+    # insert documentation or other default methods after original().
+    import re
+    match = re.search(r"(?m)^    fn original\\(&self\\) -> Option<&Buf>\\s*\\{", host_source)
+    if match is None:
+        raise SystemExit("Cannot locate FxHost::original implementation for layer-time interval")
+    depth = 0
+    end = None
+    for index in range(match.end() - 1, len(host_source)):
+        if host_source[index] == "{":
+            depth += 1
+        elif host_source[index] == "}":
+            depth -= 1
+            if depth == 0:
+                end = index + 1
+                break
+    if end is None:
+        raise SystemExit("FxHost::original implementation has an unterminated body")
+    host_source = host_source[:end] + "\\n\\n" + method + host_source[end:]
     host_path.write_text(host_source, encoding="utf-8")
 
 
