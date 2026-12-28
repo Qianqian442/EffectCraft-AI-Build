@@ -1347,7 +1347,7 @@ jobs:
               assert (package / "effect.wgsl").is_file(), row
               assert row.get("status") == "compatible", row
           picker = (cc_root / "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/editor/panels/Pickers.kt").read_text(encoding="utf-8")
-          assert "NOVA_SHARED_EFFECT_CATALOG_V2" in picker
+          assert "NOVA_SHARED_EFFECT_CATALOG_V3" in picker
           assert "apply(adapter)" in picker
 
           print(json.dumps({
