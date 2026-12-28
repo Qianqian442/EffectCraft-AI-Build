@@ -114,7 +114,7 @@ def patch_am_browser_source(source: str) -> str:
         ),
         (
             "                Text(effect.description, Modifier.padding(top = 4.dp), color = Am.OnDark, fontSize = 15.sp)",
-            "                aeCleanEffectDescription(effect.description).takeIf { it.isNotBlank() }?.let { description ->\\n                    Text(description, Modifier.padding(top = 4.dp), color = Am.OnDark, fontSize = 15.sp)\\n                }",
+            "                aeCleanEffectDescription(effect.description).takeIf { it.isNotBlank() }?.let { description ->\n                    Text(description, Modifier.padding(top = 4.dp), color = Am.OnDark, fontSize = 15.sp)\n                }",
             "detail description",
         ),
     )
@@ -124,10 +124,10 @@ def patch_am_browser_source(source: str) -> str:
             raise SystemExit(f"AM effect browser cleanup: expected exactly one {label} anchor, found {count}")
         source = source.replace(old, new, 1)
 
-    anchor = "@Composable\\nprivate fun EffectHero(catalog: EffectCatalog, effect: EffectDefinition) {"
+    anchor = "@Composable\nprivate fun EffectHero(catalog: EffectCatalog, effect: EffectDefinition) {"
     if source.count(anchor) != 1:
         raise SystemExit("AM effect browser cleanup: EffectHero insertion anchor changed")
-    return source.replace(anchor, AM_BROWSER_HELPER + "\\n" + anchor, 1)
+    return source.replace(anchor, AM_BROWSER_HELPER + "\n" + anchor, 1)
 
 
 def main() -> None:
