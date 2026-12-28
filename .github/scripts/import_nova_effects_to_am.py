@@ -485,6 +485,51 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
         "crosswalk_file": crosswalk_path.name,
     }
 
+SOURCE_NOTICE_TOKENS = (
+    "来源效果", "兼容映射", "授权实现", "单独授权", "逐像素", "仅供浏览",
+    "nova effect catalogue", "nova ·", "third-party", "open source",
+    "ported", "copyright", "license", "licence", "开源", "第三方", "移植", "版权",
+)
+
+
+def clean_effect_ui_name(value: object, source_id: str = "") -> str:
+    name = re.sub(r"^Nova\\s*[·:：-]\\s*", "", str(value or "").strip(), flags=re.IGNORECASE)
+    if source_id:
+        suffix = str(source_id).split(".")[-1]
+        name = re.sub(rf"\\s*\\({re.escape(suffix)}\\)$", "", name, flags=re.IGNORECASE)
+    return name.strip()
+
+
+def clean_effect_ui_description(value: object) -> str:
+    description = str(value or "").strip()
+    lowered = description.casefold()
+    if any(token in lowered or token in description for token in SOURCE_NOTICE_TOKENS):
+        return ""
+    return description
+
+
+def normalize_existing_effect_ui(effects_dir: Path) -> int:
+    changed = 0
+    for path in effects_dir.glob("*.json"):
+        if path.name == "index.json":
+            continue
+        try:
+            definition = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(definition, dict) or not definition.get("novaSourceId"):
+            continue
+        source_id = str(definition.get("novaSourceId") or "")
+        name = clean_effect_ui_name(definition.get("name"), source_id)
+        description = clean_effect_ui_description(definition.get("description"))
+        if name != definition.get("name") or description != definition.get("description", ""):
+            definition["name"] = name
+            definition["description"] = description
+            path.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\\n", encoding="utf-8")
+            changed += 1
+    return changed
+
+
 def main() -> int:
     root = Path(os.environ.get("ABSENTMOTION_DIR", "")).resolve()
     shared_path = Path(os.environ.get("NOVA_CATALOG_JSON", "")).resolve()
@@ -499,6 +544,7 @@ def main() -> int:
         raise SystemExit("Shared Nova catalogue has no entries array")
 
     index = json.loads(index_path.read_text(encoding="utf-8"))
+    normalize_existing_effect_ui(effects)
     old_ids, old_names, old_aliases, already_imported, existing_nova_keys = existing_names(effects, index)
     # Keep an audit trail for source-ID collisions and any previously Nova-tagged
     # definitions that disappear during this import pass.
@@ -571,6 +617,8 @@ def main() -> int:
             legacy_key = legacy_matches[0]
             legacy_path = effects / f"{legacy_key}.json"
             legacy_definition = json.loads(legacy_path.read_text(encoding="utf-8"))
+            legacy_definition["name"] = clean_effect_ui_name(legacy_definition.get("name"), source_id)
+            legacy_definition["description"] = clean_effect_ui_description(legacy_definition.get("description"))
             legacy_definition["novaSourceId"] = source_id
             legacy_definition["novaCatalogId"] = str(item.get("id", ""))
             legacy_definition["novaSourceName"] = source_name
