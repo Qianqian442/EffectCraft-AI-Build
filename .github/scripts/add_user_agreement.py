@@ -42,12 +42,7 @@ def patch_source(source: str) -> str:
     if MARKER in source:
         return source
 
-    use_anchor = "use super::clock::AppClock;\n"
-    config_import = "use effectcraft_engine::config::ConfigStore;\n"
-    if config_import not in source:
-        if source.count(use_anchor) != 1:
-            raise SystemExit("Ae user agreement: could not locate the app module import anchor")
-        source = source.replace(use_anchor, config_import + use_anchor, 1)
+    # ConfigStore is accessed through the existing session field; no extra import is needed.
 
     old_ui = """    /// Draw one UI pass through `draw`.
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
