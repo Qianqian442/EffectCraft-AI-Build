@@ -2042,6 +2042,17 @@ jobs:
           python3 -m unittest discover -s build-assets/tests -p 'test_ae_user_agreement.py'
           python3 build-assets/.github/scripts/add_ae_user_agreement.py
 
+      - name: Remove source and license labels from effect details
+        env:
+          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+        run: |
+          python3 -m py_compile build-assets/.github/scripts/remove_effect_about_license_label.py
+          python3 -m unittest discover -s build-assets/tests -p 'test_effect_about_clean.py'
+          python3 build-assets/.github/scripts/remove_effect_about_license_label.py
+          ABOUT_RS="$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/effect_controls/panel.rs"
+          ! grep -Fq 'EffectCraft built-in effect (MIT OR Apache-2.0)' "$ABOUT_RS"
+          grep -Fq 'AE_EFFECT_ABOUT_NO_SOURCE_LABELS_V1' "$ABOUT_RS"
+
       - name: Add Chroma Key effect with color presets and eyedropper
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
