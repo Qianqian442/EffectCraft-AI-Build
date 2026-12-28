@@ -17,6 +17,32 @@ import sys
 from pathlib import Path
 from typing import Callable
 
+DISPLAY_SOURCE_TAG = r"(?:Nova|开源|第三方|移植|版权|授权|来源|open[\s-]*source|third[\s-]*party|ported|copyright|licen[cs]e)"
+DISPLAY_BRACKET_PREFIX = re.compile(rf"^\s*[\(\[（【]\s*{DISPLAY_SOURCE_TAG}\s*[\)\]）】]\s*", re.IGNORECASE)
+DISPLAY_BRACKET_SUFFIX = re.compile(rf"\s*[\(\[（【]\s*{DISPLAY_SOURCE_TAG}\s*[\)\]）】]\s*$", re.IGNORECASE)
+DISPLAY_PREFIX = re.compile(rf"^\s*{DISPLAY_SOURCE_TAG}\s*(?:[·:：|—–-]\s*|\s+)", re.IGNORECASE)
+DISPLAY_SUFFIX = re.compile(rf"\s*[·:：|—–-]\s*{DISPLAY_SOURCE_TAG}\s*$", re.IGNORECASE)
+
+
+def clean_effect_display_label(value: object, fallback: str | None = None) -> str:
+    """Strip provenance badges from the visible name/category while preserving IDs."""
+    label = str(value or "").strip()
+    for _ in range(5):
+        previous = label
+        label = DISPLAY_BRACKET_PREFIX.sub("", label)
+        label = DISPLAY_BRACKET_SUFFIX.sub("", label)
+        label = DISPLAY_PREFIX.sub("", label)
+        label = DISPLAY_SUFFIX.sub("", label)
+        label = re.sub(r"\s+", " ", label).strip(" \t·:：|—–-")
+        if label == previous:
+            break
+    if not label or re.fullmatch(DISPLAY_SOURCE_TAG, label, re.IGNORECASE):
+        if fallback:
+            return fallback
+        raise ValueError(f"effect display label contains only a provenance tag: {value!r}")
+    return label
+
+
 # Source metadata is capped at 256 controls; colour expands to four scalar fields.
 MAX_CAPCRAFT_SCALAR_PARAMS = 1024
 
@@ -448,17 +474,17 @@ def create_capcraft_package(root: Path, entry: dict, wgsl: str,
         raise ValueError(f"no free CapCraft package ID for {source_id}")
     package_id, package_dir = selected
     package_dir.mkdir(parents=True, exist_ok=True)
-    name = str(entry.get("source_name") or source_id)
-    category = str(entry.get("source_category") or "Nova")
+    name = clean_effect_display_label(entry.get("source_name") or source_id)
+    category = clean_effect_display_label(entry.get("source_category") or "other", "其他")
     lines = [
         "format = 2", "", "[effect]",
         f"id = {toml_string(package_id)}",
         f"aliases = [{toml_string(alias)}]",
         f"name = {toml_string(name)}",
         "version = 1", 'kind = "effect"',
-        f"category = {toml_string('Nova · ' + category)}",
+        f"category = {toml_string(category)}",
         f"order = {order}",
-        f"description = {toml_string('由通过 SkSL 编译验证的单画面 GLSL 效果转换；保留源参数映射。')}",
+        f"description = {toml_string('可在当前布局中调整参数并应用。')}",
     ]
     for param in scalar_params:
         lines.extend([
@@ -665,6 +691,9 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
 
 
 def self_test() -> None:
+    assert clean_effect_display_label("Nova · 柔光（移植）") == "柔光"
+    assert clean_effect_display_label("【第三方】色彩校正") == "色彩校正"
+    assert clean_effect_display_label("第三方", "其他") == "其他"
     raw_params = [{"id": "strength", "name": "强度", "type": "slider", "default": 1.0,
                    "min": 0.0, "max": 2.0, "decimals": 2}]
     glsl = """#version 300 es
