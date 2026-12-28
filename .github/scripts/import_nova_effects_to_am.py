@@ -441,12 +441,12 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
             mapping.get("name_zh") or adapter.get("name") or target.get("name"),
             source_id,
         )
-        target["description"] = str(
+        target["description"] = clean_effect_ui_description(
             mapping.get("description_zh")
             or catalog_item.get("description_zh")
             or catalog_item.get("description")
             or ""
-        ).strip()
+        )
         target["status"] = "ok"
         previous_source_id = str(target.get("novaSourceId", "")).strip()
         target["novaSourceId"] = source_id
@@ -499,9 +499,10 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
     }
 
 SOURCE_NOTICE_TOKENS = (
-    "来源效果", "兼容映射", "授权实现", "单独授权", "逐像素", "仅供浏览",
-    "nova effect catalogue", "nova ·", "third-party", "open source",
-    "ported", "copyright", "license", "licence", "开源", "第三方", "移植", "版权",
+    "来源效果", "来源", "兼容映射", "授权", "逐像素", "仅供浏览",
+    "nova effect catalogue", "nova ·", "third-party", "third party",
+    "open-source", "open source", "ported", "copyright", "license", "licence",
+    "开源", "第三方", "移植", "版权",
 )
 DISPLAY_SOURCE_TAG = r"(?:Nova|开源|第三方|移植|版权|授权|来源|open[\s-]*source|third[\s-]*party|ported|copyright|licen[cs]e)"
 DISPLAY_BRACKET_PREFIX = re.compile(rf"^\s*[\(\[（【]\s*{DISPLAY_SOURCE_TAG}\s*[\)\]）】]\s*", re.IGNORECASE)
