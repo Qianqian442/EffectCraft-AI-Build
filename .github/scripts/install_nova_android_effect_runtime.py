@@ -125,7 +125,7 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
     # Do not depend on the next method being particles(): upstream versions may
     # insert documentation or other default methods after original().
     import re
-    match = re.search(r"(?m)^    fn original\\(&self\\) -> Option<&Buf>\\s*\\{", host_source)
+    match = re.search(r"(?m)^    fn original\(&self\) -> Option<&Buf>\s*\{", host_source)
     if match is None:
         raise SystemExit("Cannot locate FxHost::original implementation for layer-time interval")
     depth = 0
