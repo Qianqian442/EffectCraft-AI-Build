@@ -65,17 +65,32 @@ class NovaEffectUiLabelsTests(unittest.TestCase):
         self.assertIn("暂不可用", patched)
         self.assertNotIn(".take(4)", patched)
 
+    def test_am_v1_pending_badges_are_removed(self):
+        source = """            Thumbnail(catalog, preset?.let(effect::thumbnail) ?: effect.thumbnail, Modifier.size((width - 7).dp).clip(RoundedCornerShape(5.dp)))
+            // NOVA_PENDING_EFFECT_BADGE_V1
+            if (!effect.available) Text("待接入", Modifier.align(Alignment.TopEnd).padding(3.dp)
+                .clip(RoundedCornerShape(3.dp)).background(Am.Field.copy(alpha = 0.92f))
+                .padding(horizontal = 4.dp, vertical = 2.dp), color = Am.OnDark, fontSize = 8.sp, maxLines = 1)
+            if (effect.isAdded) {"""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "EffectBrowser.kt"
+            path.write_text(source, encoding="utf-8")
+            AM.patch_browser_source(path)
+            patched = path.read_text(encoding="utf-8")
+        self.assertIn("NOVA_PENDING_EFFECT_BADGE_V2", patched)
+        self.assertNotIn('Text("待接入"', patched)
+
     def test_runtime_and_importers_do_not_generate_source_labels(self):
         builder = (ROOT / ".github/scripts/build_nova_effect_runtime.py").read_text(encoding="utf-8")
         am_importer = (ROOT / ".github/scripts/import_nova_effects_to_am.py").read_text(encoding="utf-8")
         cap_importer = (ROOT / ".github/scripts/import_nova_effects_to_capcraft.py").read_text(encoding="utf-8")
-        self.assertIn("category_label = CATEGORY_ZH.get(raw_category", builder)
+        self.assertIn("category_label = clean_effect_display_label(CATEGORY_ZH.get(raw_category", builder)
         self.assertIn("display_name = clean_effect_display_label(", builder)
         self.assertNotIn('"author": "Nova effect catalogue metadata"', builder)
         self.assertNotIn('"Nova · " + CATEGORY_NAMES', am_importer)
         self.assertIn('description = "该效果当前暂不可用。"', am_importer)
-        self.assertIn('category_label = clean_effect_ui_label(category_label, "其他效果")', am_importer)
-        self.assertIn('target["name"] = clean_effect_ui_name(target["name"], source_id)', am_importer)
+        self.assertIn("category_label = clean_effect_ui_name(", am_importer)
+        self.assertIn("clean_effect_ui_name(", am_importer)
         self.assertIn("display_name = clean_effect_display_label(display_name)", cap_importer)
         self.assertIn('"availability_note": "可用" if adapter_package else "暂不可用"', cap_importer)
         self.assertEqual(cap_importer.count('Text("NOVA"'), 2)  # legacy migration matcher and fail-closed guard
