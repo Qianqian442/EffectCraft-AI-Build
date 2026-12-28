@@ -12,7 +12,7 @@ import os
 import re
 from pathlib import Path
 
-MARKER = "// NOVA_SHARED_EFFECT_CATALOG_V2"
+MARKER = "// NOVA_SHARED_EFFECT_CATALOG_V3"
 UI_RELATIVE = Path(
     "src/crates/capcraft-android/android/app/src/main/java/"
     "io/github/artcraftandroid/capcraft/ui/editor/panels/Pickers.kt"
@@ -39,8 +39,27 @@ def patch_picker(path: Path) -> None:
     source = path.read_text(encoding="utf-8")
     original = source
     source = patch_adjustable_parameter_list(source)
-    # The Kotlin source uses a KDoc marker; match the token, not its comment prefix.
-    if "NOVA_SHARED_EFFECT_CATALOG_V2" in source:
+    # Migrate the previous catalogue UI in place: remove the visible source badge
+    # while preserving the existing native picker integration.
+    if "NOVA_SHARED_EFFECT_CATALOG_V2" in source and "NOVA_SHARED_EFFECT_CATALOG_V3" not in source:
+        old_badge = '''                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("NOVA", style = Type.BodyStrong.copy(color = Color.White, fontSize = 17.sp))
+                            Text(
+                                if (adapter != null) "兼容实现" else "待接入",
+                                style = Type.Small.copy(color = Color.White, fontSize = 11.sp),
+                            )
+                        }'''
+        new_badge = '''                        if (adapter == null) {
+                            Text("暂不可用", style = Type.Small.copy(color = Color.White, fontSize = 11.sp))
+                        }'''
+        if old_badge in source:
+            source = source.replace(old_badge, new_badge, 1)
+        elif 'Text("NOVA"' in source or "兼容实现" in source or "待接入" in source:
+            raise SystemExit("CapCraft source badge block changed; refusing to leave a source label visible")
+        source = source.replace("NOVA_SHARED_EFFECT_CATALOG_V2", "NOVA_SHARED_EFFECT_CATALOG_V3")
+        path.write_text(source, encoding="utf-8")
+        return
+    if "NOVA_SHARED_EFFECT_CATALOG_V3" in source:
         if source != original:
             path.write_text(source, encoding="utf-8")
         return
@@ -58,7 +77,7 @@ def patch_picker(path: Path) -> None:
     val adapterId: String?,
 )
 
-/** NOVA_SHARED_EFFECT_CATALOG_V2: matched cards route into CapCraft native WGSL packages. */
+/** NOVA_SHARED_EFFECT_CATALOG_V3: matched cards route into CapCraft native WGSL packages. */
 @Composable
 private fun rememberNovaEffectCards(): List<NovaEffectCard> {
     val context = androidx.compose.ui.platform.LocalContext.current
