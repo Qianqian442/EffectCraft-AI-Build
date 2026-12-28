@@ -1487,7 +1487,7 @@ def main() -> int:
                     import hashlib
                     key += "-" + hashlib.sha1(effect_id.encode("utf-8")).hexdigest()[:8]
                 seen_keys.add(key)
-                display_name = re.sub(r"^Nova\s*[·:：-]\s*", "", str(item.get("name_zh") or source_name).strip(), flags=re.IGNORECASE)
+                display_name = clean_effect_display_label(item.get("name_zh") or source_name, source_name)
                 manifest = {
                     "api": 1,
                     "id": "nova." + key[5:],
