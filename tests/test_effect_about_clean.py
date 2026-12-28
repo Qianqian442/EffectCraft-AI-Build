@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+# UI-only agreement/effect-browser changes reuse the pinned compatibility runtime bundle.
+
 import importlib.util
 from pathlib import Path
 import unittest
