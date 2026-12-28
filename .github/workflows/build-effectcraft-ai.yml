@@ -1125,7 +1125,8 @@ jobs:
           NOVA_SOURCE_ARCHIVE: ${{ github.workspace }}/workflow-source/vendor/nova-effects-source/Nova效果库-完整提取.zip
         run: |
           set -euo pipefail
-          python3 -m py_compile workflow-source/.github/scripts/build_nova_effect_runtime.py
+          python3 -m py_compile workflow-source/.github/scripts/build_nova_effect_runtime.py workflow-source/.github/scripts/test_build_nova_effect_runtime.py
+          python3 workflow-source/.github/scripts/test_build_nova_effect_runtime.py
           python3 workflow-source/.github/scripts/build_nova_effect_runtime.py \
             "$NOVA_SOURCE_ARCHIVE" "$RUNNER_TEMP/nova-catalog"
           test -s "$RUNNER_TEMP/nova-catalog/nova-effects-catalog.json"
@@ -1166,7 +1167,8 @@ jobs:
           NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
         run: |
           set -euo pipefail
-          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_am.py
+          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_am.py workflow-source/.github/scripts/test_import_nova_effects_to_am.py
+          python3 workflow-source/.github/scripts/test_import_nova_effects_to_am.py
           python3 workflow-source/.github/scripts/import_nova_effects_to_am.py
           python3 - <<'PY'
           import json
@@ -1262,7 +1264,8 @@ jobs:
           NOVA_CATALOG_JSON: ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
         run: |
           set -euo pipefail
-          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_capcraft.py
+          python3 -m py_compile workflow-source/.github/scripts/import_nova_effects_to_capcraft.py workflow-source/.github/scripts/test_import_nova_effects_to_capcraft.py
+          python3 workflow-source/.github/scripts/test_import_nova_effects_to_capcraft.py
           python3 workflow-source/.github/scripts/import_nova_effects_to_capcraft.py
           python3 - <<'PY'
           import json
