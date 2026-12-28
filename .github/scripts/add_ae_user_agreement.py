@@ -6,18 +6,11 @@ import os
 from pathlib import Path
 
 MARKER = "AE_FIRST_RUN_USER_AGREEMENT_V1"
-UI_METHOD = """    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        self.draw(ui, frame);
-    }
-"""
-REPLACEMENT = """    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        // AE_FIRST_RUN_USER_AGREEMENT_V1
+UI_SIGNATURE = "fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {"
+UI_GATE = """\n        // AE_FIRST_RUN_USER_AGREEMENT_V1
         if !effectcraft_ae_user_agreement(ui.ctx(), &self.session) {
             return;
-        }
-        self.draw(ui, frame);
-    }
-"""
+        }\n"""
 
 HELPER = r'''
 // AE_FIRST_RUN_USER_AGREEMENT_V1
@@ -132,13 +125,27 @@ fn effectcraft_ae_user_agreement(ctx: &egui::Context, session: &effectcraft_engi
 def patch_source(source: str) -> str:
     if MARKER in source:
         return source
-    if source.count(UI_METHOD) != 1:
-        raise SystemExit(f"EffectcraftApp::ui anchor: expected exactly one match, found {source.count(UI_METHOD)}")
-    impl_anchor = "impl eframe::App for EffectcraftApp {\n"
+
+    # Earlier Android UI patches may legitimately add code inside this method.
+    # Anchor only on the stable method signature and inject the gate at the start
+    # of its existing body, preserving every pre-existing statement.
+    import re
+    signature = re.compile(
+        r"(?m)^[ \\t]*fn\\s+ui\\s*\\(\\s*&mut self\\s*,\\s*"
+        r"ui\\s*:\\s*&mut egui::Ui\\s*,\\s*"
+        r"frame\\s*:\\s*&mut eframe::Frame\\s*\\)\\s*\\{"
+    )
+    matches = list(signature.finditer(source))
+    if len(matches) != 1:
+        raise SystemExit(f"EffectcraftApp::ui signature: expected exactly one match, found {len(matches)}")
+
+    impl_anchor = "impl eframe::App for EffectcraftApp {\\n"
     if source.count(impl_anchor) != 1:
         raise SystemExit(f"eframe App impl anchor: expected exactly one match, found {source.count(impl_anchor)}")
-    source = source.replace(UI_METHOD, REPLACEMENT, 1)
-    return source.replace(impl_anchor, HELPER + "\n" + impl_anchor, 1)
+
+    match = matches[0]
+    source = source[:match.end()] + UI_GATE + source[match.end():]
+    return source.replace(impl_anchor, HELPER + "\\n" + impl_anchor, 1)
 
 def main() -> None:
     root = Path(os.environ.get("EFFECTCRAFT_DIR", "")).resolve()
