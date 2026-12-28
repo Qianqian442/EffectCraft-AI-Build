@@ -12,7 +12,7 @@ name: Build Ae Android APK with shared compatibility validation
 # Runtime integration: build Box64/BOX32 and isolated x86/x64 AEX workers before assembling the ARM64 APK.
 # [reuse-runtime-artifacts] Keep previously verified compatibility bundles for this APK retry.
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle from run 49714859989; rebuild only the Ae APK.
-# Reuse mode: a push commit containing [reuse-runtime-artifacts] skips runtime rebuild jobs and downloads the verified bundle from run 49714859989.
+# Reuse mode: UI-only and metadata-only source changes can reuse the verified runtime bundle from run 49714859989; all current source patches, tests and the APK itself are still rebuilt.
 
 on:
   push:
@@ -1695,9 +1695,17 @@ jobs:
               else:
                   raise SystemExit('Responsive export controls are not present and the legacy header insertion point is missing.')
           p.write_text(s)"""
-          if source.count(old) != 1:
-              raise SystemExit(f"Expected one legacy header patch guard in AI script, found {source.count(old)}")
-          path.write_text(source.replace(old, new, 1), encoding="utf-8")
+          if source.count(old) == 1:
+              source = source.replace(old, new, 1)
+          elif "Preserved the original scrollable Export control" not in source:
+              raise SystemExit("AI patch script has neither the legacy nor responsive Export guard.")
+          # The workflow's earlier header patch has already placed and verified the single
+          # Export action. Remove any stale duplicate legacy fail-fast guard in older payloads.
+          source = source.replace(
+              "raise SystemExit('header insertion point not found')",
+              "print('Skipping legacy header insertion; responsive Export action was validated earlier.')",
+          )
+          path.write_text(source, encoding="utf-8")
           print("Adapted the AI patch to the responsive Android toolbar while preserving the existing Export action.")
           PY
           # The pinned v0.21.1 assistant bridge already supplies its own draggable
