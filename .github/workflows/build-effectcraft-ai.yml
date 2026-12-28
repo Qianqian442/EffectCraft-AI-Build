@@ -2717,7 +2717,7 @@ jobs:
           compatible = [row for row in entries if row.get("status") == "compatible"]
           generated = [row for row in compatible if row.get("compatibility_kind") == "skia-sksl-compiled-naga-wgsl-translation"]
           assert batch["am_native_effects_added"] >= 20, batch
-          assert batch["capcraft_naga_accepted"] >= 20, cap_batch
+          assert cap_batch["capcraft_naga_accepted"] >= 20, cap_batch
           assert len(batch["am_source_ids"]) == batch["am_native_effects_added"], batch
           assert len(cap_batch["capcraft_packages"]) == cap_batch["capcraft_naga_accepted"], cap_batch
           assert len(generated) == cap_batch["capcraft_naga_accepted"], (len(generated), cap_batch)
