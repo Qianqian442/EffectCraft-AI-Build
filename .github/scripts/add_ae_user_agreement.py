@@ -60,11 +60,12 @@ fn effectcraft_ae_user_agreement(ctx: &egui::Context, session: &effectcraft_engi
     }
     // Keep the dialog within 85% of the available screen height. The text scrolls
     // independently; the decision row is outside the ScrollArea and stays visible.
-    let width = screen.width().min(440.0);
-    let height = (screen.height() * 0.85).min(screen.height());
+    let width = (screen.width() * 0.90).min(440.0).max(180.0_f32.min(screen.width() - 16.0));
+    let height = (screen.height() * 0.85).min(620.0).max(160.0_f32.min(screen.height() - 16.0));
     let body_height = (height - 132.0).max(56.0);
     let position = screen.center() - egui::vec2(width * 0.5, height * 0.5);
     let error_id = egui::Id::new("ae-user-agreement-save-error");
+    let read_id = egui::Id::new("ae-user-agreement-read-to-end");
     let save_error = ctx.data(|data| data.get_temp::<String>(error_id)).unwrap_or_default();
     let mut accepted = false;
     let mut rejected = false;
@@ -82,12 +83,23 @@ fn effectcraft_ae_user_agreement(ctx: &egui::Context, session: &effectcraft_engi
                 ui.vertical(|ui| {
                     ui.heading("Ae 用户协议");
                     ui.separator();
-                    egui::ScrollArea::vertical()
+                    let scroll_output = egui::ScrollArea::vertical()
+                        .id_salt("ae-user-agreement-text")
                         .max_height(body_height)
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
-                            ui.label(AE_USER_AGREEMENT_TEXT);
+                            ui.add(egui::Label::new(AE_USER_AGREEMENT_TEXT).wrap());
                         });
+                    let reached_end = scroll_output.content_size.y <= scroll_output.inner_rect.height() + 2.0
+                        || scroll_output.state.clamped_offset().y + scroll_output.inner_rect.height()
+                            >= scroll_output.content_size.y - 4.0;
+                    if reached_end {
+                        ctx.data_mut(|data| data.insert_temp(read_id, true));
+                    }
+                    let has_read = ctx.data(|data| data.get_temp::<bool>(read_id).unwrap_or(false));
+                    if !has_read {
+                        ui.label(egui::RichText::new("请向下滚动至协议末尾，再点击同意。").weak().small());
+                    }
                     if !save_error.is_empty() {
                         ui.colored_label(egui::Color32::LIGHT_RED, &save_error);
                     }
@@ -96,7 +108,7 @@ fn effectcraft_ae_user_agreement(ctx: &egui::Context, session: &effectcraft_engi
                         if ui.button("不同意").clicked() {
                             rejected = true;
                         }
-                        if ui.button("同意并继续").clicked() {
+                        if ui.add_enabled(has_read, egui::Button::new("同意并继续")).clicked() {
                             match session.config.as_ref() {
                                 Some(store) => match store.write(AE_USER_AGREEMENT_KEY, "accepted") {
                                     Ok(()) => accepted = true,
