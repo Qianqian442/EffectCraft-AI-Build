@@ -140,7 +140,7 @@ def patch_effect_host_time_range(effectcraft: Path) -> None:
                 break
     if end is None:
         raise SystemExit("FxHost::original implementation has an unterminated body")
-    host_source = host_source[:end] + "\\n\\n" + method + host_source[end:]
+    host_source = host_source[:end] + "\n\n" + method + host_source[end:]
     host_path.write_text(host_source, encoding="utf-8")
 
 
