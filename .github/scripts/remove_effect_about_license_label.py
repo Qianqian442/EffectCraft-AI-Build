@@ -41,7 +41,7 @@ def patch_am_details_source(source: str) -> str:
     anchor = "@Composable\ninternal fun AddedEffectDialogs("
     if source.count(anchor) != 1:
         raise SystemExit("AM effect details cleanup: AddedEffectDialogs anchor changed")
-    return source.replace(anchor, f"// {AM_MARKER}\\n" + anchor, 1)
+    return source.replace(anchor, f"// {AM_MARKER}\n" + anchor, 1)
 
 
 def main() -> None:
