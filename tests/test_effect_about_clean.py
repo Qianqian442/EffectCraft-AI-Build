@@ -52,7 +52,7 @@ class EffectAboutCleanTests(unittest.TestCase):
         self.assertIn("added_effect_version", patched)
         self.assertIn("definition.description", patched)
         self.assertIn("AE_AM_EFFECT_DETAILS_NO_SOURCE_LABELS_V1", patched)
-        self.assertIn("// AE_AM_EFFECT_DETAILS_NO_SOURCE_LABELS_V1\\n@Composable", patched)
+        self.assertIn("// AE_AM_EFFECT_DETAILS_NO_SOURCE_LABELS_V1\n@Composable", patched)
         self.assertEqual(MODULE.patch_am_details_source(patched), patched)
 
 
