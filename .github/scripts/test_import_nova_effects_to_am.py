@@ -23,6 +23,14 @@ class AMEffectDisplayLabelTests(unittest.TestCase):
         self.assertEqual(module.clean_effect_ui_description("此效果为第三方移植版本"), "")
 
 
+class AMEffectDisplayLabelTests(unittest.TestCase):
+    def test_names_categories_and_descriptions_hide_source_badges(self):
+        self.assertEqual(module.clean_effect_ui_name("Nova · 柔光（移植）", "nova.effect.softglow"), "柔光")
+        self.assertEqual(module.clean_effect_ui_label("【第三方】色彩校正"), "色彩校正")
+        self.assertEqual(module.clean_effect_ui_label("开源", "其他"), "其他")
+        self.assertEqual(module.clean_effect_ui_description("此效果为第三方移植版本"), "")
+
+
 class AMParameterSchemaTests(unittest.TestCase):
     def test_xml_aarrggbb_stays_aarrggbb(self):
         self.assertEqual(module.color_value("#80402010"), "#80402010")
