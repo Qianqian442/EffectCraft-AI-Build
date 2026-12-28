@@ -26,6 +26,11 @@ class NovaEffectUiLabelsTests(unittest.TestCase):
             AM.clean_effect_ui_name("Nova · 高斯模糊 (blur)", "org.nova.blur"),
             "高斯模糊",
         )
+        self.assertEqual(AM.clean_effect_ui_label("开源 · 高斯模糊"), "高斯模糊")
+        self.assertEqual(AM.clean_effect_ui_label("高斯模糊（第三方）"), "高斯模糊")
+        self.assertEqual(AM.clean_effect_ui_label("版权 - 高斯模糊"), "高斯模糊")
+        self.assertEqual(CAP.clean_effect_display_label("移植 · 高斯模糊"), "高斯模糊")
+        self.assertEqual(CAP.clean_effect_display_label("高斯模糊 (open source)"), "高斯模糊")
         self.assertEqual(
             AM.clean_effect_ui_description("该效果需要单独授权实现，且并非来源效果逐像素复刻。"),
             "",
@@ -69,6 +74,9 @@ class NovaEffectUiLabelsTests(unittest.TestCase):
         self.assertNotIn('"author": "Nova effect catalogue metadata"', builder)
         self.assertNotIn('"Nova · " + CATEGORY_NAMES', am_importer)
         self.assertIn('description = "该效果当前暂不可用。"', am_importer)
+        self.assertIn('category_label = clean_effect_ui_label(category_label, "其他效果")', am_importer)
+        self.assertIn('target["name"] = clean_effect_ui_name(target["name"], source_id)', am_importer)
+        self.assertIn("display_name = clean_effect_display_label(display_name)", cap_importer)
         self.assertIn('"availability_note": "可用" if adapter_package else "暂不可用"', cap_importer)
         self.assertEqual(cap_importer.count('Text("NOVA"'), 2)  # legacy migration matcher and fail-closed guard
 
