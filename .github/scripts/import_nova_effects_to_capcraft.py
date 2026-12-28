@@ -332,7 +332,7 @@ def main() -> int:
             raise SystemExit(f"{source_id}: missing localized browser name/category")
         mapping = crosswalk.get(source_id)
         display_name = str(mapping.get("name_zh") if mapping else name).strip()
-        display_name = re.sub(r"^Nova\s*[·:：-]\s*", "", display_name, flags=re.IGNORECASE)
+        display_name = clean_effect_display_label(display_name)
         adapter_id = None
         adapter_package = None
         generated_adapter = False
