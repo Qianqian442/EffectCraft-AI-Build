@@ -78,7 +78,7 @@ fn ae_user_agreement_gate(app: &mut EffectcraftApp, ctx: &egui::Context) -> bool
     let size = egui::vec2(width, height);
     let mut accepted = false;
     let mut declined = false;
-    let mut save_error: Option<String> = None;
+    let save_error = app.ui.status.strip_prefix("协议状态保存失败：").map(str::to_owned);
 
     // Dim the complete viewport. The editor draw call is skipped until acceptance,
     // so no underlying editor control can receive input while this gate is visible.
@@ -138,9 +138,14 @@ fn ae_user_agreement_gate(app: &mut EffectcraftApp, ctx: &egui::Context) -> bool
     }
     if accepted {
         match config.write("ae-user-agreement.accepted", "v1\n") {
-            Ok(()) => return true,
+            Ok(()) => {
+                if app.ui.status.starts_with("协议状态保存失败：") {
+                    app.ui.status.clear();
+                }
+                return true;
+            },
             Err(error) => {
-                save_error = Some(format!("保存协议状态失败，请重试：{error}"));
+                app.ui.status = format!("协议状态保存失败：{error}");
                 // Repaint immediately so the failure is visible and acceptance is not lost.
                 ctx.request_repaint();
             }
