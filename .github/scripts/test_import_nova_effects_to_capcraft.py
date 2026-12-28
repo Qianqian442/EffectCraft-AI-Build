@@ -13,6 +13,13 @@ module = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(module)
 
 
+class CapCraftDisplayLabelTests(unittest.TestCase):
+    def test_effect_name_and_category_hide_provenance_badges(self):
+        self.assertEqual(module.clean_effect_display_label("Nova · 柔光（移植）"), "柔光")
+        self.assertEqual(module.clean_effect_display_label("Open Source: Color"), "Color")
+        self.assertEqual(module.clean_effect_display_label("第三方", "其他"), "其他")
+
+
 class CapCraftAdjustmentTests(unittest.TestCase):
     def test_native_adjustment_keeps_all_numeric_effect_parameters(self):
         source = (
