@@ -14,6 +14,22 @@ runtime = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(runtime)
 
 
+class EffectDisplayLabelTests(unittest.TestCase):
+    def test_removes_provenance_badges_without_changing_formal_name(self):
+        cases = {
+            "Nova · 柔光 [开源]": "柔光",
+            "【第三方】色彩校正": "色彩校正",
+            "Ported: Glitch": "Glitch",
+            "Soft Glow - Copyright": "Soft Glow",
+        }
+        for raw, expected in cases.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(runtime.clean_effect_display_label(raw), expected)
+
+    def test_source_only_category_uses_neutral_fallback(self):
+        self.assertEqual(runtime.clean_effect_display_label("第三方", "其他效果"), "其他效果")
+
+
 class CheckboxMetadataAdapterTests(unittest.TestCase):
     def test_checkbox_tag_is_retained_in_catalog_metadata(self):
         node = ET.fromstring('<checkbox id="enabled" default="true" label="Enable"/>')
