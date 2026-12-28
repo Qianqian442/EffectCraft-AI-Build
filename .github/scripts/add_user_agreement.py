@@ -42,6 +42,13 @@ def patch_source(source: str) -> str:
     if MARKER in source:
         return source
 
+    use_anchor = "use super::clock::AppClock;\\n"
+    config_import = "use effectcraft_engine::config::ConfigStore;\\n"
+    if config_import not in source:
+        if source.count(use_anchor) != 1:
+            raise SystemExit("Ae user agreement: could not locate the app module import anchor")
+        source = source.replace(use_anchor, config_import + use_anchor, 1)
+
     old_ui = """    /// Draw one UI pass through `draw`.
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.draw(ui, frame);
@@ -213,6 +220,7 @@ def main() -> None:
     checked = path.read_text(encoding="utf-8")
     required = (
         MARKER,
+        "use effectcraft_engine::config::ConfigStore;",
         'config.read("ae-user-agreement.accepted")',
         'config.write("ae-user-agreement.accepted", "v1\\n")',
         'egui::ScrollArea::vertical()',
