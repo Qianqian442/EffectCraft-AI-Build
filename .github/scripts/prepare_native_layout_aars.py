@@ -782,16 +782,17 @@ def locate_ae_source_root() -> Path:
 
 def self_test_absentmotion_application_metadata() -> None:
     """Ensure app-only dependency metadata is removed from the AAR DSL."""
-    source = (
-        "android {\\n"
-        "    namespace = \\\"app.absentmotion\\\"\\n"
-        "    dependenciesInfo {\\n"
-        "        includeInApk = false\\n"
-        "        includeInBundle = false\\n"
-        "    }\\n"
-        "    buildFeatures {\\n        buildConfig = true\\n    }\\n"
-        "}\\n"
-    )
+    source = """android {
+    namespace = "app.absentmotion"
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+    buildFeatures {
+        buildConfig = true
+    }
+}
+"""
     patched = remove_block(
         source,
         "    dependenciesInfo {",
@@ -799,9 +800,8 @@ def self_test_absentmotion_application_metadata() -> None:
     )
     if "dependenciesInfo" in patched or "includeInApk" in patched or "includeInBundle" in patched:
         raise AssertionError("application dependency metadata remained in the AAR DSL")
-    if "namespace = \\\"app.absentmotion\\\"" not in patched or "buildConfig = true" not in patched:
+    if 'namespace = "app.absentmotion"' not in patched or "buildConfig = true" not in patched:
         raise AssertionError("removing dependency metadata damaged unrelated Android library settings")
-
 
 def main() -> None:
     self_test_cpp_runtime_packaging()
