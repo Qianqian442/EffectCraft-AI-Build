@@ -281,8 +281,8 @@ def main() -> int:
         seen.add(source_id)
         category = str(item.get("category_label") or "").strip()
         name = str(item.get("name_zh") or item.get("name") or "").strip()
-        category = re.sub(r"^Nova\\s*[·:：-]\\s*", "", category, flags=re.IGNORECASE)
-        name = re.sub(r"^Nova\\s*[·:：-]\\s*", "", name, flags=re.IGNORECASE)
+        category = re.sub(r"^Nova\s*[·:：-]\s*", "", category, flags=re.IGNORECASE)
+        name = re.sub(r"^Nova\s*[·:：-]\s*", "", name, flags=re.IGNORECASE)
         if not category or not name:
             raise SystemExit(f"{source_id}: missing localized browser name/category")
         mapping = crosswalk.get(source_id)
