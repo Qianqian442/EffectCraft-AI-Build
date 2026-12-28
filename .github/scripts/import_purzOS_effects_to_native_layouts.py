@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Port twelve MIT purzOS OFX algorithms into native AM SkSL and CapCraft WGSL packages."""
+"""Port twelve MIT effect algorithms into native AM SkSL and CapCraft WGSL packages."""
 from __future__ import annotations
 
 import json
@@ -30,7 +30,7 @@ EFFECTS = [
     {
         "slug":"pixel-sort","name":"局部像素排序","category":"像素与绘制",
         "description":"对邻近像素按亮度排序，提供横向或纵向方向、阈值及反向控制。移动端使用短邻域排序以控制渲染开销。",
-        "aliases":["Pixel Sort","像素排序","purzOS OFX"],
+        "aliases":["Pixel Sort","像素排序"],
         "params":[("direction","排序方向",0,1,0,1),("threshold","亮度阈值",0,1,0.5,0.01),("descending","反向排序",0,1,0,1),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn luma_p(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.299, 0.587, 0.114)); }
@@ -79,7 +79,7 @@ half4 main(float2 coord) {
     {
         "slug":"bloom","name":"柔光泛光","category":"光效",
         "description":"提取高光区域并向周围扩散，形成可调阈值、半径与强度的柔光泛光。",
-        "aliases":["Bloom","辉光","purzOS OFX"],
+        "aliases":["Bloom","辉光"],
         "params":[("threshold","高光阈值",0,1,0.6,0.01),("radius","扩散半径",1,80,12,1),("intensity","泛光强度",0,4,1,0.01),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn effect(uv: vec2<f32>) -> vec4<f32> {
@@ -109,7 +109,7 @@ half4 main(float2 coord) {
     {
         "slug":"chromatic-aberration","name":"镜头色差","category":"镜头与扭曲",
         "description":"沿画面中心向外分离红蓝通道，边缘色散更明显。",
-        "aliases":["Chromatic Aberration","色差","purzOS OFX"],
+        "aliases":["Chromatic Aberration","色差"],
         "params":[("amount","色散幅度",0,80,14,0.1),("edge_bias","边缘递增",0.2,5,2,0.01),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn effect(uv: vec2<f32>) -> vec4<f32> {
@@ -134,7 +134,7 @@ half4 main(float2 coord) {
     {
         "slug":"gradient-map","name":"三段渐变映射","category":"颜色校正",
         "description":"按画面亮度将阴影、中间调和高光映射到三段颜色渐变。",
-        "aliases":["Gradient Map","渐变映射","purzOS OFX"],
+        "aliases":["Gradient Map","渐变映射"],
         "params":[("low_r","阴影红色",0,1,0.08,0.01),("low_g","阴影绿色",0,1,0.04,0.01),("low_b","阴影蓝色",0,1,0.2,0.01),("mid_r","中间红色",0,1,0.7,0.01),("mid_g","中间绿色",0,1,0.2,0.01),("mid_b","中间蓝色",0,1,0.5,0.01),("high_r","高光红色",0,1,1,0.01),("high_g","高光绿色",0,1,0.8,0.01),("high_b","高光蓝色",0,1,0.2,0.01),("contrast","亮度对比",0.1,3,1,0.01),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn lum(c:vec3<f32>)->f32{return dot(c,vec3<f32>(0.299,0.587,0.114));}
@@ -158,7 +158,7 @@ half4 main(float2 coord){
     {
         "slug":"duotone","name":"双色油墨","category":"颜色校正",
         "description":"将亮度映射到阴影色与高光色之间，可控制亮度平衡与对比度。",
-        "aliases":["Duotone","双色调","purzOS OFX"],
+        "aliases":["Duotone","双色调"],
         "params":[("shadow_r","阴影红色",0,1,0.08,0.01),("shadow_g","阴影绿色",0,1,0.04,0.01),("shadow_b","阴影蓝色",0,1,0.22,0.01),("high_r","高光红色",0,1,1,0.01),("high_g","高光绿色",0,1,0.72,0.01),("high_b","高光蓝色",0,1,0.38,0.01),("contrast","对比度",0.1,3,1,0.01),("gamma","亮度平衡",0.2,3,1,0.01),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn lum(c:vec3<f32>)->f32{return dot(c,vec3<f32>(0.299,0.587,0.114));}
@@ -176,7 +176,7 @@ half4 main(float2 coord){half4 c=image.eval(coord);float3 sh=float3(shadow_r,sha
     {
         "slug":"halation","name":"胶片卤化光晕","category":"光效",
         "description":"提取高亮区域并扩散为带有暖色的胶片光晕。",
-        "aliases":["Halation","胶片光晕","purzOS OFX"],
+        "aliases":["Halation","胶片光晕"],
         "params":[("threshold","高光阈值",0,1.5,0.65,0.01),("amount","光晕强度",0,4,0.8,0.01),("radius","光晕半径",1,80,18,1),("warmth","暖色程度",0,1,0.7,0.01),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn effect(uv:vec2<f32>)->vec4<f32>{
@@ -196,7 +196,7 @@ half4 main(float2 coord){half4 c=image.eval(coord);float2 r=float2(radius);float
     {
         "slug":"twirl","name":"漩涡旋转","category":"镜头与扭曲",
         "description":"围绕画面中心旋转采样坐标，旋转角度随离中心距离平滑衰减。",
-        "aliases":["Twirl","Swirl","purzOS OFX"],
+        "aliases":["Twirl","Swirl"],
         "params":[("radius","旋涡半径",0.05,1.5,0.5,0.01),("angle","旋转角度",-720,720,180,1),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn effect(uv:vec2<f32>)->vec4<f32>{
@@ -213,7 +213,7 @@ half4 main(float2 coord){float2 uv=coord/size;float2 q=(uv-float2(0.5))*float2(s
     {
         "slug":"ripple","name":"池塘波纹","category":"镜头与扭曲",
         "description":"从指定中心向外传播正弦位移波，随距离衰减并可按时间循环。",
-        "aliases":["Ripple","水波纹","purzOS OFX"],
+        "aliases":["Ripple","水波纹"],
         "params":[("amplitude","波纹振幅",0,0.16,0.025,0.001),("frequency","波纹密度",1,40,12,0.1),("speed","传播速度",-8,8,1,0.01),("decay","距离衰减",0,6,1,0.01),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn effect(uv:vec2<f32>)->vec4<f32>{
@@ -230,7 +230,7 @@ half4 main(float2 coord){float2 uv=coord/size;float2 d=uv-float2(0.5);float r=le
     {
         "slug":"fisheye","name":"鱼眼镜头","category":"镜头与扭曲",
         "description":"将图像按半径进行桶形或枕形重映射，可调整畸变和画面放大。",
-        "aliases":["Fisheye","鱼眼","purzOS OFX"],
+        "aliases":["Fisheye","鱼眼"],
         "params":[("amount","镜头畸变",-0.8,1.8,0.35,0.01),("zoom","画面放大",0.5,2,1,0.01),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn effect(uv:vec2<f32>)->vec4<f32>{let q=(uv-vec2<f32>(0.5))*2.0;let r=dot(q,q);let p=vec2<f32>(0.5)+q*(1.0+params.amount*r)/(2.0*params.zoom);let v=sample(clamp(p,vec2<f32>(0),vec2<f32>(1)));return mix(sample(uv),v,clamp(params.blend/100.0,0.0,1.0));}
@@ -242,7 +242,7 @@ half4 main(float2 coord){float2 uv=coord/size;float2 q=(uv-float2(0.5))*2.0;floa
     {
         "slug":"bulge","name":"局部膨胀","category":"镜头与扭曲",
         "description":"在指定中心形成局部放大或收缩的镜头效果。",
-        "aliases":["Bulge","膨胀","purzOS OFX"],
+        "aliases":["Bulge","膨胀"],
         "params":[("center_x","中心横向位置",0,1,0.5,0.001),("center_y","中心纵向位置",0,1,0.5,0.001),("radius","影响半径",0.02,1,0.35,0.01),("strength","膨胀强度",-1,1,0.45,0.01),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn effect(uv:vec2<f32>)->vec4<f32>{let center=vec2<f32>(params.center_x,params.center_y);let d=uv-center;let r=length(d);let t=clamp(1.0-r/max(params.radius,0.001),0.0,1.0);let p=center+d*(1.0-params.strength*t*t);let v=sample(clamp(p,vec2<f32>(0),vec2<f32>(1)));return mix(sample(uv),v,clamp(params.blend/100.0,0.0,1.0));}
@@ -254,7 +254,7 @@ half4 main(float2 coord){float2 uv=coord/size;float2 center=float2(center_x,cent
     {
         "slug":"mosaic","name":"几何马赛克","category":"像素与绘制",
         "description":"将图像重采样为规则色块，可选择方形、圆形和菱形网格。",
-        "aliases":["Mosaic","马赛克","purzOS OFX"],
+        "aliases":["Mosaic","马赛克"],
         "params":[("cell_size","色块大小",2,80,10,1),("shape","色块形状",0,2,0,1),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn effect(uv:vec2<f32>)->vec4<f32>{let px=uv*frame.size;let size=max(params.cell_size,2.0);let base=floor(px/size)*size;let center=(base+vec2<f32>(size*0.5))/frame.size;let local=fract(px/size)-vec2<f32>(0.5);let inside=select(select(abs(local.x)+abs(local.y)<=0.5,length(local)<=0.5,params.shape<1.5),true,params.shape<0.5);let v=sample(clamp(center,vec2<f32>(0),vec2<f32>(1)));return mix(sample(uv),v,clamp(params.blend/100.0,0.0,1.0)*select(0.0,1.0,inside));}
@@ -266,7 +266,7 @@ half4 main(float2 coord){float2 base=floor(coord/max(cell_size,2.0))*max(cell_si
     {
         "slug":"posterize","name":"色阶压缩","category":"颜色校正",
         "description":"按通道减少颜色阶数，制作复古硬件和印刷海报效果。",
-        "aliases":["Posterize","色调分离","purzOS OFX"],
+        "aliases":["Posterize","色调分离"],
         "params":[("levels","颜色阶数",2,32,5,1),("dither","抖动强度",0,1,0,0.01),("blend","混合强度",0,100,100,1)],
         "wgsl":r"""
 fn hash_p(p:vec2<f32>)->f32{let q=fract(p*vec2<f32>(123.34,456.21));return fract(q.x*q.y*45.32);}
@@ -342,7 +342,7 @@ def am_json(effect: dict) -> dict:
         "name":effect["name"],
         "category":am_categories[effect["category"]],
         "description":effect["description"],
-        "aliases":[alias for alias in effect["aliases"] if alias != "purzOS OFX"],
+        "aliases":list(effect["aliases"]),
         "author":"内置",
         "licence":"MIT",
         "source":UPSTREAM,
