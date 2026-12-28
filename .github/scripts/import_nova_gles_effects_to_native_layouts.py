@@ -34,6 +34,7 @@ SKSL_TO_WGSL_TYPES = {
     "bool2": "vec2<bool>", "bool3": "vec3<bool>", "bool4": "vec4<bool>",
     "float2x2": "mat2x2<f32>", "float3x3": "mat3x3<f32>", "float4x4": "mat4x4<f32>",
     "half2": "vec2<f32>", "half3": "vec3<f32>", "half4": "vec4<f32>", "half": "f32",
+    "float": "f32", "int": "i32", "uint": "u32",
 }
 PARAM_SYMBOL_ALIASES = {
     "sample": "novaSample", "smooth": "novaSmooth", "length": "novaLength",
@@ -267,7 +268,12 @@ def capcraft_param_id(value: str) -> str:
     value = re.sub(r"[^A-Za-z0-9_]+", "_", value).strip("_").lower() or "param"
     if not value[0].isalpha():
         value = "p_" + value
-    if value in {"index", "intensity"}:
+    # WGSL reserves these identifiers; prefix them rather than emitting invalid fields.
+    if value in {"index", "intensity", "type", "let", "var", "fn", "struct", "override",
+                 "const", "const_assert", "for", "while", "loop", "if", "else",
+                 "switch", "case", "default", "return", "break", "continue",
+                 "discard", "enable", "requires", "true", "false", "sampler",
+                 "texture", "ptr", "private", "workgroup", "uniform", "storage"}:
         value = "p_" + value
     return value
 
@@ -361,8 +367,44 @@ def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[di
     source = re.sub(r"\bdFdx\b", "dpdx", source)
     source = re.sub(r"\bdFdy\b", "dpdy", source)
     source = re.sub(r"\binversesqrt\b", "inverseSqrt", source)
-    source = re.sub(r"vec4<f32>\s+fragColor\s*=\s*vec4<f32>\(0\.0\)\s*;",
-                    "var fragColor = vec4<f32>(0.0);", source)
+
+    # SkSL uses C-style declarations; WGSL requires typed parameters and explicit
+    # local declarations. Use var conservatively because shader helpers may mutate
+    # accumulators and output variables after their first assignment.
+    wgsl_type = r"(?:f32|i32|u32|bool|vec[234]<\s*(?:f32|i32|u32|bool)\s*>|mat[234]x[234]<\s*f32\s*>)"
+
+    def convert_function(match: re.Match[str]) -> str:
+        indent, result_type, name, raw_args = match.groups()
+        args = []
+        if raw_args.strip():
+            for raw_arg in raw_args.split(","):
+                item = raw_arg.strip()
+                parsed = re.fullmatch(rf"({wgsl_type})\s+([A-Za-z_]\w*)", item)
+                if not parsed:
+                    raise ValueError(f"unsupported WGSL helper-function parameter: {item!r}")
+                arg_type, arg_name = parsed.groups()
+                args.append(f"{arg_name}: {arg_type}")
+        return f"{indent}fn {name}({', '.join(args)}) -> {result_type} {{"
+
+    source, function_count = re.subn(
+        rf"(?m)^(\s*)({wgsl_type})\s+([A-Za-z_]\w*)\s*\(([^()\n]*)\)\s*\{{",
+        convert_function,
+        source,
+    )
+
+    def convert_local(match: re.Match[str]) -> str:
+        return f"var {match.group('name')}: {match.group('type')} ="
+
+    source, local_count = re.subn(
+        rf"(?<![A-Za-z0-9_.])(?P<type>{wgsl_type})\s+(?P<name>[A-Za-z_]\w*)\s*=",
+        convert_local,
+        source,
+    )
+    if re.search(r"(?m)^\s*(?:f32|i32|u32|bool|vec[234]<[^>]+>)\s+[A-Za-z_]\w*\s*=", source):
+        raise ValueError("unconverted C-style local declaration remains in WGSL output")
+    if re.search(r"(?m)^\s*(?:f32|i32|u32|vec[234]<[^>]+>)\s+[A-Za-z_]\w*\s*\(", source):
+        raise ValueError("unconverted C-style helper function remains in WGSL output")
+
     fields = ", ".join(f"{p['id']}: f32" for p in scalar_params) or "_unused: f32"
     wgsl = f"struct Params {{ {fields} }}\n" + source.strip() + "\n"
     if "image.eval" in wgsl or "uniform " in wgsl or "half4" in wgsl or re.search(r"\b(?:uSize|uTime)\b", wgsl):
@@ -646,6 +688,32 @@ void main() {
     assert "let coord = uv * frame.size;" in wgsl
     assert "sample(((acScreenNorm) * frame.size) / frame.size)" in wgsl
     assert flat[0]["id"] == "strength"
+
+    # Exercise helper functions, typed arguments, mutable locals, scalar casts,
+    # and WGSL-reserved parameter names seen in the rejected batch shaders.
+    helper_sksl = """uniform shader image;
+uniform float2 size;
+uniform float time;
+half4 main(float2 coord) {
+  float2 acScreenNorm = coord / size;
+  float strength = 1.0;
+  float4 color = image.eval(acScreenNorm * size);
+  color.rgb = color.rgb * strength;
+  return half4(color);
+}
+float hash21(float2 p) {
+  float value = dot(p, float2(127.1, 311.7));
+  return fract(sin(value) * 43758.5453);
+}
+"""
+    helper_wgsl, _ = convert_sksl_to_wgsl(helper_sksl, [
+        {"id": "type", "label": "类型", "type": "float", "default": 1.0, "min": 0.0, "max": 2.0}
+    ])
+    assert "fn hash21(p: vec2<f32>) -> f32" in helper_wgsl, helper_wgsl
+    assert "var value: f32 =" in helper_wgsl, helper_wgsl
+    assert "var color: vec4<f32> =" in helper_wgsl, helper_wgsl
+    assert "p_type: f32" in helper_wgsl, helper_wgsl
+    assert "float hash21" not in helper_wgsl and "float value =" not in helper_wgsl
 
     colour_param = param_to_am({
         "id": "tint", "name": "Tint", "type": "color",
