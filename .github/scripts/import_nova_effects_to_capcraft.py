@@ -226,7 +226,7 @@ private fun rememberNovaEffectCards(): List<NovaEffectCard> {
                     adapter != null && current == adapter.id,
                     onClick = {
                         if (adapter != null) apply(adapter)
-                        else vm.message = "该效果已收录，原生渲染适配尚未完成，暂不可应用。"
+                        else vm.message = "该效果当前暂不可用。"
                     },
                 ) {
                     Box(
