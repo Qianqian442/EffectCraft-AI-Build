@@ -2053,6 +2053,7 @@ jobs:
       - name: Remove source and license labels from effect details
         env:
           EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
         run: |
           python3 -m py_compile build-assets/.github/scripts/remove_effect_about_license_label.py
           python3 -m unittest discover -s build-assets/tests -p 'test_effect_about_clean.py'
@@ -2062,6 +2063,10 @@ jobs:
           grep -Fq 'AE_EFFECT_ABOUT_NO_SOURCE_LABELS_V1' "$ABOUT_RS"
           grep -Fq 'crate::i18n::effects::name(spec.id, spec.name)' "$ABOUT_RS"
           grep -Fq 'crate::i18n::effects::category(spec.category)' "$ABOUT_RS"
+          AM_DETAILS="$ABSENTMOTION_DIR/shared/kotlin/app/absentmotion/ui/editor/effects/AddedEffectDialogs.kt"
+          grep -Fq 'AE_AM_EFFECT_DETAILS_NO_SOURCE_LABELS_V1' "$AM_DETAILS"
+          ! grep -Fq 'effect.author.isNotBlank()' "$AM_DETAILS"
+          ! grep -Fq 'effect.licence.isNotBlank()' "$AM_DETAILS"
 
       - name: Remove source badges from Nova effect names and categories
         run: |
