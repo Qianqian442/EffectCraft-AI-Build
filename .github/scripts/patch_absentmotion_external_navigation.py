@@ -69,6 +69,34 @@ def patch_help(root: Path) -> None:
     print("Patched HelpScreen: bundled/local help remains; external browser jumps are blocked.")
 
 
+def patch_update_offer_content(root: Path) -> None:
+    path = root / "shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt"
+    source = path.read_text(encoding="utf-8")
+    if MARKER in source:
+        return
+    source = replace_exact(
+        source,
+        "internal fun UpdateOfferContent(available: UpdateAnswer.Available, installed: String, metered: Boolean, sourceLabel: String?, onChangelog: () -> Unit, onLater: () -> Unit, onDownload: () -> Unit) {",
+        "internal fun UpdateOfferContent(available: UpdateAnswer.Available, installed: String, metered: Boolean, sourceLabel: String?, onChangelog: (() -> Unit)? = null, onLater: () -> Unit, onDownload: () -> Unit) {",
+        "make external changelog action optional",
+    )
+    source = replace_exact(
+        source,
+        "        DialogPill(stringResource(R.string.update_changelog), primary = false, onClick = onChangelog)\\n",
+        "        onChangelog?.let { DialogPill(stringResource(R.string.update_changelog), primary = false, onClick = it) }\\n",
+        "hide changelog button when external navigation is disabled",
+    )
+    source = source.replace(
+        "@Composable\\ninternal fun UpdateOfferContent(",
+        "// " + MARKER + ": the external changelog action is optional and hidden when disabled.\\n@Composable\\ninternal fun UpdateOfferContent(",
+        1,
+    )
+    if "onChangelog: (() -> Unit)? = null" not in source or "onChangelog?.let" not in source:
+        raise SystemExit("UpdateOfferContent changelog callback was not made optional.")
+    path.write_text(source, encoding="utf-8")
+    print("Patched UpdateOfferContent: the external changelog button is hidden when no in-app action is available.")
+
+
 def patch_update_dialog(root: Path) -> None:
     path = root / "android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt"
     source = path.read_text(encoding="utf-8")
@@ -129,6 +157,10 @@ def audit(root: Path) -> None:
     for item in matches:
         print("  " + item)
     # Known user-facing web entry points patched above must not regress.
+    update_check = (root / "shared/kotlin/app/absentmotion/ui/home/UpdateCheck.kt").read_text(encoding="utf-8")
+    if MARKER not in update_check or "onChangelog?.let" not in update_check:
+        raise SystemExit("UpdateCheck still requires or displays an external changelog callback.")
+
     for relative in (
         "android/src/main/kotlin/app/absentmotion/ui/home/HelpScreen.kt",
         "android/src/main/kotlin/app/absentmotion/ui/home/UpdateDialog.kt",
@@ -146,6 +178,7 @@ def main() -> None:
     if not (root / "LICENSE").is_file() or not (root / "android/src/main/AndroidManifest.xml").is_file():
         raise SystemExit("AbsentMotion checkout is incomplete or missing its license/Android source.")
     patch_help(root)
+    patch_update_offer_content(root)
     patch_update_dialog(root)
     audit(root)
 
