@@ -82,13 +82,13 @@ def patch_update_offer_content(root: Path) -> None:
     )
     source = replace_exact(
         source,
-        "        DialogPill(stringResource(R.string.update_changelog), primary = false, onClick = onChangelog)\\n",
-        "        onChangelog?.let { DialogPill(stringResource(R.string.update_changelog), primary = false, onClick = it) }\\n",
+        "        DialogPill(stringResource(R.string.update_changelog), primary = false, onClick = onChangelog)\n",
+        "        onChangelog?.let { DialogPill(stringResource(R.string.update_changelog), primary = false, onClick = it) }\n",
         "hide changelog button when external navigation is disabled",
     )
     source = source.replace(
-        "@Composable\\ninternal fun UpdateOfferContent(",
-        "// " + MARKER + ": the external changelog action is optional and hidden when disabled.\\n@Composable\\ninternal fun UpdateOfferContent(",
+        "@Composable\ninternal fun UpdateOfferContent(",
+        "// " + MARKER + ": the external changelog action is optional and hidden when disabled.\n@Composable\ninternal fun UpdateOfferContent(",
         1,
     )
     if "onChangelog: (() -> Unit)? = null" not in source or "onChangelog?.let" not in source:
