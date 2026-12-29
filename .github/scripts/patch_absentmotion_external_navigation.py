@@ -80,12 +80,20 @@ def patch_update_offer_content(root: Path) -> None:
         "internal fun UpdateOfferContent(available: UpdateAnswer.Available, installed: String, metered: Boolean, sourceLabel: String?, onChangelog: (() -> Unit)? = null, onLater: () -> Unit, onDownload: () -> Unit) {",
         "make external changelog action optional",
     )
-    source = replace_exact(
-        source,
-        "        DialogPill(stringResource(R.string.update_changelog), primary = false, onClick = onChangelog)\n",
-        "        onChangelog?.let { DialogPill(stringResource(R.string.update_changelog), primary = false, onClick = it) }\n",
-        "hide changelog button when external navigation is disabled",
-    )
+    changelog_lines = [
+        line for line in source.splitlines()
+        if "DialogPill(stringResource(R.string.update_changelog)" in line
+        and "onClick = onChangelog" in line
+    ]
+    if len(changelog_lines) != 1:
+        raise SystemExit(
+            "hide changelog button when external navigation is disabled: "
+            f"expected one changelog action line, found {len(changelog_lines)}"
+        )
+    old_line = changelog_lines[0]
+    indent = old_line[:len(old_line) - len(old_line.lstrip())]
+    new_line = indent + "onChangelog?.let { DialogPill(stringResource(R.string.update_changelog), primary = false, onClick = it) }"
+    source = source.replace(old_line, new_line, 1)
     source = source.replace(
         "@Composable\ninternal fun UpdateOfferContent(",
         "// " + MARKER + ": the external changelog action is optional and hidden when disabled.\n@Composable\ninternal fun UpdateOfferContent(",
