@@ -7,6 +7,7 @@ remains the only launcher app; Activities are started explicitly by Ae.
 """
 from __future__ import annotations
 
+import ast
 import json
 import os
 import re
@@ -46,6 +47,26 @@ def self_test_native_compile_sdk() -> None:
         pass
     else:
         raise AssertionError("unexpected compileSdk API versions must fail closed")
+
+    # py_compile cannot detect a stale call to a renamed helper. Check every
+    # compileSdk helper call against the functions actually defined in this file.
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    defined = {
+        node.name for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    unresolved = {
+        node.func.id for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id.startswith("pin_compile_sdk_")
+        and node.func.id not in defined
+    }
+    if unresolved:
+        raise AssertionError(
+            "compileSdk helper calls reference undefined functions: "
+            + ", ".join(sorted(unresolved))
+        )
 
 
 def once(source: str, old: str, new: str, label: str) -> str:
@@ -371,7 +392,7 @@ def prepare_capcraft(root: Path) -> None:
 
     module = android / "app/build.gradle.kts"
     s = module.read_text(encoding="utf-8")
-    s = pin_compile_sdk_36(s, "CapCraft Android module")
+    s = pin_compile_sdk_37(s, "CapCraft Android module")
     s = once(s, "    alias(libs.plugins.android.application)\n",
              "    alias(libs.plugins.android.library)\n",
              "CapCraft app-to-library plugin")
@@ -543,7 +564,7 @@ def patch_ae_gradle_builder(builder: Path) -> None:
     s = s.replace('GRADLE_PLUGIN_VERSION = "8.7.3"', 'GRADLE_PLUGIN_VERSION = "9.4.1"', 1)
     if 'GRADLE_PLUGIN_VERSION = "9.4.1"' not in s:
         raise SystemExit("Ae Gradle plugin version could not be aligned with the native AAR toolchains.")
-    s = s.replace("compileSdk {target_sdk}", "compileSdk 36", 1)
+    s = s.replace("compileSdk {target_sdk}", "compileSdk 37", 1)
     s = s.replace(
         '    min_sdk = int(sdk.get("min_sdk_version", 21))',
         '    min_sdk = max(33, int(sdk.get("min_sdk_version", 21)))',
@@ -859,7 +880,7 @@ def main() -> None:
         },
         "host": {
             "min_sdk": 33,
-            "compile_sdk": 36,
+            "compile_sdk": 37,
             "gradle_plugin": "9.4.1",
             "gradle": "9.8.2",
         },
