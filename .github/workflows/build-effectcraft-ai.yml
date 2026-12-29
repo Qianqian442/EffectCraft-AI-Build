@@ -2825,7 +2825,7 @@ jobs:
           import re
           import subprocess
           version = subprocess.check_output(["rustc", "--version"], text=True)
-          match = re.search(r"rustc (\\d+)\\.(\\d+)\\.(\\d+)", version)
+          match = re.search(r"rustc (\d+)\.(\d+)\.(\d+)", version)
           if not match or tuple(map(int, match.groups())) < (1, 95, 0):
               raise SystemExit(f"EffectCraft requires Rust 1.95 or newer; found: {version.strip()}")
           print(f"EffectCraft MSRV check passed: {version.strip()}")
