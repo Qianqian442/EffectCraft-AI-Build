@@ -165,6 +165,7 @@ on:
       - '.github/scripts/import_nova_effects_to_capcraft.py'
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/scripts/install_nova_android_effect_runtime.py'
+      - 'vendor/effectcraft/crates/effects/src/plugin.rs'
       - 'vendor/effectcraft/crates/effects/src/nova_runtime.rs'
       - 'vendor/effectcraft/crates/effects/src/nova_runtime/gles.rs'
       - 'vendor/effectcraft/crates/render/src/fx_host.rs'
