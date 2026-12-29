@@ -299,7 +299,7 @@ def prepare_absentmotion(root: Path) -> None:
     version_file = root / "version.properties"
     if not version_file.is_file():
         raise SystemExit("AbsentMotion upstream version.properties is missing.")
-    version_match = re.search(r"(?m)^versionCode=(\\d+)\\s*$",
+    version_match = re.search(r"(?m)^versionCode=(\d+)\s*$",
                               version_file.read_text(encoding="utf-8"))
     if version_match is None:
         raise SystemExit("AbsentMotion upstream version.properties has no numeric versionCode.")
@@ -815,8 +815,8 @@ def add_build_config_version_code(source: str, version_code: int) -> str:
     """Keep upstream BuildConfig.VERSION_CODE available after app-to-AAR conversion."""
     if version_code <= 0:
         raise SystemExit(f"AbsentMotion versionCode must be positive, got {version_code}")
-    anchor = '        buildConfigField("boolean", "COMPATIBLE", "false")\\n'
-    field = f'        buildConfigField("int", "VERSION_CODE", "{version_code}")\\n'
+    anchor = '        buildConfigField("boolean", "COMPATIBLE", "false")\n'
+    field = f'        buildConfigField("int", "VERSION_CODE", "{version_code}")\n'
     if field in source:
         return source
     return once(source, anchor, anchor + field,
@@ -825,13 +825,13 @@ def add_build_config_version_code(source: str, version_code: int) -> str:
 
 def self_test_absentmotion_build_config_version_code() -> None:
     fixture = (
-        'android {\\n'
-        '    defaultConfig {\\n'
-        '        buildConfigField("boolean", "COMPATIBLE", "false")\\n'
-        '    }\\n'
-        '}\\n'
+        'android {\n'
+        '    defaultConfig {\n'
+        '        buildConfigField("boolean", "COMPATIBLE", "false")\n'
+        '    }\n'
+        '}\n'
     )
-    expected = '        buildConfigField("int", "VERSION_CODE", "72")\\n'
+    expected = '        buildConfigField("int", "VERSION_CODE", "72")\n'
     patched = add_build_config_version_code(fixture, 72)
     if expected not in patched:
         raise AssertionError("AbsentMotion library BuildConfig.VERSION_CODE was not preserved")
