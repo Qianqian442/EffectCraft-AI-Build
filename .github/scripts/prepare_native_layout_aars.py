@@ -296,6 +296,15 @@ def prepare_absentmotion(root: Path) -> None:
     )
     write_text(gradle_root, s)
 
+    version_file = root / "version.properties"
+    if not version_file.is_file():
+        raise SystemExit("AbsentMotion upstream version.properties is missing.")
+    version_match = re.search(r"(?m)^versionCode=(\\d+)\\s*$",
+                              version_file.read_text(encoding="utf-8"))
+    if version_match is None:
+        raise SystemExit("AbsentMotion upstream version.properties has no numeric versionCode.")
+    upstream_version_code = int(version_match.group(1))
+
     module = root / "android/build.gradle.kts"
     s = module.read_text(encoding="utf-8")
     s = pin_compile_sdk_37(s, "AbsentMotion Android module")
@@ -350,6 +359,7 @@ def prepare_absentmotion(root: Path) -> None:
         raise SystemExit("AbsentMotion still has application-only Gradle configuration.")
     if "buildConfig = true" not in s:
         raise SystemExit("AbsentMotion AAR needs generated BuildConfig fields.")
+    s = add_build_config_version_code(s, upstream_version_code)
     write_text(module, s)
 
     patch_manifest(root / "android/src/main/AndroidManifest.xml",
@@ -801,6 +811,39 @@ def locate_ae_source_root() -> Path:
     )
 
 
+def add_build_config_version_code(source: str, version_code: int) -> str:
+    """Keep upstream BuildConfig.VERSION_CODE available after app-to-AAR conversion."""
+    if version_code <= 0:
+        raise SystemExit(f"AbsentMotion versionCode must be positive, got {version_code}")
+    anchor = '        buildConfigField("boolean", "COMPATIBLE", "false")\\n'
+    field = f'        buildConfigField("int", "VERSION_CODE", "{version_code}")\\n'
+    if field in source:
+        return source
+    return once(source, anchor, anchor + field,
+                "AbsentMotion library BuildConfig.VERSION_CODE")
+
+
+def self_test_absentmotion_build_config_version_code() -> None:
+    fixture = (
+        'android {\\n'
+        '    defaultConfig {\\n'
+        '        buildConfigField("boolean", "COMPATIBLE", "false")\\n'
+        '    }\\n'
+        '}\\n'
+    )
+    expected = '        buildConfigField("int", "VERSION_CODE", "72")\\n'
+    patched = add_build_config_version_code(fixture, 72)
+    if expected not in patched:
+        raise AssertionError("AbsentMotion library BuildConfig.VERSION_CODE was not preserved")
+    if add_build_config_version_code(patched, 72) != patched:
+        raise AssertionError("AbsentMotion library version-code patch is not idempotent")
+    try:
+        add_build_config_version_code(fixture, 0)
+    except SystemExit:
+        pass
+    else:
+        raise AssertionError("non-positive AbsentMotion versionCode must fail closed")
+
 def self_test_absentmotion_application_metadata() -> None:
     """Ensure app-only dependency metadata is removed from the AAR DSL."""
     source = """android {
@@ -828,6 +871,7 @@ def main() -> None:
     self_test_cpp_runtime_packaging()
     self_test_native_compile_sdk()
     self_test_absentmotion_application_metadata()
+    self_test_absentmotion_build_config_version_code()
     workspace_root = locate_ae_source_root()
     verify_vendored_native_sources(workspace_root)
     absentmotion = Path(os.environ["ABSENTMOTION_DIR"]).resolve()
