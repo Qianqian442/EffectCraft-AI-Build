@@ -90,6 +90,9 @@ def main() -> None:
             raise SystemExit("AbsentMotion FileProvider was not isolated from the Ae/CapCraft providers.")
         if "res/xml/am_file_paths.xml" not in names:
             raise SystemExit("AbsentMotion namespaced FileProvider resource is missing from AAR.")
+        with zipfile.ZipFile(__import__("io").BytesIO(aar.read("classes.jar"))) as classes:
+            if "app/absentmotion/AeAbsentMotionFileProvider.class" not in classes.namelist():
+                raise SystemExit("AbsentMotion AAR is missing its unique embedded FileProvider subclass.")
     cc_report = verify_aar(
         cc_aar,
         "io/github/artcraftandroid/capcraft/MainActivity.class",
@@ -122,6 +125,9 @@ def main() -> None:
             raise SystemExit("CapCraft FileProvider was not isolated from the Ae/AM providers.")
         if "res/xml/capcraft_file_paths.xml" not in names:
             raise SystemExit("CapCraft namespaced FileProvider resource is missing from AAR.")
+        with zipfile.ZipFile(__import__("io").BytesIO(aar.read("classes.jar"))) as classes:
+            if "io/github/artcraftandroid/capcraft/AeCapCraftFileProvider.class" not in classes.namelist():
+                raise SystemExit("CapCraft AAR is missing its unique embedded FileProvider subclass.")
 
     dest = builder / "templates/gradle/libs"
     dest.mkdir(parents=True, exist_ok=True)
