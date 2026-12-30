@@ -3062,6 +3062,24 @@ jobs:
           print("Verified exhaustive GPU sprite dispatch; SphereLit safely falls back to CPU rendering.")
           PY
 
+          # Expose Nova parameter conversion to the sibling Nova runtime module in the
+          # actual checked-out EffectCraft v0.21.1 build source (not only vendor reference).
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("source/effectcraft/crates/effects/src/plugin.rs")
+          s = p.read_text()
+          old = "fn param_spec(p: &PluginParam) -> ParamSpec {"
+          new = "pub(crate) fn param_spec(p: &PluginParam) -> ParamSpec {"
+          if new not in s:
+              if s.count(old) != 1:
+                  raise SystemExit("Expected exactly one private param_spec in checked-out EffectCraft source")
+              s = s.replace(old, new, 1)
+              p.write_text(s)
+          if new not in p.read_text():
+              raise SystemExit("Nova param_spec visibility patch was not applied")
+          print("Verified Nova param_spec is crate-visible in the actual Android build source.")
+          PY
+
           rm -f output/*.apk output/*.tmp
           set -o pipefail
           bash build.sh -effectcraft -appname=Ae -appicon="$PWD/source/effectcraft/assets/ae-avatar.png" --noupdate 2>&1 | tee logs/effectcraft-build.log
