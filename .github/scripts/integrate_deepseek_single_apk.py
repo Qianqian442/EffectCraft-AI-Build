@@ -79,7 +79,7 @@ def main() -> None:
 """
         java_add = java_anchor + """        # EFFECTCRAFT_DEEPSEEK_SINGLE_APK_V1: both Kotlin components live in the host APK.
         ai_source = Path(os.environ["EFFECTCRAFT_AI_SOURCE"])
-        # Kotlin sources must be staged under src/main/kotlin, not src/main/java;\n        # javac compiles the generated Activity before it can resolve these classes.\n        ai_dir = java_dir.parents[2] / "kotlin" / Path(*pkg.split(".")) / "aiassistant"
+        # Kotlin sources must be staged under src/main/kotlin, not src/main/java;\n        # javac compiles the generated Activity before it can resolve these classes.\n        ai_dir = java_dir.parent / "kotlin" / Path(*pkg.split(".")) / "aiassistant"
         ai_dir.mkdir(parents=True, exist_ok=True)
         for ai_file in ("InferenceService.kt", "PluginManagerActivity.kt"):
             source_file = ai_source / ai_file
