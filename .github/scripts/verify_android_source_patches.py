@@ -235,14 +235,25 @@ def verify_android_project_interactions(root: Path, header: Path) -> None:
         raise SystemExit("The final toolbar must contain exactly one Export click handler.")
     community_position = max(header_source.find(token) for token in community_anchor_options if token in header_source)
     export_position = header_source.find("EFFECTCRAFT_ANDROID_EXPORT_TRAILING_LANE_V1")
-    layout_position = header_source.find("rx = native_layout_buttons(app, ui, p, rx, cy);")
     if header_source.count("EFFECTCRAFT_ANDROID_EXPORT_TRAILING_LANE_V1") != 1:
         raise SystemExit("The trailing Export lane marker must appear exactly once in the right-side toolbar.")
-    if not (community_position < export_position < layout_position):
-        raise SystemExit("Toolbar order must be 社群 → 导出 → AM/CapCraft/Ae layout buttons.")
+    if community_position >= export_position:
+        raise SystemExit("Export must remain immediately after the community pill in the right-side toolbar.")
+    # Layout switching belongs in Settings, never in the editor toolbar. The old
+    # toolbar-order assertion contradicted the Settings-only native layout design.
+    if "native_layout_buttons" in header_source:
+        raise SystemExit("Native layout buttons must not be inserted into the editor toolbar.")
+    settings_source = (root / "crates/ui-egui/src/panels/settings.rs").read_text(encoding="utf-8")
+    hooks_source = (root / "crates/ui-egui/src/hooks.rs").read_text(encoding="utf-8")
+    for token in ("AE_NATIVE_LAYOUT_SETTINGS_UI_V2", "native_layout_settings_ui(app, ui);", "native_layout_rects_valid"):
+        if token not in settings_source:
+            raise SystemExit("Settings-only native layout selector is incomplete: " + token)
+    for token in ("AE_NATIVE_LAYOUT_SETTINGS_UI_V2", "open_native_layout", "poll_native_layout_result"):
+        if token not in hooks_source:
+            raise SystemExit("Settings native layout Activity bridge is incomplete: " + token)
     if "export_left = (rx - 72.0).max(left + 8.0)" in header_source:
         raise SystemExit("The old left-of-workspaces export placement has regressed.")
-    print("Verified Export is positioned at the far right, immediately after the community pill, without changing its 64×26 size.")
+    print("Verified Export follows the community pill; native layout switching stays in Settings and outside the editor toolbar.")
     crash_guard = (
         "EFFECTCRAFT_ANDROID_EXPORT_COMMAND_PANIC_GUARD_V1",
         'match effectcraft_run_export_command(app, &ctx, "renderQueue.add", params) {',
@@ -741,9 +752,16 @@ def verify_am_workspace_and_android_integrity(root: Path) -> None:
     header = (root / "crates/ui-egui/src/header.rs").read_text(encoding="utf-8")
     if "crate::am_editor::show(self, ui, full);" in frame or "pub mod am_editor;" in lib or "AM 竖屏" in dock:
         raise SystemExit("The retired imitation AM workspace is still exposed in the Ae editor.")
-    for token in ("AE_NATIVE_LAYOUT_UI_WIRING_V1", "native_layout_buttons", "open_native_layout", "poll_native_layout_result"):
-        if token not in header and token not in (root / "crates/ui-egui/src/hooks.rs").read_text(encoding="utf-8"):
-            raise SystemExit("Ae native layout selector/Activity result bridge is missing: " + token)
+    settings = (root / "crates/ui-egui/src/panels/settings.rs").read_text(encoding="utf-8")
+    hooks = (root / "crates/ui-egui/src/hooks.rs").read_text(encoding="utf-8")
+    for token in ("AE_NATIVE_LAYOUT_SETTINGS_UI_V2", "native_layout_settings_ui(app, ui);", "native_layout_rects_valid"):
+        if token not in settings:
+            raise SystemExit("Ae Settings native layout selector is missing: " + token)
+    for token in ("AE_NATIVE_LAYOUT_SETTINGS_UI_V2", "open_native_layout", "poll_native_layout_result"):
+        if token not in hooks:
+            raise SystemExit("Ae native layout Activity result bridge is missing: " + token)
+    if "native_layout_buttons" in header:
+        raise SystemExit("Native layout buttons must not be routed through the editor toolbar.")
     builder = Path(os.environ.get("ARTCRAFT_DIR", "")).resolve()
     java = builder / "templates/android/SafActivity.java"
     rust = builder / "templates/android/saf_bridge.rs"
