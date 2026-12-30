@@ -58,6 +58,7 @@ fn native_layout_settings_ui(app: &mut EffectcraftApp, ui: &mut egui::Ui) {
     ui.label(RichText::new("布局切换").font(Tokens::semibold(12.5)));
     ui.add_space(4.0);
 
+    let existing_content_bottom = ui.min_rect().bottom();
     let parent_bounds = ui.max_rect();
     let mut button_rects: Vec<egui::Rect> = Vec::with_capacity(4);
     ui.horizontal_wrapped(|ui| {
