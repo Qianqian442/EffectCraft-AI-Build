@@ -14,6 +14,7 @@
         "class_name": "AccountSessionHub"
       },
       {
+        // Required by account registration/login for current and legacy PBKDF2 hashes.
         "name": "PASSWORD_CRYPTO",
         "class_name": "PasswordCryptoHub"
       },
