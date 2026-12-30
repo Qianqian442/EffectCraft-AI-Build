@@ -28,7 +28,7 @@ const migratedLegacy = await post("/password/verify", {
   upgrade_legacy: true
 });
 assert.equal(migratedLegacy.valid, true, "legacy account verification must succeed");
-assert.match(migratedLegacy.upgraded_hash, /^pbkdf2-sha256\\$100000\\$/, "legacy migration must create a current hash in the same call");
+assert.match(migratedLegacy.upgraded_hash, /^pbkdf2-sha256\$100000\$/, "legacy migration must create a current hash in the same call");
 const migratedLegacyValid = await post("/password/verify", {
   password: LEGACY_PASSWORD,
   stored: migratedLegacy.upgraded_hash
@@ -64,7 +64,7 @@ const passwordChange = await post("/password/verify", {
   new_password: changedPassword
 });
 assert.equal(passwordChange.valid, true, "current password must be checked before password replacement");
-assert.match(passwordChange.replacement_hash, /^pbkdf2-sha256\\$100000\\$/);
+assert.match(passwordChange.replacement_hash, /^pbkdf2-sha256\$100000\$/);
 const changedPasswordValid = await post("/password/verify", {
   password: changedPassword,
   stored: passwordChange.replacement_hash
