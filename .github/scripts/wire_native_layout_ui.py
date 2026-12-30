@@ -53,13 +53,13 @@ def patch_settings(root: Path) -> None:
 /// The controls are appended after the existing General-page controls, so they do
 /// not move or cover any existing Settings buttons.
 fn native_layout_settings_ui(app: &mut EffectcraftApp, ui: &mut egui::Ui) {
+    // Capture the existing Settings content before adding this new section.
+    let existing_content_bottom = ui.min_rect().bottom();
+    let parent_bounds = ui.max_rect();
     ui.add_space(12.0);
     ui.separator();
     ui.label(RichText::new("布局切换").font(Tokens::semibold(12.5)));
     ui.add_space(4.0);
-
-    let existing_content_bottom = ui.min_rect().bottom();
-    let parent_bounds = ui.max_rect();
     let mut button_rects: Vec<egui::Rect> = Vec::with_capacity(4);
     ui.horizontal_wrapped(|ui| {
         let ae = ui.add_enabled(false, egui::Button::new("Ae（当前）"));
