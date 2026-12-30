@@ -98,15 +98,17 @@ fn native_layout_settings_ui(app: &mut EffectcraftApp, ui: &mut egui::Ui) {
         button_rects.push(nv.rect);
     });
 
-    if !native_layout_rects_valid(parent_bounds, &button_rects) {
+    if !native_layout_rects_valid(parent_bounds, existing_content_bottom, &button_rects) {
         app.ui.status = "布局切换按钮布局验收失败：检测到重叠或超出设置区域".to_owned();
     }
 }
 
 /// Check real egui response rectangles: every control must stay in the Settings
 /// content bounds, with at least four points between neighboring control bounds.
-fn native_layout_rects_valid(bounds: egui::Rect, rects: &[egui::Rect]) -> bool {
-    rects.iter().all(|rect| bounds.contains_rect(*rect))
+fn native_layout_rects_valid(bounds: egui::Rect, previous_content_bottom: f32, rects: &[egui::Rect]) -> bool {
+    rects.iter().all(|rect| {
+        bounds.contains_rect(*rect) && rect.min.y >= previous_content_bottom + 4.0
+    })
         && (0..rects.len()).all(|i| {
             ((i + 1)..rects.len()).all(|j| !rects[i].expand(2.0).intersects(rects[j]))
         })
@@ -125,7 +127,7 @@ mod native_layout_geometry_tests {
             Rect::from_min_max(pos2(60.0, 8.0), pos2(104.0, 36.0)),
             Rect::from_min_max(pos2(112.0, 8.0), pos2(180.0, 36.0)),
         ];
-        assert!(native_layout_rects_valid(bounds, &rects));
+        assert!(native_layout_rects_valid(bounds, 40.0, &rects));
     }
 
     #[test]
@@ -136,8 +138,12 @@ mod native_layout_geometry_tests {
             Rect::from_min_max(pos2(68.0, 8.0), pos2(112.0, 36.0)),
         ];
         let outside = [Rect::from_min_max(pos2(280.0, 8.0), pos2(340.0, 36.0))];
-        assert!(!native_layout_rects_valid(bounds, &overlap));
-        assert!(!native_layout_rects_valid(bounds, &outside));
+        assert!(!native_layout_rects_valid(bounds, 0.0, &overlap));
+        assert!(!native_layout_rects_valid(bounds, 0.0, &outside));
+        let overlaps_existing_control = [
+            Rect::from_min_max(pos2(8.0, 38.0), pos2(52.0, 66.0)),
+        ];
+        assert!(!native_layout_rects_valid(bounds, 40.0, &overlaps_existing_control));
     }
 }
 
