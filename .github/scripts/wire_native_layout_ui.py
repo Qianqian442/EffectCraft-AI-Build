@@ -56,6 +56,28 @@ fn native_layout_settings_ui(app: &mut EffectcraftApp, ui: &mut egui::Ui) {
     // Capture the existing Settings content before adding this new section.
     let existing_content_bottom = ui.min_rect().bottom();
     let parent_bounds = ui.max_rect();
+
+    // Child Activities can return a request to switch back through the same Settings host.
+    let returned = app.hooks.poll_native_layout_result.as_ref().and_then(|poll| match poll() {
+        Ok(value) => value,
+        Err(error) => {
+            app.ui.status = format!("读取布局返回状态失败：{error}");
+            None
+        }
+    });
+    if let Some(layout) = returned {
+        if let Some(message) = layout.strip_prefix("ERROR:") {
+            app.ui.status = format!("原生布局启动失败：{message}");
+        } else if layout == "AM" || layout == "CapCraft" {
+            if let Some(open) = app.hooks.open_native_layout.as_ref() {
+                if let Err(error) = open(&layout) {
+                    app.ui.status = format!("无法切换原生布局：{error}");
+                }
+            }
+        }
+        // "Ae" means the host Activity is already showing the Ae Settings dialog.
+    }
+
     ui.add_space(12.0);
     ui.separator();
     ui.label(RichText::new("布局切换").font(Tokens::semibold(12.5)));
