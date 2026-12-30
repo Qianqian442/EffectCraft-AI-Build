@@ -1042,11 +1042,15 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/wire_native_layout_ui.py
           python3 build-assets/.github/scripts/wire_native_layout_ui.py
           python3 build-assets/.github/scripts/wire_native_layout_ui.py
-          grep -Fq 'AE_NATIVE_LAYOUT_UI_WIRING_V1' "$EFFECTCRAFT_DIR/crates/ui-egui/src/hooks.rs"
-          grep -Fq 'native_layout_buttons' "$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
+          grep -Fq 'AE_NATIVE_LAYOUT_SETTINGS_UI_V2' "$EFFECTCRAFT_DIR/crates/ui-egui/src/hooks.rs"
+          grep -Fq 'native_layout_settings_ui' "$EFFECTCRAFT_DIR/crates/ui-egui/src/panels/settings.rs"
+          ! grep -Fq 'native_layout_buttons' "$EFFECTCRAFT_DIR/crates/ui-egui/src/header.rs"
           grep -Fq 'open_native_layout: Some' artcraft/lib/build-common.sh
           grep -Fq 'poll_native_layout_result: Some' artcraft/lib/build-common.sh
-          echo "EffectCraft UI now issues native AM/CapCraft Activity requests and consumes returned layout requests."
+          echo "Ae Settings contains the AM/CapCraft layout chooser; the editing toolbar is kept clear."
+      - name: Test egui layout-switcher rectangle geometry
+        working-directory: artcraft/source/effectcraft
+        run: cargo test -p effectcraft-ui-egui --lib native_layout_geometry_tests
 
       - name: Download Box64 BOX32 Android ARM64 runtime
         uses: actions/download-artifact@v4
