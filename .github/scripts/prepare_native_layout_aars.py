@@ -192,6 +192,26 @@ def write_text(path: Path, source: str) -> None:
     path.write_text(source, encoding="utf-8")
 
 
+def install_file_provider_subclass(java_root: Path, package: str, class_name: str) -> None:
+    """Give each embedded editor a distinct provider component while retaining AndroidX behavior."""
+    package_path = java_root / Path(*package.split("."))
+    package_path.mkdir(parents=True, exist_ok=True)
+    source_path = package_path / f"{class_name}.java"
+    source = (
+        f"package {package};\n\n"
+        "import androidx.core.content.FileProvider;\n\n"
+        "/** Dedicated FileProvider for the embedded native editor. */\n"
+        f"public final class {class_name} extends FileProvider {{\n"
+        "}\n"
+    )
+    if source_path.is_file():
+        existing = source_path.read_text(encoding="utf-8")
+        if existing != source:
+            raise SystemExit(f"Refusing to overwrite an unexpected FileProvider subclass: {source_path}")
+        return
+    source_path.write_text(source, encoding="utf-8")
+
+
 def patch_manifest(path: Path, activity_name: str, capcraft: bool) -> None:
     tree = ET.parse(path)
     root = tree.getroot()
@@ -237,6 +257,14 @@ def patch_manifest(path: Path, activity_name: str, capcraft: bool) -> None:
             # screen capture service, but remove its optional microphone FGS type.
             node.attrib[ANDROID + "foregroundServiceType"] = "mediaProjection"
         elif tag == "provider" and name == "androidx.core.content.FileProvider":
+            # The host app also declares AndroidX FileProvider. Give each embedded
+            # editor a distinct subclass so manifest merging preserves all three
+            # providers, their authorities and their independent path resources.
+            provider_class = (
+                "io.github.artcraftandroid.capcraft.AeCapCraftFileProvider"
+                if capcraft else "app.absentmotion.AeAbsentMotionFileProvider"
+            )
+            node.attrib[ANDROID + "name"] = provider_class
             suffix = "capcraft.files" if capcraft else "absentmotion.files"
             node.attrib[ANDROID + "authorities"] = "${applicationId}." + suffix
             for child in list(node):
@@ -362,6 +390,9 @@ def prepare_absentmotion(root: Path) -> None:
     s = add_build_config_version_code(s, upstream_version_code)
     write_text(module, s)
 
+    install_file_provider_subclass(
+        root / "android/src/main/java", "app.absentmotion", "AeAbsentMotionFileProvider"
+    )
     patch_manifest(root / "android/src/main/AndroidManifest.xml",
                    ".MainActivity", capcraft=False)
 
@@ -430,6 +461,11 @@ def prepare_capcraft(root: Path) -> None:
     rename_file_paths_resource(
         android / "app/src/main/res/xml/file_paths.xml",
         android / "app/src/main/res/xml/capcraft_file_paths.xml",
+    )
+    install_file_provider_subclass(
+        android / "app/src/main/java",
+        "io.github.artcraftandroid.capcraft",
+        "AeCapCraftFileProvider",
     )
     manifest = android / "app/src/main/AndroidManifest.xml"
     patch_manifest(manifest, ".MainActivity", capcraft=True)
