@@ -146,9 +146,9 @@ mod native_layout_geometry_tests {
     fn layout_controls_must_not_overlap() {
         let bounds = Rect::from_min_max(pos2(0.0, 0.0), pos2(320.0, 80.0));
         let rects = [
-            Rect::from_min_max(pos2(8.0, 8.0), pos2(52.0, 36.0)),
-            Rect::from_min_max(pos2(60.0, 8.0), pos2(104.0, 36.0)),
-            Rect::from_min_max(pos2(112.0, 8.0), pos2(180.0, 36.0)),
+            Rect::from_min_max(pos2(8.0, 48.0), pos2(52.0, 76.0)),
+            Rect::from_min_max(pos2(60.0, 48.0), pos2(104.0, 76.0)),
+            Rect::from_min_max(pos2(112.0, 48.0), pos2(180.0, 76.0)),
         ];
         assert!(native_layout_rects_valid(bounds, 40.0, &rects));
     }
