@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/deploy-ae-cloud-account.yml'
       - 'cloudflare-worker/**'
+      - '.github/scripts/test_cloudflare_password_compat.mjs'
   workflow_dispatch:
 
 permissions:
