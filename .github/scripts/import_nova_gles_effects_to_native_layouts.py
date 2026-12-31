@@ -488,6 +488,58 @@ def normalize_wgsl_legacy_syntax(source: str) -> str:
     return source
 
 
+def _wgsl_vector_type_for_expr(expression: str, source: str) -> str | None:
+    """Infer common float-vector expressions for GLSL scalar-bound clamp calls."""
+    constructor = re.search(r"\bvec([234])(?:\s*<\s*f32\s*>)?\s*\(", expression)
+    if constructor:
+        return f"vec{constructor.group(1)}<f32>"
+    swizzle = re.search(r"\.([xyzwrgba]{2,4})\b", expression)
+    if swizzle:
+        return f"vec{len(swizzle.group(1))}<f32>"
+    declarations = {
+        name: kind
+        for name, kind in re.findall(
+            r"\b(?:var|let)\s+([A-Za-z_]\w*)\s*:\s*(vec[234]<\s*f32\s*>)",
+            source,
+        )
+    }
+    declarations.update({
+        name: kind
+        for name, kind in re.findall(
+            r"\b([A-Za-z_]\w*)\s*:\s*(vec[234]<\s*f32\s*>)",
+            source,
+        )
+    })
+    direct = re.fullmatch(r"\s*([A-Za-z_]\w*)\s*", expression)
+    if direct:
+        kind = declarations.get(direct.group(1))
+        if kind:
+            return re.sub(r"\s+", "", kind)
+    return None
+
+
+def normalize_wgsl_vector_clamp_calls(source: str) -> str:
+    """Expand GLSL scalar clamp bounds when the first argument is a float vector."""
+    def convert(args: str) -> str:
+        try:
+            value, remainder = split_first_argument(args)
+            low, high = split_first_argument(remainder)
+        except ValueError:
+            return f"clamp({args})"
+        vector_type = _wgsl_vector_type_for_expr(value, source)
+        if not vector_type:
+            return f"clamp({args})"
+
+        def promote(bound: str) -> str:
+            if _wgsl_vector_type_for_expr(bound, source):
+                return bound
+            return f"{vector_type}({bound.strip()})"
+
+        return f"clamp({value}, {promote(low)}, {promote(high)})"
+
+    return balanced_call(source, "clamp", convert)
+
+
 def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[dict]]:
     scalar_params, expressions = scalar_params_for_wgsl(am_params)
     source = sksl
@@ -500,7 +552,7 @@ def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[di
 
     source, changed = re.subn(
         r"half4\s+main\s*\(\s*float2\s+coord\s*\)",
-        "fn effect(uv: vec2<f32>) -> vec4<f32>",
+        "fn effect(novaCoord: vec2<f32>) -> vec4<f32>",
         source,
         count=1,
     )
@@ -508,7 +560,7 @@ def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[di
         raise ValueError("SkSL entrypoint could not be renamed for WGSL")
     source = re.sub(
         r"float2\s+acScreenNorm\s*=\s*coord\s*/\s*size\s*;",
-        "let coord = uv * frame.size;\nlet acScreenNorm = uv;",
+        "let coord = novaCoord * frame.size;\nlet acScreenNorm = novaCoord;",
         source,
         count=1,
     )
@@ -524,6 +576,19 @@ def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[di
     source = re.sub(r"\bdFdy\b", "dpdy", source)
     source = re.sub(r"\binversesqrt\b", "inverseSqrt", source)
     source = normalize_wgsl_legacy_syntax(source)
+    source = balanced_call(
+        source, "mod",
+        lambda args: (
+            f"(({split_first_argument(args)[0]}) - "
+            f"({split_first_argument(args)[1]}) * "
+            f"floor(({split_first_argument(args)[0]}) / ({split_first_argument(args)[1]})))"
+        ),
+    )
+    source = re.sub(r"\bmatch\b", "novaMatch", source)
+    if re.search(r"\bvar\s+var\s*:", source):
+        source = re.sub(r"\bvar\s+var\s*:", "var novaVar:", source)
+        source = re.sub(r"\bvar\b(?!\s+[A-Za-z_]\w*\s*:)", "novaVar", source)
+    source = normalize_wgsl_vector_clamp_calls(source)
 
     # SkSL uses C-style declarations; WGSL requires typed parameters and explicit
     # local declarations. Use var conservatively because shader helpers may mutate
@@ -555,6 +620,11 @@ def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[di
     source, local_count = re.subn(
         rf"(?<![A-Za-z0-9_.])(?P<type>{wgsl_type})\s+(?P<name>[A-Za-z_]\w*)\s*=",
         convert_local,
+        source,
+    )
+    source = re.sub(
+        rf"(?m)^(\s*)({wgsl_type})\s+([A-Za-z_]\w*)\s*;",
+        lambda match: f"{match.group(1)}var {match.group(3)}: {match.group(2)};",
         source,
     )
     if re.search(r"(?m)^\s*(?:f32|i32|u32|bool|vec[234]<[^>]+>)\s+[A-Za-z_]\w*\s*=", source):
