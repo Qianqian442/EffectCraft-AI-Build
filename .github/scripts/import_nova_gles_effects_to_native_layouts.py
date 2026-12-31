@@ -883,7 +883,7 @@ float hash21(float2 p) {
     assert "if (y < -R || y > R) { continue; }" in legacy_wgsl, legacy_wgsl
 
     nested_ternary = _rewrite_wgsl_ternary_segment("var x: f32 = flag ? (other ? a : b) : c;")
-    assert "select((c), (select((b), (a), (other))), (flag))" in nested_ternary, nested_ternary
+    assert "select((c), ((select((b), (a), (other)))), (flag))" in nested_ternary, nested_ternary
 
     colour_param = param_to_am({
         "id": "tint", "name": "Tint", "type": "color",
