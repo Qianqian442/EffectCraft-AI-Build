@@ -916,6 +916,7 @@ jobs:
             .github/scripts/add_ai_assistant_fullscreen_drag.py \
             .github/scripts/add_effect_controls_crash_guard.py \
             .github/scripts/add_am_style_undo_redo.py \
+            .github/scripts/add_am_mobile_layout.py \
             .github/scripts/add_mobile_camera_tracker_ui.py \
             .github/scripts/add_am_brand_label.py \
             .github/scripts/add_home_layout_switch.py \
