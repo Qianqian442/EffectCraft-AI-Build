@@ -456,7 +456,10 @@ def _rewrite_wgsl_ternary_segment(segment: str) -> str:
     if not condition or not when_true or not when_false:
         raise ValueError("incomplete conditional expression while converting WGSL")
     replacement = f"select(({when_false}), ({when_true}), ({condition}))"
-    rewritten = value[:start] + replacement + value[end:]
+    prefix = value[:start]
+    if prefix.rstrip().endswith("=") or prefix.rstrip().endswith("return"):
+        prefix = prefix.rstrip() + " "
+    rewritten = prefix + replacement + value[end:]
     if "?" in rewritten:
         return _rewrite_wgsl_ternary_segment(rewritten)
     return rewritten
