@@ -72,7 +72,7 @@ def main() -> None:
     common = builder / "lib/build-common.sh"
     c = common.read_text(encoding="utf-8")
     import_anchor = "from pathlib import Path\nimport re, shutil, sys, tomllib"
-    if "EFFECTCRAFT_DEEPSEEK_SINGLE_APK_V1" not in c:
+    if "EFFECTCRAFT_DEEPSEEK_SINGLE_APK_V2" not in c:
         c = once(c, import_anchor, "from pathlib import Path\nimport os\nimport re, shutil, sys, tomllib",
                  "build-common Python environment import")
         java_anchor = """        (java_dir / f"{saf['activity']}.java").write_text(java_src)
@@ -82,7 +82,8 @@ def main() -> None:
         # Therefore the Kotlin package must be a child of java_dir, not a conventional
         # src/main/kotlin tree (which this generated project does not include).
         ai_source = Path(os.environ["EFFECTCRAFT_AI_SOURCE"])
-        ai_dir = java_dir / "aiassistant"
+        # Mirror the Kotlin package declaration beneath the configured Java source root.
+        ai_dir = java_dir / "com" / "artcraft" / "effectcraft" / "aiassistant"
         ai_dir.mkdir(parents=True, exist_ok=True)
         for ai_file in ("InferenceService.kt", "PluginManagerActivity.kt"):
             source_file = ai_source / ai_file
