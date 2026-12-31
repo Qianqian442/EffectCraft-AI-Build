@@ -971,7 +971,7 @@ float hash21(float2 p) {
             f"({split_first_argument(split_first_argument(args)[1])[0]})))"
         ),
     )
-    assert "floor((vec2<f32>(0.5)))" in modulo, modulo
+    assert "floor((uv) / (vec2<f32>(0.5)))" in modulo, modulo
     single_call = normalize_wgsl_legacy_syntax("if (inside) discardPixel(color);")
     assert "if (inside) { discardPixel(color); }" in single_call, single_call
     uninitialized = convert_sksl_to_wgsl(
