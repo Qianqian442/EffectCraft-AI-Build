@@ -472,9 +472,9 @@ def normalize_wgsl_legacy_syntax(source: str) -> str:
         lines.append(code + (marker + comment if marker else ""))
     source = "\n".join(lines)
     source = re.sub(
-        r"(?m)^(?P<indent>\s*)if\s*\((?P<condition>[^{}\n]*)\)\s*"
+        r"(?m)^(?P<indent>[ \t]*)if\s*\((?P<condition>[^{}\n]*)\)[ \t]*"
         r"(?P<body>continue|break|discard|return(?:\s+[^;]+)?|[A-Za-z_]\w*\s*=\s*[^;]+);"
-        r"\s*(?P<comment>//.*)?$",
+        r"[ \t]*(?P<comment>//.*)?$",
         lambda match: (
             f"{match.group('indent')}if ({match.group('condition')}) "
             f"{{ {match.group('body')}; }}"
@@ -871,6 +871,16 @@ float hash21(float2 p) {
     assert "var color: vec4<f32> =" in helper_wgsl, helper_wgsl
     assert "p_type: f32" in helper_wgsl, helper_wgsl
     assert "float hash21" not in helper_wgsl and "float value =" not in helper_wgsl
+
+    legacy_wgsl = normalize_wgsl_legacy_syntax(
+        "var alfa: f32 = (f > 0.0) ? smoothstep(cutoff + f, cutoff - f, local) : step(local, cutoff);\n"
+        "if (y < -R || y > R) continue;\n"
+    )
+    assert "select((step(local, cutoff)), (smoothstep(cutoff + f, cutoff - f, local)), ((f > 0.0)))" in legacy_wgsl, legacy_wgsl
+    assert "if (y < -R || y > R) { continue; }" in legacy_wgsl, legacy_wgsl
+
+    nested_ternary = _rewrite_wgsl_ternary_segment("var x: f32 = flag ? (other ? a : b) : c;")
+    assert "select((c), (select((b), (a), (other))), (flag))" in nested_ternary, nested_ternary
 
     colour_param = param_to_am({
         "id": "tint", "name": "Tint", "type": "color",
