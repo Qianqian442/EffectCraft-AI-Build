@@ -358,6 +358,133 @@ def scalar_params_for_wgsl(am_params: list[dict]) -> tuple[list[dict], dict[str,
     return out, replacements
 
 
+def _rewrite_wgsl_ternary_segment(segment: str) -> str:
+    """Translate C/GLSL conditional expressions to WGSL select expressions."""
+    rebuilt: list[str] = []
+    i = 0
+    while i < len(segment):
+        if segment[i] != "(":
+            rebuilt.append(segment[i])
+            i += 1
+            continue
+        depth = 1
+        end = i + 1
+        while end < len(segment) and depth:
+            if segment[end] == "(":
+                depth += 1
+            elif segment[end] == ")":
+                depth -= 1
+            end += 1
+        if depth:
+            rebuilt.append(segment[i:])
+            i = len(segment)
+            break
+        rebuilt.append("(" + _rewrite_wgsl_ternary_segment(segment[i + 1:end - 1]) + ")")
+        i = end
+    value = "".join(rebuilt)
+
+    depth = 0
+    question = -1
+    for i, char in enumerate(value):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif char == "?" and depth == 0:
+            question = i
+            break
+    if question < 0:
+        return value
+
+    depth = 0
+    nested = 0
+    colon = -1
+    for i in range(question + 1, len(value)):
+        char = value[i]
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif depth == 0 and char == "?":
+            nested += 1
+        elif depth == 0 and char == ":":
+            if nested:
+                nested -= 1
+            else:
+                colon = i
+                break
+    if colon < 0:
+        raise ValueError("unmatched conditional operator while converting WGSL")
+
+    start = 0
+    depth = 0
+    for i in range(question - 1, -1, -1):
+        char = value[i]
+        if char == ")":
+            depth += 1
+        elif char == "(":
+            depth -= 1
+        elif depth == 0:
+            if char in ",;":
+                start = i + 1
+                break
+            if char == "=":
+                before = value[i - 1] if i else ""
+                after = value[i + 1] if i + 1 < len(value) else ""
+                if before not in "=!<>" and after != "=":
+                    start = i + 1
+                    break
+    return_match = re.search(r"\breturn\s+([^;]*)$", value[start:question])
+    if return_match:
+        start += return_match.start(1)
+
+    end = len(value)
+    depth = 0
+    for i in range(colon + 1, len(value)):
+        char = value[i]
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif depth == 0 and char in ",;":
+            end = i
+            break
+
+    condition = value[start:question].strip()
+    when_true = value[question + 1:colon].strip()
+    when_false = value[colon + 1:end].strip()
+    if not condition or not when_true or not when_false:
+        raise ValueError("incomplete conditional expression while converting WGSL")
+    replacement = f"select(({when_false}), ({when_true}), ({condition}))"
+    rewritten = value[:start] + replacement + value[end:]
+    if "?" in rewritten:
+        return _rewrite_wgsl_ternary_segment(rewritten)
+    return rewritten
+
+
+def normalize_wgsl_legacy_syntax(source: str) -> str:
+    """Normalize common GLSL single-statement branches and ternaries for WGSL."""
+    lines = []
+    for line in source.splitlines():
+        code, marker, comment = line.partition("//")
+        if "?" in code:
+            code = _rewrite_wgsl_ternary_segment(code)
+        lines.append(code + (marker + comment if marker else ""))
+    source = "\n".join(lines)
+    source = re.sub(
+        r"(?m)^(?P<indent>\s*)if\s*\((?P<condition>[^{}\n]*)\)\s*"
+        r"(?P<body>continue|break|discard|return(?:\s+[^;]+)?|[A-Za-z_]\w*\s*=\s*[^;]+);"
+        r"\s*(?P<comment>//.*)?$",
+        lambda match: (
+            f"{match.group('indent')}if ({match.group('condition')}) "
+            f"{{ {match.group('body')}; }}"
+            + (f" {match.group('comment')}" if match.group("comment") else "")
+        ),
+        source,
+    )
+    return source
+
+
 def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[dict]]:
     scalar_params, expressions = scalar_params_for_wgsl(am_params)
     source = sksl
@@ -393,6 +520,7 @@ def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[di
     source = re.sub(r"\bdFdx\b", "dpdx", source)
     source = re.sub(r"\bdFdy\b", "dpdy", source)
     source = re.sub(r"\binversesqrt\b", "inverseSqrt", source)
+    source = normalize_wgsl_legacy_syntax(source)
 
     # SkSL uses C-style declarations; WGSL requires typed parameters and explicit
     # local declarations. Use var conservatively because shader helpers may mutate
