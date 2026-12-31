@@ -476,7 +476,7 @@ def normalize_wgsl_legacy_syntax(source: str) -> str:
     source = "\n".join(lines)
     source = re.sub(
         r"(?m)^(?P<indent>[ \t]*)if\s*\((?P<condition>[^{}\n]*)\)[ \t]*"
-        r"(?P<body>continue|break|discard|return(?:\s+[^;]+)?|[A-Za-z_]\w*\s*=\s*[^;]+);"
+        r"(?P<body>[^;{}]+);"
         r"[ \t]*(?P<comment>//.*)?$",
         lambda match: (
             f"{match.group('indent')}if ({match.group('condition')}) "
@@ -576,14 +576,14 @@ def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[di
     source = re.sub(r"\bdFdy\b", "dpdy", source)
     source = re.sub(r"\binversesqrt\b", "inverseSqrt", source)
     source = normalize_wgsl_legacy_syntax(source)
-    source = balanced_call(
-        source, "mod",
-        lambda args: (
-            f"(({split_first_argument(args)[0]}) - "
-            f"({split_first_argument(args)[1]}) * "
-            f"floor(({split_first_argument(args)[0]}) / ({split_first_argument(args)[1]})))"
-        ),
-    )
+    def convert_mod(args: str) -> str:
+        left, remainder = split_first_argument(args)
+        right, trailing = split_first_argument(remainder)
+        if trailing.strip():
+            raise ValueError("mod() must have exactly two arguments for WGSL conversion")
+        return f"(({left}) - ({right}) * floor(({left}) / ({right})))"
+
+    source = balanced_call(source, "mod", convert_mod)
     source = re.sub(r"\bmatch\b", "novaMatch", source)
     if re.search(r"\bvar\s+var\s*:", source):
         source = re.sub(r"\bvar\s+var\s*:", "var novaVar:", source)
@@ -623,7 +623,7 @@ def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[di
         source,
     )
     source = re.sub(
-        rf"(?m)^(\s*)({wgsl_type})\s+([A-Za-z_]\w*)\s*;",
+        rf"(?m)^([ \t]*)({wgsl_type})\s+([A-Za-z_]\w*)[ \t]*;",
         lambda match: f"{match.group(1)}var {match.group(3)}: {match.group(2)};",
         source,
     )
@@ -914,8 +914,8 @@ void main() {
     assert "half4 main(float2 coord)" in sksl and params[0]["id"] == "strength"
     wgsl, flat = convert_sksl_to_wgsl(sksl, params)
     assert "struct Params { strength: f32 }" in wgsl
-    assert "fn effect(uv: vec2<f32>)" in wgsl
-    assert "let coord = uv * frame.size;" in wgsl
+    assert "fn effect(novaCoord: vec2<f32>)" in wgsl
+    assert "let coord = novaCoord * frame.size;" in wgsl
     assert "sample(((acScreenNorm) * frame.size) / frame.size)" in wgsl
     assert flat[0]["id"] == "strength"
 
@@ -954,6 +954,36 @@ float hash21(float2 p) {
 
     nested_ternary = _rewrite_wgsl_ternary_segment("var x: f32 = flag ? (other ? a : b) : c;")
     assert "select((c), ((select((b), (a), (other)))), (flag))" in nested_ternary, nested_ternary
+
+    # Additional common GLSL-to-WGSL compatibility patterns from Naga rejects.
+    vector_clamp = normalize_wgsl_vector_clamp_calls(
+        "var color: vec4<f32> = vec4<f32>(0.5);\\n"
+        "var outColor: vec3<f32> = clamp(color.rgb, 0.0, 1.0);"
+    )
+    assert "clamp(color.rgb, vec3<f32>(0.0), vec3<f32>(1.0))" in vector_clamp, vector_clamp
+    modulo = balanced_call(
+        "var x: vec2<f32> = mod(uv, vec2<f32>(0.5));",
+        "mod",
+        lambda args: (
+            f"(({split_first_argument(args)[0]}) - "
+            f"({split_first_argument(split_first_argument(args)[1])[0]}) * "
+            f"floor(({split_first_argument(args)[0]}) / "
+            f"({split_first_argument(split_first_argument(args)[1])[0]})))"
+        ),
+    )
+    assert "floor((vec2<f32>(0.5)))" in modulo, modulo
+    single_call = normalize_wgsl_legacy_syntax("if (inside) discardPixel(color);")
+    assert "if (inside) { discardPixel(color); }" in single_call, single_call
+    uninitialized = convert_sksl_to_wgsl(
+        "uniform shader image;\\nuniform float2 size;\\n"
+        "half4 main(float2 coord) {\\n"
+        "float2 acScreenNorm = coord / size;\\n"
+        "float value;\\n"
+        "return half4(image.eval(acScreenNorm * size));\\n"
+        "}",
+        [],
+    )[0]
+    assert "var value: f32;" in uninitialized, uninitialized
 
     colour_param = param_to_am({
         "id": "tint", "name": "Tint", "type": "color",
