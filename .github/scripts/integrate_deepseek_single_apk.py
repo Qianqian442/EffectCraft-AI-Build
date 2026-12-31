@@ -68,39 +68,24 @@ def main() -> None:
     sys.argv = [str(legacy_bridge)]
     runpy.run_path(str(legacy_bridge), run_name="__main__")
 
-    # Stage the Kotlin model manager and inference service beside the generated NativeActivity.
-    common = builder / "lib/build-common.sh"
-    c = common.read_text(encoding="utf-8")
-    import_anchor = "from pathlib import Path\nimport re, shutil, sys, tomllib"
-    if "EFFECTCRAFT_DEEPSEEK_SINGLE_APK_V2" not in c:
-        c = once(c, import_anchor, "from pathlib import Path\nimport os\nimport re, shutil, sys, tomllib",
-                 "build-common Python environment import")
-        java_anchor = """        (java_dir / f"{saf['activity']}.java").write_text(java_src)
-"""
-        java_add = java_anchor + """        # EFFECTCRAFT_DEEPSEEK_SINGLE_APK_V2: stage Kotlin beside the generated host Java sources.
-        # ArtCraft's java_dir already includes the host package path
-        # (staging_dir/java/com/artcraft/effectcraft). Stage the sibling AI package
-        # under the configured java source root, not beneath java_dir a second time.
-        ai_source = Path(os.environ["EFFECTCRAFT_AI_SOURCE"])
-        ai_package = "com.artcraft.effectcraft.aiassistant"
-        ai_dir = staging_dir / "java" / Path(*ai_package.split("."))
-        ai_dir.mkdir(parents=True, exist_ok=True)
-        for ai_file in ("InferenceService.kt", "PluginManagerActivity.kt"):
-            source_file = ai_source / ai_file
-            if not source_file.is_file():
-                raise SystemExit(f"Missing embedded DeepSeek source: {source_file}")
-            source_text = source_file.read_text(encoding="utf-8")
-            if not source_text.startswith("package com.artcraft.effectcraft.aiassistant"):
-                raise SystemExit(f"Unexpected Kotlin package in embedded DeepSeek source: {source_file}")
-            target_file = ai_dir / ai_file
-            target_file.write_text(source_text, encoding="utf-8")
-            if not target_file.is_file() or target_file.stat().st_size == 0:
-                raise SystemExit(f"Failed to stage embedded DeepSeek Kotlin source: {target_file}")
-        if not (ai_dir / "InferenceService.kt").is_file() or not (ai_dir / "PluginManagerActivity.kt").is_file():
-            raise SystemExit(f"DeepSeek Kotlin source set is incomplete: {ai_dir}")
-"""
-        c = once(c, java_anchor, java_add, "launcher Kotlin source staging")
-        common.write_text(c, encoding="utf-8")
+    # Put the AI components in the ai-runtime Android library module, not the host's
+    # generated Java-only source tree. AGP's built-in Kotlin compiler compiles this
+    # module's src/main/java package, and the host already depends on :ai-runtime.
+    ai_package_dir = llama / "examples/llama.android/lib/src/main/java/com/artcraft/effectcraft/aiassistant"
+    ai_package_dir.mkdir(parents=True, exist_ok=True)
+    for ai_file in ("InferenceService.kt", "PluginManagerActivity.kt"):
+        source_file = embedded_ai_dir / ai_file
+        source_text = source_file.read_text(encoding="utf-8")
+        if not source_text.startswith("package com.artcraft.effectcraft.aiassistant"):
+            raise SystemExit(f"Unexpected Kotlin package in embedded DeepSeek source: {source_file}")
+        target_file = ai_package_dir / ai_file
+        target_file.write_text(source_text, encoding="utf-8")
+        if not target_file.is_file() or target_file.stat().st_size == 0:
+            raise SystemExit(f"Failed to stage DeepSeek Kotlin source in ai-runtime: {target_file}")
+    expected_ai_sources = ("InferenceService.kt", "PluginManagerActivity.kt")
+    missing_ai_sources = [name for name in expected_ai_sources if not (ai_package_dir / name).is_file()]
+    if missing_ai_sources:
+        raise SystemExit(f"DeepSeek ai-runtime source set is incomplete: {missing_ai_sources}")
 
     # Make llama.cpp's Android library compatible with the host app's API 28 minimum and
     # the mobile memory target already chosen for this project.
