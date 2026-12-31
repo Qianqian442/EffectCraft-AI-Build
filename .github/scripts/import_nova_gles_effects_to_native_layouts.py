@@ -577,9 +577,8 @@ def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[di
     source = re.sub(r"\binversesqrt\b", "inverseSqrt", source)
     source = normalize_wgsl_legacy_syntax(source)
     def convert_mod(args: str) -> str:
-        left, remainder = split_first_argument(args)
-        right, trailing = split_first_argument(remainder)
-        if trailing.strip():
+        left, right = split_first_argument(args)
+        if not right.strip():
             raise ValueError("mod() must have exactly two arguments for WGSL conversion")
         return f"(({left}) - ({right}) * floor(({left}) / ({right})))"
 
@@ -966,9 +965,9 @@ float hash21(float2 p) {
         "mod",
         lambda args: (
             f"(({split_first_argument(args)[0]}) - "
-            f"({split_first_argument(split_first_argument(args)[1])[0]}) * "
+            f"({split_first_argument(args)[1]}) * "
             f"floor(({split_first_argument(args)[0]}) / "
-            f"({split_first_argument(split_first_argument(args)[1])[0]})))"
+            f"({split_first_argument(args)[1]})))"
         ),
     )
     assert "floor((uv) / (vec2<f32>(0.5)))" in modulo, modulo
