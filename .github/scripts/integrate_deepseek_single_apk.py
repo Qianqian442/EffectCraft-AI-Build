@@ -77,15 +77,26 @@ def main() -> None:
                  "build-common Python environment import")
         java_anchor = """        (java_dir / f"{saf['activity']}.java").write_text(java_src)
 """
-        java_add = java_anchor + """        # EFFECTCRAFT_DEEPSEEK_SINGLE_APK_V1: both Kotlin components live in the host APK.
+        java_add = java_anchor + """        # EFFECTCRAFT_DEEPSEEK_SINGLE_APK_V2: stage Kotlin beside the generated host Java sources.
+        # ArtCraft's Android project uses a non-standard source tree: java.srcDirs = ['../java'].
+        # Therefore the Kotlin package must be a child of java_dir, not a conventional
+        # src/main/kotlin tree (which this generated project does not include).
         ai_source = Path(os.environ["EFFECTCRAFT_AI_SOURCE"])
-        # Kotlin sources must be staged under src/main/kotlin, not src/main/java;\n        # javac compiles the generated Activity before it can resolve these classes.\n        ai_dir = java_dir.parent / "kotlin" / Path(*pkg.split(".")) / "aiassistant"
+        ai_dir = java_dir / "aiassistant"
         ai_dir.mkdir(parents=True, exist_ok=True)
         for ai_file in ("InferenceService.kt", "PluginManagerActivity.kt"):
             source_file = ai_source / ai_file
             if not source_file.is_file():
                 raise SystemExit(f"Missing embedded DeepSeek source: {source_file}")
-            (ai_dir / ai_file).write_bytes(source_file.read_bytes())
+            source_text = source_file.read_text(encoding="utf-8")
+            if not source_text.startswith("package com.artcraft.effectcraft.aiassistant"):
+                raise SystemExit(f"Unexpected Kotlin package in embedded DeepSeek source: {source_file}")
+            target_file = ai_dir / ai_file
+            target_file.write_text(source_text, encoding="utf-8")
+            if not target_file.is_file() or target_file.stat().st_size == 0:
+                raise SystemExit(f"Failed to stage embedded DeepSeek Kotlin source: {target_file}")
+        if not (ai_dir / "InferenceService.kt").is_file() or not (ai_dir / "PluginManagerActivity.kt").is_file():
+            raise SystemExit(f"DeepSeek Kotlin source set is incomplete: {ai_dir}")
 """
         c = once(c, java_anchor, java_add, "launcher Kotlin source staging")
         common.write_text(c, encoding="utf-8")
