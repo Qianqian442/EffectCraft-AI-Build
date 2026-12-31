@@ -202,7 +202,7 @@ def main() -> None:
     # The host Android source root is a custom ../java directory. AGP's java.srcDirs
     # config alone did not register Kotlin files there, leaving compileReleaseKotlin
     # as NO-SOURCE and causing javac to miss the in-app AI component classes.
-    kotlin_source_anchor = "    }}\\n\\ndependencies {{"
+    kotlin_source_anchor = "    }}\n\ndependencies {{"
     kotlin_source_add = """    }}
 
 kotlin {{
