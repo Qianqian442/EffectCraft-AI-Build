@@ -358,6 +358,188 @@ def scalar_params_for_wgsl(am_params: list[dict]) -> tuple[list[dict], dict[str,
     return out, replacements
 
 
+def _rewrite_wgsl_ternary_segment(segment: str) -> str:
+    """Translate C/GLSL conditional expressions to WGSL select expressions."""
+    rebuilt: list[str] = []
+    i = 0
+    while i < len(segment):
+        if segment[i] != "(":
+            rebuilt.append(segment[i])
+            i += 1
+            continue
+        depth = 1
+        end = i + 1
+        while end < len(segment) and depth:
+            if segment[end] == "(":
+                depth += 1
+            elif segment[end] == ")":
+                depth -= 1
+            end += 1
+        if depth:
+            rebuilt.append(segment[i:])
+            i = len(segment)
+            break
+        rebuilt.append("(" + _rewrite_wgsl_ternary_segment(segment[i + 1:end - 1]) + ")")
+        i = end
+    value = "".join(rebuilt)
+
+    depth = 0
+    question = -1
+    for i, char in enumerate(value):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif char == "?" and depth == 0:
+            question = i
+            break
+    if question < 0:
+        return value
+
+    depth = 0
+    nested = 0
+    colon = -1
+    for i in range(question + 1, len(value)):
+        char = value[i]
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif depth == 0 and char == "?":
+            nested += 1
+        elif depth == 0 and char == ":":
+            if nested:
+                nested -= 1
+            else:
+                colon = i
+                break
+    if colon < 0:
+        raise ValueError("unmatched conditional operator while converting WGSL")
+
+    start = 0
+    depth = 0
+    for i in range(question - 1, -1, -1):
+        char = value[i]
+        if char == ")":
+            depth += 1
+        elif char == "(":
+            depth -= 1
+        elif depth == 0:
+            if char in ",;":
+                start = i + 1
+                break
+            if char == "=":
+                before = value[i - 1] if i else ""
+                after = value[i + 1] if i + 1 < len(value) else ""
+                if before not in "=!<>" and after != "=":
+                    start = i + 1
+                    break
+    return_match = re.search(r"\breturn\s+([^;]*)$", value[start:question])
+    if return_match:
+        start += return_match.start(1)
+
+    end = len(value)
+    depth = 0
+    for i in range(colon + 1, len(value)):
+        char = value[i]
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+        elif depth == 0 and char in ",;":
+            end = i
+            break
+
+    condition = value[start:question].strip()
+    when_true = value[question + 1:colon].strip()
+    when_false = value[colon + 1:end].strip()
+    if not condition or not when_true or not when_false:
+        raise ValueError("incomplete conditional expression while converting WGSL")
+    replacement = f"select(({when_false}), ({when_true}), ({condition}))"
+    prefix = value[:start]
+    if prefix.rstrip().endswith("=") or prefix.rstrip().endswith("return"):
+        prefix = prefix.rstrip() + " "
+    rewritten = prefix + replacement + value[end:]
+    if "?" in rewritten:
+        return _rewrite_wgsl_ternary_segment(rewritten)
+    return rewritten
+
+
+def normalize_wgsl_legacy_syntax(source: str) -> str:
+    """Normalize common GLSL single-statement branches and ternaries for WGSL."""
+    lines = []
+    for line in source.splitlines():
+        code, marker, comment = line.partition("//")
+        if "?" in code:
+            code = _rewrite_wgsl_ternary_segment(code)
+        lines.append(code + (marker + comment if marker else ""))
+    source = "\n".join(lines)
+    source = re.sub(
+        r"(?m)^(?P<indent>[ \t]*)if\s*\((?P<condition>[^{}\n]*)\)[ \t]*"
+        r"(?P<body>[^;{}]+);"
+        r"[ \t]*(?P<comment>//.*)?$",
+        lambda match: (
+            f"{match.group('indent')}if ({match.group('condition')}) "
+            f"{{ {match.group('body')}; }}"
+            + (f" {match.group('comment')}" if match.group("comment") else "")
+        ),
+        source,
+    )
+    return source
+
+
+def _wgsl_vector_type_for_expr(expression: str, source: str) -> str | None:
+    """Infer common float-vector expressions for GLSL scalar-bound clamp calls."""
+    constructor = re.search(r"\bvec([234])(?:\s*<\s*f32\s*>)?\s*\(", expression)
+    if constructor:
+        return f"vec{constructor.group(1)}<f32>"
+    swizzle = re.search(r"\.([xyzwrgba]{2,4})\b", expression)
+    if swizzle:
+        return f"vec{len(swizzle.group(1))}<f32>"
+    declarations = {
+        name: kind
+        for name, kind in re.findall(
+            r"\b(?:var|let)\s+([A-Za-z_]\w*)\s*:\s*(vec[234]<\s*f32\s*>)",
+            source,
+        )
+    }
+    declarations.update({
+        name: kind
+        for name, kind in re.findall(
+            r"\b([A-Za-z_]\w*)\s*:\s*(vec[234]<\s*f32\s*>)",
+            source,
+        )
+    })
+    direct = re.fullmatch(r"\s*([A-Za-z_]\w*)\s*", expression)
+    if direct:
+        kind = declarations.get(direct.group(1))
+        if kind:
+            return re.sub(r"\s+", "", kind)
+    return None
+
+
+def normalize_wgsl_vector_clamp_calls(source: str) -> str:
+    """Expand GLSL scalar clamp bounds when the first argument is a float vector."""
+    def convert(args: str) -> str:
+        try:
+            value, remainder = split_first_argument(args)
+            low, high = split_first_argument(remainder)
+        except ValueError:
+            return f"clamp({args})"
+        vector_type = _wgsl_vector_type_for_expr(value, source)
+        if not vector_type:
+            return f"clamp({args})"
+
+        def promote(bound: str) -> str:
+            if _wgsl_vector_type_for_expr(bound, source):
+                return bound
+            return f"{vector_type}({bound.strip()})"
+
+        return f"clamp({value}, {promote(low)}, {promote(high)})"
+
+    return balanced_call(source, "clamp", convert)
+
+
 def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[dict]]:
     scalar_params, expressions = scalar_params_for_wgsl(am_params)
     source = sksl
@@ -370,7 +552,7 @@ def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[di
 
     source, changed = re.subn(
         r"half4\s+main\s*\(\s*float2\s+coord\s*\)",
-        "fn effect(uv: vec2<f32>) -> vec4<f32>",
+        "fn effect(novaCoord: vec2<f32>) -> vec4<f32>",
         source,
         count=1,
     )
@@ -378,7 +560,7 @@ def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[di
         raise ValueError("SkSL entrypoint could not be renamed for WGSL")
     source = re.sub(
         r"float2\s+acScreenNorm\s*=\s*coord\s*/\s*size\s*;",
-        "let coord = uv * frame.size;\nlet acScreenNorm = uv;",
+        "let coord = novaCoord * frame.size;\nlet acScreenNorm = novaCoord;",
         source,
         count=1,
     )
@@ -393,6 +575,19 @@ def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[di
     source = re.sub(r"\bdFdx\b", "dpdx", source)
     source = re.sub(r"\bdFdy\b", "dpdy", source)
     source = re.sub(r"\binversesqrt\b", "inverseSqrt", source)
+    source = normalize_wgsl_legacy_syntax(source)
+    def convert_mod(args: str) -> str:
+        left, right = split_first_argument(args)
+        if not right.strip():
+            raise ValueError("mod() must have exactly two arguments for WGSL conversion")
+        return f"(({left}) - ({right}) * floor(({left}) / ({right})))"
+
+    source = balanced_call(source, "mod", convert_mod)
+    source = re.sub(r"\bmatch\b", "novaMatch", source)
+    if re.search(r"\bvar\s+var\s*:", source):
+        source = re.sub(r"\bvar\s+var\s*:", "var novaVar:", source)
+        source = re.sub(r"\bvar\b(?!\s+[A-Za-z_]\w*\s*:)", "novaVar", source)
+    source = normalize_wgsl_vector_clamp_calls(source)
 
     # SkSL uses C-style declarations; WGSL requires typed parameters and explicit
     # local declarations. Use var conservatively because shader helpers may mutate
@@ -424,6 +619,11 @@ def convert_sksl_to_wgsl(sksl: str, am_params: list[dict]) -> tuple[str, list[di
     source, local_count = re.subn(
         rf"(?<![A-Za-z0-9_.])(?P<type>{wgsl_type})\s+(?P<name>[A-Za-z_]\w*)\s*=",
         convert_local,
+        source,
+    )
+    source = re.sub(
+        rf"(?m)^([ \t]*)({wgsl_type})\s+([A-Za-z_]\w*)[ \t]*;",
+        lambda match: f"{match.group(1)}var {match.group(3)}: {match.group(2)};",
         source,
     )
     if re.search(r"(?m)^\s*(?:f32|i32|u32|bool|vec[234]<[^>]+>)\s+[A-Za-z_]\w*\s*=", source):
@@ -713,8 +913,8 @@ void main() {
     assert "half4 main(float2 coord)" in sksl and params[0]["id"] == "strength"
     wgsl, flat = convert_sksl_to_wgsl(sksl, params)
     assert "struct Params { strength: f32 }" in wgsl
-    assert "fn effect(uv: vec2<f32>)" in wgsl
-    assert "let coord = uv * frame.size;" in wgsl
+    assert "fn effect(novaCoord: vec2<f32>)" in wgsl
+    assert "let coord = novaCoord * frame.size;" in wgsl
     assert "sample(((acScreenNorm) * frame.size) / frame.size)" in wgsl
     assert flat[0]["id"] == "strength"
 
@@ -743,6 +943,46 @@ float hash21(float2 p) {
     assert "var color: vec4<f32> =" in helper_wgsl, helper_wgsl
     assert "p_type: f32" in helper_wgsl, helper_wgsl
     assert "float hash21" not in helper_wgsl and "float value =" not in helper_wgsl
+
+    legacy_wgsl = normalize_wgsl_legacy_syntax(
+        "var alfa: f32 = (f > 0.0) ? smoothstep(cutoff + f, cutoff - f, local) : step(local, cutoff);\n"
+        "if (y < -R || y > R) continue;\n"
+    )
+    assert "select((step(local, cutoff)), (smoothstep(cutoff + f, cutoff - f, local)), ((f > 0.0)))" in legacy_wgsl, legacy_wgsl
+    assert "if (y < -R || y > R) { continue; }" in legacy_wgsl, legacy_wgsl
+
+    nested_ternary = _rewrite_wgsl_ternary_segment("var x: f32 = flag ? (other ? a : b) : c;")
+    assert "select((c), ((select((b), (a), (other)))), (flag))" in nested_ternary, nested_ternary
+
+    # Additional common GLSL-to-WGSL compatibility patterns from Naga rejects.
+    vector_clamp = normalize_wgsl_vector_clamp_calls(
+        "var color: vec4<f32> = vec4<f32>(0.5);\\n"
+        "var outColor: vec3<f32> = clamp(color.rgb, 0.0, 1.0);"
+    )
+    assert "clamp(color.rgb, vec3<f32>(0.0), vec3<f32>(1.0))" in vector_clamp, vector_clamp
+    modulo = balanced_call(
+        "var x: vec2<f32> = mod(uv, vec2<f32>(0.5));",
+        "mod",
+        lambda args: (
+            f"(({split_first_argument(args)[0]}) - "
+            f"({split_first_argument(args)[1]}) * "
+            f"floor(({split_first_argument(args)[0]}) / "
+            f"({split_first_argument(args)[1]})))"
+        ),
+    )
+    assert "floor((uv) / (vec2<f32>(0.5)))" in modulo, modulo
+    single_call = normalize_wgsl_legacy_syntax("if (inside) discardPixel(color);")
+    assert "if (inside) { discardPixel(color); }" in single_call, single_call
+    uninitialized = convert_sksl_to_wgsl(
+        "uniform shader image;\nuniform float2 size;\n"
+        "half4 main(float2 coord) {\n"
+        "float2 acScreenNorm = coord / size;\n"
+        "float value;\n"
+        "return half4(image.eval(acScreenNorm * size));\n"
+        "}",
+        [],
+    )[0]
+    assert "var value: f32;" in uninitialized, uninitialized
 
     colour_param = param_to_am({
         "id": "tint", "name": "Tint", "type": "color",

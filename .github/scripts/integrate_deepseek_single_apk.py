@@ -78,12 +78,12 @@ def main() -> None:
         java_anchor = """        (java_dir / f"{saf['activity']}.java").write_text(java_src)
 """
         java_add = java_anchor + """        # EFFECTCRAFT_DEEPSEEK_SINGLE_APK_V2: stage Kotlin beside the generated host Java sources.
-        # ArtCraft's Android project uses a non-standard source tree: java.srcDirs = ['../java'].
-        # Therefore the Kotlin package must be a child of java_dir, not a conventional
-        # src/main/kotlin tree (which this generated project does not include).
+        # ArtCraft's java_dir already includes the host package path
+        # (staging_dir/java/com/artcraft/effectcraft). Stage the sibling AI package
+        # under the configured java source root, not beneath java_dir a second time.
         ai_source = Path(os.environ["EFFECTCRAFT_AI_SOURCE"])
-        # Mirror the Kotlin package declaration beneath the configured Java source root.
-        ai_dir = java_dir / "com" / "artcraft" / "effectcraft" / "aiassistant"
+        ai_package = "com.artcraft.effectcraft.aiassistant"
+        ai_dir = staging_dir / "java" / Path(*ai_package.split("."))
         ai_dir.mkdir(parents=True, exist_ok=True)
         for ai_file in ("InferenceService.kt", "PluginManagerActivity.kt"):
             source_file = ai_source / ai_file
