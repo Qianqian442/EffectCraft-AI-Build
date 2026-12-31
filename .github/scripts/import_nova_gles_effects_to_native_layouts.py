@@ -974,11 +974,11 @@ float hash21(float2 p) {
     single_call = normalize_wgsl_legacy_syntax("if (inside) discardPixel(color);")
     assert "if (inside) { discardPixel(color); }" in single_call, single_call
     uninitialized = convert_sksl_to_wgsl(
-        "uniform shader image;\\nuniform float2 size;\\n"
-        "half4 main(float2 coord) {\\n"
-        "float2 acScreenNorm = coord / size;\\n"
-        "float value;\\n"
-        "return half4(image.eval(acScreenNorm * size));\\n"
+        "uniform shader image;\nuniform float2 size;\n"
+        "half4 main(float2 coord) {\n"
+        "float2 acScreenNorm = coord / size;\n"
+        "float value;\n"
+        "return half4(image.eval(acScreenNorm * size));\n"
         "}",
         [],
     )[0]
