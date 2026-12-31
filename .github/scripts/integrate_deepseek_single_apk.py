@@ -199,6 +199,27 @@ def main() -> None:
     if "org.jetbrains.kotlin.android' version '2.4.21'" not in g:
         g = once(g, plugins_old, plugins_new, "Kotlin Android application plugin")
 
+    # The host Android source root is a custom ../java directory. AGP's java.srcDirs
+    # config alone did not register Kotlin files there, leaving compileReleaseKotlin
+    # as NO-SOURCE and causing javac to miss the in-app AI component classes.
+    kotlin_source_anchor = "    }}\\n\\ndependencies {{"
+    kotlin_source_add = """    }}
+
+kotlin {{
+    sourceSets {{
+        main {{
+            kotlin.srcDirs += ['../java']
+        }}
+    }}
+}}
+
+dependencies {{
+"""
+    if "kotlin.srcDirs += ['../java']" not in g:
+        g = once(g, kotlin_source_anchor, kotlin_source_add, "custom Kotlin source root")
+    if "kotlin.srcDirs += ['../java']" not in g:
+        raise SystemExit("Generated host Gradle file is missing the explicit Kotlin source root.")
+
     dep_anchor = "    implementation 'androidx.games:games-activity:4.4.0'\n"
     dep_add = dep_anchor + """    implementation project(':ai-runtime')
     implementation 'androidx.datastore:datastore-preferences:1.2.0'
