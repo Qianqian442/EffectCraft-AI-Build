@@ -840,7 +840,7 @@ def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], l
     for entry in catalog["entries"]:
         execution_class = str(entry.get("execution_class") or "")
         pass_count = int(entry.get("pass_count", 0))
-        if execution_class not in ("glsl_image_single_pass_candidates", "glsl_image_multi_pass_candidates"):
+        if execution_class not in ("glsl_image_single_pass_candidates", "glsl_image_multipass", "glsl_image_multi_pass_candidates"):
             continue
         if pass_count > 0:
             try:
