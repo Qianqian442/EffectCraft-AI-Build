@@ -237,6 +237,20 @@ jobs:
           sudo apt-get install -y clang
           mkdir -p "$CAPCRAFT_DIR"
           cd absentmotion
+          # The pinned AbsentMotion checkout intentionally does not vendor Skia.
+          # The standalone SkSL compiler needs the exact Skia revision used by
+          # the Android build; recursive submodule checkout cannot provide it.
+          SKIA_DIR="$PWD/third_party/skia"
+          SKIA_COMMIT="95ee33d7ec7791ab9c071675710a14fe6408ae4f"
+          mkdir -p third_party
+          if [ ! -d "$SKIA_DIR/.git" ]; then
+            git init -q "$SKIA_DIR"
+            git -C "$SKIA_DIR" remote add origin https://skia.googlesource.com/skia
+          fi
+          git -C "$SKIA_DIR" fetch -q --depth 1 origin "$SKIA_COMMIT"
+          git -C "$SKIA_DIR" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$SKIA_DIR" rev-parse HEAD)" = "$SKIA_COMMIT"
+          python3 tools/skia_sync.py "$SKIA_DIR"
           chmod +x tools/sksl_check/build.sh
           python3 - <<'PY'
           from pathlib import Path
