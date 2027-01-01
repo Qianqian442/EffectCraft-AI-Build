@@ -852,6 +852,9 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
         if item.get("source_id")
     }
     imported_am: list[str] = []
+    created_am: list[str] = []
+    updated_am: list[str] = []
+    verified_existing_am: list[str] = []
     skipped_am: list[str] = []
     imported_cap: list[str] = []
     capcraft_packages: list[dict] = []
@@ -874,6 +877,7 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                 definition["novaSkSLCompilerValidated"] = True
                 (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
                 imported_am.append(source_id)
+                verified_existing_am.append(source_id)
             elif definition.get("status", "pending") == "pending" and definition.get("native") is not True:
                 definition["params"] = row["params"]
                 definition["sksl"] = sksl
@@ -884,6 +888,7 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                 definition["description"] = "单画面 GLSL 已转换为 AM SkSL，并通过 Skia SkSL 编译器检查；具体项目画面仍以实际预览为准。"
                 (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
                 imported_am.append(source_id)
+                updated_am.append(source_id)
             else:
                 skipped_am.append(source_id)
         elif len(matches) == 0:
@@ -892,6 +897,7 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
             )
             existing_by_source[source_id] = [(effect_id, definition)]
             imported_am.append(source_id)
+            created_am.append(source_id)
         else:
             # Multiple AM entries claim the same original source ID: preserve
             # them for manual reconciliation rather than guessing which to overwrite.
@@ -917,7 +923,14 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
         "sksl_compiler_accepted": len(valid_rows),
         "sksl_compiler_rejected": len(rows) - len(valid_rows),
         "sksl_compiler_error_examples": list(errors.items())[:100],
-        "am_native_effects_added": len(imported_am),
+        "am_native_effects_added": len(created_am) + len(updated_am),
+        "am_new_effect_files_created": len(created_am),
+        "am_existing_effects_updated": len(updated_am),
+        "am_existing_effects_revalidated": len(verified_existing_am),
+        "am_compiler_accepted_source_ids": imported_am,
+        "am_new_source_ids": created_am,
+        "am_updated_source_ids": updated_am,
+        "am_revalidated_source_ids": verified_existing_am,
         "am_source_ids": imported_am,
         "am_skipped_existing_or_ambiguous": len(skipped_am),
         "capcraft_wgsl_effects_generated": len(imported_cap),
@@ -953,6 +966,9 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
             if source_id and definition.get("status", "ok") != "pending" and is_am_compile_gated_renderable(definition):
                 renderable_ids.add(source_id)
         am_report["native_batch_compiled_entries"] = len(imported_am)
+        am_report["native_batch_new_files_created"] = len(created_am)
+        am_report["native_batch_existing_files_updated"] = len(updated_am)
+        am_report["native_batch_existing_files_revalidated"] = len(verified_existing_am)
         am_report["native_batch_source_ids"] = imported_am
         am_report["native_renderable_entries"] = len(renderable_ids)
         am_report["pending_not_runnable_in_am_yet"] = max(0, 1991 - len(renderable_ids))
