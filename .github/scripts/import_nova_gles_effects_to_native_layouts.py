@@ -831,7 +831,7 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                 # compiler gate. Persist that evidence explicitly for later
                 # reports; a random non-empty "sksl" field is not proof.
                 definition["novaSkSLCompilerValidated"] = True
-                (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\\n", encoding="utf-8")
+                (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
                 imported_am.append(source_id)
             elif definition.get("status", "pending") == "pending" and definition.get("native") is not True:
                 definition["params"] = row["params"]
