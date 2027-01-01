@@ -939,6 +939,33 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     return {"passes": converted, "params": params, "candidate": root_candidate.name}, files
 
 
+def summarize_candidate_coverage(rows: list[dict], rejected: list[dict], entries: list[dict]) -> dict:
+    """Report prepared/rejected image effects by source execution class and reason."""
+    class_by_source = {
+        str(entry.get("source_id") or ""): str(entry.get("execution_class") or "unknown")
+        for entry in entries
+    }
+    prepared = {"single_pass": 0, "multi_pass": 0}
+    for row in rows:
+        prepared["multi_pass" if row.get("multi_pass") else "single_pass"] += 1
+    rejected_by_class_reason: dict[str, dict[str, int]] = {}
+    for row in rejected:
+        execution_class = class_by_source.get(str(row.get("source_id") or ""), "unknown")
+        reason = str(row.get("reason") or "unspecified")
+        bucket = rejected_by_class_reason.setdefault(execution_class, {})
+        bucket[reason] = bucket.get(reason, 0) + 1
+    return {
+        "prepared_total": len(rows),
+        "prepared_single_pass": prepared["single_pass"],
+        "prepared_multi_pass": prepared["multi_pass"],
+        "rejected_total": len(rejected),
+        "rejected_by_execution_class": {
+            key: dict(sorted(value.items()))
+            for key, value in sorted(rejected_by_class_reason.items())
+        },
+    }
+
+
 def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], list[Path]]:
     catalog = json.loads((catalog_dir / "nova-effects-catalog.json").read_text(encoding="utf-8"))
     shader_dir = catalog_dir / "nova-runnable-shaders"
@@ -1196,6 +1223,18 @@ def self_test() -> None:
     ])
     assert len(collisions) == 1, collisions
     assert collisions[0]["source_ids"] == ["Nova.Effect.AE.Glow", "nova-effect-ae-glow"], collisions
+    coverage = summarize_candidate_coverage(
+        [{"entry": {"source_id": "single"}, "candidate": "a.sksl"},
+         {"entry": {"source_id": "multi"}, "candidate": "b.sksl", "multi_pass": True}],
+        [{"source_id": "multi", "reason": "fixed-size texture"},
+         {"source_id": "special", "reason": "unsupported stage"}],
+        [{"source_id": "single", "execution_class": "glsl_image_single_pass_candidates"},
+         {"source_id": "multi", "execution_class": "glsl_image_multipass"},
+         {"source_id": "special", "execution_class": "glsl_special_stage"}],
+    )
+    assert coverage["prepared_single_pass"] == 1 and coverage["prepared_multi_pass"] == 1
+    assert coverage["rejected_by_execution_class"]["glsl_image_multipass"]["fixed-size texture"] == 1
+    assert coverage["rejected_by_execution_class"]["glsl_special_stage"]["unsupported stage"] == 1
     assert not is_am_compile_gated_renderable({"status": "ok", "sksl": "half4 main() { return half4(1); }"})
     assert is_am_compile_gated_renderable({"status": "ok", "native": True})
     assert is_am_compile_gated_renderable({"status": "ok", "sksl": "compiled", "novaSkSLCompilerValidated": True})
@@ -1486,12 +1525,20 @@ def main() -> None:
         raise SystemExit("The archive-backed GLES shader directory is missing")
     rows, _ = prepare_candidates(catalog_dir, work_dir)
     catalog = json.loads((catalog_dir / "nova-effects-catalog.json").read_text(encoding="utf-8"))
+    coverage = summarize_candidate_coverage(
+        rows,
+        json.loads((work_dir / "converter-rejections.json").read_text(encoding="utf-8")),
+        catalog.get("entries", []),
+    )
+    (work_dir / "candidate-coverage.json").write_text(
+        json.dumps(coverage, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+    )
     collisions = normalized_source_id_collision_groups(catalog.get("entries", []))
     (work_dir / "source-id-collisions.json").write_text(
         json.dumps(collisions, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(f"Preserving {sum(len(group['source_ids']) for group in collisions)} original source IDs across {len(collisions)} normalized-ID collision groups.")
-    print(f"Prepared {len(rows)} conservative single-pass SkSL candidates.")
+    print("Nova image candidate coverage: " + json.dumps(coverage, ensure_ascii=False, sort_keys=True))
     binary = Path(os.environ["SKSL_CHECK_BIN"]).resolve()
     minimum = int(os.environ.get("NOVA_AM_MIN_SKSL_EFFECTS", "20"))
     report = import_verified(catalog_dir, am_root, cap_root, work_dir, binary, minimum)
