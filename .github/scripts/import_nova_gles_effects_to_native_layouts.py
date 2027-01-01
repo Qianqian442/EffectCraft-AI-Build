@@ -1277,7 +1277,7 @@ void main() {
         assert "float(0) * 0.0" in stage_source
         assert "float(1) * 0.0" in (work_dir / pass_graph["passes"][1]["candidate"]).read_text()
         assert "float(2) * 0.0" in (work_dir / pass_graph["candidate"]).read_text()
-        duplicate = dict(entry, passes=[{"target": "same"}, {"target": "same"}])
+        duplicate = dict(entry, passes=[{"target": "same", "filter": "Linear"}, {"target": "same", "filter": "Linear"}])
         try:
             convert_multipass_entry(duplicate, shader_dir, work_dir)
             raise AssertionError("duplicate multipass targets must be rejected")
