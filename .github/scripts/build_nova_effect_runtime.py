@@ -412,6 +412,64 @@ def texture_runtime_requires_float(node: ET.Element) -> bool:
     raise ValueError(f"unsupported texture precision {raw!r}")
 
 
+def multipass_catalog_metadata(xml_root: ET.Element | None) -> list[dict]:
+    """Expose every explicit intermediate target to the native adapter's own strict gate.
+
+    Do not hide structurally declared passes merely because the broad source
+    candidate gate rejects a texture detail. The AM importer must see the real
+    graph and reject unsupported semantics with a precise reason.
+    """
+    if xml_root is None:
+        return []
+    params = xml_root.find("params")
+    texture_nodes = [
+        node for node in list(params) if node.tag.lower() == "texture"
+    ] if params is not None else []
+    textures = {node.get("id", ""): node for node in texture_nodes}
+    passes_node = xml_root.find("passes")
+    pass_nodes = list(passes_node) if passes_node is not None else []
+    result: list[dict] = []
+    for pass_node in pass_nodes:
+        targets = [
+            value.strip() for value in (pass_node.get("target") or "").split(",")
+            if value.strip()
+        ]
+        # The final output pass has no intermediate target and is represented
+        # by the effect root shader, not by an AM intermediate stage.
+        if not targets:
+            continue
+        target = targets[0] if len(targets) == 1 else ",".join(targets)
+        texture = textures.get(target)
+        try:
+            scale = texture_runtime_scale(texture) if texture is not None else 1.0
+            width, height = texture_runtime_dimensions(texture) if texture is not None else (0, 0)
+            sampling = texture_runtime_filter(texture) if texture is not None else "Default"
+            requires_float = texture_runtime_requires_float(texture) if texture is not None else False
+        except (ValueError, TypeError):
+            # Preserve the source graph; the adapter will reject invalid texture
+            # metadata rather than silently replacing it with a supported format.
+            scale, width, height, sampling, requires_float = 1.0, 0, 0, "Unsupported", False
+
+        def ids(attribute: str) -> list[str]:
+            raw = pass_node.get(attribute, "")
+            return [value.strip() for value in re.split(r"[,|]", raw) if value.strip()]
+
+        reciprocal = 1.0 / scale if scale > 0 else 1.0
+        result.append({
+            "target": target,
+            "scale": scale,
+            "downsample": max(1, int(round(reciprocal))),
+            "fixed_width": width,
+            "fixed_height": height,
+            "filter": sampling,
+            "requires_float": requires_float,
+            "skip_if_zero": ids("skipIfZero"),
+            "skip_if_equal": ids("skipIfEqual"),
+            "skip_if_different": ids("skipIfDifferent"),
+        })
+    return result
+
+
 def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | None:
     """Return sampler IDs only when every declared input aliases the current content frame."""
     if not textures:
@@ -1750,6 +1808,29 @@ def main() -> int:
                 else:
                     catalog_only_manifests.append(rust_raw(manifest_json))
 
+                # Keep raw multipass shader sources and explicit pass metadata available
+                # to the dedicated AM compiler gate, even when this builder's
+                # narrower GLES allowlist declines the effect.
+                staged_shader_file = None
+                if execution_class == "glsl_image_multipass" and shader_source:
+                    shader_dir = out / "nova-runnable-shaders"
+                    shader_dir.mkdir(parents=True, exist_ok=True)
+                    staged_shader_file = key[5:] + ".frag"
+                    (shader_dir / staged_shader_file).write_text(shader_source, encoding="utf-8")
+                staged_passes = catalog_passes or (
+                    multipass_catalog_metadata(xml_root)
+                    if execution_class == "glsl_image_multipass" else []
+                )
+                input_texture = next(
+                    (node for node in (list(xml_root.find("params")) if xml_root is not None and xml_root.find("params") is not None else [])
+                     if node.tag.lower() == "texture" and node.get("id") == "inputImg"),
+                    None,
+                )
+                try:
+                    staged_input_filter = texture_runtime_filter(input_texture) if input_texture is not None else None
+                except (ValueError, TypeError):
+                    staged_input_filter = str(input_texture.get("filter") or "Unsupported") if input_texture is not None else None
+
                 shared_entries.append({
                     "id": manifest["id"],
                     "key": key,
@@ -1764,9 +1845,10 @@ def main() -> int:
                     "source_implementation": source_impl,
                     "pass_count": pass_count,
                     "execution_class": execution_class,
-                    "shader_file": (key[5:] + ".frag") if effect_id in runnable_source_ids else None,
-                    "passes": catalog_passes,
-                    "input_filter": texture_filter_by_id.get("inputImg", "Default") if effect_id in runnable_source_ids else None,
+                    "shader_file": ((key[5:] + ".frag") if effect_id in runnable_source_ids else staged_shader_file),
+                    "passes": staged_passes,
+                    "input_filter": (texture_filter_by_id.get("inputImg", "Default")
+                                     if effect_id in runnable_source_ids else staged_input_filter),
                     "params": params,
                     "status": "pending",
                 })
