@@ -798,21 +798,21 @@ def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_in
     """
     code = strip_comments(source_text)
     declarations = list(re.finditer(
-        r"(?m)^\\s*uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?(int|float)\\s+acPass\\s*;\\s*$",
+        r"(?m)^\s*uniform\s+(?:(?:lowp|mediump|highp)\s+)?(int|float)\s+acPass\s*;\s*$",
         code,
     ))
-    if re.search(r"\\bacPass\\b", code):
+    if re.search(r"\bacPass\b", code):
         if len(declarations) != 1:
             raise ValueError("acPass is used without one explicit int/float host uniform declaration")
         kind = declarations[0].group(1)
         literal = str(int(pass_index)) if kind == "int" else f"{float(pass_index):.1f}"
         source_text = re.sub(
-            r"(?m)^\\s*uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?(?:int|float)\\s+acPass\\s*;\\s*",
+            r"(?m)^\s*uniform\s+(?:(?:lowp|mediump|highp)\s+)?(?:int|float)\s+acPass\s*;\s*",
             "",
             source_text,
             count=1,
         )
-        source_text = re.sub(r"\\bacPass\\b", literal, source_text)
+        source_text = re.sub(r"\bacPass\b", literal, source_text)
     return convert_gles_to_sksl(source_text, params)[0]
 
 
