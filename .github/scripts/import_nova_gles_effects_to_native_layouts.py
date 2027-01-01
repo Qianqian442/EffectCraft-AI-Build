@@ -888,7 +888,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
             if kind == "switch":
                 threshold = 0.5
             elif kind in ("float", "angle", "choice") and float(am_param.get("min", 0.0)) >= 0.0:
-                threshold = 0.0
+                threshold = 1e-12
             else:
                 raise ValueError(f"pass {index}: skip_if_zero parameter cannot be represented by an AM greater-than condition")
             when = {"param": am_param["id"], "above": threshold}
@@ -1289,7 +1289,7 @@ void main() {
             "skip_if_zero": ["strength"],
         }])
         condition_graph, _ = convert_multipass_entry(supported_condition, shader_dir, work_dir)
-        assert condition_graph["passes"][0]["when"] == {"param": "strength", "above": 0.0}
+        assert condition_graph["passes"][0]["when"] == {"param": "strength", "above": 1e-12}
         unsupported_condition = dict(entry, passes=[{
             "target": "blurA", "skip_if_zero": ["strength", "strength"],
         }])
