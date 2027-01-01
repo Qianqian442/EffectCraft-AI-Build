@@ -875,8 +875,23 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         used_targets.add(target)
         if raw.get("skip_if_equal") or raw.get("skip_if_different"):
             raise ValueError(f"pass {index}: equality-based conditions are not representable by AM stages")
-        if raw.get("skip_if_zero"):
-            raise ValueError(f"pass {index}: skip_if_zero needs a reviewed boolean-condition adapter")
+        skip_zero = raw.get("skip_if_zero") or []
+        if not isinstance(skip_zero, list) or len(skip_zero) > 1:
+            raise ValueError(f"pass {index}: AM supports only one reviewed skip_if_zero parameter")
+        when = None
+        if skip_zero:
+            source_param = next((p for p in entry.get("params", []) if str(p.get("id")) == str(skip_zero[0])), None)
+            if source_param is None:
+                raise ValueError(f"pass {index}: skip_if_zero references an unknown parameter")
+            am_param = param_to_am(source_param)
+            kind = am_param.get("type")
+            if kind == "switch":
+                threshold = 0.5
+            elif kind in ("float", "angle", "choice") and float(am_param.get("min", 0.0)) >= 0.0:
+                threshold = 0.0
+            else:
+                raise ValueError(f"pass {index}: skip_if_zero parameter cannot be represented by an AM greater-than condition")
+            when = {"param": am_param["id"], "above": threshold}
         fixed_width = int(raw.get("fixed_width", 0) or 0)
         fixed_height = int(raw.get("fixed_height", 0) or 0)
         if fixed_width or fixed_height:
@@ -908,7 +923,10 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         path = work_dir / (slug(str(entry.get("source_id", "effect"))) + f"-pass-{index + 1}.sksl")
         path.write_text(stage_shader, encoding="utf-8")
         files.append(path)
-        converted.append({"target": target, "candidate": path.name, "downsample": downsample})
+        stage = {"target": target, "candidate": path.name, "downsample": downsample}
+        if when is not None:
+            stage["when"] = when
+        converted.append(stage)
     return {"passes": converted, "params": params, "candidate": root_candidate.name}, files
 
 
@@ -1266,12 +1284,20 @@ void main() {
             raise AssertionError("more than eight AM stages must be rejected")
         except ValueError as error:
             assert "1..8" in str(error)
-        unsupported_condition = dict(entry, passes=[{"target": "blurA", "skip_if_zero": ["strength"]}])
+        supported_condition = dict(entry, passes=[{
+            "target": "blurA", "scale": 1.0, "downsample": 1, "filter": "Linear",
+            "skip_if_zero": ["strength"],
+        }])
+        condition_graph, _ = convert_multipass_entry(supported_condition, shader_dir, work_dir)
+        assert condition_graph["passes"][0]["when"] == {"param": "strength", "above": 0.0}
+        unsupported_condition = dict(entry, passes=[{
+            "target": "blurA", "skip_if_zero": ["strength", "strength"],
+        }])
         try:
             convert_multipass_entry(unsupported_condition, shader_dir, work_dir)
-            raise AssertionError("unmapped conditional stages must be rejected")
+            raise AssertionError("multi-parameter skip_if_zero must be rejected")
         except ValueError as error:
-            assert "skip_if_zero" in str(error)
+            assert "one reviewed skip_if_zero" in str(error)
 
     wgsl, flat = convert_sksl_to_wgsl(sksl, params)
     assert "struct Params { strength: f32 }" in wgsl
