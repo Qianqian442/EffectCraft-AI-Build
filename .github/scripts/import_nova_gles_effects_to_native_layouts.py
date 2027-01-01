@@ -82,6 +82,19 @@ def slug(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-") or "other"
 
 
+def stable_am_effect_id(source_id: str, occupied: set[str]) -> str:
+    """Create a deterministic AM key without collapsing normalized source-ID collisions."""
+    base = "nova-" + slug(source_id).replace("-", "_")
+    digest = hashlib.sha1(source_id.encode("utf-8")).hexdigest()[:10]
+    candidate = f"{base}_{digest}"
+    if candidate not in occupied:
+        return candidate
+    candidate = f"{base}_{hashlib.sha1(source_id.encode('utf-8')).hexdigest()}"
+    if candidate in occupied:
+        raise ValueError(f"unable to allocate a unique AM effect ID for {source_id!r}")
+    return candidate
+
+
 def balanced_call(source: str, name: str, convert: Callable[[str], str]) -> str:
     """Rewrite name(arg, ...) while respecting nested parentheses."""
     token = re.compile(rf"\b{re.escape(name)}\s*\(")
@@ -845,7 +858,34 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                 imported_am.append(source_id)
             else:
                 skipped_am.append(source_id)
+        elif len(matches) == 0:
+            occupied = set(index)
+            effect_id = stable_am_effect_id(source_id, occupied)
+            category = clean_effect_display_label(str(entry.get("category") or "other"), "other").lower()
+            name = clean_effect_display_label(str(entry.get("name") or source_id), source_id)
+            definition = {
+                "id": effect_id,
+                "name": name,
+                "category": category,
+                "description": "单画面 GLSL 已转换为 AM SkSL，并通过 Skia SkSL 编译器检查；实际预览与导出仍需设备回归验证。",
+                "params": row["params"],
+                "sksl": sksl,
+                "status": "ok",
+                "novaSourceId": source_id,
+                "novaAdapterFamily": "gles-single-pass-to-sksl",
+                "novaAmRendererOrigin": "validated-native-sksl-translation",
+                "novaSkSLCompilerValidated": True,
+            }
+            target = effects / f"{effect_id}.json"
+            if target.exists():
+                raise SystemExit(f"refusing to overwrite existing AM effect file: {target}")
+            target.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            index.append(effect_id)
+            existing_by_source[source_id] = [(effect_id, definition)]
+            imported_am.append(source_id)
         else:
+            # Multiple AM entries claim the same original source ID: preserve
+            # them for manual reconciliation rather than guessing which to overwrite.
             skipped_am.append(source_id)
         if source_id in curated_source_ids:
             skipped_cap_curated.append(source_id)
@@ -928,6 +968,10 @@ def self_test() -> None:
     assert not is_am_compile_gated_renderable({"status": "ok", "sksl": "half4 main() { return half4(1); }"})
     assert is_am_compile_gated_renderable({"status": "ok", "native": True})
     assert is_am_compile_gated_renderable({"status": "ok", "sksl": "compiled", "novaSkSLCompilerValidated": True})
+    occupied = {"nova_nova_effect_ae_glow_1234567890"}
+    first_id = stable_am_effect_id("Nova.Effect.AE.Glow", occupied)
+    second_id = stable_am_effect_id("nova-effect-ae-glow", occupied | {first_id})
+    assert first_id != second_id and first_id not in occupied and second_id not in occupied
     assert clean_effect_display_label("Nova · 柔光（移植）") == "柔光"
     assert clean_effect_display_label("【第三方】色彩校正") == "色彩校正"
     assert clean_effect_display_label("第三方", "其他") == "其他"
