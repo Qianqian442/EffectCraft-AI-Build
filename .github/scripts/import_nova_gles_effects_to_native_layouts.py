@@ -100,7 +100,7 @@ def register_new_am_effect(effects: Path, index: list[str], entry: dict,
                           source_id: str, params: list[dict], sksl: str) -> tuple[str, dict]:
     """Write a new AM effect only after its SkSL has passed the external compiler gate."""
     effect_id = stable_am_effect_id(source_id, set(index))
-    category = clean_effect_display_label(str(entry.get("category") or "other"), "other").lower()
+    category = clean_effect_display_label(str(entry.get("source_category") or entry.get("category_label") or "other"), "other").lower()
     name = clean_effect_display_label(str(entry.get("name") or source_id), source_id)
     definition = {
         "id": effect_id,
