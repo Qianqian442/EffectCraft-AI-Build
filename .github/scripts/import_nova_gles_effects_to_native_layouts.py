@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Callable
 
@@ -93,6 +94,33 @@ def stable_am_effect_id(source_id: str, occupied: set[str]) -> str:
     if candidate in occupied:
         raise ValueError(f"unable to allocate a unique AM effect ID for {source_id!r}")
     return candidate
+
+
+def register_new_am_effect(effects: Path, index: list[str], entry: dict,
+                          source_id: str, params: list[dict], sksl: str) -> tuple[str, dict]:
+    """Write a new AM effect only after its SkSL has passed the external compiler gate."""
+    effect_id = stable_am_effect_id(source_id, set(index))
+    category = clean_effect_display_label(str(entry.get("category") or "other"), "other").lower()
+    name = clean_effect_display_label(str(entry.get("name") or source_id), source_id)
+    definition = {
+        "id": effect_id,
+        "name": name,
+        "category": category,
+        "description": "单画面 GLSL 已转换为 AM SkSL，并通过 Skia SkSL 编译器检查；实际预览与导出仍需设备回归验证。",
+        "params": params,
+        "sksl": sksl,
+        "status": "ok",
+        "novaSourceId": source_id,
+        "novaAdapterFamily": "gles-single-pass-to-sksl",
+        "novaAmRendererOrigin": "validated-native-sksl-translation",
+        "novaSkSLCompilerValidated": True,
+    }
+    target = effects / f"{effect_id}.json"
+    if target.exists() or effect_id in index:
+        raise SystemExit(f"refusing to overwrite existing AM effect entry: {effect_id}")
+    target.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    index.append(effect_id)
+    return effect_id, definition
 
 
 def balanced_call(source: str, name: str, convert: Callable[[str], str]) -> str:
@@ -859,28 +887,9 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
             else:
                 skipped_am.append(source_id)
         elif len(matches) == 0:
-            occupied = set(index)
-            effect_id = stable_am_effect_id(source_id, occupied)
-            category = clean_effect_display_label(str(entry.get("category") or "other"), "other").lower()
-            name = clean_effect_display_label(str(entry.get("name") or source_id), source_id)
-            definition = {
-                "id": effect_id,
-                "name": name,
-                "category": category,
-                "description": "单画面 GLSL 已转换为 AM SkSL，并通过 Skia SkSL 编译器检查；实际预览与导出仍需设备回归验证。",
-                "params": row["params"],
-                "sksl": sksl,
-                "status": "ok",
-                "novaSourceId": source_id,
-                "novaAdapterFamily": "gles-single-pass-to-sksl",
-                "novaAmRendererOrigin": "validated-native-sksl-translation",
-                "novaSkSLCompilerValidated": True,
-            }
-            target = effects / f"{effect_id}.json"
-            if target.exists():
-                raise SystemExit(f"refusing to overwrite existing AM effect file: {target}")
-            target.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-            index.append(effect_id)
+            effect_id, definition = register_new_am_effect(
+                effects, index, entry, source_id, row["params"], sksl
+            )
             existing_by_source[source_id] = [(effect_id, definition)]
             imported_am.append(source_id)
         else:
@@ -972,6 +981,19 @@ def self_test() -> None:
     first_id = stable_am_effect_id("Nova.Effect.AE.Glow", occupied)
     second_id = stable_am_effect_id("nova-effect-ae-glow", occupied | {first_id})
     assert first_id != second_id and first_id not in occupied and second_id not in occupied
+    with tempfile.TemporaryDirectory() as temp:
+        effect_dir = Path(temp)
+        test_index: list[str] = []
+        new_id, new_definition = register_new_am_effect(
+            effect_dir, test_index,
+            {"name": "Nova · 柔光", "category": "stylize"},
+            "Nova.Effect.AE.Glow", raw_params, "uniform shader image; half4 main(float2 p) { return image.eval(p); }",
+        )
+        written = json.loads((effect_dir / f"{new_id}.json").read_text(encoding="utf-8"))
+        assert test_index == [new_id] and written == new_definition
+        assert written["novaSourceId"] == "Nova.Effect.AE.Glow"
+        assert written["novaSkSLCompilerValidated"] is True
+        assert written["name"] == "柔光"
     assert clean_effect_display_label("Nova · 柔光（移植）") == "柔光"
     assert clean_effect_display_label("【第三方】色彩校正") == "色彩校正"
     assert clean_effect_display_label("第三方", "其他") == "其他"
