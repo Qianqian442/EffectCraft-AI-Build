@@ -37,7 +37,7 @@ concurrency:
 jobs:
   import-and-check:
     runs-on: ubuntu-22.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - name: Check out importer and source archive
         uses: actions/checkout@v4
@@ -222,6 +222,42 @@ jobs:
           print('AM browser catalogue verified: 1,991 visual effects, six non-visual expression controls excluded.')
           PY
           git -C absentmotion diff --check
+
+      - name: Configure preinstalled Android SDK for the pinned Skia build
+        shell: bash
+        run: |
+          set +o pipefail
+          SDK_ROOT="/usr/local/lib/android/sdk"
+          SDKMANAGER_DIR="$(dirname "$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)")"
+          test -x "$SDKMANAGER_DIR/sdkmanager"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER_DIR/sdkmanager" --licenses >/dev/null
+          set -o pipefail
+
+      - name: Install pinned Android NDK and Skia build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          sdkmanager --install "platform-tools" "platforms;android-35" "ndk;30.0.16248370" "cmake;3.31.6"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Build AbsentMotion's pinned ARM64 Skia renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$ANDROID_HOME/ndk/30.0.16248370"
+          cd absentmotion
+          chmod +x tools/build_skia.sh tools/build_gn.sh
+          ANDROID_HOME="$ANDROID_HOME" ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370" tools/build_skia.sh
+          test -s third_party/skia/out/android-arm64/libskia.a
+          test -s third_party/skia/out/android-arm64/libpathops.a
+          echo "Built the exact AbsentMotion-pinned Skia revision for Android ARM64."
 
       - name: Build pinned SkSL compiler and run the real AM native batch importer
         env:
