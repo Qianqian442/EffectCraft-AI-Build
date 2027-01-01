@@ -4,18 +4,12 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.os.Build;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.InputType;
 import android.util.Base64;
 import android.view.Gravity;
@@ -47,59 +41,32 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
-    private static final String DEFAULT_SERVER = "http://127.0.0.1:8787";
-    private String server = DEFAULT_SERVER;
-    private String firstAdminPassword;
+    private String server = "";
     private String adminToken = "";
     // Keep a valid cloud admin session when a transient network error interrupts refresh.
     private boolean hasLoadedUsers = false;
     private LinearLayout root;
     private LinearLayout rows;
-    private EditText serverInput;
     private EditText usernameInput;
     private EditText passwordInput;
     private EditText searchInput;
     private Button loginButton;
     private TextView loginStatus;
-    private TextView p2pStatusView;
-    private String serviceStartError = "";
-    private boolean serverToggleChanging = false;
     private boolean accountServiceToggleChanging = false;
     private boolean accountServiceStateLoaded = false;
     private boolean accountServiceEnabled = true;
-    private final Handler p2pUiHandler = new Handler(Looper.getMainLooper());
-    private final Runnable p2pStatusRefresh = new Runnable() {
-        @Override public void run() {
-            if (p2pStatusView != null) p2pStatusView.setText(readP2PStatus());
-            p2pUiHandler.postDelayed(this, 5000);
-        }
-    };
-
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        boolean cloudMode = CloudflareProxyPool.isCloudflareUrl(BuildConfig.ACCOUNT_API_URL);
-        firstAdminPassword = cloudMode ? null : LanAccountServer.ensureAdminPassword(this);
-        if (!cloudMode && isNodeServerEnabled()) {
-            try { startNodeServerService(); }
-            catch (RuntimeException ignored) { /* The login screen will keep the server error visible. */ }
-        }
-        p2pUiHandler.postDelayed(p2pStatusRefresh, 2500);
         getWindow().setStatusBarColor(Color.rgb(245, 247, 250));
         getWindow().setNavigationBarColor(Color.rgb(245, 247, 250));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        server = trimServer(cloudMode ? BuildConfig.ACCOUNT_API_URL : DEFAULT_SERVER);
+        server = configuredAccountServer();
         String savedServer = getPreferences(MODE_PRIVATE).getString("server", "");
-        adminToken = savedServer.equals(server)
+        adminToken = !server.isEmpty() && savedServer.equals(server)
             ? getPreferences(MODE_PRIVATE).getString("admin_token", "") : "";
-        if (!savedServer.isEmpty() && !savedServer.equals(server)) {
-            getPreferences(MODE_PRIVATE).edit().remove("admin_token").apply();
-        }
-        if (!adminToken.isEmpty()) {
-            showConnecting("正在验证本机管理员账号…");
-            loadUsers("");
-        } else {
-            showLogin();
-        }
+        if (!savedServer.isEmpty() && !savedServer.equals(server)) getPreferences(MODE_PRIVATE).edit().remove("admin_token").remove("server").apply();
+        if (!adminToken.isEmpty()) { showConnecting("正在验证 Cloudflare 云端管理员账号…"); loadUsers(""); }
+        else showLogin();
     }
 
     private boolean isCloudflareMode() {
@@ -108,72 +75,7 @@ public final class MainActivity extends Activity {
 
     private String configuredAccountServer() {
         String configured = BuildConfig.ACCOUNT_API_URL == null ? "" : BuildConfig.ACCOUNT_API_URL.trim();
-        return CloudflareProxyPool.isCloudflareUrl(configured) ? trimServer(configured) : DEFAULT_SERVER;
-    }
-
-    private String readP2PStatus() {
-        if (!NativeP2P.isAvailable()) return "原生 P2P 组件未加载，请检查管理版 APK 构建包。";
-        try {
-            JSONObject value = new JSONObject(NativeP2P.status());
-            String peer = value.optString("peerId", "等待分配");
-            String state = value.optString("status", "starting");
-            int peers = value.optInt("discoveredPeers", 0);
-            int candidates = value.optInt("relayCandidates", 0);
-            int active = value.optInt("activeRelays", 0);
-            int direct = value.optInt("directPeers", 0);
-            String error = value.optString("lastError", "");
-            return "节点 ID：" + peer
-                + "\n网络状态：" + state
-                + " · 已发现节点：" + peers
-                + " · 候选中继：" + candidates
-                + " · 已获准中继：" + active
-                + " · 直连节点：" + direct
-                + (error.isEmpty() ? "" : "\n最近错误：" + error);
-        } catch (Exception error) {
-            return "正在读取本机 P2P 状态：" + error.getMessage();
-        }
-    }
-
-    private boolean isNodeServerEnabled() {
-        return getSharedPreferences(LanServerService.SETTINGS_PREFS, MODE_PRIVATE)
-            .getBoolean("node_server_enabled", true);
-    }
-
-    private void startNodeServerService() {
-        Intent authorityService = new Intent(this, LanServerService.class);
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(authorityService);
-            else startService(authorityService);
-            serviceStartError = "";
-        } catch (RuntimeException error) {
-            serviceStartError = "后台账号服务启动失败：" + error.getClass().getSimpleName()
-                + (error.getMessage() == null ? "" : " · " + error.getMessage());
-            throw error;
-        }
-    }
-
-    private void setNodeServerEnabled(boolean enabled, Switch control) {
-        if (serverToggleChanging) return;
-        boolean previous = isNodeServerEnabled();
-        try {
-            getSharedPreferences(LanServerService.SETTINGS_PREFS, MODE_PRIVATE)
-                .edit().putBoolean("node_server_enabled", enabled).apply();
-            if (enabled) {
-                startNodeServerService();
-                toast("账号服务器已开启，正在启动 P2P 节点");
-            } else {
-                stopService(new Intent(this, LanServerService.class));
-                toast("账号服务器已关闭，其他手机暂时不能注册或登录");
-            }
-            if (p2pStatusView != null) p2pStatusView.setText(readP2PStatus());
-        } catch (RuntimeException error) {
-            getSharedPreferences(LanServerService.SETTINGS_PREFS, MODE_PRIVATE)
-                .edit().putBoolean("node_server_enabled", previous).apply();
-            serverToggleChanging = true;
-            control.setChecked(previous);
-            serverToggleChanging = false;
-            toast("切换服务器失败：" + (error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage()));
-        }
+        return CloudflareProxyPool.isCloudflareUrl(configured) ? trimServer(configured) : "";
     }
 
     private void loadAccountServiceState(Switch control) {
@@ -255,60 +157,18 @@ public final class MainActivity extends Activity {
         loadAccountServiceState(control);
     }
 
-    private void addNodeServerToggle(LinearLayout parent) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView label = text("账号服务器开关", 14, true);
-        row.addView(label, new LinearLayout.LayoutParams(0, dp(48), 1));
-        Switch control = new Switch(this);
-        control.setTextOn("开启");
-        control.setTextOff("关闭");
-        control.setChecked(isNodeServerEnabled());
-        control.setOnCheckedChangeListener((button, enabled) -> setNodeServerEnabled(enabled, control));
-        row.addView(control, new LinearLayout.LayoutParams(-2, dp(48)));
-        parent.addView(row);
-        parent.addView(text("开启：本机 SQLite 账号库和加密 P2P 节点对外服务；关闭：停止节点与账号服务。", 11, false));
-    }
-
-    /** Cloud mode controls the shared Worker/D1 account service; local mode keeps its phone-hosted node switch. */
+    /** Cloudflare Worker/D1 is the sole account authority for both APKs. */
     private void addGlobalNodePanel(LinearLayout page) {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(12), dp(10), dp(12), dp(10));
         panel.setBackground(rounded(Color.WHITE));
+        panel.addView(text("Cloudflare 云端账号服务器", 16, true));
         if (isCloudflareMode()) {
-            panel.addView(text("Cloudflare 云端账号服务器", 16, true));
-            panel.addView(text(
-                "此开关控制整个云端账号服务，不是手机本机 P2P 开关。关闭后，所有 Ae 用户都不能注册、登录或验证；管理员仍可进入管理版重新开启。",
-                12, false
-            ));
+            panel.addView(text("主 APK 与管理 APK 共用 Cloudflare Worker 和 D1 账号库。管理员可在此统一开启或暂停注册、登录和账号验证。", 12, false));
             addAccountServiceToggle(panel);
         } else {
-            panel.addView(text("管理员手机账号节点", 16, true));
-            panel.addView(text(
-                "账号数据保存在本机 SQLite；用户注册、登录、资料修改和封禁状态均由本机校验。",
-                12, false
-            ));
-            addNodeServerToggle(panel);
-            p2pStatusView = text(readP2PStatus(), 11, false);
-            p2pStatusView.setTextColor(Color.rgb(75, 84, 98));
-            panel.addView(p2pStatusView);
-            Button copyPeer = button("复制管理员节点 ID");
-            copyPeer.setOnClickListener(v -> {
-                try {
-                    JSONObject node = new JSONObject(NativeP2P.status());
-                    String peerId = node.optString("peerId", "");
-                    if (peerId.isEmpty()) { toast("管理员节点 ID 尚未生成，请稍后再试"); return; }
-                    ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Ae 管理员节点地址", "p2p://" + peerId));
-                    toast("管理员节点连接地址已复制，可分享给用户首次配对");
-                } catch (Exception error) { toast("复制节点 ID 失败：" + error.getMessage()); }
-            });
-            panel.addView(copyPeer, new LinearLayout.LayoutParams(-1, dp(44)));
-            TextView note = text("同一 Wi-Fi 优先直连；跨网络尝试 NAT 打洞，失败后使用动态发现的可用公共 Relay。用户通过加密 P2P 请求访问本机账号库。首次配对时可分享本节点 ID。", 11, false);
-            note.setTextColor(Color.rgb(95, 103, 115));
-            panel.addView(note);
+            panel.addView(text("云端服务器配置无效。为保护账号安全，已停止请求；不会回退到本机或局域网服务器。", 12, false));
         }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(10);
@@ -395,12 +255,10 @@ public final class MainActivity extends Activity {
         page.addView(text("Ae账号管理", 24, true), new LinearLayout.LayoutParams(-1, dp(56)));
         TextView status = text(message, 15, false);
         page.addView(status, new LinearLayout.LayoutParams(-1, dp(64)));
-        page.addView(text(isCloudflareMode()
-            ? "正在连接 Cloudflare 云端账号服务；若直连不通，将检测公开代理的 TLS 隧道。"
-            : "正在连接本机账号数据库，并通过 P2P 为其他手机提供加密账号服务。", 12, false));
+        page.addView(text("正在通过 HTTPS 连接统一 Cloudflare 云端账号服务；必要时检测可用的 TLS 代理线路。", 12, false));
         Button retry = button("重新连接");
         retry.setOnClickListener(v -> {
-            showConnecting(isCloudflareMode() ? "正在重新连接云端账号数据库…" : "正在重新连接本机账号服务…");
+            showConnecting("正在重新连接 Cloudflare 云端账号数据库…");
             loadUsers(searchInput == null ? "" : searchInput.getText().toString());
         });
         page.addView(retry, new LinearLayout.LayoutParams(-1, dp(48)));
@@ -418,13 +276,8 @@ public final class MainActivity extends Activity {
         LinearLayout page = column();
         TextView title = text("Ae 账号管理", 24, true);
         page.addView(title, new LinearLayout.LayoutParams(-1, dp(56)));
-        page.addView(text(isCloudflareMode()
-            ? "管理端连接统一 Cloudflare 账号服务；网络不通时自动检测可用的公开 HTTPS 隧道。"
-            : "本机账号管理：账号数据库保存在这部管理员手机上。", 14, false));
-        page.addView(text(isCloudflareMode()
-            ? "主 APK 和管理版 APK 共用同一 Cloudflare 账号数据库。"
-            : "其他用户无需与管理员处于同一 Wi-Fi；主 APK 自动发现本机节点，并通过加密 P2P 通道注册、登录和核验封禁状态。", 13, false));
-        if (!isCloudflareMode()) addNodeServerToggle(page);
+        page.addView(text("管理端连接统一 Cloudflare HTTPS 账号服务；主 APK 和管理 APK 共用同一 D1 账号数据库。", 14, false));
+        if (!isCloudflareMode()) page.addView(text("云端服务器配置无效。为保护账号安全，不会连接本机、局域网或其他备用账号服务器。", 13, false));
         page.addView(text("账号服务连接已自动配置", 12, false));
         // The endpoint remains internal configuration and is never rendered in the admin UI.
         page.addView(text("管理员账号", 13, true));
@@ -432,34 +285,20 @@ public final class MainActivity extends Activity {
         usernameInput.setText("admin");
         page.addView(usernameInput);
         page.addView(text("管理员密码", 13, true));
-        passwordInput = field(isCloudflareMode() ? "输入云端管理员密码" : "输入本机管理员密码；首次设置输入新密码", true);
+        passwordInput = field("输入云端管理员密码", true);
         page.addView(passwordInput);
         loginButton = button("登录管理后台");
         page.addView(loginButton, new LinearLayout.LayoutParams(-1, dp(52)));
-        loginStatus = text(isCloudflareMode()
-            ? "请输入 Cloudflare 账号服务的管理员密码。"
-            : "请输入管理员密码；本机注册人数为 0 时，首次登录会采用本次输入密码。", 12, false);
+        loginStatus = text("请输入 Cloudflare 账号服务的管理员密码。", 12, false);
         loginStatus.setTextColor(Color.rgb(95, 103, 115));
         page.addView(loginStatus, new LinearLayout.LayoutParams(-1, dp(36)));
         loginButton.setOnClickListener(v -> doAdminLogin());
-        page.addView(text(isCloudflareMode()
-            ? "管理员账号固定为 admin。此模式与主 APK 共用云端账号库；管理员密码由云端部署配置管理。"
-            : "管理员账号固定为 admin。本机尚无注册账号时，首次登录会将本次输入的密码保存为管理员密码；注册账号后不再允许通过此入口重设。", 12, false));
+        page.addView(text("管理员账号固定为 admin。管理员密码由 Cloudflare 云端部署配置管理。", 12, false));
         setRoot(page);
-        if (firstAdminPassword != null) {
-            String password = firstAdminPassword;
-            firstAdminPassword = null;
-            new AlertDialog.Builder(this)
-                .setTitle("本机管理员初始密码")
-                .setMessage("这是本机账号数据库生成的唯一初始管理员密码。请先复制并妥善保存，后续登录需要使用它：\\n\\n" + password)
-                .setPositiveButton("我已保存", (dialog, which) -> LanAccountServer.acknowledgeAdminPasswordSaved(this))
-                .setCancelable(false)
-                .show();
-        }
     }
 
     private void doAdminLogin() {
-        server = trimServer(DEFAULT_SERVER);
+        server = configuredAccountServer();
         String user = usernameInput.getText().toString().trim();
         // The generated admin password contains no spaces. Ignore accidental
         // leading/trailing whitespace added by mobile clipboard or IME input.
@@ -524,131 +363,25 @@ public final class MainActivity extends Activity {
                 if (endpoint.getPort() > 0) safe = safe.replace(":" + endpoint.getPort(), "");
             }
         } catch (Exception ignored) {}
-        safe = safe.replace(DEFAULT_SERVER, "安全连接线路")
-            .replace("127.0.0.1:8787", "安全连接线路")
-            .replace("localhost:8787", "安全连接线路");
         return safe;
     }
 
 
-    private static final class AdminCredentialMismatchException extends Exception {
-        AdminCredentialMismatchException(String message) { super(message); }
-    }
-
     private interface JsonCallback { void done(JSONObject result); }
-
-    /**
-     * Wait until the foreground service has bound its loopback HTTP endpoint and
-     * SQLite has passed an integrity check. The Activity can be visible before
-     * Android has finished creating the foreground service, so a fixed immediate
-     * login request races the service startup.
-     */
-    private void awaitLocalAccountService() throws Exception {
-        if (!serviceStartError.isEmpty()) throw new java.io.IOException(serviceStartError);
-        long deadline = System.currentTimeMillis() + 15000L;
-        String lastProblem = "后台服务仍在启动";
-        while (System.currentTimeMillis() < deadline) {
-            HttpURLConnection probe = null;
-            try {
-                URL healthUrl = new URL(DEFAULT_SERVER + "/health");
-                probe = (HttpURLConnection) healthUrl.openConnection();
-                probe.setConnectTimeout(900);
-                probe.setReadTimeout(1200);
-                probe.setRequestMethod("GET");
-                probe.setRequestProperty("Accept", "application/json");
-                int code = probe.getResponseCode();
-                InputStream input = code >= 200 && code < 300 ? probe.getInputStream() : probe.getErrorStream();
-                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                if (input != null) {
-                    try (InputStream stream = input) {
-                        byte[] buffer = new byte[1024];
-                        int count;
-                        while ((count = stream.read(buffer)) > 0) bytes.write(buffer, 0, count);
-                    }
-                }
-                JSONObject health = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
-                if (code == 200 && health.optBoolean("ready", false)
-                    && "ready".equals(health.optString("database", ""))) {
-                    return;
-                }
-                Object detail = health.opt("detail");
-                if (detail instanceof JSONObject) lastProblem = ((JSONObject) detail).optString("message", detail.toString());
-                else lastProblem = detail == null ? ("健康检查返回 HTTP " + code) : detail.toString();
-            } catch (Exception error) {
-                lastProblem = error.getClass().getSimpleName()
-                    + (error.getMessage() == null ? "" : "：" + error.getMessage());
-            } finally {
-                if (probe != null) probe.disconnect();
-            }
-            try { Thread.sleep(350L); }
-            catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new java.io.IOException("等待本机账号服务时被中断");
-            }
-        }
-        throw new java.io.IOException("等待本机 SQLite 账号服务超时（15秒）：" + lastProblem);
-    }
 
     private void requestAsync(String method, String path, JSONObject body, boolean auth, JsonCallback callback) {
         io.execute(() -> {
             JSONObject result = null;
             String error = null;
-            HttpURLConnection localConnection = null;
             try {
-                int code;
-                JSONObject parsed;
-                if (isCloudflareMode()) {
-                    CloudflareProxyPool.ApiResponse response = CloudflareProxyPool.request(
-                        getApplicationContext(), server, method, path, body, auth ? adminToken : ""
-                    );
-                    code = response.status;
-                    parsed = response.body;
-                } else {
-                    if (path.startsWith("/v1/admin/")) {
-                        awaitLocalAccountService();
-                        if ("/v1/admin/login".equals(path)) {
-                            String candidate = body == null ? "" : body.optString("password", "");
-                            if (!LanAccountServer.verifyAdminPasswordOnDevice(getApplicationContext(), candidate)) {
-                                if (!LanAccountServer.adoptAdminPasswordIfNoRegisteredUsers(
-                                    getApplicationContext(), candidate)) {
-                                    throw new AdminCredentialMismatchException(
-                                        "管理员密码校验失败。只有本机账号库确认为 0 个注册账号时，才允许首次设置/更改管理员密码；当前未修改密码。");
-                                }
-                            }
-                        }
-                    }
-                    URL url = new URL(server + path);
-                    if (!"http".equalsIgnoreCase(url.getProtocol())
-                        || !"127.0.0.1".equals(url.getHost()) || url.getPort() != 8787) {
-                        throw new java.io.IOException("账号管理界面只允许访问本机管理员账号服务");
-                    }
-                    localConnection = (HttpURLConnection) url.openConnection();
-                    localConnection.setRequestMethod(method);
-                    localConnection.setConnectTimeout(8000);
-                    localConnection.setReadTimeout(10000);
-                    localConnection.setRequestProperty("Accept", "application/json");
-                    if (auth && !adminToken.isEmpty()) {
-                        localConnection.setRequestProperty("Authorization", "Bearer " + adminToken);
-                    }
-                    if (body != null) {
-                        localConnection.setDoOutput(true);
-                        localConnection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                        byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
-                        try (OutputStream out = localConnection.getOutputStream()) { out.write(bytes); }
-                    }
-                    code = localConnection.getResponseCode();
-                    InputStream input = code >= 200 && code < 400
-                        ? localConnection.getInputStream() : localConnection.getErrorStream();
-                    ByteArrayOutputStream data = new ByteArrayOutputStream();
-                    if (input != null) {
-                        try (InputStream stream = input) {
-                            byte[] buffer = new byte[4096];
-                            int n;
-                            while ((n = stream.read(buffer)) > 0) data.write(buffer, 0, n);
-                        }
-                    }
-                    parsed = new JSONObject(new String(data.toByteArray(), StandardCharsets.UTF_8));
+                if (server == null || server.isEmpty() || !CloudflareProxyPool.isCloudflareUrl(server)) {
+                    throw new java.io.IOException("Cloudflare HTTPS 服务器配置无效；已阻止本机或局域网回退。");
                 }
+                CloudflareProxyPool.ApiResponse response = CloudflareProxyPool.request(
+                    getApplicationContext(), server, method, path, body, auth ? adminToken : ""
+                );
+                int code = response.status;
+                JSONObject parsed = response.body;
 
                 if (code >= 200 && code < 300) {
                     result = parsed;
@@ -662,13 +395,8 @@ public final class MainActivity extends Activity {
                         getPreferences(MODE_PRIVATE).edit().remove("admin_token").apply();
                     }
                 }
-            } catch (AdminCredentialMismatchException e) {
-                error = e.getMessage();
             } catch (Exception e) {
-                error = (isCloudflareMode() ? "无法连接 Cloudflare 云端账号服务：" : "无法连接本机账号服务：")
-                    + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
-            } finally {
-                if (localConnection != null) localConnection.disconnect();
+                error = "无法连接 Cloudflare 云端账号服务：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             }
             JSONObject finalResult = result;
             String finalError = error;
@@ -711,8 +439,7 @@ public final class MainActivity extends Activity {
             JSONArray users = result.optJSONArray("users");
             int totalCount = result.optInt("total_count", users == null ? 0 : users.length());
             String latestCreatedAt = result.optString("latest_created_at", "");
-            String accountSource = result.optString("account_source",
-                isCloudflareMode() ? "Cloudflare D1 云端共享账号库" : "管理员手机本机 SQLite 账号库");
+            String accountSource = result.optString("account_source", "Cloudflare D1 云端共享账号库");
             hasLoadedUsers = true;
             showUsers(users, totalCount, latestCreatedAt, accountSource);
         });
@@ -1095,9 +822,5 @@ public final class MainActivity extends Activity {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
-    @Override protected void onDestroy() {
-        p2pUiHandler.removeCallbacks(p2pStatusRefresh);
-        super.onDestroy();
-        io.shutdownNow();
-    }
+    @Override protected void onDestroy() { super.onDestroy(); io.shutdownNow(); }
 }
