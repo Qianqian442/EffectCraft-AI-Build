@@ -59,6 +59,7 @@ private:
         std::map<std::string, sk_sp<SkImage>> images;
         std::string repeat, when;
         float above = 0;
+        bool novaMultipass = false;
         bool blurred = false;
         bool brightPass = false;
         bool plainBlur = false;
