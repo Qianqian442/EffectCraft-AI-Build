@@ -1845,7 +1845,8 @@ def main() -> int:
                     "source_implementation": source_impl,
                     "pass_count": pass_count,
                     "execution_class": execution_class,
-                    "shader_file": ((key[5:] + ".frag") if effect_id in runnable_source_ids else staged_shader_file),
+                    "shader_file": (key[5:] + ".frag") if effect_id in runnable_source_ids else None,
+                    "source_shader_file": staged_shader_file,
                     "passes": staged_passes,
                     "input_filter": (texture_filter_by_id.get("inputImg", "Default")
                                      if effect_id in runnable_source_ids else staged_input_filter),
