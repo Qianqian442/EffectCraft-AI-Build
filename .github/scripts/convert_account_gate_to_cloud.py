@@ -120,10 +120,11 @@ def main() -> None:
         "                    }",
         "discard old LAN token and restore cloud token only",
     )
-    source = source.replace(
-        "// Save a changed administrator address before verifying the existing token,\\n"
-        "            // so an upgraded LAN account can complete its one-time P2P identity pairing.\\n",
+    source = re.sub(
+        r"(?m)^\\s*// Save a changed administrator address before verifying the existing token,\\n"
+        r"\\s*// so an upgraded LAN account can complete its one-time P2P identity pairing\\.\\n",
         "",
+        source,
     )
     source = source.replace("node_event_started", "service_event_started")
     source = source.replace("start_node_events", "start_service_events")
