@@ -148,7 +148,7 @@ def main() -> None:
     )
     for path, marker in checks:
         if marker not in path.read_text(encoding="utf-8"):
-            raise SystemExit(f"AbsentMotion multipass patch verification failed: {path}")
+            raise SystemExit(f"AbsentMotion multipass patch verification failed: {path} missing {marker!r}")
     print(f"Patched pinned AbsentMotion multipass runtime: {root}")
 
 
