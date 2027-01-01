@@ -1226,8 +1226,8 @@ void main() {
             "input_filter": "Linear",
             "params": raw_params,
             "passes": [
-                {"target": "blurA", "scale": 0.5, "downsample": 2},
-                {"target": "blurB", "scale": 1.0, "downsample": 1},
+                {"target": "blurA", "scale": 0.5, "downsample": 2, "filter": "Linear"},
+                {"target": "blurB", "scale": 1.0, "downsample": 1, "filter": "Linear"},
             ],
         }
         graph, stage_files = convert_multipass_entry(entry, shader_dir, work_dir)
@@ -1242,7 +1242,7 @@ void main() {
         ).replace("c.rgb * strength", "c.rgb * strength + float(acPass) * 0.0")
         (shader_dir / "pass-index.frag").write_text(pass_glsl, encoding="utf-8")
         pass_entry = dict(entry, shader_file="pass-index.frag", pass_count=3)
-        pass_entry["passes"] = [{"target": "blurA"}, {"target": "blurB"}]
+        pass_entry["passes"] = [{"target": "blurA", "filter": "Linear"}, {"target": "blurB", "filter": "Linear"}]
         pass_glsl = pass_glsl.replace(
             "uniform sampler2D inputImg;",
             "uniform sampler2D inputImg;\nuniform sampler2D blurA;",
