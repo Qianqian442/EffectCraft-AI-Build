@@ -1531,7 +1531,7 @@ def main() -> None:
         catalog.get("entries", []),
     )
     (work_dir / "candidate-coverage.json").write_text(
-        json.dumps(coverage, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(coverage, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     collisions = normalized_source_id_collision_groups(catalog.get("entries", []))
     (work_dir / "source-id-collisions.json").write_text(
