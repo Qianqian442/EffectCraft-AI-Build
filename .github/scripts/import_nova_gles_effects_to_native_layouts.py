@@ -326,9 +326,11 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
         sampler, lod = split_first_argument(args)
         if sampler not in sampler_ids or lod.strip() not in ("0", "0.0"):
             raise ValueError("unsupported textureSize contract")
-        if sampler in sampler_child_names and sampler_child_names[sampler] != "image":
-            raise ValueError("textureSize of an intermediate buffer needs a per-buffer size binding")
-        return "int2(size)"
+        # AM downsamples every child input (the original image and each named
+        # intermediate buffer) by the current pass factor before binding it to
+        # Skia's runtime shader. The `size` uniform is filled with that same
+        # pass-local dimensions, so textureSize is identical for every sampler.
+
     source = balanced_call(source, "textureSize", convert_texture_size)
 
     for old, replacement in GLSL_TYPES.items():
@@ -866,18 +868,6 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     if source_pass_count != len(raw_passes) + 1:
         raise ValueError("catalogue pass targets do not match the source pass count")
     root_source = root_path.read_text(encoding="utf-8")
-    # AM's runtime binds the current pass output dimensions as the SkSL `size`
-    # uniform, then downsamples every input buffer to that same pass scale.
-    # A raw GLSL textureSize() on inputImg therefore cannot be represented by
-    # int2(size) when any intermediate pass is downsampled. Reject that graph
-    # rather than silently returning the wrong dimensions and rendering subtly
-    # incorrect effects. The same restriction also covers named intermediate
-    # samplers, whose source buffers may have different native dimensions.
-    if re.search(r"\btextureSize\s*\(", strip_comments(root_source)) and any(
-        raw.get("downsample", 1) != 1 or raw.get("scale", 1.0) != 1.0
-        for raw in raw_passes
-    ):
-        raise ValueError("textureSize with downsampled intermediate buffers needs per-buffer size bindings")
     buffer_names = raw_targets
     root_shader = convert_multipass_stage_shader(
         root_source, entry.get("params", []), source_pass_count - 1, buffer_names
@@ -1320,21 +1310,23 @@ void main() {
         }
         graph, stage_files = convert_multipass_entry(entry, shader_dir, work_dir)
         assert len(graph["passes"]) == 2 and len(stage_files) == 3, (graph, stage_files)
-        # textureSize(inputImg, 0) is only equivalent to int2(size) when all
-        # intermediate targets use the original full-resolution dimensions.
+        # Every child sampler is downsampled by the current pass factor;
+        # AM's size uniform carries the same pass-local dimensions.
         texture_size_shader = glsl.replace(
+            "uniform sampler2D inputImg;",
+            "uniform sampler2D inputImg;\\nuniform sampler2D blurA;",
+        ).replace(
             "vec4 c = texture(inputImg, acScreenNorm);",
-            "vec2 dimensions = vec2(textureSize(inputImg, 0));\\n  vec4 c = texture(inputImg, acScreenNorm);",
+            "vec2 dimensions = vec2(textureSize(inputImg, 0));\\n"
+            "  dimensions += vec2(textureSize(blurA, 0));\\n"
+            "  vec4 c = texture(blurA, acScreenNorm);",
         )
         (shader_dir / "multipass-texture-size.frag").write_text(texture_size_shader, encoding="utf-8")
         texture_size_entry = dict(entry, source_id="nova.effect.test.texture-size",
                                   shader_file="multipass-texture-size.frag")
-        try:
-            convert_multipass_entry(texture_size_entry, shader_dir, work_dir)
-        except ValueError as error:
-            assert "textureSize with downsampled intermediate buffers" in str(error)
-        else:
-            raise AssertionError("downsampled multipass textureSize must be rejected without per-buffer size bindings")
+        texture_size_graph, _ = convert_multipass_entry(texture_size_entry, shader_dir, work_dir)
+        texture_size_root = (work_dir / texture_size_graph["candidate"]).read_text(encoding="utf-8")
+        assert texture_size_root.count("int2(size)") == 2, texture_size_root
         assert graph["candidate"].endswith("-root.sksl")
         size_shader = glsl.replace(
             "texture(inputImg, acScreenNorm)",
