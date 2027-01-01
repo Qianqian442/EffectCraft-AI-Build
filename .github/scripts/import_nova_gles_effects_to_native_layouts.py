@@ -262,7 +262,9 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
     declarations = ["uniform shader image;", "uniform float2 size;", "uniform float time;"]
     for typ, name in uniforms:
         if typ == "sampler2D":
-            child = sampler_child_names.get(name, "image")
+            if sampler_child_names and name != "inputImg" and name not in sampler_child_names:
+                raise ValueError(f"multipass sampler {name!r} has no declared intermediate target")
+            child = "image" if name == "inputImg" else sampler_child_names.get(name, "image")
             if child != "image":
                 if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", child):
                     raise ValueError(f"unsafe multipass sampler child name {child!r}")
@@ -314,7 +316,9 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
         sampler, coords = split_first_argument(args)
         if sampler not in sampler_ids:
             raise ValueError(f"texture sampler {sampler!r} is not a declared input")
-        child = sampler_child_names.get(sampler, "image")
+        if sampler_child_names and sampler != "inputImg" and sampler not in sampler_child_names:
+            raise ValueError(f"multipass sampler {sampler!r} has no declared intermediate target")
+        child = "image" if sampler == "inputImg" else sampler_child_names.get(sampler, "image")
         return f"{child}.eval(({coords}) * size)"
     source = balanced_call(source, "texture", convert_texture)
 
