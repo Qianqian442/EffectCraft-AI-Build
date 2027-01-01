@@ -121,6 +121,15 @@ def main() -> None:
         "discard old LAN token and restore cloud token only",
     )
     source = source.replace(
+        "// Save a changed administrator address before verifying the existing token,\\n"
+        "            // so an upgraded LAN account can complete its one-time P2P identity pairing.\\n",
+        "",
+    )
+    source = source.replace("node_event_started", "service_event_started")
+    source = source.replace("start_node_events", "start_service_events")
+    source = source.replace("online phone node", "authenticated online Ae session")
+    source = source.replace("node-event thread", "service-event thread")
+    source = source.replace(
         'self.status = "正在连接家中的账号服务器…".to_string();',
         'self.status = "正在连接云端账号服务器…".to_string();',
     )
@@ -532,8 +541,12 @@ fn safe_account_status(account: &AccountState) -> String {
         'ui.label("请确认手机和服务器电脑连接同一个家庭 Wi-Fi，且服务器电脑保持开机。");',
         'ui.label("请检查网络连接后重试。账号验证成功后即可进入软件。");',
     )
-    if "last_verified" in source or "TcpStream" in source or "192.168.1.100" in source:
-        raise SystemExit("LAN/10-second account code remains after cloud conversion.")
+    forbidden_transport = ("last_verified", "TcpStream", "ToSocketAddrs", "p2p://",
+                           "P2P", "preferred_peer_id", "127.0.0.1:8789",
+                           "192.168.1.100", "node_event_started", "start_node_events")
+    remaining = [marker for marker in forbidden_transport if marker in source]
+    if remaining:
+        raise SystemExit(f"Legacy LAN/P2P account code remains after cloud conversion: {remaining}")
     account_path.write_text(source, encoding="utf-8")
 
     workspace_manifest = root / "Cargo.toml"
