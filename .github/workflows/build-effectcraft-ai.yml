@@ -4,7 +4,6 @@
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for the Ae native-timeline touch fix.
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle for this source-only APK retry.
 # [reuse-runtime-artifacts] Keep packaging retries on the pinned verified runtime bundle; avoid rebuilding Box64/FEXCore/QEMU/AEX.
-# AM portrait workspace is part of the Android validation/build path.
 # [reuse-runtime-artifacts] Rebuild the current 26-effect cross-layout integration APK and run the shared identity-parity gate using the verified compatibility runtime bundle from 52939311910.
 # [reuse-runtime-artifacts] Reuse verified runtime artifacts from run 52939311910; rebuild only the Ae APK.
 # Manual reuse trigger: 2026-11-23 PR #59 validated; reuse runtime artifacts from run 52939311910.
@@ -134,7 +133,6 @@ on:
       - '.github/scripts/add_mobile_rsmb_controls.py'
       - '.github/scripts/add_effect_controls_crash_guard.py'
       - '.github/scripts/add_am_style_undo_redo.py'
-      - '.github/scripts/add_am_mobile_layout.py'
       - '.github/scripts/build_am_mobile_editing_page.py'
       - '.github/scripts/add_mobile_camera_tracker_ui.py'
       - '.github/scripts/apply_ae_10gb_am_performance_profile.py'
