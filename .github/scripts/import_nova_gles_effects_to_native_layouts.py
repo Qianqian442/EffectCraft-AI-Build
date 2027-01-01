@@ -796,7 +796,7 @@ def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_in
     staged renderer has no equivalent host uniform, so substitute the exact
     constant per intermediate/final stage rather than silently losing it.
     """
-    code = strip_glsl_comments(source_text)
+    code = strip_comments(source_text)
     declarations = list(re.finditer(
         r"(?m)^\\s*uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?(int|float)\\s+acPass\\s*;\\s*$",
         code,
