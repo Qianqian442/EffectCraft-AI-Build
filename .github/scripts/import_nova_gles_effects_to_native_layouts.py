@@ -1155,6 +1155,15 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
         "converter_rejection_examples": rejections[:100],
         "sksl_compiler_accepted": len(valid_rows),
         "sksl_compiler_rejected": len(rows) - len(valid_rows),
+        "multi_pass_candidates": sum(1 for row in rows if row.get("multi_pass")),
+        "multi_pass_sksl_compiler_accepted": sum(1 for row in valid_rows if row.get("multi_pass")),
+        "multi_pass_compiler_validated_source_ids": [
+            str(row["entry"]["source_id"]) for row in valid_rows if row.get("multi_pass")
+        ],
+        "multi_pass_imported_am_source_ids": [
+            str(row["entry"]["source_id"]) for row in valid_rows
+            if row.get("multi_pass") and str(row["entry"]["source_id"]) in imported_am
+        ],
         "sksl_compiler_error_examples": list(errors.items())[:100],
         "am_native_effects_added": len(created_am) + len(updated_am),
         "am_new_effect_files_created": len(created_am),
