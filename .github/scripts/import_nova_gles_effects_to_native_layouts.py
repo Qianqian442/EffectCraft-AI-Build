@@ -875,12 +875,27 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
             raise ValueError(f"pass {index}: equality-based conditions are not representable by AM stages")
         if raw.get("skip_if_zero"):
             raise ValueError(f"pass {index}: skip_if_zero needs a reviewed boolean-condition adapter")
-        downsample = raw.get("downsample", 1)
+        fixed_width = int(raw.get("fixed_width", 0) or 0)
+        fixed_height = int(raw.get("fixed_height", 0) or 0)
+        if fixed_width or fixed_height:
+            raise ValueError(f"pass {index}: fixed-size intermediate textures are not represented by AM stages")
+        if raw.get("requires_float"):
+            raise ValueError(f"pass {index}: high-precision intermediate textures are not represented by AM stages")
+        if str(raw.get("filter", "Default")) not in ("Default", "Linear"):
+            raise ValueError(f"pass {index}: non-linear intermediate texture filtering is not represented by AM stages")
+        scale = raw.get("scale", 1.0)
+        if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(float(scale)) or float(scale) <= 0:
+            raise ValueError(f"pass {index}: invalid source texture scale")
+        reciprocal = 1.0 / float(scale)
+        nearest = int(round(reciprocal))
+        if nearest < 1 or nearest > 8 or not math.isclose(reciprocal, nearest, rel_tol=0.0, abs_tol=1e-6):
+            raise ValueError(f"pass {index}: source texture scale is not an exact AM downsample factor")
+        downsample = raw.get("downsample", nearest)
         if isinstance(downsample, bool) or not isinstance(downsample, (int, float)) or not math.isfinite(float(downsample)):
             raise ValueError(f"pass {index}: invalid downsample")
         downsample = int(downsample)
-        if downsample < 1 or downsample > 8:
-            raise ValueError(f"pass {index}: downsample outside 1..8")
+        if downsample != nearest:
+            raise ValueError(f"pass {index}: downsample does not preserve the source texture scale")
         # Nova's GLES executor runs the shared root shader for every pass,
         # binding the named intermediate textures and the current pass index.
         # AM's staged renderer runs one shader-bearing pass per intermediate
