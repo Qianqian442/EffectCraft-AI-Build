@@ -1669,6 +1669,7 @@ def main() -> int:
                     shader_file = key[5:] + ".frag"
                     (shader_dir / shader_file).write_text(shader, encoding="utf-8")
 
+                    catalog_passes = []
                     if is_multipass_runtime:
                         pass_nodes = list(xml_root.find("passes"))
                         pass_rows = []
@@ -1687,6 +1688,14 @@ def main() -> int:
                             pass_scale = texture_scale_by_id.get(targets[0], 1.0) if targets else 1.0
                             if targets and texture_dimensions_by_id.get(targets[0], (0, 0)) != (0, 0):
                                 pass_scale = 1.0
+                            if targets:
+                                catalog_passes.append({
+                                    "target": targets[0],
+                                    "downsample": max(1, min(8, int(round(1.0 / pass_scale)))),
+                                    "skip_if_zero": pass_ids("skipIfZero"),
+                                    "skip_if_equal": pass_ids("skipIfEqual"),
+                                    "skip_if_different": pass_ids("skipIfDifferent"),
+                                })
                             pass_rows.append(
                                 f"PassSpec {{ scale: {pass_scale!r}, "
                                 f"targets: &[{', '.join(rust_str(value) for value in targets)}], "
@@ -1749,6 +1758,7 @@ def main() -> int:
                     "pass_count": pass_count,
                     "execution_class": execution_class,
                     "shader_file": (key[5:] + ".frag") if effect_id in runnable_source_ids else None,
+                    "passes": catalog_passes,
                     "params": params,
                     "status": "pending",
                 })
