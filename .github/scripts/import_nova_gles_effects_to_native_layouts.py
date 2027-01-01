@@ -986,7 +986,7 @@ def self_test() -> None:
         test_index: list[str] = []
         new_id, new_definition = register_new_am_effect(
             effect_dir, test_index,
-            {"name": "Nova · 柔光", "category": "stylize"},
+            {"name": "Nova · 柔光", "source_category": "stylize"},
             "Nova.Effect.AE.Glow", raw_params, "uniform shader image; half4 main(float2 p) { return image.eval(p); }",
         )
         written = json.loads((effect_dir / f"{new_id}.json").read_text(encoding="utf-8"))
@@ -994,6 +994,7 @@ def self_test() -> None:
         assert written["novaSourceId"] == "Nova.Effect.AE.Glow"
         assert written["novaSkSLCompilerValidated"] is True
         assert written["name"] == "柔光"
+        assert written["category"] == "stylize"
     assert clean_effect_display_label("Nova · 柔光（移植）") == "柔光"
     assert clean_effect_display_label("【第三方】色彩校正") == "色彩校正"
     assert clean_effect_display_label("第三方", "其他") == "其他"
