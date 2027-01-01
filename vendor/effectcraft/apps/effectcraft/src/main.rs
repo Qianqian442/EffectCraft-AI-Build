@@ -372,6 +372,13 @@ fn main() -> eframe::Result {
         if on_gl {
             launch_guard::opengl_failed(effectcraft_host::config_dir().as_deref());
         }
+        #[cfg(target_os = "android")]
+        {
+            // Android has no reliable desktop dialog backend. Preserve the exact renderer
+            // initialization error in logcat before returning the error and ending the process.
+            log::error!("Ae Android exited with an error: {e}");
+        }
+        #[cfg(not(target_os = "android"))]
         startup_failed(e, !on_gl && cfg!(not(target_os = "macos")));
     }
     result
