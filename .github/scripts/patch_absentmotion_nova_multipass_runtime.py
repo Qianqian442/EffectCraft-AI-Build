@@ -55,7 +55,7 @@ def main() -> None:
                 if (c->name != "pass") continue;
                 Pass p;
                 const char* target = c->attr("target");
-                if (!fresh(target) || d.passes.size() >= 16) return "shader error: bad pass";
+                if (!fresh(target) || d.passes.size() >= 8) return "shader error: bad pass";
                 p.target = target;
                 if (const char* blur = c->attr("blur")) p.blur = blur;
                 else if (const char* text = c->attr("sksl")) {
