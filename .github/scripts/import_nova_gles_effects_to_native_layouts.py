@@ -1137,6 +1137,50 @@ void main() {
     assert "uniform shader image;" in sksl and "uniform float2 size;" in sksl
     assert "image.eval((acScreenNorm) * size)" in sksl
     assert "half4 main(float2 coord)" in sksl and params[0]["id"] == "strength"
+
+    # The Nova renderer reuses one source shader for each intermediate pass,
+    # then executes it once more for final output. Verify AM receives the root
+    # shader plus separately compile-gated copies for each intermediate target.
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        shader_dir = root / "shaders"
+        work_dir = root / "work"
+        shader_dir.mkdir()
+        (shader_dir / "multipass.frag").write_text(glsl, encoding="utf-8")
+        entry = {
+            "source_id": "nova.effect.test.multipass",
+            "shader_file": "multipass.frag",
+            "params": raw_params,
+            "passes": [
+                {"target": "blurA", "downsample": 2},
+                {"target": "blurB", "downsample": 1},
+            ],
+        }
+        graph, stage_files = convert_multipass_entry(entry, shader_dir, work_dir)
+        assert len(graph["passes"]) == 2 and len(stage_files) == 3, (graph, stage_files)
+        assert graph["candidate"].endswith("-root.sksl")
+        assert [p["target"] for p in graph["passes"]] == ["blurA", "blurB"]
+        assert all((work_dir / p["candidate"]).is_file() for p in graph["passes"])
+        assert (work_dir / graph["candidate"]).is_file()
+        duplicate = dict(entry, passes=[{"target": "same"}, {"target": "same"}])
+        try:
+            convert_multipass_entry(duplicate, shader_dir, work_dir)
+            raise AssertionError("duplicate multipass targets must be rejected")
+        except ValueError as error:
+            assert "duplicate target" in str(error)
+        oversized = dict(entry, passes=[{"target": f"stage{i}"} for i in range(9)])
+        try:
+            convert_multipass_entry(oversized, shader_dir, work_dir)
+            raise AssertionError("more than eight AM stages must be rejected")
+        except ValueError as error:
+            assert "1..8" in str(error)
+        unsupported_condition = dict(entry, passes=[{"target": "blurA", "skip_if_zero": ["strength"]}])
+        try:
+            convert_multipass_entry(unsupported_condition, shader_dir, work_dir)
+            raise AssertionError("unmapped conditional stages must be rejected")
+        except ValueError as error:
+            assert "skip_if_zero" in str(error)
+
     wgsl, flat = convert_sksl_to_wgsl(sksl, params)
     assert "struct Params { strength: f32 }" in wgsl
     assert "fn effect(novaCoord: vec2<f32>)" in wgsl
