@@ -19,7 +19,7 @@ checks = [
         'url.pathname === "/v1/admin/whitelist"',
     )),
     ("Cloudflare D1 account records enforce bans", "cloudflare-worker/src/index.js", (
-        "banned_until", "ban_reason", "ensureNotBanned", "adminBanUser",
+        "banned_until", "ban_reason", "ensureNotBanned", "adminBan",
     )),
     ("Cloudflare D1 enforces QQ/WeChat whitelist", "cloudflare-worker/src/index.js", (
         "account_whitelist", "requireWhitelistedIdentifiers", "adminAddWhitelist",
