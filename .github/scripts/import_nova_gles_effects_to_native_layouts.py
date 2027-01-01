@@ -1083,7 +1083,7 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                 }
                 target = effects / f"{effect_id}.json"
                 if target.exists(): raise SystemExit(f"refusing to overwrite existing AM effect file: {target}")
-                target.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\\n", encoding="utf-8")
+                target.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
                 index.append(effect_id); existing_by_source[source_id] = [(effect_id, definition)]
                 imported_am.append(source_id); created_am.append(source_id)
             elif len(matches) == 1 and matches[0][1].get("status", "pending") == "pending" and matches[0][1].get("native") is not True:
@@ -1093,7 +1093,7 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                                   novaAmRendererOrigin="validated-native-sksl-pass-graph",
                                   novaSkSLCompilerValidated=True,
                                   description="多阶段效果：所有阶段均通过 SkSL 编译检查；设备预览与导出仍需回归验证。")
-                (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\\n", encoding="utf-8")
+                (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
                 imported_am.append(source_id); updated_am.append(source_id)
             else:
                 skipped_am.append(source_id)
@@ -1408,7 +1408,7 @@ float hash21(float2 p) {
 
     # Additional common GLSL-to-WGSL compatibility patterns from Naga rejects.
     vector_clamp = normalize_wgsl_vector_clamp_calls(
-        "var color: vec4<f32> = vec4<f32>(0.5);\\n"
+        "var color: vec4<f32> = vec4<f32>(0.5);\n"
         "var outColor: vec3<f32> = clamp(color.rgb, 0.0, 1.0);"
     )
     assert "clamp(color.rgb, vec3<f32>(0.0), vec3<f32>(1.0))" in vector_clamp, vector_clamp
