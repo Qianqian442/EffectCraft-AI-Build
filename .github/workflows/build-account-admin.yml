@@ -2,7 +2,7 @@ name: Build EffectCraft Account Admin APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, Qianqian442-patch-1]
     paths:
       - 'admin-app/**'
       - '.github/scripts/fetch_public_proxy_bootstrap.py'
