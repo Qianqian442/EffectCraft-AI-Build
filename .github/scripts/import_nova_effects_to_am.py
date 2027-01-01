@@ -42,6 +42,14 @@ PARAM_LABELS = {
 def norm(value: str) -> str:
     return "".join(ch.lower() for ch in value if ch.isalnum())
 
+
+def source_id_matches(candidate: object, source_id: object) -> bool:
+    """Compare immutable source IDs without punctuation-stripping normalization."""
+    left = str(candidate or "").strip()
+    right = str(source_id or "").strip()
+    return bool(left and right) and left.casefold() == right.casefold()
+
+
 def slug(value: str) -> str:
     value = re.sub(r"[^a-z0-9]+", "_", value.lower()).strip("_")
     return value or "other"
@@ -348,7 +356,7 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
         # the earlier Nova import pass. In that case it is both the adapter
         # package and the exact target; do not exclude it and create a duplicate.
         adapter_has_source_identity = (
-            norm(str(adapter.get("novaSourceId", ""))) == norm(source_id)
+            source_id_matches(adapter.get("novaSourceId", ""), source_id)
             or (
                 bool(catalog_id)
                 and str(adapter.get("novaCatalogId", "")).strip() == catalog_id
@@ -367,14 +375,17 @@ def apply_cleanroom_native_crosswalk(effects_dir: Path, catalog_items: list[dict
             if not isinstance(definition, dict):
                 continue
             aliases = {
-                norm(str(value))
+                str(value).strip().casefold()
                 for value in definition.get("aliases", [])
                 if value
             }
-            same_source_id = norm(str(definition.get("novaSourceId", ""))) == norm(source_id)
+            # Immutable Nova IDs and their aliases are compared verbatim (case-insensitive).
+            # Punctuation-stripping norm() is display/search normalization only: it can
+            # collapse distinct source IDs and must never select an adapter definition.
+            same_source_id = source_id_matches(definition.get("novaSourceId", ""), source_id)
             same_catalog_id = bool(catalog_id) and str(definition.get("novaCatalogId", "")).strip() == catalog_id
-            source_alias = norm(source_id) in aliases
-            catalog_alias = bool(catalog_key) and norm(catalog_key) in aliases
+            source_alias = source_id.casefold() in aliases
+            catalog_alias = bool(catalog_key) and catalog_key.casefold() in aliases
             if same_source_id or same_catalog_id or source_alias or catalog_alias:
                 matches.append((definition_path, definition))
 
