@@ -158,7 +158,7 @@ public final class MainActivity extends Activity {
     }
 
     /** Cloudflare Worker/D1 is the sole account authority for both APKs. */
-    private void addGlobalNodePanel(LinearLayout page) {
+    private void addCloudServicePanel(LinearLayout page) {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -462,7 +462,7 @@ public final class MainActivity extends Activity {
         if (users != null && users.length() < totalCount) {
             page.addView(text("当前显示最近 " + users.length() + " 个账号，共 " + totalCount + " 个；可使用搜索定位账号。", 11, false));
         }
-        addGlobalNodePanel(page);
+        addCloudServicePanel(page);
         addWhitelistPanel(page);
         searchInput = field("搜索 QQ号 / 微信号 / 名字", false);
         page.addView(searchInput);
