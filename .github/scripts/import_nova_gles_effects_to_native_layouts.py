@@ -1200,7 +1200,7 @@ void main() {
         assert (work_dir / graph["candidate"]).is_file()
         pass_glsl = glsl.replace(
             "uniform float strength;",
-            "uniform float strength;\\nuniform int acPass;",
+            "uniform float strength;\nuniform int acPass;",
         ).replace("c.rgb * strength", "c.rgb * strength + float(acPass) * 0.0")
         (shader_dir / "pass-index.frag").write_text(pass_glsl, encoding="utf-8")
         pass_entry = dict(entry, shader_file="pass-index.frag", pass_count=3)
