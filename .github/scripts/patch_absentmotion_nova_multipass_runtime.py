@@ -52,7 +52,7 @@ def main() -> None:
                 if (c->name != "pass") continue;
                 Pass p;
                 const char* target = c->attr("target");
-                if (!fresh(target) || d.passes.size() >= 8) return "shader error: bad pass";
+                if (!fresh(target) || d.passes.size() >= 16) return "shader error: bad pass";
                 p.target = target;
                 if (const char* blur = c->attr("blur")) p.blur = blur;
                 else if (const char* text = c->attr("sksl")) {
@@ -76,7 +76,7 @@ def main() -> None:
                 for (const auto& c : root->children) {
                     if (c->name != "pass") continue;
                     const char* target = c->attr("target");
-                    if (!fresh(target) || declared_passes >= 8) return "shader error: bad pass";
+                    if (!fresh(target) || declared_passes >= 16) return "shader error: bad pass";
                     ++declared_passes;
                     inputs.push_back(target);
                 }
@@ -85,7 +85,7 @@ def main() -> None:
                 if (c->name != "pass") continue;
                 Pass p;
                 const char* target = c->attr("target");
-                if (!target || d.passes.size() >= 8 || (!d.novaMultipass && !fresh(target))) return "shader error: bad pass";
+                if (!target || d.passes.size() >= 16 || (!d.novaMultipass && !fresh(target))) return "shader error: bad pass";
                 p.target = target;
                 if (const char* blur = c->attr("blur")) p.blur = blur;
                 else if (const char* text = c->attr("sksl")) {
