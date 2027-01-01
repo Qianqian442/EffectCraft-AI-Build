@@ -797,10 +797,19 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     """
     raw_passes = entry.get("passes")
     if not isinstance(raw_passes, list) or not raw_passes or len(raw_passes) > 8:
-        raise ValueError("multi-pass entry must declare 1..8 explicit pass records")
+        raise ValueError("multi-pass entry must declare 1..8 explicit intermediate pass records")
     params = [param_to_am(p) for p in entry.get("params", [])]
+    root_filename = str(entry.get("shader_file") or "")
+    if not root_filename or Path(root_filename).name != root_filename:
+        raise ValueError("multi-pass entry has no safe root shader_file")
+    root_path = shader_dir / root_filename
+    if not root_path.is_file():
+        raise ValueError(f"root shader file missing: {root_filename}")
+    root_shader, _ = convert_gles_to_sksl(root_path.read_text(encoding="utf-8"), entry.get("params", []))
+    root_candidate = work_dir / (slug(str(entry.get("source_id", "effect"))) + "-root.sksl")
+    root_candidate.write_text(root_shader, encoding="utf-8")
     converted: list[dict] = []
-    files: list[Path] = []
+    files: list[Path] = [root_candidate]
     used_targets: set[str] = {"image", "backdrop"}
     for index, raw in enumerate(raw_passes):
         if not isinstance(raw, dict):
@@ -809,25 +818,25 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", target) or target in used_targets:
             raise ValueError(f"pass {index}: invalid or duplicate target {target!r}")
         used_targets.add(target)
-        if raw.get("blur") is not None:
-            blur = raw["blur"]
-            if isinstance(blur, bool) or not isinstance(blur, (int, float)) or not math.isfinite(float(blur)) or float(blur) < 0:
-                raise ValueError(f"pass {index}: blur radius must be a finite non-negative number")
-            converted.append({"target": target, "blur": float(blur), "downsample": max(1, min(8, int(raw.get("downsample", 1))))})
-            continue
-        filename = raw.get("shader_file")
-        if not filename or Path(str(filename)).name != str(filename):
-            raise ValueError(f"pass {index}: shader_file is required and must be a basename")
-        source_path = shader_dir / str(filename)
-        if not source_path.is_file():
-            raise ValueError(f"pass {index}: shader file missing: {filename}")
-        shader, _ = convert_gles_to_sksl(source_path.read_text(encoding="utf-8"), entry.get("params", []))
+        if raw.get("skip_if_equal") or raw.get("skip_if_different"):
+            raise ValueError(f"pass {index}: equality-based conditions are not representable by AM stages")
+        if raw.get("skip_if_zero"):
+            raise ValueError(f"pass {index}: skip_if_zero needs a reviewed boolean-condition adapter")
+        downsample = raw.get("downsample", 1)
+        if isinstance(downsample, bool) or not isinstance(downsample, (int, float)) or not math.isfinite(float(downsample)):
+            raise ValueError(f"pass {index}: invalid downsample")
+        downsample = int(downsample)
+        if downsample < 1 or downsample > 8:
+            raise ValueError(f"pass {index}: downsample outside 1..8")
+        # Nova's GLES executor runs the shared root shader for every pass,
+        # binding the named intermediate textures and the current pass index.
+        # AM's staged renderer runs one shader-bearing pass per intermediate
+        # target, then runs the effect root shader once for the final output.
         path = work_dir / (slug(str(entry.get("source_id", "effect"))) + f"-pass-{index + 1}.sksl")
-        path.write_text(shader, encoding="utf-8")
+        path.write_text(root_shader, encoding="utf-8")
         files.append(path)
-        converted.append({"target": target, "candidate": path.name,
-                          "downsample": max(1, min(8, int(raw.get("downsample", 1))))})
-    return {"passes": converted, "params": params}, files
+        converted.append({"target": target, "candidate": path.name, "downsample": downsample})
+    return {"passes": converted, "params": params, "candidate": root_candidate.name}, files
 
 
 def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], list[Path]]:
@@ -846,7 +855,7 @@ def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], l
             try:
                 graph, stage_files = convert_multipass_entry(entry, shader_dir, work_dir)
                 rows.append({"entry": entry, "params": graph["params"], "passes": graph["passes"],
-                             "candidate": None, "multi_pass": True})
+                             "candidate": graph["candidate"], "multi_pass": True})
                 files.extend(stage_files)
             except (ValueError, KeyError, TypeError, OSError) as error:
                 rejected.append({"source_id": str(entry.get("source_id", "")), "reason": str(error)})
@@ -881,7 +890,8 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
     passed, errors = run_sksl_checker(sksl_binary, candidate_files, am_root / "build/sksl_check")
     def row_compiled(row: dict) -> bool:
         if row.get("multi_pass"):
-            return all(not stage.get("candidate") or
+            root_ok = bool(row.get("candidate")) and str((work_dir / row["candidate"]).resolve()) in passed
+            return root_ok and all(not stage.get("candidate") or
                        str((work_dir / stage["candidate"]).resolve()) in passed
                        for stage in row.get("passes", []))
         return bool(row.get("candidate")) and str((work_dir / row["candidate"]).resolve()) in passed
@@ -939,7 +949,7 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                     "id": effect_id, "name": clean_effect_display_label(str(entry.get("name") or source_id), source_id),
                     "category": clean_effect_display_label(str(entry.get("source_category") or entry.get("category_label") or "other"), "other").lower(),
                     "description": "多阶段效果：所有阶段均通过 SkSL 编译检查；设备预览与导出仍需回归验证。",
-                    "params": row["params"], "passes": stages, "status": "ok", "novaSourceId": source_id,
+                    "params": row["params"], "sksl": sksl, "passes": stages, "status": "ok", "novaSourceId": source_id,
                     "novaAdapterFamily": "gles-multipass-to-am-stages",
                     "novaAmRendererOrigin": "validated-native-sksl-pass-graph",
                     "novaSkSLCompilerValidated": True,
@@ -951,7 +961,7 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                 imported_am.append(source_id); created_am.append(source_id)
             elif len(matches) == 1 and matches[0][1].get("status", "pending") == "pending" and matches[0][1].get("native") is not True:
                 key, definition = matches[0]
-                definition.update(params=row["params"], passes=stages, status="ok",
+                definition.update(params=row["params"], sksl=sksl, passes=stages, status="ok",
                                   novaAdapterFamily="gles-multipass-to-am-stages",
                                   novaAmRendererOrigin="validated-native-sksl-pass-graph",
                                   novaSkSLCompilerValidated=True,
