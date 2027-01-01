@@ -9,6 +9,7 @@
 # Manual reuse trigger: 2026-11-23 PR #59 validated; reuse runtime artifacts from run 52939311910.
 # Android toolbar placement: Export is in the rightmost lane after the community pill.
 name: Build Ae Android APK with shared compatibility validation
+# Account gate packaging must use the Cloudflare-only converter and its no-LAN transport guard.
 # Runtime integration: build Box64/BOX32 and isolated x86/x64 AEX workers before assembling the ARM64 APK.
 # [reuse-runtime-artifacts] Keep previously verified compatibility bundles for this APK retry.
 # [reuse-runtime-artifacts] Reuse the verified runtime bundle from run 52939311910; rebuild only the Ae APK.
