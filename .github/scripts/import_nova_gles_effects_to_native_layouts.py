@@ -861,7 +861,9 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         root_path.read_text(encoding="utf-8"), entry.get("params", []), source_pass_count - 1, buffer_names
     )
     work_dir.mkdir(parents=True, exist_ok=True)
-    root_candidate = work_dir / (slug(str(entry.get("source_id", "effect"))) + "-root.sksl")
+    source_key = str(entry.get("source_id", "effect"))
+    source_stem = slug(source_key) + "-" + hashlib.sha1(source_key.encode("utf-8")).hexdigest()[:10]
+    root_candidate = work_dir / (source_stem + "-root.sksl")
     root_candidate.write_text(root_shader, encoding="utf-8")
     converted: list[dict] = []
     files: list[Path] = [root_candidate]
@@ -920,7 +922,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         stage_shader = convert_multipass_stage_shader(
             root_path.read_text(encoding="utf-8"), entry.get("params", []), index, buffer_names
         )
-        path = work_dir / (slug(str(entry.get("source_id", "effect"))) + f"-pass-{index + 1}.sksl")
+        path = work_dir / (source_stem + f"-pass-{index + 1}.sksl")
         path.write_text(stage_shader, encoding="utf-8")
         files.append(path)
         stage = {"target": target, "candidate": path.name, "downsample": downsample}
@@ -1251,6 +1253,9 @@ void main() {
         graph, stage_files = convert_multipass_entry(entry, shader_dir, work_dir)
         assert len(graph["passes"]) == 2 and len(stage_files) == 3, (graph, stage_files)
         assert graph["candidate"].endswith("-root.sksl")
+        collision_entry = dict(entry, source_id="nova.effect.test-multipass")
+        collision_graph, _ = convert_multipass_entry(collision_entry, shader_dir, work_dir)
+        assert collision_graph["candidate"] != graph["candidate"]
         assert [p["target"] for p in graph["passes"]] == ["blurA", "blurB"]
         assert all((work_dir / p["candidate"]).is_file() for p in graph["passes"])
         assert (work_dir / graph["candidate"]).is_file()
