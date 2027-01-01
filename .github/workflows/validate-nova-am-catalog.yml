@@ -35,7 +35,7 @@ concurrency:
 jobs:
   import-and-check:
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - name: Check out importer and source archive
         uses: actions/checkout@v4
@@ -47,6 +47,7 @@ jobs:
           repository: Comett1225/AbsentMotion
           ref: 5eac10104630ba40706b825e6ff6878e0e804a61
           path: absentmotion
+          submodules: recursive
       - name: Patch and verify pinned AbsentMotion multipass runtime
         env:
           ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
@@ -219,3 +220,63 @@ jobs:
           print('AM browser catalogue verified: 1,991 visual effects, six non-visual expression controls excluded.')
           PY
           git -C absentmotion diff --check
+
+      - name: Build pinned SkSL compiler and run the real AM native batch importer
+        env:
+          NOVA_CATALOG_DIR: ${{ runner.temp }}/nova-catalog
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          CAPCRAFT_DIR: ${{ runner.temp }}/nova-capcraft-staging
+          SKSL_CHECK_BIN: ${{ github.workspace }}/absentmotion/build/sksl_check/sksl_check
+          NOVA_NATIVE_ADAPTER_WORK: ${{ runner.temp }}/nova-native-adapter-work
+          NOVA_AM_MIN_SKSL_EFFECTS: '20'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y clang
+          mkdir -p "$CAPCRAFT_DIR"
+          cd absentmotion
+          chmod +x tools/sksl_check/build.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("tools/sksl_check/build.sh")
+          source = path.read_text(encoding="utf-8")
+          mac_source = "src/utils/SkGetExecutablePath_mac.cpp"
+          linux_source = "src/utils/SkGetExecutablePath_linux.cpp"
+          if source.count(linux_source) == 1:
+              pass
+          elif source.count(mac_source) == 1:
+              source = source.replace(mac_source, linux_source, 1)
+          else:
+              raise SystemExit("SkSL checker host source list changed.")
+          path.write_text(source, encoding="utf-8")
+          PY
+          sed -i 's/xargs -P 10/xargs -P 2/' tools/sksl_check/build.sh
+          grep -Fq 'src/utils/SkGetExecutablePath_linux.cpp' tools/sksl_check/build.sh
+          ! grep -Fq 'src/utils/SkGetExecutablePath_mac.cpp' tools/sksl_check/build.sh
+          tools/sksl_check/build.sh
+          test -s build/sksl_check/sksl_check
+          cd "$GITHUB_WORKSPACE"
+          python3 -m py_compile .github/scripts/import_nova_gles_effects_to_native_layouts.py
+          python3 .github/scripts/import_nova_gles_effects_to_native_layouts.py --self-test
+          python3 .github/scripts/import_nova_gles_effects_to_native_layouts.py
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          batch = json.loads(Path("absentmotion/NOVA-NATIVE-BATCH-IMPORT-REPORT.json").read_text())
+          am = json.loads(Path("absentmotion/NOVA-EFFECTS-IMPORT-REPORT.json").read_text())
+          summary = {
+              "sksl_compiler_accepted": batch["sksl_compiler_accepted"],
+              "am_native_effects_added": batch["am_native_effects_added"],
+              "multi_pass_candidates": batch["multi_pass_candidates"],
+              "multi_pass_sksl_compiler_accepted": batch["multi_pass_sksl_compiler_accepted"],
+              "multi_pass_imported_am_source_ids": batch["multi_pass_imported_am_source_ids"],
+              "native_renderable_entries": am["native_renderable_entries"],
+              "pending_not_runnable_in_am_yet": am["pending_not_runnable_in_am_yet"],
+          }
+          print(json.dumps(summary, ensure_ascii=False, indent=2))
+          assert batch["sksl_compiler_accepted"] >= 20, batch
+          assert batch["am_native_effects_added"] >= 20, batch
+          assert batch["multi_pass_sksl_compiler_accepted"] <= batch["multi_pass_candidates"], batch
+          assert am["native_batch_compiled_entries"] == batch["am_native_effects_added"], (am, batch)
+          assert am["native_renderable_entries"] + am["pending_not_runnable_in_am_yet"] == 1991, am
+          PY
