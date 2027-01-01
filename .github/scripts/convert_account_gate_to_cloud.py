@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Convert the generated account gate to HTTPS + push-only ban/unban events."""
-# The APK build fails closed unless this converter removes all LAN and P2P transport code.
+"""Convert the generated account gate to HTTPS + push-only account/service events."""
+# The APK build fails closed unless this converter removes all LAN, peer, and node-network transport code.
 from __future__ import annotations
 
 import os
@@ -87,7 +87,7 @@ def main() -> None:
         "    events: Option<Receiver<Result<Value, String>>>,\n"
         "    event_sender: Option<mpsc::Sender<Result<Value, String>>>,\n"
         "    event_started: bool,\n"
-        "    node_event_started: bool,\n"
+        "    service_event_started: bool,\n"
         "    notification_pending: Option<String>,",
         "account event state fields",
     )
@@ -100,7 +100,7 @@ def main() -> None:
         "            events: None,\n"
             "            event_sender: None,\n"
         "            event_started: false,\n"
-        "            node_event_started: false,\n"
+        "            service_event_started: false,\n"
         "            notification_pending: None,",
         "account event state initialization",
     )
@@ -122,8 +122,8 @@ def main() -> None:
         "discard old LAN token and restore cloud token only",
     )
     source = re.sub(
-        r"(?m)^\\s*// Save a changed administrator address before verifying the existing token,\\n"
-        r"\\s*// so an upgraded LAN account can complete its one-time P2P identity pairing\\.\\n",
+        r"(?m)^\s*// Save a changed administrator address before verifying the existing token,\n"
+        r"\s*// so an upgraded LAN account can complete its one-time P2P identity pairing\.\n",
         "",
         source,
     )
@@ -308,15 +308,15 @@ fn safe_account_status(account: &AccountState) -> String {
         });
     }
 
-    fn start_node_events(&mut self) {
-        if self.node_event_started {
+    fn start_service_events(&mut self) {
+        if self.service_event_started {
             return;
         }
         let Some(token) = self.token.clone() else { return; };
         let base = self.server_url.trim_end_matches('/')
             .replacen("https://", "wss://", 1);
-        let ws_url = format!("{base}/v1/nodes/events");
-        self.node_event_started = true;
+        let ws_url = format!("{base}/v1/service/events");
+        self.service_event_started = true;
         let event_tx = self.event_sender.clone();
         std::thread::spawn(move || {
             let mut reconnect_delay = 3u64;
@@ -338,12 +338,6 @@ fn safe_account_status(account: &AccountState) -> String {
                     Ok((mut socket, _)) => {
                         reconnect_delay = 3;
                         loop {
-                            // The hub treats this authenticated connection as this
-                            // account's online phone node. Ping/pong keeps presence
-                            // alive without forwarding arbitrary peer payloads.
-                            if socket.send(Message::Text("ping".into())).is_err() {
-                                break;
-                            }
                             match socket.read() {
                                 Ok(Message::Close(_)) => break,
                                 Ok(Message::Text(message)) => {
@@ -353,19 +347,13 @@ fn safe_account_status(account: &AccountState) -> String {
                                             if let Some(tx) = event_tx.as_ref() {
                                                 let _ = tx.send(Ok(value));
                                             }
-                                            // Stop the node-event thread after the shutdown notice.
-                                            // Do not send further pings or reconnect while the global
-                                            // account service is disabled; Ae must be relaunched later.
                                             if disabled {
                                                 return;
                                             }
                                         }
                                     }
-                                    std::thread::sleep(Duration::from_secs(25));
                                 }
-                                Ok(Message::Pong(_)) | Ok(_) => {
-                                    std::thread::sleep(Duration::from_secs(25));
-                                }
+                                Ok(_) => {}
                                 Err(_) => break,
                             }
                         }
@@ -500,7 +488,7 @@ fn safe_account_status(account: &AccountState) -> String {
         "    if matches!(app.account.mode, Mode::Editor | Mode::Banned) {\n"
         "        app.account.start_events();\n"
         "        if app.account.mode == Mode::Editor {\n"
-        "            app.account.start_node_events();\n"
+        "            app.account.start_service_events();\n"
         "        }\n"
         "    }\n"
         "    app.account.poll_events(config);"
@@ -543,9 +531,9 @@ fn safe_account_status(account: &AccountState) -> String {
         'ui.label("请确认手机和服务器电脑连接同一个家庭 Wi-Fi，且服务器电脑保持开机。");',
         'ui.label("请检查网络连接后重试。账号验证成功后即可进入软件。");',
     )
-    forbidden_transport = ("last_verified", "TcpStream", "ToSocketAddrs", "p2p://",
-                           "P2P", "preferred_peer_id", "127.0.0.1:8789",
-                           "192.168.1.100", "node_event_started", "start_node_events")
+    forbidden_transport = ("last_verified", "TcpStream", "ToSocketAddrs", "UdpSocket", "p2p://",
+                           "P2P", "preferred_peer_id", "127.0.0.1:8789", "192.168.1.100",
+                           "node_event_started", "start_node_events", "/v1/nodes/events", "node-network")
     remaining = [marker for marker in forbidden_transport if marker in source]
     if remaining:
         raise SystemExit(f"Legacy LAN/P2P account code remains after cloud conversion: {remaining}")

@@ -19,8 +19,8 @@
         "class_name": "PasswordCryptoHub"
       },
       {
-        "name": "NODE_NETWORK",
-        "class_name": "NodeNetworkHub"
+        "name": "ACCOUNT_SERVICE",
+        "class_name": "AccountServiceHub"
       }
     ]
   },
@@ -36,6 +36,14 @@
     {
       "tag": "v3",
       "new_sqlite_classes": ["PasswordCryptoHub"]
+    },
+    {
+      "tag": "v4",
+      "new_sqlite_classes": ["AccountServiceHub"]
+    },
+    {
+      "tag": "v5",
+      "deleted_classes": ["NodeNetworkHub"]
     }
   ],
   "d1_databases": [

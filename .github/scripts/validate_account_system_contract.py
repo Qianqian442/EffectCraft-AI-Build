@@ -16,6 +16,7 @@ checks = [
         'url.pathname === "/v1/register"', 'url.pathname === "/v1/login"',
         'url.pathname === "/v1/admin/login"', 'url.pathname === "/v1/admin/users"',
         'url.pathname === "/v1/admin/account-service"',
+        'url.pathname === "/v1/service/events"',
         'url.pathname === "/v1/admin/whitelist"',
     )),
     ("Cloudflare D1 account records enforce bans", "cloudflare-worker/src/index.js", (
@@ -27,14 +28,23 @@ checks = [
     )),
     ("Global account service switch is admin-only and D1-backed", "cloudflare-worker/src/index.js", (
         "account_service_settings", "requireAccountServiceEnabled",
-        "adminSetAccountServiceState", "account_service_disabled",
+        "adminSetAccountServiceState", "account_service_disabled", "accountServiceStub",
+        "AccountServiceHub",
     )),
     ("Main APK account gate is converted to Cloudflare HTTPS", ".github/scripts/convert_account_gate_to_cloud.py", (
         "EFFECTCRAFT_CLOUDFLARE_ACCOUNT_GATE_V1", "AE_ACCOUNT_API_URL",
         "https://", "Cloudflare", "tungstenite::connect", "forbidden_transport", "preferred_peer_id",
+        "start_service_events", "/v1/service/events", "service_event_started",
     )),
     ("Main APK does not use LAN sockets or P2P account discovery after conversion", ".github/scripts/convert_account_gate_to_cloud.py", (
         "fn http_request", "ureq::Agent", "账号服务必须使用 HTTPS 云端地址",
+    )),
+    ("Account service notification Durable Object is state-only", "cloudflare-worker/src/account_service_hub.js", (
+        "account_service_state", 'url.pathname === "/events"', 'url.pathname === "/state"',
+    )),
+    ("Wrangler retires the obsolete node-network Durable Object", "cloudflare-worker/wrangler.jsonc", (
+        '"name": "ACCOUNT_SERVICE"', '"class_name": "AccountServiceHub"',
+        '"tag": "v5"', '"deleted_classes": ["NodeNetworkHub"]',
     )),
     ("Admin APK is Cloudflare-only and preserves account management actions", "admin-app/app/src/main/java/com/qianqian/effectcraftadmin/MainActivity.java", (
         "configuredAccountServer()", "CloudflareProxyPool.request", "addCloudServicePanel",
@@ -61,6 +71,23 @@ for label, relative, needles in checks:
     if missing:
         raise SystemExit(f"FAIL: {label}\\n  file: {relative}\\n  missing: {missing}")
     print(f"PASS: {label}")
+
+worker = read("cloudflare-worker/src/index.js")
+for forbidden in ("NodeNetworkHub", "NODE_NETWORK", "nodeNetworkStub", "nodeNetworkEvents",
+                  "/v1/nodes/", "/v1/admin/network", "node-network.internal",
+                  "revokeNodeAccount"):
+    if forbidden in worker:
+        raise SystemExit(f"FAIL: obsolete node-network service remains in Worker: {forbidden}")
+
+wrangler = read("cloudflare-worker/wrangler.jsonc")
+if '"name": "NODE_NETWORK"' in wrangler or '"class_name": "NodeNetworkHub"' in wrangler:
+    raise SystemExit("FAIL: obsolete node-network Durable Object binding remains")
+
+converter = read(".github/scripts/convert_account_gate_to_cloud.py")
+for required in ("start_service_events", "/v1/service/events", "service_event_started",
+                 '"P2P"', '"node_event_started"', '"start_node_events"'):
+    if required not in converter:
+        raise SystemExit(f"FAIL: account conversion guard missing: {required}")
 
 admin_ui = read("admin-app/app/src/main/java/com/qianqian/effectcraftadmin/MainActivity.java")
 for forbidden in ("LanAccountServer", "LanServerService", "NativeP2P", "P2PAccountBridge",

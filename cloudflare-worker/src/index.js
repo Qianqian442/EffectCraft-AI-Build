@@ -1,7 +1,7 @@
 import { AccountSessionHub } from "./account_session_hub.js";
-import { NodeNetworkHub } from "./node_network_hub.js";
+import { AccountServiceHub } from "./account_service_hub.js";
 import { PasswordCryptoHub } from "./password_crypto_hub.js";
-export { AccountSessionHub, NodeNetworkHub, PasswordCryptoHub };
+export { AccountSessionHub, AccountServiceHub, PasswordCryptoHub };
 
 const encoder = new TextEncoder();
 const JSON_HEADERS = {
@@ -456,18 +456,6 @@ async function adminUser(request, env, id) {
   return response({ user: row });
 }
 
-async function revokeNodeAccount(env, accountId, reason = "account banned") {
-  const stub = await nodeNetworkStub(env);
-  const res = await stub.fetch("https://node-network.internal/revoke-node", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ node_id: accountId, reason })
-  });
-  if (!res.ok) throw new Error("节点会话撤销失败");
-  const result = await res.json();
-  return Number(result.revoked || 0);
-}
-
 async function notifyAccountStatus(env, accountId, status, bannedUntil = null) {
   const id = env.ACCOUNT_SESSIONS.idFromName(accountId);
   const stub = env.ACCOUNT_SESSIONS.get(id);
@@ -522,17 +510,6 @@ async function adminBan(request, env, id) {
       .bind(bannedUntil, reason, id).run();
     status = "banned";
   }
-  // The database update is authoritative. A ban also revokes the account's
-  // live node-network socket immediately; reconnects are rejected by the
-  // active-account check in nodeNetworkEvents.
-  let revokedNodeSessions = 0;
-  if (status === "banned") {
-    try {
-      revokedNodeSessions = await revokeNodeAccount(env, id, "account banned");
-    } catch (error) {
-      console.error("node-revocation-error", error && error.message ? error.message : String(error));
-    }
-  }
   // Push one event to connected Ae clients; each client then performs /v1/me.
   let notified = 0;
   try {
@@ -543,14 +520,8 @@ async function adminBan(request, env, id) {
   const row = await env.DB.prepare(
     "SELECT id, COALESCE(qq, '') AS qq, COALESCE(wechat, '') AS wechat, name, avatar_url, created_at, banned_until, ban_reason FROM accounts WHERE id = ?"
   ).bind(id).first();
-  return response({ user: row, notification_delivered: notified, revoked_node_sessions: revokedNodeSessions });
+  return response({ user: row, notification_delivered: notified });
 }
-async function nodeNetworkStub(env) {
-  if (!env.NODE_NETWORK) throw new HttpError(503, "节点网络服务尚未部署");
-  const id = env.NODE_NETWORK.idFromName("global-effectcraft-node-network");
-  return env.NODE_NETWORK.get(id);
-}
-
 async function getAccountServiceState(env) {
   const row = await env.DB.prepare(
     "SELECT enabled, changed_at, changed_by FROM account_service_settings WHERE setting_key = 'global'"
@@ -560,6 +531,12 @@ async function getAccountServiceState(env) {
     changed_at: row?.changed_at || null,
     changed_by: row?.changed_by || "bootstrap"
   };
+}
+
+async function accountServiceStub(env) {
+  if (!env.ACCOUNT_SERVICE) throw new HttpError(503, "账号服务通知通道尚未部署");
+  const id = env.ACCOUNT_SERVICE.idFromName("global-ae-account-service");
+  return env.ACCOUNT_SERVICE.get(id);
 }
 
 async function requireAccountServiceEnabled(env) {
@@ -587,12 +564,12 @@ async function adminSetAccountServiceState(request, env) {
     "ON CONFLICT(setting_key) DO UPDATE SET enabled = excluded.enabled, changed_at = excluded.changed_at, changed_by = excluded.changed_by"
   ).bind(body.enabled ? 1 : 0, changedAt, claims.sub).run();
 
-  // Fan out over the already-open global node WebSocket hub. This is a one-off
-  // push on state changes, not a polling loop or one request per account.
+  // Broadcast only the global account-service state. This channel carries no
+  // peer identities, discovery data, relayed payloads or node-presence records.
   let notified = 0;
   try {
-    const stub = await nodeNetworkStub(env);
-    const pushed = await stub.fetch("https://node-network.internal/account-service-state", {
+    const stub = await accountServiceStub(env);
+    const pushed = await stub.fetch("https://account-service.internal/state", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ enabled: body.enabled, changed_at: changedAt })
@@ -610,24 +587,6 @@ async function adminSetAccountServiceState(request, env) {
   });
 }
 
-async function adminNetworkState(request, env) {
-  await readToken(env, request, "admin");
-  const stub = await nodeNetworkStub(env);
-  return stub.fetch("https://node-network.internal/state");
-}
-
-async function adminSetNetworkState(request, env) {
-  const claims = await readToken(env, request, "admin");
-  const body = await readJson(request);
-  if (typeof body.enabled !== "boolean") return fail(422, "enabled 必须是布尔值");
-  const stub = await nodeNetworkStub(env);
-  return stub.fetch("https://node-network.internal/set-state", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ enabled: body.enabled, changed_by: claims.sub })
-  });
-}
-
 async function requireActiveAccount(env, accountId) {
   const row = await env.DB.prepare("SELECT * FROM accounts WHERE id = ?").bind(accountId).first();
   if (!row) throw new HttpError(401, "账号不存在，请重新登录");
@@ -636,33 +595,20 @@ async function requireActiveAccount(env, accountId) {
   return row;
 }
 
-async function nodeNetworkState(request, env) {
-  const claims = await readToken(env, request, "user");
-  await requireActiveAccount(env, claims.sub);
-  const stub = await nodeNetworkStub(env);
-  return stub.fetch("https://node-network.internal/state");
-}
-
-async function nodeNetworkEvents(request, env) {
+async function accountServiceEvents(request, env) {
   const claims = await readToken(env, request, "user");
   await requireActiveAccount(env, claims.sub);
   if ((request.headers.get("upgrade") || "").toLowerCase() !== "websocket") {
     return fail(426, "需要 WebSocket 连接");
   }
-  const stub = await nodeNetworkStub(env);
+  const state = await getAccountServiceState(env);
+  const stub = await accountServiceStub(env);
   const target = new URL(request.url);
-  target.pathname = "/connect";
+  target.pathname = "/events";
   target.search = "";
-  target.searchParams.set("node_id", claims.sub);
-  // Preserve the incoming WebSocket upgrade while adding the identity that
-  // was verified from the bearer token above.
+  target.searchParams.set("enabled", state.enabled ? "true" : "false");
+  target.searchParams.set("changed_at", state.changed_at || "");
   return stub.fetch(new Request(target.toString(), request));
-}
-
-async function adminNetworkNodes(request, env) {
-  await readToken(env, request, "admin");
-  const stub = await nodeNetworkStub(env);
-  return stub.fetch("https://node-network.internal/nodes");
 }
 
 async function route(request, env) {
@@ -783,18 +729,14 @@ async function route(request, env) {
       await requireAccountServiceEnabled(env);
     }
     if (request.method === "GET" && url.pathname === "/v1/events") return await accountEvents(request, env);
-    if (request.method === "GET" && url.pathname === "/v1/nodes/network") return await nodeNetworkState(request, env);
+    if (request.method === "GET" && url.pathname === "/v1/service/events") return await accountServiceEvents(request, env);
     if (request.method === "GET" && url.pathname === "/v1/whitelist") return await publicWhitelist(request, env);
     if (request.method === "GET" && url.pathname === "/v1/admin/whitelist") return await adminWhitelist(request, env);
     if (request.method === "POST" && url.pathname === "/v1/admin/whitelist") return await adminAddWhitelist(request, env);
     if (request.method === "POST" && url.pathname === "/v1/admin/whitelist/remove") return await adminRemoveWhitelist(request, env);
 
-    if (request.method === "GET" && url.pathname === "/v1/nodes/events") return await nodeNetworkEvents(request, env);
     if (request.method === "GET" && url.pathname === "/v1/admin/account-service") return await adminAccountServiceState(request, env);
     if (request.method === "POST" && url.pathname === "/v1/admin/account-service") return await adminSetAccountServiceState(request, env);
-    if (request.method === "GET" && url.pathname === "/v1/admin/network") return await adminNetworkState(request, env);
-    if (request.method === "POST" && url.pathname === "/v1/admin/network") return await adminSetNetworkState(request, env);
-    if (request.method === "GET" && url.pathname === "/v1/admin/network/nodes") return await adminNetworkNodes(request, env);
     if (request.method === "POST" && url.pathname === "/v1/register") return await register(request, env);
     if (request.method === "POST" && url.pathname === "/v1/login") return await login(request, env);
     if (request.method === "POST" && url.pathname === "/v1/admin/login") return await adminLogin(request, env);
