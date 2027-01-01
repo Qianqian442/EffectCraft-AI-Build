@@ -1,4 +1,5 @@
 name: Validate Nova effects in native AM browser
+# Re-run the complete AM import/compiler gate after the multipass patch idempotency fix.
 
 on:
   push:
