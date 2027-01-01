@@ -18,7 +18,7 @@
 ## Account privacy and local data
 
 - The main Ae client continues to download and store the hashed whitelist snapshot and the server-issued ban state in app-private local storage.
-- The normal Ae/AM user interface must not show whitelist contents/counts, ban reasons/expiry details, or account-server host/IP/URL.
+- The normal Ae/AM user interface must not show whitelist contents/counts, ban reasons/expiry details, or cloud account API host/IP/URL.
 - Server-side ban and whitelist enforcement must remain active. Hiding the details is a presentation/privacy requirement, not a removal of account checks.
 - The administrator-only app keeps the controls and data it needs to manage bans and whitelist membership; its server endpoint itself is not shown.
 

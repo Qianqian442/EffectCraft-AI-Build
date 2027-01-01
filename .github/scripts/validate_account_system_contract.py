@@ -72,6 +72,9 @@ for label, relative, needles in checks:
         raise SystemExit(f"FAIL: {label}\\n  file: {relative}\\n  missing: {missing}")
     print(f"PASS: {label}")
 
+if (ROOT / "account-server").exists():
+    raise SystemExit("FAIL: obsolete local account-server directory remains")
+
 worker = read("cloudflare-worker/src/index.js")
 for forbidden in ("NodeNetworkHub", "NODE_NETWORK", "nodeNetworkStub", "nodeNetworkEvents",
                   "/v1/nodes/", "/v1/admin/network", "node-network.internal",
@@ -115,4 +118,4 @@ for relative in (
         raise SystemExit(f"FAIL: obsolete P2P/local server file remains: {relative}")
 
 print(f"PASS: all {len(checks)} Cloudflare account contracts are present")
-print("PASS: no local SQLite account server, LAN discovery, or P2P bridge sources remain")
+print("PASS: no local account server, LAN discovery, peer networking, or P2P bridge sources remain")
