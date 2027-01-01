@@ -1236,11 +1236,20 @@ std::string EffectRuntime::load(const std::string& xml) {
             d.images[name] = std::move(image);
         }
         if (added) {
+            // Register every intermediate target before compiling any pass shader.
+            // Nova permits a pass to sample a buffer produced by a later pass;
+            // those forward references initially resolve to the original input.
+            for (const auto& c : root->children) {
+                if (c->name != "pass") continue;
+                const char* target = c->attr("target");
+                if (!fresh(target) || inputs.size() >= 10) return "shader error: bad pass";
+                inputs.push_back(target);
+            }
             for (const auto& c : root->children) {
                 if (c->name != "pass") continue;
                 Pass p;
                 const char* target = c->attr("target");
-                if (!fresh(target) || d.passes.size() >= 8) return "shader error: bad pass";
+                if (!target || d.passes.size() >= 8) return "shader error: bad pass";
                 p.target = target;
                 if (const char* blur = c->attr("blur")) p.blur = blur;
                 else if (const char* text = c->attr("sksl")) {
@@ -1251,7 +1260,6 @@ std::string EffectRuntime::load(const std::string& xml) {
                 if (const char* down = c->attr("downsample")) p.downsample = std::clamp(std::atoi(down), 1, 8);
                 if (const char* when = c->attr("when")) p.when = when;
                 if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);
-                inputs.push_back(p.target);
                 d.passes.push_back(std::move(p));
             }
             if (const char* repeat = root->attr("repeat")) d.repeat = repeat;
