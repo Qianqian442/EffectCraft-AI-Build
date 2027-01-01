@@ -789,6 +789,33 @@ def is_am_compile_gated_renderable(definition: dict) -> bool:
     )
 
 
+def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_index: int) -> str:
+    """Bake Nova's per-draw acPass host uniform into the AM stage shader.
+
+    The Nova GLES executor sets acPass to the zero-based pass index. AM's
+    staged renderer has no equivalent host uniform, so substitute the exact
+    constant per intermediate/final stage rather than silently losing it.
+    """
+    code = strip_glsl_comments(source_text)
+    declarations = list(re.finditer(
+        r"(?m)^\\s*uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?(int|float)\\s+acPass\\s*;\\s*$",
+        code,
+    ))
+    if re.search(r"\\bacPass\\b", code):
+        if len(declarations) != 1:
+            raise ValueError("acPass is used without one explicit int/float host uniform declaration")
+        kind = declarations[0].group(1)
+        literal = str(int(pass_index)) if kind == "int" else f"{float(pass_index):.1f}"
+        source_text = re.sub(
+            r"(?m)^\\s*uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?(?:int|float)\\s+acPass\\s*;\\s*",
+            "",
+            source_text,
+            count=1,
+        )
+        source_text = re.sub(r"\\bacPass\\b", literal, source_text)
+    return convert_gles_to_sksl(source_text, params)[0]
+
+
 def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tuple[dict, list[Path]]:
     """Translate an explicitly described Nova pass graph into AM's ordered pass schema.
 
@@ -805,7 +832,12 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     root_path = shader_dir / root_filename
     if not root_path.is_file():
         raise ValueError(f"root shader file missing: {root_filename}")
-    root_shader, _ = convert_gles_to_sksl(root_path.read_text(encoding="utf-8"), entry.get("params", []))
+    source_pass_count = int(entry.get("pass_count", len(raw_passes) + 1))
+    if source_pass_count != len(raw_passes) + 1:
+        raise ValueError("catalogue pass targets do not match the source pass count")
+    root_shader = convert_multipass_stage_shader(
+        root_path.read_text(encoding="utf-8"), entry.get("params", []), source_pass_count - 1
+    )
     work_dir.mkdir(parents=True, exist_ok=True)
     root_candidate = work_dir / (slug(str(entry.get("source_id", "effect"))) + "-root.sksl")
     root_candidate.write_text(root_shader, encoding="utf-8")
@@ -833,8 +865,11 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         # binding the named intermediate textures and the current pass index.
         # AM's staged renderer runs one shader-bearing pass per intermediate
         # target, then runs the effect root shader once for the final output.
+        stage_shader = convert_multipass_stage_shader(
+            root_path.read_text(encoding="utf-8"), entry.get("params", []), index
+        )
         path = work_dir / (slug(str(entry.get("source_id", "effect"))) + f"-pass-{index + 1}.sksl")
-        path.write_text(root_shader, encoding="utf-8")
+        path.write_text(stage_shader, encoding="utf-8")
         files.append(path)
         converted.append({"target": target, "candidate": path.name, "downsample": downsample})
     return {"passes": converted, "params": params, "candidate": root_candidate.name}, files
@@ -1163,6 +1198,17 @@ void main() {
         assert [p["target"] for p in graph["passes"]] == ["blurA", "blurB"]
         assert all((work_dir / p["candidate"]).is_file() for p in graph["passes"])
         assert (work_dir / graph["candidate"]).is_file()
+        pass_glsl = glsl.replace(
+            "uniform float strength;",
+            "uniform float strength;\\nuniform int acPass;",
+        ).replace("c.rgb * strength", "c.rgb * strength + float(acPass) * 0.0")
+        (shader_dir / "pass-index.frag").write_text(pass_glsl, encoding="utf-8")
+        pass_entry = dict(entry, shader_file="pass-index.frag", pass_count=3)
+        pass_entry["passes"] = [{"target": "blurA"}, {"target": "blurB"}]
+        pass_graph, pass_files = convert_multipass_entry(pass_entry, shader_dir, work_dir)
+        assert "float(0) * 0.0" in (work_dir / pass_graph["passes"][0]["candidate"]).read_text()
+        assert "float(1) * 0.0" in (work_dir / pass_graph["passes"][1]["candidate"]).read_text()
+        assert "float(2) * 0.0" in (work_dir / pass_graph["candidate"]).read_text()
         duplicate = dict(entry, passes=[{"target": "same"}, {"target": "same"}])
         try:
             convert_multipass_entry(duplicate, shader_dir, work_dir)
