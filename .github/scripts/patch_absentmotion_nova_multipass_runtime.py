@@ -143,7 +143,7 @@ def main() -> None:
         (cpp, 'd.novaMultipass = root->attr("novaMultipass")'),
         (cpp, "// Nova initializes every declared intermediate buffer to the original"),
         (cpp, "d.passes.size() >= 8"),
-        (kt, "require(list.length() <= 16)"),
+        (kt, "require(list.length() <= 8)"),
         (header, "bool novaMultipass = false;"),
     )
     for path, marker in checks:
