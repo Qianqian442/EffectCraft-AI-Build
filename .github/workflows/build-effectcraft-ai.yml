@@ -402,6 +402,26 @@ jobs:
           path: third_party/termux-packages
           fetch-depth: 1
 
+      - name: Use canonical upstream mirror for the Termux dialog source
+        working-directory: third_party/termux-packages
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          recipe = Path("packages/dialog/build.sh")
+          source = recipe.read_text(encoding="utf-8")
+          replacements = (
+              ("https://invisible-mirror.net/archives/dialog/", "https://invisible-island.net/archives/dialog/"),
+              ("https://invisible-mirror.net/datafiles/release/dialog.tar.gz", "https://invisible-island.net/datafiles/release/dialog.tar.gz"),
+          )
+          for old, new in replacements:
+              if source.count(old) != 1:
+                  raise SystemExit(f"Expected exactly one dialog source URL to update: {old}")
+              source = source.replace(old, new, 1)
+          recipe.write_text(source, encoding="utf-8")
+          print("Patched dialog source and auto-update URLs to the canonical upstream host; version and SHA-256 remain pinned.")
+          PY
+
       - name: Install package inspection tools
         run: |
           sudo apt-get update
