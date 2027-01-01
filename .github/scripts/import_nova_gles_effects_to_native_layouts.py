@@ -1223,7 +1223,7 @@ void main() {
         pass_entry["passes"] = [{"target": "blurA"}, {"target": "blurB"}]
         pass_glsl = pass_glsl.replace(
             "uniform sampler2D inputImg;",
-            "uniform sampler2D inputImg;\\nuniform sampler2D blurA;",
+            "uniform sampler2D inputImg;\nuniform sampler2D blurA;",
         ).replace("texture(inputImg, acScreenNorm)", "texture(blurA, acScreenNorm)")
         (shader_dir / "pass-index.frag").write_text(pass_glsl, encoding="utf-8")
         pass_graph, pass_files = convert_multipass_entry(pass_entry, shader_dir, work_dir)
