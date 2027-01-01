@@ -23,7 +23,7 @@ final class NativeP2P {
         thread.setDaemon(true);
         return thread;
     });
-    private static final AtomicBoolean startupQueued = new AtomicBoolean(false);
+    private static final AtomicBoolean startupAttempted = new AtomicBoolean(false);
     private static final AtomicBoolean recoveryQueued = new AtomicBoolean(false);
 
     private static volatile Context applicationContext;
