@@ -31,6 +31,26 @@ class AMEffectDisplayLabelTests(unittest.TestCase):
         self.assertEqual(module.clean_effect_ui_description("此效果为第三方移植版本"), "")
 
 
+class SourceIdentityTests(unittest.TestCase):
+    def test_punctuation_variants_remain_distinct_immutable_ids(self):
+        self.assertNotEqual(
+            module.norm("nova.effect.example-a"),
+            module.norm("nova.effect.example_a"),
+        )
+        self.assertFalse(module.source_id_matches(
+            "nova.effect.example-a", "nova.effect.example_a"
+        ))
+
+    def test_exact_source_id_match_is_case_insensitive(self):
+        self.assertTrue(module.source_id_matches(
+            "Nova.Effect.Example-A", "nova.effect.example-a"
+        ))
+
+    def test_empty_source_ids_never_match(self):
+        self.assertFalse(module.source_id_matches("", "nova.effect.example-a"))
+        self.assertFalse(module.source_id_matches("nova.effect.example-a", ""))
+
+
 class AMParameterSchemaTests(unittest.TestCase):
     def test_xml_aarrggbb_stays_aarrggbb(self):
         self.assertEqual(module.color_value("#80402010"), "#80402010")
