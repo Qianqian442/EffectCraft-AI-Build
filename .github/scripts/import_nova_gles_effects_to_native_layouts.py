@@ -330,6 +330,7 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
         # intermediate buffer) by the current pass factor before binding it to
         # Skia's runtime shader. The `size` uniform is filled with that same
         # pass-local dimensions, so textureSize is identical for every sampler.
+        return "int2(size)"
 
     source = balanced_call(source, "textureSize", convert_texture_size)
 
@@ -1327,6 +1328,17 @@ void main() {
         texture_size_graph, _ = convert_multipass_entry(texture_size_entry, shader_dir, work_dir)
         texture_size_root = (work_dir / texture_size_graph["candidate"]).read_text(encoding="utf-8")
         assert texture_size_root.count("int2(size)") == 2, texture_size_root
+        input_size_shader = glsl.replace(
+            "vec4 c = texture(inputImg, acScreenNorm);",
+            "vec2 dimensions = vec2(textureSize(inputImg, 0));\\n"
+            "  vec4 c = texture(inputImg, acScreenNorm);",
+        )
+        (shader_dir / "multipass-input-texture-size.frag").write_text(input_size_shader, encoding="utf-8")
+        input_size_entry = dict(entry, source_id="nova.effect.test.input-texture-size",
+                                shader_file="multipass-input-texture-size.frag")
+        input_size_graph, _ = convert_multipass_entry(input_size_entry, shader_dir, work_dir)
+        input_size_root = (work_dir / input_size_graph["candidate"]).read_text(encoding="utf-8")
+        assert "int2(size)" in input_size_root, input_size_root
         assert graph["candidate"].endswith("-root.sksl")
         size_shader = glsl.replace(
             "texture(inputImg, acScreenNorm)",
@@ -1336,9 +1348,9 @@ void main() {
         size_entry = dict(entry, shader_file="texture-size.frag")
         try:
             convert_multipass_entry(size_entry, shader_dir, work_dir)
-            raise AssertionError("downsampled multipass textureSize must be rejected")
+            raise AssertionError("multipass without a textureSize sampler declaration must be rejected")
         except ValueError as error:
-            assert "textureSize" in str(error)
+            assert "textureSize" in str(error) or "sampler" in str(error)
         collision_entry = dict(entry, source_id="nova.effect.test-multipass")
         collision_graph, _ = convert_multipass_entry(collision_entry, shader_dir, work_dir)
         assert collision_graph["candidate"] != graph["candidate"]
