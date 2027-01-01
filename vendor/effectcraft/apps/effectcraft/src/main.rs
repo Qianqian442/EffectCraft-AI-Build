@@ -307,21 +307,34 @@ fn main() -> eframe::Result {
             app.hooks.pick_save = Some(Box::new(|name: &str| {
                 rfd::FileDialog::new().add_filter("EffectCraft Project", &["ecproj"]).set_file_name(name).save_file().map(|p| p.to_string_lossy().to_string())
             }));
-            // The window closes after a lost graphics device (#591); say why, unless an agent drives
-            // the app through the control channel.
+            // The window closes after a lost graphics device (#591); report it through the
+            // platform's supported path. rfd's desktop message dialog is not an Android UI.
             if control_port.is_none() {
-                app.hooks.device_lost = Some(Box::new(|saved: Option<Result<String, String>>| {
-                    let saved = match saved {
-                        Some(Ok(path)) => format!("\n\nYour unsaved changes were saved to:\n{path}\n\nReopen EffectCraft to recover them."),
-                        Some(Err(e)) => format!("\n\nYour unsaved changes could not be saved ({e})."),
-                        None => String::new(),
-                    };
-                    rfd::MessageDialog::new()
-                        .set_level(rfd::MessageLevel::Error)
-                        .set_title("EffectCraft: graphics device lost")
-                        .set_description(format!("The graphics driver stopped responding, so EffectCraft has to close.{saved}"))
-                        .show();
-                }));
+                #[cfg(not(target_os = "android"))]
+                {
+                    app.hooks.device_lost = Some(Box::new(|saved: Option<Result<String, String>>| {
+                        let saved = match saved {
+                            Some(Ok(path)) => format!("\n\nYour unsaved changes were saved to:\n{path}\n\nReopen EffectCraft to recover them."),
+                            Some(Err(e)) => format!("\n\nYour unsaved changes could not be saved ({e})."),
+                            None => String::new(),
+                        };
+                        rfd::MessageDialog::new()
+                            .set_level(rfd::MessageLevel::Error)
+                            .set_title("EffectCraft: graphics device lost")
+                            .set_description(format!("The graphics driver stopped responding, so EffectCraft has to close.{saved}"))
+                            .show();
+                    }));
+                }
+                #[cfg(target_os = "android")]
+                {
+                    app.hooks.device_lost = Some(Box::new(|saved: Option<Result<String, String>>| {
+                        match saved {
+                            Some(Ok(path)) => log::error!("Ae Android graphics device lost; recovery saved at {path}"),
+                            Some(Err(error)) => log::error!("Ae Android graphics device lost; recovery save failed: {error}"),
+                            None => log::error!("Ae Android graphics device lost; no recovery path was reported"),
+                        }
+                    }));
+                }
             }
             app.hooks.pick_open_project = Some(Box::new(|| {
                 rfd::FileDialog::new().add_filter("EffectCraft Project", &["ecproj", "ecprojx"]).pick_file().map(|p| p.to_string_lossy().to_string())
