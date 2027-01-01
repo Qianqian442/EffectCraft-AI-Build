@@ -30,7 +30,7 @@ def main() -> None:
           """    val passes: List<EffectPass> = emptyList(),
     val novaMultipass: Boolean = false,
     val images: Map<String, String> = emptyMap(),""")
-    patch(kt, 'require(list.length() <= 16)',
+    patch(kt, 'require(list.length() <= 15)',
           'require(list.length() <= 8) { "$key: too many passes" }',
           'require(list.length() <= 15) { "$key: too many passes" }')
     patch(kt, 'if (novaMultipass) "novaMultipass" to "true" else null',
