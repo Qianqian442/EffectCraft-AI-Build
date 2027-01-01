@@ -1302,7 +1302,7 @@ void main() {
             convert_multipass_entry(duplicate, shader_dir, work_dir)
             raise AssertionError("duplicate multipass targets must be rejected")
         except ValueError as error:
-            assert "duplicate target" in str(error)
+            assert "targets must be unique" in str(error)
         oversized = dict(entry, passes=[{"target": f"stage{i}"} for i in range(9)])
         try:
             convert_multipass_entry(oversized, shader_dir, work_dir)
