@@ -31,13 +31,13 @@ checks = [
     )),
     ("Main APK account gate is converted to Cloudflare HTTPS", ".github/scripts/convert_account_gate_to_cloud.py", (
         "EFFECTCRAFT_CLOUDFLARE_ACCOUNT_GATE_V1", "AE_ACCOUNT_API_URL",
-        "https://", "Cloudflare", "tungstenite::connect",
+        "https://", "Cloudflare", "tungstenite::connect", "forbidden_transport", "preferred_peer_id",
     )),
     ("Main APK does not use LAN sockets or P2P account discovery after conversion", ".github/scripts/convert_account_gate_to_cloud.py", (
         "fn http_request", "ureq::Agent", "账号服务必须使用 HTTPS 云端地址",
     )),
     ("Admin APK is Cloudflare-only and preserves account management actions", "admin-app/app/src/main/java/com/qianqian/effectcraftadmin/MainActivity.java", (
-        "configuredAccountServer()", "CloudflareProxyPool.request",
+        "configuredAccountServer()", "CloudflareProxyPool.request", "addCloudServicePanel",
         "/v1/admin/login", "/v1/admin/users", "/v1/admin/whitelist",
         "/v1/admin/whitelist/remove", "/v1/admin/account-service",
         "云端账号服务器开关（全体用户）",
