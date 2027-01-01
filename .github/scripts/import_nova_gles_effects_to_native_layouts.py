@@ -847,8 +847,8 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     blur approximation, or inferred stage is introduced.
     """
     raw_passes = entry.get("passes")
-    if not isinstance(raw_passes, list) or not raw_passes or len(raw_passes) > 8:
-        raise ValueError("multi-pass entry must declare 1..8 explicit intermediate pass records")
+    if not isinstance(raw_passes, list) or not raw_passes or len(raw_passes) > 16:
+        raise ValueError("multi-pass entry must declare 1..16 explicit intermediate pass records")
     if any(not isinstance(raw, dict) for raw in raw_passes):
         raise ValueError("every multipass record must be an object")
     raw_targets = [str(raw.get("target") or "") for raw in raw_passes]
@@ -1383,12 +1383,18 @@ void main() {
             raise AssertionError("duplicate multipass targets must be rejected")
         except ValueError as error:
             assert "targets must be unique" in str(error)
-        oversized = dict(entry, passes=[{"target": f"stage{i}"} for i in range(9)])
+        for supported_count in (9, 16):
+            expanded = dict(entry, source_id=f"nova.effect.test.multipass-{supported_count}",
+                            passes=[{"target": f"stage{i}", "filter": "Linear"} for i in range(supported_count)])
+            expanded_graph, expanded_files = convert_multipass_entry(expanded, shader_dir, work_dir)
+            assert len(expanded_graph["passes"]) == supported_count
+            assert len(expanded_files) == supported_count + 1
+        oversized = dict(entry, passes=[{"target": f"stage{i}"} for i in range(17)])
         try:
             convert_multipass_entry(oversized, shader_dir, work_dir)
-            raise AssertionError("more than eight AM stages must be rejected")
+            raise AssertionError("more than sixteen AM stages must be rejected")
         except ValueError as error:
-            assert "1..8" in str(error)
+            assert "1..16" in str(error)
         supported_condition = dict(entry, passes=[{
             "target": "blurA", "scale": 1.0, "downsample": 1, "filter": "Linear",
             "skip_if_zero": ["strength"],
