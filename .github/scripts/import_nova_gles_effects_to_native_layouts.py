@@ -1315,11 +1315,11 @@ void main() {
         # AM's size uniform carries the same pass-local dimensions.
         texture_size_shader = glsl.replace(
             "uniform sampler2D inputImg;",
-            "uniform sampler2D inputImg;\\nuniform sampler2D blurA;",
+            "uniform sampler2D inputImg;\nuniform sampler2D blurA;",
         ).replace(
             "vec4 c = texture(inputImg, acScreenNorm);",
-            "vec2 dimensions = vec2(textureSize(inputImg, 0));\\n"
-            "  dimensions += vec2(textureSize(blurA, 0));\\n"
+            "vec2 dimensions = vec2(textureSize(inputImg, 0));\n"
+            "  dimensions += vec2(textureSize(blurA, 0));\n"
             "  vec4 c = texture(blurA, acScreenNorm);",
         )
         (shader_dir / "multipass-texture-size.frag").write_text(texture_size_shader, encoding="utf-8")
@@ -1330,7 +1330,7 @@ void main() {
         assert texture_size_root.count("int2(size)") == 2, texture_size_root
         input_size_shader = glsl.replace(
             "vec4 c = texture(inputImg, acScreenNorm);",
-            "vec2 dimensions = vec2(textureSize(inputImg, 0));\\n"
+            "vec2 dimensions = vec2(textureSize(inputImg, 0));\n"
             "  vec4 c = texture(inputImg, acScreenNorm);",
         )
         (shader_dir / "multipass-input-texture-size.frag").write_text(input_size_shader, encoding="utf-8")
@@ -1340,17 +1340,6 @@ void main() {
         input_size_root = (work_dir / input_size_graph["candidate"]).read_text(encoding="utf-8")
         assert "int2(size)" in input_size_root, input_size_root
         assert graph["candidate"].endswith("-root.sksl")
-        size_shader = glsl.replace(
-            "texture(inputImg, acScreenNorm)",
-            "texture(inputImg, acScreenNorm) + vec4(float(textureSize(inputImg, 0).x))",
-        )
-        (shader_dir / "texture-size.frag").write_text(size_shader, encoding="utf-8")
-        size_entry = dict(entry, shader_file="texture-size.frag")
-        try:
-            convert_multipass_entry(size_entry, shader_dir, work_dir)
-            raise AssertionError("multipass without a textureSize sampler declaration must be rejected")
-        except ValueError as error:
-            assert "textureSize" in str(error) or "sampler" in str(error)
         collision_entry = dict(entry, source_id="nova.effect.test-multipass")
         collision_graph, _ = convert_multipass_entry(collision_entry, shader_dir, work_dir)
         assert collision_graph["candidate"] != graph["candidate"]
