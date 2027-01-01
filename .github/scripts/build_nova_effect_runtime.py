@@ -1766,6 +1766,7 @@ def main() -> int:
                     "execution_class": execution_class,
                     "shader_file": (key[5:] + ".frag") if effect_id in runnable_source_ids else None,
                     "passes": catalog_passes,
+                    "input_filter": texture_filter_by_id.get("inputImg", "Default") if effect_id in runnable_source_ids else None,
                     "params": params,
                     "status": "pending",
                 })
