@@ -806,6 +806,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     if not root_path.is_file():
         raise ValueError(f"root shader file missing: {root_filename}")
     root_shader, _ = convert_gles_to_sksl(root_path.read_text(encoding="utf-8"), entry.get("params", []))
+    work_dir.mkdir(parents=True, exist_ok=True)
     root_candidate = work_dir / (slug(str(entry.get("source_id", "effect"))) + "-root.sksl")
     root_candidate.write_text(root_shader, encoding="utf-8")
     converted: list[dict] = []
