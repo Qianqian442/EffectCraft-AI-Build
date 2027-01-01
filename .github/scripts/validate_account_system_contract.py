@@ -34,7 +34,7 @@ checks = [
         "https://", "Cloudflare", "tungstenite::connect",
     )),
     ("Main APK does not use LAN sockets or P2P account discovery after conversion", ".github/scripts/convert_account_gate_to_cloud.py", (
-        "fn http_request", "ureq::Agent", "must use HTTPS",
+        "fn http_request", "ureq::Agent", "账号服务必须使用 HTTPS 云端地址",
     )),
     ("Admin APK is Cloudflare-only and preserves account management actions", "admin-app/app/src/main/java/com/qianqian/effectcraftadmin/MainActivity.java", (
         "configuredAccountServer()", "CloudflareProxyPool.request",
