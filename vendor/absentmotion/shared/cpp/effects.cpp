@@ -1239,10 +1239,12 @@ std::string EffectRuntime::load(const std::string& xml) {
             // Register every intermediate target before compiling any pass shader.
             // Nova permits a pass to sample a buffer produced by a later pass;
             // those forward references initially resolve to the original input.
+            size_t declared_passes = 0;
             for (const auto& c : root->children) {
                 if (c->name != "pass") continue;
                 const char* target = c->attr("target");
-                if (!fresh(target) || inputs.size() >= 10) return "shader error: bad pass";
+                if (!fresh(target) || declared_passes >= 8) return "shader error: bad pass";
+                ++declared_passes;
                 inputs.push_back(target);
             }
             for (const auto& c : root->children) {
