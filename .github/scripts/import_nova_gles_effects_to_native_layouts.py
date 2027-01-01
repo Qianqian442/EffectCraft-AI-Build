@@ -1223,6 +1223,7 @@ void main() {
         entry = {
             "source_id": "nova.effect.test.multipass",
             "shader_file": "multipass.frag",
+            "input_filter": "Linear",
             "params": raw_params,
             "passes": [
                 {"target": "blurA", "scale": 0.5, "downsample": 2},
