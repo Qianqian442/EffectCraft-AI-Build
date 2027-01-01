@@ -298,7 +298,6 @@ public final class MainActivity extends Activity {
     }
 
     private void doAdminLogin() {
-        server = configuredAccountServer();
         String user = usernameInput.getText().toString().trim();
         // The generated admin password contains no spaces. Ignore accidental
         // leading/trailing whitespace added by mobile clipboard or IME input.
@@ -314,9 +313,7 @@ public final class MainActivity extends Activity {
             loginButton.setEnabled(false);
             loginButton.setText("正在验证…");
         }
-        if (loginStatus != null) loginStatus.setText(isCloudflareMode()
-            ? "正在通过 HTTPS / 公开代理隧道验证 Cloudflare 管理员账号…"
-            : "正在等待本机 SQLite 服务就绪并校验管理员密码…");
+        if (loginStatus != null) loginStatus.setText("正在通过 HTTPS 验证 Cloudflare 管理员账号…");
         requestAsync("POST", "/v1/admin/login", body, false, result -> {
             if (result == null) {
                 if (loginButton != null) {
@@ -430,9 +427,7 @@ public final class MainActivity extends Activity {
                     // Keep the last successfully loaded list visible; the user can retry.
                     toast("云端刷新暂时失败，已保留当前账号列表和登录状态，请检查网络后重试");
                 } else {
-                    showConnecting(isCloudflareMode()
-                        ? "云端连接暂时失败，管理员登录状态已保留，可点击重新连接。"
-                        : "账号服务暂时无法连接，管理员登录状态已保留，可点击重新连接。");
+                    showConnecting("Cloudflare 云端连接暂时失败，管理员登录状态已保留，可点击重新连接。");
                 }
                 return;
             }
