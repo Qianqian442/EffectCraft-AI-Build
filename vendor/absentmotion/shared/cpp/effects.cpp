@@ -1522,10 +1522,16 @@ sk_sp<SkImageFilter> EffectRuntime::staged(const Definition& d, const LayerEffec
     const int rounds = d.repeat.empty() ? 1 : std::clamp((int)std::lround(Value(e, &d.defaults, d.repeat, 0, t, 1)), 1, 10);
     for (int round = 0; round < rounds; round++) {
         std::map<std::string, sk_sp<SkImageFilter>> buffers;
+        // Nova initializes every declared intermediate buffer to the original
+        // input before the first draw. This also defines forward references and
+        // skipped passes; preserve that behavior rather than binding null/empty.
+        for (const Pass& p : d.passes) buffers.emplace(p.target, f);
         for (const Pass& p : d.passes) {
+            // A skipped Nova pass leaves its original input binding untouched.
+            if (!on(p.when, p.above)) continue;
             sk_sp<SkImageFilter> out = SkImageFilters::Empty();
-            if (on(p.when, p.above) && p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample));
-            else if (on(p.when, p.above)) {
+            if (p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample));
+            else {
                 char* end = nullptr;
                 const float fixed = std::strtof(p.blur.c_str(), &end);
                 const float strength = end && *end == 0 && end != p.blur.c_str() ? fixed : Value(e, &d.defaults, p.blur, 0, t, 0);
