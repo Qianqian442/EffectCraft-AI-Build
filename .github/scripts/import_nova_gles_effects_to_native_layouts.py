@@ -1223,8 +1223,8 @@ void main() {
             "shader_file": "multipass.frag",
             "params": raw_params,
             "passes": [
-                {"target": "blurA", "downsample": 2},
-                {"target": "blurB", "downsample": 1},
+                {"target": "blurA", "scale": 0.5, "downsample": 2},
+                {"target": "blurB", "scale": 1.0, "downsample": 1},
             ],
         }
         graph, stage_files = convert_multipass_entry(entry, shader_dir, work_dir)
