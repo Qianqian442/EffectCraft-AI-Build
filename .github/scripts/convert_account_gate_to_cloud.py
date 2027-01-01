@@ -387,10 +387,9 @@ fn safe_account_status(account: &AccountState) -> String {
                     if !enabled && self.mode != Mode::Unavailable {
                         self.notification_pending = Some("service_disabled".to_string());
                     }
-                    // Re-enabling the global service does not unlock an already
-                    // suspended app session. The user must close and reopen Ae;
-                    // startup then performs the normal single /v1/me verification.
-                    // This avoids background verification traffic.
+                    // Re-enabling does not unlock a suspended session. The user
+                    // closes and reopens Ae; startup performs one normal /v1/me check.
+                    // No background verification or periodic polling is started.
                 }
                 _ => {}
             }

@@ -220,7 +220,7 @@ permissions:
   contents: write
   actions: read
 
-# [reuse-runtime-artifacts] Reuse verified Box64, Box86, FEXCore, QEMU and AEX runtime artifacts from successful run 52939311910; rebuild the Ae APK with the current account transport and login UI fixes.
+# [reuse-runtime-artifacts] Reuse five runtime artifacts from run 52939311910 (all artifact jobs passed; that run's APK job failed); rebuild the APK with current source and account transport fixes.
 concurrency:
   # [reuse-runtime-artifacts] Only the newest source revision should consume a runner for this APK.
   group: effectcraft-ai-android-runtime-v7-reuse-${{ github.ref }}
