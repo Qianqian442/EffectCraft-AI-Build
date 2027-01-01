@@ -1001,7 +1001,10 @@ def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], l
         pass_count = int(entry.get("pass_count", 0))
         if execution_class not in ("glsl_image_single_pass_candidates", "glsl_image_multipass", "glsl_image_multi_pass_candidates"):
             continue
-        if pass_count > 0:
+        # The catalogue counts the final output as a pass. A single-pass
+        # image effect therefore has pass_count == 1 and must use the ordinary
+        # fragment converter; only entries with intermediate stages are graphs.
+        if pass_count > 1:
             try:
                 graph, stage_files = convert_multipass_entry(entry, shader_dir, work_dir)
                 rows.append({"entry": entry, "params": graph["params"], "passes": graph["passes"],
