@@ -1336,6 +1336,17 @@ void main() {
         else:
             raise AssertionError("downsampled multipass textureSize must be rejected without per-buffer size bindings")
         assert graph["candidate"].endswith("-root.sksl")
+        size_shader = glsl.replace(
+            "texture(inputImg, acScreenNorm)",
+            "texture(inputImg, acScreenNorm) + vec4(float(textureSize(inputImg, 0).x))",
+        )
+        (shader_dir / "texture-size.frag").write_text(size_shader, encoding="utf-8")
+        size_entry = dict(entry, shader_file="texture-size.frag")
+        try:
+            convert_multipass_entry(size_entry, shader_dir, work_dir)
+            raise AssertionError("downsampled multipass textureSize must be rejected")
+        except ValueError as error:
+            assert "textureSize" in str(error)
         collision_entry = dict(entry, source_id="nova.effect.test-multipass")
         collision_graph, _ = convert_multipass_entry(collision_entry, shader_dir, work_dir)
         assert collision_graph["candidate"] != graph["candidate"]
