@@ -869,7 +869,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     if len(set(raw_targets)) != len(raw_targets):
         raise ValueError("multipass source targets must be unique (duplicate target)")
     params = [param_to_am(p) for p in entry.get("params", [])]
-    root_filename = str(entry.get("shader_file") or "")
+    root_filename = str(entry.get("shader_file") or entry.get("source_shader_file") or "")
     if not root_filename or Path(root_filename).name != root_filename:
         raise ValueError("multi-pass entry has no safe root shader_file")
     root_path = shader_dir / root_filename
