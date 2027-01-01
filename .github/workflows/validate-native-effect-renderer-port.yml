@@ -2,14 +2,15 @@ name: Validate clean native Nova renderer port
 
 on:
   push:
-    branches: [Qianqian442-patch-1]
+    branches: [Qianqian442-patch-1, fix/am-source-id-collision-safe-import]
     paths:
+      - '.github/scripts/import_nova_gles_effects_to_native_layouts.py'
       - '.github/scripts/integrate_nova_native_effects.py'
       - '.github/scripts/generate_nova_effect_covers.py'
       - 'vendor/effectcraft/crates/effects/src/**'
       - '.github/workflows/validate-native-effect-renderer-port.yml'
   pull_request:
-    branches: [main]
+    branches: [Qianqian442-patch-1]
     paths:
       - '.github/scripts/integrate_nova_native_effects.py'
       - '.github/scripts/generate_nova_effect_covers.py'
