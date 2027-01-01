@@ -1097,7 +1097,7 @@ def main() -> None:
     catalog = json.loads((catalog_dir / "nova-effects-catalog.json").read_text(encoding="utf-8"))
     collisions = normalized_source_id_collision_groups(catalog.get("entries", []))
     (work_dir / "source-id-collisions.json").write_text(
-        json.dumps(collisions, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(collisions, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     print(f"Preserving {sum(len(group['source_ids']) for group in collisions)} original source IDs across {len(collisions)} normalized-ID collision groups.")
     print(f"Prepared {len(rows)} conservative single-pass SkSL candidates.")
