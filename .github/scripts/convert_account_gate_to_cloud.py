@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Convert the generated account gate to HTTPS + push-only ban/unban events."""
+# The APK build fails closed unless this converter removes all LAN and P2P transport code.
 from __future__ import annotations
 
 import os
