@@ -788,6 +788,47 @@ def is_am_compile_gated_renderable(definition: dict) -> bool:
     )
 
 
+def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tuple[dict, list[Path]]:
+    """Translate an explicitly described Nova pass graph into AM's ordered pass schema.
+
+    Supported source pass records must declare target and either shader_file or blur.
+    Shader passes use the same conservative content-texture GLSL subset as single-pass.
+    """
+    raw_passes = entry.get("passes")
+    if not isinstance(raw_passes, list) or not raw_passes or len(raw_passes) > 8:
+        raise ValueError("multi-pass entry must declare 1..8 explicit pass records")
+    params = [param_to_am(p) for p in entry.get("params", [])]
+    converted: list[dict] = []
+    files: list[Path] = []
+    used_targets: set[str] = {"image", "backdrop"}
+    for index, raw in enumerate(raw_passes):
+        if not isinstance(raw, dict):
+            raise ValueError(f"pass {index}: pass record is not an object")
+        target = str(raw.get("target") or f"stage{index + 1}")
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", target) or target in used_targets:
+            raise ValueError(f"pass {index}: invalid or duplicate target {target!r}")
+        used_targets.add(target)
+        if raw.get("blur") is not None:
+            blur = raw["blur"]
+            if isinstance(blur, bool) or not isinstance(blur, (int, float)) or not math.isfinite(float(blur)) or float(blur) < 0:
+                raise ValueError(f"pass {index}: blur radius must be a finite non-negative number")
+            converted.append({"target": target, "blur": float(blur), "downsample": max(1, min(8, int(raw.get("downsample", 1))))})
+            continue
+        filename = raw.get("shader_file")
+        if not filename or Path(str(filename)).name != str(filename):
+            raise ValueError(f"pass {index}: shader_file is required and must be a basename")
+        source_path = shader_dir / str(filename)
+        if not source_path.is_file():
+            raise ValueError(f"pass {index}: shader file missing: {filename}")
+        shader, _ = convert_gles_to_sksl(source_path.read_text(encoding="utf-8"), entry.get("params", []))
+        path = work_dir / (slug(str(entry.get("source_id", "effect"))) + f"-pass-{index + 1}.sksl")
+        path.write_text(shader, encoding="utf-8")
+        files.append(path)
+        converted.append({"target": target, "candidate": path.name,
+                          "downsample": max(1, min(8, int(raw.get("downsample", 1))))})
+    return {"passes": converted, "params": params}, files
+
+
 def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], list[Path]]:
     catalog = json.loads((catalog_dir / "nova-effects-catalog.json").read_text(encoding="utf-8"))
     shader_dir = catalog_dir / "nova-runnable-shaders"
@@ -796,7 +837,18 @@ def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], l
     files: list[Path] = []
     rejected: list[dict] = []
     for entry in catalog["entries"]:
-        if entry.get("execution_class") != "glsl_image_single_pass_candidates" or int(entry.get("pass_count", 0)) != 0:
+        execution_class = str(entry.get("execution_class") or "")
+        pass_count = int(entry.get("pass_count", 0))
+        if execution_class not in ("glsl_image_single_pass_candidates", "glsl_image_multi_pass_candidates"):
+            continue
+        if pass_count > 0:
+            try:
+                graph, stage_files = convert_multipass_entry(entry, shader_dir, work_dir)
+                rows.append({"entry": entry, "params": graph["params"], "passes": graph["passes"],
+                             "candidate": None, "multi_pass": True})
+                files.extend(stage_files)
+            except (ValueError, KeyError, TypeError, OSError) as error:
+                rejected.append({"source_id": str(entry.get("source_id", "")), "reason": str(error)})
             continue
         fallback_key = str(entry.get("key") or ("nova-" + slug(str(entry["source_id"]))))
         filename = str(entry.get("shader_file") or (fallback_key[5:] + ".frag"))
@@ -822,9 +874,17 @@ def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], l
 def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: Path,
                     sksl_binary: Path, minimum: int) -> dict:
     rows = json.loads((work_dir / "candidates.json").read_text(encoding="utf-8"))
-    candidate_files = [work_dir / row["candidate"] for row in rows]
+    candidate_files = [work_dir / row["candidate"] for row in rows if row.get("candidate")]
+    candidate_files.extend(work_dir / stage["candidate"] for row in rows
+                           for stage in row.get("passes", []) if stage.get("candidate"))
     passed, errors = run_sksl_checker(sksl_binary, candidate_files, am_root / "build/sksl_check")
-    valid_rows = [row for row in rows if str((work_dir / row["candidate"]).resolve()) in passed]
+    def row_compiled(row: dict) -> bool:
+        if row.get("multi_pass"):
+            return all(not stage.get("candidate") or
+                       str((work_dir / stage["candidate"]).resolve()) in passed
+                       for stage in row.get("passes", []))
+        return bool(row.get("candidate")) and str((work_dir / row["candidate"]).resolve()) in passed
+    valid_rows = [row for row in rows if row_compiled(row)]
     if len(valid_rows) < minimum:
         raise SystemExit(f"SkSL compile-gated Nova batch too small: {len(valid_rows)} < {minimum} (candidates={len(rows)})")
 
@@ -864,7 +924,42 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
         entry = row["entry"]
         source_id = str(entry["source_id"])
         matches = existing_by_source.get(source_id, [])
-        sksl = (work_dir / row["candidate"]).read_text(encoding="utf-8")
+        sksl = (work_dir / row["candidate"]).read_text(encoding="utf-8") if row.get("candidate") else None
+        if row.get("multi_pass"):
+            stages = []
+            for stage in row["passes"]:
+                item = {k: v for k, v in stage.items() if k != "candidate"}
+                if stage.get("candidate"):
+                    item["sksl"] = (work_dir / stage["candidate"]).read_text(encoding="utf-8")
+                stages.append(item)
+            if len(matches) == 0:
+                effect_id = stable_am_effect_id(source_id, set(index))
+                definition = {
+                    "id": effect_id, "name": clean_effect_display_label(str(entry.get("name") or source_id), source_id),
+                    "category": clean_effect_display_label(str(entry.get("source_category") or entry.get("category_label") or "other"), "other").lower(),
+                    "description": "多阶段效果：所有阶段均通过 SkSL 编译检查；设备预览与导出仍需回归验证。",
+                    "params": row["params"], "passes": stages, "status": "ok", "novaSourceId": source_id,
+                    "novaAdapterFamily": "gles-multipass-to-am-stages",
+                    "novaAmRendererOrigin": "validated-native-sksl-pass-graph",
+                    "novaSkSLCompilerValidated": True,
+                }
+                target = effects / f"{effect_id}.json"
+                if target.exists(): raise SystemExit(f"refusing to overwrite existing AM effect file: {target}")
+                target.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\\n", encoding="utf-8")
+                index.append(effect_id); existing_by_source[source_id] = [(effect_id, definition)]
+                imported_am.append(source_id); created_am.append(source_id)
+            elif len(matches) == 1 and matches[0][1].get("status", "pending") == "pending" and matches[0][1].get("native") is not True:
+                key, definition = matches[0]
+                definition.update(params=row["params"], passes=stages, status="ok",
+                                  novaAdapterFamily="gles-multipass-to-am-stages",
+                                  novaAmRendererOrigin="validated-native-sksl-pass-graph",
+                                  novaSkSLCompilerValidated=True,
+                                  description="多阶段效果：所有阶段均通过 SkSL 编译检查；设备预览与导出仍需回归验证。")
+                (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\\n", encoding="utf-8")
+                imported_am.append(source_id); updated_am.append(source_id)
+            else:
+                skipped_am.append(source_id)
+            continue
         if len(matches) == 1:
             key, definition = matches[0]
             already_ours = (definition.get("status") == "ok" and
