@@ -997,6 +997,11 @@ def self_test() -> None:
     first_id = stable_am_effect_id("Nova.Effect.AE.Glow", occupied)
     second_id = stable_am_effect_id("nova-effect-ae-glow", occupied | {first_id})
     assert first_id != second_id and first_id not in occupied and second_id not in occupied
+    assert clean_effect_display_label("Nova · 柔光（移植）") == "柔光"
+    assert clean_effect_display_label("【第三方】色彩校正") == "色彩校正"
+    assert clean_effect_display_label("第三方", "其他") == "其他"
+    raw_params = [{"id": "strength", "name": "强度", "type": "slider", "default": 1.0,
+                   "min": 0.0, "max": 2.0, "decimals": 2}]
     with tempfile.TemporaryDirectory() as temp:
         effect_dir = Path(temp)
         test_index: list[str] = []
@@ -1011,11 +1016,6 @@ def self_test() -> None:
         assert written["novaSkSLCompilerValidated"] is True
         assert written["name"] == "柔光"
         assert written["category"] == "stylize"
-    assert clean_effect_display_label("Nova · 柔光（移植）") == "柔光"
-    assert clean_effect_display_label("【第三方】色彩校正") == "色彩校正"
-    assert clean_effect_display_label("第三方", "其他") == "其他"
-    raw_params = [{"id": "strength", "name": "强度", "type": "slider", "default": 1.0,
-                   "min": 0.0, "max": 2.0, "decimals": 2}]
     glsl = """#version 300 es
 precision highp float;
 in vec2 acScreenNorm;
