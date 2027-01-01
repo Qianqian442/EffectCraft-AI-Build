@@ -30,6 +30,9 @@ def main() -> None:
           """    val passes: List<EffectPass> = emptyList(),
     val novaMultipass: Boolean = false,
     val images: Map<String, String> = emptyMap(),""")
+    patch(kt, 'require(list.length() <= 16)',
+          'require(list.length() <= 8) { "$key: too many passes" }',
+          'require(list.length() <= 16) { "$key: too many passes" }')
     patch(kt, 'if (novaMultipass) "novaMultipass" to "true" else null',
           """        condition?.let { "when" to it.first }, condition?.let { "above" to it.second.toString() }).toMap(),""",
           """        condition?.let { "when" to it.first }, condition?.let { "above" to it.second.toString() },
@@ -139,6 +142,8 @@ def main() -> None:
         (kt, "novaMultipass = json.optBoolean"),
         (cpp, 'd.novaMultipass = root->attr("novaMultipass")'),
         (cpp, "// Nova initializes every declared intermediate buffer to the original"),
+        (cpp, "d.passes.size() >= 16"),
+        (kt, "require(list.length() <= 16)"),
         (header, "bool novaMultipass = false;"),
     )
     for path, marker in checks:
