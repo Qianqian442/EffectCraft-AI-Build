@@ -1689,9 +1689,16 @@ def main() -> int:
                             if targets and texture_dimensions_by_id.get(targets[0], (0, 0)) != (0, 0):
                                 pass_scale = 1.0
                             if targets:
+                                target_id = targets[0]
+                                target_dimensions = texture_dimensions_by_id.get(target_id, (0, 0))
                                 catalog_passes.append({
-                                    "target": targets[0],
+                                    "target": target_id,
+                                    "scale": pass_scale,
                                     "downsample": max(1, min(8, int(round(1.0 / pass_scale)))),
+                                    "fixed_width": target_dimensions[0],
+                                    "fixed_height": target_dimensions[1],
+                                    "filter": texture_filter_by_id.get(target_id, "Default"),
+                                    "requires_float": texture_requires_float_by_id.get(target_id, False),
                                     "skip_if_zero": pass_ids("skipIfZero"),
                                     "skip_if_equal": pass_ids("skipIfEqual"),
                                     "skip_if_different": pass_ids("skipIfDifferent"),
