@@ -739,6 +739,14 @@ def normalized_source_id_collision_groups(entries: list[dict]) -> list[dict]:
     ]
 
 
+def is_am_compile_gated_renderable(definition: dict) -> bool:
+    """Do not treat a non-empty shader string as proof of native compatibility."""
+    return (
+        definition.get("native") is True
+        or definition.get("novaSkSLCompilerValidated") is True
+    )
+
+
 def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], list[Path]]:
     catalog = json.loads((catalog_dir / "nova-effects-catalog.json").read_text(encoding="utf-8"))
     shader_dir = catalog_dir / "nova-runnable-shaders"
@@ -819,6 +827,11 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                             definition.get("novaAdapterFamily") == "gles-single-pass-to-sksl" and
                             bool(definition.get("sksl")))
             if already_ours:
+                # This adapter family is only written after the pinned Skia
+                # compiler gate. Persist that evidence explicitly for later
+                # reports; a random non-empty "sksl" field is not proof.
+                definition["novaSkSLCompilerValidated"] = True
+                (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\\n", encoding="utf-8")
                 imported_am.append(source_id)
             elif definition.get("status", "pending") == "pending" and definition.get("native") is not True:
                 definition["params"] = row["params"]
@@ -826,6 +839,7 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                 definition["status"] = "ok"
                 definition["novaAdapterFamily"] = "gles-single-pass-to-sksl"
                 definition["novaAmRendererOrigin"] = "validated-native-sksl-translation"
+                definition["novaSkSLCompilerValidated"] = True
                 definition["description"] = "单画面 GLSL 已转换为 AM SkSL，并通过 Skia SkSL 编译器检查；具体项目画面仍以实际预览为准。"
                 (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
                 imported_am.append(source_id)
@@ -887,9 +901,7 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
             except (OSError, json.JSONDecodeError):
                 continue
             source_id = str(definition.get("novaSourceId") or "")
-            if source_id and definition.get("status", "ok") != "pending" and (
-                definition.get("native") is True or bool(definition.get("sksl"))
-            ):
+            if source_id and definition.get("status", "ok") != "pending" and is_am_compile_gated_renderable(definition):
                 renderable_ids.add(source_id)
         am_report["native_batch_compiled_entries"] = len(imported_am)
         am_report["native_batch_source_ids"] = imported_am
@@ -913,6 +925,9 @@ def self_test() -> None:
     ])
     assert len(collisions) == 1, collisions
     assert collisions[0]["source_ids"] == ["Nova.Effect.AE.Glow", "nova-effect-ae-glow"], collisions
+    assert not is_am_compile_gated_renderable({"status": "ok", "sksl": "half4 main() { return half4(1); }"})
+    assert is_am_compile_gated_renderable({"status": "ok", "native": True})
+    assert is_am_compile_gated_renderable({"status": "ok", "sksl": "compiled", "novaSkSLCompilerValidated": True})
     assert clean_effect_display_label("Nova · 柔光（移植）") == "柔光"
     assert clean_effect_display_label("【第三方】色彩校正") == "色彩校正"
     assert clean_effect_display_label("第三方", "其他") == "其他"
