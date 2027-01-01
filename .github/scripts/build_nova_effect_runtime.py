@@ -1517,6 +1517,7 @@ def main() -> int:
                     )
                     single_pass_rejection_counts[rejection_reason] = single_pass_rejection_counts.get(rejection_reason, 0) + 1
                     single_pass_rejection_ids.setdefault(rejection_reason, []).append(effect_id)
+                catalog_passes = []
                 if effect_id in RUNNABLE_SOURCE_IDS or is_single_pass_runtime or is_multipass_runtime:
                     if not shader_source or execution_class not in (
                         "glsl_image_single_pass_candidates", "glsl_image_multipass"
@@ -1669,7 +1670,6 @@ def main() -> int:
                     shader_file = key[5:] + ".frag"
                     (shader_dir / shader_file).write_text(shader, encoding="utf-8")
 
-                    catalog_passes = []
                     if is_multipass_runtime:
                         pass_nodes = list(xml_root.find("passes"))
                         pass_rows = []
