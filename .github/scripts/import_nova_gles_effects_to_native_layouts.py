@@ -836,14 +836,23 @@ def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_in
 
 
 def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tuple[dict, list[Path]]:
-    """Translate an explicitly described Nova pass graph into AM's ordered pass schema.
+    """Translate a bounded Nova image-pass graph into AM's ordered native pass schema.
 
-    Supported source pass records must declare target and either shader_file or blur.
-    Shader passes use the same conservative content-texture GLSL subset as single-pass.
+    Nova executes the shared root GLSL shader once for each intermediate target and
+    once for final output. AM receives a separately baked SkSL shader per stage.
+    Only explicit, unique intermediate targets are accepted; no synthetic target,
+    blur approximation, or inferred stage is introduced.
     """
     raw_passes = entry.get("passes")
     if not isinstance(raw_passes, list) or not raw_passes or len(raw_passes) > 8:
         raise ValueError("multi-pass entry must declare 1..8 explicit intermediate pass records")
+    if any(not isinstance(raw, dict) for raw in raw_passes):
+        raise ValueError("every multipass record must be an object")
+    raw_targets = [str(raw.get("target") or "") for raw in raw_passes]
+    if any(not target for target in raw_targets):
+        raise ValueError("every multipass record must declare its source target")
+    if len(set(raw_targets)) != len(raw_targets):
+        raise ValueError("multipass source targets must be unique")
     params = [param_to_am(p) for p in entry.get("params", [])]
     root_filename = str(entry.get("shader_file") or "")
     if not root_filename or Path(root_filename).name != root_filename:
@@ -856,7 +865,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     source_pass_count = int(entry.get("pass_count", len(raw_passes) + 1))
     if source_pass_count != len(raw_passes) + 1:
         raise ValueError("catalogue pass targets do not match the source pass count")
-    buffer_names = [str(raw.get("target") or "") for raw in raw_passes]
+    buffer_names = raw_targets
     root_shader = convert_multipass_stage_shader(
         root_path.read_text(encoding="utf-8"), entry.get("params", []), source_pass_count - 1, buffer_names
     )
@@ -869,9 +878,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     files: list[Path] = [root_candidate]
     used_targets: set[str] = {"image", "backdrop"}
     for index, raw in enumerate(raw_passes):
-        if not isinstance(raw, dict):
-            raise ValueError(f"pass {index}: pass record is not an object")
-        target = str(raw.get("target") or f"stage{index + 1}")
+        target = raw_targets[index]
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", target) or target in used_targets:
             raise ValueError(f"pass {index}: invalid or duplicate target {target!r}")
         used_targets.add(target)
@@ -1256,6 +1263,19 @@ void main() {
         collision_entry = dict(entry, source_id="nova.effect.test-multipass")
         collision_graph, _ = convert_multipass_entry(collision_entry, shader_dir, work_dir)
         assert collision_graph["candidate"] != graph["candidate"]
+        assert collision_graph["passes"][0]["candidate"] != graph["passes"][0]["candidate"]
+        missing_target = dict(entry, passes=[{"filter": "Linear"}])
+        try:
+            convert_multipass_entry(missing_target, shader_dir, work_dir)
+            raise AssertionError("multipass records without explicit targets must be rejected")
+        except ValueError as error:
+            assert "declare its source target" in str(error)
+        malformed_pass = dict(entry, passes=[None])
+        try:
+            convert_multipass_entry(malformed_pass, shader_dir, work_dir)
+            raise AssertionError("non-object multipass records must be rejected")
+        except ValueError as error:
+            assert "must be an object" in str(error)
         assert [p["target"] for p in graph["passes"]] == ["blurA", "blurB"]
         assert all((work_dir / p["candidate"]).is_file() for p in graph["passes"])
         assert (work_dir / graph["candidate"]).is_file()
