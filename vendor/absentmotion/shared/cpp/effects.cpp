@@ -1236,22 +1236,25 @@ std::string EffectRuntime::load(const std::string& xml) {
             d.images[name] = std::move(image);
         }
         if (added) {
-            // Register every intermediate target before compiling any pass shader.
-            // Nova permits a pass to sample a buffer produced by a later pass;
-            // those forward references initially resolve to the original input.
-            size_t declared_passes = 0;
-            for (const auto& c : root->children) {
-                if (c->name != "pass") continue;
-                const char* target = c->attr("target");
-                if (!fresh(target) || declared_passes >= 8) return "shader error: bad pass";
-                ++declared_passes;
-                inputs.push_back(target);
+            d.novaMultipass = root->attr("novaMultipass") && std::strcmp(root->attr("novaMultipass"), "true") == 0;
+            // Nova permits forward references between declared buffers. Only its
+            // explicitly tagged definitions get this behavior; existing AM pass
+            // definitions retain their original sequential-input contract.
+            if (d.novaMultipass) {
+                size_t declared_passes = 0;
+                for (const auto& c : root->children) {
+                    if (c->name != "pass") continue;
+                    const char* target = c->attr("target");
+                    if (!fresh(target) || declared_passes >= 8) return "shader error: bad pass";
+                    ++declared_passes;
+                    inputs.push_back(target);
+                }
             }
             for (const auto& c : root->children) {
                 if (c->name != "pass") continue;
                 Pass p;
                 const char* target = c->attr("target");
-                if (!target || d.passes.size() >= 8) return "shader error: bad pass";
+                if (!target || d.passes.size() >= 8 || (!d.novaMultipass && !fresh(target))) return "shader error: bad pass";
                 p.target = target;
                 if (const char* blur = c->attr("blur")) p.blur = blur;
                 else if (const char* text = c->attr("sksl")) {
@@ -1262,6 +1265,7 @@ std::string EffectRuntime::load(const std::string& xml) {
                 if (const char* down = c->attr("downsample")) p.downsample = std::clamp(std::atoi(down), 1, 8);
                 if (const char* when = c->attr("when")) p.when = when;
                 if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);
+                if (!d.novaMultipass) inputs.push_back(p.target);
                 d.passes.push_back(std::move(p));
             }
             if (const char* repeat = root->attr("repeat")) d.repeat = repeat;
@@ -1532,13 +1536,16 @@ sk_sp<SkImageFilter> EffectRuntime::staged(const Definition& d, const LayerEffec
     const int rounds = d.repeat.empty() ? 1 : std::clamp((int)std::lround(Value(e, &d.defaults, d.repeat, 0, t, 1)), 1, 10);
     for (int round = 0; round < rounds; round++) {
         std::map<std::string, sk_sp<SkImageFilter>> buffers;
-        // Nova initializes every declared intermediate buffer to the original
-        // input before the first draw. This also defines forward references and
-        // skipped passes; preserve that behavior rather than binding null/empty.
-        for (const Pass& p : d.passes) buffers.emplace(p.target, f);
+        if (d.novaMultipass) {
+            // Nova initializes every declared intermediate buffer to the original
+            // input before the first draw, including forward references.
+            for (const Pass& p : d.passes) buffers.emplace(p.target, f);
+        }
         for (const Pass& p : d.passes) {
-            // A skipped Nova pass leaves its original input binding untouched.
-            if (!on(p.when, p.above)) continue;
+            if (!on(p.when, p.above)) {
+                if (!d.novaMultipass) buffers[p.target] = SkImageFilters::Empty();
+                continue;
+            }
             sk_sp<SkImageFilter> out = SkImageFilters::Empty();
             if (p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample));
             else {
