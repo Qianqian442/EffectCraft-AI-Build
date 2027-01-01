@@ -851,6 +851,8 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     root_path = shader_dir / root_filename
     if not root_path.is_file():
         raise ValueError(f"root shader file missing: {root_filename}")
+    if entry.get("input_filter") != "Linear":
+        raise ValueError("source input texture filtering is not explicitly linear")
     source_pass_count = int(entry.get("pass_count", len(raw_passes) + 1))
     if source_pass_count != len(raw_passes) + 1:
         raise ValueError("catalogue pass targets do not match the source pass count")
@@ -881,8 +883,8 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
             raise ValueError(f"pass {index}: fixed-size intermediate textures are not represented by AM stages")
         if raw.get("requires_float"):
             raise ValueError(f"pass {index}: high-precision intermediate textures are not represented by AM stages")
-        if str(raw.get("filter", "Default")) not in ("Default", "Linear"):
-            raise ValueError(f"pass {index}: non-linear intermediate texture filtering is not represented by AM stages")
+        if str(raw.get("filter", "Default")) != "Linear":
+            raise ValueError(f"pass {index}: intermediate texture filtering is not explicitly linear")
         scale = raw.get("scale", 1.0)
         if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(float(scale)) or float(scale) <= 0:
             raise ValueError(f"pass {index}: invalid source texture scale")
