@@ -11,7 +11,7 @@ def patch(path: Path, marker: str, old: str, new: str) -> None:
     if marker in text:
         return
     if old not in text:
-        raise SystemExit(f"AbsentMotion multipass patch anchor changed: {path}")
+        raise SystemExit(f"AbsentMotion multipass patch anchor changed for {marker!r}: {path}")
     path.write_text(text.replace(old, new, 1), encoding="utf-8")
 
 
@@ -79,7 +79,7 @@ def main() -> None:
                 for (const auto& c : root->children) {
                     if (c->name != "pass") continue;
                     const char* target = c->attr("target");
-                    if (!fresh(target) || declared_passes >= 16) return "shader error: bad pass";
+                    if (!fresh(target) || declared_passes >= 8) return "shader error: bad pass";
                     ++declared_passes;
                     inputs.push_back(target);
                 }
@@ -88,7 +88,7 @@ def main() -> None:
                 if (c->name != "pass") continue;
                 Pass p;
                 const char* target = c->attr("target");
-                if (!target || d.passes.size() >= 16 || (!d.novaMultipass && !fresh(target))) return "shader error: bad pass";
+                if (!target || d.passes.size() >= 8 || (!d.novaMultipass && !fresh(target))) return "shader error: bad pass";
                 p.target = target;
                 if (const char* blur = c->attr("blur")) p.blur = blur;
                 else if (const char* text = c->attr("sksl")) {
@@ -142,7 +142,7 @@ def main() -> None:
         (kt, "novaMultipass = json.optBoolean"),
         (cpp, 'd.novaMultipass = root->attr("novaMultipass")'),
         (cpp, "// Nova initializes every declared intermediate buffer to the original"),
-        (cpp, "d.passes.size() >= 16"),
+        (cpp, "d.passes.size() >= 8"),
         (kt, "require(list.length() <= 16)"),
         (header, "bool novaMultipass = false;"),
     )
