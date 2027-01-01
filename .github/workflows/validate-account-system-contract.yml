@@ -2,12 +2,13 @@ name: Validate EffectCraft Account and Ban System
 
 on:
   push:
-    branches: [main]
+    branches: [main, Qianqian442-patch-1]
     paths:
       - 'admin-app/**'
+      - '.github/workflows/build-effectcraft-ai.yml'
+      - '.github/workflows/build-account-admin.yml'
       - 'cloudflare-worker/**'
       - '.github/scripts/convert_account_gate_to_cloud.py'
-      - 'p2p-bridge/**'
       - '.github/scripts/add_home_lan_account_gate.py'
       - '.github/scripts/add_account_avatar_picker.py'
       - '.github/scripts/validate_account_system_contract.py'
@@ -22,7 +23,7 @@ permissions:
 
 jobs:
   account-system-contract:
-    name: Validate account, ban, P2P and server-switch contracts
+    name: Validate Cloudflare account, ban, whitelist and server-switch contracts
     runs-on: ubuntu-22.04
     steps:
       - name: Check out repository
