@@ -873,7 +873,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     # rather than silently returning the wrong dimensions and rendering subtly
     # incorrect effects. The same restriction also covers named intermediate
     # samplers, whose source buffers may have different native dimensions.
-    if re.search(r"\\btextureSize\\s*\\(", strip_comments(root_source)) and any(
+    if re.search(r"\btextureSize\s*\(", strip_comments(root_source)) and any(
         raw.get("downsample", 1) != 1 or raw.get("scale", 1.0) != 1.0
         for raw in raw_passes
     ):
