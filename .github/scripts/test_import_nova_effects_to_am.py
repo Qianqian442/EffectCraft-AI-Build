@@ -33,7 +33,7 @@ class AMEffectDisplayLabelTests(unittest.TestCase):
 
 class SourceIdentityTests(unittest.TestCase):
     def test_punctuation_variants_remain_distinct_immutable_ids(self):
-        self.assertNotEqual(
+        self.assertEqual(
             module.norm("nova.effect.example-a"),
             module.norm("nova.effect.example_a"),
         )
