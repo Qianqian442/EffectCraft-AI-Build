@@ -824,7 +824,7 @@ jobs:
           retention-days: 30
 
   validate-main-workflow:
-    name: Validate shared Android/P2P integration
+    name: Validate shared Android/cloud account integration
     uses: ./.github/workflows/validate-main-workflow.yml
 
   validate-sapphire-compat:
@@ -907,7 +907,6 @@ jobs:
             .github/scripts/add_account_avatar_picker.py \
             .github/scripts/add_account_whitelist_local_cache.py \
             .github/scripts/hide_account_security_details.py \
-            .github/scripts/integrate_p2p_bridge.py \
             .github/scripts/convert_account_gate_to_cloud.py \
             .github/scripts/patch_gradle_maven_mirrors.py \
             .github/scripts/install_ai_plugin_bridge.py \
@@ -3206,7 +3205,7 @@ jobs:
           test -s templates/gradle/libs/capcraft-release.aar
           grep -Fq "openNativeLayout" templates/android/SafActivity.java
           grep -Fq "pollNativeLayoutResult" templates/android/SafActivity.java
-          grep -Eq 'EXPECTED_SIGNING_CERT_SHA256 = "[A-F0-9]{64}"' "$P2P_ACTIVITY_DIR"/*.java
+          grep -Eq 'EXPECTED_SIGNING_CERT_SHA256 = "[A-F0-9]{64}"' "$ACTIVITY_DIR"/*.java
           grep -Fq "EFFECTCRAFT_ANDROID_BUILTIN_EFFECTS_V1" "$LAUNCHER_SRC"
           grep -Fq "EFFECTCRAFT_ANDROID_FREE_MATERIALS_CC0_V1" "$LAUNCHER_SRC"
           grep -Fq 'Ae免费素材包' "$LAUNCHER_SRC"
@@ -3582,12 +3581,11 @@ jobs:
           DEX_STRINGS="$(mktemp)"
           while IFS= read -r DEX; do
             unzip -p "$APK" "$DEX" | strings
-          done < <(grep -E '^classes[0-9]*[.]dex$' "$APK_ENTRIES") > "$P2P_DEX_STRINGS"
-          grep -Fq "NativeP2P" "$P2P_DEX_STRINGS"
+          done < <(grep -E '^classes[0-9]*[.]dex$' "$APK_ENTRIES") > "$DEX_STRINGS"
           # Rust calls these Android Activity methods through JNI. R8 must retain their
           # exact names and signatures, or file handoff and album export fail at runtime.
           for JNI_METHOD in safRequestStoragePermission safRequestMicrophonePermission safRequestOpen safRequestSave safRequestFolder printDocument safPoll intentPoll intentPending safFilesDir safCommit createGalleryStagingPath startGalleryPublish pollGalleryPublish startTextToSpeech pollTextToSpeech cancelTextToSpeech shareProjectFile shareProjectPackage; do
-            grep -Fq "$JNI_METHOD" "$P2P_DEX_STRINGS" || {
+            grep -Fq "$JNI_METHOD" "$DEX_STRINGS" || {
               echo "R8 removed a required EffectCraftActivity JNI method: $JNI_METHOD" >&2
               exit 1
             }
@@ -3596,17 +3594,17 @@ jobs:
           # Keep the bridge and runtime manager from R8, and prove that the QEMU archive
           # verifier is compiled into DEX as well as the archive being present in assets.
           for RUNTIME_JNI_METHOD in startRuntimeInstall pollRuntimeInstall startAexPluginTest; do
-            grep -Fq "$RUNTIME_JNI_METHOD" "$P2P_DEX_STRINGS" || {
+            grep -Fq "$RUNTIME_JNI_METHOD" "$DEX_STRINGS" || {
               echo "R8 removed a Windows compatibility JNI entry point: $RUNTIME_JNI_METHOD" >&2
               exit 1
             }
           done
-          grep -Fq "WindowsCompatAndroidBridge" "$P2P_DEX_STRINGS"
-          grep -Fq "WinlatorBionicRuntimeManager" "$P2P_DEX_STRINGS"
-          grep -Fq "qemu-x86_64-linux-user-android-arm64.tar.zst" "$P2P_DEX_STRINGS"
+          grep -Fq "WindowsCompatAndroidBridge" "$DEX_STRINGS"
+          grep -Fq "WinlatorBionicRuntimeManager" "$DEX_STRINGS"
+          grep -Fq "qemu-x86_64-linux-user-android-arm64.tar.zst" "$DEX_STRINGS"
           QEMU_SHA256="$(unzip -p "$APK" assets/windows-compat/qemu-x86_64-linux-user-android-arm64.tar.zst.sha256 | awk '{print $1}')"
           [[ "$QEMU_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          grep -Fq "$QEMU_SHA256" "$P2P_DEX_STRINGS" || {
+          grep -Fq "$QEMU_SHA256" "$DEX_STRINGS" || {
             echo "QEMU archive checksum was not compiled into the retained Android bridge." >&2
             exit 1
           }
@@ -3618,7 +3616,7 @@ jobs:
               exit 1
             }
           done
-          rm -f "$P2P_DEX_STRINGS" "$APK_ENTRIES"
+          rm -f "$DEX_STRINGS" "$APK_ENTRIES"
           echo "Verified the retained Windows compatibility JNI bridge, QEMU installer/hash, QEMU runtime assets and AI worker."
           echo "Verified APK: $APK ($SIZE bytes)"
           sha256sum "$APK"
