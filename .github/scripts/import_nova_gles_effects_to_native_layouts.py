@@ -222,8 +222,10 @@ def strip_comments(source: str) -> str:
     return re.sub(r"//[^\r\n]*", "", source)
 
 
-def convert_gles_to_sksl(source: str, raw_params: list[dict]) -> tuple[str, list[dict]]:
-    """Convert the conservative one-content-texture GLES fragment subset to SkSL."""
+def convert_gles_to_sksl(source: str, raw_params: list[dict],
+                         sampler_child_names: dict[str, str] | None = None) -> tuple[str, list[dict]]:
+    """Convert the reviewed GLES fragment subset to SkSL, preserving named multipass inputs."""
+    sampler_child_names = sampler_child_names or {}
     source = strip_comments(source)
     if re.search(r"\b(?:textureLod|textureGrad|texelFetch|textureProj|imageStore|imageLoad)\s*\(", source):
         raise ValueError("unsupported explicit-LOD, gradient, texel-fetch or image-store operation")
@@ -259,7 +261,14 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict]) -> tuple[str, list
     uniform_renames: dict[str, str] = {}
     declarations = ["uniform shader image;", "uniform float2 size;", "uniform float time;"]
     for typ, name in uniforms:
-        if typ == "sampler2D" or name in SAFE_HOST_ALIASES:
+        if typ == "sampler2D":
+            child = sampler_child_names.get(name, "image")
+            if child != "image":
+                if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", child):
+                    raise ValueError(f"unsafe multipass sampler child name {child!r}")
+                declarations.append(f"uniform shader {child};")
+            continue
+        if name in SAFE_HOST_ALIASES:
             continue
         if name in UNSAFE_HOSTS or name.startswith("ac"):
             raise ValueError(f"host uniform {name!r} has no safe AM value mapping")
@@ -304,15 +313,19 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict]) -> tuple[str, list
     def convert_texture(args: str) -> str:
         sampler, coords = split_first_argument(args)
         if sampler not in sampler_ids:
-            raise ValueError(f"texture sampler {sampler!r} is not a content alias")
-        return f"image.eval(({coords}) * size)"
+            raise ValueError(f"texture sampler {sampler!r} is not a declared input")
+        child = sampler_child_names.get(sampler, "image")
+        return f"{child}.eval(({coords}) * size)"
     source = balanced_call(source, "texture", convert_texture)
-    source = balanced_call(
-        source, "textureSize",
-        lambda args: "int2(size)" if split_first_argument(args)[1].strip() in ("0", "0.0")
-        and split_first_argument(args)[0] in sampler_ids
-        else (_ for _ in ()).throw(ValueError("unsupported textureSize contract"))
-    )
+
+    def convert_texture_size(args: str) -> str:
+        sampler, lod = split_first_argument(args)
+        if sampler not in sampler_ids or lod.strip() not in ("0", "0.0"):
+            raise ValueError("unsupported textureSize contract")
+        if sampler in sampler_child_names and sampler_child_names[sampler] != "image":
+            raise ValueError("textureSize of an intermediate buffer needs a per-buffer size binding")
+        return "int2(size)"
+    source = balanced_call(source, "textureSize", convert_texture_size)
 
     for old, replacement in GLSL_TYPES.items():
         source = re.sub(rf"\b{re.escape(old)}\b", replacement, source)
@@ -789,7 +802,8 @@ def is_am_compile_gated_renderable(definition: dict) -> bool:
     )
 
 
-def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_index: int) -> str:
+def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_index: int,
+                                    buffer_names: list[str]) -> str:
     """Bake Nova's per-draw acPass host uniform into the AM stage shader.
 
     The Nova GLES executor sets acPass to the zero-based pass index. AM's
@@ -813,7 +827,8 @@ def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_in
             count=1,
         )
         source_text = re.sub(r"\bacPass\b", literal, source_text)
-    return convert_gles_to_sksl(source_text, params)[0]
+    sampler_children = {name: name for name in buffer_names}
+    return convert_gles_to_sksl(source_text, params, sampler_children)[0]
 
 
 def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tuple[dict, list[Path]]:
@@ -835,8 +850,9 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     source_pass_count = int(entry.get("pass_count", len(raw_passes) + 1))
     if source_pass_count != len(raw_passes) + 1:
         raise ValueError("catalogue pass targets do not match the source pass count")
+    buffer_names = [str(raw.get("target") or "") for raw in raw_passes]
     root_shader = convert_multipass_stage_shader(
-        root_path.read_text(encoding="utf-8"), entry.get("params", []), source_pass_count - 1
+        root_path.read_text(encoding="utf-8"), entry.get("params", []), source_pass_count - 1, buffer_names
     )
     work_dir.mkdir(parents=True, exist_ok=True)
     root_candidate = work_dir / (slug(str(entry.get("source_id", "effect"))) + "-root.sksl")
@@ -866,7 +882,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         # AM's staged renderer runs one shader-bearing pass per intermediate
         # target, then runs the effect root shader once for the final output.
         stage_shader = convert_multipass_stage_shader(
-            root_path.read_text(encoding="utf-8"), entry.get("params", []), index
+            root_path.read_text(encoding="utf-8"), entry.get("params", []), index, buffer_names
         )
         path = work_dir / (slug(str(entry.get("source_id", "effect"))) + f"-pass-{index + 1}.sksl")
         path.write_text(stage_shader, encoding="utf-8")
@@ -1205,8 +1221,15 @@ void main() {
         (shader_dir / "pass-index.frag").write_text(pass_glsl, encoding="utf-8")
         pass_entry = dict(entry, shader_file="pass-index.frag", pass_count=3)
         pass_entry["passes"] = [{"target": "blurA"}, {"target": "blurB"}]
+        pass_glsl = pass_glsl.replace(
+            "uniform sampler2D inputImg;",
+            "uniform sampler2D inputImg;\\nuniform sampler2D blurA;",
+        ).replace("texture(inputImg, acScreenNorm)", "texture(blurA, acScreenNorm)")
+        (shader_dir / "pass-index.frag").write_text(pass_glsl, encoding="utf-8")
         pass_graph, pass_files = convert_multipass_entry(pass_entry, shader_dir, work_dir)
-        assert "float(0) * 0.0" in (work_dir / pass_graph["passes"][0]["candidate"]).read_text()
+        stage_source = (work_dir / pass_graph["passes"][0]["candidate"]).read_text()
+        assert "uniform shader blurA;" in stage_source and "blurA.eval(" in stage_source
+        assert "float(0) * 0.0" in stage_source
         assert "float(1) * 0.0" in (work_dir / pass_graph["passes"][1]["candidate"]).read_text()
         assert "float(2) * 0.0" in (work_dir / pass_graph["candidate"]).read_text()
         duplicate = dict(entry, passes=[{"target": "same"}, {"target": "same"}])
