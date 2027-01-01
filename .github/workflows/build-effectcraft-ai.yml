@@ -3500,7 +3500,7 @@ jobs:
           rm -f "$SAPPHIRE_STRINGS"
           echo "Verified the original EffectCraft effects, ten Sapphire-compatible effects, RSMB, Looks Studio, and ten MIT CraftPlugins modules in the main APK."
           HEADER_SRC="source/effectcraft/crates/ui-egui/src/header.rs"
-          grep -Fq "EFFECTCRAFT_ANDROID_PLUGIN_IMPORT_BUTTON_V1" "$HEADER_SRC"
+          grep -Fq "EFFECTCRAFT_ANDROID_PLUGIN_IMPORT_BUTTON_V4" "$HEADER_SRC"
           grep -Fq "EFFECTCRAFT_ANDROID_PLUGIN_IMPORT_MENU_V1" "$HEADER_SRC"
           grep -Fq "import_wasm" "$HEADER_SRC"
           grep -Fq "effect.plugins.load" "$HEADER_SRC"
