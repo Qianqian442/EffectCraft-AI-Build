@@ -916,8 +916,7 @@ jobs:
             .github/scripts/add_ai_assistant_fullscreen_drag.py \
             .github/scripts/add_effect_controls_crash_guard.py \
             .github/scripts/add_am_style_undo_redo.py \
-            .github/scripts/add_am_mobile_layout.py \
-            .github/scripts/add_mobile_camera_tracker_ui.py \
+                        .github/scripts/add_mobile_camera_tracker_ui.py \
             .github/scripts/add_am_brand_label.py \
             .github/scripts/add_home_layout_switch.py \
             .github/scripts/pin_android_signing_certificate.py \
@@ -2173,18 +2172,14 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/add_am_style_undo_redo.py
           python3 build-assets/.github/scripts/add_am_style_undo_redo.py
 
-      - name: Install the real AM portrait workspace and Android orientation bridge
-        env:
-          EFFECTCRAFT_DIR: ${{ github.workspace }}/artcraft/source/effectcraft
-          ARTCRAFT_DIR: ${{ github.workspace }}/artcraft
+      - name: Keep the original Ae workspace separate from native AM
         run: |
           set -euo pipefail
-          python3 -m py_compile build-assets/.github/scripts/add_am_mobile_layout.py
-          python3 build-assets/.github/scripts/add_am_mobile_layout.py
-          grep -Fq "EFFECTCRAFT_ANDROID_AM_PORTRAIT_WORKSPACE_V1" "$EFFECTCRAFT_DIR/crates/ui-egui/src/app/window.rs"
-          grep -Fq '"AM 竖屏"' "$EFFECTCRAFT_DIR/crates/ui-egui/src/dock.rs"
-          grep -Fq "EFFECTCRAFT_ANDROID_AM_ORIENTATION_ONLY_V2" "$ARTCRAFT_DIR/templates/android/SafActivity.java"
-          echo "Verified the AM portrait workspace is registered in the actual APK source and its Android orientation bridge is installed."
+          # The original AbsentMotion editor is packaged as its own Android AAR below.
+          # Never install the retired egui imitation into Ae's workspace/dock.
+          ! grep -Fq 'pub mod am_editor;' artcraft/source/effectcraft/crates/ui-egui/src/lib.rs
+          ! grep -Fq '"AM 竖屏"' artcraft/source/effectcraft/crates/ui-egui/src/dock.rs
+          echo "Ae remains the original Ae editor; AM is launched as the separate original AbsentMotion Activity."
 
       - name: Keep layout switching in the editing toolbar, not on Home
         env:
@@ -3227,9 +3222,10 @@ jobs:
           # not under apps/effectcraft-android. Verify the actual packaged .so below.
           echo "Verified the main EffectCraft Android launcher starts the native P2P transport."
           grep -Fq "EFFECTCRAFT_ANDROID_WASM_PLUGIN_AUTOLOAD_V1" "$LAUNCHER_SRC"
-          grep -Fq "EFFECTCRAFT_ANDROID_AM_PORTRAIT_WORKSPACE_V1" source/effectcraft/crates/ui-egui/src/app/window.rs
-          grep -Fq "AM 竖屏" source/effectcraft/crates/ui-egui/src/dock.rs
-          grep -Fq "setWorkspacePortrait" "$P2P_ACTIVITY_DIR"/*.java
+          test -s templates/gradle/libs/absentmotion-foss-release.aar
+          test -s templates/gradle/libs/capcraft-release.aar
+          grep -Fq "openNativeLayout" templates/android/SafActivity.java
+          grep -Fq "pollNativeLayoutResult" templates/android/SafActivity.java
           grep -Eq 'EXPECTED_SIGNING_CERT_SHA256 = "[A-F0-9]{64}"' "$P2P_ACTIVITY_DIR"/*.java
           grep -Fq "EFFECTCRAFT_ANDROID_BUILTIN_EFFECTS_V1" "$LAUNCHER_SRC"
           grep -Fq "EFFECTCRAFT_ANDROID_FREE_MATERIALS_CC0_V1" "$LAUNCHER_SRC"
