@@ -724,6 +724,21 @@ def run_sksl_checker(binary: Path, files: list[Path], cwd: Path) -> tuple[set[st
     return passed, errors
 
 
+def normalized_source_id_collision_groups(entries: list[dict]) -> list[dict]:
+    """Report slug collisions without ever merging distinct original source IDs."""
+    groups: dict[str, set[str]] = {}
+    for entry in entries:
+        source_id = str(entry.get("source_id") or "").strip()
+        if not source_id:
+            continue
+        groups.setdefault(slug(source_id), set()).add(source_id)
+    return [
+        {"normalized_id": normalized, "source_ids": sorted(source_ids)}
+        for normalized, source_ids in sorted(groups.items())
+        if len(source_ids) > 1
+    ]
+
+
 def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], list[Path]]:
     catalog = json.loads((catalog_dir / "nova-effects-catalog.json").read_text(encoding="utf-8"))
     shader_dir = catalog_dir / "nova-runnable-shaders"
@@ -891,6 +906,13 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
 
 
 def self_test() -> None:
+    collisions = normalized_source_id_collision_groups([
+        {"source_id": "Nova.Effect.AE.Glow"},
+        {"source_id": "nova-effect-ae-glow"},
+        {"source_id": "Nova.Effect.AE.Blur"},
+    ])
+    assert len(collisions) == 1, collisions
+    assert collisions[0]["source_ids"] == ["Nova.Effect.AE.Glow", "nova-effect-ae-glow"], collisions
     assert clean_effect_display_label("Nova · 柔光（移植）") == "柔光"
     assert clean_effect_display_label("【第三方】色彩校正") == "色彩校正"
     assert clean_effect_display_label("第三方", "其他") == "其他"
@@ -1072,6 +1094,12 @@ def main() -> None:
     if not (catalog_dir / "nova-runnable-shaders").is_dir():
         raise SystemExit("The archive-backed GLES shader directory is missing")
     rows, _ = prepare_candidates(catalog_dir, work_dir)
+    catalog = json.loads((catalog_dir / "nova-effects-catalog.json").read_text(encoding="utf-8"))
+    collisions = normalized_source_id_collision_groups(catalog.get("entries", []))
+    (work_dir / "source-id-collisions.json").write_text(
+        json.dumps(collisions, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+    )
+    print(f"Preserving {sum(len(group['source_ids']) for group in collisions)} original source IDs across {len(collisions)} normalized-ID collision groups.")
     print(f"Prepared {len(rows)} conservative single-pass SkSL candidates.")
     binary = Path(os.environ["SKSL_CHECK_BIN"]).resolve()
     minimum = int(os.environ.get("NOVA_AM_MIN_SKSL_EFFECTS", "20"))
