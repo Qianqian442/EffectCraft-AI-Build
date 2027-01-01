@@ -223,9 +223,11 @@ def strip_comments(source: str) -> str:
 
 
 def convert_gles_to_sksl(source: str, raw_params: list[dict],
-                         sampler_child_names: dict[str, str] | None = None) -> tuple[str, list[dict]]:
+                         sampler_child_names: dict[str, str] | None = None,
+                         sampler_size_scales: dict[str, float] | None = None) -> tuple[str, list[dict]]:
     """Convert the reviewed GLES fragment subset to SkSL, preserving named multipass inputs."""
     sampler_child_names = sampler_child_names or {}
+    sampler_size_scales = sampler_size_scales or {}
     source = strip_comments(source)
     if re.search(r"\b(?:textureLod|textureGrad|texelFetch|textureProj|imageStore|imageLoad)\s*\(", source):
         raise ValueError("unsupported explicit-LOD, gradient, texel-fetch or image-store operation")
@@ -326,11 +328,15 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
         sampler, lod = split_first_argument(args)
         if sampler not in sampler_ids or lod.strip() not in ("0", "0.0"):
             raise ValueError("unsupported textureSize contract")
-        # AM downsamples every child input (the original image and each named
-        # intermediate buffer) by the current pass factor before binding it to
-        # Skia's runtime shader. The `size` uniform is filled with that same
-        # pass-local dimensions, so textureSize is identical for every sampler.
-        return "int2(size)"
+        # `size` is the current AM stage size. Nova textureSize reports the
+        # sampler's own stored texture dimensions, which may have a different
+        # pass scale; convert that ratio explicitly for each named buffer.
+        factor = float(sampler_size_scales.get(sampler, 1.0))
+        if not math.isfinite(factor) or factor <= 0:
+            raise ValueError(f"invalid textureSize scale for sampler {sampler!r}")
+        if math.isclose(factor, 1.0, rel_tol=0.0, abs_tol=1e-8):
+            return "int2(size)"
+        return f"int2(size * {format(factor, '.8g')})"
 
     source = balanced_call(source, "textureSize", convert_texture_size)
 
@@ -810,7 +816,8 @@ def is_am_compile_gated_renderable(definition: dict) -> bool:
 
 
 def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_index: int,
-                                    buffer_names: list[str]) -> str:
+                                    buffer_names: list[str], buffer_scales: dict[str, float],
+                                    current_scale: float) -> str:
     """Bake Nova's per-draw acPass host uniform into the AM stage shader.
 
     The Nova GLES executor sets acPass to the zero-based pass index. AM's
@@ -834,8 +841,13 @@ def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_in
             count=1,
         )
         source_text = re.sub(r"\bacPass\b", literal, source_text)
+    if not math.isfinite(float(current_scale)) or float(current_scale) <= 0:
+        raise ValueError("invalid current Nova pass scale")
     sampler_children = {name: name for name in buffer_names}
-    return convert_gles_to_sksl(source_text, params, sampler_children)[0]
+    sampler_size_scales = {"inputImg": 1.0 / float(current_scale)}
+    for name in buffer_names:
+        sampler_size_scales[name] = float(buffer_scales[name]) / float(current_scale)
+    return convert_gles_to_sksl(source_text, params, sampler_children, sampler_size_scales)[0]
 
 
 def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tuple[dict, list[Path]]:
@@ -870,8 +882,15 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         raise ValueError("catalogue pass targets do not match the source pass count")
     root_source = root_path.read_text(encoding="utf-8")
     buffer_names = raw_targets
+    buffer_scales: dict[str, float] = {}
+    for index, raw in enumerate(raw_passes):
+        scale = raw.get("scale", 1.0)
+        if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(float(scale)) or float(scale) <= 0:
+            raise ValueError(f"pass {index}: invalid source texture scale")
+        buffer_scales[raw_targets[index]] = float(scale)
     root_shader = convert_multipass_stage_shader(
-        root_source, entry.get("params", []), source_pass_count - 1, buffer_names
+        root_source, entry.get("params", []), source_pass_count - 1,
+        buffer_names, buffer_scales, 1.0
     )
     work_dir.mkdir(parents=True, exist_ok=True)
     source_key = str(entry.get("source_id", "effect"))
@@ -931,7 +950,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         # AM's staged renderer runs one shader-bearing pass per intermediate
         # target, then runs the effect root shader once for the final output.
         stage_shader = convert_multipass_stage_shader(
-            root_source, entry.get("params", []), index, buffer_names
+            root_source, entry.get("params", []), index, buffer_names, buffer_scales, float(scale)
         )
         path = work_dir / (source_stem + f"-pass-{index + 1}.sksl")
         path.write_text(stage_shader, encoding="utf-8")
@@ -1327,7 +1346,9 @@ void main() {
                                   shader_file="multipass-texture-size.frag")
         texture_size_graph, _ = convert_multipass_entry(texture_size_entry, shader_dir, work_dir)
         texture_size_root = (work_dir / texture_size_graph["candidate"]).read_text(encoding="utf-8")
-        assert texture_size_root.count("int2(size)") == 2, texture_size_root
+        assert "int2(size)" in texture_size_root and "int2(size * 0.5)" in texture_size_root, texture_size_root
+        texture_size_stage = (work_dir / texture_size_graph["passes"][0]["candidate"]).read_text(encoding="utf-8")
+        assert "int2(size * 2)" in texture_size_stage and "int2(size)" in texture_size_stage, texture_size_stage
         input_size_shader = glsl.replace(
             "vec4 c = texture(inputImg, acScreenNorm);",
             "vec2 dimensions = vec2(textureSize(inputImg, 0));\n"
