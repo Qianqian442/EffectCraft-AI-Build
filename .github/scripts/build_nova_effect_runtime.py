@@ -1818,6 +1818,9 @@ def main() -> int:
                     )
                     single_pass_rejection_counts[rejection_reason] = single_pass_rejection_counts.get(rejection_reason, 0) + 1
                     single_pass_rejection_ids.setdefault(rejection_reason, []).append(effect_id)
+                texture_specs = texture_catalog_metadata(xml_root, archive_members_by_basename)
+                materialize_texture_assets(archive, texture_specs, out, effect_id)
+                texture_specs_by_id = {str(item.get("id") or ""): item for item in texture_specs}
                 catalog_passes = []
                 if effect_id in RUNNABLE_SOURCE_IDS or is_single_pass_runtime or is_multipass_runtime:
                     if not shader_source or execution_class not in (
@@ -1867,12 +1870,46 @@ def main() -> int:
                             node for node in texture_nodes
                             if node.get("id") != "inputImg" and texture_source_type(node) == "buffer"
                         ]
+                        image_texture_nodes = [
+                            node for node in texture_nodes
+                            if node.get("id") != "inputImg" and texture_source_type(node) == "image"
+                        ]
+                        unsupported_texture_nodes = [
+                            node for node in texture_nodes
+                            if node.get("id") != "inputImg"
+                            and texture_source_type(node) not in {"buffer", "image"}
+                        ]
                         if (
                             len(texture_nodes) < 2
                             or len(input_texture_nodes) != 1
-                            or len(buffer_texture_nodes) != len(texture_nodes) - 1
+                            or not buffer_texture_nodes
+                            or unsupported_texture_nodes
+                            or len(buffer_texture_nodes) + len(image_texture_nodes) != len(texture_nodes) - 1
                         ):
-                            raise ValueError(f"{effect_id}: reviewed multipass buffer-texture contract changed")
+                            raise ValueError(f"{effect_id}: unsupported multipass texture source contract")
+                        if len(image_texture_nodes) > 8:
+                            raise ValueError(f"{effect_id}: more than eight bundled image textures are not supported")
+                        for image_node in image_texture_nodes:
+                            image_spec = texture_specs_by_id.get(image_node.get("id", ""), {})
+                            assets = image_spec.get("assets", [])
+                            if (
+                                len(assets) != 1
+                                or assets[0].get("ambiguous")
+                                or not assets[0].get("staged_file")
+                                or Path(str(assets[0]["staged_file"])).suffix.lower() != ".png"
+                                or not (1 <= int(assets[0].get("width", 0)) <= 1024)
+                                or not (1 <= int(assets[0].get("height", 0)) <= 1024)
+                            ):
+                                raise ValueError(
+                                    f"{effect_id}: image texture {image_node.get('id')!r} has no unique bounded PNG asset"
+                                )
+                            if texture_filter_by_id.get(image_node.get("id", ""), "Default") not in {"Linear", "Nearest"}:
+                                raise ValueError(
+                                    f"{effect_id}: image texture {image_node.get('id')!r} has implicit filtering"
+                                )
+                            texture_dimensions_by_id[image_node.get("id", "")] = (
+                                int(assets[0]["width"]), int(assets[0]["height"])
+                            )
                         if any(
                             node.get("src") and node.get("srcType") and node.get("src") != node.get("srcType")
                             for node in texture_nodes
@@ -1904,11 +1941,14 @@ def main() -> int:
                     )
                     declarations = []
                     uniform_rows = []
+                    texture_source_by_id: dict[str, str] = {}
                     for texture_node in texture_nodes:
                         texture_name = texture_node.get("id")
+                        source_expression = rust_texture_source_expression(texture_node, texture_specs, out)
+                        texture_source_by_id[texture_name] = source_expression
                         declarations.append(f"uniform sampler2D {texture_name};")
                         uniform_rows.append(
-                            f'UniformBinding {{ name: "{texture_name}", kind: UniformKind::Sampler2D, texture_source: Some(TextureSource::Buffer), params: &[] }}'
+                            f'UniformBinding {{ name: "{texture_name}", kind: UniformKind::Sampler2D, texture_source: Some({source_expression}), params: &[] }}'
                         )
                     for node in control_nodes:
                         control_type = node.tag.lower()
@@ -2013,7 +2053,7 @@ def main() -> int:
                             )
                         pass_source = "    passes: &[\n" + "".join(f"        {row},\n" for row in pass_rows) + "    ],\n"
                         texture_rows = [
-                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, '
+                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: {texture_source_by_id[node.get("id")]}, '
                             f'scale: {texture_scale_by_id.get(node.get("id", ""), 1.0)!r}, '
                             f'width: {texture_dimensions_by_id.get(node.get("id", ""), (0, 0))[0]}, '
                             f'height: {texture_dimensions_by_id.get(node.get("id", ""), (0, 0))[1]}, '
@@ -2074,8 +2114,6 @@ def main() -> int:
                 except (ValueError, TypeError):
                     staged_input_filter = str(input_texture.get("filter") or "Unsupported") if input_texture is not None else None
 
-                texture_specs = texture_catalog_metadata(xml_root, archive_members_by_basename)
-                materialize_texture_assets(archive, texture_specs, out, effect_id)
                 shared_entries.append({
                     "id": manifest["id"],
                     "key": key,
