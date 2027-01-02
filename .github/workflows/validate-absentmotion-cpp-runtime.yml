@@ -32,6 +32,12 @@ jobs:
       - name: Check out Ae source and patcher
         uses: actions/checkout@v4
 
+      - name: Set up Java for upstream Kotlin runtime compilation
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: Check out pinned AbsentMotion source and submodules
         uses: actions/checkout@v4
         with:
@@ -67,8 +73,13 @@ jobs:
           yes | "$SDKMANAGER_DIR/sdkmanager" --licenses >/dev/null
           sudo apt-get update
           sudo apt-get install -y ninja-build
-          "$SDKMANAGER_DIR/sdkmanager" --install "platform-tools" "platforms;android-35" "ndk;30.0.16248370" "cmake;3.31.6"
+          "$SDKMANAGER_DIR/sdkmanager" --install "platform-tools" "platforms;android-35" "platforms;android-37" "ndk;30.0.16248370" "cmake;3.31.6"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Compile the patched Kotlin effect definitions
+        run: |
+          set -euo pipefail
+          ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace
 
       - name: Fetch pinned Skia headers and source dependencies
         run: |
