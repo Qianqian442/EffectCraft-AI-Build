@@ -519,7 +519,7 @@ def materialize_texture_assets(
                 continue
             archive_path = str(matches[0])
             suffix = Path(archive_path).suffix.lower()
-            if suffix not in {".png", ".jpg", ".jpeg", ".webp"}:
+            if suffix not in {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}:
                 asset["staging_error"] = "unsupported_image_extension"
                 continue
             try:
@@ -535,7 +535,11 @@ def materialize_texture_assets(
                     # Texture assets are sampled data, not EXIF-oriented photos.
                     rgba = source.convert("RGBA")
                     encoded = BytesIO()
-                    rgba.save(encoded, format="PNG", optimize=True)
+                    save_options = {"format": "PNG", "optimize": True}
+                    icc_profile = source.info.get("icc_profile")
+                    if isinstance(icc_profile, bytes) and len(icc_profile) <= 1024 * 1024:
+                        save_options["icc_profile"] = icc_profile
+                    rgba.save(encoded, **save_options)
                     png = encoded.getvalue()
             except Exception as error:
                 message = str(error)
