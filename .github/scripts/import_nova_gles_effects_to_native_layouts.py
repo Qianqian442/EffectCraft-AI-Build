@@ -1611,7 +1611,8 @@ void main() {
             "skip_if_zero": ["strength"],
         }])
         condition_graph, _ = convert_multipass_entry(supported_condition, shader_dir, work_dir)
-        assert condition_graph["passes"][0]["when"] == {"param": "strength", "above": 1e-12}
+        assert condition_graph["passes"][0]["skipIfZero"] == ["strength"]
+        assert "when" not in condition_graph["passes"][0]
         unsupported_condition = dict(entry, passes=[{
             "target": "blurA", "filter": "Linear", "skip_if_zero": ["strength", "strength"],
         }])
@@ -1619,7 +1620,7 @@ void main() {
             convert_multipass_entry(unsupported_condition, shader_dir, work_dir)
             raise AssertionError("multi-parameter skip_if_zero must be rejected")
         except ValueError as error:
-            assert "one reviewed skip_if_zero" in str(error)
+            assert "duplicate parameter IDs" in str(error)
 
     wgsl, flat = convert_sksl_to_wgsl(sksl, params)
     assert "struct Params { strength: f32 }" in wgsl
