@@ -335,6 +335,12 @@ def main() -> None:
     patch(header, 'std::vector<std::string> skipIfZero, skipIfEqual, skipIfDifferent;',
           '        std::string target, blur, when, filter;',
           '        std::string target, blur, when, filter;\n        std::vector<std::string> skipIfZero, skipIfEqual, skipIfDifferent;')
+    patch(cpp, 'const SkSamplingOptions nearest(SkFilterMode::kNearest);',
+          """    const SkSamplingOptions linear(SkFilterMode::kLinear);
+    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };""",
+          """    const SkSamplingOptions linear(SkFilterMode::kLinear);
+    const SkSamplingOptions nearest(SkFilterMode::kNearest);
+    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };""")
     patch(cpp, 'const SkSamplingOptions& imageSampling',
           '                b.child(child.name) = image->makeShader(SkTileMode::kRepeat, SkTileMode::kRepeat, linear, &unit);',
           '                const auto filter = d.imageFilters.find(name);\n                const SkSamplingOptions& imageSampling = filter != d.imageFilters.end() && filter->second == "Nearest" ? nearest : linear;\n                b.child(child.name) = image->makeShader(SkTileMode::kRepeat, SkTileMode::kRepeat, imageSampling, &unit);')
@@ -355,6 +361,7 @@ def main() -> None:
         (kt, 'filters.keys().asSequence().associateWith'),
         (header, 'std::map<std::string, std::string> imageFilters;'),
         (cpp, 'd.imageFilters[name] = mode'),
+        (cpp, 'const SkSamplingOptions nearest(SkFilterMode::kNearest);'),
         (cpp, 'const SkSamplingOptions& imageSampling'),
         (kt, 'if (novaMultipass) "inputFilter" to inputFilter else null'),
         (kt, 'inputFilter = json.optString("inputFilter", "Linear")'),
