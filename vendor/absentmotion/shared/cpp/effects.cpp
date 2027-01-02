@@ -1245,9 +1245,18 @@ std::string EffectRuntime::load(const std::string& xml) {
                 for (const auto& c : root->children) {
                     if (c->name != "pass") continue;
                     const char* target = c->attr("target");
-                    if (!fresh(target) || declared_passes >= 8) return "shader error: bad pass";
+                    if (!target || !std::strcmp(target, "image") || !std::strcmp(target, "backdrop") || declared_passes >= 8) {
+                        return "shader error: bad pass";
+                    }
+                    // A Nova graph may rewrite the same named buffer in a later
+                    // pass. Declare each buffer input once while preserving every
+                    // ordered pass record for ping-pong/rewrite execution.
+                    const bool alreadyDeclared = std::find(inputs.begin(), inputs.end(), target) != inputs.end();
+                    if (!alreadyDeclared) {
+                        if (!fresh(target)) return "shader error: bad pass";
+                        inputs.push_back(target);
+                    }
                     ++declared_passes;
-                    inputs.push_back(target);
                 }
             }
             for (const auto& c : root->children) {
