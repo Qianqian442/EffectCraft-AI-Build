@@ -109,10 +109,14 @@ def main() -> None:
             }""")
     patch(cpp, "// Nova initializes every declared intermediate buffer to the original",
           """        std::map<std::string, sk_sp<SkImageFilter>> buffers;
+        std::map<std::string, std::string> bufferFilters;
         if (d.novaMultipass) {
             // Nova initializes every declared intermediate buffer to the original
             // input before the first draw, including forward references.
-            for (const Pass& p : d.passes) buffers.emplace(p.target, f);
+            for (const Pass& p : d.passes) {
+                buffers.emplace(p.target, f);
+                bufferFilters.emplace(p.target, "Linear");
+            }
         }
         for (const Pass& p : d.passes) {
             sk_sp<SkImageFilter> out = SkImageFilters::Empty();
@@ -189,22 +193,6 @@ def main() -> None:
     patch(cpp, 'shrink(name, name == "image"',
           '            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));',
           '            inputs.push_back(shrink(name, name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));')
-    patch(cpp, 'bufferFilters.emplace(p.target, "Linear")',
-          """        if (d.novaMultipass) {
-            // Nova initializes every declared intermediate buffer to the original
-            // input before the first draw, including forward references.
-            for (const Pass& p : d.passes) buffers.emplace(p.target, f);
-        }
-        for (const Pass& p : d.passes) {""",
-          """        std::map<std::string, std::string> bufferFilters;
-        if (d.novaMultipass) {
-            // Initial buffer contents are the original linear-filtered input.
-            for (const Pass& p : d.passes) {
-                buffers.emplace(p.target, f);
-                bufferFilters.emplace(p.target, "Linear");
-            }
-        }
-        for (const Pass& p : d.passes) {""")
     patch(cpp, 'bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;',
           '            buffers[p.target] = std::move(out);',
           '            buffers[p.target] = std::move(out);\n            bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;')
