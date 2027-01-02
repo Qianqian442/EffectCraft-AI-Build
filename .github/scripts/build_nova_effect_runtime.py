@@ -1433,6 +1433,23 @@ def auto_gles_multipass_candidate_rejection_reason(
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
         return "unsupported_control_type"
     control_ids = [node.get("id") for node in controls]
+    # Conditional pass predicates are evaluated against effect controls by the
+    # native runtime. Reject typos, non-numeric controls and malformed groups
+    # here rather than silently treating missing IDs as zero at render time.
+    control_nodes = {node.get("id"): node for node in controls}
+    numeric_control_tags = {"slider", "spinner", "float"}
+    for pass_node in pass_nodes:
+        for attr in ("skipIfZero", "skipIfEqual", "skipIfDifferent"):
+            raw = pass_node.get(attr)
+            if raw is None:
+                continue
+            refs = [part.strip() for part in raw.split("|") if part.strip()]
+            if not refs or any(ref not in control_nodes for ref in refs):
+                return "invalid_pass_condition_reference"
+            if any(control_nodes[ref].tag.lower() not in numeric_control_tags for ref in refs):
+                return "non_numeric_pass_condition_control"
+            if attr in ("skipIfEqual", "skipIfDifferent") and len(refs) < 2:
+                return "pass_condition_requires_multiple_controls"
     if (
         any(not ident or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in control_ids)
         or len(set(control_ids)) != len(control_ids)
