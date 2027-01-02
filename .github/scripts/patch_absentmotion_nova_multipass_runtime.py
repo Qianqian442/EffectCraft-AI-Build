@@ -210,7 +210,7 @@ def main() -> None:
             bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;
         }""")
     patch(cpp, 'const auto passSkip = [&](const Pass& p)',
-          '    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };\\n    const auto run =',
+          '    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };\n    const auto run =',
           '''    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };
     const auto passSkip = [&](const Pass& p) {
         const auto v = [&](const std::string& id) { return Value(e, &d.defaults, id, 0, t, 0); };
