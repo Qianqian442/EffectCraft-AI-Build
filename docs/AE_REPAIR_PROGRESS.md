@@ -103,3 +103,14 @@
 - Actions run 53332738729 明确因 Nova 单测导入 PIL.Image 时出现 ModuleNotFoundError: No module named 'PIL' 失败；将 Pillow 安装步骤前移到对应测试之前。
 - 新增协议/隐私合同测试及第三方许可证核对记录。当前能核对到 AbsentMotion Apache-2.0、CapCraft Forge/CapCraft/Concat AGPL-3.0-or-later，以及 FFmpeg、sherpa-onnx/espeak-ng 等依赖。
 - 限制：本次提交后需新 Actions 验证；当前尚无新的 AAR、APK 或设备验证结果。第三方许可证是否打包、完整 NOTICE、发行主体法定名称/隐私联系方式、保留期限及删除流程仍未最终确定。未执行反编译检查，未把任何效果计为新可运行。
+
+
+### Step 0005 — 将协议/隐私合同测试纳入 APK 构建门禁
+
+- 执行者：ChatGPT；日期：2027-01-03。
+- 基线：协议/隐私与权限变更 commit `81cc8f37987128356635b15a4dbf897ab82d08ad`。
+- 变更：`.github/workflows/build-effectcraft-ai.yml` 在首次运行 Nova adapter tests 前，先执行 `python3 -m unittest discover -s build-assets/tests -p 'test_ae_*.py' -v`，使协议文本同步、Worker KDF 参数、外部网络行为披露、ACCESS_LOCAL_NETWORK 剔除与构建依赖顺序测试成为实际 APK workflow 的前置门禁。
+- 工作流更新 commit：`0cdaae1d44487ecdb6ff78e0e800d8c4fdbaefcc`。
+- 该提交触发 run `53337629031`（APK 构建）、`53337629087`（YAML 验证）、`53337629126`（主 workflow/account 验证）、`53337628996`（账号系统合同验证）以及效果目录验证。
+- 当前观察到：主 workflow/account 验证 success；YAML 验证 success；账号系统合同验证 success。APK run 已启动，运行时依赖任务正在构建；APK job 尚未出现，因此协议/隐私单测、AAR 与 APK 构建仍不能记为通过。
+- 本轮不做反编译检查、不将源码编译/静态目录检查代替设备预览与真实导出验证。
