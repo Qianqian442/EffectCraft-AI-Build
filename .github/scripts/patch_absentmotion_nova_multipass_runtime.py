@@ -193,7 +193,7 @@ def main() -> None:
             }
         }
         for (const Pass& p : d.passes) {
-            if (!on(p.when, p.above)) {
+            if (!on(p.when, p.above) || passSkip(p)) {
                 if (!d.novaMultipass) buffers[p.target] = SkImageFilters::Empty();
                 continue;
             }
@@ -209,6 +209,27 @@ def main() -> None:
             buffers[p.target] = std::move(out);
             bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;
         }""")
+    patch(cpp, 'const auto passSkip = [&](const Pass& p)',
+          '    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };\\n    const auto run =',
+          '''    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };
+    const auto passSkip = [&](const Pass& p) {
+        const auto v = [&](const std::string& id) { return Value(e, &d.defaults, id, 0, t, 0); };
+        if (std::any_of(p.skipIfZero.begin(), p.skipIfZero.end(),
+                        [&](const std::string& id) { return std::abs(v(id)) <= 1e-12f; })) return true;
+        if (p.skipIfEqual.size() >= 2) {
+            const float first = v(p.skipIfEqual.front());
+            if (std::all_of(p.skipIfEqual.begin() + 1, p.skipIfEqual.end(),
+                            [&](const std::string& id) { return std::abs(v(id) - first) <= 1e-9f; })) return true;
+        }
+        if (p.skipIfDifferent.size() >= 2) {
+            const float first = v(p.skipIfDifferent.front());
+            if (std::any_of(p.skipIfDifferent.begin() + 1, p.skipIfDifferent.end(),
+                            [&](const std::string& id) { return std::abs(v(id) - first) > 1e-9f; })) return true;
+        }
+        return false;
+    };
+    const auto run =''')
+
     patch(cpp, 'p.filter = c->attr("filter")',
           '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);',
           '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\n                if (const char* filter = c->attr("filter")) p.filter = filter;\n                if (!p.filter.empty() && p.filter != "Linear" && p.filter != "Nearest") return "shader error: unsupported pass filter";')
@@ -292,6 +313,7 @@ def main() -> None:
         (header, 'std::vector<std::string> skipIfZero, skipIfEqual, skipIfDifferent;'),
         (cpp, 'p.skipIfDifferent = splitPassIds(c->attr("skipIfDifferent"))'),
         (cpp, 'const auto passSkip = [&](const Pass& p)'),
+        (cpp, 'if (!on(p.when, p.above) || passSkip(p))'),
 
         (kt, 'val inputFilter: String = "Linear"'),
         (kt, 'val imageFilters: Map<String, String> = emptyMap()'),
