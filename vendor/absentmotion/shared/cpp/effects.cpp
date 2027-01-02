@@ -1527,8 +1527,13 @@ sk_sp<SkImageFilter> EffectRuntime::staged(const Definition& d, const LayerEffec
     const auto run = [&](const sk_sp<SkRuntimeEffect>& shader, const sk_sp<SkImageFilter>& input, const std::map<std::string, sk_sp<SkImageFilter>>& buffers,
                          int down) {
         const float s = 1.0f / down;
-        const auto shrink = [&](sk_sp<SkImageFilter> x, const SkSamplingOptions& sampling) {
-            return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x)) : x;
+        const auto shrink = [&](sk_sp<SkImageFilter> x, const SkSamplingOptions& sampling, bool forceSampling) {
+            // Keep an identity transform for nearest-filtered buffers too:
+            // skipping the transform at downsample == 1 would silently fall
+            // back to the default child sampling mode.
+            return down > 1 || forceSampling
+                ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x))
+                : x;
         };
         SkRuntimeShaderBuilder b(shader);
         fill(b, s);
@@ -1552,7 +1557,8 @@ sk_sp<SkImageFilter> EffectRuntime::staged(const Definition& d, const LayerEffec
                 if (declared != d.passes.end() && declared->filter == "Nearest") sampling = &nearest;
             }
             names.push_back(child.name);
-            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr, *sampling));
+            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr,
+                                    *sampling, sampling == &nearest));
         }
         sk_sp<SkImageFilter> out = inputs.empty() ? SkImageFilters::Shader(b.makeShader())
                                                   : SkImageFilters::RuntimeShader(b, radius * s, names.data(), inputs.data(), (int)inputs.size());
