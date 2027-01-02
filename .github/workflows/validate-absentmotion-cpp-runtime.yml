@@ -82,6 +82,11 @@ jobs:
         run: |
           set -euo pipefail
           cd absentmotion
+          # The upstream project currently declares preview compileSdk 37,
+          # which is not yet published by the stable SDK repository on this
+          # runner. Kotlin API references are checked against stable API 35;
+          # the native C++ step below uses the NDK's Android 33 sysroot.
+          sed -i 's/compileSdk = 37/compileSdk = 35/; s/targetSdk = 37/targetSdk = 35/' android/build.gradle.kts
           ./gradlew :app:compileFossDebugKotlin --no-daemon --stacktrace
 
       - name: Fetch pinned Skia headers and source dependencies
