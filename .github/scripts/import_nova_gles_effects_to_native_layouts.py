@@ -1366,7 +1366,10 @@ void main() {
         texture_size_root = (work_dir / texture_size_graph["candidate"]).read_text(encoding="utf-8")
         assert "int2(size)" in texture_size_root and "int2(size * 0.5)" in texture_size_root, texture_size_root
         texture_size_stage = (work_dir / texture_size_graph["passes"][0]["candidate"]).read_text(encoding="utf-8")
-        assert "int2(size * 2)" in texture_size_stage and "int2(size)" in texture_size_stage, texture_size_stage
+        # Buffers are initialized from the full-size input before pass zero;
+        # the first stage therefore samples both inputImg and blurA at 2x its
+        # own half-resolution output dimensions.
+        assert texture_size_stage.count("int2(size * 2)") >= 2, texture_size_stage
         input_size_shader = glsl.replace(
             "vec4 c = texture(inputImg, acScreenNorm);",
             "vec2 dimensions = vec2(textureSize(inputImg, 0));\n"
