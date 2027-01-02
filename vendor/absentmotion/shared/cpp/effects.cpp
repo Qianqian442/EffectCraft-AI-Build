@@ -1235,8 +1235,11 @@ std::string EffectRuntime::load(const std::string& xml) {
             if (!image) return "shader error: bad image " + std::string(name);
             d.images[name] = std::move(image);
         }
-        if (added) {
-            d.novaMultipass = root->attr("novaMultipass") && std::strcmp(root->attr("novaMultipass"), "true") == 0;
+        d.novaMultipass = root->attr("novaMultipass") && std::strcmp(root->attr("novaMultipass"), "true") == 0;
+        // Packaged Nova catalogue effects are not user-added effects. Still
+        // parse their explicitly tagged multipass graph; legacy custom passes
+        // and repeat/condition metadata remain restricted to added effects.
+        if (added || d.novaMultipass) {
             if (d.novaMultipass) {
                 if (const char* filter = root->attr("inputFilter")) {
                     d.inputFilter = filter;
@@ -1299,7 +1302,7 @@ std::string EffectRuntime::load(const std::string& xml) {
         const std::string error = compile(sksl, &shader);
         if (!shader) return error;
         if (!shader->findChild("image")) return "shader error: no 'uniform shader image'";
-        if ((added || !d.images.empty()) && !reads(*shader)) return "shader error: unknown shader input";
+        if ((added || d.novaMultipass || !d.images.empty()) && !reads(*shader)) return "shader error: unknown shader input";
         d.brightPass = shader->findChild("bright") != nullptr;
         d.plainBlur = shader->findChild("blurred") != nullptr;
         d.wide = shader->findChild("wide") != nullptr && shader->findChild("wider") != nullptr;
