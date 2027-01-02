@@ -464,14 +464,7 @@ impl GlesState {
         if should_skip(definition.passes.last().ok_or_else(|| "missing final pass".to_string())?, params) {
             return Ok(());
         }
-        let requires_float_target = definition.passes.iter()
-            .flat_map(|pass| pass.targets.iter())
-            .any(|target| definition.textures.iter().any(|texture| {
-                texture.name == *target
-                    && texture.requires_float
-                    && matches!(texture.source, TextureSource::Buffer)
-            }));
-        if requires_float_target && !self.float_fbo {
+        if super::nova_requires_float_fbo(definition) && !self.float_fbo {
             return Err(
                 "Nova effect requires a high-precision intermediate render target, but this device does not support float color attachments."
                     .to_string(),
@@ -515,11 +508,8 @@ impl GlesState {
         // back to RGBA8 when float color-renderable storage is unavailable.
         let input_bytes_per_pixel = 16;
         let output_bytes_per_pixel = if self.float_fbo { 16 } else { 4 };
-        let input_texture_count = definition.textures.iter()
-            .filter(|texture| matches!(texture.source, TextureSource::Buffer))
-            .map(|texture| texture.filter)
-            .collect::<std::collections::HashSet<_>>()
-            .len();
+        let input_filters = super::nova_initial_buffer_filters(definition, input_filter);
+        let input_texture_count = input_filters.len();
         if !super::nova_texture_allocation_is_safe(
             width,
             height,
@@ -564,24 +554,21 @@ impl GlesState {
             .unwrap_or(super::TextureFilter::Default);
         let input_texture = self.create_input_texture(width, height, &straight, input_filter, &mut temp)?;
         // Before a Buffer target is first written, Nova resolves it to the current
-        // input image. GLES filtering belongs to the texture object, so separately
-        // filtered Buffer aliases need separate input texture objects.
+        // input image. Reuse one RGBA32F texture object for each distinct filter.
         let mut initial_buffer_inputs: HashMap<super::TextureFilter, GLuint> = HashMap::new();
-        initial_buffer_inputs.insert(input_filter, input_texture);
+        for filter in input_filters {
+            let texture = if filter == input_filter {
+                input_texture
+            } else {
+                self.create_input_texture(width, height, &straight, filter, &mut temp)?
+            };
+            initial_buffer_inputs.insert(filter, texture);
+        }
         let mut buffers: HashMap<&'static str, GLuint> = HashMap::new();
         for texture in definition.textures {
             let resolved = match texture.source {
-                TextureSource::Buffer => {
-                    if let Some(existing) = initial_buffer_inputs.get(&texture.filter) {
-                        *existing
-                    } else {
-                        let variant = self.create_input_texture(
-                            width, height, &straight, texture.filter, &mut temp
-                        )?;
-                        initial_buffer_inputs.insert(texture.filter, variant);
-                        variant
-                    }
-                }
+                TextureSource::Buffer => *initial_buffer_inputs.get(&texture.filter)
+                    .ok_or_else(|| "Nova initial Buffer sampler texture was not allocated".to_string())?,
                 TextureSource::Image(encoded) => self.cached_image_texture(
                     encoded, texture.filter, texture.width, texture.height
                 )?,

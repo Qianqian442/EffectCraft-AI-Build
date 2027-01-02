@@ -1,4 +1,5 @@
 //! Nova effect runtime and metadata-only discovery catalogue for Android.
+// [reuse-runtime-artifacts] Reuse verified Box64, Box86, FEXCore, QEMU and AEX runtime artifacts from run 52939311910.
 use std::sync::OnceLock;
 
 use crate::{
@@ -93,6 +94,38 @@ pub(super) struct NovaDefinition {
 
 include!(concat!(env!("OUT_DIR"), "/nova_effects_generated.rs"));
 include!(concat!(env!("OUT_DIR"), "/nova_catalog_only_generated.rs"));
+
+/// Return one initial RGBA32F input texture per distinct Buffer sampler filter.
+///
+/// GLES texture filtering is object state, not per-uniform state. Before a
+/// named buffer is first written, its source is the current input frame; two
+/// sampler names with different filters therefore need distinct texture IDs.
+pub(super) fn nova_initial_buffer_filters(
+    definition: &NovaDefinition,
+    input_filter: TextureFilter,
+) -> Vec<TextureFilter> {
+    let mut filters = vec![input_filter];
+    for texture in definition.textures.iter()
+        .filter(|texture| matches!(texture.source, TextureSource::Buffer))
+    {
+        if !filters.contains(&texture.filter) {
+            filters.push(texture.filter);
+        }
+    }
+    filters
+}
+
+/// High precision is a framebuffer requirement only when a declared pass
+/// writes a high-precision Buffer target. The input image is already RGBA32F.
+pub(super) fn nova_requires_float_fbo(definition: &NovaDefinition) -> bool {
+    definition.passes.iter()
+        .flat_map(|pass| pass.targets.iter())
+        .any(|target| definition.textures.iter().any(|texture| {
+            texture.name == *target
+                && texture.requires_float
+                && matches!(texture.source, TextureSource::Buffer)
+        }))
+}
 
 /// Bound actual input and intermediate texture allocations, including fixed-size data buffers.
 pub(super) fn nova_texture_allocation_is_safe(
@@ -903,5 +936,79 @@ mod tests {
         ] {
             assert!(runnable().iter().any(|spec| spec.name.contains(expected)), "missing runnable effect: {expected}");
         }
+    } 
+    #[test]
+    fn initial_buffer_sampler_filters_get_separate_input_texture_variants() {
+        let textures = [
+            TextureSpec {
+                name: "inputImg", source: TextureSource::Buffer, scale: 1.0,
+                width: 0, height: 0, filter: TextureFilter::Default, requires_float: false,
+            },
+            TextureSpec {
+                name: "blurA", source: TextureSource::Buffer, scale: 0.5,
+                width: 0, height: 0, filter: TextureFilter::Nearest, requires_float: false,
+            },
+            TextureSpec {
+                name: "blurB", source: TextureSource::Buffer, scale: 1.0,
+                width: 0, height: 0, filter: TextureFilter::Linear, requires_float: false,
+            },
+            TextureSpec {
+                name: "lut", source: TextureSource::Image(&[]), scale: 1.0,
+                width: 8, height: 8, filter: TextureFilter::Linear, requires_float: false,
+            },
+        ];
+        let definition = NovaDefinition {
+            shader: "",
+            passes: &[],
+            textures: &textures,
+            uniforms: &[],
+        };
+        assert_eq!(
+            nova_initial_buffer_filters(&definition, TextureFilter::Default),
+            vec![TextureFilter::Default, TextureFilter::Nearest, TextureFilter::Linear],
+        );
+        assert_eq!(
+            nova_initial_buffer_filters(&definition, TextureFilter::Nearest),
+            vec![TextureFilter::Nearest, TextureFilter::Default, TextureFilter::Linear],
+        );
     }
+
+    #[test]
+    fn float_fbo_is_required_only_for_high_precision_pass_targets() {
+        let input_only = [TextureSpec {
+            name: "inputImg", source: TextureSource::Buffer, scale: 1.0,
+            width: 0, height: 0, filter: TextureFilter::Default, requires_float: true,
+        }];
+        let input_definition = NovaDefinition {
+            shader: "",
+            passes: &[],
+            textures: &input_only,
+            uniforms: &[],
+        };
+        assert!(!nova_requires_float_fbo(&input_definition));
+
+        let targets = ["highBuffer"];
+        let passes = [PassSpec {
+            scale: 1.0, targets: &targets,
+            skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[],
+        }];
+        let output_textures = [
+            TextureSpec {
+                name: "inputImg", source: TextureSource::Buffer, scale: 1.0,
+                width: 0, height: 0, filter: TextureFilter::Default, requires_float: false,
+            },
+            TextureSpec {
+                name: "highBuffer", source: TextureSource::Buffer, scale: 1.0,
+                width: 0, height: 0, filter: TextureFilter::Default, requires_float: true,
+            },
+        ];
+        let output_definition = NovaDefinition {
+            shader: "",
+            passes: &passes,
+            textures: &output_textures,
+            uniforms: &[],
+        };
+        assert!(nova_requires_float_fbo(&output_definition));
+    }
+
 }
