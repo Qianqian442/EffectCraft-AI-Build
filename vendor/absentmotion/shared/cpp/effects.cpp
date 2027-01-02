@@ -1237,6 +1237,14 @@ std::string EffectRuntime::load(const std::string& xml) {
         }
         if (added) {
             d.novaMultipass = root->attr("novaMultipass") && std::strcmp(root->attr("novaMultipass"), "true") == 0;
+            if (d.novaMultipass) {
+                if (const char* filter = root->attr("inputFilter")) {
+                    d.inputFilter = filter;
+                    if (d.inputFilter != "Default" && d.inputFilter != "Linear" && d.inputFilter != "Nearest") {
+                        return "shader error: unsupported Nova input texture filter";
+                    }
+                }
+            }
             // Nova permits forward references between declared buffers. Only its
             // explicitly tagged definitions get this behavior; existing AM pass
             // definitions retain their original sequential-input contract.
@@ -1550,7 +1558,9 @@ sk_sp<SkImageFilter> EffectRuntime::staged(const Definition& d, const LayerEffec
             }
             const auto buffer = buffers.find(name);
             const SkSamplingOptions* sampling = &linear;
-            if (name != "image") {
+            if (name == "image") {
+                if (d.inputFilter == "Nearest") sampling = &nearest;
+            } else {
                 const auto declared = std::find_if(d.passes.begin(), d.passes.end(), [&](const Pass& pass) {
                     return pass.target == name;
                 });
