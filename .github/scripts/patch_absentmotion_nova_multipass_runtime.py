@@ -132,8 +132,8 @@ def main() -> None:
                     const std::string name(target);
                     if (name == "image" || name == "backdrop" || d.images.count(name)) return "shader error: bad pass";
                     const char* rawFilter = c->attr("filter");
-                    const std::string textureFilter = rawFilter ? rawFilter : "Linear";
-                    if (textureFilter != "Linear" && textureFilter != "Nearest") return "shader error: unsupported pass filter";
+                    const std::string textureFilter = rawFilter ? rawFilter : "Default";
+                    if (textureFilter != "Default" && textureFilter != "Linear" && textureFilter != "Nearest") return "shader error: unsupported pass filter";
                     const auto previousFilter = declaredFilters.find(name);
                     if (previousFilter != declaredFilters.end() && previousFilter->second != textureFilter)
                         return "shader error: inconsistent pass filter for buffer";
@@ -367,6 +367,8 @@ def main() -> None:
         (cpp, 'std::map<std::string, std::string> bufferFilters;'),
         (cpp, 'bufferFilters.emplace(p.target, p.filter.empty() ? "Default" : p.filter);'),
         (cpp, 'std::map<std::string, std::string> declaredFilters;'),
+        (cpp, 'const std::string textureFilter = rawFilter ? rawFilter : "Default";'),
+        (cpp, 'textureFilter != "Default" && textureFilter != "Linear"'),
         (cpp, 'inconsistent pass filter for buffer'),
         (cpp, 'run(p.shader, f, buffers, p.downsample, bufferFilters)'),
         (cpp, 'run(d.shader, f, buffers, 1, bufferFilters)'),
