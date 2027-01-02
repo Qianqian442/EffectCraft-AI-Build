@@ -114,3 +114,23 @@
 - 该提交触发 run `53337629031`（APK 构建）、`53337629087`（YAML 验证）、`53337629126`（主 workflow/account 验证）、`53337628996`（账号系统合同验证）以及效果目录验证。
 - 当前观察到：主 workflow/account 验证 success；YAML 验证 success；账号系统合同验证 success。APK run 已启动，运行时依赖任务正在构建；APK job 尚未出现，因此协议/隐私单测、AAR 与 APK 构建仍不能记为通过。
 - 本轮不做反编译检查、不将源码编译/静态目录检查代替设备预览与真实导出验证。
+
+
+### Step 0006 — Nova multipass 内存预算与初始 Buffer 采样语义修复
+
+- 日期：2027-01-03；执行者：ChatGPT；分支：`Qianqian442-patch-1`
+- 实际源码变更：
+  - `9264389578968b0aeca4fcddeed4e4e683c4a5f1`：将输入纹理与中间 FBO 输出纹理的预算字节数分开。输入固定为 RGBA32F（16 B/px）；输出按设备 float FBO 能力选择 RGBA32F（16 B/px）或 RGBA8（4 B/px）。此前无 float FBO 设备把输入也按 4 B/px 估算，可能低估 GPU 内存。
+  - `5f26a162e897d7f2ea4fbc31fdf0cc32856e5ed7`：在 GLES 运行时调用新的分离预算参数。
+  - `05549cbd641e55d8e4e7fd2d363d8a1d063f3318`：显式将具有不同滤波模式的初始 Buffer sampler 分配为不同 RGBA32F 输入纹理对象，并把输入纹理数量纳入 128 MiB 预算。对设备不支持 RGBA32F 线性过滤、但效果明确要求 Linear 的情况 fail closed，返回明确错误。
+  - `6d26f489c411e859c783afab6c73b5aec4dc65ba`：把 per-filter 初始纹理复用与显存预算接入 GLES 渲染路径。
+- 验收与限制：
+  - 新增预算回归用例，覆盖 4K float 输入、RGBA8/float FBO 字节数差异、多个初始 Buffer sampler 的附加输入纹理成本。
+  - 最新源码已触发以下 Actions，当前尚未完成，不能记为通过：
+    - Native renderer Rust 测试：https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/53338493740
+    - AbsentMotion C++/Android runtime 编译：https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/53338493634
+    - Nova Android effect integration：https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/53338493650
+    - Nova adapter contract：https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/53338493820
+    - Ae APK 构建：https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/53338493668
+  - 当前没有设备预览与真实视频导出证据，因此没有将任何新增效果计为可运行；1,852 项仍不得视为完成。
+  - 没有执行反编译检查。
