@@ -144,7 +144,7 @@ def main() -> None:
     patch(kt, '"filter" to p.filter',
           'p.condition?.let { "above" to it.second.toString() }).toMap())',
           'p.condition?.let { "above" to it.second.toString() }, "filter" to p.filter).toMap())')
-    patch(kt, 'filter = p.optString("filter", "Linear")',
+    patch(kt, 'p.optString("filter", "Linear").also',
           'EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), condition(p.optJSONObject("when")))',
           'EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), condition(p.optJSONObject("when")), p.optString("filter", "Linear").also { require(it == "Linear" || it == "Nearest") { "$key: pass $target has unsupported filter $it" } })')
     patch(header, 'std::string target, blur, when, filter;',
