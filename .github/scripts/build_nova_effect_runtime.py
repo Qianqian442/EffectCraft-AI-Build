@@ -1550,6 +1550,13 @@ def norm(value: str) -> str:
 def slug(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-") or "other"
 
+
+def staged_source_shader_filename(key: str) -> str:
+    """Return a collision-safe temporary filename for a source shader."""
+    if not key.startswith("nova-") or Path(key).name != key or len(key) <= 5:
+        raise ValueError("invalid normalized Nova catalogue key for source shader staging")
+    return key[5:] + "-source.glsl"
+
 def number(value: str | None, fallback: float) -> float:
     if value is None or value.strip() == "":
         return fallback
@@ -1853,7 +1860,7 @@ def main() -> int:
                     "name": display_name,
                     "category": category_label,
                     "version": "catalogue",
-                    "description": "该效果当前暂不可用。",
+                    "description": ("已有着色器，待完成当前布局适配。" if shader_source else "等待补齐渲染实现。"),
                     "params": params,
                 }
                 if len({p["id"] for p in params}) != len(params):
@@ -2212,10 +2219,15 @@ def main() -> int:
                 # to the dedicated AM compiler gate, even when this builder's
                 # narrower GLES allowlist declines the effect.
                 staged_shader_file = None
-                if execution_class == "glsl_image_multipass" and shader_source:
+                if source_impl == "glsl" and shader_source:
+                    # Keep every existing source shader available to the separate
+                    # AM SkSL adapter, including rows rejected by this builder's
+                    # narrower GLES allowlist. These temporary inputs are not
+                    # packaged into Ae and are never treated as runnable by
+                    # source presence alone.
                     shader_dir = out / "nova-runnable-shaders"
                     shader_dir.mkdir(parents=True, exist_ok=True)
-                    staged_shader_file = key[5:] + ".frag"
+                    staged_shader_file = staged_source_shader_filename(key)
                     (shader_dir / staged_shader_file).write_text(shader_source, encoding="utf-8")
                 staged_passes = catalog_passes or (
                     multipass_catalog_metadata(xml_root)
@@ -2246,7 +2258,12 @@ def main() -> int:
                     "pass_count": pass_count,
                     "execution_class": execution_class,
                     "shader_file": (key[5:] + ".frag") if effect_id in runnable_source_ids else None,
+                    "source_shader_available": bool(shader_source),
                     "source_shader_file": staged_shader_file,
+                    "shader_adapter_state": (
+                        "gles-runtime-generated" if effect_id in runnable_source_ids
+                        else ("source-present-pending-adapter" if shader_source else "source-shader-missing")
+                    ),
                     "passes": staged_passes,
                     "textures": texture_specs,
                     "input_filter": (texture_filter_by_id.get("inputImg", "Default")
@@ -2339,6 +2356,22 @@ def main() -> int:
         "runnable_multipass_source_ids": runnable_multipass_source_ids,
         "runnable_single_pass_effects": len(runnable_manifests) - len(runnable_multipass_source_ids),
         "runnable_multipass_effects": len(runnable_multipass_source_ids),
+        "source_shader_effects": sum(1 for entry in shared_entries if entry.get("source_shader_available")),
+        "source_shader_files_staged": sum(1 for entry in shared_entries if entry.get("source_shader_file")),
+        "source_shader_missing_effects": sum(1 for entry in shared_entries if not entry.get("source_shader_available")),
+        "source_shader_pending_adapter_effects": sum(
+            1 for entry in shared_entries
+            if entry.get("source_shader_available") and not entry.get("shader_file")
+        ),
+        "source_shader_pending_by_execution_class": {
+            execution_class: sum(
+                1 for entry in shared_entries
+                if entry.get("source_shader_available")
+                and not entry.get("shader_file")
+                and entry.get("execution_class") == execution_class
+            )
+            for execution_class in sorted({str(entry.get("execution_class") or "unknown") for entry in shared_entries})
+        },
         "multipass_gate_rejection_counts": dict(sorted(multipass_gate_rejection_counts.items())),
         "multipass_gate_rejection_ids": {key: value for key, value in sorted(multipass_gate_rejection_ids.items())},
         "multipass_input_filter_counts": dict(sorted(multipass_input_filter_counts.items())),
