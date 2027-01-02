@@ -464,9 +464,24 @@ impl GlesState {
         if should_skip(definition.passes.last().ok_or_else(|| "missing final pass".to_string())?, params) {
             return Ok(());
         }
-        if definition.textures.iter().any(|texture| texture.requires_float) && !self.float_fbo {
+        let requires_float_target = definition.passes.iter()
+            .flat_map(|pass| pass.targets.iter())
+            .any(|target| definition.textures.iter().any(|texture| {
+                texture.name == *target
+                    && texture.requires_float
+                    && matches!(texture.source, TextureSource::Buffer)
+            }));
+        if requires_float_target && !self.float_fbo {
             return Err(
-                "Nova effect requires a high-precision intermediate texture, but this device does not support a float render target."
+                "Nova effect requires a high-precision intermediate render target, but this device does not support float color attachments."
+                    .to_string(),
+            );
+        }
+        if definition.textures.iter().any(|texture| {
+            texture.requires_float && matches!(texture.source, TextureSource::Image(_))
+        }) {
+            return Err(
+                "Nova declares a high-precision image sampler, but bundled image textures are decoded and uploaded as RGBA8."
                     .to_string(),
             );
         }
