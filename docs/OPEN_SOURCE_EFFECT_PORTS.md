@@ -32,7 +32,6 @@ CapCraft uses its own package discovery and WGSL renderer. The current imported 
 - The GPUImage Apache-2.0 licence text and attribution notice are retained alongside the Ae pack and the new native layout packages.
 - The purzOS source repository contains 64 effects. Only 12 are currently ported; the remaining 52 are not represented as working effects.
 - The full CraftPlugins set is only integrated into Ae's WASM loader at present.
-- The NE / NovaVision public catalogue advertises more effects than the publicly verifiable licensed assets available here. The project does not claim complete Nova parity or reproduce Nova's decompiled proprietary implementation.
 
 ## Build and verification gates
 
