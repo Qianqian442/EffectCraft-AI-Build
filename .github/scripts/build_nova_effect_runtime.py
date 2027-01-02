@@ -1437,7 +1437,7 @@ def auto_gles_multipass_candidate_rejection_reason(
     # native runtime. Reject typos, non-numeric controls and malformed groups
     # here rather than silently treating missing IDs as zero at render time.
     control_nodes = {node.get("id"): node for node in controls}
-    numeric_control_tags = {"slider", "spinner", "float"}
+    numeric_control_tags = {"slider", "spinner", "float", "selector"}
     for pass_node in pass_nodes:
         for attr in ("skipIfZero", "skipIfEqual", "skipIfDifferent"):
             raw = pass_node.get(attr)
