@@ -149,10 +149,10 @@ def main() -> None:
           '        std::string target, blur, when, filter;')
     patch(cpp, 'p.filter = c->attr("filter")',
           '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);',
-          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\\n                if (const char* filter = c->attr("filter")) p.filter = filter;\\n                if (!p.filter.empty() && p.filter != "Linear" && p.filter != "Nearest") return "shader error: unsupported pass filter";')
+          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\n                if (const char* filter = c->attr("filter")) p.filter = filter;\n                if (!p.filter.empty() && p.filter != "Linear" && p.filter != "Nearest") return "shader error: unsupported pass filter";')
     patch(cpp, 'const std::map<std::string, std::string> textureFilters',
           '    const SkSamplingOptions linear(SkFilterMode::kLinear);',
-          '    const SkSamplingOptions linear(SkFilterMode::kLinear);\\n    const std::map<std::string, std::string> textureFilters = [&] { std::map<std::string, std::string> result; for (const Pass& p : d.passes) result[p.target] = p.filter.empty() ? "Linear" : p.filter; return result; }();')
+          '    const SkSamplingOptions linear(SkFilterMode::kLinear);\n    const std::map<std::string, std::string> textureFilters = [&] { std::map<std::string, std::string> result; for (const Pass& p : d.passes) result[p.target] = p.filter.empty() ? "Linear" : p.filter; return result; }();')
     patch(cpp, 'SkFilterMode::kNearest',
           '        const auto shrink = [&](sk_sp<SkImageFilter> x) { return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), linear, std::move(x)) : x; };',
           '        const auto shrink = [&](const std::string& name, sk_sp<SkImageFilter> x) { const auto it = textureFilters.find(name); const SkSamplingOptions sampling(it != textureFilters.end() && it->second == "Nearest" ? SkFilterMode::kNearest : SkFilterMode::kLinear); return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x)) : x; };')
