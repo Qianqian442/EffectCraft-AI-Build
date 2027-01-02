@@ -48,7 +48,7 @@ private:
         sk_sp<SkImage> image;
     };
     struct Pass {
-        std::string target, blur, when;
+        std::string target, blur, when, filter = "Linear";
         sk_sp<SkRuntimeEffect> shader;
         float above = 0;
         int downsample = 1;
