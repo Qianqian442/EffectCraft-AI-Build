@@ -377,11 +377,19 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
     body = "\nfloat2 acScreenNorm = coord / size;\nfloat4 fragColor = float4(0.0);\n" + body + \
            "\nreturn half4(fragColor);\n"
     shader = "\n".join(declarations) + "\n" + prefix + "half4 main(float2 coord) {" + body + "}" + suffix
-    unresolved = sorted(set(re.findall(
+    unresolved_matches = list(re.finditer(
         r"\b(?:sampler2D|gl_FragColor|texture2D|acLayerToScreen|acFrameDuration)\b", shader
-    )))
-    if unresolved:
-        raise ValueError(f"unresolved GLSL-only symbols after SkSL conversion: {unresolved}")
+    ))
+    if unresolved_matches:
+        diagnostics = [
+            {
+                "symbol": match.group(0),
+                "line": shader.count("\\n", 0, match.start()) + 1,
+                "context": shader[max(0, match.start() - 90):min(len(shader), match.end() + 90)],
+            }
+            for match in unresolved_matches[:8]
+        ]
+        raise ValueError(f"unresolved GLSL-only symbols after SkSL conversion: {diagnostics}")
     return shader, am_params
 
 
