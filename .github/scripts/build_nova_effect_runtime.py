@@ -496,6 +496,27 @@ def texture_catalog_metadata(
     return result
 
 
+def multipass_image_asset_rejection(texture_nodes: list[ET.Element], texture_specs_by_id: dict[str, dict]) -> str | None:
+    """Return a reason when a multipass image sampler cannot be bound to one safe PNG."""
+    for node in texture_nodes:
+        if texture_source_type(node) != "image":
+            continue
+        ident = str(node.get("id") or "")
+        spec = texture_specs_by_id.get(ident, {})
+        assets = spec.get("assets", [])
+        if (
+            len(assets) != 1
+            or assets[0].get("ambiguous")
+            or not assets[0].get("staged_file")
+            or Path(str(assets[0]["staged_file"])).suffix.lower() != ".png"
+            or not (1 <= int(assets[0].get("width", 0)) <= 2048)
+            or not (1 <= int(assets[0].get("height", 0)) <= 2048)
+            or int(assets[0].get("width", 0)) * int(assets[0].get("height", 0)) > 4 * 1024 * 1024
+        ):
+            return f"image texture {ident!r} has no unique bounded PNG asset"
+    return None
+
+
 def materialize_texture_assets(
     archive: zipfile.ZipFile,
     texture_specs: list[dict],
@@ -1839,6 +1860,19 @@ def main() -> int:
                 texture_specs = texture_catalog_metadata(xml_root, archive_members_by_basename)
                 materialize_texture_assets(archive, texture_specs, out, effect_id)
                 texture_specs_by_id = {str(item.get("id") or ""): item for item in texture_specs}
+                if is_multipass_runtime:
+                    image_asset_error = multipass_image_asset_rejection(
+                        [
+                            node for node in (list((xml_root.find("params") if xml_root is not None else None) or []))
+                            if node.tag.lower() == "texture"
+                        ],
+                        texture_specs_by_id,
+                    )
+                    if image_asset_error:
+                        is_multipass_runtime = False
+                        reason = "missing_or_invalid_image_asset"
+                        multipass_gate_rejection_counts[reason] = multipass_gate_rejection_counts.get(reason, 0) + 1
+                        multipass_gate_rejection_ids.setdefault(reason, []).append(effect_id)
                 catalog_passes = []
                 if effect_id in RUNNABLE_SOURCE_IDS or is_single_pass_runtime or is_multipass_runtime:
                     if not shader_source or execution_class not in (
