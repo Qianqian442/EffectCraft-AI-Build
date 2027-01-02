@@ -637,11 +637,13 @@ impl GlesState {
     }
 
     fn prepare_image_texture_cache(&mut self, definition: &NovaDefinition) -> Result<(), String> {
-        let mut needed = 0u64;
+        let mut required = 0u64;
+        let mut missing = 0u64;
+        let mut seen = std::collections::HashSet::new();
         for spec in definition.textures {
             let TextureSource::Image(encoded) = spec.source else { continue };
             let key = (encoded.as_ptr() as usize, encoded.len(), image_filter_key(spec.filter));
-            if self.image_textures.contains_key(&key) { continue; }
+            if !seen.insert(key) { continue; }
             let bytes = u64::from(spec.width)
                 .checked_mul(u64::from(spec.height))
                 .and_then(|pixels| pixels.checked_mul(4))
@@ -649,13 +651,17 @@ impl GlesState {
             if spec.width == 0 || spec.height == 0 || spec.width > 1024 || spec.height > 1024 || bytes > 4 * 1024 * 1024 {
                 return Err("Nova image texture cache entry exceeds its dimension budget".to_string());
             }
-            needed = needed.checked_add(bytes)
+            required = required.checked_add(bytes)
                 .ok_or_else(|| "Nova image texture cache total overflow".to_string())?;
+            if !self.image_textures.contains_key(&key) {
+                missing = missing.checked_add(bytes)
+                    .ok_or_else(|| "Nova image texture cache total overflow".to_string())?;
+            }
         }
-        if needed > MAX_CACHED_IMAGE_TEXTURE_BYTES {
+        if required > MAX_CACHED_IMAGE_TEXTURE_BYTES {
             return Err("Nova effect image textures exceed the 32 MiB per-effect cache budget".to_string());
         }
-        if self.image_texture_bytes.saturating_add(needed) > MAX_CACHED_IMAGE_TEXTURE_BYTES {
+        if self.image_texture_bytes.saturating_add(missing) > MAX_CACHED_IMAGE_TEXTURE_BYTES {
             self.clear_image_texture_cache();
         }
         Ok(())
