@@ -12,6 +12,7 @@ mod gles;
 #[derive(Clone, Copy)]
 enum TextureSource {
     Buffer,
+    Image(&'static [u8]),
 }
 
 /// Actual composition mapping for source effects that operate in screen space.
