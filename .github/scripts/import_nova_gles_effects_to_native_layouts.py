@@ -247,6 +247,11 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
         return ""
     source = re.sub(r"(?m)^\s*uniform\s+(\w+)\s+(\w+)\s*;\s*", take_uniform, source)
     sampler_ids = {name for typ, name in uniforms if typ == "sampler2D"}
+    if sampler_child_names:
+        # The XML/manifest texture contract is authoritative for named
+        # multipass image and buffer children. The structural candidate gate
+        # separately validates that each source sampler is declared there.
+        sampler_ids.update(sampler_child_names)
     if not sampler_ids:
         raise ValueError("no content sampler was declared")
     if any(typ.startswith("sampler") and typ != "sampler2D" for typ, _ in uniforms):
