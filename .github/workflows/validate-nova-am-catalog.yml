@@ -1,4 +1,5 @@
 name: Validate Nova effects in native AM browser
+# Re-run the complete AM import/compiler gate after the multipass patch idempotency fix.
 
 on:
   push:
@@ -9,6 +10,8 @@ on:
       - '.github/scripts/import_kadro_effects_to_am.py'
       - '.github/scripts/nova-native-cleanroom-crosswalk.json'
       - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/scripts/import_nova_gles_effects_to_native_layouts.py'
+      - '.github/scripts/patch_absentmotion_nova_multipass_runtime.py'
       - '.github/workflows/validate-nova-am-catalog.yml'
       - '.github/workflows/build-effectcraft-ai.yml'
       - 'vendor/nova-effects-source/**'
@@ -19,6 +22,8 @@ on:
     paths:
       - '.github/scripts/import_nova_effects_to_am.py'
       - '.github/scripts/build_nova_effect_runtime.py'
+      - '.github/scripts/import_nova_gles_effects_to_native_layouts.py'
+      - '.github/scripts/patch_absentmotion_nova_multipass_runtime.py'
       - '.github/workflows/validate-nova-am-catalog.yml'
       - '.github/workflows/build-effectcraft-ai.yml'
       - 'vendor/nova-effects-source/**'
@@ -33,7 +38,7 @@ concurrency:
 jobs:
   import-and-check:
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 90
     steps:
       - name: Check out importer and source archive
         uses: actions/checkout@v4
@@ -45,6 +50,18 @@ jobs:
           repository: Comett1225/AbsentMotion
           ref: 5eac10104630ba40706b825e6ff6878e0e804a61
           path: absentmotion
+          submodules: recursive
+      - name: Patch and verify pinned AbsentMotion multipass runtime
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/patch_absentmotion_nova_multipass_runtime.py
+          python3 .github/scripts/patch_absentmotion_nova_multipass_runtime.py
+          python3 .github/scripts/patch_absentmotion_nova_multipass_runtime.py
+          grep -Fq 'novaMultipass' absentmotion/shared/kotlin/app/absentmotion/effects/EffectDefinition.kt
+          grep -Fq 'd.novaMultipass' absentmotion/shared/cpp/effects.cpp
+          grep -Fq 'buffers.emplace(p.target, f)' absentmotion/shared/cpp/effects.cpp
       - name: Check out pinned MIT clean-room SkSL adapter source
         uses: actions/checkout@v4
         with:
@@ -62,6 +79,9 @@ jobs:
           test "$(find absentmotion/shared/assets/effects -maxdepth 1 -name 'kadro-*.json' | wc -l)" -eq 26
           test -s absentmotion/shared/assets/effects/licenses/KADRO-MIT.txt
 
+      - name: Install source image decoder
+        run: python -m pip install --upgrade pillow
+
       - name: Generate the shared Nova metadata catalogue
         run: |
           set -euo pipefail
@@ -69,6 +89,19 @@ jobs:
           python3 .github/scripts/build_nova_effect_runtime.py \
             'vendor/nova-effects-source/Nova效果库-完整提取.zip' \
             "$RUNNER_TEMP/nova-catalog"
+      - name: Preserve generated Nova catalogue diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-source-catalogue-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
+            ${{ runner.temp }}/nova-catalog/nova-import-report.json
+            ${{ runner.temp }}/nova-catalog/nova-effect-execution-plan.json
+            ${{ runner.temp }}/nova-catalog/nova-runnable-shaders/
+            ${{ runner.temp }}/nova-catalog/nova-texture-assets/
+          if-no-files-found: warn
+          retention-days: 3
       - name: Import the shared catalogue into AM
         env:
           ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
@@ -206,3 +239,99 @@ jobs:
           print('AM browser catalogue verified: 1,991 visual effects, six non-visual expression controls excluded.')
           PY
           git -C absentmotion diff --check
+
+      - name: Configure preinstalled Android SDK for the pinned Skia build
+        shell: bash
+        run: |
+          set +o pipefail
+          SDK_ROOT="/usr/local/lib/android/sdk"
+          SDKMANAGER_DIR="$(dirname "$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)")"
+          test -x "$SDKMANAGER_DIR/sdkmanager"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER_DIR/sdkmanager" --licenses >/dev/null
+          set -o pipefail
+
+      - name: Install pinned Android NDK and Skia build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          sdkmanager --install "platform-tools" "platforms;android-35" "ndk;30.0.16248370" "cmake;3.31.6"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Build AbsentMotion's pinned ARM64 Skia renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$ANDROID_HOME/ndk/30.0.16248370"
+          cd absentmotion
+          chmod +x tools/build_skia.sh tools/build_gn.sh
+          ANDROID_HOME="$ANDROID_HOME" ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370" tools/build_skia.sh
+          test -s third_party/skia/out/android-arm64/libskia.a
+          test -s third_party/skia/out/android-arm64/libpathops.a
+          echo "Built the exact AbsentMotion-pinned Skia revision for Android ARM64."
+
+      - name: Build pinned SkSL compiler and run the real AM native batch importer
+        env:
+          NOVA_CATALOG_DIR: ${{ runner.temp }}/nova-catalog
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+          CAPCRAFT_DIR: ${{ runner.temp }}/nova-capcraft-staging
+          SKSL_CHECK_BIN: ${{ github.workspace }}/absentmotion/build/sksl_check/sksl_check
+          NOVA_NATIVE_ADAPTER_WORK: ${{ runner.temp }}/nova-native-adapter-work
+          NOVA_AM_MIN_SKSL_EFFECTS: '20'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y clang
+          mkdir -p "$CAPCRAFT_DIR"
+          cd absentmotion
+          chmod +x tools/sksl_check/build.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("tools/sksl_check/build.sh")
+          source = path.read_text(encoding="utf-8")
+          mac_source = "src/utils/SkGetExecutablePath_mac.cpp"
+          linux_source = "src/utils/SkGetExecutablePath_linux.cpp"
+          if source.count(linux_source) == 1:
+              pass
+          elif source.count(mac_source) == 1:
+              source = source.replace(mac_source, linux_source, 1)
+          else:
+              raise SystemExit("SkSL checker host source list changed.")
+          path.write_text(source, encoding="utf-8")
+          PY
+          sed -i 's/xargs -P 10/xargs -P 2/' tools/sksl_check/build.sh
+          grep -Fq 'src/utils/SkGetExecutablePath_linux.cpp' tools/sksl_check/build.sh
+          ! grep -Fq 'src/utils/SkGetExecutablePath_mac.cpp' tools/sksl_check/build.sh
+          tools/sksl_check/build.sh
+          test -s build/sksl_check/sksl_check
+          cd "$GITHUB_WORKSPACE"
+          python3 -m py_compile .github/scripts/import_nova_gles_effects_to_native_layouts.py
+          python3 .github/scripts/import_nova_gles_effects_to_native_layouts.py --self-test
+          python3 .github/scripts/import_nova_gles_effects_to_native_layouts.py
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          batch = json.loads(Path("absentmotion/NOVA-NATIVE-BATCH-IMPORT-REPORT.json").read_text())
+          am = json.loads(Path("absentmotion/NOVA-EFFECTS-IMPORT-REPORT.json").read_text())
+          summary = {
+              "sksl_compiler_accepted": batch["sksl_compiler_accepted"],
+              "am_native_effects_added": batch["am_native_effects_added"],
+              "multi_pass_candidates": batch["multi_pass_candidates"],
+              "multi_pass_sksl_compiler_accepted": batch["multi_pass_sksl_compiler_accepted"],
+              "multi_pass_imported_am_source_ids": batch["multi_pass_imported_am_source_ids"],
+              "native_renderable_entries": am["native_renderable_entries"],
+              "pending_not_runnable_in_am_yet": am["pending_not_runnable_in_am_yet"],
+          }
+          print(json.dumps(summary, ensure_ascii=False, indent=2))
+          assert batch["sksl_compiler_accepted"] >= 20, batch
+          assert batch["am_native_effects_added"] >= 20, batch
+          assert batch["multi_pass_sksl_compiler_accepted"] <= batch["multi_pass_candidates"], batch
+          assert am["native_batch_compiled_entries"] == batch["am_native_effects_added"], (am, batch)
+          assert am["native_renderable_entries"] + am["pending_not_runnable_in_am_yet"] == 1991, am
+          PY
