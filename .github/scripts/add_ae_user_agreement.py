@@ -43,6 +43,40 @@ Ae 集成第三方组件、开源库、渲染引擎和云基础设施。其知�
 八、协议生效
 点击“同意并继续”表示您已阅读并接受本协议，并确认已获得隐私政策摘要的阅读机会。点击“不同意”将退出软件。本协议不替代隐私政策或第三方组件许可条件。"#;
 
+const AE_PRIVACY_POLICY_TEXT: &str = r#"1. 处理范围
+Ae 的视频编辑、效果处理和导出主要在 Android 设备本地执行。云账号 Worker 用于注册、登录、资料管理、账号状态验证、白名单检查及管理员账号管理；本地编辑和导出不调用该 Worker。
+
+2. 处理的信息
+云账号服务处理 QQ 号或微信号（至少一项）、昵称、密码哈希、头像字段、账号 ID、创建时间、封禁截止时间和封禁原因。客户端保存登录令牌及账号概况。管理员功能处理管理员登录凭据、白名单和账号管理操作。密码原文不写入 D1，当前服务使用 PBKDF2-SHA256（210,000 次迭代）生成密码哈希。
+Worker 接收处理请求所需的方法、路径、授权头和请求体。Cloudflare 网络基础设施可能处理 IP 地址、时间戳、请求元数据和安全日志。当前仓库没有证明客户端收集广告 ID、通讯录、精确位置或设备指纹。
+
+3. 使用目的
+上述信息用于创建和验证账号、维持登录会话、校验白名单、更新昵称/头像、处理封禁与服务开关、阻止未授权访问和维护服务。不得将账号资料用于无关广告画像或出售个人信息。
+
+4. 存储与第三方
+账号数据存储于 Cloudflare D1；密码计算由 Durable Objects 承载；账号状态推送使用 Durable Object WebSocket。Cloudflare 作为基础设施提供方处理运行、网络和安全所需元数据。具体处理地点、跨境传输机制和平台保留规则以实际 Cloudflare 账户配置及其最新政策为准。
+客户端通过 HTTPS/WSS 连接 Worker。直连失败时可能经公开 HTTP CONNECT/SOCKS5 节点转发加密字节流。代理运营方可能看到 Worker 主机名、连接时间和流量规模；按当前 TLS 校验设计，不应读取加密请求正文。公开代理为不受 Ae 控制的第三方，无法保证其可用性或隐私实践。
+
+5. 本地素材
+导入的工程、图片、视频、音频、效果参数和导出文件按当前产品设计用于设备本地编辑处理，不会因账号注册、登录或资料验证而上传至账号 Worker。若未来新增其他外部网络功能，应另行告知实际数据处理方式。
+
+6. 保存期限与删除
+当前仓库没有定义完整的数据保存期限、自动清理周期或用户自助删除流程，因此不承诺固定保留天数或自动删除时间。正式发行前，运营者必须确定账号注销后的资料期限、Worker/Cloudflare 日志期限、备份清除规则，并提供可实际使用的删除申请流程。
+
+7. 安全措施
+当前实现通过 HTTPS/WSS 访问账号 Worker，使用 JWT 签名令牌，密码哈希由独立 Durable Object 处理，D1 不保存密码明文。客户端代理隧道应保持端到端 TLS，不信任代理 CA，也不将账号请求降级为明文 HTTP。任何措施均不能保证绝对安全。
+
+8. 用户权利与联系渠道
+用户可依法请求查询、更正或删除个人信息。仓库尚未配置运营者法定名称、隐私邮箱或应用内请求入口；正式发行前必须补齐运营者名称、联系地址、请求渠道、身份核验方式、处理时限及申诉路径。在渠道补齐前，不得把 GitHub Issue 或开发者个人账号作为正式隐私请求渠道。
+
+9. 权限
+AM/CapCraft 原始 Manifest 曾声明相机/麦克风权限；Ae 的 AAR 转换脚本会移除 CAMERA、RECORD_AUDIO、FOREGROUND_SERVICE_MICROPHONE 及安装包权限，AAR 和最终 APK 验证脚本会检查这些权限不得泄漏。最终权限以正式 APK 合并 Manifest 和 Android 系统权限页面为准。
+
+10. 未成年人及政策更新
+Ae 并非专为儿童设计。未成年人使用云账号功能应遵守适用地区的监护人同意要求。政策变更将更新版本日期；依法需要时在应用内重新告知并征求同意。
+
+正式发行前必须补齐：运营者法定名称、隐私联系邮箱/应用内入口、联系地址、账号与日志保留期限、注销/删除流程及目标发行地区的合规复核。"#;
+
 /// Return true only after the user's acceptance has been durably written.
 fn effectcraft_ae_user_agreement(ctx: &egui::Context, session: &effectcraft_engine::Session) -> bool {
     if session.config.as_ref()
@@ -86,6 +120,9 @@ fn effectcraft_ae_user_agreement(ctx: &egui::Context, session: &effectcraft_engi
                         .auto_shrink([false, false])
                         .show(ui, |ui| {
                             ui.add(egui::Label::new(AE_USER_AGREEMENT_TEXT).wrap());
+                            ui.separator();
+                            ui.heading("Ae 隐私政策");
+                            ui.add(egui::Label::new(AE_PRIVACY_POLICY_TEXT).wrap());
                         });
                     if !save_error.is_empty() {
                         ui.colored_label(egui::Color32::LIGHT_RED, &save_error);
