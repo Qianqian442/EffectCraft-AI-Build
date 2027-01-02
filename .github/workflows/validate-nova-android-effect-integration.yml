@@ -44,6 +44,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install image decoder for multipass adapter fixtures
+        run: python -m pip install --upgrade pillow
+
       - name: Install GLSL compiler
         run: |
           sudo apt-get update
