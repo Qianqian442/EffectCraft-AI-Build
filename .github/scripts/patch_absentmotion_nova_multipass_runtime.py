@@ -46,19 +46,6 @@ def main() -> None:
                     imageFilters[name]?.let { put("filter", it) }
                 })
             }).toXml()""")
-    patch(kt, 'filters.keys().asSequence().associateWith',
-          """                passes = stages.passes, images = stages.images, repeat = stages.repeat, condition = stages.condition,""",
-          """                passes = stages.passes, images = stages.images,
-                imageFilters = json.optJSONObject("imageFilters")?.let { filters ->
-                    filters.keys().asSequence().associateWith { name ->
-                        filters.getString(name).also {
-                            require(it == "Linear" || it == "Nearest") { "$key: image $name has unsupported filter $it" }
-                        }
-                    }
-                }.orEmpty().also { filters ->
-                    require(filters.keys.all { it in stages.images }) { "$key: image filter references an undeclared image" }
-                },
-                repeat = stages.repeat, condition = stages.condition,""")
     patch(kt, 'if (novaMultipass) "novaMultipass" to "true" else null',
           """        condition?.let { "when" to it.first }, condition?.let { "above" to it.second.toString() }).toMap(),""",
           """        condition?.let { "when" to it.first }, condition?.let { "above" to it.second.toString() },
@@ -70,7 +57,17 @@ def main() -> None:
                 inputFilter = json.optString("inputFilter", "Linear").also {
                     require(it in setOf("Default", "Linear", "Nearest")) { "$key: unsupported input texture filter $it" }
                 },
-                images = stages.images, repeat = stages.repeat, condition = stages.condition,""")
+                images = stages.images,
+                imageFilters = json.optJSONObject("imageFilters")?.let { filters ->
+                    filters.keys().asSequence().associateWith { name ->
+                        filters.getString(name).also {
+                            require(it == "Linear" || it == "Nearest") { "$key: image $name has unsupported filter $it" }
+                        }
+                    }
+                }.orEmpty().also { filters ->
+                    require(filters.keys.all { it in stages.images }) { "$key: image filter references an undeclared image" }
+                },
+                repeat = stages.repeat, condition = stages.condition,""")
     patch(header, 'std::map<std::string, std::string> imageFilters;',
           """        std::map<std::string, sk_sp<SkImage>> images;
         std::string repeat, when;""",
