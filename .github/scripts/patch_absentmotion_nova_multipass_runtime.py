@@ -66,7 +66,9 @@ def main() -> None:
                 inputs.push_back(p.target);
                 d.passes.push_back(std::move(p));
             }""",
-          """        d.novaMultipass = root->attr("novaMultipass") && std::strcmp(root->attr("novaMultipass"), "true") == 0;
+          """        // Static EffectCatalog definitions use absent.* IDs, not user.* IDs;
+        // the explicit XML marker must enable their native pass graph as well.
+        d.novaMultipass = root->attr("novaMultipass") && std::strcmp(root->attr("novaMultipass"), "true") == 0;
         if (added || d.novaMultipass) {
             // Nova permits forward references between declared buffers. Only its
             // explicitly tagged definitions get this behavior; existing AM pass
