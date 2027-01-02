@@ -269,6 +269,7 @@ data class EffectDefinition(
             require(list.length() <= 15) { "$key: too many passes" }
             val novaMultipass = json.optBoolean("novaMultipass", false)
             val declaredTargets = mutableSetOf<String>()
+            val passFilters = mutableMapOf<String, String>()
             val passes = List(list.length()) { i ->
                 val p = list.getJSONObject(i)
                 val target = p.getString("target").also {
@@ -284,6 +285,11 @@ data class EffectDefinition(
                 require((sksl == null) != (blur == null) && (sksl?.toByteArray()?.size ?: 0) <= 64 * 1024) { "$key: pass $target needs one shader or blur" }
                 val filter = p.optString("filter", "Linear")
                 require(filter in setOf("Default", "Linear", "Nearest")) { "$key: pass $target has unsupported texture filter $filter" }
+                val previousFilter = passFilters[target]
+                require(previousFilter == null || previousFilter == filter) {
+                    "$key: reused pass target $target changes sampler filter"
+                }
+                passFilters[target] = filter
                 EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), filter, condition(p.optJSONObject("when")))
             }
             return Stages(passes, pictures, json.optString("repeat").takeIf { it.isNotBlank() }?.let(::number), condition(json.optJSONObject("when")))
