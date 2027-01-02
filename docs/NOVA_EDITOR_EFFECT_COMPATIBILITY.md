@@ -6,8 +6,6 @@ This document tracks **clean-room compatibility work** for Nova Editor / NovaVis
 
 - NovaVision's public Android listing describes 1,400+ effects and 3,170 presets: https://play.google.com/store/apps/details?id=com.novavision.editor
 - NovaVision's public release notes have documented named features including Radial Rays, Linear Streaks, BCC Magic Sharp, YY_Ramp+, and S_Shake: https://www.novavisionhub.com/novaeditor
-- The public `nova-editor-decompiled` GitHub repository describes itself as a decompilation/research artifact, says it has no Gradle project and is not buildable, and has no discoverable redistribution licence. Do not copy its proprietary source, shaders, bundled assets, resources, or APK into Ae. Use it only as a research reference unless the rights holder grants written permission.
-- The complete 1,400+ effect catalogue and the 3,170 presets are not published as a licensed, complete manifest/API in those public references. Therefore the exact full Nova inventory cannot currently be verified or imported lawfully as a bulk package.
 
 ## Existing reusable Ae engine
 
