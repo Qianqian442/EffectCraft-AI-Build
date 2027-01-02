@@ -1235,12 +1235,58 @@ std::string EffectRuntime::load(const std::string& xml) {
             if (!image) return "shader error: bad image " + std::string(name);
             d.images[name] = std::move(image);
         }
-        if (added) {
+        d.novaMultipass = root->attr("novaMultipass") && std::strcmp(root->attr("novaMultipass"), "true") == 0;
+        // Packaged Nova catalogue effects are not user-added effects. Still
+        // parse their explicitly tagged multipass graph; legacy custom passes
+        // and repeat/condition metadata remain restricted to added effects.
+        if (added || d.novaMultipass) {
+            if (d.novaMultipass) {
+                if (const char* filter = root->attr("inputFilter")) {
+                    d.inputFilter = filter;
+                    if (d.inputFilter != "Default" && d.inputFilter != "Linear" && d.inputFilter != "Nearest") {
+                        return "shader error: unsupported Nova input texture filter";
+                    }
+                }
+            }
+            // Nova permits forward references between declared buffers. Only its
+            // explicitly tagged definitions get this behavior; existing AM pass
+            // definitions retain their original sequential-input contract.
+            if (d.novaMultipass) {
+                size_t declared_passes = 0;
+                std::map<std::string, std::string> declaredFilters;
+                for (const auto& c : root->children) {
+                    if (c->name != "pass") continue;
+                    const char* target = c->attr("target");
+                    if (!target || !std::strcmp(target, "image") || !std::strcmp(target, "backdrop") || declared_passes >= 15) {
+                        return "shader error: bad pass";
+                    }
+                    const std::string name(target);
+                    const char* rawFilter = c->attr("filter");
+                    const std::string textureFilter = rawFilter ? rawFilter : "Linear";
+                    if (textureFilter != "Default" && textureFilter != "Linear" && textureFilter != "Nearest") {
+                        return "shader error: unsupported pass filter";
+                    }
+                    const auto previousFilter = declaredFilters.find(name);
+                    if (previousFilter != declaredFilters.end() && previousFilter->second != textureFilter) {
+                        return "shader error: inconsistent pass filter for buffer";
+                    }
+                    declaredFilters[name] = textureFilter;
+                    // A Nova graph may rewrite the same named buffer in a later
+                    // pass. Declare each buffer input once while preserving every
+                    // ordered pass record for ping-pong/rewrite execution.
+                    const bool alreadyDeclared = std::find(inputs.begin(), inputs.end(), name) != inputs.end();
+                    if (!alreadyDeclared) {
+                        if (!fresh(target)) return "shader error: bad pass";
+                        inputs.push_back(name);
+                    }
+                    ++declared_passes;
+                }
+            }
             for (const auto& c : root->children) {
                 if (c->name != "pass") continue;
                 Pass p;
                 const char* target = c->attr("target");
-                if (!fresh(target) || d.passes.size() >= 8) return "shader error: bad pass";
+                if (!target || d.passes.size() >= 15 || (!d.novaMultipass && !fresh(target))) return "shader error: bad pass";
                 p.target = target;
                 if (const char* blur = c->attr("blur")) p.blur = blur;
                 else if (const char* text = c->attr("sksl")) {
@@ -1249,9 +1295,15 @@ std::string EffectRuntime::load(const std::string& xml) {
                     if (!reads(*p.shader)) return "shader error: pass " + p.target + " reads an unknown input";
                 } else return "shader error: pass " + p.target + " has no shader";
                 if (const char* down = c->attr("downsample")) p.downsample = std::clamp(std::atoi(down), 1, 8);
+                if (const char* filter = c->attr("filter")) {
+                    p.filter = filter;
+                    if (p.filter != "Default" && p.filter != "Linear" && p.filter != "Nearest") {
+                        return "shader error: pass " + p.target + " has an unsupported texture filter";
+                    }
+                }
                 if (const char* when = c->attr("when")) p.when = when;
                 if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);
-                inputs.push_back(p.target);
+                if (!d.novaMultipass) inputs.push_back(p.target);
                 d.passes.push_back(std::move(p));
             }
             if (const char* repeat = root->attr("repeat")) d.repeat = repeat;
@@ -1262,7 +1314,7 @@ std::string EffectRuntime::load(const std::string& xml) {
         const std::string error = compile(sksl, &shader);
         if (!shader) return error;
         if (!shader->findChild("image")) return "shader error: no 'uniform shader image'";
-        if ((added || !d.images.empty()) && !reads(*shader)) return "shader error: unknown shader input";
+        if ((added || d.novaMultipass || !d.images.empty()) && !reads(*shader)) return "shader error: unknown shader input";
         d.brightPass = shader->findChild("bright") != nullptr;
         d.plainBlur = shader->findChild("blurred") != nullptr;
         d.wide = shader->findChild("wide") != nullptr && shader->findChild("wider") != nullptr;
@@ -1493,11 +1545,19 @@ bool EffectRuntime::turnCorners(const Layer& layer, double timeMs, SkPoint corne
 sk_sp<SkImageFilter> EffectRuntime::staged(const Definition& d, const LayerEffect& e, float t, sk_sp<SkImageFilter> f, float radius,
                                            const SkRect& bounds, const std::function<void(SkRuntimeShaderBuilder&, float)>& fill) const {
     const SkSamplingOptions linear(SkFilterMode::kLinear);
+    const SkSamplingOptions nearest(SkFilterMode::kNearest);
     const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };
     const auto run = [&](const sk_sp<SkRuntimeEffect>& shader, const sk_sp<SkImageFilter>& input, const std::map<std::string, sk_sp<SkImageFilter>>& buffers,
                          int down) {
         const float s = 1.0f / down;
-        const auto shrink = [&](sk_sp<SkImageFilter> x) { return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), linear, std::move(x)) : x; };
+        const auto shrink = [&](sk_sp<SkImageFilter> x, const SkSamplingOptions& sampling, bool forceSampling) {
+            // Keep an identity transform for nearest-filtered buffers too:
+            // skipping the transform at downsample == 1 would silently fall
+            // back to the default child sampling mode.
+            return down > 1 || forceSampling
+                ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x))
+                : x;
+        };
         SkRuntimeShaderBuilder b(shader);
         fill(b, s);
         std::vector<std::string_view> names;
@@ -1512,8 +1572,18 @@ sk_sp<SkImageFilter> EffectRuntime::staged(const Definition& d, const LayerEffec
                 continue;
             }
             const auto buffer = buffers.find(name);
+            const SkSamplingOptions* sampling = &linear;
+            if (name == "image") {
+                if (d.inputFilter == "Nearest") sampling = &nearest;
+            } else {
+                const auto declared = std::find_if(d.passes.begin(), d.passes.end(), [&](const Pass& pass) {
+                    return pass.target == name;
+                });
+                if (declared != d.passes.end() && declared->filter == "Nearest") sampling = &nearest;
+            }
             names.push_back(child.name);
-            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));
+            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr,
+                                    *sampling, sampling == &nearest));
         }
         sk_sp<SkImageFilter> out = inputs.empty() ? SkImageFilters::Shader(b.makeShader())
                                                   : SkImageFilters::RuntimeShader(b, radius * s, names.data(), inputs.data(), (int)inputs.size());
@@ -1522,10 +1592,19 @@ sk_sp<SkImageFilter> EffectRuntime::staged(const Definition& d, const LayerEffec
     const int rounds = d.repeat.empty() ? 1 : std::clamp((int)std::lround(Value(e, &d.defaults, d.repeat, 0, t, 1)), 1, 10);
     for (int round = 0; round < rounds; round++) {
         std::map<std::string, sk_sp<SkImageFilter>> buffers;
+        if (d.novaMultipass) {
+            // Nova initializes every declared intermediate buffer to the original
+            // input before the first draw, including forward references.
+            for (const Pass& p : d.passes) buffers.emplace(p.target, f);
+        }
         for (const Pass& p : d.passes) {
+            if (!on(p.when, p.above)) {
+                if (!d.novaMultipass) buffers[p.target] = SkImageFilters::Empty();
+                continue;
+            }
             sk_sp<SkImageFilter> out = SkImageFilters::Empty();
-            if (on(p.when, p.above) && p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample));
-            else if (on(p.when, p.above)) {
+            if (p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample));
+            else {
                 char* end = nullptr;
                 const float fixed = std::strtof(p.blur.c_str(), &end);
                 const float strength = end && *end == 0 && end != p.blur.c_str() ? fixed : Value(e, &d.defaults, p.blur, 0, t, 0);

@@ -48,7 +48,7 @@ private:
         sk_sp<SkImage> image;
     };
     struct Pass {
-        std::string target, blur, when;
+        std::string target, blur, when, filter = "Linear";
         sk_sp<SkRuntimeEffect> shader;
         float above = 0;
         int downsample = 1;
@@ -59,6 +59,8 @@ private:
         std::map<std::string, sk_sp<SkImage>> images;
         std::string repeat, when;
         float above = 0;
+        bool novaMultipass = false;
+        std::string inputFilter = "Linear";
         bool blurred = false;
         bool brightPass = false;
         bool plainBlur = false;

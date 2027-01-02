@@ -70,6 +70,9 @@ jobs:
       - name: Parse the main Android build workflow
         run: ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/build-effectcraft-ai.yml"); puts "Main Android workflow YAML parses successfully."'
 
+      - name: Install source image decoder
+        run: python -m pip install --upgrade pillow
+
       - name: Generate the shared 1,991-effect metadata catalogue
         run: |
           set -euo pipefail

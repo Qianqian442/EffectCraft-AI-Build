@@ -11,6 +11,9 @@ on:
       - '.github/scripts/import_nova_effects_to_capcraft.py'
       - '.github/scripts/test_import_nova_effects_to_capcraft.py'
       - '.github/scripts/test_import_nova_effects_to_am.py'
+      - 'tests/test_nova_multipass_adapter.py'
+      - 'vendor/effectcraft/crates/effects/**'
+      - 'vendor/effectcraft/Cargo.lock'
       - '.github/scripts/nova_batch_validate.rs'
       - '.github/scripts/finalize_nova_native_batch_report.py'
       - '.github/scripts/nova-native-cleanroom-crosswalk.json'
@@ -21,6 +24,7 @@ on:
     paths:
       - '.github/scripts/build_nova_effect_runtime.py'
       - '.github/scripts/import_nova_gles_effects_to_native_layouts.py'
+      - 'tests/test_nova_multipass_adapter.py'
       - '.github/scripts/nova_batch_validate.rs'
       - '.github/scripts/finalize_nova_native_batch_report.py'
       - '.github/workflows/validate-nova-native-batch-import.yml'
@@ -57,6 +61,9 @@ jobs:
             .github/scripts/import_nova_effects_to_capcraft.py \
             .github/scripts/finalize_nova_native_batch_report.py
 
+      - name: Install Python image dependency
+        run: python -m pip install --upgrade pillow
+
       - name: Test AM-native parameter UI and ARGB conversion
         run: |
           set -euo pipefail
@@ -71,6 +78,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 .github/scripts/test_build_nova_effect_runtime.py -v
+
+      - name: Run structural multipass gate regression tests
+        run: |
+          set -euo pipefail
+          python3 tests/test_nova_multipass_adapter.py -v
 
       - name: Run conversion self-tests
         run: |

@@ -412,6 +412,261 @@ def texture_runtime_requires_float(node: ET.Element) -> bool:
     raise ValueError(f"unsupported texture precision {raw!r}")
 
 
+def texture_catalog_metadata(
+    xml_root: ET.Element | None,
+    archive_members_by_basename: dict[str, list[str]] | None = None,
+) -> list[dict]:
+    """Preserve the complete source texture contract and resolve bundled image references."""
+    if xml_root is None:
+        return []
+    params = xml_root.find("params")
+    nodes = [
+        node for node in list(params) if node.tag.lower() == "texture"
+    ] if params is not None else []
+    result: list[dict] = []
+    for node in nodes:
+        ident = str(node.get("id") or "")
+        source = texture_source_type(node) or "unknown"
+        item: dict[str, object] = {
+            "id": ident,
+            "source": source,
+            "attributes": dict(node.attrib),
+        }
+        try:
+            item["scale"] = texture_runtime_scale(node)
+            item["dimensions"] = list(texture_runtime_dimensions(node))
+            item["filter"] = texture_runtime_filter(node)
+            item["requires_float"] = texture_runtime_requires_float(node)
+        except (ValueError, TypeError) as error:
+            item["metadata_error"] = str(error)
+
+        refs: list[str] = []
+        for raw in (node.get("files"), node.get("file"), node.get("src")):
+            if not raw:
+                continue
+            for value in re.split(r"[|;,]", raw):
+                value = value.strip().replace("\\", "/")
+                if value and value not in {"image", "content", "buffer", "layer", "comp", "history", "state", "video", "audio", "mask"} and value not in refs:
+                    refs.append(value)
+        assets: list[dict] = []
+        for ref_name in refs:
+            normalized = ref_name.lstrip("./")
+            basename = normalized.rsplit("/", 1)[-1]
+            candidates: list[str] = []
+            for prefix in ("", "textures/", "resources/", "images/", "effects_textures/"):
+                candidate = prefix + normalized
+                if candidate not in candidates:
+                    candidates.append(candidate)
+            exact = [value for value in candidates if value in (archive_members_by_basename or {}).get("__all__", [])]
+            suffix = (archive_members_by_basename or {}).get(basename, [])
+            if exact:
+                matches = exact
+            else:
+                matches = [
+                    value for value in suffix
+                    if value == normalized or value.endswith("/" + normalized)
+                ]
+                if not matches:
+                    # Nova source XML often omits the image extension in
+                    # <texture files="...">. Resolve extensionless references
+                    # only when the archive member stem matches exactly; keep
+                    # collisions ambiguous rather than guessing between assets.
+                    stem = Path(basename).stem.casefold()
+                    for indexed_name, indexed_members in (archive_members_by_basename or {}).items():
+                        if indexed_name == "__all__":
+                            continue
+                        if Path(indexed_name).stem.casefold() == stem:
+                            matches.extend(
+                                value for value in indexed_members
+                                if value == normalized or value.endswith("/" + normalized)
+                                or Path(value).stem.casefold() == stem
+                            )
+            matches = sorted(set(matches))
+            assets.append({
+                "reference": ref_name,
+                "matches": sorted(set(matches))[:20],
+                "ambiguous": len(set(matches)) > 1,
+            })
+        if refs:
+            item["assets"] = assets
+        for key in ("label", "group", "empty", "margin", "format", "precision", "hidden"):
+            if node.get(key) is not None:
+                item[key] = node.get(key)
+        result.append(item)
+    return result
+
+
+def multipass_image_asset_rejection(texture_nodes: list[ET.Element], texture_specs_by_id: dict[str, dict]) -> str | None:
+    """Return a reason when a multipass image sampler cannot be bound to one safe PNG."""
+    for node in texture_nodes:
+        if texture_source_type(node) != "image":
+            continue
+        ident = str(node.get("id") or "")
+        spec = texture_specs_by_id.get(ident, {})
+        assets = spec.get("assets", [])
+        if (
+            len(assets) != 1
+            or assets[0].get("ambiguous")
+            or not assets[0].get("staged_file")
+            or Path(str(assets[0]["staged_file"])).suffix.lower() != ".png"
+            or not (1 <= int(assets[0].get("width", 0)) <= 2048)
+            or not (1 <= int(assets[0].get("height", 0)) <= 2048)
+            or int(assets[0].get("width", 0)) * int(assets[0].get("height", 0)) > 4 * 1024 * 1024
+        ):
+            return f"image texture {ident!r} has no unique bounded PNG asset"
+    return None
+
+
+def materialize_texture_assets(
+    archive: zipfile.ZipFile,
+    texture_specs: list[dict],
+    output_dir: Path,
+    source_id: str,
+) -> None:
+    """Decode and stage uniquely resolved images as bounded, orientation-correct PNGs."""
+    import hashlib
+    from io import BytesIO
+
+    from PIL import Image, ImageOps
+
+    target_dir = output_dir / "nova-texture-assets"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    for texture in texture_specs:
+        if texture.get("source") != "image":
+            continue
+        for asset in texture.get("assets", []):
+            matches = asset.get("matches", [])
+            if asset.get("ambiguous") or len(matches) != 1:
+                continue
+            archive_path = str(matches[0])
+            suffix = Path(archive_path).suffix.lower()
+            if suffix not in {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}:
+                asset["staging_error"] = "unsupported_image_extension"
+                continue
+            try:
+                raw = archive.read(archive_path)
+                if not raw or len(raw) > 8 * 1024 * 1024:
+                    raise ValueError("image_asset_size_out_of_bounds")
+                with Image.open(BytesIO(raw)) as source:
+                    source.load()
+                    width, height = source.size
+                    if width <= 0 or height <= 0 or width > 2048 or height > 2048 or width * height > 4 * 1024 * 1024:
+                        raise ValueError("image_asset_dimensions_out_of_bounds")
+                    # Keep the source pixel matrix and native dimensions exactly.
+                    # Texture assets are sampled data, not EXIF-oriented photos.
+                    rgba = source.convert("RGBA")
+                    encoded = BytesIO()
+                    save_options = {"format": "PNG", "optimize": True}
+                    icc_profile = source.info.get("icc_profile")
+                    if isinstance(icc_profile, bytes) and len(icc_profile) <= 1024 * 1024:
+                        save_options["icc_profile"] = icc_profile
+                    rgba.save(encoded, **save_options)
+                    png = encoded.getvalue()
+            except Exception as error:
+                message = str(error)
+                asset["staging_error"] = (
+                    message if message in {
+                        "image_asset_size_out_of_bounds",
+                        "image_asset_dimensions_out_of_bounds",
+                    } else "image_decode_or_conversion_failed"
+                )
+                continue
+            digest_input = "\\0".join((source_id, str(texture.get("id", "")), archive_path)).encode("utf-8")
+            digest = hashlib.sha256(digest_input).hexdigest()[:20]
+            relative = f"nova-texture-assets/{digest}.png"
+            destination = output_dir / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if not destination.exists():
+                destination.write_bytes(png)
+            asset["staged_file"] = relative
+            asset["width"] = rgba.width
+            asset["height"] = rgba.height
+            asset["size_bytes"] = len(png)
+            asset["sha256"] = hashlib.sha256(png).hexdigest()
+
+
+def rust_texture_source_expression(texture_node: ET.Element, texture_specs: list[dict], output_dir: Path) -> str:
+    """Emit the exact Rust texture-source binding, embedding only staged PNG bytes."""
+    if texture_source_type(texture_node) != "image":
+        return "TextureSource::Buffer"
+    ident = str(texture_node.get("id") or "")
+    spec = next((item for item in texture_specs if item.get("id") == ident), None)
+    if spec is None:
+        raise ValueError(f"image texture {ident!r} is missing from the source texture manifest")
+    assets = spec.get("assets", [])
+    if len(assets) != 1 or assets[0].get("ambiguous") or not assets[0].get("staged_file"):
+        raise ValueError(f"image texture {ident!r} has no unique, decoded source asset")
+    staged = str(assets[0]["staged_file"])
+    relative = Path(staged)
+    if relative.is_absolute() or ".." in relative.parts or relative.suffix.lower() != ".png":
+        raise ValueError(f"image texture {ident!r} has an unsafe staged asset path")
+    path = output_dir / relative
+    if not path.is_file():
+        raise ValueError(f"image texture {ident!r} staged asset is missing")
+    width, height = int(assets[0].get("width", 0)), int(assets[0].get("height", 0))
+    if not (1 <= width <= 2048 and 1 <= height <= 2048) or width * height > 4 * 1024 * 1024:
+        raise ValueError(f"image texture {ident!r} has invalid staged dimensions")
+    return f'TextureSource::Image(include_bytes!(concat!(env!("OUT_DIR"), "/", {rust_str(staged)})))'
+
+
+def multipass_catalog_metadata(xml_root: ET.Element | None) -> list[dict]:
+    """Expose every explicit intermediate target to the native adapter's own strict gate.
+
+    Do not hide structurally declared passes merely because the broad source
+    candidate gate rejects a texture detail. The AM importer must see the real
+    graph and reject unsupported semantics with a precise reason.
+    """
+    if xml_root is None:
+        return []
+    params = xml_root.find("params")
+    texture_nodes = [
+        node for node in list(params) if node.tag.lower() == "texture"
+    ] if params is not None else []
+    textures = {node.get("id", ""): node for node in texture_nodes}
+    passes_node = xml_root.find("passes")
+    pass_nodes = list(passes_node) if passes_node is not None else []
+    result: list[dict] = []
+    for pass_node in pass_nodes:
+        targets = [
+            value.strip() for value in (pass_node.get("target") or "").split(",")
+            if value.strip()
+        ]
+        # The final output pass has no intermediate target and is represented
+        # by the effect root shader, not by an AM intermediate stage.
+        if not targets:
+            continue
+        target = targets[0] if len(targets) == 1 else ",".join(targets)
+        texture = textures.get(target)
+        try:
+            scale = texture_runtime_scale(texture) if texture is not None else 1.0
+            width, height = texture_runtime_dimensions(texture) if texture is not None else (0, 0)
+            sampling = texture_runtime_filter(texture) if texture is not None else "Default"
+            requires_float = texture_runtime_requires_float(texture) if texture is not None else False
+        except (ValueError, TypeError):
+            # Preserve the source graph; the adapter will reject invalid texture
+            # metadata rather than silently replacing it with a supported format.
+            scale, width, height, sampling, requires_float = 1.0, 0, 0, "Unsupported", False
+
+        def ids(attribute: str) -> list[str]:
+            raw = pass_node.get(attribute, "")
+            return [value.strip() for value in re.split(r"[,|]", raw) if value.strip()]
+
+        reciprocal = 1.0 / scale if scale > 0 else 1.0
+        result.append({
+            "target": target,
+            "scale": scale,
+            "downsample": max(1, int(round(reciprocal))),
+            "fixed_width": width,
+            "fixed_height": height,
+            "filter": sampling,
+            "requires_float": requires_float,
+            "skip_if_zero": ids("skipIfZero"),
+            "skip_if_equal": ids("skipIfEqual"),
+            "skip_if_different": ids("skipIfDifferent"),
+        })
+    return result
+
+
 def single_pass_content_texture_ids(textures: list[ET.Element]) -> list[str] | None:
     """Return sampler IDs only when every declared input aliases the current content frame."""
     if not textures:
@@ -1015,15 +1270,15 @@ def auto_gles_candidate_rejection_reason(
     return "unknown_gles_candidate_rejection"
 
 
-def is_auto_gles_multipass_candidate(
+def auto_gles_multipass_candidate_rejection_reason(
     effect_id: str,
     source_stage: str,
     source_impl: str,
     pass_count: int,
     xml_root: ET.Element | None,
     shader_source: str,
-) -> bool:
-    """Strict adapter gate for bounded 2–16-pass, single-content/single-buffer GLES chains."""
+) -> str | None:
+    """Return a precise rejection reason for the bounded Nova multipass adapter."""
     if (
         source_stage != "image"
         or source_impl != "glsl"
@@ -1033,7 +1288,7 @@ def is_auto_gles_multipass_candidate(
         or xml_root is None
         or xml_root.get("catalog", "true").strip().lower() == "false"
     ):
-        return False
+        return "not_bounded_image_glsl_graph"
 
     shader_source = normalize_gles_host_symbols(strip_glsl_comments(shader_source))
     params_node = xml_root.find("params")
@@ -1044,57 +1299,77 @@ def is_auto_gles_multipass_candidate(
         if node.tag.lower() not in ("texture", "section", "tip")
     ]
     if len(textures) < 2:
-        return False
+        return "too_few_textures"
 
     texture_ids = [node.get("id", "") for node in textures]
     if (
         len(set(texture_ids)) != len(texture_ids)
         or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in texture_ids)
     ):
-        return False
+        return "invalid_or_duplicate_texture_ids"
     input_nodes = [node for node in textures if node.get("id") == "inputImg"]
-    buffer_nodes = [node for node in textures if node.get("id") != "inputImg"]
     if len(input_nodes) != 1 or texture_source_type(input_nodes[0]) != "content":
-        return False
-    if not buffer_nodes or any(texture_source_type(node) != "buffer" for node in buffer_nodes):
-        return False
+        return "missing_or_invalid_content_input"
+    buffer_nodes = [
+        node for node in textures
+        if node is not input_nodes[0] and texture_source_type(node) == "buffer"
+    ]
+    image_nodes = [
+        node for node in textures
+        if node is not input_nodes[0] and texture_source_type(node) == "image"
+    ]
+    other_nodes = [
+        node for node in textures
+        if node is not input_nodes[0]
+        and texture_source_type(node) not in {"buffer", "image"}
+    ]
+    if not buffer_nodes or other_nodes:
+        return "missing_or_invalid_buffer_texture"
+    if any(not (node.get("files") or node.get("file")) for node in image_nodes):
+        return "missing_or_invalid_image_texture"
 
-    # The executor supports one content input, bounded scaled/fixed-size
-    # intermediate buffers, and nearest/linear filtering. Layer/history/image/file
-    # textures, margins, array/cubemap resources, formats, and MRT remain blocked.
+    # Only content, bounded buffer, and uniquely resolvable packaged-image
+    # samplers are supported by this adapter. Layer/history/comp/audio/state
+    # resources remain rejected until their execution contracts are implemented.
     allowed_texture_attrs = {
         "id", "src", "srcType", "scale", "downsample", "width", "height",
-        "filter", "precision", "label", "group", "empty",
+        "filter", "precision", "label", "group", "empty", "files", "file",
     }
     for node in textures:
         if node.get("src") and node.get("srcType") and node.get("src") != node.get("srcType"):
-            return False
+            return "conflicting_texture_source_attributes"
         if set(node.attrib) - allowed_texture_attrs:
-            return False
+            return "unsupported_texture_attributes"
     try:
         if texture_runtime_scale(input_nodes[0]) != 1.0:
-            return False
+            return "invalid_input_texture_scale"
         if texture_runtime_dimensions(input_nodes[0]) != (0, 0):
-            return False
+            return "fixed_size_content_input_unsupported"
         texture_scales = {
             node.get("id", ""): texture_runtime_scale(node)
             for node in buffer_nodes
         }
         for node in textures:
             texture_runtime_dimensions(node)
+            # Preserve the source SDK's device-dependent default. The native
+            # GLES executor maps Default to its tested float-linear fallback.
             texture_runtime_filter(node)
             texture_runtime_requires_float(node)
     except (ValueError, TypeError):
-        return False
+        return "invalid_texture_metadata"
 
     passes_node = xml_root.find("passes")
     pass_nodes = list(passes_node) if passes_node is not None else []
     if len(pass_nodes) < 2 or len(pass_nodes) != pass_count:
-        return False
-    allowed_pass_attrs = {"target", "skipIfZero", "skipIfEqual", "skipIfDifferent"}
+        return "pass_count_mismatch"
+    allowed_pass_attrs = {
+        "target", "scale", "downsample", "filter",
+        "skipIfZero", "skipIfEqual", "skipIfDifferent",
+    }
     if any(set(node.attrib) - allowed_pass_attrs for node in pass_nodes):
-        return False
+        return "unsupported_pass_attributes"
     buffer_ids = {node.get("id") for node in buffer_nodes}
+    buffer_nodes_by_id = {node.get("id"): node for node in buffer_nodes}
     pass_targets = []
     for index, pass_node in enumerate(pass_nodes):
         targets = [
@@ -1102,41 +1377,101 @@ def is_auto_gles_multipass_candidate(
             if value.strip()
         ]
         if len(targets) > 1:
-            return False
+            return "multiple_pass_targets"
         target = targets[0] if targets else ""
         if index == len(pass_nodes) - 1:
             if target:
-                return False
+                return "final_pass_must_be_untargeted"
         elif target not in buffer_ids:
-            return False
+            return "pass_targets_must_name_declared_buffers"
         pass_targets.append(target)
     if set(pass_targets[:-1]) != buffer_ids:
-        return False
+        return "not_all_intermediate_buffers_written"
+    # The source SDK can repeat scale/downsample/filter metadata on a pass.
+    # These are accepted only when they agree with the declared target
+    # texture; the target texture remains the authoritative allocation contract.
+    filter_names = {
+        "default": "Default", "linear": "Linear", "bilinear": "Linear",
+        "nearest": "Nearest", "point": "Nearest",
+    }
+    for index, pass_node in enumerate(pass_nodes):
+        target = pass_targets[index]
+        if not target:
+            try:
+                if not math.isclose(number(pass_node.get("scale"), 1.0), 1.0, rel_tol=0.0, abs_tol=1e-6):
+                    return "final_pass_must_be_full_resolution"
+                if not math.isclose(number(pass_node.get("downsample"), 1.0), 1.0, rel_tol=0.0, abs_tol=1e-6):
+                    return "final_pass_must_be_full_resolution"
+            except (ValueError, TypeError):
+                return "invalid_pass_dimensions"
+            if pass_node.get("filter") is not None and filter_names.get(pass_node.get("filter", "").strip().lower()) != "Default":
+                return "final_pass_filter_not_applicable"
+            continue
+        target_node = buffer_nodes_by_id[target]
+        try:
+            target_scale = texture_runtime_scale(target_node)
+            target_dimensions = texture_runtime_dimensions(target_node)
+            if pass_node.get("scale") is not None and not math.isclose(
+                number(pass_node.get("scale"), target_scale), target_scale,
+                rel_tol=0.0, abs_tol=1e-6,
+            ):
+                return "pass_texture_scale_mismatch"
+            expected_downsample = 1 if target_dimensions != (0, 0) else int(round(1.0 / target_scale))
+            if pass_node.get("downsample") is not None and not math.isclose(
+                number(pass_node.get("downsample"), float(expected_downsample)),
+                float(expected_downsample), rel_tol=0.0, abs_tol=1e-6,
+            ):
+                return "pass_texture_downsample_mismatch"
+        except (ValueError, TypeError, ZeroDivisionError):
+            return "invalid_pass_dimensions"
+        if pass_node.get("filter") is not None:
+            pass_filter = filter_names.get(pass_node.get("filter", "").strip().lower())
+            if pass_filter is None:
+                return "unsupported_pass_filter"
+            if pass_filter != texture_runtime_filter(target_node):
+                return "pass_texture_filter_mismatch"
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
-        return False
+        return "unsupported_control_type"
     control_ids = [node.get("id") for node in controls]
+    # Conditional pass predicates are evaluated against effect controls by the
+    # native runtime. Reject typos, non-numeric controls and malformed groups
+    # here rather than silently treating missing IDs as zero at render time.
+    control_nodes = {node.get("id"): node for node in controls}
+    numeric_control_tags = {"slider", "spinner", "float"}
+    for pass_node in pass_nodes:
+        for attr in ("skipIfZero", "skipIfEqual", "skipIfDifferent"):
+            raw = pass_node.get(attr)
+            if raw is None:
+                continue
+            refs = [part.strip() for part in raw.split("|") if part.strip()]
+            if not refs or any(ref not in control_nodes for ref in refs):
+                return "invalid_pass_condition_reference"
+            if any(control_nodes[ref].tag.lower() not in numeric_control_tags for ref in refs):
+                return "non_numeric_pass_condition_control"
+            if attr in ("skipIfEqual", "skipIfDifferent") and len(refs) < 2:
+                return "pass_condition_requires_multiple_controls"
     if (
         any(not ident or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in control_ids)
         or len(set(control_ids)) != len(control_ids)
     ):
-        return False
+        return "invalid_or_duplicate_control_id"
 
     if "acPass" not in shader_source:
-        return False
+        return "shader_missing_acpass"
     if re.search(r"\buniform\b", shader_source):
-        return False
+        return "source_uniforms_not_supported"
     if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
-        return False
+        return "shader_version_or_extension_not_supported"
     if re.search(r"\bvs_(?:COLOR\d+|TEXCOORD[1-9]\d*)\b", shader_source):
-        return False
+        return "mesh_vertex_attribute_not_supported"
     if re.search(r"\bhlslcc_mtx[A-Za-z0-9_]*\b", shader_source):
-        return False
+        return "unity_matrix_dependency"
     if re.search(r"\b(?:samplerCube|sampler2DArray|imageStore|imageLoad)\b", shader_source):
-        return False
+        return "cubemap_array_or_image_store_not_supported"
 
     host_tokens = unresolved_gles_host_tokens(shader_source)
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
-        return False
+        return "unsupported_host_uniform"
     sampler_calls = set(re.findall(
         r"\b(?:texture|textureLod|textureGrad|textureGather|texelFetch|textureSize)\s*\(\s*([A-Za-z_]\w*)\s*,",
         shader_source,
@@ -1150,10 +1485,10 @@ def is_auto_gles_multipass_candidate(
     )
     sampler_type_count = len(re.findall(r"\bsampler2D\b", shader_source))
     if sampler_type_count != len(sampler_parameter_names):
-        return False
+        return "sampler_function_signature_mismatch"
     allowed_sampler_names = set(texture_ids) | set(sampler_parameter_names)
     if not sampler_calls or sampler_calls - allowed_sampler_names:
-        return False
+        return "undeclared_or_missing_sampler"
     for sampler_name in texture_ids:
         for call in re.finditer(
             rf"\b(?:texture|textureLod|textureGrad|textureGather|texelFetch)\s*\(\s*{re.escape(sampler_name)}\s*,([^;]+?)\)",
@@ -1161,7 +1496,7 @@ def is_auto_gles_multipass_candidate(
         ):
             coordinate = call.group(1)
             if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", coordinate):
-                return False
+                return "unsupported_texture_coordinate_shape"
 
     declared_private = set(re.findall(
         r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234])\s+(_[A-Za-z]\w*)",
@@ -1173,8 +1508,21 @@ def is_auto_gles_multipass_candidate(
         - declared_private - macro_private - set(control_ids)
     )
     if unknown_private:
-        return False
-    return True
+        return "unknown_private_shader_symbol"
+    return None
+
+
+def is_auto_gles_multipass_candidate(
+    effect_id: str,
+    source_stage: str,
+    source_impl: str,
+    pass_count: int,
+    xml_root: ET.Element | None,
+    shader_source: str,
+) -> bool:
+    return auto_gles_multipass_candidate_rejection_reason(
+        effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
+    ) is None
 
 
 PARAM_LABELS = {
@@ -1201,6 +1549,13 @@ def norm(value: str) -> str:
 
 def slug(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-") or "other"
+
+
+def staged_source_shader_filename(key: str) -> str:
+    """Return a collision-safe temporary filename for a source shader."""
+    if not key.startswith("nova-") or Path(key).name != key or len(key) <= 5:
+        raise ValueError("invalid normalized Nova catalogue key for source shader staging")
+    return key[5:] + "-source.glsl"
 
 def number(value: str | None, fallback: float) -> float:
     if value is None or value.strip() == "":
@@ -1378,6 +1733,12 @@ def main() -> int:
     runnable_multipass_source_ids: list[str] = []
     single_pass_rejection_counts: dict[str, int] = {}
     single_pass_rejection_ids: dict[str, list[str]] = {}
+    multipass_gate_rejection_counts: dict[str, int] = {}
+    multipass_gate_rejection_ids: dict[str, list[str]] = {}
+    multipass_input_filter_counts: dict[str, int] = {}
+    multipass_input_filter_ids: dict[str, list[str]] = {}
+    multipass_buffer_source_counts: dict[str, int] = {}
+    multipass_rejection_texture_examples: dict[str, list[dict]] = {}
     shared_entries: list[dict] = []
     excluded_controllers: list[dict] = []
     execution_plan: list[dict] = []
@@ -1387,6 +1748,11 @@ def main() -> int:
     seen_keys: set[str] = set()
 
     with zipfile.ZipFile(archive_path) as archive:
+        archive_names = archive.namelist()
+        archive_members_by_basename: dict[str, list[str]] = {"__all__": archive_names}
+        for member in archive_names:
+            basename = member.rsplit("/", 1)[-1]
+            archive_members_by_basename.setdefault(basename, []).append(member)
         catalog = json.loads(archive.read("effects_catalog.json"))
         for item in catalog:
             effect_id = item.get("id", "")
@@ -1494,7 +1860,7 @@ def main() -> int:
                     "name": display_name,
                     "category": category_label,
                     "version": "catalogue",
-                    "description": "该效果当前暂不可用。",
+                    "description": ("已有着色器，待完成当前布局适配。" if shader_source else "等待补齐渲染实现。"),
                     "params": params,
                 }
                 if len({p["id"] for p in params}) != len(params):
@@ -1507,6 +1873,51 @@ def main() -> int:
                 is_multipass_runtime = is_auto_gles_multipass_candidate(
                     effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
                 )
+                if execution_class == "glsl_image_multipass":
+                    input_params = xml_root.find("params") if xml_root is not None else None
+                    input_texture = next((
+                        node for node in (list(input_params) if input_params is not None else [])
+                        if node.tag.lower() == "texture" and node.get("id") == "inputImg"
+                    ), None)
+                    try:
+                        input_filter_state = texture_runtime_filter(input_texture) if input_texture is not None else "Missing"
+                    except (ValueError, TypeError):
+                        input_filter_state = "Invalid"
+                    multipass_input_filter_counts[input_filter_state] = multipass_input_filter_counts.get(input_filter_state, 0) + 1
+                    multipass_input_filter_ids.setdefault(input_filter_state, []).append(effect_id)
+                    texture_nodes = [
+                        node for node in (list(input_params) if input_params is not None else [])
+                        if node.tag.lower() == "texture"
+                    ]
+                    for texture_node in texture_nodes:
+                        if texture_node.get("id") != "inputImg":
+                            source_key = (
+                                f"src={texture_node.get('src', '')};srcType={texture_node.get('srcType', '')}"
+                            )
+                            multipass_buffer_source_counts[source_key] = multipass_buffer_source_counts.get(source_key, 0) + 1
+                    if not is_multipass_runtime:
+                        reason = auto_gles_multipass_candidate_rejection_reason(
+                            effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
+                        ) or "unknown_multipass_gate_rejection"
+                        multipass_gate_rejection_counts[reason] = multipass_gate_rejection_counts.get(reason, 0) + 1
+                        ids_for_reason = multipass_gate_rejection_ids.setdefault(reason, [])
+                        if len(ids_for_reason) < 100:
+                            ids_for_reason.append(effect_id)
+                        if reason == "missing_or_invalid_buffer_texture":
+                            examples = multipass_rejection_texture_examples.setdefault(reason, [])
+                            if len(examples) < 100:
+                                examples.append({
+                                    "source_id": effect_id,
+                                    "textures": [
+                                        {
+                                            "id": node.get("id", ""),
+                                            "src": node.get("src", ""),
+                                            "srcType": node.get("srcType", ""),
+                                            "attributes": dict(node.attrib),
+                                        }
+                                        for node in texture_nodes
+                                    ],
+                                })
                 if (
                     execution_class == "glsl_image_single_pass_candidates"
                     and effect_id not in RUNNABLE_SOURCE_IDS
@@ -1517,6 +1928,23 @@ def main() -> int:
                     )
                     single_pass_rejection_counts[rejection_reason] = single_pass_rejection_counts.get(rejection_reason, 0) + 1
                     single_pass_rejection_ids.setdefault(rejection_reason, []).append(effect_id)
+                texture_specs = texture_catalog_metadata(xml_root, archive_members_by_basename)
+                materialize_texture_assets(archive, texture_specs, out, effect_id)
+                texture_specs_by_id = {str(item.get("id") or ""): item for item in texture_specs}
+                if is_multipass_runtime:
+                    image_asset_error = multipass_image_asset_rejection(
+                        [
+                            node for node in (list((xml_root.find("params") if xml_root is not None else None) or []))
+                            if node.tag.lower() == "texture"
+                        ],
+                        texture_specs_by_id,
+                    )
+                    if image_asset_error:
+                        is_multipass_runtime = False
+                        reason = "missing_or_invalid_image_asset"
+                        multipass_gate_rejection_counts[reason] = multipass_gate_rejection_counts.get(reason, 0) + 1
+                        multipass_gate_rejection_ids.setdefault(reason, []).append(effect_id)
+                catalog_passes = []
                 if effect_id in RUNNABLE_SOURCE_IDS or is_single_pass_runtime or is_multipass_runtime:
                     if not shader_source or execution_class not in (
                         "glsl_image_single_pass_candidates", "glsl_image_multipass"
@@ -1565,12 +1993,47 @@ def main() -> int:
                             node for node in texture_nodes
                             if node.get("id") != "inputImg" and texture_source_type(node) == "buffer"
                         ]
+                        image_texture_nodes = [
+                            node for node in texture_nodes
+                            if node.get("id") != "inputImg" and texture_source_type(node) == "image"
+                        ]
+                        unsupported_texture_nodes = [
+                            node for node in texture_nodes
+                            if node.get("id") != "inputImg"
+                            and texture_source_type(node) not in {"buffer", "image"}
+                        ]
                         if (
                             len(texture_nodes) < 2
                             or len(input_texture_nodes) != 1
-                            or len(buffer_texture_nodes) != len(texture_nodes) - 1
+                            or not buffer_texture_nodes
+                            or unsupported_texture_nodes
+                            or len(buffer_texture_nodes) + len(image_texture_nodes) != len(texture_nodes) - 1
                         ):
-                            raise ValueError(f"{effect_id}: reviewed multipass buffer-texture contract changed")
+                            raise ValueError(f"{effect_id}: unsupported multipass texture source contract")
+                        if len(image_texture_nodes) > 8:
+                            raise ValueError(f"{effect_id}: more than eight bundled image textures are not supported")
+                        for image_node in image_texture_nodes:
+                            image_spec = texture_specs_by_id.get(image_node.get("id", ""), {})
+                            assets = image_spec.get("assets", [])
+                            if (
+                                len(assets) != 1
+                                or assets[0].get("ambiguous")
+                                or not assets[0].get("staged_file")
+                                or Path(str(assets[0]["staged_file"])).suffix.lower() != ".png"
+                                or not (1 <= int(assets[0].get("width", 0)) <= 2048)
+                                or not (1 <= int(assets[0].get("height", 0)) <= 2048)
+                                or int(assets[0].get("width", 0)) * int(assets[0].get("height", 0)) > 4 * 1024 * 1024
+                            ):
+                                raise ValueError(
+                                    f"{effect_id}: image texture {image_node.get('id')!r} has no unique bounded PNG asset"
+                                )
+                            if texture_filter_by_id.get(image_node.get("id", ""), "Default") not in {"Linear", "Nearest"}:
+                                raise ValueError(
+                                    f"{effect_id}: image texture {image_node.get('id')!r} has implicit filtering"
+                                )
+                            texture_dimensions_by_id[image_node.get("id", "")] = (
+                                int(assets[0]["width"]), int(assets[0]["height"])
+                            )
                         if any(
                             node.get("src") and node.get("srcType") and node.get("src") != node.get("srcType")
                             for node in texture_nodes
@@ -1602,11 +2065,14 @@ def main() -> int:
                     )
                     declarations = []
                     uniform_rows = []
+                    texture_source_by_id: dict[str, str] = {}
                     for texture_node in texture_nodes:
                         texture_name = texture_node.get("id")
+                        source_expression = rust_texture_source_expression(texture_node, texture_specs, out)
+                        texture_source_by_id[texture_name] = source_expression
                         declarations.append(f"uniform sampler2D {texture_name};")
                         uniform_rows.append(
-                            f'UniformBinding {{ name: "{texture_name}", kind: UniformKind::Sampler2D, texture_source: Some(TextureSource::Buffer), params: &[] }}'
+                            f'UniformBinding {{ name: "{texture_name}", kind: UniformKind::Sampler2D, texture_source: Some({source_expression}), params: &[] }}'
                         )
                     for node in control_nodes:
                         control_type = node.tag.lower()
@@ -1687,6 +2153,21 @@ def main() -> int:
                             pass_scale = texture_scale_by_id.get(targets[0], 1.0) if targets else 1.0
                             if targets and texture_dimensions_by_id.get(targets[0], (0, 0)) != (0, 0):
                                 pass_scale = 1.0
+                            if targets:
+                                target_id = targets[0]
+                                target_dimensions = texture_dimensions_by_id.get(target_id, (0, 0))
+                                catalog_passes.append({
+                                    "target": target_id,
+                                    "scale": pass_scale,
+                                    "downsample": max(1, min(8, int(round(1.0 / pass_scale)))),
+                                    "fixed_width": target_dimensions[0],
+                                    "fixed_height": target_dimensions[1],
+                                    "filter": texture_filter_by_id.get(target_id, "Default"),
+                                    "requires_float": texture_requires_float_by_id.get(target_id, False),
+                                    "skip_if_zero": pass_ids("skipIfZero"),
+                                    "skip_if_equal": pass_ids("skipIfEqual"),
+                                    "skip_if_different": pass_ids("skipIfDifferent"),
+                                })
                             pass_rows.append(
                                 f"PassSpec {{ scale: {pass_scale!r}, "
                                 f"targets: &[{', '.join(rust_str(value) for value in targets)}], "
@@ -1696,7 +2177,7 @@ def main() -> int:
                             )
                         pass_source = "    passes: &[\n" + "".join(f"        {row},\n" for row in pass_rows) + "    ],\n"
                         texture_rows = [
-                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: TextureSource::Buffer, '
+                            f'TextureSpec {{ name: {rust_str(node.get("id"))}, source: {texture_source_by_id[node.get("id")]}, '
                             f'scale: {texture_scale_by_id.get(node.get("id", ""), 1.0)!r}, '
                             f'width: {texture_dimensions_by_id.get(node.get("id", ""), (0, 0))[0]}, '
                             f'height: {texture_dimensions_by_id.get(node.get("id", ""), (0, 0))[1]}, '
@@ -1734,6 +2215,34 @@ def main() -> int:
                 else:
                     catalog_only_manifests.append(rust_raw(manifest_json))
 
+                # Keep raw multipass shader sources and explicit pass metadata available
+                # to the dedicated AM compiler gate, even when this builder's
+                # narrower GLES allowlist declines the effect.
+                staged_shader_file = None
+                if source_impl == "glsl" and shader_source:
+                    # Keep every existing source shader available to the separate
+                    # AM SkSL adapter, including rows rejected by this builder's
+                    # narrower GLES allowlist. These temporary inputs are not
+                    # packaged into Ae and are never treated as runnable by
+                    # source presence alone.
+                    shader_dir = out / "nova-runnable-shaders"
+                    shader_dir.mkdir(parents=True, exist_ok=True)
+                    staged_shader_file = staged_source_shader_filename(key)
+                    (shader_dir / staged_shader_file).write_text(shader_source, encoding="utf-8")
+                staged_passes = catalog_passes or (
+                    multipass_catalog_metadata(xml_root)
+                    if execution_class == "glsl_image_multipass" else []
+                )
+                input_texture = next(
+                    (node for node in (list(xml_root.find("params")) if xml_root is not None and xml_root.find("params") is not None else [])
+                     if node.tag.lower() == "texture" and node.get("id") == "inputImg"),
+                    None,
+                )
+                try:
+                    staged_input_filter = texture_runtime_filter(input_texture) if input_texture is not None else None
+                except (ValueError, TypeError):
+                    staged_input_filter = str(input_texture.get("filter") or "Unsupported") if input_texture is not None else None
+
                 shared_entries.append({
                     "id": manifest["id"],
                     "key": key,
@@ -1749,6 +2258,16 @@ def main() -> int:
                     "pass_count": pass_count,
                     "execution_class": execution_class,
                     "shader_file": (key[5:] + ".frag") if effect_id in runnable_source_ids else None,
+                    "source_shader_available": bool(shader_source),
+                    "source_shader_file": staged_shader_file,
+                    "shader_adapter_state": (
+                        "gles-runtime-generated" if effect_id in runnable_source_ids
+                        else ("source-present-pending-adapter" if shader_source else "source-shader-missing")
+                    ),
+                    "passes": staged_passes,
+                    "textures": texture_specs,
+                    "input_filter": (texture_filter_by_id.get("inputImg", "Default")
+                                     if effect_id in runnable_source_ids else staged_input_filter),
                     "params": params,
                     "status": "pending",
                 })
@@ -1790,7 +2309,11 @@ def main() -> int:
         raise SystemExit(
             "Nova GLES runtime fell below the reviewed baseline of at least 583 single-pass + 33 multipass effects; "
             f"got total={len(runnable_manifests)}, single-pass={len(runnable_manifests) - len(runnable_multipass_source_ids)}, "
-            f"multipass={len(runnable_multipass_source_ids)}"
+            f"multipass={len(runnable_multipass_source_ids)}, "
+            f"rejected={dict(sorted(multipass_gate_rejection_counts.items()))}, "
+            f"input_filters={dict(sorted(multipass_input_filter_counts.items()))}, "
+            f"buffer_sources={dict(sorted(multipass_buffer_source_counts.items()))}, "
+            f"unsupported_source_examples={multipass_rejection_texture_examples.get('missing_or_invalid_buffer_texture', [])[:15]}"
         )
     (out / "nova-effects-catalog.json").write_text(
         json.dumps({
@@ -1833,6 +2356,28 @@ def main() -> int:
         "runnable_multipass_source_ids": runnable_multipass_source_ids,
         "runnable_single_pass_effects": len(runnable_manifests) - len(runnable_multipass_source_ids),
         "runnable_multipass_effects": len(runnable_multipass_source_ids),
+        "source_shader_effects": sum(1 for entry in shared_entries if entry.get("source_shader_available")),
+        "source_shader_files_staged": sum(1 for entry in shared_entries if entry.get("source_shader_file")),
+        "source_shader_missing_effects": sum(1 for entry in shared_entries if not entry.get("source_shader_available")),
+        "source_shader_pending_adapter_effects": sum(
+            1 for entry in shared_entries
+            if entry.get("source_shader_available") and not entry.get("shader_file")
+        ),
+        "source_shader_pending_by_execution_class": {
+            execution_class: sum(
+                1 for entry in shared_entries
+                if entry.get("source_shader_available")
+                and not entry.get("shader_file")
+                and entry.get("execution_class") == execution_class
+            )
+            for execution_class in sorted({str(entry.get("execution_class") or "unknown") for entry in shared_entries})
+        },
+        "multipass_gate_rejection_counts": dict(sorted(multipass_gate_rejection_counts.items())),
+        "multipass_gate_rejection_ids": {key: value for key, value in sorted(multipass_gate_rejection_ids.items())},
+        "multipass_input_filter_counts": dict(sorted(multipass_input_filter_counts.items())),
+        "multipass_input_filter_ids": {key: value[:100] for key, value in sorted(multipass_input_filter_ids.items())},
+        "multipass_buffer_source_counts": dict(sorted(multipass_buffer_source_counts.items())),
+        "multipass_rejection_texture_examples": multipass_rejection_texture_examples,
         "discoverable_effect_entries": len(catalog_only_manifests) + len(runnable_manifests),
         "excluded_controller_effects": len(excluded_controllers),
         "excluded_controller_ids": [item["id"] for item in excluded_controllers],

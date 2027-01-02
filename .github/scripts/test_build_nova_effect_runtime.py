@@ -15,6 +15,14 @@ SPEC.loader.exec_module(runtime)
 
 
 class EffectDisplayLabelTests(unittest.TestCase):
+    def test_source_shader_staging_filename_is_collision_safe(self):
+        first = runtime.staged_source_shader_filename("nova-effect-a-12345678")
+        second = runtime.staged_source_shader_filename("nova-effect-a-87654321")
+        self.assertEqual(first, "effect-a-12345678-source.glsl")
+        self.assertNotEqual(first, second)
+        with self.assertRaises(ValueError):
+            runtime.staged_source_shader_filename("nova-../outside")
+
     def test_removes_provenance_badges_without_changing_formal_name(self):
         cases = {
             "Nova · 柔光 [开源]": "柔光",
@@ -28,6 +36,25 @@ class EffectDisplayLabelTests(unittest.TestCase):
 
     def test_source_only_category_uses_neutral_fallback(self):
         self.assertEqual(runtime.clean_effect_display_label("第三方", "其他效果"), "其他效果")
+
+
+class MultipassImageAssetMetadataTests(unittest.TestCase):
+    def test_missing_or_ambiguous_image_asset_does_not_get_a_runtime_binding(self):
+        node = ET.fromstring('<texture id="graus" src="image"/>')
+        reason = runtime.multipass_image_asset_rejection(
+            [node],
+            {"graus": {"assets": [{"ambiguous": True, "staged_file": None, "width": 0, "height": 0}]}},
+        )
+        self.assertEqual(reason, "image texture 'graus' has no unique bounded PNG asset")
+
+    def test_unique_bounded_png_asset_is_accepted(self):
+        node = ET.fromstring('<texture id="lut" src="image"/>')
+        reason = runtime.multipass_image_asset_rejection(
+            [node],
+            {"lut": {"assets": [{"ambiguous": False, "staged_file": "textures/lut.png",
+                                  "width": 256, "height": 128}]}},
+        )
+        self.assertIsNone(reason)
 
 
 class CheckboxMetadataAdapterTests(unittest.TestCase):

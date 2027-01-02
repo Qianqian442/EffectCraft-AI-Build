@@ -51,6 +51,18 @@ class SourceIdentityTests(unittest.TestCase):
         self.assertFalse(module.source_id_matches("nova.effect.example-a", ""))
 
 
+class AMShaderAvailabilityMetadataTests(unittest.TestCase):
+    def test_shader_source_presence_does_not_mark_effect_runnable(self):
+        present = module.source_shader_adaptation_metadata({"source_shader_available": True})
+        missing = module.source_shader_adaptation_metadata({"source_shader_available": False})
+        self.assertTrue(present["novaSourceShaderAvailable"])
+        self.assertEqual(present["novaShaderAdaptationState"], "source-present-pending-adapter")
+        self.assertIn("已有着色器", present["description"])
+        self.assertFalse(missing["novaSourceShaderAvailable"])
+        self.assertEqual(missing["novaShaderAdaptationState"], "source-shader-missing")
+        self.assertIn("补齐渲染实现", missing["description"])
+
+
 class AMParameterSchemaTests(unittest.TestCase):
     def test_xml_aarrggbb_stays_aarrggbb(self):
         self.assertEqual(module.color_value("#80402010"), "#80402010")

@@ -90,7 +90,10 @@ data class EffectParam(
     }
 }
 
-data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?)
+data class EffectPass(
+    val target: String, val sksl: String?, val blur: String?, val downsample: Int,
+    val filter: String = "Linear", val condition: Pair<String, Float>?,
+)
 
 data class EffectShortcut(val key: String, val name: String, val description: String, val since: String? = null, val also: List<String> = emptyList())
 
@@ -125,6 +128,8 @@ data class EffectDefinition(
     internal val addedModified: Long = 0L,
     internal val addedMoves: Boolean = false,
     val passes: List<EffectPass> = emptyList(),
+    val novaMultipass: Boolean = false,
+    val inputFilter: String = "Linear",
     val images: Map<String, String> = emptyMap(),
     val repeat: String? = null,
     val condition: Pair<String, Float>? = null,
@@ -188,11 +193,13 @@ data class EffectDefinition(
     }
 
     fun runtimeXml(): String = XmlNode("effect", listOfNotNull("id" to id, sksl?.let { "sksl" to it }, repeat?.let { "repeat" to it },
-        condition?.let { "when" to it.first }, condition?.let { "above" to it.second.toString() }).toMap(),
+        condition?.let { "when" to it.first }, condition?.let { "above" to it.second.toString() },
+        if (novaMultipass) "novaMultipass" to "true" else null,
+        if (novaMultipass) "inputFilter" to inputFilter else null).toMap(),
         params.map { XmlNode("param", mapOf("name" to it.id, "value" to it.missingDefault)) } +
             passes.map { p ->
                 XmlNode("pass", listOfNotNull("target" to p.target, p.sksl?.let { "sksl" to it }, p.blur?.let { "blur" to it }, "downsample" to "${p.downsample}",
-                    p.condition?.let { "when" to it.first }, p.condition?.let { "above" to it.second.toString() }).toMap())
+                    "filter" to p.filter, p.condition?.let { "when" to it.first }, p.condition?.let { "above" to it.second.toString() }).toMap())
             } +
             images.map { (name, png) -> XmlNode("image", mapOf("name" to name, "png" to png)) }).toXml()
 
@@ -224,7 +231,11 @@ data class EffectDefinition(
                 presets = List(presets.length()) { preset(key, parsed, presets.getJSONObject(it)) },
                 page = json.optString("name", key).lowercase(Locale.US).replace(Regex("[^a-z0-9]"), ""),
                 aliases = List(aliases.length()) { aliases.optString(it) }.filter { it.isNotBlank() },
-                passes = stages.passes, images = stages.images, repeat = stages.repeat, condition = stages.condition,
+                passes = stages.passes, novaMultipass = json.optBoolean("novaMultipass", false),
+                inputFilter = json.optString("inputFilter", "Linear").also {
+                    require(it in setOf("Default", "Linear", "Nearest")) { "$key: unsupported input texture filter $it" }
+                },
+                images = stages.images, repeat = stages.repeat, condition = stages.condition,
                 alsoIn = (json.optJSONArray("also") ?: JSONArray()).let { a -> List(a.length()) { a.getString(it) } }.onEach { require(it in EffectCatalog.Categories && it != category) { "$key: unknown also category $it" } },
                 shortcuts = List(shortcuts.length()) { i ->
                     shortcuts.getJSONObject(i).let { s ->
@@ -255,15 +266,31 @@ data class EffectDefinition(
             }.orEmpty()
             require(pictures.size <= 8) { "$key: too many images" }
             val list = json.optJSONArray("passes") ?: JSONArray()
-            require(list.length() <= 8) { "$key: too many passes" }
+            require(list.length() <= 15) { "$key: too many passes" }
+            val novaMultipass = json.optBoolean("novaMultipass", false)
+            val declaredTargets = mutableSetOf<String>()
+            val passFilters = mutableMapOf<String, String>()
             val passes = List(list.length()) { i ->
                 val p = list.getJSONObject(i)
-                val target = p.getString("target").also { require(name.matches(it) && taken.add(it)) { "$key: pass target $it" } }
+                val target = p.getString("target").also {
+                    val reusable = novaMultipass && it in declaredTargets
+                    require(name.matches(it) && it != "image" && it != "backdrop" && (reusable || taken.add(it))) {
+                        "$key: pass target $it"
+                    }
+                    declaredTargets.add(it)
+                }
                 val sksl = p.optString("sksl").takeIf { it.isNotBlank() }
                 val raw = p.opt("blur")
                 val blur = if (raw is Number) raw.toDouble().also { require(it.isFinite()) { "$key: pass $target blur" } }.toString() else (raw as? String)?.let(::number)
                 require((sksl == null) != (blur == null) && (sksl?.toByteArray()?.size ?: 0) <= 64 * 1024) { "$key: pass $target needs one shader or blur" }
-                EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), condition(p.optJSONObject("when")))
+                val filter = p.optString("filter", "Linear")
+                require(filter in setOf("Default", "Linear", "Nearest")) { "$key: pass $target has unsupported texture filter $filter" }
+                val previousFilter = passFilters[target]
+                require(previousFilter == null || previousFilter == filter) {
+                    "$key: reused pass target $target changes sampler filter"
+                }
+                passFilters[target] = filter
+                EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), filter, condition(p.optJSONObject("when")))
             }
             return Stages(passes, pictures, json.optString("repeat").takeIf { it.isNotBlank() }?.let(::number), condition(json.optJSONObject("when")))
         }

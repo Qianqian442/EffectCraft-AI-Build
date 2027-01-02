@@ -1,5 +1,6 @@
 package app.absentmotion.effects
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +42,68 @@ class EffectControlsTest {
         val text = catalog.find("absent.texttransform")!!
         assertEquals(listOf("range", "transform", "visual", "easing", "random"), text.params.mapNotNull { it.section }.distinct())
         assertTrue(text.params.single { it.id == "randomOrder" }.header)
+    }
+
+    @Test fun novaMultipassPreservesSamplerFiltersAndReusedTargets() {
+        val shader = "uniform shader image; half4 main(float2 p) { return image.eval(p); }"
+        val definition = EffectDefinition.parse(JSONObject(
+            """{"id":"multipass-test","category":"blur","sksl":"$shader","novaMultipass":true,"inputFilter":"Nearest","passes":[
+                {"target":"bufferA","sksl":"$shader","downsample":2,"filter":"Nearest"},
+                {"target":"bufferA","sksl":"$shader","downsample":1,"filter":"Nearest"}
+            ]}"""
+        ))
+        assertEquals(listOf("bufferA", "bufferA"), definition.passes.map { it.target })
+        assertEquals(listOf("Nearest", "Nearest"), definition.passes.map { it.filter })
+        val runtime = definition.runtimeXml()
+        assertTrue(runtime.contains("filter=\"Nearest\""))
+        assertTrue(runtime.contains("inputFilter=\"Nearest\""))
+        assertEquals(2, Regex("<pass ").findAll(runtime).count())
+    }
+
+    @Test fun novaMultipassRejectsConflictingFiltersOnReusedBuffers() {
+        val shader = "uniform shader image; half4 main(float2 p) { return image.eval(p); }"
+        val invalid = JSONObject(
+            """{"id":"multipass-filter-conflict","category":"blur","sksl":"$shader","novaMultipass":true,"passes":[
+                {"target":"bufferA","sksl":"$shader","filter":"Nearest"},
+                {"target":"bufferA","sksl":"$shader","filter":"Linear"}
+            ]}"""
+        )
+        try {
+            EffectDefinition.parse(invalid)
+            throw AssertionError("reused Nova buffers must keep one sampler filter")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("changes sampler filter"))
+        }
+    }
+
+    @Test fun novaMultipassAcceptsFifteenOrderedIntermediateStages() {
+        val shader = "uniform shader image; half4 main(float2 p) { return image.eval(p); }"
+        val passes = JSONArray()
+        repeat(15) { index ->
+            passes.put(JSONObject().put("target", "buffer$index").put("sksl", shader).put("filter", "Linear"))
+        }
+        val definition = EffectDefinition.parse(JSONObject()
+            .put("id", "multipass-fifteen")
+            .put("category", "blur")
+            .put("sksl", shader)
+            .put("novaMultipass", true)
+            .put("passes", passes))
+        assertEquals(15, definition.passes.size)
+    }
+
+    @Test fun novaMultipassRejectsUnknownSamplerFilters() {
+        val shader = "uniform shader image; half4 main(float2 p) { return image.eval(p); }"
+        val invalid = JSONObject(
+            """{"id":"multipass-bad-filter","category":"blur","sksl":"$shader","novaMultipass":true,"passes":[
+                {"target":"bufferA","sksl":"$shader","filter":"Cubic"}
+            ]}"""
+        )
+        try {
+            EffectDefinition.parse(invalid)
+            throw AssertionError("unknown Nova texture filter must be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("unsupported texture filter"))
+        }
     }
 
     @Test fun alightMeasuredSettingsUseAlightsPrecisionAndControls() {
