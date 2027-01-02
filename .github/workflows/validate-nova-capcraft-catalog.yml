@@ -188,7 +188,7 @@ jobs:
           assert "NOVA_SHARED_EFFECT_CATALOG_V3" in picker
           assert "novaShown" in picker
           assert "apply(adapter)" in picker
-          assert "原生渲染适配尚未完成" in picker
+          assert "暂不可用" in picker
           packages = root / "src/crates/concat-effects/packages"
           generated_package_ids = {row["adapter_id"] for row in generated}
           assert all(row["adapter_id"].startswith("nova.") for row in generated), generated
