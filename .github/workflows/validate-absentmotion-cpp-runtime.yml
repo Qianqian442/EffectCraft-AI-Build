@@ -102,7 +102,7 @@ jobs:
           export CARGO_BUILD_JOBS=2
           cd vendor/effectcraft
           cargo check --locked -p effectcraft-effects --target aarch64-linux-android
-\n      - name: Compile the patched Kotlin effect definitions
+      - name: Compile the patched Kotlin effect definitions
         run: |
           set -euo pipefail
           cd absentmotion
