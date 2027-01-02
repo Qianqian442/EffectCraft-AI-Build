@@ -1256,7 +1256,7 @@ std::string EffectRuntime::load(const std::string& xml) {
                 for (const auto& c : root->children) {
                     if (c->name != "pass") continue;
                     const char* target = c->attr("target");
-                    if (!target || !std::strcmp(target, "image") || !std::strcmp(target, "backdrop") || declared_passes >= 8) {
+                    if (!target || !std::strcmp(target, "image") || !std::strcmp(target, "backdrop") || declared_passes >= 15) {
                         return "shader error: bad pass";
                     }
                     // A Nova graph may rewrite the same named buffer in a later
@@ -1274,7 +1274,7 @@ std::string EffectRuntime::load(const std::string& xml) {
                 if (c->name != "pass") continue;
                 Pass p;
                 const char* target = c->attr("target");
-                if (!target || d.passes.size() >= 8 || (!d.novaMultipass && !fresh(target))) return "shader error: bad pass";
+                if (!target || d.passes.size() >= 15 || (!d.novaMultipass && !fresh(target))) return "shader error: bad pass";
                 p.target = target;
                 if (const char* blur = c->attr("blur")) p.blur = blur;
                 else if (const char* text = c->attr("sksl")) {
