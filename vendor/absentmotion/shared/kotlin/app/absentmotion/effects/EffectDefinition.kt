@@ -266,7 +266,7 @@ data class EffectDefinition(
             }.orEmpty()
             require(pictures.size <= 8) { "$key: too many images" }
             val list = json.optJSONArray("passes") ?: JSONArray()
-            require(list.length() <= 8) { "$key: too many passes" }
+            require(list.length() <= 15) { "$key: too many passes" }
             val novaMultipass = json.optBoolean("novaMultipass", false)
             val declaredTargets = mutableSetOf<String>()
             val passes = List(list.length()) { i ->
