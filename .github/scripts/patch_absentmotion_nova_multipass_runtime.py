@@ -171,11 +171,17 @@ def main() -> None:
           """            val passes = List(list.length()) { i ->
                 val p = list.getJSONObject(i)
                 val target = p.getString("target").also { require(name.matches(it) && taken.add(it)) { "$key: pass target $it" } }""",
-          """            val passFilters = mutableMapOf<String, String>()
+          """            val novaMultipass = json.optBoolean("novaMultipass", false)
+            val declaredTargets = mutableSetOf<String>()
+            val passFilters = mutableMapOf<String, String>()
             val passes = List(list.length()) { i ->
                 val p = list.getJSONObject(i)
                 val target = p.getString("target").also {
-                    require(name.matches(it) && it !in taken) { "$key: pass target $it" }
+                    val reusable = novaMultipass && it in declaredTargets
+                    require(name.matches(it) && it != "image" && it != "backdrop" && (reusable || taken.add(it))) {
+                        "$key: pass target $it"
+                    }
+                    declaredTargets.add(it)
                 }""")
     patch(kt, 'val filter: String = "Linear"',
           "data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?)",
@@ -244,6 +250,8 @@ def main() -> None:
         (cpp, "std::find(inputs.begin(), inputs.end(), name)"),
         (kt, "require(list.length() <= 15)"),
         (kt, "val passFilters = mutableMapOf<String, String>()"),
+        (kt, "val declaredTargets = mutableSetOf<String>()"),
+        (kt, "val reusable = novaMultipass && it in declaredTargets"),
         (kt, "reused pass target $target changes sampler filter"),
         (header, "bool novaMultipass = false;"),
     )
