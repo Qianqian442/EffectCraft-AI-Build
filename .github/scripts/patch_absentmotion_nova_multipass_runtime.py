@@ -66,8 +66,8 @@ def main() -> None:
                 inputs.push_back(p.target);
                 d.passes.push_back(std::move(p));
             }""",
-          """        if (added) {
-            d.novaMultipass = root->attr("novaMultipass") && std::strcmp(root->attr("novaMultipass"), "true") == 0;
+          """        d.novaMultipass = root->attr("novaMultipass") && std::strcmp(root->attr("novaMultipass"), "true") == 0;
+        if (added || d.novaMultipass) {
             // Nova permits forward references between declared buffers. Only its
             // explicitly tagged definitions get this behavior; existing AM pass
             // definitions retain their original sequential-input contract.
@@ -158,7 +158,10 @@ def main() -> None:
             buffers[p.target] = std::move(out);
             bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;
         }""")
-    patch(kt, "require(list.length() <= 15)",
+    patch(cpp, 'd.novaMultipass || !d.images.empty()',
+          """        if ((added || !d.images.empty()) && !reads(*shader)) return "shader error: unknown shader input";""",
+          """        if ((added || d.novaMultipass || !d.images.empty()) && !reads(*shader)) return "shader error: unknown shader input";""")
+\n    patch(kt, "require(list.length() <= 15)",
           """            require(list.length() <= 8) { "$key: too many passes" }""",
           """            require(list.length() <= 15) { "$key: too many passes" }""")
 
@@ -226,6 +229,8 @@ def main() -> None:
         (header, 'std::string target, blur, when, filter;'),
         (kt, "novaMultipass = json.optBoolean"),
         (cpp, 'd.novaMultipass = root->attr("novaMultipass")'),
+        (cpp, 'if (added || d.novaMultipass) {'),
+        (cpp, 'if ((added || d.novaMultipass || !d.images.empty()) && !reads(*shader))'),
         (cpp, "// Nova initializes every declared intermediate buffer to the original"),
         (cpp, "d.passes.size() >= 15"),
         (cpp, "std::find(inputs.begin(), inputs.end(), name)"),
