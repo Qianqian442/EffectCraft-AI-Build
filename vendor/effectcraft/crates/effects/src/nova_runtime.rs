@@ -38,7 +38,7 @@ pub(super) struct ScreenGeometry {
     pub active_camera_layer: Option<bool>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum TextureFilter {
     Default,
     Nearest,
@@ -100,12 +100,14 @@ pub(super) fn nova_texture_allocation_is_safe(
     input_height: u32,
     output_dimensions: &[(u32, u32)],
     image_dimensions: &[(u32, u32)],
+    input_texture_count: usize,
     input_bytes_per_pixel: u64,
     output_bytes_per_pixel: u64,
 ) -> bool {
     const MAX_PASSES: usize = 16;
     const MAX_GPU_BYTES: u64 = 128 * 1024 * 1024;
     if input_width == 0 || input_height == 0
+        || input_texture_count == 0
         || input_bytes_per_pixel == 0 || output_bytes_per_pixel == 0
         || output_dimensions.is_empty() || output_dimensions.len() > MAX_PASSES {
         return false;
@@ -116,7 +118,15 @@ pub(super) fn nova_texture_allocation_is_safe(
     else {
         return false;
     };
-    let mut total = input_bytes;
+    let Some(input_texture_count) = u64::try_from(input_texture_count).ok() else {
+        return false;
+    };
+    let Some(mut total) = input_bytes.checked_mul(input_texture_count) else {
+        return false;
+    };
+    if total > MAX_GPU_BYTES {
+        return false;
+    }
     for (width, height) in output_dimensions {
         if *width == 0 || *height == 0 {
             return false;
@@ -846,26 +856,30 @@ mod tests {
 
     #[test]
     fn fixed_and_scaled_texture_allocations_are_bounded_by_actual_dimensions() {
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 65), (960, 540)], &[], 16, 4));
-        assert!(!nova_texture_allocation_is_safe(4096, 4096, &[(4096, 4096); 8], &[], 16, 16));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(0, 64)], &[], 16, 4));
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 16], &[], 16, 4));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 17], &[], 16, 4));
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2048, 2048)], 16, 4));
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2048, 2048); 2], 16, 4));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2049, 2048)], 16, 4));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2048, 2048); 9], 16, 4));
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024); 9], 16, 4));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024); 33], 16, 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 65), (960, 540)], &[], 1, 16, 4));
+        assert!(!nova_texture_allocation_is_safe(4096, 4096, &[(4096, 4096); 8], &[], 1, 16, 16));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(0, 64)], &[], 1, 16, 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 16], &[], 1, 16, 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 17], &[], 1, 16, 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2048, 2048)], 1, 16, 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2048, 2048); 2], 1, 16, 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2049, 2048)], 1, 16, 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2048, 2048); 9], 1, 16, 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024); 9], 1, 16, 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024); 33], 1, 16, 4));
         // The source texture is always uploaded as RGBA32F, even when pass
         // render targets must fall back to RGBA8 on devices without float FBOs.
-        assert!(!nova_texture_allocation_is_safe(4096, 4096, &[(64, 64)], &[], 16, 4));
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[], 16, 4));
+        assert!(!nova_texture_allocation_is_safe(4096, 4096, &[(64, 64)], &[], 1, 16, 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[], 1, 16, 4));
         // Intermediate allocations use the selected FBO format, independently
         // from the float input texture's storage cost.
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(3072, 3072)], &[], 16, 4));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(3072, 3072)], &[], 16, 16));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[], 0, 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(3072, 3072)], &[], 1, 16, 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(3072, 3072)], &[], 1, 16, 16));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[], 1, 0, 4));
+        // Different initial Buffer filters require separate RGBA32F input
+        // texture objects. Their combined storage is part of the same budget.
+        assert!(!nova_texture_allocation_is_safe(2560, 1440, &[(64, 64)], &[], 3, 16, 4));
+        assert!(nova_texture_allocation_is_safe(1280, 720, &[(64, 64)], &[], 3, 16, 4));
     }
 
     #[test]
