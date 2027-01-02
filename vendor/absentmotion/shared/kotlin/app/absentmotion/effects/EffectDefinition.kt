@@ -262,9 +262,17 @@ data class EffectDefinition(
             require(pictures.size <= 8) { "$key: too many images" }
             val list = json.optJSONArray("passes") ?: JSONArray()
             require(list.length() <= 8) { "$key: too many passes" }
+            val novaMultipass = json.optBoolean("novaMultipass", false)
+            val declaredTargets = mutableSetOf<String>()
             val passes = List(list.length()) { i ->
                 val p = list.getJSONObject(i)
-                val target = p.getString("target").also { require(name.matches(it) && taken.add(it)) { "$key: pass target $it" } }
+                val target = p.getString("target").also {
+                    val reusable = novaMultipass && it in declaredTargets
+                    require(name.matches(it) && it != "image" && it != "backdrop" && (reusable || taken.add(it))) {
+                        "$key: pass target $it"
+                    }
+                    declaredTargets.add(it)
+                }
                 val sksl = p.optString("sksl").takeIf { it.isNotBlank() }
                 val raw = p.opt("blur")
                 val blur = if (raw is Number) raw.toDouble().also { require(it.isFinite()) { "$key: pass $target blur" } }.toString() else (raw as? String)?.let(::number)
