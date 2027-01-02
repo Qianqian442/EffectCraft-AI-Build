@@ -19,9 +19,9 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
         self.xml = ET.fromstring("""
         <effect catalog="true">
           <params>
-            <texture id="inputImg" src="content"/>
-            <texture id="blurA" src="buffer"/>
-            <texture id="blurB" src="buffer"/>
+            <texture id="inputImg" src="content" filter="linear"/>
+            <texture id="blurA" src="buffer" filter="linear"/>
+            <texture id="blurB" src="buffer" filter="linear"/>
             <slider id="radius" default="4" min="0" max="40"/>
           </params>
           <passes>
@@ -94,6 +94,27 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
         self.assertIsNone(MODULE.auto_gles_multipass_candidate_rejection_reason(
             "nova.effect.unlisted.safechain", "image", "glsl", 3, self.xml, self.shader
         ))
+
+    def test_rejects_implicit_input_and_buffer_sampling_modes(self):
+        xml = ET.fromstring(ET.tostring(self.xml, encoding="unicode").replace(
+            'filter="linear"', "", 1
+        ))
+        self.assertEqual(
+            MODULE.auto_gles_multipass_candidate_rejection_reason(
+                "nova.effect.test.default-input", "image", "glsl", 3, xml, self.shader
+            ),
+            "implicit_input_filter",
+        )
+        xml = ET.fromstring(ET.tostring(self.xml, encoding="unicode").replace(
+            'id="blurB" src="buffer" filter="linear"',
+            'id="blurB" src="buffer"',
+        ))
+        self.assertEqual(
+            MODULE.auto_gles_multipass_candidate_rejection_reason(
+                "nova.effect.test.default-buffer", "image", "glsl", 3, xml, self.shader
+            ),
+            "implicit_buffer_filter",
+        )
 
     def test_reports_specific_multipass_gate_rejection_reasons(self):
         no_pass_uniform = self.shader.replace("acPass", "passIndex")
