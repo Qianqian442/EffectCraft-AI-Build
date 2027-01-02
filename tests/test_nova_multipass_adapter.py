@@ -201,26 +201,27 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
             self.assertIn("patternTex.eval((acScreenNorm) * novaTextureSize_patternTex)", stage_shader)
             self.assertEqual(len(files), 2)
 
-    def test_rejects_implicit_input_and_buffer_sampling_modes(self):
+    def test_preserves_device_default_sampling_for_input_and_buffers(self):
+        self.assertEqual(MODULE.texture_runtime_filter(
+            next(node for node in list(self.xml.find("params")) if node.get("id") == "inputImg")
+        ), "Linear")
         xml = ET.fromstring(ET.tostring(self.xml, encoding="unicode").replace(
             'filter="linear"', "", 1
         ))
-        self.assertEqual(
-            MODULE.auto_gles_multipass_candidate_rejection_reason(
-                "nova.effect.test.default-input", "image", "glsl", 3, xml, self.shader
-            ),
-            "implicit_input_filter",
-        )
+        self.assertEqual(MODULE.texture_runtime_filter(
+            next(node for node in list(xml.find("params")) if node.get("id") == "inputImg")
+        ), "Default")
+        self.assertTrue(MODULE.is_auto_gles_multipass_candidate(
+            "nova.effect.test.default-input", "image", "glsl", 3, xml, self.shader
+        ))
         xml = ET.fromstring(ET.tostring(self.xml, encoding="unicode").replace(
             'id="blurB" src="buffer" filter="linear"',
             'id="blurB" src="buffer"',
         ))
-        self.assertEqual(
-            MODULE.auto_gles_multipass_candidate_rejection_reason(
-                "nova.effect.test.default-buffer", "image", "glsl", 3, xml, self.shader
-            ),
-            "implicit_buffer_filter",
-        )
+        self.assertTrue(MODULE.is_auto_gles_multipass_candidate(
+            "nova.effect.test.default-buffer", "image", "glsl", 3, xml, self.shader
+        ))
+
 
     def test_reports_specific_multipass_gate_rejection_reasons(self):
         no_pass_uniform = self.shader.replace("acPass", "passIndex")
