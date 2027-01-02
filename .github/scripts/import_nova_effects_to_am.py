@@ -725,7 +725,8 @@ def main() -> int:
 
         params = convert_shared_params(item.get("params", []))
         aliases = list(dict.fromkeys([source_name, source_id]))[:40]
-        description = "该效果当前暂不可用。"
+        shader_metadata = source_shader_adaptation_metadata(item)
+        description = shader_metadata["description"]
         new_defs.append((key, {
             "id": key,
             "name": display_name,
