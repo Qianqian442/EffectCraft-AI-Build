@@ -892,8 +892,9 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     root_path = shader_dir / root_filename
     if not root_path.is_file():
         raise ValueError(f"root shader file missing: {root_filename}")
-    if entry.get("input_filter") != "Linear":
-        raise ValueError("source input texture filtering is not explicitly linear")
+    input_filter = str(entry.get("input_filter") or "Default")
+    if input_filter not in {"Linear", "Nearest"}:
+        raise ValueError("source input texture filtering is not explicitly Linear or Nearest")
     source_pass_count = int(entry.get("pass_count", len(raw_passes) + 1))
     if source_pass_count != len(raw_passes) + 1:
         raise ValueError("catalogue pass targets do not match the source pass count")
@@ -1136,7 +1137,8 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                     "id": effect_id, "name": clean_effect_display_label(str(entry.get("name") or source_id), source_id),
                     "category": clean_effect_display_label(str(entry.get("source_category") or entry.get("category_label") or "other"), "other").lower(),
                     "description": "多阶段效果：所有阶段均通过 SkSL 编译检查；设备预览与导出仍需回归验证。",
-                    "params": row["params"], "sksl": sksl, "passes": stages, "novaMultipass": True, "status": "ok", "novaSourceId": source_id,
+                    "params": row["params"], "sksl": sksl, "passes": stages, "novaMultipass": True,
+                    "inputFilter": entry.get("input_filter", "Linear"), "status": "ok", "novaSourceId": source_id,
                     "novaAdapterFamily": "gles-multipass-to-am-stages",
                     "novaAmRendererOrigin": "validated-native-sksl-pass-graph",
                     "novaSkSLCompilerValidated": True,
@@ -1148,7 +1150,8 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                 imported_am.append(source_id); created_am.append(source_id)
             elif len(matches) == 1 and matches[0][1].get("status", "pending") == "pending" and matches[0][1].get("native") is not True:
                 key, definition = matches[0]
-                definition.update(params=row["params"], sksl=sksl, passes=stages, novaMultipass=True, status="ok",
+                definition.update(params=row["params"], sksl=sksl, passes=stages, novaMultipass=True,
+                                  inputFilter=entry.get("input_filter", "Linear"), status="ok",
                                   novaAdapterFamily="gles-multipass-to-am-stages",
                                   novaAmRendererOrigin="validated-native-sksl-pass-graph",
                                   novaSkSLCompilerValidated=True,
