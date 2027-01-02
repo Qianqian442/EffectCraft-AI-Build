@@ -1081,7 +1081,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         converted.append(stage)
     return {
         "passes": converted, "params": params, "candidate": root_candidate.name,
-        "images": image_payloads, "imageFilters": image_filters, "imageDimensions": image_dimensions,
+        "images": image_payloads, "imageFilters": image_filters,
     }, files
 
 
@@ -1132,8 +1132,7 @@ def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], l
                 graph, stage_files = convert_multipass_entry(entry, shader_dir, work_dir)
                 rows.append({"entry": entry, "params": graph["params"], "passes": graph["passes"],
                              "candidate": graph["candidate"], "multi_pass": True,
-                             "images": graph.get("images", {}), "imageFilters": graph.get("imageFilters", {}),
-                             "imageDimensions": graph.get("imageDimensions", {})})
+                             "images": graph.get("images", {}), "imageFilters": graph.get("imageFilters", {})})
                 files.extend(stage_files)
             except (ValueError, KeyError, TypeError, OSError) as error:
                 rejected.append({"source_id": str(entry.get("source_id", "")), "reason": str(error)})
@@ -1229,7 +1228,6 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                     "description": "多阶段效果：所有阶段均通过 SkSL 编译检查；设备预览与导出仍需回归验证。",
                     "params": row["params"], "sksl": sksl, "passes": stages, "novaMultipass": True,
                     "images": row.get("images", {}), "imageFilters": row.get("imageFilters", {}),
-                    "imageDimensions": row.get("imageDimensions", {}),
                     "inputFilter": entry.get("input_filter", "Linear"), "status": "ok", "novaSourceId": source_id,
                     "novaAdapterFamily": "gles-multipass-to-am-stages",
                     "novaAmRendererOrigin": "validated-native-sksl-pass-graph",
@@ -1244,7 +1242,6 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                 key, definition = matches[0]
                 definition.update(params=row["params"], sksl=sksl, passes=stages, novaMultipass=True,
                                   images=row.get("images", {}), imageFilters=row.get("imageFilters", {}),
-                                  imageDimensions=row.get("imageDimensions", {}),
                                   inputFilter=entry.get("input_filter", "Linear"), status="ok",
                                   novaAdapterFamily="gles-multipass-to-am-stages",
                                   novaAmRendererOrigin="validated-native-sksl-pass-graph",
