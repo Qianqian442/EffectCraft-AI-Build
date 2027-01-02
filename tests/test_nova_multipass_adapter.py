@@ -205,6 +205,50 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
             self.assertNotIn("novaTextureSize_patternTex", root_shader)
             self.assertEqual(len(files), 2)
 
+    def test_resolves_default_sampling_modes_without_guessing_across_texture_roles(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            shader_dir = root / "shaders"
+            work_dir = root / "work"
+            asset_dir = root / "nova-texture-assets"
+            shader_dir.mkdir()
+            asset_dir.mkdir()
+            encoded = BytesIO()
+            Image.new("RGBA", (2, 2), (64, 128, 192, 255)).save(encoded, format="PNG")
+            raw_png = encoded.getvalue()
+            (asset_dir / "lut.png").write_bytes(raw_png)
+            shader = """
+            uniform sampler2D inputImg;
+            uniform sampler2D patternTex;
+            uniform sampler2D blurA;
+            uniform int acPass;
+            void main() {
+                vec4 color = texture(inputImg, acScreenNorm);
+                color += texture(patternTex, acScreenNorm);
+                if (acPass == 0) color += texture(blurA, acScreenNorm);
+                fragColor = color;
+            }
+            """
+            (shader_dir / "default-sampling.frag").write_text(shader, encoding="utf-8")
+            entry = {
+                "source_id": "nova.effect.test.default-sampling",
+                "shader_file": "default-sampling.frag",
+                "pass_count": 2,
+                "input_filter": "Default",
+                "params": [],
+                "textures": [{
+                    "id": "patternTex", "source": "image", "filter": "Default",
+                    "assets": [{"staged_file": "nova-texture-assets/lut.png", "ambiguous": False,
+                                "width": 2, "height": 2}],
+                }],
+                "passes": [{"target": "blurA", "scale": 1.0, "downsample": 1, "filter": "Default"}],
+            }
+            graph, _ = IMPORTER_MODULE.convert_multipass_entry(entry, shader_dir, work_dir)
+            self.assertEqual(graph["inputFilter"], "Linear")
+            self.assertEqual(graph["imageFilters"], {"patternTex": "Linear"})
+            self.assertEqual(graph["passes"][0]["filter"], "Default")
+            self.assertEqual(base64.b64decode(graph["images"]["patternTex"]), raw_png)
+
     def test_preserves_zero_equal_and_different_pass_conditions(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
