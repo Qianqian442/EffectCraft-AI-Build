@@ -1218,18 +1218,32 @@ def auto_gles_multipass_candidate_rejection_reason(
     ):
         return "invalid_or_duplicate_texture_ids"
     input_nodes = [node for node in textures if node.get("id") == "inputImg"]
-    buffer_nodes = [node for node in textures if node.get("id") != "inputImg"]
     if len(input_nodes) != 1 or texture_source_type(input_nodes[0]) != "content":
         return "missing_or_invalid_content_input"
-    if not buffer_nodes or any(texture_source_type(node) != "buffer" for node in buffer_nodes):
+    buffer_nodes = [
+        node for node in textures
+        if node is not input_nodes[0] and texture_source_type(node) == "buffer"
+    ]
+    image_nodes = [
+        node for node in textures
+        if node is not input_nodes[0] and texture_source_type(node) == "image"
+    ]
+    other_nodes = [
+        node for node in textures
+        if node is not input_nodes[0]
+        and texture_source_type(node) not in {"buffer", "image"}
+    ]
+    if not buffer_nodes or other_nodes:
         return "missing_or_invalid_buffer_texture"
+    if any(not (node.get("files") or node.get("file")) for node in image_nodes):
+        return "missing_or_invalid_image_texture"
 
-    # The executor supports one content input, bounded scaled/fixed-size
-    # intermediate buffers, and nearest/linear filtering. Layer/history/image/file
-    # textures, margins, array/cubemap resources, formats, and MRT remain blocked.
+    # Only content, bounded buffer, and uniquely resolvable packaged-image
+    # samplers are supported by this adapter. Layer/history/comp/audio/state
+    # resources remain rejected until their execution contracts are implemented.
     allowed_texture_attrs = {
         "id", "src", "srcType", "scale", "downsample", "width", "height",
-        "filter", "precision", "label", "group", "empty",
+        "filter", "precision", "label", "group", "empty", "files", "file",
     }
     for node in textures:
         if node.get("src") and node.get("srcType") and node.get("src") != node.get("srcType"):
