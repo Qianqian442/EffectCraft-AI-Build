@@ -461,7 +461,7 @@ impl GlesState {
         ) {
             return Err("MARKr requires the current text layer's animated glyph bounds and font size".to_string());
         }
-        if should_skip(definition.passes.last().ok_or_else(|| "missing final pass".to_string())?, params) {
+        if super::nova_pass_should_skip(definition.passes.last().ok_or_else(|| "missing final pass".to_string())?, params) {
             return Ok(());
         }
         if super::nova_requires_float_fbo(definition) && !self.float_fbo {
@@ -579,7 +579,7 @@ impl GlesState {
 
         let mut final_output: Option<(GLuint, GLuint)> = None;
         for (pass_index, pass) in definition.passes.iter().enumerate() {
-            if should_skip(pass, params) {
+            if super::nova_pass_should_skip(pass, params) {
                 for target in pass.targets {
                     buffers.entry(target).or_insert(input_texture);
                 }
@@ -1167,25 +1167,6 @@ impl Drop for TempObjects {
 
 fn scaled_dimension(value: u32, scale: f32) -> u32 {
     ((value as f32 * scale).round() as u32).max(1)
-}
-
-fn should_skip(pass: &PassSpec, params: &PluginParams) -> bool {
-    if pass.skip_if_zero.iter().any(|id| params.f(id).abs() <= 1e-12) {
-        return true;
-    }
-    if pass.skip_if_equal.len() >= 2 {
-        let first = params.f(pass.skip_if_equal[0]);
-        if pass.skip_if_equal.iter().skip(1).all(|id| (params.f(id) - first).abs() <= 1e-9) {
-            return true;
-        }
-    }
-    if pass.skip_if_different.len() >= 2 {
-        let first = params.f(pass.skip_if_different[0]);
-        if pass.skip_if_different.iter().skip(1).any(|id| (params.f(id) - first).abs() > 1e-9) {
-            return true;
-        }
-    }
-    false
 }
 
 fn image_filter_key(filter: super::TextureFilter) -> u8 {
