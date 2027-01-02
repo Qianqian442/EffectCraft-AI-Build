@@ -300,6 +300,28 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "at least 2"):
                 IMPORTER_MODULE.convert_multipass_entry(invalid, shader_dir, work_dir)
 
+    def test_validates_redundant_pass_scale_downsample_and_filter_metadata(self):
+        xml = ET.fromstring(ET.tostring(self.xml, encoding="unicode"))
+        first = list(xml.find("passes"))[0]
+        first.set("scale", "1.0")
+        first.set("downsample", "1")
+        first.set("filter", "linear")
+        self.assertIsNone(MODULE.auto_gles_multipass_candidate_rejection_reason(
+            "nova.effect.test.explicit-pass-metadata", "image", "glsl", 3, xml, self.shader
+        ))
+
+        bad_scale = ET.fromstring(ET.tostring(xml, encoding="unicode"))
+        list(bad_scale.find("passes"))[0].set("scale", "0.5")
+        self.assertEqual(MODULE.auto_gles_multipass_candidate_rejection_reason(
+            "nova.effect.test.mismatched-pass-scale", "image", "glsl", 3, bad_scale, self.shader
+        ), "pass_texture_scale_mismatch")
+
+        bad_filter = ET.fromstring(ET.tostring(xml, encoding="unicode"))
+        list(bad_filter.find("passes"))[0].set("filter", "nearest")
+        self.assertEqual(MODULE.auto_gles_multipass_candidate_rejection_reason(
+            "nova.effect.test.mismatched-pass-filter", "image", "glsl", 3, bad_filter, self.shader
+        ), "pass_texture_filter_mismatch")
+
     def test_preserves_device_default_sampling_for_input_and_buffers(self):
         self.assertEqual(MODULE.texture_runtime_filter(
             next(node for node in list(self.xml.find("params")) if node.get("id") == "inputImg")
