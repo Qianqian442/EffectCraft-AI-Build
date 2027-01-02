@@ -185,7 +185,7 @@ jobs:
               assert (package / "effect.toml").is_file(), row
               assert (package / "effect.wgsl").is_file(), row
           picker = (root / "src/crates/capcraft-android/android/app/src/main/java/io/github/artcraftandroid/capcraft/ui/editor/panels/Pickers.kt").read_text(encoding="utf-8")
-          assert "NOVA_SHARED_EFFECT_CATALOG_V2" in picker
+          assert "NOVA_SHARED_EFFECT_CATALOG_V3" in picker
           assert "novaShown" in picker
           assert "apply(adapter)" in picker
           assert "原生渲染适配尚未完成" in picker
