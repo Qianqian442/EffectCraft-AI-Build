@@ -477,6 +477,48 @@ def texture_catalog_metadata(
     return result
 
 
+def materialize_texture_assets(
+    archive: zipfile.ZipFile,
+    texture_specs: list[dict],
+    output_dir: Path,
+    source_id: str,
+) -> None:
+    """Copy only uniquely resolved source image assets into a safe, deterministic staging area."""
+    import hashlib
+
+    target_dir = output_dir / "nova-texture-assets"
+    for texture in texture_specs:
+        if texture.get("source") != "image":
+            continue
+        for asset in texture.get("assets", []):
+            matches = asset.get("matches", [])
+            if asset.get("ambiguous") or len(matches) != 1:
+                continue
+            archive_path = str(matches[0])
+            suffix = Path(archive_path).suffix.lower()
+            if suffix not in {".png", ".jpg", ".jpeg", ".webp"}:
+                asset["staging_error"] = "unsupported_image_extension"
+                continue
+            try:
+                raw = archive.read(archive_path)
+            except KeyError:
+                asset["staging_error"] = "archive_member_missing"
+                continue
+            if not raw or len(raw) > 4 * 1024 * 1024:
+                asset["staging_error"] = "image_asset_size_out_of_bounds"
+                continue
+            digest_input = "\\0".join((source_id, str(texture.get("id", "")), archive_path)).encode("utf-8")
+            digest = hashlib.sha256(digest_input).hexdigest()[:20]
+            relative = f"nova-texture-assets/{digest}{suffix}"
+            destination = output_dir / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if not destination.exists():
+                destination.write_bytes(raw)
+            asset["staged_file"] = relative
+            asset["size_bytes"] = len(raw)
+            asset["sha256"] = hashlib.sha256(raw).hexdigest()
+
+
 def multipass_catalog_metadata(xml_root: ET.Element | None) -> list[dict]:
     """Expose every explicit intermediate target to the native adapter's own strict gate.
 
@@ -1967,6 +2009,8 @@ def main() -> int:
                 except (ValueError, TypeError):
                     staged_input_filter = str(input_texture.get("filter") or "Unsupported") if input_texture is not None else None
 
+                texture_specs = texture_catalog_metadata(xml_root, archive_members_by_basename)
+                materialize_texture_assets(archive, texture_specs, out, effect_id)
                 shared_entries.append({
                     "id": manifest["id"],
                     "key": key,
@@ -1984,7 +2028,7 @@ def main() -> int:
                     "shader_file": (key[5:] + ".frag") if effect_id in runnable_source_ids else None,
                     "source_shader_file": staged_shader_file,
                     "passes": staged_passes,
-                    "textures": texture_catalog_metadata(xml_root, archive_members_by_basename),
+                    "textures": texture_specs,
                     "input_filter": (texture_filter_by_id.get("inputImg", "Default")
                                      if effect_id in runnable_source_ids else staged_input_filter),
                     "params": params,
