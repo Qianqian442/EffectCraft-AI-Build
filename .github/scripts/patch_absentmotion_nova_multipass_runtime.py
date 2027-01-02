@@ -305,7 +305,7 @@ def main() -> None:
     patch(kt, 'val skipIfZero: List<String> = emptyList()',
           "data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?)",
           'data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?, val filter: String = "Linear", val skipIfZero: List<String> = emptyList(), val skipIfEqual: List<String> = emptyList(), val skipIfDifferent: List<String> = emptyList())')
-    patch(kt, '"skipIfZero" to p.skipIfZero.joinToString("|")',
+    patch(kt, 'p.skipIfZero.takeIf { it.isNotEmpty() }?.let { "skipIfZero" to it.joinToString("|") }',
           'p.condition?.let { "above" to it.second.toString() }, "filter" to p.filter).toMap())',
           'p.condition?.let { "above" to it.second.toString() }, "filter" to p.filter,\n                    p.skipIfZero.takeIf { it.isNotEmpty() }?.let { "skipIfZero" to it.joinToString("|") },\n                    p.skipIfEqual.takeIf { it.isNotEmpty() }?.let { "skipIfEqual" to it.joinToString("|") },\n                    p.skipIfDifferent.takeIf { it.isNotEmpty() }?.let { "skipIfDifferent" to it.joinToString("|") }).toMap())')
     patch(kt, 'val previousFilter = passFilters[target]',
