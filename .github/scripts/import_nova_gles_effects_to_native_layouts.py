@@ -724,6 +724,19 @@ def run_sksl_checker(binary: Path, files: list[Path], cwd: Path) -> tuple[set[st
     return passed, errors
 
 
+def resolve_entry_shader_filename(entry: dict) -> str:
+    """Prefer generated GLES source, then the preserved original GLSL sidecar."""
+    fallback_key = str(entry.get("key") or ("nova-" + slug(str(entry.get("source_id") or "effect"))))
+    filename = str(
+        entry.get("shader_file")
+        or entry.get("source_shader_file")
+        or (fallback_key[5:] + ".frag")
+    )
+    if not filename or Path(filename).name != filename:
+        raise ValueError("entry has an unsafe source shader filename")
+    return filename
+
+
 def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], list[Path]]:
     catalog = json.loads((catalog_dir / "nova-effects-catalog.json").read_text(encoding="utf-8"))
     shader_dir = catalog_dir / "nova-runnable-shaders"
@@ -734,8 +747,11 @@ def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], l
     for entry in catalog["entries"]:
         if entry.get("execution_class") != "glsl_image_single_pass_candidates" or int(entry.get("pass_count", 0)) != 0:
             continue
-        fallback_key = str(entry.get("key") or ("nova-" + slug(str(entry["source_id"]))))
-        filename = str(entry.get("shader_file") or (fallback_key[5:] + ".frag"))
+        try:
+            filename = resolve_entry_shader_filename(entry)
+        except ValueError as error:
+            rejected.append({"source_id": str(entry.get("source_id", "")), "reason": str(error)})
+            continue
         source_path = shader_dir / filename
         if not source_path.is_file():
             rejected.append({"source_id": str(entry["source_id"]), "reason": "archive shader file missing"})
@@ -891,6 +907,21 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
 
 
 def self_test() -> None:
+    assert resolve_entry_shader_filename({
+        "key": "nova-example", "source_shader_file": "example-source.glsl"
+    }) == "example-source.glsl"
+    assert resolve_entry_shader_filename({
+        "key": "nova-example", "shader_file": "example.frag",
+        "source_shader_file": "example-source.glsl"
+    }) == "example.frag"
+    try:
+        resolve_entry_shader_filename({
+            "key": "nova-example", "source_shader_file": "../outside.glsl"
+        })
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unsafe source shader path must be rejected")
     assert clean_effect_display_label("Nova · 柔光（移植）") == "柔光"
     assert clean_effect_display_label("【第三方】色彩校正") == "色彩校正"
     assert clean_effect_display_label("第三方", "其他") == "其他"
