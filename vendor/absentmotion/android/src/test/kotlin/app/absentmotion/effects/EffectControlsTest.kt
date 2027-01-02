@@ -1,5 +1,6 @@
 package app.absentmotion.effects
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,6 +58,21 @@ class EffectControlsTest {
         assertTrue(runtime.contains("filter=\"Nearest\""))
         assertTrue(runtime.contains("inputFilter=\"Nearest\""))
         assertEquals(2, Regex("<pass ").findAll(runtime).count())
+    }
+
+    @Test fun novaMultipassAcceptsFifteenOrderedIntermediateStages() {
+        val shader = "uniform shader image; half4 main(float2 p) { return image.eval(p); }"
+        val passes = JSONArray()
+        repeat(15) { index ->
+            passes.put(JSONObject().put("target", "buffer$index").put("sksl", shader).put("filter", "Linear"))
+        }
+        val definition = EffectDefinition.parse(JSONObject()
+            .put("id", "multipass-fifteen")
+            .put("category", "blur")
+            .put("sksl", shader)
+            .put("novaMultipass", true)
+            .put("passes", passes))
+        assertEquals(15, definition.passes.size)
     }
 
     @Test fun novaMultipassRejectsUnknownSamplerFilters() {
