@@ -28,6 +28,10 @@ class AeUserAgreementPatchTests(unittest.TestCase):
         self.assertIn("effectcraft_ae_user_agreement(ui.ctx(), &self.session)", patched)
         self.assertIn("ViewportCommand::Close", patched)
         self.assertIn("Ae 用户协议", patched)
+        self.assertIn("隐私政策摘要", patched)
+        self.assertIn("Cloudflare Worker", patched)
+        self.assertIn("数据保留期限", patched)
+        self.assertIn("PBKDF2-SHA256", patched)
         agreement = MODULE.HELPER.split('const AE_USER_AGREEMENT_TEXT: &str = r#"', 1)[1].split('"#;', 1)[0]
         self.assertIn("\n\n", agreement)
         self.assertNotIn(r"\n\n", agreement)
