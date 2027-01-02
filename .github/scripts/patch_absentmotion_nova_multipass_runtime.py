@@ -83,6 +83,9 @@ def main() -> None:
         bool novaMultipass = false;
         std::string inputFilter = "Linear";
         bool blurred = false;""")
+    patch(cpp, 'splitPassIds',
+          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);',
+          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\n                const auto splitPassIds = [](const char* raw) { std::vector<std::string> ids; if (!raw) return ids; std::string current; for (const char* at = raw;; ++at) { if (*at == \'|\' || *at == \'\\0\') { if (!current.empty()) ids.push_back(std::move(current)); current.clear(); if (*at == \'\\0\') break; } else if (!std::isspace(static_cast<unsigned char>(*at))) current.push_back(*at); } return ids; };\n                p.skipIfZero = splitPassIds(c->attr("skipIfZero"));\n                p.skipIfEqual = splitPassIds(c->attr("skipIfEqual"));\n                p.skipIfDifferent = splitPassIds(c->attr("skipIfDifferent"));')
     patch(cpp, 'd.imageFilters[name] = mode',
           '            d.images[name] = std::move(image);',
           '            if (const char* filter = c->attr("filter")) {\n                const std::string mode(filter);\n                if (mode != "Linear" && mode != "Nearest") return "shader error: unsupported image filter";\n                d.imageFilters[name] = mode;\n            }\n            d.images[name] = std::move(image);')
@@ -234,12 +237,12 @@ def main() -> None:
                     }
                     declaredTargets.add(it)
                 }""")
-    patch(kt, 'val filter: String = "Linear"',
+    patch(kt, 'val skipIfZero: List<String> = emptyList()',
           "data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?)",
-          'data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?, val filter: String = "Linear")')
-    patch(kt, '"filter" to p.filter',
-          'p.condition?.let { "above" to it.second.toString() }).toMap())',
-          'p.condition?.let { "above" to it.second.toString() }, "filter" to p.filter).toMap())')
+          'data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?, val filter: String = "Linear", val skipIfZero: List<String> = emptyList(), val skipIfEqual: List<String> = emptyList(), val skipIfDifferent: List<String> = emptyList())')
+    patch(kt, '"skipIfZero" to p.skipIfZero.joinToString("|")',
+          'p.condition?.let { "above" to it.second.toString() }, "filter" to p.filter).toMap())',
+          'p.condition?.let { "above" to it.second.toString() }, "filter" to p.filter,\n                    p.skipIfZero.takeIf { it.isNotEmpty() }?.let { "skipIfZero" to it.joinToString("|") },\n                    p.skipIfEqual.takeIf { it.isNotEmpty() }?.let { "skipIfEqual" to it.joinToString("|") },\n                    p.skipIfDifferent.takeIf { it.isNotEmpty() }?.let { "skipIfDifferent" to it.joinToString("|") }).toMap())')
     patch(kt, 'val previousFilter = passFilters[target]',
           '                EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), condition(p.optJSONObject("when")))',
           '''                val filter = p.optString("filter", "Linear").also {
@@ -250,11 +253,20 @@ def main() -> None:
                     "$key: reused pass target $target changes sampler filter"
                 }
                 passFilters[target] = filter
+                fun conditionIds(field: String, minimum: Int): List<String> =
+                    p.optJSONArray(field)?.let { values ->
+                        List(values.length()) { index -> number(values.getString(index)) }.also {
+                            require(it.size >= minimum) { "$key: pass $target $field requires at least $minimum IDs" }
+                            require(it.distinct().size == it.size) { "$key: pass $target $field contains duplicate IDs" }
+                        }
+                    }.orEmpty()
                 EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8),
-                    condition(p.optJSONObject("when")), filter)''')
-    patch(header, 'std::string target, blur, when, filter;',
-          '        std::string target, blur, when;',
-          '        std::string target, blur, when, filter;')
+                    condition(p.optJSONObject("when")), filter,
+                    conditionIds("skipIfZero", 1), conditionIds("skipIfEqual", 2),
+                    conditionIds("skipIfDifferent", 2))''')
+    patch(header, 'std::vector<std::string> skipIfZero, skipIfEqual, skipIfDifferent;',
+          '        std::string target, blur, when, filter;',
+          '        std::string target, blur, when, filter;\n        std::vector<std::string> skipIfZero, skipIfEqual, skipIfDifferent;')
     patch(cpp, 'p.filter = c->attr("filter")',
           '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);',
           '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\n                if (const char* filter = c->attr("filter")) p.filter = filter;\n                if (!p.filter.empty() && p.filter != "Linear" && p.filter != "Nearest") return "shader error: unsupported pass filter";')
@@ -273,12 +285,15 @@ def main() -> None:
     patch(cpp, 'shrink(name, name == "image"',
           '            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));',
           '            inputs.push_back(shrink(name, name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));')
+    patch(cpp, 'const auto passSkip = [&](const Pass& p)',
+          '    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };',
+          '    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };\n    const auto passSkip = [&](const Pass& p) {\n        const auto v = [&](const std::string& id) { return Value(e, &d.defaults, id, 0, t, 0); };\n        if (std::any_of(p.skipIfZero.begin(), p.skipIfZero.end(), [&](const std::string& id) { return std::abs(v(id)) <= 1e-12f; })) return true;\n        if (p.skipIfEqual.size() >= 2) { const float first = v(p.skipIfEqual.front()); if (std::all_of(p.skipIfEqual.begin() + 1, p.skipIfEqual.end(), [&](const std::string& id) { return std::abs(v(id) - first) <= 1e-9f; })) return true; }\n        if (p.skipIfDifferent.size() >= 2) { const float first = v(p.skipIfDifferent.front()); if (std::any_of(p.skipIfDifferent.begin() + 1, p.skipIfDifferent.end(), [&](const std::string& id) { return std::abs(v(id) - first) > 1e-9f; })) return true; }\n        return false;\n    };')
     patch(cpp, 'bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;',
           '            buffers[p.target] = std::move(out);',
           '            buffers[p.target] = std::move(out);\n            bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;')
-    patch(cpp, 'run(p.shader, f, buffers, p.downsample, bufferFilters)',
-          '            if (p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample));',
-          '            if (p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample, bufferFilters));')
+    patch(cpp, 'passSkip(p)',
+          '            if (!on(p.when, p.above)) {',
+          '            if (!on(p.when, p.above) || passSkip(p)) {')
     patch(cpp, 'run(d.shader, f, buffers, 1, bufferFilters)',
           '        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1));',
           '        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1, bufferFilters));')
@@ -287,6 +302,13 @@ def main() -> None:
           '                         int down, const std::map<std::string, std::string>& textureFilters) {')
     checks = (
         (kt, 'val filter: String = "Linear"'),
+        (kt, 'val skipIfZero: List<String> = emptyList()'),
+        (kt, '"skipIfZero" to p.skipIfZero.joinToString("|")'),
+        (kt, 'conditionIds("skipIfEqual", 2)'),
+        (header, 'std::vector<std::string> skipIfZero, skipIfEqual, skipIfDifferent;'),
+        (cpp, 'p.skipIfDifferent = splitPassIds(c->attr("skipIfDifferent"))'),
+        (cpp, 'const auto passSkip = [&](const Pass& p)'),
+
         (kt, 'val inputFilter: String = "Linear"'),
         (kt, 'val imageFilters: Map<String, String> = emptyMap()'),
         (kt, 'imageFilters[name]?.let { put("filter", it) }'),
