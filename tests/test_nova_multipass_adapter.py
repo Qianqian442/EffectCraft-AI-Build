@@ -196,6 +196,8 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
             root_shader = (work_dir / graph["candidate"]).read_text(encoding="utf-8")
             stage_shader = (work_dir / graph["passes"][0]["candidate"]).read_text(encoding="utf-8")
             self.assertIn("uniform shader patternTex;", root_shader)
+            self.assertIn("uniform float strength;", root_shader)
+            self.assertNotRegex(root_shader, r"\\bsampler2D\\b")
             self.assertIn("uniform float2 novaTextureSize_patternTex;", root_shader)
             self.assertIn("patternTex.eval((acScreenNorm) * novaTextureSize_patternTex)", root_shader)
             self.assertIn("int2(novaTextureSize_patternTex)", root_shader)
