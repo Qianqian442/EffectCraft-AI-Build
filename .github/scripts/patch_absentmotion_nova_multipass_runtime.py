@@ -310,7 +310,7 @@ def main() -> None:
     checks = (
         (kt, 'val filter: String = "Linear"'),
         (kt, 'val skipIfZero: List<String> = emptyList()'),
-        (kt, '"skipIfZero" to p.skipIfZero.joinToString("|")'),
+        (kt, 'p.skipIfZero.takeIf { it.isNotEmpty() }?.let { "skipIfZero" to it.joinToString("|") }'),
         (kt, 'conditionIds("skipIfEqual", 2)'),
         (header, 'std::vector<std::string> skipIfZero, skipIfEqual, skipIfDifferent;'),
         (cpp, 'p.skipIfDifferent = splitPassIds(c->attr("skipIfDifferent"))'),
