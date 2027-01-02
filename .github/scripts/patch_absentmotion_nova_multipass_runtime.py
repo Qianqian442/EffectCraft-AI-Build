@@ -166,9 +166,6 @@ def main() -> None:
                 if (!d.novaMultipass) inputs.push_back(p.target);
                 d.passes.push_back(std::move(p));
             }""")
-    patch(cpp, 'splitPassIds',
-          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);',
-          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\n                const auto splitPassIds = [](const char* raw) { std::vector<std::string> ids; if (!raw) return ids; std::string current; for (const char* at = raw;; ++at) { if (*at == \'|\' || *at == \'\\0\') { if (!current.empty()) ids.push_back(std::move(current)); current.clear(); if (*at == \'\\0\') break; } else if (!std::isspace(static_cast<unsigned char>(*at))) current.push_back(*at); } return ids; };\n                p.skipIfZero = splitPassIds(c->attr("skipIfZero"));\n                p.skipIfEqual = splitPassIds(c->attr("skipIfEqual"));\n                p.skipIfDifferent = splitPassIds(c->attr("skipIfDifferent"));')
     patch(cpp, "// Nova initializes every declared intermediate buffer to the original",
           """        std::map<std::string, sk_sp<SkImageFilter>> buffers;
         for (const Pass& p : d.passes) {
@@ -212,6 +209,15 @@ def main() -> None:
             buffers[p.target] = std::move(out);
             bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;
         }""")
+    patch(cpp, 'p.filter = c->attr("filter")',
+          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);',
+          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\n                if (const char* filter = c->attr("filter")) p.filter = filter;\n                if (!p.filter.empty() && p.filter != "Linear" && p.filter != "Nearest") return "shader error: unsupported pass filter";')
+    # Sampling state belongs to the current buffer contents, not to the last
+    # pass that happens to mention a target name. The map is created per round
+    # and updated only after a pass actually writes that target.
+    patch(cpp, 'splitPassIds',
+          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);',
+          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\n                const auto splitPassIds = [](const char* raw) { std::vector<std::string> ids; if (!raw) return ids; std::string current; for (const char* at = raw;; ++at) { if (*at == \'|\' || *at == \'\\0\') { if (!current.empty()) ids.push_back(std::move(current)); current.clear(); if (*at == \'\\0\') break; } else if (!std::isspace(static_cast<unsigned char>(*at))) current.push_back(*at); } return ids; };\n                p.skipIfZero = splitPassIds(c->attr("skipIfZero"));\n                p.skipIfEqual = splitPassIds(c->attr("skipIfEqual"));\n                p.skipIfDifferent = splitPassIds(c->attr("skipIfDifferent"));')
     patch(cpp, 'd.novaMultipass || !d.images.empty()',
           """        if ((added || !d.images.empty()) && !reads(*shader)) return "shader error: unknown shader input";""",
           """        if ((added || d.novaMultipass || !d.images.empty()) && !reads(*shader)) return "shader error: unknown shader input";""")
@@ -274,12 +280,6 @@ def main() -> None:
     patch(header, 'std::vector<std::string> skipIfZero, skipIfEqual, skipIfDifferent;',
           '        std::string target, blur, when, filter;',
           '        std::string target, blur, when, filter;\n        std::vector<std::string> skipIfZero, skipIfEqual, skipIfDifferent;')
-    patch(cpp, 'p.filter = c->attr("filter")',
-          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);',
-          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\n                if (const char* filter = c->attr("filter")) p.filter = filter;\n                if (!p.filter.empty() && p.filter != "Linear" && p.filter != "Nearest") return "shader error: unsupported pass filter";')
-    # Sampling state belongs to the current buffer contents, not to the last
-    # pass that happens to mention a target name. The map is created per round
-    # and updated only after a pass actually writes that target.
     patch(cpp, 'const SkSamplingOptions& imageSampling',
           '                b.child(child.name) = image->makeShader(SkTileMode::kRepeat, SkTileMode::kRepeat, linear, &unit);',
           '                const auto filter = d.imageFilters.find(name);\n                const SkSamplingOptions& imageSampling = filter != d.imageFilters.end() && filter->second == "Nearest" ? nearest : linear;\n                b.child(child.name) = image->makeShader(SkTileMode::kRepeat, SkTileMode::kRepeat, imageSampling, &unit);')
