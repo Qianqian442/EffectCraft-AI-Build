@@ -1372,6 +1372,15 @@ void main() {
         assert len(graph["passes"]) == 2 and len(stage_files) == 3, (graph, stage_files)
         assert graph["passes"][0]["filter"] == "Linear"
         assert graph["passes"][1]["filter"] == "Nearest", graph["passes"]
+        nearest_input_entry = dict(entry, source_id="nova.effect.test.nearest-input", input_filter="Nearest")
+        nearest_input_graph, _ = convert_multipass_entry(nearest_input_entry, shader_dir, work_dir)
+        assert len(nearest_input_graph["passes"]) == 2
+        default_input_entry = dict(entry, source_id="nova.effect.test.default-input", input_filter="Default")
+        try:
+            convert_multipass_entry(default_input_entry, shader_dir, work_dir)
+            raise AssertionError("default input filtering must remain gated")
+        except ValueError as error:
+            assert "Linear or Nearest" in str(error)
         # Every child sampler is downsampled by the current pass factor;
         # AM's size uniform carries the same pass-local dimensions.
         texture_size_shader = glsl.replace(
