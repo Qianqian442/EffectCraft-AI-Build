@@ -135,6 +135,9 @@ def main() -> None:
             }
             buffers[p.target] = std::move(out);
         }""")
+    patch(kt, "require(list.length() <= 15)",
+          """            require(list.length() <= 8) { "$key: too many passes" }""",
+          """            require(list.length() <= 15) { "$key: too many passes" }""")
     patch(kt, 'val filter: String = "Linear"',
           "data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?)",
           'data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?, val filter: String = "Linear")')
