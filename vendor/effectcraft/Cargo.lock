@@ -1502,6 +1502,7 @@ name = "effectcraft-effects"
 version = "0.21.1"
 dependencies = [
  "chrono",
+ "image",
  "effectcraft-color",
  "effectcraft-geom",
  "effectcraft-keyframe",
