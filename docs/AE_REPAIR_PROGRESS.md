@@ -134,3 +134,25 @@
     - Ae APK 构建：https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/53338493668
   - 当前没有设备预览与真实视频导出证据，因此没有将任何新增效果计为可运行；1,852 项仍不得视为完成。
   - 没有执行反编译检查。
+
+
+### Step 0007 — 初始 Buffer sampler 语义测试与 APK 运行时产物复用
+
+- 日期：2027-01-03；执行者：ChatGPT；分支：`Qianqian442-patch-1`
+- 新提交：
+  - `9dfc38ac7b283fdc453ed9d17275440112a0249b`：抽出 `nova_initial_buffer_filters` 与 `nova_requires_float_fbo`，供 GLES 执行器使用。
+  - `cfee21161f2920875f3f1b0e579cc8bf11f0f32d`：回归测试夹具改为 static 生命周期，避免在 `&'static` 运行时结构中引用栈上数组。
+- 源码处理：
+  - 增加测试：不同 Buffer sampler 滤波模式分别产生独立初始输入纹理；仅当 highp Buffer 是某个 Pass 的实际写入目标时才要求 float FBO。
+  - 当前 inputImg 的 RGBA32F 输入本身不再因为没有 float color attachment 而被错误拒绝；高精度图像资源仍因当前上传路径为 RGBA8 而 fail closed。
+  - 保留 per-filter 输入纹理的显存预算以及 RGBA32F 缺少 Linear 过滤扩展时的 fail-closed 检查。
+- APK 构建优化：
+  - 确认旧 run `52939311910` 中 Box64、Box86、FEXCore、QEMU、AEX 五个 runtime 构建 job 全部 completed/success，五类 artifact 均未过期。
+  - 本次提交信息包含 `[reuse-runtime-artifacts]`，主 APK workflow 的复用逻辑已使五个 runtime 构建 job 显示 skipped；主 build job 会按 workflow 规则从 run `52939311910` 下载五类已验证产物，并重建当前 Ae APK。
+- 最新 Actions（当前 commit `cfee21161f2920875f3f1b0e579cc8bf11f0f32d`）：
+  - APK workflow：https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/53338997438（queued；runtime build jobs skipped，三个 validation jobs 排队；APK build job 尚未启动）。
+  - Native renderer Rust tests：https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/53338997436（in progress）。
+  - Nova integration：https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/53338997256（in progress）。
+  - Nova adapter contract：https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/53338997325（pending）。
+  - AbsentMotion compile：https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/53338997306（pending）。
+- 当前结论：复用链路已生效，但最新 renderer 单测、适配器合同和 APK 尚未完成；不记为通过。没有设备预览/视频导出证据，不新增可运行效果数量。未进行反编译检查。
