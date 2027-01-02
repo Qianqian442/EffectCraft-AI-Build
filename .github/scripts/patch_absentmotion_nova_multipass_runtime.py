@@ -33,10 +33,14 @@ def main() -> None:
     patch(kt, 'if (novaMultipass) "novaMultipass" to "true" else null',
           """        condition?.let { "when" to it.first }, condition?.let { "above" to it.second.toString() }).toMap(),""",
           """        condition?.let { "when" to it.first }, condition?.let { "above" to it.second.toString() },
-        if (novaMultipass) "novaMultipass" to "true" else null).toMap(),""")
+        if (novaMultipass) "novaMultipass" to "true" else null,
+        if (novaMultipass) "inputFilter" to inputFilter else null).toMap(),""")
     patch(kt, 'novaMultipass = json.optBoolean("novaMultipass", false)',
           """                passes = stages.passes, images = stages.images, repeat = stages.repeat, condition = stages.condition,""",
           """                passes = stages.passes, novaMultipass = json.optBoolean("novaMultipass", false),
+                inputFilter = json.optString("inputFilter", "Linear").also {
+                    require(it in setOf("Default", "Linear", "Nearest")) { "$key: unsupported input texture filter $it" }
+                },
                 images = stages.images, repeat = stages.repeat, condition = stages.condition,""")
     patch(header, "bool novaMultipass = false;",
           """        std::string repeat, when;
@@ -45,6 +49,7 @@ def main() -> None:
           """        std::string repeat, when;
         float above = 0;
         bool novaMultipass = false;
+        std::string inputFilter = "Linear";
         bool blurred = false;""")
     patch(cpp, 'd.novaMultipass = root->attr("novaMultipass")',
           """        if (added) {
@@ -70,6 +75,14 @@ def main() -> None:
         // the explicit XML marker must enable their native pass graph as well.
         d.novaMultipass = root->attr("novaMultipass") && std::strcmp(root->attr("novaMultipass"), "true") == 0;
         if (added || d.novaMultipass) {
+            if (d.novaMultipass) {
+                if (const char* filter = root->attr("inputFilter")) {
+                    d.inputFilter = filter;
+                    if (d.inputFilter != "Default" && d.inputFilter != "Linear" && d.inputFilter != "Nearest") {
+                        return "shader error: unsupported Nova input texture filter";
+                    }
+                }
+            }
             // Nova permits forward references between declared buffers. Only its
             // explicitly tagged definitions get this behavior; existing AM pass
             // definitions retain their original sequential-input contract.
@@ -215,7 +228,7 @@ def main() -> None:
     # and updated only after a pass actually writes that target.
     patch(cpp, 'textureFilters.find(name)',
           '        const auto shrink = [&](sk_sp<SkImageFilter> x) { return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), linear, std::move(x)) : x; };',
-          '        const auto shrink = [&](const std::string& name, sk_sp<SkImageFilter> x) { const auto it = textureFilters.find(name); const bool nearest = it != textureFilters.end() && it->second == "Nearest"; const SkSamplingOptions sampling(nearest ? SkFilterMode::kNearest : SkFilterMode::kLinear); return down > 1 || nearest ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x)) : x; };')
+          '        const auto shrink = [&](const std::string& name, sk_sp<SkImageFilter> x) { const auto it = textureFilters.find(name); const bool nearest = (name == "image" && d.inputFilter == "Nearest") || (it != textureFilters.end() && it->second == "Nearest"); const SkSamplingOptions sampling(nearest ? SkFilterMode::kNearest : SkFilterMode::kLinear); return down > 1 || nearest ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x)) : x; };')
     patch(cpp, 'shrink(name, name == "image"',
           '            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));',
           '            inputs.push_back(shrink(name, name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));')
@@ -233,6 +246,11 @@ def main() -> None:
           '                         int down, const std::map<std::string, std::string>& textureFilters) {')
     checks = (
         (kt, 'val filter: String = "Linear"'),
+        (kt, 'if (novaMultipass) "inputFilter" to inputFilter else null'),
+        (kt, 'inputFilter = json.optString("inputFilter", "Linear")'),
+        (header, 'std::string inputFilter = "Linear";'),
+        (cpp, 'd.inputFilter = filter'),
+        (cpp, 'name == "image" && d.inputFilter == "Nearest"'),
         (kt, '"filter" to p.filter'),
         (cpp, 'SkFilterMode::kNearest'),
         (cpp, 'return down > 1 || nearest ? SkImageFilters::MatrixTransform'),
