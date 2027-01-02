@@ -1202,6 +1202,13 @@ def norm(value: str) -> str:
 def slug(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-") or "other"
 
+
+def staged_source_shader_filename(key: str) -> str:
+    """Return a collision-safe temporary filename for a source shader."""
+    if not key.startswith("nova-") or Path(key).name != key or len(key) <= 5:
+        raise ValueError("invalid normalized Nova catalogue key for source shader staging")
+    return key[5:] + "-source.glsl"
+
 def number(value: str | None, fallback: float) -> float:
     if value is None or value.strip() == "":
         return fallback
@@ -1734,6 +1741,16 @@ def main() -> int:
                 else:
                     catalog_only_manifests.append(rust_raw(manifest_json))
 
+                staged_shader_file = None
+                if source_impl == "glsl" and shader_source:
+                    # Preserve every existing GLSL source in the temporary adapter
+                    # workspace, even when this builder's narrower GLES allowlist
+                    # rejects it. Source presence alone never enables rendering.
+                    shader_dir = out / "nova-runnable-shaders"
+                    shader_dir.mkdir(parents=True, exist_ok=True)
+                    staged_shader_file = staged_source_shader_filename(key)
+                    (shader_dir / staged_shader_file).write_text(shader_source, encoding="utf-8")
+
                 shared_entries.append({
                     "id": manifest["id"],
                     "key": key,
@@ -1749,6 +1766,12 @@ def main() -> int:
                     "pass_count": pass_count,
                     "execution_class": execution_class,
                     "shader_file": (key[5:] + ".frag") if effect_id in runnable_source_ids else None,
+                    "source_shader_available": bool(shader_source),
+                    "source_shader_file": staged_shader_file,
+                    "shader_adapter_state": (
+                        "gles-runtime-generated" if effect_id in runnable_source_ids
+                        else ("source-present-pending-adapter" if shader_source else "source-shader-missing")
+                    ),
                     "params": params,
                     "status": "pending",
                 })
@@ -1833,6 +1856,13 @@ def main() -> int:
         "runnable_multipass_source_ids": runnable_multipass_source_ids,
         "runnable_single_pass_effects": len(runnable_manifests) - len(runnable_multipass_source_ids),
         "runnable_multipass_effects": len(runnable_multipass_source_ids),
+        "source_shader_effects": sum(1 for entry in shared_entries if entry.get("source_shader_available")),
+        "source_shader_files_staged": sum(1 for entry in shared_entries if entry.get("source_shader_file")),
+        "source_shader_missing_effects": sum(1 for entry in shared_entries if not entry.get("source_shader_available")),
+        "source_shader_pending_adapter_effects": sum(
+            1 for entry in shared_entries
+            if entry.get("source_shader_available") and not entry.get("shader_file")
+        ),
         "discoverable_effect_entries": len(catalog_only_manifests) + len(runnable_manifests),
         "excluded_controller_effects": len(excluded_controllers),
         "excluded_controller_ids": [item["id"] for item in excluded_controllers],
