@@ -26,7 +26,7 @@ on:
       - '.github/workflows/validate-absentmotion-cpp-runtime.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: nova-am-cpp-runtime-${{ github.ref }}
@@ -112,6 +112,31 @@ jobs:
           cargo check -p effectcraft-effects --target aarch64-linux-android
           echo "Cargo.lock changes required by the Android target graph:"
           git diff -- Cargo.lock
+      - name: Persist Android-resolved workspace lockfile to the PR branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin "$HEAD_BRANCH"
+          if [ "$(git rev-parse "origin/$HEAD_BRANCH")" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "PR head advanced during validation; refusing to write a stale Cargo.lock."
+            exit 0
+          fi
+          cp vendor/effectcraft/Cargo.lock "$RUNNER_TEMP/Cargo.lock.android"
+          git checkout -B "$HEAD_BRANCH" "origin/$HEAD_BRANCH"
+          cp "$RUNNER_TEMP/Cargo.lock.android" vendor/effectcraft/Cargo.lock
+          git add vendor/effectcraft/Cargo.lock
+          if git diff --cached --quiet; then
+            echo "Cargo.lock already matches the Android-resolved workspace graph."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update EffectCraft workspace lockfile for Android runtime validation"
+          git push origin "HEAD:$HEAD_BRANCH"
+
       - name: Compile the patched Kotlin effect definitions
         run: |
           set -euo pipefail
