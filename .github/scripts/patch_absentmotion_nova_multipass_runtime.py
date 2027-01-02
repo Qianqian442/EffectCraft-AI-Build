@@ -132,7 +132,7 @@ def main() -> None:
                     const std::string name(target);
                     if (name == "image" || name == "backdrop" || d.images.count(name)) return "shader error: bad pass";
                     const char* rawFilter = c->attr("filter");
-                    const std::string textureFilter = rawFilter ? rawFilter : "Default";
+                    const std::string textureFilter = rawFilter ? rawFilter : "Linear";
                     if (textureFilter != "Default" && textureFilter != "Linear" && textureFilter != "Nearest") return "shader error: unsupported pass filter";
                     const auto previousFilter = declaredFilters.find(name);
                     if (previousFilter != declaredFilters.end() && previousFilter->second != textureFilter)
@@ -189,7 +189,7 @@ def main() -> None:
                 buffers.emplace(p.target, f);
                 // Even before its first write, a declared Nova buffer has the
                 // sampler mode from its texture declaration.
-                bufferFilters.emplace(p.target, p.filter.empty() ? "Default" : p.filter);
+                bufferFilters.emplace(p.target, p.filter.empty() ? "Linear" : p.filter);
             }
         }
         for (const Pass& p : d.passes) {
@@ -207,7 +207,7 @@ def main() -> None:
                                     f, bounds);
             }
             buffers[p.target] = std::move(out);
-            bufferFilters[p.target] = p.filter.empty() ? "Default" : p.filter;
+            bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;
         }""")
     patch(cpp, 'textureFilters.find(name)',
           """    const auto run = [&](const sk_sp<SkRuntimeEffect>& shader, const sk_sp<SkImageFilter>& input, const std::map<std::string, sk_sp<SkImageFilter>>& buffers,
@@ -227,7 +227,7 @@ def main() -> None:
                 if (d.inputFilter == "Nearest") sampling = &nearest;
             } else {
                 const auto filter = textureFilters.find(name);
-                if (filter != textureFilters.end() && (filter->second == "Nearest" || filter->second == "Default")) sampling = &nearest;
+                if (filter != textureFilters.end() && (filter->second == "Nearest")) sampling = &nearest;
             }
             names.push_back(child.name);
             inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr,
@@ -365,14 +365,14 @@ def main() -> None:
         (cpp, 'SkFilterMode::kNearest'),
         (cpp, 'return down > 1 || forceSampling'),
         (cpp, 'std::map<std::string, std::string> bufferFilters;'),
-        (cpp, 'bufferFilters.emplace(p.target, p.filter.empty() ? "Default" : p.filter);'),
+        (cpp, 'bufferFilters.emplace(p.target, p.filter.empty() ? "Linear" : p.filter);'),
         (cpp, 'std::map<std::string, std::string> declaredFilters;'),
-        (cpp, 'const std::string textureFilter = rawFilter ? rawFilter : "Default";'),
+        (cpp, 'const std::string textureFilter = rawFilter ? rawFilter : "Linear";'),
         (cpp, 'textureFilter != "Default" && textureFilter != "Linear"'),
         (cpp, 'inconsistent pass filter for buffer'),
         (cpp, 'run(p.shader, f, buffers, p.downsample, bufferFilters)'),
         (cpp, 'run(d.shader, f, buffers, 1, bufferFilters)'),
-        (cpp, 'filter->second == "Nearest" || filter->second == "Default"'),
+        (cpp, 'filter->second == "Nearest"'),
         (cpp, 'textureFilters.find(name)'),
         (header, 'std::string target, blur, when, filter;'),
         (kt, "novaMultipass = json.optBoolean"),
