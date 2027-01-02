@@ -463,11 +463,18 @@ impl GlesState {
             }
             (scaled_dimension(width, pass.scale), scaled_dimension(height, pass.scale))
         }).collect();
+        let image_dimensions: Vec<(u32, u32)> = definition.textures.iter().filter_map(|texture| {
+            match texture.source {
+                TextureSource::Image(_) => Some((texture.width, texture.height)),
+                TextureSource::Buffer => None,
+            }
+        }).collect();
         let bytes_per_pixel = if self.float_fbo { 16 } else { 4 };
         if !super::nova_texture_allocation_is_safe(
             width,
             height,
             &pass_dimensions,
+            &image_dimensions,
             bytes_per_pixel,
         ) {
             return Err(
