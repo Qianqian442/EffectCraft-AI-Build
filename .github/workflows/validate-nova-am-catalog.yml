@@ -96,8 +96,8 @@ jobs:
           name: nova-source-catalogue-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/nova-catalog/nova-effects-catalog.json
-            ${{ runner.temp }}/nova-catalog/nova-metadata-report.json
-            ${{ runner.temp }}/nova-catalog/nova-execution-plan.json
+            ${{ runner.temp }}/nova-catalog/nova-import-report.json
+            ${{ runner.temp }}/nova-catalog/nova-effect-execution-plan.json
             ${{ runner.temp }}/nova-catalog/nova-runnable-shaders/
             ${{ runner.temp }}/nova-catalog/nova-texture-assets/
           if-no-files-found: warn
