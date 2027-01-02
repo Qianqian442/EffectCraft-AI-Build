@@ -1742,7 +1742,7 @@ def main() -> int:
                     catalog_only_manifests.append(rust_raw(manifest_json))
 
                 staged_shader_file = None
-                if source_impl == "glsl" and shader_source:
+                if shader_source:
                     # Preserve every existing GLSL source in the temporary adapter
                     # workspace, even when this builder's narrower GLES allowlist
                     # rejects it. Source presence alone never enables rendering.
