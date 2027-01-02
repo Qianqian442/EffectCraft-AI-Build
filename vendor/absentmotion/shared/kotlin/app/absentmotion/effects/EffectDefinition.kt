@@ -90,7 +90,10 @@ data class EffectParam(
     }
 }
 
-data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?)
+data class EffectPass(
+    val target: String, val sksl: String?, val blur: String?, val downsample: Int,
+    val filter: String = "Linear", val condition: Pair<String, Float>?,
+)
 
 data class EffectShortcut(val key: String, val name: String, val description: String, val since: String? = null, val also: List<String> = emptyList())
 
@@ -194,7 +197,7 @@ data class EffectDefinition(
         params.map { XmlNode("param", mapOf("name" to it.id, "value" to it.missingDefault)) } +
             passes.map { p ->
                 XmlNode("pass", listOfNotNull("target" to p.target, p.sksl?.let { "sksl" to it }, p.blur?.let { "blur" to it }, "downsample" to "${p.downsample}",
-                    p.condition?.let { "when" to it.first }, p.condition?.let { "above" to it.second.toString() }).toMap())
+                    "filter" to p.filter, p.condition?.let { "when" to it.first }, p.condition?.let { "above" to it.second.toString() }).toMap())
             } +
             images.map { (name, png) -> XmlNode("image", mapOf("name" to name, "png" to png)) }).toXml()
 
@@ -266,7 +269,9 @@ data class EffectDefinition(
                 val raw = p.opt("blur")
                 val blur = if (raw is Number) raw.toDouble().also { require(it.isFinite()) { "$key: pass $target blur" } }.toString() else (raw as? String)?.let(::number)
                 require((sksl == null) != (blur == null) && (sksl?.toByteArray()?.size ?: 0) <= 64 * 1024) { "$key: pass $target needs one shader or blur" }
-                EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), condition(p.optJSONObject("when")))
+                val filter = p.optString("filter", "Linear")
+                require(filter in setOf("Default", "Linear", "Nearest")) { "$key: pass $target has unsupported texture filter $filter" }
+                EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), filter, condition(p.optJSONObject("when")))
             }
             return Stages(passes, pictures, json.optString("repeat").takeIf { it.isNotBlank() }?.let(::number), condition(json.optJSONObject("when")))
         }
