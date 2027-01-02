@@ -79,6 +79,7 @@ jobs:
       - name: Compile the patched Kotlin effect definitions
         run: |
           set -euo pipefail
+          cd absentmotion
           ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace
 
       - name: Fetch pinned Skia headers and source dependencies
