@@ -2219,7 +2219,7 @@ def main() -> int:
                 # to the dedicated AM compiler gate, even when this builder's
                 # narrower GLES allowlist declines the effect.
                 staged_shader_file = None
-                if source_impl == "glsl" and shader_source:
+                if shader_source:
                     # Keep every existing source shader available to the separate
                     # AM SkSL adapter, including rows rejected by this builder's
                     # narrower GLES allowlist. These temporary inputs are not
