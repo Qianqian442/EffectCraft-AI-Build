@@ -1140,7 +1140,9 @@ def auto_gles_multipass_candidate_rejection_reason(
         }
         for node in textures:
             texture_runtime_dimensions(node)
-            texture_runtime_filter(node)
+            sampling = texture_runtime_filter(node)
+            if sampling == "Default":
+                return "implicit_input_filter" if node is input_nodes[0] else "implicit_buffer_filter"
             texture_runtime_requires_float(node)
     except (ValueError, TypeError):
         return "invalid_texture_metadata"
