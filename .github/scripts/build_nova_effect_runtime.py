@@ -1073,15 +1073,15 @@ def auto_gles_candidate_rejection_reason(
     return "unknown_gles_candidate_rejection"
 
 
-def is_auto_gles_multipass_candidate(
+def auto_gles_multipass_candidate_rejection_reason(
     effect_id: str,
     source_stage: str,
     source_impl: str,
     pass_count: int,
     xml_root: ET.Element | None,
     shader_source: str,
-) -> bool:
-    """Strict adapter gate for bounded 2–16-pass, single-content/single-buffer GLES chains."""
+) -> str | None:
+    """Return a precise rejection reason for the bounded Nova multipass adapter."""
     if (
         source_stage != "image"
         or source_impl != "glsl"
@@ -1091,7 +1091,7 @@ def is_auto_gles_multipass_candidate(
         or xml_root is None
         or xml_root.get("catalog", "true").strip().lower() == "false"
     ):
-        return False
+        return "not_bounded_image_glsl_graph"
 
     shader_source = normalize_gles_host_symbols(strip_glsl_comments(shader_source))
     params_node = xml_root.find("params")
@@ -1102,20 +1102,20 @@ def is_auto_gles_multipass_candidate(
         if node.tag.lower() not in ("texture", "section", "tip")
     ]
     if len(textures) < 2:
-        return False
+        return "too_few_textures"
 
     texture_ids = [node.get("id", "") for node in textures]
     if (
         len(set(texture_ids)) != len(texture_ids)
         or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in texture_ids)
     ):
-        return False
+        return "invalid_or_duplicate_texture_ids"
     input_nodes = [node for node in textures if node.get("id") == "inputImg"]
     buffer_nodes = [node for node in textures if node.get("id") != "inputImg"]
     if len(input_nodes) != 1 or texture_source_type(input_nodes[0]) != "content":
-        return False
+        return "missing_or_invalid_content_input"
     if not buffer_nodes or any(texture_source_type(node) != "buffer" for node in buffer_nodes):
-        return False
+        return "missing_or_invalid_buffer_texture"
 
     # The executor supports one content input, bounded scaled/fixed-size
     # intermediate buffers, and nearest/linear filtering. Layer/history/image/file
@@ -1126,14 +1126,14 @@ def is_auto_gles_multipass_candidate(
     }
     for node in textures:
         if node.get("src") and node.get("srcType") and node.get("src") != node.get("srcType"):
-            return False
+            return "conflicting_texture_source_attributes"
         if set(node.attrib) - allowed_texture_attrs:
-            return False
+            return "unsupported_texture_attributes"
     try:
         if texture_runtime_scale(input_nodes[0]) != 1.0:
-            return False
+            return "invalid_input_texture_scale"
         if texture_runtime_dimensions(input_nodes[0]) != (0, 0):
-            return False
+            return "fixed_size_content_input_unsupported"
         texture_scales = {
             node.get("id", ""): texture_runtime_scale(node)
             for node in buffer_nodes
@@ -1143,15 +1143,15 @@ def is_auto_gles_multipass_candidate(
             texture_runtime_filter(node)
             texture_runtime_requires_float(node)
     except (ValueError, TypeError):
-        return False
+        return "invalid_texture_metadata"
 
     passes_node = xml_root.find("passes")
     pass_nodes = list(passes_node) if passes_node is not None else []
     if len(pass_nodes) < 2 or len(pass_nodes) != pass_count:
-        return False
+        return "pass_count_mismatch"
     allowed_pass_attrs = {"target", "skipIfZero", "skipIfEqual", "skipIfDifferent"}
     if any(set(node.attrib) - allowed_pass_attrs for node in pass_nodes):
-        return False
+        return "unsupported_pass_attributes"
     buffer_ids = {node.get("id") for node in buffer_nodes}
     pass_targets = []
     for index, pass_node in enumerate(pass_nodes):
@@ -1160,41 +1160,41 @@ def is_auto_gles_multipass_candidate(
             if value.strip()
         ]
         if len(targets) > 1:
-            return False
+            return "multiple_pass_targets"
         target = targets[0] if targets else ""
         if index == len(pass_nodes) - 1:
             if target:
-                return False
+                return "final_pass_must_be_untargeted"
         elif target not in buffer_ids:
-            return False
+            return "pass_targets_must_name_declared_buffers"
         pass_targets.append(target)
     if set(pass_targets[:-1]) != buffer_ids:
-        return False
+        return "not_all_intermediate_buffers_written"
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
-        return False
+        return "unsupported_control_type"
     control_ids = [node.get("id") for node in controls]
     if (
         any(not ident or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ident) for ident in control_ids)
         or len(set(control_ids)) != len(control_ids)
     ):
-        return False
+        return "invalid_or_duplicate_control_id"
 
     if "acPass" not in shader_source:
-        return False
+        return "shader_missing_acpass"
     if re.search(r"\buniform\b", shader_source):
-        return False
+        return "source_uniforms_not_supported"
     if re.search(r"^\s*#(?:version|extension)\b", shader_source, re.MULTILINE):
-        return False
+        return "shader_version_or_extension_not_supported"
     if re.search(r"\bvs_(?:COLOR\d+|TEXCOORD[1-9]\d*)\b", shader_source):
-        return False
+        return "mesh_vertex_attribute_not_supported"
     if re.search(r"\bhlslcc_mtx[A-Za-z0-9_]*\b", shader_source):
-        return False
+        return "unity_matrix_dependency"
     if re.search(r"\b(?:samplerCube|sampler2DArray|imageStore|imageLoad)\b", shader_source):
-        return False
+        return "cubemap_array_or_image_store_not_supported"
 
     host_tokens = unresolved_gles_host_tokens(shader_source)
     if host_tokens - set(GLSL_HOST_UNIFORMS) - {"acScreenNorm"}:
-        return False
+        return "unsupported_host_uniform"
     sampler_calls = set(re.findall(
         r"\b(?:texture|textureLod|textureGrad|textureGather|texelFetch|textureSize)\s*\(\s*([A-Za-z_]\w*)\s*,",
         shader_source,
@@ -1208,10 +1208,10 @@ def is_auto_gles_multipass_candidate(
     )
     sampler_type_count = len(re.findall(r"\bsampler2D\b", shader_source))
     if sampler_type_count != len(sampler_parameter_names):
-        return False
+        return "sampler_function_signature_mismatch"
     allowed_sampler_names = set(texture_ids) | set(sampler_parameter_names)
     if not sampler_calls or sampler_calls - allowed_sampler_names:
-        return False
+        return "undeclared_or_missing_sampler"
     for sampler_name in texture_ids:
         for call in re.finditer(
             rf"\b(?:texture|textureLod|textureGrad|textureGather|texelFetch)\s*\(\s*{re.escape(sampler_name)}\s*,([^;]+?)\)",
@@ -1219,7 +1219,7 @@ def is_auto_gles_multipass_candidate(
         ):
             coordinate = call.group(1)
             if re.search(r"\bvec[34]\s*\(|\.(?:xyz|xyzw|zyx|xzy|yzx|yzw|wzyx)\b", coordinate):
-                return False
+                return "unsupported_texture_coordinate_shape"
 
     declared_private = set(re.findall(
         r"\b(?:float|int|uint|bool|vec[234]|ivec[234]|uvec[234]|bvec[234]|mat[234])\s+(_[A-Za-z]\w*)",
@@ -1231,8 +1231,21 @@ def is_auto_gles_multipass_candidate(
         - declared_private - macro_private - set(control_ids)
     )
     if unknown_private:
-        return False
-    return True
+        return "unknown_private_shader_symbol"
+    return None
+
+
+def is_auto_gles_multipass_candidate(
+    effect_id: str,
+    source_stage: str,
+    source_impl: str,
+    pass_count: int,
+    xml_root: ET.Element | None,
+    shader_source: str,
+) -> bool:
+    return auto_gles_multipass_candidate_rejection_reason(
+        effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
+    ) is None
 
 
 PARAM_LABELS = {
@@ -1579,7 +1592,9 @@ def main() -> int:
                         input_filter_state = "Invalid"
                     multipass_input_filter_counts[input_filter_state] = multipass_input_filter_counts.get(input_filter_state, 0) + 1
                     if not is_multipass_runtime:
-                        reason = "implicit_input_filter" if input_filter_state == "Default" else "other_strict_gate"
+                        reason = auto_gles_multipass_candidate_rejection_reason(
+                            effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
+                        ) or "unknown_multipass_gate_rejection"
                         multipass_gate_rejection_counts[reason] = multipass_gate_rejection_counts.get(reason, 0) + 1
                 if (
                     execution_class == "glsl_image_single_pass_candidates"
