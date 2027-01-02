@@ -928,8 +928,12 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     if not root_path.is_file():
         raise ValueError(f"root shader file missing: {root_filename}")
     input_filter = str(entry.get("input_filter") or "Default")
-    if input_filter not in {"Linear", "Nearest"}:
-        raise ValueError("source input texture filtering is not explicitly Linear or Nearest")
+    # Match the Nova GLES runtime defaults: source content and bundled image
+    # textures use GL_LINEAR when no filter is explicitly declared.
+    if input_filter == "Default":
+        input_filter = "Linear"
+    elif input_filter not in {"Linear", "Nearest"}:
+        raise ValueError("source input texture filtering is unsupported")
     source_pass_count = int(entry.get("pass_count", len(raw_passes) + 1))
     if source_pass_count != len(raw_passes) + 1:
         raise ValueError("catalogue pass targets do not match the source pass count")
@@ -969,8 +973,10 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         if image_texture_bytes > 32 * 1024 * 1024:
             raise ValueError("bundled Nova image textures exceed the 32 MiB mobile sampler budget")
         image_filter = str(spec.get("filter") or "Default")
-        if image_filter not in ("Linear", "Nearest"):
-            raise ValueError(f"image texture {spec.get('id')!r} has implicit or unsupported filtering")
+        if image_filter == "Default":
+            image_filter = "Linear"
+        elif image_filter not in ("Linear", "Nearest"):
+            raise ValueError(f"image texture {spec.get('id')!r} has unsupported filtering")
         image_filters[str(spec["id"])] = image_filter
     buffer_names = raw_targets
     pass_scales: list[float] = []
@@ -1042,7 +1048,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         if raw.get("requires_float"):
             raise ValueError(f"pass {index}: high-precision intermediate textures are not represented by AM stages")
         texture_filter = str(raw.get("filter", "Default"))
-        if texture_filter not in ("Linear", "Nearest"):
+        if texture_filter not in ("Default", "Linear", "Nearest"):
             raise ValueError(f"pass {index}: unsupported intermediate texture filter {texture_filter!r}")
         previous_filter = target_filters.get(target)
         if previous_filter is not None and previous_filter != texture_filter:
