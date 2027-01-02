@@ -2,9 +2,12 @@
 """Regression tests for the structural Nova GLES adapters."""
 from __future__ import annotations
 
+import base64
 import importlib.util
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / ".github/scripts/build_nova_effect_runtime.py"
@@ -12,6 +15,12 @@ SPEC = importlib.util.spec_from_file_location("build_nova_effect_runtime", SCRIP
 MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC and SPEC.loader
 SPEC.loader.exec_module(MODULE)
+
+IMPORTER = Path(__file__).resolve().parents[1] / ".github/scripts/import_nova_gles_effects_to_native_layouts.py"
+IMPORTER_SPEC = importlib.util.spec_from_file_location("import_nova_gles_effects_to_native_layouts", IMPORTER)
+IMPORTER_MODULE = importlib.util.module_from_spec(IMPORTER_SPEC)
+assert IMPORTER_SPEC and IMPORTER_SPEC.loader
+IMPORTER_SPEC.loader.exec_module(IMPORTER_MODULE)
 
 
 class StructuralMultipassAdapterTests(unittest.TestCase):
@@ -94,6 +103,83 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
         self.assertIsNone(MODULE.auto_gles_multipass_candidate_rejection_reason(
             "nova.effect.unlisted.safechain", "image", "glsl", 3, self.xml, self.shader
         ))
+
+    def test_resolves_and_materializes_unique_bundled_image_texture(self):
+        xml = ET.fromstring("""
+        <effect><params>
+          <texture id="inputImg" src="content" filter="linear"/>
+          <texture id="patternTex" src="image" files="patterns/lut.png" filter="nearest"/>
+        </params></effect>
+        """)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive_path = root / "effects.zip"
+            raw_png = b"bounded-test-png-payload"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("textures/patterns/lut.png", raw_png)
+            with zipfile.ZipFile(archive_path) as archive:
+                members = {"__all__": archive.namelist()}
+                for member in archive.namelist():
+                    members.setdefault(member.rsplit("/", 1)[-1], []).append(member)
+                specs = MODULE.texture_catalog_metadata(xml, members)
+                MODULE.materialize_texture_assets(archive, specs, root / "catalog", "nova.effect.test.image")
+            image = next(spec for spec in specs if spec["id"] == "patternTex")
+            self.assertEqual(image["source"], "image")
+            self.assertEqual(image["filter"], "Nearest")
+            self.assertEqual(len(image["assets"]), 1)
+            staged = root / "catalog" / image["assets"][0]["staged_file"]
+            self.assertEqual(staged.read_bytes(), raw_png)
+            self.assertEqual(image["assets"][0]["sha256"], __import__("hashlib").sha256(raw_png).hexdigest())
+
+    def test_converts_image_texture_to_named_native_sampler(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            shader_dir = root / "nova-runnable-shaders"
+            work_dir = root / "work"
+            asset_dir = root / "nova-texture-assets"
+            shader_dir.mkdir()
+            asset_dir.mkdir()
+            raw_png = b"bounded-test-png-payload"
+            (asset_dir / "lut.png").write_bytes(raw_png)
+            shader = """
+            uniform sampler2D inputImg;
+            uniform sampler2D patternTex;
+            uniform sampler2D blurA;
+            uniform float strength;
+            void main() {
+                vec2 uv = acScreenNorm;
+                vec2 texSize = vec2(textureSize(patternTex, 0));
+                vec4 color = texture(inputImg, uv);
+                color += texture(patternTex, uv) * strength;
+                if (acPass == 0) color += texture(blurA, uv) / max(texSize.x, 1.0);
+                fragColor = color;
+            }
+            """
+            (shader_dir / "multipass-image.frag").write_text(shader, encoding="utf-8")
+            entry = {
+                "source_id": "nova.effect.test.image-sampler",
+                "shader_file": "multipass-image.frag",
+                "pass_count": 2,
+                "input_filter": "Linear",
+                "params": [{"id": "strength", "name": "Strength", "type": "slider",
+                            "default": 0.25, "min": 0, "max": 1, "decimals": 2}],
+                "textures": [{
+                    "id": "patternTex", "source": "image", "filter": "Nearest",
+                    "assets": [{"staged_file": "nova-texture-assets/lut.png", "ambiguous": False}],
+                }],
+                "passes": [{"target": "blurA", "scale": 0.5, "downsample": 2, "filter": "Linear"}],
+            }
+            graph, files = IMPORTER_MODULE.convert_multipass_entry(entry, shader_dir, work_dir)
+            self.assertEqual(base64.b64decode(graph["images"]["patternTex"]), raw_png)
+            self.assertEqual(graph["imageFilters"], {"patternTex": "Nearest"})
+            root_shader = (work_dir / graph["candidate"]).read_text(encoding="utf-8")
+            stage_shader = (work_dir / graph["passes"][0]["candidate"]).read_text(encoding="utf-8")
+            self.assertIn("uniform shader patternTex;", root_shader)
+            self.assertIn("uniform float2 novaTextureSize_patternTex;", root_shader)
+            self.assertIn("patternTex.eval((acScreenNorm) * novaTextureSize_patternTex)", root_shader)
+            self.assertIn("int2(novaTextureSize_patternTex)", root_shader)
+            self.assertIn("patternTex.eval((acScreenNorm) * novaTextureSize_patternTex)", stage_shader)
+            self.assertEqual(len(files), 2)
 
     def test_rejects_implicit_input_and_buffer_sampling_modes(self):
         xml = ET.fromstring(ET.tostring(self.xml, encoding="unicode").replace(
