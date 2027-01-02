@@ -232,6 +232,10 @@ def main() -> None:
             names.push_back(child.name);
             inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr,
                                     *sampling, sampling == &nearest));""")
+    patch(cpp, 'run(d.shader, f, buffers, 1, bufferFilters)',
+          """        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1));""",
+          """        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1, bufferFilters));""")
+
     patch(cpp, 'return down > 1 || forceSampling',
           """        const auto shrink = [&](sk_sp<SkImageFilter> x) { return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), linear, std::move(x)) : x; };""",
           """        const auto shrink = [&](sk_sp<SkImageFilter> x, const SkSamplingOptions& sampling, bool forceSampling) {
