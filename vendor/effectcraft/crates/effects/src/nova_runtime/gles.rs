@@ -50,6 +50,8 @@ const GL_TEXTURE_WRAP_T: GLenum = 0x2803;
 const GL_LINEAR: GLint = 0x2601;
 const GL_NEAREST: GLint = 0x2600;
 const GL_CLAMP_TO_EDGE: GLint = 0x812F;
+const GL_REPEAT: GLint = 0x2901;
+const MAX_CACHED_IMAGE_TEXTURE_BYTES: u64 = 32 * 1024 * 1024;
 const GL_RGBA32F: GLint = 0x8814;
 const GL_RGBA8: GLint = 0x8058;
 const GL_RGBA: GLenum = 0x1908;
@@ -225,6 +227,8 @@ struct GlesState {
     vao: GLuint,
     programs: HashMap<usize, GLuint>,
     program_order: VecDeque<usize>,
+    image_textures: HashMap<(usize, usize, u8), (GLuint, u64)>,
+    image_texture_bytes: u64,
     float_fbo: bool,
     float_linear: bool,
 }
@@ -311,6 +315,8 @@ impl GlesState {
                 vao,
                 programs: HashMap::new(),
                 program_order: VecDeque::new(),
+                image_textures: HashMap::new(),
+                image_texture_bytes: 0,
                 float_fbo: false,
                 float_linear,
             };
@@ -493,6 +499,7 @@ impl GlesState {
         }
 
         let program = self.program_for(definition)?;
+        self.prepare_image_texture_cache(definition)?;
         let mut temp = TempObjects::default();
 
         let mut straight = Vec::with_capacity(pixel_count * 4);
@@ -514,7 +521,7 @@ impl GlesState {
         for texture in definition.textures {
             let resolved = match texture.source {
                 TextureSource::Buffer => input_texture,
-                TextureSource::Image(encoded) => self.create_image_texture(encoded, texture.filter, &mut temp)?,
+                TextureSource::Image(encoded) => self.cached_image_texture(encoded, texture.filter, texture.width, texture.height)?,
             };
             let _ = texture.scale;
             buffers.entry(texture.name).or_insert(resolved);
@@ -629,21 +636,80 @@ impl GlesState {
         Ok(())
     }
 
+    fn prepare_image_texture_cache(&mut self, definition: &NovaDefinition) -> Result<(), String> {
+        let mut needed = 0u64;
+        for spec in definition.textures {
+            let TextureSource::Image(encoded) = spec.source else { continue };
+            let key = (encoded.as_ptr() as usize, encoded.len(), image_filter_key(spec.filter));
+            if self.image_textures.contains_key(&key) { continue; }
+            let bytes = u64::from(spec.width)
+                .checked_mul(u64::from(spec.height))
+                .and_then(|pixels| pixels.checked_mul(4))
+                .ok_or_else(|| "Nova image texture cache size overflow".to_string())?;
+            if spec.width == 0 || spec.height == 0 || spec.width > 1024 || spec.height > 1024 || bytes > 4 * 1024 * 1024 {
+                return Err("Nova image texture cache entry exceeds its dimension budget".to_string());
+            }
+            needed = needed.checked_add(bytes)
+                .ok_or_else(|| "Nova image texture cache total overflow".to_string())?;
+        }
+        if needed > MAX_CACHED_IMAGE_TEXTURE_BYTES {
+            return Err("Nova effect image textures exceed the 32 MiB per-effect cache budget".to_string());
+        }
+        if self.image_texture_bytes.saturating_add(needed) > MAX_CACHED_IMAGE_TEXTURE_BYTES {
+            self.clear_image_texture_cache();
+        }
+        Ok(())
+    }
+
+    fn cached_image_texture(
+        &mut self,
+        encoded: &'static [u8],
+        filter: super::TextureFilter,
+        expected_width: u32,
+        expected_height: u32,
+    ) -> Result<GLuint, String> {
+        let key = (encoded.as_ptr() as usize, encoded.len(), image_filter_key(filter));
+        if let Some((texture, _)) = self.image_textures.get(&key) {
+            return Ok(*texture);
+        }
+        let (texture, bytes) = self.create_image_texture(encoded, filter, expected_width, expected_height)?;
+        if self.image_texture_bytes.saturating_add(bytes) > MAX_CACHED_IMAGE_TEXTURE_BYTES {
+            unsafe { glDeleteTextures(1, &texture); }
+            return Err("Nova image texture cache budget changed during upload".to_string());
+        }
+        self.image_textures.insert(key, (texture, bytes));
+        self.image_texture_bytes += bytes;
+        Ok(texture)
+    }
+
+    fn clear_image_texture_cache(&mut self) {
+        if self.image_textures.is_empty() {
+            self.image_texture_bytes = 0;
+            return;
+        }
+        let mut textures: Vec<GLuint> = self.image_textures.values().map(|(texture, _)| *texture).collect();
+        unsafe { glDeleteTextures(textures.len() as GLsizei, textures.as_mut_ptr()); }
+        self.image_textures.clear();
+        self.image_texture_bytes = 0;
+    }
+
     fn create_image_texture(
         &self,
         encoded: &'static [u8],
         filter: super::TextureFilter,
-        temp: &mut TempObjects,
-    ) -> Result<GLuint, String> {
+        expected_width: u32,
+        expected_height: u32,
+    ) -> Result<(GLuint, u64), String> {
         let decoded = image::load_from_memory(encoded)
             .map_err(|error| format!("decoding Nova image texture failed: {error}"))?;
         let rgba = decoded.to_rgba8();
         let width = rgba.width();
         let height = rgba.height();
         if width == 0 || height == 0 || width > 1024 || height > 1024
+            || width != expected_width || height != expected_height
             || u64::from(width) * u64::from(height) > 1024 * 1024
         {
-            return Err(format!("Nova image texture dimensions are out of bounds: {width}x{height}"));
+            return Err(format!("Nova image texture dimensions do not match the bounded manifest: {width}x{height}"));
         }
         unsafe {
             let mut texture = 0;
@@ -651,9 +717,10 @@ impl GlesState {
             if texture == 0 {
                 return Err("glGenTextures failed for Nova image texture".to_string());
             }
-            temp.textures.push(texture);
             glBindTexture(GL_TEXTURE_2D, texture);
             texture_parameters(resolve_texture_filter(filter, GL_LINEAR));
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
             glTexImage2D(
                 GL_TEXTURE_2D,
                 0,
@@ -665,8 +732,12 @@ impl GlesState {
                 GL_UNSIGNED_BYTE,
                 rgba.as_raw().as_ptr().cast::<c_void>(),
             );
-            check_gl("uploading Nova image texture")?;
-            Ok(texture)
+            if let Err(error) = check_gl("uploading Nova image texture") {
+                glDeleteTextures(1, &texture);
+                return Err(error);
+            }
+            let bytes = u64::from(width) * u64::from(height) * 4;
+            Ok((texture, bytes))
         }
     }
 
@@ -998,6 +1069,10 @@ impl Drop for GlesState {
                 glDeleteProgram(program);
             }
             glDeleteVertexArrays(1, &self.vao);
+            let mut image_textures: Vec<GLuint> = self.image_textures.values().map(|(texture, _)| *texture).collect();
+            if !image_textures.is_empty() {
+                glDeleteTextures(image_textures.len() as GLsizei, image_textures.as_mut_ptr());
+            }
             glDeleteShader(self.vertex_shader);
             let _ = eglMakeCurrent(self.display, ptr::null_mut(), ptr::null_mut(), ptr::null_mut());
             let _ = eglDestroyContext(self.display, self.context);
@@ -1046,6 +1121,14 @@ fn should_skip(pass: &PassSpec, params: &PluginParams) -> bool {
         }
     }
     false
+}
+
+fn image_filter_key(filter: super::TextureFilter) -> u8 {
+    match filter {
+        super::TextureFilter::Default => 0,
+        super::TextureFilter::Nearest => 1,
+        super::TextureFilter::Linear => 2,
+    }
 }
 
 fn resolve_texture_filter(filter: super::TextureFilter, fallback: GLint) -> GLint {
