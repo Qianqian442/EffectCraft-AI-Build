@@ -1441,6 +1441,8 @@ def main() -> int:
     runnable_multipass_source_ids: list[str] = []
     single_pass_rejection_counts: dict[str, int] = {}
     single_pass_rejection_ids: dict[str, list[str]] = {}
+    multipass_gate_rejection_counts: dict[str, int] = {}
+    multipass_input_filter_counts: dict[str, int] = {}
     shared_entries: list[dict] = []
     excluded_controllers: list[dict] = []
     execution_plan: list[dict] = []
@@ -1570,6 +1572,20 @@ def main() -> int:
                 is_multipass_runtime = is_auto_gles_multipass_candidate(
                     effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
                 )
+                if execution_class == "glsl_image_multipass":
+                    input_params = xml_root.find("params") if xml_root is not None else None
+                    input_texture = next((
+                        node for node in (list(input_params) if input_params is not None else [])
+                        if node.tag.lower() == "texture" and node.get("id") == "inputImg"
+                    ), None)
+                    try:
+                        input_filter_state = texture_runtime_filter(input_texture) if input_texture is not None else "Missing"
+                    except (ValueError, TypeError):
+                        input_filter_state = "Invalid"
+                    multipass_input_filter_counts[input_filter_state] = multipass_input_filter_counts.get(input_filter_state, 0) + 1
+                    if not is_multipass_runtime:
+                        reason = "implicit_input_filter" if input_filter_state == "Default" else "other_strict_gate"
+                        multipass_gate_rejection_counts[reason] = multipass_gate_rejection_counts.get(reason, 0) + 1
                 if (
                     execution_class == "glsl_image_single_pass_candidates"
                     and effect_id not in RUNNABLE_SOURCE_IDS
@@ -1896,7 +1912,9 @@ def main() -> int:
         raise SystemExit(
             "Nova GLES runtime fell below the reviewed baseline of at least 583 single-pass + 33 multipass effects; "
             f"got total={len(runnable_manifests)}, single-pass={len(runnable_manifests) - len(runnable_multipass_source_ids)}, "
-            f"multipass={len(runnable_multipass_source_ids)}"
+            f"multipass={len(runnable_multipass_source_ids)}, "
+            f"rejected={dict(sorted(multipass_gate_rejection_counts.items()))}, "
+            f"input_filters={dict(sorted(multipass_input_filter_counts.items()))}"
         )
     (out / "nova-effects-catalog.json").write_text(
         json.dumps({
@@ -1939,6 +1957,8 @@ def main() -> int:
         "runnable_multipass_source_ids": runnable_multipass_source_ids,
         "runnable_single_pass_effects": len(runnable_manifests) - len(runnable_multipass_source_ids),
         "runnable_multipass_effects": len(runnable_multipass_source_ids),
+        "multipass_gate_rejection_counts": dict(sorted(multipass_gate_rejection_counts.items())),
+        "multipass_input_filter_counts": dict(sorted(multipass_input_filter_counts.items())),
         "discoverable_effect_entries": len(catalog_only_manifests) + len(runnable_manifests),
         "excluded_controller_effects": len(excluded_controllers),
         "excluded_controller_ids": [item["id"] for item in excluded_controllers],
