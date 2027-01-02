@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import pathlib
+import tempfile
 import unittest
 
 SCRIPT = pathlib.Path(__file__).with_name("import_nova_effects_to_am.py")
@@ -61,6 +63,52 @@ class AMShaderAvailabilityMetadataTests(unittest.TestCase):
         self.assertFalse(missing["novaSourceShaderAvailable"])
         self.assertEqual(missing["novaShaderAdaptationState"], "source-shader-missing")
         self.assertIn("补齐渲染实现", missing["description"])
+
+
+class AMSourceShaderBackfillTests(unittest.TestCase):
+    def test_backfill_distinguishes_existing_shader_from_native_readiness(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            effects = pathlib.Path(temporary)
+            definitions = {
+                "native": {
+                    "novaSourceId": "source.native", "status": "ok", "native": True,
+                    "description": "已有原生渲染"
+                },
+                "pending": {
+                    "novaSourceId": "source.pending", "status": "pending",
+                    "description": "该效果当前暂不可用。"
+                },
+                "missing": {
+                    "novaSourceId": "source.missing", "status": "pending",
+                    "description": "该效果当前暂不可用。"
+                },
+            }
+            for key, definition in definitions.items():
+                (effects / f"{key}.json").write_text(
+                    json.dumps(definition, ensure_ascii=False), encoding="utf-8"
+                )
+            report = module.synchronize_source_shader_metadata(
+                effects, ["native", "pending", "missing"], [
+                    {"source_id": "source.native", "source_shader_available": False},
+                    {"source_id": "source.pending", "source_shader_available": True},
+                    {"source_id": "source.missing", "source_shader_available": False},
+                ]
+            )
+            native = json.loads((effects / "native.json").read_text(encoding="utf-8"))
+            pending = json.loads((effects / "pending.json").read_text(encoding="utf-8"))
+            missing = json.loads((effects / "missing.json").read_text(encoding="utf-8"))
+            self.assertEqual(native["novaShaderAdaptationState"], "native-adapter-ready")
+            self.assertFalse(native["novaSourceShaderAvailable"])
+            self.assertEqual(native["description"], "已有原生渲染")
+            self.assertEqual(pending["novaShaderAdaptationState"], "source-present-pending-adapter")
+            self.assertTrue(pending["novaSourceShaderAvailable"])
+            self.assertIn("已有着色器", pending["description"])
+            self.assertEqual(missing["novaShaderAdaptationState"], "source-shader-missing")
+            self.assertFalse(missing["novaSourceShaderAvailable"])
+            self.assertIn("补齐渲染实现", missing["description"])
+            self.assertEqual(report["indexed_source_effects"], 3)
+            self.assertEqual(report["native_adapter_ready"], 1)
+            self.assertEqual(report["source_shader_pending_adapter"], 2)
 
 
 class AMParameterSchemaTests(unittest.TestCase):
