@@ -70,6 +70,29 @@ jobs:
           "$SDKMANAGER_DIR/sdkmanager" --install "platform-tools" "platforms;android-35" "ndk;30.0.16248370" "cmake;3.31.6"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/30.0.16248370" >> "$GITHUB_ENV"
 
+      - name: Fetch pinned Skia headers and source dependencies
+        run: |
+          set -euo pipefail
+          SKIA="$GITHUB_WORKSPACE/absentmotion/third_party/skia"
+          COMMIT=95ee33d7ec7791ab9c071675710a14fe6408ae4f
+          mkdir -p "$(dirname "$SKIA")"
+          git init -q "$SKIA"
+          git -C "$SKIA" remote add origin https://skia.googlesource.com/skia
+          git -C "$SKIA" fetch -q --depth 1 origin "$COMMIT"
+          git -C "$SKIA" checkout -q FETCH_HEAD
+          test "$(git -C "$SKIA" rev-parse HEAD)" = "$COMMIT"
+          python3 absentmotion/tools/skia_sync.py "$SKIA"
+          for patch in absentmotion/tools/skia-patches/*.patch; do
+            if git -C "$SKIA" apply --check "$GITHUB_WORKSPACE/$patch" 2>/dev/null; then
+              git -C "$SKIA" apply "$GITHUB_WORKSPACE/$patch"
+            elif git -C "$SKIA" apply --reverse --check "$GITHUB_WORKSPACE/$patch" 2>/dev/null; then
+              :
+            else
+              echo "Cannot apply pinned Skia patch: $patch" >&2
+              exit 1
+            fi
+          done
+
       - name: Configure ARM64 AbsentMotion native build
         run: |
           set -euo pipefail
