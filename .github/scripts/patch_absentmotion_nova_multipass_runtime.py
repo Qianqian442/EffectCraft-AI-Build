@@ -30,7 +30,48 @@ def main() -> None:
           """    val passes: List<EffectPass> = emptyList(),
     val novaMultipass: Boolean = false,
     val images: Map<String, String> = emptyMap(),""")
-    patch(kt, 'require(list.length() <= 15)',
+    patch(kt, 'val filter: String = "Linear"',
+          "data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?)",
+          'data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?, val filter: String = "Linear")')
+    patch(kt, '"filter" to p.filter',
+          'p.condition?.let { "above" to it.second.toString() }).toMap())',
+          'p.condition?.let { "above" to it.second.toString() }, "filter" to p.filter).toMap())')
+    patch(kt, 'filter = p.optString("filter", "Linear")',
+          'EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), condition(p.optJSONObject("when")))',
+          'EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), condition(p.optJSONObject("when")), p.optString("filter", "Linear").also { require(it == "Linear" || it == "Nearest") { "$key: pass $target has unsupported filter $it" } })')
+    patch(header, 'std::string target, blur, when, filter;',
+          '        std::string target, blur, when;',
+          '        std::string target, blur, when, filter;')
+    patch(cpp, 'p.filter = c->attr("filter")',
+          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);',
+          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\\n                if (const char* filter = c->attr("filter")) p.filter = filter;\\n                if (!p.filter.empty() && p.filter != "Linear" && p.filter != "Nearest") return "shader error: unsupported pass filter";')
+    patch(cpp, 'const std::map<std::string, std::string> textureFilters',
+          '    const SkSamplingOptions linear(SkFilterMode::kLinear);',
+          '    const std::map<std::string, std::string> textureFilters = [&] { std::map<std::string, std::string> result; for (const Pass& p : d.passes) result[p.target] = p.filter.empty() ? "Linear" : p.filter; return result; }();')
+    patch(cpp, 'SkFilterMode::kNearest',
+          '        const auto shrink = [&](sk_sp<SkImageFilter> x) { return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), linear, std::move(x)) : x; };',
+          '        const auto shrink = [&](const std::string& name, sk_sp<SkImageFilter> x) { const auto it = textureFilters.find(name); const SkSamplingOptions sampling(it != textureFilters.end() && it->second == "Nearest" ? SkFilterMode::kNearest : SkFilterMode::kLinear); return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x)) : x; };')
+    patch(cpp, 'shrink(name, name == "image"',
+          '            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));',
+          '            inputs.push_back(shrink(name, name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));')
+    patch(cpp, 'run(p.shader, f, buffers, p.downsample, textureFilters)',
+          '            if (p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample));',
+          '            if (p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample, textureFilters));')
+    patch(cpp, 'run(d.shader, f, buffers, 1, textureFilters)',
+          '        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1));',
+          '        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1, textureFilters));')
+    patch(cpp, 'int down, const std::map<std::string, std::string>& textureFilters)',
+          '                         int down) {',
+          '                         int down, const std::map<std::string, std::string>& textureFilters) {')
+    patch(cpp, 'int down, const std::map<std::string, std::string>& textureFilters)',
+          '    const SkSamplingOptions linear(SkFilterMode::kLinear);',
+          '    const std::map<std::string, std::string> textureFilters = [&] { std::map<std::string, std::string> result; for (const Pass& p : d.passes) result[p.target] = p.filter.empty() ? "Linear" : p.filter; return result; }();')
+    checks = (
+        (kt, 'val filter: String = "Linear"'),
+        (kt, '"filter" to p.filter'),
+        (cpp, 'SkFilterMode::kNearest'),
+        (header, 'std::string target, blur, when, filter;'),
+
           'require(list.length() <= 8) { "$key: too many passes" }',
           'require(list.length() <= 15) { "$key: too many passes" }')
     patch(kt, 'if (novaMultipass) "novaMultipass" to "true" else null',
