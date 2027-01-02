@@ -8,12 +8,15 @@ remain blocked for dedicated adapters.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Callable
 
@@ -80,6 +83,46 @@ UNSAFE_HOSTS = {
 
 def slug(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-") or "other"
+
+
+def stable_am_effect_id(source_id: str, occupied: set[str]) -> str:
+    """Create a deterministic AM key without collapsing normalized source-ID collisions."""
+    base = "nova-" + slug(source_id).replace("-", "_")
+    digest = hashlib.sha1(source_id.encode("utf-8")).hexdigest()[:10]
+    candidate = f"{base}_{digest}"
+    if candidate not in occupied:
+        return candidate
+    candidate = f"{base}_{hashlib.sha1(source_id.encode('utf-8')).hexdigest()}"
+    if candidate in occupied:
+        raise ValueError(f"unable to allocate a unique AM effect ID for {source_id!r}")
+    return candidate
+
+
+def register_new_am_effect(effects: Path, index: list[str], entry: dict,
+                          source_id: str, params: list[dict], sksl: str) -> tuple[str, dict]:
+    """Write a new AM effect only after its SkSL has passed the external compiler gate."""
+    effect_id = stable_am_effect_id(source_id, set(index))
+    category = clean_effect_display_label(str(entry.get("source_category") or entry.get("category_label") or "other"), "other").lower()
+    name = clean_effect_display_label(str(entry.get("name") or source_id), source_id)
+    definition = {
+        "id": effect_id,
+        "name": name,
+        "category": category,
+        "description": "单画面 GLSL 已转换为 AM SkSL，并通过 Skia SkSL 编译器检查；实际预览与导出仍需设备回归验证。",
+        "params": params,
+        "sksl": sksl,
+        "status": "ok",
+        "novaSourceId": source_id,
+        "novaAdapterFamily": "gles-single-pass-to-sksl",
+        "novaAmRendererOrigin": "validated-native-sksl-translation",
+        "novaSkSLCompilerValidated": True,
+    }
+    target = effects / f"{effect_id}.json"
+    if target.exists() or effect_id in index:
+        raise SystemExit(f"refusing to overwrite existing AM effect entry: {effect_id}")
+    target.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    index.append(effect_id)
+    return effect_id, definition
 
 
 def balanced_call(source: str, name: str, convert: Callable[[str], str]) -> str:
@@ -180,8 +223,16 @@ def strip_comments(source: str) -> str:
     return re.sub(r"//[^\r\n]*", "", source)
 
 
-def convert_gles_to_sksl(source: str, raw_params: list[dict]) -> tuple[str, list[dict]]:
-    """Convert the conservative one-content-texture GLES fragment subset to SkSL."""
+def convert_gles_to_sksl(source: str, raw_params: list[dict],
+                         sampler_child_names: dict[str, str] | None = None,
+                         sampler_size_scales: dict[str, float] | None = None,
+                         sampler_coordinate_scales: dict[str, float] | None = None,
+                         sampler_image_dimensions: dict[str, tuple[int, int]] | None = None) -> tuple[str, list[dict]]:
+    """Convert the reviewed GLES fragment subset to SkSL, preserving named multipass inputs."""
+    sampler_child_names = sampler_child_names or {}
+    sampler_size_scales = sampler_size_scales or {}
+    sampler_coordinate_scales = sampler_coordinate_scales or {}
+    sampler_image_dimensions = sampler_image_dimensions or {}
     source = strip_comments(source)
     if re.search(r"\b(?:textureLod|textureGrad|texelFetch|textureProj|imageStore|imageLoad)\s*\(", source):
         raise ValueError("unsupported explicit-LOD, gradient, texel-fetch or image-store operation")
@@ -194,8 +245,20 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict]) -> tuple[str, list
     def take_uniform(match: re.Match[str]) -> str:
         uniforms.append((match.group(1), match.group(2)))
         return ""
-    source = re.sub(r"(?m)^\s*uniform\s+(\w+)\s+(\w+)\s*;\s*", take_uniform, source)
+    # Do not let the trailing whitespace matcher consume the next line's
+    # indentation: that caused alternate uniform declarations (often image
+    # samplers) to survive conversion and fail the SkSL compiler gate.
+    source = re.sub(
+        r"(?m)^[ \t]*uniform[ \t]+(\w+)[ \t]+(\w+)[ \t]*;[ \t]*",
+        take_uniform,
+        source,
+    )
     sampler_ids = {name for typ, name in uniforms if typ == "sampler2D"}
+    if sampler_child_names:
+        # The XML/manifest texture contract is authoritative for named
+        # multipass image and buffer children. The structural candidate gate
+        # separately validates that each source sampler is declared there.
+        sampler_ids.update(sampler_child_names)
     if not sampler_ids:
         raise ValueError("no content sampler was declared")
     if any(typ.startswith("sampler") and typ != "sampler2D" for typ, _ in uniforms):
@@ -217,7 +280,16 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict]) -> tuple[str, list
     uniform_renames: dict[str, str] = {}
     declarations = ["uniform shader image;", "uniform float2 size;", "uniform float time;"]
     for typ, name in uniforms:
-        if typ == "sampler2D" or name in SAFE_HOST_ALIASES:
+        if typ == "sampler2D":
+            if sampler_child_names and name != "inputImg" and name not in sampler_child_names:
+                raise ValueError(f"multipass sampler {name!r} has no declared intermediate target")
+            child = "image" if name == "inputImg" else sampler_child_names.get(name, "image")
+            if child != "image":
+                if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", child):
+                    raise ValueError(f"unsafe multipass sampler child name {child!r}")
+                declarations.append(f"uniform shader {child};")
+            continue
+        if name in SAFE_HOST_ALIASES:
             continue
         if name in UNSAFE_HOSTS or name.startswith("ac"):
             raise ValueError(f"host uniform {name!r} has no safe AM value mapping")
@@ -262,15 +334,43 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict]) -> tuple[str, list
     def convert_texture(args: str) -> str:
         sampler, coords = split_first_argument(args)
         if sampler not in sampler_ids:
-            raise ValueError(f"texture sampler {sampler!r} is not a content alias")
-        return f"image.eval(({coords}) * size)"
+            raise ValueError(f"texture sampler {sampler!r} is not a declared input")
+        if sampler_child_names and sampler != "inputImg" and sampler not in sampler_child_names:
+            raise ValueError(f"multipass sampler {sampler!r} has no declared intermediate target")
+        child = "image" if sampler == "inputImg" else sampler_child_names.get(sampler, "image")
+        # Child filters are transformed by the current pass downsample before
+        # binding. Their effective size relative to this shader's pass-local
+        # size is therefore the source buffer scale, not the textureSize ratio
+        # (which is source scale / current pass scale).
+        if sampler in sampler_image_dimensions:
+            image_width, image_height = sampler_image_dimensions[sampler]
+            return f"{child}.eval(({coords}) * float2({image_width}.0, {image_height}.0))"
+        factor = float(sampler_coordinate_scales.get(sampler, 1.0))
+        if not math.isfinite(factor) or factor <= 0:
+            raise ValueError(f"invalid texture sampling scale for sampler {sampler!r}")
+        scale = "" if math.isclose(factor, 1.0, rel_tol=0.0, abs_tol=1e-8) else f" * {format(factor, '.8g')}"
+        return f"{child}.eval(({coords}) * size{scale})"
+
     source = balanced_call(source, "texture", convert_texture)
-    source = balanced_call(
-        source, "textureSize",
-        lambda args: "int2(size)" if split_first_argument(args)[1].strip() in ("0", "0.0")
-        and split_first_argument(args)[0] in sampler_ids
-        else (_ for _ in ()).throw(ValueError("unsupported textureSize contract"))
-    )
+
+    def convert_texture_size(args: str) -> str:
+        sampler, lod = split_first_argument(args)
+        if sampler not in sampler_ids or lod.strip() not in ("0", "0.0"):
+            raise ValueError("unsupported textureSize contract")
+        # `size` is the current AM stage size. Nova textureSize reports the
+        # sampler's own stored texture dimensions, which may have a different
+        # pass scale; convert that ratio explicitly for each named buffer.
+        if sampler in sampler_image_dimensions:
+            image_width, image_height = sampler_image_dimensions[sampler]
+            return f"int2({image_width}, {image_height})"
+        factor = float(sampler_size_scales.get(sampler, 1.0))
+        if not math.isfinite(factor) or factor <= 0:
+            raise ValueError(f"invalid textureSize scale for sampler {sampler!r}")
+        if math.isclose(factor, 1.0, rel_tol=0.0, abs_tol=1e-8):
+            return "int2(size)"
+        return f"int2(size * {format(factor, '.8g')})"
+
+    source = balanced_call(source, "textureSize", convert_texture_size)
 
     for old, replacement in GLSL_TYPES.items():
         source = re.sub(rf"\b{re.escape(old)}\b", replacement, source)
@@ -284,8 +384,19 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict]) -> tuple[str, list
     body = "\nfloat2 acScreenNorm = coord / size;\nfloat4 fragColor = float4(0.0);\n" + body + \
            "\nreturn half4(fragColor);\n"
     shader = "\n".join(declarations) + "\n" + prefix + "half4 main(float2 coord) {" + body + "}" + suffix
-    if re.search(r"\b(?:sampler2D|gl_FragColor|texture2D|acLayerToScreen|acFrameDuration)\b", shader):
-        raise ValueError("unresolved GLSL-only symbol after SkSL conversion")
+    unresolved_matches = list(re.finditer(
+        r"\b(?:sampler2D|gl_FragColor|texture2D|acLayerToScreen|acFrameDuration)\b", shader
+    ))
+    if unresolved_matches:
+        diagnostics = [
+            {
+                "symbol": match.group(0),
+                "line": shader.count("\\n", 0, match.start()) + 1,
+                "context": shader[max(0, match.start() - 90):min(len(shader), match.end() + 90)],
+            }
+            for match in unresolved_matches[:8]
+        ]
+        raise ValueError(f"unresolved GLSL-only symbols after SkSL conversion: {diagnostics}")
     return shader, am_params
 
 
@@ -724,8 +835,295 @@ def run_sksl_checker(binary: Path, files: list[Path], cwd: Path) -> tuple[set[st
     return passed, errors
 
 
+def normalized_source_id_collision_groups(entries: list[dict]) -> list[dict]:
+    """Report slug collisions without ever merging distinct original source IDs."""
+    groups: dict[str, set[str]] = {}
+    for entry in entries:
+        source_id = str(entry.get("source_id") or "").strip()
+        if not source_id:
+            continue
+        groups.setdefault(slug(source_id), set()).add(source_id)
+    return [
+        {"normalized_id": normalized, "source_ids": sorted(source_ids)}
+        for normalized, source_ids in sorted(groups.items())
+        if len(source_ids) > 1
+    ]
+
+
+def is_am_compile_gated_renderable(definition: dict) -> bool:
+    """Do not treat a non-empty shader string as proof of native compatibility."""
+    return (
+        definition.get("native") is True
+        or definition.get("novaSkSLCompilerValidated") is True
+    )
+
+
+def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_index: int,
+                                    buffer_names: list[str], buffer_scales: dict[str, float],
+                                    current_scale: float,
+                                    image_dimensions: dict[str, tuple[int, int]] | None = None) -> str:
+    """Bake Nova's per-draw acPass host uniform into the AM stage shader.
+
+    The Nova GLES executor sets acPass to the zero-based pass index. AM's
+    staged renderer has no equivalent host uniform, so substitute the exact
+    constant per intermediate/final stage rather than silently losing it.
+    """
+    code = strip_comments(source_text)
+    declarations = list(re.finditer(
+        r"(?m)^\s*uniform\s+(?:(?:lowp|mediump|highp)\s+)?(int|float)\s+acPass\s*;\s*$",
+        code,
+    ))
+    if re.search(r"\bacPass\b", code):
+        if len(declarations) != 1:
+            raise ValueError("acPass is used without one explicit int/float host uniform declaration")
+        kind = declarations[0].group(1)
+        literal = str(int(pass_index)) if kind == "int" else f"{float(pass_index):.1f}"
+        source_text = re.sub(
+            r"(?m)^\s*uniform\s+(?:(?:lowp|mediump|highp)\s+)?(?:int|float)\s+acPass\s*;\s*",
+            "",
+            source_text,
+            count=1,
+        )
+        source_text = re.sub(r"\bacPass\b", literal, source_text)
+    if not math.isfinite(float(current_scale)) or float(current_scale) <= 0:
+        raise ValueError("invalid current Nova pass scale")
+    image_dimensions = image_dimensions or {}
+    sampler_children = {name: name for name in [*buffer_names, *sorted(image_dimensions)]}
+    sampler_size_scales = {"inputImg": 1.0 / float(current_scale)}
+    sampler_coordinate_scales = {"inputImg": 1.0}
+    for name in buffer_names:
+        sampler_size_scales[name] = float(buffer_scales[name]) / float(current_scale)
+        sampler_coordinate_scales[name] = float(buffer_scales[name])
+    return convert_gles_to_sksl(
+        source_text, params, sampler_children, sampler_size_scales,
+        sampler_coordinate_scales=sampler_coordinate_scales,
+        sampler_image_dimensions=image_dimensions,
+    )[0]
+
+
+def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tuple[dict, list[Path]]:
+    """Translate a bounded Nova image-pass graph into AM's ordered native pass schema.
+
+    Nova executes the shared root GLSL shader once for each intermediate target and
+    once for final output. AM receives a separately baked SkSL shader per stage.
+    Only explicit, unique intermediate targets are accepted; no synthetic target,
+    blur approximation, or inferred stage is introduced.
+    """
+    raw_passes = entry.get("passes")
+    if not isinstance(raw_passes, list) or not raw_passes or len(raw_passes) > 15:
+        raise ValueError("multi-pass entry must declare 1..15 explicit intermediate pass records")
+    if any(not isinstance(raw, dict) for raw in raw_passes):
+        raise ValueError("every multipass record must be an object")
+    raw_targets = [str(raw.get("target") or "") for raw in raw_passes]
+    if any(not target for target in raw_targets):
+        raise ValueError("every multipass record must declare its source target")
+    # Nova may reuse an intermediate buffer target across sequential passes
+    # (ping-pong/rewrite semantics). Keep pass records ordered and let the
+    # runtime replace the current contents of that named buffer.
+    params = [param_to_am(p) for p in entry.get("params", [])]
+    root_filename = str(entry.get("shader_file") or entry.get("source_shader_file") or "")
+    if not root_filename or Path(root_filename).name != root_filename:
+        raise ValueError("multi-pass entry has no safe root shader_file")
+    root_path = shader_dir / root_filename
+    if not root_path.is_file():
+        raise ValueError(f"root shader file missing: {root_filename}")
+    input_filter = str(entry.get("input_filter") or "Default")
+    # Match the Nova GLES runtime defaults: source content and bundled image
+    # textures use GL_LINEAR when no filter is explicitly declared.
+    if input_filter == "Default":
+        input_filter = "Linear"
+    elif input_filter not in {"Linear", "Nearest"}:
+        raise ValueError("source input texture filtering is unsupported")
+    source_pass_count = int(entry.get("pass_count", len(raw_passes) + 1))
+    if source_pass_count != len(raw_passes) + 1:
+        raise ValueError("catalogue pass targets do not match the source pass count")
+    root_source = root_path.read_text(encoding="utf-8")
+    texture_specs = entry.get("textures", [])
+    image_specs = [spec for spec in texture_specs if isinstance(spec, dict) and spec.get("source") == "image"]
+    image_names = {str(spec.get("id") or "") for spec in image_specs}
+    if any(not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", name) for name in image_names):
+        raise ValueError("image texture has an invalid sampler identifier")
+    if len(image_names) != len(image_specs):
+        raise ValueError("image texture sampler identifiers are duplicated")
+    image_payloads: dict[str, str] = {}
+    image_filters: dict[str, str] = {}
+    image_dimensions: dict[str, tuple[int, int]] = {}
+    image_texture_bytes = 0
+    for spec in image_specs:
+        assets = spec.get("assets", [])
+        if len(assets) != 1 or assets[0].get("ambiguous") or not assets[0].get("staged_file"):
+            raise ValueError(f"image texture {spec.get('id')!r} has no unique bundled source asset")
+        asset_path = str(assets[0]["staged_file"])
+        if Path(asset_path).is_absolute() or ".." in Path(asset_path).parts:
+            raise ValueError(f"image texture {spec.get('id')!r} has an unsafe asset path")
+        source_asset = shader_dir.parent / asset_path
+        if not source_asset.is_file():
+            raise ValueError(f"image texture {spec.get('id')!r} asset is missing: {asset_path}")
+        raw_image = source_asset.read_bytes()
+        if not raw_image or len(raw_image) > 8 * 1024 * 1024:
+            raise ValueError(f"image texture {spec.get('id')!r} exceeds the asset size bounds")
+        image_payloads[str(spec["id"])] = base64.b64encode(raw_image).decode("ascii")
+        image_dimensions[str(spec["id"])] = (
+            int(assets[0].get("width", 0)), int(assets[0].get("height", 0))
+        )
+        image_width, image_height = image_dimensions[str(spec["id"])]
+        if not (1 <= image_width <= 2048 and 1 <= image_height <= 2048) or image_width * image_height > 4 * 1024 * 1024:
+            raise ValueError(f"image texture {spec.get('id')!r} has invalid decoded dimensions")
+        image_texture_bytes += image_width * image_height * 4
+        if image_texture_bytes > 32 * 1024 * 1024:
+            raise ValueError("bundled Nova image textures exceed the 32 MiB mobile sampler budget")
+        image_filter = str(spec.get("filter") or "Default")
+        if image_filter == "Default":
+            image_filter = "Linear"
+        elif image_filter not in ("Linear", "Nearest"):
+            raise ValueError(f"image texture {spec.get('id')!r} has unsupported filtering")
+        image_filters[str(spec["id"])] = image_filter
+    buffer_names = raw_targets
+    pass_scales: list[float] = []
+    for index, raw in enumerate(raw_passes):
+        scale = raw.get("scale", 1.0)
+        if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(float(scale)) or float(scale) <= 0:
+            raise ValueError(f"pass {index}: invalid source texture scale")
+        pass_scales.append(float(scale))
+    # Nova allocates every named buffer from the input before pass zero. A
+    # repeated target then changes size only after the pass that rewrites it.
+    # Keep a per-stage snapshot: a final target->scale map loses the dimensions
+    # seen by earlier passes when a buffer is reused at another scale.
+    current_buffer_scales = {name: 1.0 for name in set(buffer_names)}
+    stage_buffer_scales: list[dict[str, float]] = []
+    for index, target in enumerate(raw_targets):
+        stage_buffer_scales.append(dict(current_buffer_scales))
+        current_buffer_scales[target] = pass_scales[index]
+    root_shader = convert_multipass_stage_shader(
+        root_source, entry.get("params", []), source_pass_count - 1,
+        buffer_names, current_buffer_scales, 1.0, image_dimensions
+    )
+    work_dir.mkdir(parents=True, exist_ok=True)
+    source_key = str(entry.get("source_id", "effect"))
+    source_stem = slug(source_key) + "-" + hashlib.sha1(source_key.encode("utf-8")).hexdigest()[:10]
+    root_candidate = work_dir / (source_stem + "-root.sksl")
+    root_candidate.write_text(root_shader, encoding="utf-8")
+    converted: list[dict] = []
+    files: list[Path] = [root_candidate]
+    used_targets: set[str] = {"image", "backdrop"}
+    target_filters: dict[str, str] = {}
+    for index, raw in enumerate(raw_passes):
+        target = raw_targets[index]
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", target) or target in {"image", "backdrop"}:
+            raise ValueError(f"pass {index}: invalid or reserved target {target!r}")
+        used_targets.add(target)
+        source_params = {
+            str(param.get("id")): param
+            for param in entry.get("params", [])
+            if isinstance(param, dict) and param.get("id") is not None
+        }
+
+        def condition_ids(field: str, minimum: int, maximum: int = 16) -> list[str]:
+            raw_ids = raw.get(field) or []
+            if not isinstance(raw_ids, list) or len(raw_ids) > maximum:
+                raise ValueError(f"pass {index}: {field} must be a list of at most {maximum} parameter IDs")
+            if raw_ids and len(raw_ids) < minimum:
+                raise ValueError(f"pass {index}: {field} needs at least {minimum} parameter IDs")
+            converted: list[str] = []
+            for source_id in raw_ids:
+                param = source_params.get(str(source_id))
+                if param is None:
+                    raise ValueError(f"pass {index}: {field} references unknown parameter {source_id!r}")
+                native_param = param_to_am(param)
+                if native_param.get("type") not in {"float", "switch", "choice", "angle"}:
+                    raise ValueError(f"pass {index}: {field} parameter {source_id!r} is not scalar")
+                converted.append(str(native_param["id"]))
+            if len(set(converted)) != len(converted):
+                raise ValueError(f"pass {index}: {field} contains duplicate parameter IDs")
+            return converted
+
+        skip_zero = condition_ids("skip_if_zero", 1)
+        skip_equal = condition_ids("skip_if_equal", 2)
+        skip_different = condition_ids("skip_if_different", 2)
+        when = None
+        fixed_width = int(raw.get("fixed_width", 0) or 0)
+        fixed_height = int(raw.get("fixed_height", 0) or 0)
+        if fixed_width or fixed_height:
+            raise ValueError(f"pass {index}: fixed-size intermediate textures are not represented by AM stages")
+        if raw.get("requires_float"):
+            raise ValueError(f"pass {index}: high-precision intermediate textures are not represented by AM stages")
+        texture_filter = str(raw.get("filter", "Default"))
+        if texture_filter not in ("Default", "Linear", "Nearest"):
+            raise ValueError(f"pass {index}: unsupported intermediate texture filter {texture_filter!r}")
+        previous_filter = target_filters.get(target)
+        if previous_filter is not None and previous_filter != texture_filter:
+            raise ValueError(f"pass {index}: reused texture {target!r} changes its sampler filter")
+        target_filters[target] = texture_filter
+        scale = raw.get("scale", 1.0)
+        if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(float(scale)) or float(scale) <= 0:
+            raise ValueError(f"pass {index}: invalid source texture scale")
+        reciprocal = 1.0 / float(scale)
+        nearest = int(round(reciprocal))
+        if nearest < 1 or nearest > 8 or not math.isclose(reciprocal, nearest, rel_tol=0.0, abs_tol=1e-6):
+            raise ValueError(f"pass {index}: source texture scale is not an exact AM downsample factor")
+        downsample = raw.get("downsample", nearest)
+        if isinstance(downsample, bool) or not isinstance(downsample, (int, float)) or not math.isfinite(float(downsample)):
+            raise ValueError(f"pass {index}: invalid downsample")
+        downsample = int(downsample)
+        if downsample != nearest:
+            raise ValueError(f"pass {index}: downsample does not preserve the source texture scale")
+        # Nova's GLES executor runs the shared root shader for every pass,
+        # binding the named intermediate textures and the current pass index.
+        # AM's staged renderer runs one shader-bearing pass per intermediate
+        # target, then runs the effect root shader once for the final output.
+        stage_shader = convert_multipass_stage_shader(
+            root_source, entry.get("params", []), index, buffer_names,
+            stage_buffer_scales[index], float(scale), image_dimensions
+        )
+        path = work_dir / (source_stem + f"-pass-{index + 1}.sksl")
+        path.write_text(stage_shader, encoding="utf-8")
+        files.append(path)
+        stage = {"target": target, "candidate": path.name, "downsample": downsample,
+                 "filter": texture_filter}
+        if skip_zero:
+            stage["skipIfZero"] = skip_zero
+        if skip_equal:
+            stage["skipIfEqual"] = skip_equal
+        if skip_different:
+            stage["skipIfDifferent"] = skip_different
+        if when is not None:
+            stage["when"] = when
+        converted.append(stage)
+    return {
+        "passes": converted, "params": params, "candidate": root_candidate.name,
+        "images": image_payloads, "imageFilters": image_filters, "inputFilter": input_filter,
+    }, files
+
+
+def summarize_candidate_coverage(rows: list[dict], rejected: list[dict], entries: list[dict]) -> dict:
+    """Report prepared/rejected image effects by source execution class and reason."""
+    class_by_source = {
+        str(entry.get("source_id") or ""): str(entry.get("execution_class") or "unknown")
+        for entry in entries
+    }
+    prepared = {"single_pass": 0, "multi_pass": 0}
+    for row in rows:
+        prepared["multi_pass" if row.get("multi_pass") else "single_pass"] += 1
+    rejected_by_class_reason: dict[str, dict[str, int]] = {}
+    for row in rejected:
+        execution_class = class_by_source.get(str(row.get("source_id") or ""), "unknown")
+        reason = str(row.get("reason") or "unspecified")
+        bucket = rejected_by_class_reason.setdefault(execution_class, {})
+        bucket[reason] = bucket.get(reason, 0) + 1
+    return {
+        "prepared_total": len(rows),
+        "prepared_single_pass": prepared["single_pass"],
+        "prepared_multi_pass": prepared["multi_pass"],
+        "rejected_total": len(rejected),
+        "rejected_by_execution_class": {
+            key: dict(sorted(value.items()))
+            for key, value in sorted(rejected_by_class_reason.items())
+        },
+    }
+
+
 def resolve_entry_shader_filename(entry: dict) -> str:
-    """Prefer generated GLES source, then the preserved original GLSL sidecar."""
+    """Prefer a generated GLES shader, then the preserved original source shader."""
     fallback_key = str(entry.get("key") or ("nova-" + slug(str(entry.get("source_id") or "effect"))))
     filename = str(
         entry.get("shader_file")
@@ -745,7 +1143,22 @@ def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], l
     files: list[Path] = []
     rejected: list[dict] = []
     for entry in catalog["entries"]:
-        if entry.get("execution_class") != "glsl_image_single_pass_candidates" or int(entry.get("pass_count", 0)) != 0:
+        execution_class = str(entry.get("execution_class") or "")
+        pass_count = int(entry.get("pass_count", 0))
+        if execution_class not in ("glsl_image_single_pass_candidates", "glsl_image_multipass", "glsl_image_multi_pass_candidates"):
+            continue
+        # The catalogue counts the final output as a pass. A single-pass
+        # image effect therefore has pass_count == 1 and must use the ordinary
+        # fragment converter; only entries with intermediate stages are graphs.
+        if pass_count > 1:
+            try:
+                graph, stage_files = convert_multipass_entry(entry, shader_dir, work_dir)
+                rows.append({"entry": entry, "params": graph["params"], "passes": graph["passes"],
+                             "candidate": graph["candidate"], "multi_pass": True,
+                             "images": graph.get("images", {}), "imageFilters": graph.get("imageFilters", {})})
+                files.extend(stage_files)
+            except (ValueError, KeyError, TypeError, OSError) as error:
+                rejected.append({"source_id": str(entry.get("source_id", "")), "reason": str(error)})
             continue
         try:
             filename = resolve_entry_shader_filename(entry)
@@ -774,9 +1187,18 @@ def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], l
 def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: Path,
                     sksl_binary: Path, minimum: int) -> dict:
     rows = json.loads((work_dir / "candidates.json").read_text(encoding="utf-8"))
-    candidate_files = [work_dir / row["candidate"] for row in rows]
+    candidate_files = [work_dir / row["candidate"] for row in rows if row.get("candidate")]
+    candidate_files.extend(work_dir / stage["candidate"] for row in rows
+                           for stage in row.get("passes", []) if stage.get("candidate"))
     passed, errors = run_sksl_checker(sksl_binary, candidate_files, am_root / "build/sksl_check")
-    valid_rows = [row for row in rows if str((work_dir / row["candidate"]).resolve()) in passed]
+    def row_compiled(row: dict) -> bool:
+        if row.get("multi_pass"):
+            root_ok = bool(row.get("candidate")) and str((work_dir / row["candidate"]).resolve()) in passed
+            return root_ok and all(not stage.get("candidate") or
+                       str((work_dir / stage["candidate"]).resolve()) in passed
+                       for stage in row.get("passes", []))
+        return bool(row.get("candidate")) and str((work_dir / row["candidate"]).resolve()) in passed
+    valid_rows = [row for row in rows if row_compiled(row)]
     if len(valid_rows) < minimum:
         raise SystemExit(f"SkSL compile-gated Nova batch too small: {len(valid_rows)} < {minimum} (candidates={len(rows)})")
 
@@ -804,6 +1226,9 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
         if item.get("source_id")
     }
     imported_am: list[str] = []
+    created_am: list[str] = []
+    updated_am: list[str] = []
+    verified_existing_am: list[str] = []
     skipped_am: list[str] = []
     imported_cap: list[str] = []
     capcraft_packages: list[dict] = []
@@ -813,26 +1238,82 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
         entry = row["entry"]
         source_id = str(entry["source_id"])
         matches = existing_by_source.get(source_id, [])
-        sksl = (work_dir / row["candidate"]).read_text(encoding="utf-8")
+        sksl = (work_dir / row["candidate"]).read_text(encoding="utf-8") if row.get("candidate") else None
+        if row.get("multi_pass"):
+            stages = []
+            for stage in row["passes"]:
+                item = {k: v for k, v in stage.items() if k != "candidate"}
+                if stage.get("candidate"):
+                    item["sksl"] = (work_dir / stage["candidate"]).read_text(encoding="utf-8")
+                stages.append(item)
+            if len(matches) == 0:
+                effect_id = stable_am_effect_id(source_id, set(index))
+                definition = {
+                    "id": effect_id, "name": clean_effect_display_label(str(entry.get("name") or source_id), source_id),
+                    "category": clean_effect_display_label(str(entry.get("source_category") or entry.get("category_label") or "other"), "other").lower(),
+                    "description": "多阶段效果：所有阶段均通过 SkSL 编译检查；设备预览与导出仍需回归验证。",
+                    "params": row["params"], "sksl": sksl, "passes": stages, "novaMultipass": True,
+                    "images": row.get("images", {}), "imageFilters": row.get("imageFilters", {}),
+                    "inputFilter": entry.get("input_filter", "Linear"), "status": "ok", "novaSourceId": source_id,
+                    "novaAdapterFamily": "gles-multipass-to-am-stages",
+                    "novaAmRendererOrigin": "validated-native-sksl-pass-graph",
+                    "novaSkSLCompilerValidated": True,
+                }
+                target = effects / f"{effect_id}.json"
+                if target.exists(): raise SystemExit(f"refusing to overwrite existing AM effect file: {target}")
+                target.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+                index.append(effect_id); existing_by_source[source_id] = [(effect_id, definition)]
+                imported_am.append(source_id); created_am.append(source_id)
+            elif len(matches) == 1 and matches[0][1].get("status", "pending") == "pending" and matches[0][1].get("native") is not True:
+                key, definition = matches[0]
+                definition.update(params=row["params"], sksl=sksl, passes=stages, novaMultipass=True,
+                                  images=row.get("images", {}), imageFilters=row.get("imageFilters", {}),
+                                  inputFilter=entry.get("input_filter", "Linear"), status="ok",
+                                  novaAdapterFamily="gles-multipass-to-am-stages",
+                                  novaAmRendererOrigin="validated-native-sksl-pass-graph",
+                                  novaSkSLCompilerValidated=True,
+                                  description="多阶段效果：所有阶段均通过 SkSL 编译检查；设备预览与导出仍需回归验证。")
+                (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+                imported_am.append(source_id); updated_am.append(source_id)
+            else:
+                skipped_am.append(source_id)
+            continue
         if len(matches) == 1:
             key, definition = matches[0]
             already_ours = (definition.get("status") == "ok" and
                             definition.get("novaAdapterFamily") == "gles-single-pass-to-sksl" and
                             bool(definition.get("sksl")))
             if already_ours:
+                # This adapter family is only written after the pinned Skia
+                # compiler gate. Persist that evidence explicitly for later
+                # reports; a random non-empty "sksl" field is not proof.
+                definition["novaSkSLCompilerValidated"] = True
+                (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
                 imported_am.append(source_id)
+                verified_existing_am.append(source_id)
             elif definition.get("status", "pending") == "pending" and definition.get("native") is not True:
                 definition["params"] = row["params"]
                 definition["sksl"] = sksl
                 definition["status"] = "ok"
                 definition["novaAdapterFamily"] = "gles-single-pass-to-sksl"
                 definition["novaAmRendererOrigin"] = "validated-native-sksl-translation"
+                definition["novaSkSLCompilerValidated"] = True
                 definition["description"] = "单画面 GLSL 已转换为 AM SkSL，并通过 Skia SkSL 编译器检查；具体项目画面仍以实际预览为准。"
                 (effects / f"{key}.json").write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
                 imported_am.append(source_id)
+                updated_am.append(source_id)
             else:
                 skipped_am.append(source_id)
+        elif len(matches) == 0:
+            effect_id, definition = register_new_am_effect(
+                effects, index, entry, source_id, row["params"], sksl
+            )
+            existing_by_source[source_id] = [(effect_id, definition)]
+            imported_am.append(source_id)
+            created_am.append(source_id)
         else:
+            # Multiple AM entries claim the same original source ID: preserve
+            # them for manual reconciliation rather than guessing which to overwrite.
             skipped_am.append(source_id)
         if source_id in curated_source_ids:
             skipped_cap_curated.append(source_id)
@@ -854,8 +1335,24 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
         "converter_rejection_examples": rejections[:100],
         "sksl_compiler_accepted": len(valid_rows),
         "sksl_compiler_rejected": len(rows) - len(valid_rows),
+        "multi_pass_candidates": sum(1 for row in rows if row.get("multi_pass")),
+        "multi_pass_sksl_compiler_accepted": sum(1 for row in valid_rows if row.get("multi_pass")),
+        "multi_pass_compiler_validated_source_ids": [
+            str(row["entry"]["source_id"]) for row in valid_rows if row.get("multi_pass")
+        ],
+        "multi_pass_imported_am_source_ids": [
+            str(row["entry"]["source_id"]) for row in valid_rows
+            if row.get("multi_pass") and str(row["entry"]["source_id"]) in imported_am
+        ],
         "sksl_compiler_error_examples": list(errors.items())[:100],
-        "am_native_effects_added": len(imported_am),
+        "am_native_effects_added": len(created_am) + len(updated_am),
+        "am_new_effect_files_created": len(created_am),
+        "am_existing_effects_updated": len(updated_am),
+        "am_existing_effects_revalidated": len(verified_existing_am),
+        "am_compiler_accepted_source_ids": imported_am,
+        "am_new_source_ids": created_am,
+        "am_updated_source_ids": updated_am,
+        "am_revalidated_source_ids": verified_existing_am,
         "am_source_ids": imported_am,
         "am_skipped_existing_or_ambiguous": len(skipped_am),
         "capcraft_wgsl_effects_generated": len(imported_cap),
@@ -888,11 +1385,12 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
             except (OSError, json.JSONDecodeError):
                 continue
             source_id = str(definition.get("novaSourceId") or "")
-            if source_id and definition.get("status", "ok") != "pending" and (
-                definition.get("native") is True or bool(definition.get("sksl"))
-            ):
+            if source_id and definition.get("status", "ok") != "pending" and is_am_compile_gated_renderable(definition):
                 renderable_ids.add(source_id)
         am_report["native_batch_compiled_entries"] = len(imported_am)
+        am_report["native_batch_new_files_created"] = len(created_am)
+        am_report["native_batch_existing_files_updated"] = len(updated_am)
+        am_report["native_batch_existing_files_revalidated"] = len(verified_existing_am)
         am_report["native_batch_source_ids"] = imported_am
         am_report["native_renderable_entries"] = len(renderable_ids)
         am_report["pending_not_runnable_in_am_yet"] = max(0, 1991 - len(renderable_ids))
@@ -907,6 +1405,35 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
 
 
 def self_test() -> None:
+    collisions = normalized_source_id_collision_groups([
+        {"source_id": "Nova.Effect.AE.Glow"},
+        {"source_id": "nova-effect-ae-glow"},
+        {"source_id": "Nova.Effect.AE.Blur"},
+    ])
+    assert len(collisions) == 1, collisions
+    assert collisions[0]["source_ids"] == ["Nova.Effect.AE.Glow", "nova-effect-ae-glow"], collisions
+    coverage = summarize_candidate_coverage(
+        [{"entry": {"source_id": "single"}, "candidate": "a.sksl"},
+         {"entry": {"source_id": "multi"}, "candidate": "b.sksl", "multi_pass": True}],
+        [{"source_id": "multi", "reason": "fixed-size texture"},
+         {"source_id": "special", "reason": "unsupported stage"}],
+        [{"source_id": "single", "execution_class": "glsl_image_single_pass_candidates"},
+         {"source_id": "multi", "execution_class": "glsl_image_multipass"},
+         {"source_id": "special", "execution_class": "glsl_special_stage"}],
+    )
+    assert coverage["prepared_single_pass"] == 1 and coverage["prepared_multi_pass"] == 1
+    assert coverage["rejected_by_execution_class"]["glsl_image_multipass"]["fixed-size texture"] == 1
+    assert coverage["rejected_by_execution_class"]["glsl_special_stage"]["unsupported stage"] == 1
+    assert not is_am_compile_gated_renderable({"status": "ok", "sksl": "half4 main() { return half4(1); }"})
+    assert is_am_compile_gated_renderable({"status": "ok", "native": True})
+    assert is_am_compile_gated_renderable({"status": "ok", "sksl": "compiled", "novaSkSLCompilerValidated": True})
+    occupied = {"nova_nova_effect_ae_glow_1234567890"}
+    first_id = stable_am_effect_id("Nova.Effect.AE.Glow", occupied)
+    second_id = stable_am_effect_id("nova-effect-ae-glow", occupied | {first_id})
+    assert first_id != second_id and first_id not in occupied and second_id not in occupied
+    assert clean_effect_display_label("Nova · 柔光（移植）") == "柔光"
+    assert clean_effect_display_label("【第三方】色彩校正") == "色彩校正"
+    assert clean_effect_display_label("第三方", "其他") == "其他"
     assert resolve_entry_shader_filename({
         "key": "nova-example", "source_shader_file": "example-source.glsl"
     }) == "example-source.glsl"
@@ -922,11 +1449,22 @@ def self_test() -> None:
         pass
     else:
         raise AssertionError("unsafe source shader path must be rejected")
-    assert clean_effect_display_label("Nova · 柔光（移植）") == "柔光"
-    assert clean_effect_display_label("【第三方】色彩校正") == "色彩校正"
-    assert clean_effect_display_label("第三方", "其他") == "其他"
     raw_params = [{"id": "strength", "name": "强度", "type": "slider", "default": 1.0,
                    "min": 0.0, "max": 2.0, "decimals": 2}]
+    with tempfile.TemporaryDirectory() as temp:
+        effect_dir = Path(temp)
+        test_index: list[str] = []
+        new_id, new_definition = register_new_am_effect(
+            effect_dir, test_index,
+            {"name": "Nova · 柔光", "source_category": "stylize"},
+            "Nova.Effect.AE.Glow", raw_params, "uniform shader image; half4 main(float2 p) { return image.eval(p); }",
+        )
+        written = json.loads((effect_dir / f"{new_id}.json").read_text(encoding="utf-8"))
+        assert test_index == [new_id] and written == new_definition
+        assert written["novaSourceId"] == "Nova.Effect.AE.Glow"
+        assert written["novaSkSLCompilerValidated"] is True
+        assert written["name"] == "柔光"
+        assert written["category"] == "stylize"
     glsl = """#version 300 es
 precision highp float;
 in vec2 acScreenNorm;
@@ -942,6 +1480,179 @@ void main() {
     assert "uniform shader image;" in sksl and "uniform float2 size;" in sksl
     assert "image.eval((acScreenNorm) * size)" in sksl
     assert "half4 main(float2 coord)" in sksl and params[0]["id"] == "strength"
+
+    # The Nova renderer reuses one source shader for each intermediate pass,
+    # then executes it once more for final output. Verify AM receives the root
+    # shader plus separately compile-gated copies for each intermediate target.
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        shader_dir = root / "shaders"
+        work_dir = root / "work"
+        shader_dir.mkdir()
+        (shader_dir / "multipass.frag").write_text(glsl, encoding="utf-8")
+        entry = {
+            "source_id": "nova.effect.test.multipass",
+            "shader_file": "multipass.frag",
+            "input_filter": "Linear",
+            "params": raw_params,
+            "passes": [
+                {"target": "blurA", "scale": 0.5, "downsample": 2, "filter": "Linear"},
+                {"target": "blurB", "scale": 1.0, "downsample": 1, "filter": "Nearest"},
+            ],
+        }
+        graph, stage_files = convert_multipass_entry(entry, shader_dir, work_dir)
+        assert len(graph["passes"]) == 2 and len(stage_files) == 3, (graph, stage_files)
+        assert graph["passes"][0]["filter"] == "Linear"
+        assert graph["passes"][1]["filter"] == "Nearest", graph["passes"]
+        nearest_input_entry = dict(entry, source_id="nova.effect.test.nearest-input", input_filter="Nearest")
+        nearest_input_graph, _ = convert_multipass_entry(nearest_input_entry, shader_dir, work_dir)
+        assert len(nearest_input_graph["passes"]) == 2
+        default_input_entry = dict(entry, source_id="nova.effect.test.default-input", input_filter="Default")
+        default_input_graph, _ = convert_multipass_entry(default_input_entry, shader_dir, work_dir)
+        assert default_input_graph["inputFilter"] == "Linear"
+        missing_input_entry = dict(entry, source_id="nova.effect.test.missing-input-filter")
+        missing_input_entry.pop("input_filter")
+        missing_input_graph, _ = convert_multipass_entry(missing_input_entry, shader_dir, work_dir)
+        assert missing_input_graph["inputFilter"] == "Linear"
+        # Every child sampler is downsampled by the current pass factor;
+        # AM's size uniform carries the same pass-local dimensions.
+        texture_size_shader = glsl.replace(
+            "uniform sampler2D inputImg;",
+            "uniform sampler2D inputImg;\nuniform sampler2D blurA;",
+        ).replace(
+            "vec4 c = texture(inputImg, acScreenNorm);",
+            "vec2 dimensions = vec2(textureSize(inputImg, 0));\n"
+            "  dimensions += vec2(textureSize(blurA, 0));\n"
+            "  vec4 c = texture(blurA, acScreenNorm);",
+        )
+        (shader_dir / "multipass-texture-size.frag").write_text(texture_size_shader, encoding="utf-8")
+        texture_size_entry = dict(entry, source_id="nova.effect.test.texture-size",
+                                  shader_file="multipass-texture-size.frag")
+        texture_size_graph, _ = convert_multipass_entry(texture_size_entry, shader_dir, work_dir)
+        texture_size_root = (work_dir / texture_size_graph["candidate"]).read_text(encoding="utf-8")
+        assert "int2(size)" in texture_size_root and "int2(size * 0.5)" in texture_size_root, texture_size_root
+        assert "blurA.eval((acScreenNorm) * size * 0.5)" in texture_size_root, texture_size_root
+        texture_size_stage = (work_dir / texture_size_graph["passes"][0]["candidate"]).read_text(encoding="utf-8")
+        # Buffers are initialized from the full-size input before pass zero;
+        # the first stage therefore samples both inputImg and blurA at 2x its
+        # own half-resolution output dimensions.
+        assert texture_size_stage.count("int2(size * 2)") >= 2, texture_size_stage
+        base_stage = (work_dir / graph["passes"][0]["candidate"]).read_text(encoding="utf-8")
+        assert "image.eval((acScreenNorm) * size)" in base_stage, base_stage
+        assert "blurA.eval((acScreenNorm) * size)" in texture_size_stage, texture_size_stage
+        texture_size_root = (work_dir / texture_size_graph["candidate"]).read_text(encoding="utf-8")
+        input_size_shader = glsl.replace(
+            "vec4 c = texture(inputImg, acScreenNorm);",
+            "vec2 dimensions = vec2(textureSize(inputImg, 0));\n"
+            "  vec4 c = texture(inputImg, acScreenNorm);",
+        )
+        (shader_dir / "multipass-input-texture-size.frag").write_text(input_size_shader, encoding="utf-8")
+        input_size_entry = dict(entry, source_id="nova.effect.test.input-texture-size",
+                                shader_file="multipass-input-texture-size.frag")
+        input_size_graph, _ = convert_multipass_entry(input_size_entry, shader_dir, work_dir)
+        input_size_root = (work_dir / input_size_graph["candidate"]).read_text(encoding="utf-8")
+        assert "int2(size)" in input_size_root, input_size_root
+        assert graph["candidate"].endswith("-root.sksl")
+        collision_entry = dict(entry, source_id="nova.effect.test-multipass")
+        collision_graph, _ = convert_multipass_entry(collision_entry, shader_dir, work_dir)
+        assert collision_graph["candidate"] != graph["candidate"]
+        assert collision_graph["passes"][0]["candidate"] != graph["passes"][0]["candidate"]
+        missing_target = dict(entry, passes=[{"filter": "Linear"}])
+        try:
+            convert_multipass_entry(missing_target, shader_dir, work_dir)
+            raise AssertionError("multipass records without explicit targets must be rejected")
+        except ValueError as error:
+            assert "declare its source target" in str(error)
+        malformed_pass = dict(entry, passes=[None])
+        try:
+            convert_multipass_entry(malformed_pass, shader_dir, work_dir)
+            raise AssertionError("non-object multipass records must be rejected")
+        except ValueError as error:
+            assert "must be an object" in str(error)
+        assert [p["target"] for p in graph["passes"]] == ["blurA", "blurB"]
+        assert all((work_dir / p["candidate"]).is_file() for p in graph["passes"])
+        assert (work_dir / graph["candidate"]).is_file()
+        pass_glsl = glsl.replace(
+            "uniform float strength;",
+            "uniform float strength;\nuniform int acPass;",
+        ).replace("c.rgb * strength", "c.rgb * strength + float(acPass) * 0.0")
+        (shader_dir / "pass-index.frag").write_text(pass_glsl, encoding="utf-8")
+        pass_entry = dict(entry, shader_file="pass-index.frag", pass_count=3)
+        pass_entry["passes"] = [{"target": "blurA", "filter": "Linear"}, {"target": "blurB", "filter": "Linear"}]
+        pass_glsl = pass_glsl.replace(
+            "uniform sampler2D inputImg;",
+            "uniform sampler2D inputImg;\nuniform sampler2D blurA;",
+        ).replace("texture(inputImg, acScreenNorm)", "texture(blurA, acScreenNorm)")
+        (shader_dir / "pass-index.frag").write_text(pass_glsl, encoding="utf-8")
+        pass_graph, pass_files = convert_multipass_entry(pass_entry, shader_dir, work_dir)
+        stage_source = (work_dir / pass_graph["passes"][0]["candidate"]).read_text()
+        assert "uniform shader blurA;" in stage_source and "blurA.eval(" in stage_source
+        assert "float(0) * 0.0" in stage_source
+        assert "float(1) * 0.0" in (work_dir / pass_graph["passes"][1]["candidate"]).read_text()
+        assert "float(2) * 0.0" in (work_dir / pass_graph["candidate"]).read_text()
+        duplicate_shader = glsl.replace(
+            "uniform sampler2D inputImg;", "uniform sampler2D inputImg;\nuniform sampler2D same;"
+        ).replace(
+            "vec4 c = texture(inputImg, acScreenNorm);",
+            "vec2 dimensions = vec2(textureSize(same, 0));\n"
+            "  vec4 c = texture(same, acScreenNorm);",
+        )
+        (shader_dir / "multipass-reused-buffer.frag").write_text(duplicate_shader, encoding="utf-8")
+        duplicate = dict(entry, source_id="nova.effect.test.reused-buffer",
+                         shader_file="multipass-reused-buffer.frag",
+                         passes=[{"target": "same", "scale": 0.5, "downsample": 2, "filter": "Nearest"},
+                                 {"target": "same", "scale": 1.0, "downsample": 1, "filter": "Nearest"}])
+        duplicate_graph, duplicate_files = convert_multipass_entry(duplicate, shader_dir, work_dir)
+        assert [p["target"] for p in duplicate_graph["passes"]] == ["same", "same"]
+        assert [p["filter"] for p in duplicate_graph["passes"]] == ["Nearest", "Nearest"]
+        # The filter belongs to the declared buffer texture, so rewriting the
+        # same target with a conflicting filter must fail closed.
+        conflicting = dict(duplicate, source_id="nova.effect.test.reused-buffer-filter-conflict",
+                           passes=[{"target": "same", "scale": 0.5, "downsample": 2, "filter": "Linear"},
+                                   {"target": "same", "scale": 1.0, "downsample": 1, "filter": "Nearest"}])
+        try:
+            convert_multipass_entry(conflicting, shader_dir, work_dir)
+        except ValueError as exc:
+            assert "changes its sampler filter" in str(exc), exc
+        else:
+            raise AssertionError("a reused buffer with conflicting sampler filters was accepted")
+        assert len(duplicate_files) == 3
+        assert all((work_dir / p["candidate"]).is_file() for p in duplicate_graph["passes"])
+        # Pass 1 reads the original full-size buffer. Pass 2 must see the
+        # half-size result produced by pass 1, not the final full-size rewrite.
+        duplicate_first = (work_dir / duplicate_graph["passes"][0]["candidate"]).read_text(encoding="utf-8")
+        duplicate_second = (work_dir / duplicate_graph["passes"][1]["candidate"]).read_text(encoding="utf-8")
+        assert "int2(size * 2)" in duplicate_first, duplicate_first
+        assert "int2(size * 0.5)" in duplicate_second, duplicate_second
+        assert "same.eval((acScreenNorm) * size * 0.5)" in duplicate_second, duplicate_second
+        for supported_count in (9, 15):
+            expanded = dict(entry, source_id=f"nova.effect.test.multipass-{supported_count}",
+                            passes=[{"target": f"stage{i}", "filter": "Linear"} for i in range(supported_count)])
+            expanded_graph, expanded_files = convert_multipass_entry(expanded, shader_dir, work_dir)
+            assert len(expanded_graph["passes"]) == supported_count
+            assert len(expanded_files) == supported_count + 1
+        oversized = dict(entry, passes=[{"target": f"stage{i}"} for i in range(16)])
+        try:
+            convert_multipass_entry(oversized, shader_dir, work_dir)
+            raise AssertionError("more than fifteen intermediate AM stages must be rejected")
+        except ValueError as error:
+            assert "1..15" in str(error)
+        supported_condition = dict(entry, passes=[{
+            "target": "blurA", "scale": 1.0, "downsample": 1, "filter": "Linear",
+            "skip_if_zero": ["strength"],
+        }])
+        condition_graph, _ = convert_multipass_entry(supported_condition, shader_dir, work_dir)
+        assert condition_graph["passes"][0]["skipIfZero"] == ["strength"]
+        assert "when" not in condition_graph["passes"][0]
+        unsupported_condition = dict(entry, passes=[{
+            "target": "blurA", "filter": "Linear", "skip_if_zero": ["strength", "strength"],
+        }])
+        try:
+            convert_multipass_entry(unsupported_condition, shader_dir, work_dir)
+            raise AssertionError("multi-parameter skip_if_zero must be rejected")
+        except ValueError as error:
+            assert "duplicate parameter IDs" in str(error)
+
     wgsl, flat = convert_sksl_to_wgsl(sksl, params)
     assert "struct Params { strength: f32 }" in wgsl
     assert "fn effect(novaCoord: vec2<f32>)" in wgsl
@@ -987,7 +1698,7 @@ float hash21(float2 p) {
 
     # Additional common GLSL-to-WGSL compatibility patterns from Naga rejects.
     vector_clamp = normalize_wgsl_vector_clamp_calls(
-        "var color: vec4<f32> = vec4<f32>(0.5);\\n"
+        "var color: vec4<f32> = vec4<f32>(0.5);\n"
         "var outColor: vec3<f32> = clamp(color.rgb, 0.0, 1.0);"
     )
     assert "clamp(color.rgb, vec3<f32>(0.0), vec3<f32>(1.0))" in vector_clamp, vector_clamp
@@ -1103,7 +1814,21 @@ def main() -> None:
     if not (catalog_dir / "nova-runnable-shaders").is_dir():
         raise SystemExit("The archive-backed GLES shader directory is missing")
     rows, _ = prepare_candidates(catalog_dir, work_dir)
-    print(f"Prepared {len(rows)} conservative single-pass SkSL candidates.")
+    catalog = json.loads((catalog_dir / "nova-effects-catalog.json").read_text(encoding="utf-8"))
+    coverage = summarize_candidate_coverage(
+        rows,
+        json.loads((work_dir / "converter-rejections.json").read_text(encoding="utf-8")),
+        catalog.get("entries", []),
+    )
+    (work_dir / "candidate-coverage.json").write_text(
+        json.dumps(coverage, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    collisions = normalized_source_id_collision_groups(catalog.get("entries", []))
+    (work_dir / "source-id-collisions.json").write_text(
+        json.dumps(collisions, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"Preserving {sum(len(group['source_ids']) for group in collisions)} original source IDs across {len(collisions)} normalized-ID collision groups.")
+    print("Nova image candidate coverage: " + json.dumps(coverage, ensure_ascii=False, sort_keys=True))
     binary = Path(os.environ["SKSL_CHECK_BIN"]).resolve()
     minimum = int(os.environ.get("NOVA_AM_MIN_SKSL_EFFECTS", "20"))
     report = import_verified(catalog_dir, am_root, cap_root, work_dir, binary, minimum)
