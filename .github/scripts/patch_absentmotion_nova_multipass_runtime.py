@@ -372,6 +372,7 @@ def main() -> None:
         (cpp, 'inconsistent pass filter for buffer'),
         (cpp, 'run(p.shader, f, buffers, p.downsample, bufferFilters)'),
         (cpp, 'run(d.shader, f, buffers, 1, bufferFilters)'),
+        (cpp, 'filter->second == "Nearest" || filter->second == "Default"'),
         (cpp, 'textureFilters.find(name)'),
         (header, 'std::string target, blur, when, filter;'),
         (kt, "novaMultipass = json.optBoolean"),
