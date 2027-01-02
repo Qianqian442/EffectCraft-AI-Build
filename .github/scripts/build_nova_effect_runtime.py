@@ -1456,7 +1456,7 @@ def main() -> int:
     multipass_input_filter_counts: dict[str, int] = {}
     multipass_input_filter_ids: dict[str, list[str]] = {}
     multipass_buffer_source_counts: dict[str, int] = {}
-    multipass_texture_attribute_counts: dict[str, int] = {}
+    multipass_rejection_texture_examples: dict[str, list[dict]] = {}
     shared_entries: list[dict] = []
     excluded_controllers: list[dict] = []
     execution_plan: list[dict] = []
@@ -1605,13 +1605,9 @@ def main() -> int:
                     for texture_node in texture_nodes:
                         if texture_node.get("id") != "inputImg":
                             source_key = (
-                                f"id={texture_node.get('id', '')};src={texture_node.get('src', '')};"
-                                f"srcType={texture_node.get('srcType', '')}"
+                                f"src={texture_node.get('src', '')};srcType={texture_node.get('srcType', '')}"
                             )
                             multipass_buffer_source_counts[source_key] = multipass_buffer_source_counts.get(source_key, 0) + 1
-                        for attr in sorted(texture_node.attrib):
-                            attr_key = f"{attr}={texture_node.get(attr, '')}"
-                            multipass_texture_attribute_counts[attr_key] = multipass_texture_attribute_counts.get(attr_key, 0) + 1
                     if not is_multipass_runtime:
                         reason = auto_gles_multipass_candidate_rejection_reason(
                             effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
@@ -1620,6 +1616,21 @@ def main() -> int:
                         ids_for_reason = multipass_gate_rejection_ids.setdefault(reason, [])
                         if len(ids_for_reason) < 100:
                             ids_for_reason.append(effect_id)
+                        if reason == "missing_or_invalid_buffer_texture":
+                            examples = multipass_rejection_texture_examples.setdefault(reason, [])
+                            if len(examples) < 100:
+                                examples.append({
+                                    "source_id": effect_id,
+                                    "textures": [
+                                        {
+                                            "id": node.get("id", ""),
+                                            "src": node.get("src", ""),
+                                            "srcType": node.get("srcType", ""),
+                                            "attributes": dict(node.attrib),
+                                        }
+                                        for node in texture_nodes
+                                    ],
+                                })
                 if (
                     execution_class == "glsl_image_single_pass_candidates"
                     and effect_id not in RUNNABLE_SOURCE_IDS
@@ -1950,7 +1961,7 @@ def main() -> int:
             f"rejected={dict(sorted(multipass_gate_rejection_counts.items()))}, "
             f"input_filters={dict(sorted(multipass_input_filter_counts.items()))}, "
             f"buffer_sources={dict(sorted(multipass_buffer_source_counts.items()))}, "
-            f"texture_attrs={dict(sorted(multipass_texture_attribute_counts.items()))}"
+            f"unsupported_source_examples={multipass_rejection_texture_examples.get('missing_or_invalid_buffer_texture', [])[:15]}"
         )
     (out / "nova-effects-catalog.json").write_text(
         json.dumps({
@@ -1998,7 +2009,7 @@ def main() -> int:
         "multipass_input_filter_counts": dict(sorted(multipass_input_filter_counts.items())),
         "multipass_input_filter_ids": {key: value[:100] for key, value in sorted(multipass_input_filter_ids.items())},
         "multipass_buffer_source_counts": dict(sorted(multipass_buffer_source_counts.items())),
-        "multipass_texture_attribute_counts": dict(sorted(multipass_texture_attribute_counts.items())),
+        "multipass_rejection_texture_examples": multipass_rejection_texture_examples,
         "discoverable_effect_entries": len(catalog_only_manifests) + len(runnable_manifests),
         "excluded_controller_effects": len(excluded_controllers),
         "excluded_controller_ids": [item["id"] for item in excluded_controllers],
