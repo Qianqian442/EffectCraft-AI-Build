@@ -1420,7 +1420,7 @@ void main() {
         assert "float(1) * 0.0" in (work_dir / pass_graph["passes"][1]["candidate"]).read_text()
         assert "float(2) * 0.0" in (work_dir / pass_graph["candidate"]).read_text()
         duplicate_shader = glsl.replace(
-            "uniform sampler2D inputImg;", "uniform sampler2D inputImg;\\nuniform sampler2D same;"
+            "uniform sampler2D inputImg;", "uniform sampler2D inputImg;\nuniform sampler2D same;"
         ).replace("texture(inputImg, acScreenNorm)", "texture(same, acScreenNorm)")
         (shader_dir / "multipass-reused-buffer.frag").write_text(duplicate_shader, encoding="utf-8")
         duplicate = dict(entry, source_id="nova.effect.test.reused-buffer",
