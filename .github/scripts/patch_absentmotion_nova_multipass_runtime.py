@@ -189,7 +189,7 @@ def main() -> None:
                 buffers.emplace(p.target, f);
                 // Even before its first write, a declared Nova buffer has the
                 // sampler mode from its texture declaration.
-                bufferFilters.emplace(p.target, p.filter.empty() ? "Linear" : p.filter);
+                bufferFilters.emplace(p.target, p.filter.empty() ? "Default" : p.filter);
             }
         }
         for (const Pass& p : d.passes) {
@@ -207,7 +207,7 @@ def main() -> None:
                                     f, bounds);
             }
             buffers[p.target] = std::move(out);
-            bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;
+            bufferFilters[p.target] = p.filter.empty() ? "Default" : p.filter;
         }""")
     patch(cpp, 'textureFilters.find(name)',
           """    const auto run = [&](const sk_sp<SkRuntimeEffect>& shader, const sk_sp<SkImageFilter>& input, const std::map<std::string, sk_sp<SkImageFilter>>& buffers,
@@ -227,7 +227,7 @@ def main() -> None:
                 if (d.inputFilter == "Nearest") sampling = &nearest;
             } else {
                 const auto filter = textureFilters.find(name);
-                if (filter != textureFilters.end() && filter->second == "Nearest") sampling = &nearest;
+                if (filter != textureFilters.end() && (filter->second == "Nearest" || filter->second == "Default")) sampling = &nearest;
             }
             names.push_back(child.name);
             inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr,
@@ -266,7 +266,7 @@ def main() -> None:
 
     patch(cpp, 'p.filter = c->attr("filter")',
           '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);',
-          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\n                if (const char* filter = c->attr("filter")) p.filter = filter;\n                if (!p.filter.empty() && p.filter != "Linear" && p.filter != "Nearest") return "shader error: unsupported pass filter";')
+          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\n                if (const char* filter = c->attr("filter")) p.filter = filter;\n                if (!p.filter.empty() && p.filter != "Default" && p.filter != "Linear" && p.filter != "Nearest") return "shader error: unsupported pass filter";')
     # Sampling state belongs to the current buffer contents, not to the last
     # pass that happens to mention a target name. The map is created per round
     # and updated only after a pass actually writes that target.
@@ -304,14 +304,14 @@ def main() -> None:
           'p.condition?.let { "above" to it.second.toString() }, "filter" to p.filter).toMap())')
     patch(kt, 'val skipIfZero: List<String> = emptyList()',
           "data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?)",
-          'data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?, val filter: String = "Linear", val skipIfZero: List<String> = emptyList(), val skipIfEqual: List<String> = emptyList(), val skipIfDifferent: List<String> = emptyList())')
+          'data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?, val filter: String = "Default", val skipIfZero: List<String> = emptyList(), val skipIfEqual: List<String> = emptyList(), val skipIfDifferent: List<String> = emptyList())')
     patch(kt, 'p.skipIfZero.takeIf { it.isNotEmpty() }?.let { "skipIfZero" to it.joinToString("|") }',
           'p.condition?.let { "above" to it.second.toString() }, "filter" to p.filter).toMap())',
           'p.condition?.let { "above" to it.second.toString() }, "filter" to p.filter,\n                    p.skipIfZero.takeIf { it.isNotEmpty() }?.let { "skipIfZero" to it.joinToString("|") },\n                    p.skipIfEqual.takeIf { it.isNotEmpty() }?.let { "skipIfEqual" to it.joinToString("|") },\n                    p.skipIfDifferent.takeIf { it.isNotEmpty() }?.let { "skipIfDifferent" to it.joinToString("|") }).toMap())')
     patch(kt, 'val previousFilter = passFilters[target]',
           '                EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), condition(p.optJSONObject("when")))',
-          '''                val filter = p.optString("filter", "Linear").also {
-                    require(it == "Linear" || it == "Nearest") { "$key: pass $target has unsupported filter $it" }
+          '''                val filter = p.optString("filter", "Default").also {
+                    require(it == "Default" || it == "Linear" || it == "Nearest") { "$key: pass $target has unsupported filter $it" }
                 }
                 val previousFilter = passFilters[target]
                 require(previousFilter == null || previousFilter == filter) {
@@ -365,7 +365,7 @@ def main() -> None:
         (cpp, 'SkFilterMode::kNearest'),
         (cpp, 'return down > 1 || forceSampling'),
         (cpp, 'std::map<std::string, std::string> bufferFilters;'),
-        (cpp, 'bufferFilters.emplace(p.target, p.filter.empty() ? "Linear" : p.filter);'),
+        (cpp, 'bufferFilters.emplace(p.target, p.filter.empty() ? "Default" : p.filter);'),
         (cpp, 'std::map<std::string, std::string> declaredFilters;'),
         (cpp, 'inconsistent pass filter for buffer'),
         (cpp, 'run(p.shader, f, buffers, p.downsample, bufferFilters)'),
