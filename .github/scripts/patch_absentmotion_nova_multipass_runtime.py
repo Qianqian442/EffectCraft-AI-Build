@@ -76,9 +76,17 @@ def main() -> None:
                 for (const auto& c : root->children) {
                     if (c->name != "pass") continue;
                     const char* target = c->attr("target");
-                    if (!fresh(target) || declared_passes >= 15) return "shader error: bad pass";
+                    if (!target || declared_passes >= 15) return "shader error: bad pass";
+                    const std::string name(target);
+                    if (name == "image" || name == "backdrop" || d.images.count(name)) return "shader error: bad pass";
+                    // A declared buffer may be written by more than one ordered
+                    // pass. Validate its identifier once, but keep every pass in
+                    // d.passes so staged() replaces that buffer's latest value.
+                    if (std::find(inputs.begin(), inputs.end(), name) == inputs.end()) {
+                        if (!fresh(target)) return "shader error: bad pass";
+                        inputs.push_back(name);
+                    }
                     ++declared_passes;
-                    inputs.push_back(target);
                 }
             }
             for (const auto& c : root->children) {
@@ -180,6 +188,7 @@ def main() -> None:
         (cpp, 'd.novaMultipass = root->attr("novaMultipass")'),
         (cpp, "// Nova initializes every declared intermediate buffer to the original"),
         (cpp, "d.passes.size() >= 15"),
+        (cpp, "std::find(inputs.begin(), inputs.end(), name)"),
         (kt, "require(list.length() <= 15)"),
         (header, "bool novaMultipass = false;"),
     )
