@@ -939,7 +939,7 @@ mod tests {
     } 
     #[test]
     fn initial_buffer_sampler_filters_get_separate_input_texture_variants() {
-        let textures = [
+        static TEXTURES: [TextureSpec; 4] = [
             TextureSpec {
                 name: "inputImg", source: TextureSource::Buffer, scale: 1.0,
                 width: 0, height: 0, filter: TextureFilter::Default, requires_float: false,
@@ -960,7 +960,7 @@ mod tests {
         let definition = NovaDefinition {
             shader: "",
             passes: &[],
-            textures: &textures,
+            textures: &TEXTURES,
             uniforms: &[],
         };
         assert_eq!(
@@ -975,24 +975,24 @@ mod tests {
 
     #[test]
     fn float_fbo_is_required_only_for_high_precision_pass_targets() {
-        let input_only = [TextureSpec {
+        static INPUT_ONLY: [TextureSpec; 1] = [TextureSpec {
             name: "inputImg", source: TextureSource::Buffer, scale: 1.0,
             width: 0, height: 0, filter: TextureFilter::Default, requires_float: true,
         }];
         let input_definition = NovaDefinition {
             shader: "",
             passes: &[],
-            textures: &input_only,
+            textures: &INPUT_ONLY,
             uniforms: &[],
         };
         assert!(!nova_requires_float_fbo(&input_definition));
 
-        let targets = ["highBuffer"];
-        let passes = [PassSpec {
-            scale: 1.0, targets: &targets,
+        static TARGETS: [&str; 1] = ["highBuffer"];
+        static PASSES: [PassSpec; 1] = [PassSpec {
+            scale: 1.0, targets: &TARGETS,
             skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &[],
         }];
-        let output_textures = [
+        static OUTPUT_TEXTURES: [TextureSpec; 2] = [
             TextureSpec {
                 name: "inputImg", source: TextureSource::Buffer, scale: 1.0,
                 width: 0, height: 0, filter: TextureFilter::Default, requires_float: false,
@@ -1004,8 +1004,8 @@ mod tests {
         ];
         let output_definition = NovaDefinition {
             shader: "",
-            passes: &passes,
-            textures: &output_textures,
+            passes: &PASSES,
+            textures: &OUTPUT_TEXTURES,
             uniforms: &[],
         };
         assert!(nova_requires_float_fbo(&output_definition));
