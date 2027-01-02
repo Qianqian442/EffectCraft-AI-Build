@@ -42,6 +42,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install Nova source image decoder
+        run: python -m pip install --upgrade pillow
+
       - name: Check out pinned native AbsentMotion source
         uses: actions/checkout@v4
         with:
