@@ -989,6 +989,7 @@ jobs:
           python3 -m py_compile build-assets/.github/scripts/install_nova_android_effect_runtime.py
           python3 build-assets/.github/scripts/install_nova_android_effect_runtime.py
           python3 build-assets/.github/scripts/install_nova_android_effect_runtime.py
+          python3 -m unittest discover -s build-assets/tests -p 'test_ae_*.py' -v
           python3 -m unittest discover -s build-assets/tests -p 'test_nova_*_adapter.py' -v
           NOVA_ARCHIVE="$GITHUB_WORKSPACE/build-assets/vendor/nova-effects-source/Nova效果库-完整提取.zip"
           test -s "$NOVA_ARCHIVE"
