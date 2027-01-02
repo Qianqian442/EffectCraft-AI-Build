@@ -121,7 +121,6 @@ def main() -> None:
             }
             buffers[p.target] = std::move(out);
         }""",
-""",
           """        std::map<std::string, sk_sp<SkImageFilter>> buffers;
         std::map<std::string, std::string> bufferFilters;
         if (d.novaMultipass) {
