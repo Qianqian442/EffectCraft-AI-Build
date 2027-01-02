@@ -1134,11 +1134,6 @@ def is_auto_gles_multipass_candidate(
             return False
         if texture_runtime_dimensions(input_nodes[0]) != (0, 0):
             return False
-        # The native AM executor preserves both explicit linear and nearest
-        # source-frame sampling. An omitted/default filter remains gated until
-        # its upstream Nova default is proven identical.
-        if texture_runtime_filter(input_nodes[0]) not in {"Linear", "Nearest"}:
-            return False
         texture_scales = {
             node.get("id", ""): texture_runtime_scale(node)
             for node in buffer_nodes
