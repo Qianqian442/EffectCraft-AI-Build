@@ -204,6 +204,57 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
             self.assertIn("patternTex.eval((acScreenNorm) * novaTextureSize_patternTex)", stage_shader)
             self.assertEqual(len(files), 2)
 
+    def test_preserves_zero_equal_and_different_pass_conditions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            shader_dir = root / "shaders"
+            work_dir = root / "work"
+            shader_dir.mkdir()
+            shader = """
+            uniform sampler2D inputImg;
+            uniform sampler2D blurA;
+            uniform float amount;
+            uniform float threshold;
+            uniform float bias;
+            uniform int acPass;
+            void main() {
+                vec4 color = texture(inputImg, acScreenNorm);
+                color += texture(blurA, acScreenNorm) * amount;
+                fragColor = color;
+            }
+            """
+            (shader_dir / "skip-conditions.frag").write_text(shader, encoding="utf-8")
+            entry = {
+                "source_id": "nova.effect.test.pass-conditions",
+                "shader_file": "skip-conditions.frag",
+                "pass_count": 2,
+                "input_filter": "Linear",
+                "params": [
+                    {"id": "amount", "name": "Amount", "type": "slider", "default": 0.4,
+                     "min": 0, "max": 1, "decimals": 2},
+                    {"id": "threshold", "name": "Threshold", "type": "slider", "default": 0.5,
+                     "min": 0, "max": 1, "decimals": 2},
+                    {"id": "bias", "name": "Bias", "type": "slider", "default": 0.2,
+                     "min": 0, "max": 1, "decimals": 2},
+                ],
+                "passes": [{
+                    "target": "blurA", "scale": 0.5, "downsample": 2, "filter": "Linear",
+                    "skip_if_zero": ["amount"],
+                    "skip_if_equal": ["threshold", "bias"],
+                    "skip_if_different": ["amount", "bias"],
+                }],
+            }
+            graph, _ = IMPORTER_MODULE.convert_multipass_entry(entry, shader_dir, work_dir)
+            stage = graph["passes"][0]
+            self.assertEqual(stage["skipIfZero"], ["amount"])
+            self.assertEqual(stage["skipIfEqual"], ["threshold", "bias"])
+            self.assertEqual(stage["skipIfDifferent"], ["amount", "bias"])
+
+            invalid = dict(entry, source_id="nova.effect.test.bad-pass-condition",
+                           passes=[dict(entry["passes"][0], skip_if_equal=["threshold"])])
+            with self.assertRaisesRegex(ValueError, "at least 2"):
+                IMPORTER_MODULE.convert_multipass_entry(invalid, shader_dir, work_dir)
+
     def test_preserves_device_default_sampling_for_input_and_buffers(self):
         self.assertEqual(MODULE.texture_runtime_filter(
             next(node for node in list(self.xml.find("params")) if node.get("id") == "inputImg")
