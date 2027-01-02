@@ -412,6 +412,71 @@ def texture_runtime_requires_float(node: ET.Element) -> bool:
     raise ValueError(f"unsupported texture precision {raw!r}")
 
 
+def texture_catalog_metadata(
+    xml_root: ET.Element | None,
+    archive_members_by_basename: dict[str, list[str]] | None = None,
+) -> list[dict]:
+    """Preserve the complete source texture contract and resolve bundled image references."""
+    if xml_root is None:
+        return []
+    params = xml_root.find("params")
+    nodes = [
+        node for node in list(params) if node.tag.lower() == "texture"
+    ] if params is not None else []
+    result: list[dict] = []
+    for node in nodes:
+        ident = str(node.get("id") or "")
+        source = texture_source_type(node) or "unknown"
+        item: dict[str, object] = {
+            "id": ident,
+            "source": source,
+            "attributes": dict(node.attrib),
+        }
+        try:
+            item["scale"] = texture_runtime_scale(node)
+            item["dimensions"] = list(texture_runtime_dimensions(node))
+            item["filter"] = texture_runtime_filter(node)
+            item["requires_float"] = texture_runtime_requires_float(node)
+        except (ValueError, TypeError) as error:
+            item["metadata_error"] = str(error)
+
+        refs: list[str] = []
+        for raw in (node.get("files"), node.get("file"), node.get("src")):
+            if not raw:
+                continue
+            for value in re.split(r"[|;,]", raw):
+                value = value.strip().replace("\\", "/")
+                if value and value not in {"image", "content", "buffer", "layer", "comp", "history", "state", "video", "audio", "mask"} and value not in refs:
+                    refs.append(value)
+        assets: list[dict] = []
+        for ref_name in refs:
+            normalized = ref_name.lstrip("./")
+            basename = normalized.rsplit("/", 1)[-1]
+            candidates: list[str] = []
+            for prefix in ("", "textures/", "resources/", "images/", "effects_textures/"):
+                candidate = prefix + normalized
+                if candidate not in candidates:
+                    candidates.append(candidate)
+            exact = [value for value in candidates if value in (archive_members_by_basename or {}).get("__all__", [])]
+            suffix = (archive_members_by_basename or {}).get(basename, [])
+            matches = exact if exact else [
+                value for value in suffix
+                if value == normalized or value.endswith("/" + normalized)
+            ]
+            assets.append({
+                "reference": ref_name,
+                "matches": sorted(set(matches))[:20],
+                "ambiguous": len(set(matches)) > 1,
+            })
+        if refs:
+            item["assets"] = assets
+        for key in ("label", "group", "empty", "margin", "format", "precision", "hidden"):
+            if node.get(key) is not None:
+                item[key] = node.get(key)
+        result.append(item)
+    return result
+
+
 def multipass_catalog_metadata(xml_root: ET.Element | None) -> list[dict]:
     """Expose every explicit intermediate target to the native adapter's own strict gate.
 
@@ -1466,6 +1531,11 @@ def main() -> int:
     seen_keys: set[str] = set()
 
     with zipfile.ZipFile(archive_path) as archive:
+        archive_names = archive.namelist()
+        archive_members_by_basename: dict[str, list[str]] = {"__all__": archive_names}
+        for member in archive_names:
+            basename = member.rsplit("/", 1)[-1]
+            archive_members_by_basename.setdefault(basename, []).append(member)
         catalog = json.loads(archive.read("effects_catalog.json"))
         for item in catalog:
             effect_id = item.get("id", "")
@@ -1914,6 +1984,7 @@ def main() -> int:
                     "shader_file": (key[5:] + ".frag") if effect_id in runnable_source_ids else None,
                     "source_shader_file": staged_shader_file,
                     "passes": staged_passes,
+                    "textures": texture_catalog_metadata(xml_root, archive_members_by_basename),
                     "input_filter": (texture_filter_by_id.get("inputImg", "Default")
                                      if effect_id in runnable_source_ids else staged_input_filter),
                     "params": params,
