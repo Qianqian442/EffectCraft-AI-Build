@@ -239,7 +239,7 @@ def main() -> None:
                 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x))
                 : x;
         };""")
-\n    patch(cpp, 'const auto passSkip = [&](const Pass& p)',
+    patch(cpp, 'const auto passSkip = [&](const Pass& p)',
           '    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };\n    const auto run =',
           '''    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };
     const auto passSkip = [&](const Pass& p) {
