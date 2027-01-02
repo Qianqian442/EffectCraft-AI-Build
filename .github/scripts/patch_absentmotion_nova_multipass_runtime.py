@@ -195,7 +195,7 @@ def main() -> None:
     # and updated only after a pass actually writes that target.
     patch(cpp, 'textureFilters.find(name)',
           '        const auto shrink = [&](sk_sp<SkImageFilter> x) { return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), linear, std::move(x)) : x; };',
-          '        const auto shrink = [&](const std::string& name, sk_sp<SkImageFilter> x) { const auto it = textureFilters.find(name); const SkSamplingOptions sampling(it != textureFilters.end() && it->second == "Nearest" ? SkFilterMode::kNearest : SkFilterMode::kLinear); return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x)) : x; };')
+          '        const auto shrink = [&](const std::string& name, sk_sp<SkImageFilter> x) { const auto it = textureFilters.find(name); const bool nearest = it != textureFilters.end() && it->second == "Nearest"; const SkSamplingOptions sampling(nearest ? SkFilterMode::kNearest : SkFilterMode::kLinear); return down > 1 || nearest ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x)) : x; };')
     patch(cpp, 'shrink(name, name == "image"',
           '            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));',
           '            inputs.push_back(shrink(name, name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));')
@@ -215,6 +215,7 @@ def main() -> None:
         (kt, 'val filter: String = "Linear"'),
         (kt, '"filter" to p.filter'),
         (cpp, 'SkFilterMode::kNearest'),
+        (cpp, 'return down > 1 || nearest ? SkImageFilters::MatrixTransform'),
         (cpp, 'std::map<std::string, std::string> bufferFilters;'),
         (cpp, 'bufferFilters.emplace(p.target, p.filter.empty() ? "Linear" : p.filter);'),
         (cpp, 'std::map<std::string, std::string> declaredFilters;'),
