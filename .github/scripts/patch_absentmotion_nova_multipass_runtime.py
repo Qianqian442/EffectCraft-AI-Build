@@ -29,6 +29,7 @@ def main() -> None:
     val images: Map<String, String> = emptyMap(),""",
           """    val passes: List<EffectPass> = emptyList(),
     val novaMultipass: Boolean = false,
+    val inputFilter: String = "Linear",
     val images: Map<String, String> = emptyMap(),""")
     patch(kt, 'if (novaMultipass) "novaMultipass" to "true" else null',
           """        condition?.let { "when" to it.first }, condition?.let { "above" to it.second.toString() }).toMap(),""",
@@ -246,6 +247,7 @@ def main() -> None:
           '                         int down, const std::map<std::string, std::string>& textureFilters) {')
     checks = (
         (kt, 'val filter: String = "Linear"'),
+        (kt, 'val inputFilter: String = "Linear"'),
         (kt, 'if (novaMultipass) "inputFilter" to inputFilter else null'),
         (kt, 'inputFilter = json.optString("inputFilter", "Linear")'),
         (header, 'std::string inputFilter = "Linear";'),
