@@ -167,16 +167,15 @@ def main() -> None:
 
     # Nova may write the same intermediate target in multiple ordered passes.
     # Preserve each pass while rejecting collisions with reserved/image names.
-    patch(kt, "val passTargets = mutableSetOf<String>()",
+    patch(kt, "val passFilters = mutableMapOf<String, String>()",
           """            val passes = List(list.length()) { i ->
                 val p = list.getJSONObject(i)
                 val target = p.getString("target").also { require(name.matches(it) && taken.add(it)) { "$key: pass target $it" } }""",
-          """            val passTargets = mutableSetOf<String>()
+          """            val passFilters = mutableMapOf<String, String>()
             val passes = List(list.length()) { i ->
                 val p = list.getJSONObject(i)
                 val target = p.getString("target").also {
                     require(name.matches(it) && it !in taken) { "$key: pass target $it" }
-                    passTargets.add(it)
                 }""")
     patch(kt, 'val filter: String = "Linear"',
           "data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?)",
@@ -184,9 +183,18 @@ def main() -> None:
     patch(kt, '"filter" to p.filter',
           'p.condition?.let { "above" to it.second.toString() }).toMap())',
           'p.condition?.let { "above" to it.second.toString() }, "filter" to p.filter).toMap())')
-    patch(kt, 'p.optString("filter", "Linear").also',
-          'EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), condition(p.optJSONObject("when")))',
-          'EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), condition(p.optJSONObject("when")), p.optString("filter", "Linear").also { require(it == "Linear" || it == "Nearest") { "$key: pass $target has unsupported filter $it" } })')
+    patch(kt, 'val previousFilter = passFilters[target]',
+          '                EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8), condition(p.optJSONObject("when")))',
+          '''                val filter = p.optString("filter", "Linear").also {
+                    require(it == "Linear" || it == "Nearest") { "$key: pass $target has unsupported filter $it" }
+                }
+                val previousFilter = passFilters[target]
+                require(previousFilter == null || previousFilter == filter) {
+                    "$key: reused pass target $target changes sampler filter"
+                }
+                passFilters[target] = filter
+                EffectPass(target, sksl, blur, p.optInt("downsample", 1).coerceIn(1, 8),
+                    condition(p.optJSONObject("when")), filter)''')
     patch(header, 'std::string target, blur, when, filter;',
           '        std::string target, blur, when;',
           '        std::string target, blur, when, filter;')
@@ -235,7 +243,8 @@ def main() -> None:
         (cpp, "d.passes.size() >= 15"),
         (cpp, "std::find(inputs.begin(), inputs.end(), name)"),
         (kt, "require(list.length() <= 15)"),
-        (kt, "val passTargets = mutableSetOf<String>()"),
+        (kt, "val passFilters = mutableMapOf<String, String>()"),
+        (kt, "reused pass target $target changes sampler filter"),
         (header, "bool novaMultipass = false;"),
     )
     for path, marker in checks:
