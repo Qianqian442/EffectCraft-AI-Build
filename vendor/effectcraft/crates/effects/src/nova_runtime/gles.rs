@@ -648,7 +648,9 @@ impl GlesState {
                 .checked_mul(u64::from(spec.height))
                 .and_then(|pixels| pixels.checked_mul(4))
                 .ok_or_else(|| "Nova image texture cache size overflow".to_string())?;
-            if spec.width == 0 || spec.height == 0 || spec.width > 1024 || spec.height > 1024 || bytes > 4 * 1024 * 1024 {
+            if spec.width == 0 || spec.height == 0 || spec.width > 2048 || spec.height > 2048
+                || u64::from(spec.width) * u64::from(spec.height) > 4 * 1024 * 1024
+                || bytes > 16 * 1024 * 1024 {
                 return Err("Nova image texture cache entry exceeds its dimension budget".to_string());
             }
             required = required.checked_add(bytes)
@@ -711,9 +713,9 @@ impl GlesState {
         let rgba = decoded.to_rgba8();
         let width = rgba.width();
         let height = rgba.height();
-        if width == 0 || height == 0 || width > 1024 || height > 1024
+        if width == 0 || height == 0 || width > 2048 || height > 2048
             || width != expected_width || height != expected_height
-            || u64::from(width) * u64::from(height) > 1024 * 1024
+            || u64::from(width) * u64::from(height) > 4 * 1024 * 1024
         {
             return Err(format!("Nova image texture dimensions do not match the bounded manifest: {width}x{height}"));
         }
