@@ -15,6 +15,14 @@ SPEC.loader.exec_module(runtime)
 
 
 class EffectDisplayLabelTests(unittest.TestCase):
+    def test_source_shader_staging_filename_is_collision_safe(self):
+        first = runtime.staged_source_shader_filename("nova-effect-a-12345678")
+        second = runtime.staged_source_shader_filename("nova-effect-a-87654321")
+        self.assertEqual(first, "effect-a-12345678-source.glsl")
+        self.assertNotEqual(first, second)
+        with self.assertRaises(ValueError):
+            runtime.staged_source_shader_filename("nova-../outside")
+
     def test_removes_provenance_badges_without_changing_formal_name(self):
         cases = {
             "Nova · 柔光 [开源]": "柔光",
