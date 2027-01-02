@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import importlib.util
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 import zipfile
+from io import BytesIO
 from pathlib import Path
+
+from PIL import Image
 
 SCRIPT = Path(__file__).resolve().parents[1] / ".github/scripts/build_nova_effect_runtime.py"
 SPEC = importlib.util.spec_from_file_location("build_nova_effect_runtime", SCRIPT)
@@ -114,7 +118,9 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             archive_path = root / "effects.zip"
-            raw_png = b"bounded-test-png-payload"
+            encoded = BytesIO()
+            Image.new("RGBA", (8, 4), (220, 30, 60, 255)).save(encoded, format="PNG")
+            raw_png = encoded.getvalue()
             with zipfile.ZipFile(archive_path, "w") as archive:
                 archive.writestr("textures/patterns/lut.png", raw_png)
             with zipfile.ZipFile(archive_path) as archive:
@@ -128,8 +134,20 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
             self.assertEqual(image["filter"], "Nearest")
             self.assertEqual(len(image["assets"]), 1)
             staged = root / "catalog" / image["assets"][0]["staged_file"]
-            self.assertEqual(staged.read_bytes(), raw_png)
-            self.assertEqual(image["assets"][0]["sha256"], __import__("hashlib").sha256(raw_png).hexdigest())
+            with Image.open(staged) as staged_image:
+                self.assertEqual(staged_image.size, (8, 4))
+                self.assertEqual(staged_image.mode, "RGBA")
+            self.assertEqual(image["assets"][0]["width"], 8)
+            self.assertEqual(image["assets"][0]["height"], 4)
+            self.assertEqual(image["assets"][0]["sha256"], hashlib.sha256(staged.read_bytes()).hexdigest())
+            image_node = next(
+                node for node in list(ET.fromstring(
+                    '<effect><params><texture id="patternTex" src="image" files="patterns/lut.png"/></params></effect>'
+                ).find("params"))
+            )
+            source_expression = MODULE.rust_texture_source_expression(image_node, specs, root / "catalog")
+            self.assertIn("TextureSource::Image(include_bytes!", source_expression)
+            self.assertIn("nova-texture-assets/", source_expression)
 
     def test_converts_image_texture_to_named_native_sampler(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -139,7 +157,9 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
             asset_dir = root / "nova-texture-assets"
             shader_dir.mkdir()
             asset_dir.mkdir()
-            raw_png = b"bounded-test-png-payload"
+            encoded = BytesIO()
+            Image.new("RGBA", (4, 4), (20, 180, 90, 255)).save(encoded, format="PNG")
+            raw_png = encoded.getvalue()
             (asset_dir / "lut.png").write_bytes(raw_png)
             shader = """
             uniform sampler2D inputImg;
