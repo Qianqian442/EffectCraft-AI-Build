@@ -582,6 +582,11 @@ impl GlesState {
             unsafe {
                 glDrawArrays(GL_TRIANGLES, 0, 3);
             }
+            // Do not let a failed driver draw silently flow into later passes as a
+            // seemingly valid texture. This is especially important on mobile GLES
+            // implementations where FBO completeness alone does not guarantee that
+            // the draw completed successfully.
+            check_gl("rendering Nova multi-pass stage")?;
             if pass.targets.is_empty() {
                 final_output = Some((output_texture, framebuffer));
             } else {
@@ -608,6 +613,7 @@ impl GlesState {
                     GL_RGBA, GL_FLOAT, rendered.as_mut_ptr().cast::<c_void>(),
                 );
             }
+            check_gl("reading Nova multi-pass float output")?;
             for (pixel, rgba) in frame.pixels.iter_mut().zip(rendered.chunks_exact(4)) {
                 let alpha = rgba[3];
                 *pixel = [rgba[0] * alpha, rgba[1] * alpha, rgba[2] * alpha, alpha];
@@ -620,6 +626,7 @@ impl GlesState {
                     GL_RGBA, GL_UNSIGNED_BYTE, rendered.as_mut_ptr().cast::<c_void>(),
                 );
             }
+            check_gl("reading Nova multi-pass output")?;
             for (pixel, rgba) in frame.pixels.iter_mut().zip(rendered.chunks_exact(4)) {
                 let red = rgba[0] as f32 / 255.0;
                 let green = rgba[1] as f32 / 255.0;
