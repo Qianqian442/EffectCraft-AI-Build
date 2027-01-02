@@ -146,6 +146,20 @@ def main() -> None:
     patch(kt, "require(list.length() <= 15)",
           """            require(list.length() <= 8) { "$key: too many passes" }""",
           """            require(list.length() <= 15) { "$key: too many passes" }""")
+
+    # Nova may write the same intermediate target in multiple ordered passes.
+    # Preserve each pass while rejecting collisions with reserved/image names.
+    patch(kt, "val passTargets = mutableSetOf<String>()",
+          """            val passes = List(list.length()) { i ->
+                val p = list.getJSONObject(i)
+                val target = p.getString("target").also { require(name.matches(it) && taken.add(it)) { "$key: pass target $it" } }""",
+          """            val passTargets = mutableSetOf<String>()
+            val passes = List(list.length()) { i ->
+                val p = list.getJSONObject(i)
+                val target = p.getString("target").also {
+                    require(name.matches(it) && it !in taken) { "$key: pass target $it" }
+                    passTargets.add(it)
+                }""")
     patch(kt, 'val filter: String = "Linear"',
           "data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?)",
           'data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?, val filter: String = "Linear")')
@@ -190,6 +204,7 @@ def main() -> None:
         (cpp, "d.passes.size() >= 15"),
         (cpp, "std::find(inputs.begin(), inputs.end(), name)"),
         (kt, "require(list.length() <= 15)"),
+        (kt, "val passTargets = mutableSetOf<String>()"),
         (header, "bool novaMultipass = false;"),
     )
     for path, marker in checks:
