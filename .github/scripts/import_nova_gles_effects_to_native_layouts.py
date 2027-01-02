@@ -224,10 +224,12 @@ def strip_comments(source: str) -> str:
 
 def convert_gles_to_sksl(source: str, raw_params: list[dict],
                          sampler_child_names: dict[str, str] | None = None,
-                         sampler_size_scales: dict[str, float] | None = None) -> tuple[str, list[dict]]:
+                         sampler_size_scales: dict[str, float] | None = None,
+                         sampler_filters: dict[str, str] | None = None) -> tuple[str, list[dict]]:
     """Convert the reviewed GLES fragment subset to SkSL, preserving named multipass inputs."""
     sampler_child_names = sampler_child_names or {}
     sampler_size_scales = sampler_size_scales or {}
+    sampler_filters = sampler_filters or {}
     source = strip_comments(source)
     if re.search(r"\b(?:textureLod|textureGrad|texelFetch|textureProj|imageStore|imageLoad)\s*\(", source):
         raise ValueError("unsupported explicit-LOD, gradient, texel-fetch or image-store operation")
@@ -331,7 +333,16 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
         if not math.isfinite(factor) or factor <= 0:
             raise ValueError(f"invalid texture sampling scale for sampler {sampler!r}")
         scale = "" if math.isclose(factor, 1.0, rel_tol=0.0, abs_tol=1e-8) else f" * {format(factor, '.8g')}"
-        return f"{child}.eval(({coords}) * size{scale})"
+        sample_coord = f"({coords}) * size{scale}"
+        filter_mode = str(sampler_filters.get(sampler, "Linear"))
+        if filter_mode == "Nearest":
+            # The child image filter is evaluated through Skia's shader path.
+            # Sample exact texel centers to reproduce GLES nearest filtering
+            # without changing the linear sampling path for other samplers.
+            return f"{child}.eval(floor({sample_coord}) + 0.5)"
+        if filter_mode != "Linear":
+            raise ValueError(f"unsupported texture sampling filter {filter_mode!r} for sampler {sampler!r}")
+        return f"{child}.eval({sample_coord})"
     source = balanced_call(source, "texture", convert_texture)
 
     def convert_texture_size(args: str) -> str:
@@ -827,7 +838,7 @@ def is_am_compile_gated_renderable(definition: dict) -> bool:
 
 def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_index: int,
                                     buffer_names: list[str], buffer_scales: dict[str, float],
-                                    current_scale: float) -> str:
+                                    current_scale: float, buffer_filters: dict[str, str] | None = None) -> str:
     """Bake Nova's per-draw acPass host uniform into the AM stage shader.
 
     The Nova GLES executor sets acPass to the zero-based pass index. AM's
@@ -855,9 +866,11 @@ def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_in
         raise ValueError("invalid current Nova pass scale")
     sampler_children = {name: name for name in buffer_names}
     sampler_size_scales = {"inputImg": 1.0 / float(current_scale)}
+    sampler_filters = {"inputImg": "Linear"}
     for name in buffer_names:
         sampler_size_scales[name] = float(buffer_scales[name]) / float(current_scale)
-    return convert_gles_to_sksl(source_text, params, sampler_children, sampler_size_scales)[0]
+        sampler_filters[name] = str((buffer_filters or {}).get(name, "Default"))
+    return convert_gles_to_sksl(source_text, params, sampler_children, sampler_size_scales, sampler_filters)[0]
 
 
 def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tuple[dict, list[Path]]:
@@ -894,11 +907,20 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     root_source = root_path.read_text(encoding="utf-8")
     buffer_names = raw_targets
     pass_scales: list[float] = []
+    buffer_filters: dict[str, str] = {}
     for index, raw in enumerate(raw_passes):
         scale = raw.get("scale", 1.0)
         if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(float(scale)) or float(scale) <= 0:
             raise ValueError(f"pass {index}: invalid source texture scale")
         pass_scales.append(float(scale))
+        target = raw_targets[index]
+        filter_mode = str(raw.get("filter", "Default"))
+        if filter_mode not in ("Linear", "Nearest"):
+            raise ValueError(f"pass {index}: unsupported intermediate texture filter {filter_mode!r}")
+        prior_filter = buffer_filters.get(target)
+        if prior_filter is not None and prior_filter != filter_mode:
+            raise ValueError(f"pass {index}: reused texture {target!r} changes its sampler filter")
+        buffer_filters[target] = filter_mode
     # Nova allocates every named buffer from the input before pass zero. A
     # repeated target then changes size only after the pass that rewrites it.
     # Keep a per-stage snapshot: a final target->scale map loses the dimensions
@@ -910,7 +932,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         current_buffer_scales[target] = pass_scales[index]
     root_shader = convert_multipass_stage_shader(
         root_source, entry.get("params", []), source_pass_count - 1,
-        buffer_names, current_buffer_scales, 1.0
+        buffer_names, current_buffer_scales, 1.0, buffer_filters
     )
     work_dir.mkdir(parents=True, exist_ok=True)
     source_key = str(entry.get("source_id", "effect"))
@@ -972,7 +994,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         # target, then runs the effect root shader once for the final output.
         stage_shader = convert_multipass_stage_shader(
             root_source, entry.get("params", []), index, buffer_names,
-            stage_buffer_scales[index], float(scale)
+            stage_buffer_scales[index], float(scale), buffer_filters
         )
         path = work_dir / (source_stem + f"-pass-{index + 1}.sksl")
         path.write_text(stage_shader, encoding="utf-8")
@@ -1385,6 +1407,24 @@ void main() {
         assert "blurA.eval((acScreenNorm) * size * 2)" in texture_size_stage, texture_size_stage
         texture_size_root = (work_dir / texture_size_graph["candidate"]).read_text(encoding="utf-8")
         assert "image.eval((acScreenNorm) * size)" in texture_size_root, texture_size_root
+        # Sampler filtering is bound per declared buffer, not per output stage.
+        filter_shader = glsl.replace(
+            "uniform sampler2D inputImg;",
+            "uniform sampler2D inputImg;\\nuniform sampler2D blurA;\\nuniform sampler2D blurB;",
+        ).replace(
+            "vec4 c = texture(inputImg, acScreenNorm);",
+            "vec4 c = texture(inputImg, acScreenNorm) + texture(blurA, acScreenNorm) + texture(blurB, acScreenNorm);",
+        )
+        (shader_dir / "multipass-filter-mode.frag").write_text(filter_shader, encoding="utf-8")
+        filter_entry = dict(entry, source_id="nova.effect.test.filter-mode",
+                            shader_file="multipass-filter-mode.frag")
+        filter_graph, _ = convert_multipass_entry(filter_entry, shader_dir, work_dir)
+        filter_first = (work_dir / filter_graph["passes"][0]["candidate"]).read_text(encoding="utf-8")
+        filter_root = (work_dir / filter_graph["candidate"]).read_text(encoding="utf-8")
+        assert "blurA.eval((acScreenNorm) * size * 2)" in filter_first, filter_first
+        assert "blurB.eval(floor((acScreenNorm) * size * 2) + 0.5)" in filter_first, filter_first
+        assert "blurA.eval((acScreenNorm) * size * 0.5)" in filter_root, filter_root
+        assert "blurB.eval(floor((acScreenNorm) * size) + 0.5)" in filter_root, filter_root
         input_size_shader = glsl.replace(
             "vec4 c = texture(inputImg, acScreenNorm);",
             "vec2 dimensions = vec2(textureSize(inputImg, 0));\n"
