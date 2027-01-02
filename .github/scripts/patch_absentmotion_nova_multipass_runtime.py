@@ -283,30 +283,7 @@ def main() -> None:
     patch(cpp, 'const SkSamplingOptions& imageSampling',
           '                b.child(child.name) = image->makeShader(SkTileMode::kRepeat, SkTileMode::kRepeat, linear, &unit);',
           '                const auto filter = d.imageFilters.find(name);\n                const SkSamplingOptions& imageSampling = filter != d.imageFilters.end() && filter->second == "Nearest" ? nearest : linear;\n                b.child(child.name) = image->makeShader(SkTileMode::kRepeat, SkTileMode::kRepeat, imageSampling, &unit);')
-    patch(cpp, 'novaTextureSize_',
-          '                    if (automatic && name == "size") v = {shaderArea.width() * s, shaderArea.height() * s};',
-          '                    constexpr std::string_view kImageSizePrefix = "novaTextureSize_";\n                    if (automatic && name.rfind(kImageSizePrefix.data(), 0) == 0) {\n                        const auto image = d.images.find(name.substr(kImageSizePrefix.size()));\n                        if (image != d.images.end()) v = {(float)image->second->width(), (float)image->second->height()};\n                        else v = {1.0f, 1.0f};\n                    }\n                    else if (automatic && name == "size") v = {shaderArea.width() * s, shaderArea.height() * s};')
-    patch(cpp, 'textureFilters.find(name)',
-          '        const auto shrink = [&](sk_sp<SkImageFilter> x) { return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), linear, std::move(x)) : x; };',
-          '        const auto shrink = [&](const std::string& name, sk_sp<SkImageFilter> x) { const auto it = textureFilters.find(name); const bool nearest = (name == "image" && d.inputFilter == "Nearest") || (it != textureFilters.end() && it->second == "Nearest"); const SkSamplingOptions sampling(nearest ? SkFilterMode::kNearest : SkFilterMode::kLinear); return down > 1 || nearest ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x)) : x; };')
-    patch(cpp, 'shrink(name, name == "image"',
-          '            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));',
-          '            inputs.push_back(shrink(name, name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));')
-    patch(cpp, 'const auto passSkip = [&](const Pass& p)',
-          '    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };',
-          '    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };\n    const auto passSkip = [&](const Pass& p) {\n        const auto v = [&](const std::string& id) { return Value(e, &d.defaults, id, 0, t, 0); };\n        if (std::any_of(p.skipIfZero.begin(), p.skipIfZero.end(), [&](const std::string& id) { return std::abs(v(id)) <= 1e-12f; })) return true;\n        if (p.skipIfEqual.size() >= 2) { const float first = v(p.skipIfEqual.front()); if (std::all_of(p.skipIfEqual.begin() + 1, p.skipIfEqual.end(), [&](const std::string& id) { return std::abs(v(id) - first) <= 1e-9f; })) return true; }\n        if (p.skipIfDifferent.size() >= 2) { const float first = v(p.skipIfDifferent.front()); if (std::any_of(p.skipIfDifferent.begin() + 1, p.skipIfDifferent.end(), [&](const std::string& id) { return std::abs(v(id) - first) > 1e-9f; })) return true; }\n        return false;\n    };')
-    patch(cpp, 'bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;',
-          '            buffers[p.target] = std::move(out);',
-          '            buffers[p.target] = std::move(out);\n            bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;')
-    patch(cpp, 'passSkip(p)',
-          '            if (!on(p.when, p.above)) {',
-          '            if (!on(p.when, p.above) || passSkip(p)) {')
-    patch(cpp, 'run(d.shader, f, buffers, 1, bufferFilters)',
-          '        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1));',
-          '        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1, bufferFilters));')
-    patch(cpp, 'int down, const std::map<std::string, std::string>& textureFilters)',
-          '                         int down) {',
-          '                         int down, const std::map<std::string, std::string>& textureFilters) {')
+
     checks = (
         (kt, 'val filter: String = "Linear"'),
         (kt, 'val skipIfZero: List<String> = emptyList()'),
@@ -323,7 +300,6 @@ def main() -> None:
         (header, 'std::map<std::string, std::string> imageFilters;'),
         (cpp, 'd.imageFilters[name] = mode'),
         (cpp, 'const SkSamplingOptions& imageSampling'),
-        (cpp, 'novaTextureSize_'),
         (kt, 'if (novaMultipass) "inputFilter" to inputFilter else null'),
         (kt, 'inputFilter = json.optString("inputFilter", "Linear")'),
         (header, 'std::string inputFilter = "Linear";'),
