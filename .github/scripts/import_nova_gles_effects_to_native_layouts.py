@@ -321,7 +321,17 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
         if sampler_child_names and sampler != "inputImg" and sampler not in sampler_child_names:
             raise ValueError(f"multipass sampler {sampler!r} has no declared intermediate target")
         child = "image" if sampler == "inputImg" else sampler_child_names.get(sampler, "image")
-        return f"{child}.eval(({coords}) * size)"
+        # Nova's sampler coordinates are normalized against each texture's own
+        # dimensions. AM's size uniform is pass-local, so rescale coordinates
+        # for inputImg and every intermediate buffer exactly as textureSize()
+        # already does. This is essential when a pass samples a full-size input
+        # while rendering into a downsampled target (or reads a prior smaller
+        # buffer in a later full-size pass).
+        factor = float(sampler_size_scales.get(sampler, 1.0))
+        if not math.isfinite(factor) or factor <= 0:
+            raise ValueError(f"invalid texture sampling scale for sampler {sampler!r}")
+        scale = "" if math.isclose(factor, 1.0, rel_tol=0.0, abs_tol=1e-8) else f" * {format(factor, '.8g')}"
+        return f"{child}.eval(({coords}) * size{scale})"
     source = balanced_call(source, "texture", convert_texture)
 
     def convert_texture_size(args: str) -> str:
@@ -1370,6 +1380,10 @@ void main() {
         # the first stage therefore samples both inputImg and blurA at 2x its
         # own half-resolution output dimensions.
         assert texture_size_stage.count("int2(size * 2)") >= 2, texture_size_stage
+        assert "image.eval((acScreenNorm) * size * 2)" in texture_size_stage, texture_size_stage
+        assert "blurA.eval((acScreenNorm) * size * 2)" in texture_size_stage, texture_size_stage
+        texture_size_root = (work_dir / texture_size_graph["candidate"]).read_text(encoding="utf-8")
+        assert "image.eval((acScreenNorm) * size)" in texture_size_root, texture_size_root
         input_size_shader = glsl.replace(
             "vec4 c = texture(inputImg, acScreenNorm);",
             "vec2 dimensions = vec2(textureSize(inputImg, 0));\n"
@@ -1442,6 +1456,7 @@ void main() {
         duplicate_second = (work_dir / duplicate_graph["passes"][1]["candidate"]).read_text(encoding="utf-8")
         assert "int2(size * 2)" in duplicate_first, duplicate_first
         assert "int2(size * 0.5)" in duplicate_second, duplicate_second
+        assert "same.eval((acScreenNorm) * size * 0.5)" in duplicate_second, duplicate_second
         for supported_count in (9, 15):
             expanded = dict(entry, source_id=f"nova.effect.test.multipass-{supported_count}",
                             passes=[{"target": f"stage{i}", "filter": "Linear"} for i in range(supported_count)])
