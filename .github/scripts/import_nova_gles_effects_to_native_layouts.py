@@ -930,8 +930,9 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
             raise ValueError(f"pass {index}: fixed-size intermediate textures are not represented by AM stages")
         if raw.get("requires_float"):
             raise ValueError(f"pass {index}: high-precision intermediate textures are not represented by AM stages")
-        if str(raw.get("filter", "Default")) != "Linear":
-            raise ValueError(f"pass {index}: intermediate texture filtering is not explicitly linear")
+        texture_filter = str(raw.get("filter", "Default"))
+        if texture_filter not in ("Linear", "Nearest"):
+            raise ValueError(f"pass {index}: unsupported intermediate texture filter {texture_filter!r}")
         scale = raw.get("scale", 1.0)
         if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(float(scale)) or float(scale) <= 0:
             raise ValueError(f"pass {index}: invalid source texture scale")
@@ -955,7 +956,8 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         path = work_dir / (source_stem + f"-pass-{index + 1}.sksl")
         path.write_text(stage_shader, encoding="utf-8")
         files.append(path)
-        stage = {"target": target, "candidate": path.name, "downsample": downsample}
+        stage = {"target": target, "candidate": path.name, "downsample": downsample,
+                 "filter": texture_filter}
         if when is not None:
             stage["when"] = when
         converted.append(stage)
