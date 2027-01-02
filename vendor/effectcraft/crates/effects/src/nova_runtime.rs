@@ -849,7 +849,8 @@ mod tests {
         assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 17], &[], 4));
         assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024)], 4));
         assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1025, 1024)], 4));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024); 9], 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024); 9], 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024); 33], 4));
     }
 
     #[test]
