@@ -295,7 +295,19 @@ impl GlesState {
             let float_linear = extensions.split_whitespace().any(|e| e == "GL_OES_texture_float_linear");
             let float_supported = extensions.split_whitespace().any(|e| e == "GL_EXT_color_buffer_float");
 
-            let vertex_shader = compile_shader(GL_VERTEX_SHADER, VERTEX_SHADER)?;
+            let vertex_shader = match compile_shader(GL_VERTEX_SHADER, VERTEX_SHADER) {
+                Ok(shader) => shader,
+                Err(error) => {
+                    // Initialization has already made this context current. If the
+                    // built-in vertex shader fails on a device/driver, release every
+                    // EGL object here so the next effect invocation does not leak a
+                    // fresh display context and pbuffer on every retry.
+                    let _ = eglMakeCurrent(display, ptr::null_mut(), ptr::null_mut(), ptr::null_mut());
+                    let _ = eglDestroyContext(display, context);
+                    let _ = eglDestroySurface(display, surface);
+                    return Err(error);
+                }
+            };
             let mut vao = 0;
             glGenVertexArrays(1, &mut vao);
             if vao == 0 {
