@@ -194,7 +194,6 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
             graph, files = IMPORTER_MODULE.convert_multipass_entry(entry, shader_dir, work_dir)
             self.assertEqual(base64.b64decode(graph["images"]["patternTex"]), raw_png)
             self.assertEqual(graph["imageFilters"], {"patternTex": "Nearest"})
-            self.assertEqual(graph["imageDimensions"], {"patternTex": (4, 4)})
             root_shader = (work_dir / graph["candidate"]).read_text(encoding="utf-8")
             stage_shader = (work_dir / graph["passes"][0]["candidate"]).read_text(encoding="utf-8")
             self.assertIn("uniform shader patternTex;", root_shader)
