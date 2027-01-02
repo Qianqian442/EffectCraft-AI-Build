@@ -560,7 +560,7 @@ def rust_texture_source_expression(texture_node: ET.Element, texture_specs: list
     if not path.is_file():
         raise ValueError(f"image texture {ident!r} staged asset is missing")
     width, height = int(assets[0].get("width", 0)), int(assets[0].get("height", 0))
-    if not (1 <= width <= 1024 and 1 <= height <= 1024):
+    if not (1 <= width <= 2048 and 1 <= height <= 2048) or width * height > 4 * 1024 * 1024:
         raise ValueError(f"image texture {ident!r} has invalid staged dimensions")
     return f'TextureSource::Image(include_bytes!(concat!(env!("OUT_DIR"), "/", {rust_str(staged)})))'
 
