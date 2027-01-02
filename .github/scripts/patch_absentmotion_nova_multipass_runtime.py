@@ -340,7 +340,7 @@ def main() -> None:
           '                const auto filter = d.imageFilters.find(name);\n                const SkSamplingOptions& imageSampling = filter != d.imageFilters.end() && filter->second == "Nearest" ? nearest : linear;\n                b.child(child.name) = image->makeShader(SkTileMode::kRepeat, SkTileMode::kRepeat, imageSampling, &unit);')
 
     checks = (
-        (kt, 'val filter: String = "Linear"'),
+        (kt, 'val filter: String = "Default"'),
         (kt, 'val skipIfZero: List<String> = emptyList()'),
         (kt, 'p.skipIfZero.takeIf { it.isNotEmpty() }?.let { "skipIfZero" to it.joinToString("|") }'),
         (kt, 'conditionIds("skipIfEqual", 2)'),
