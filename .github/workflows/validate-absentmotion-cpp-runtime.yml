@@ -7,14 +7,22 @@ on:
       - Qianqian442-patch-1
     paths:
       - '.github/scripts/patch_absentmotion_nova_multipass_runtime.py'
+      - '.github/scripts/build_nova_effect_runtime.py'
       - 'vendor/absentmotion/**'
+      - 'vendor/effectcraft/crates/effects/**'
+      - 'vendor/effectcraft/Cargo.lock'
+      - 'vendor/nova-effects-source/**'
       - '.github/workflows/validate-absentmotion-cpp-runtime.yml'
   push:
     branches:
       - Qianqian442-patch-1
     paths:
       - '.github/scripts/patch_absentmotion_nova_multipass_runtime.py'
+      - '.github/scripts/build_nova_effect_runtime.py'
       - 'vendor/absentmotion/**'
+      - 'vendor/effectcraft/crates/effects/**'
+      - 'vendor/effectcraft/Cargo.lock'
+      - 'vendor/nova-effects-source/**'
       - '.github/workflows/validate-absentmotion-cpp-runtime.yml'
 
 permissions:
