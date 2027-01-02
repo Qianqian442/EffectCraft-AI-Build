@@ -127,6 +127,26 @@ pub(super) fn nova_requires_float_fbo(definition: &NovaDefinition) -> bool {
         }))
 }
 
+/// Evaluate the source archive's per-pass conditional execution rules.
+pub(super) fn nova_pass_should_skip(pass: &PassSpec, params: &PluginParams) -> bool {
+    if pass.skip_if_zero.iter().any(|id| params.f(id).abs() <= 1e-12) {
+        return true;
+    }
+    if pass.skip_if_equal.len() >= 2 {
+        let first = params.f(pass.skip_if_equal[0]);
+        if pass.skip_if_equal.iter().skip(1).all(|id| (params.f(id) - first).abs() <= 1e-9) {
+            return true;
+        }
+    }
+    if pass.skip_if_different.len() >= 2 {
+        let first = params.f(pass.skip_if_different[0]);
+        if pass.skip_if_different.iter().skip(1).any(|id| (params.f(id) - first).abs() > 1e-9) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Bound actual input and intermediate texture allocations, including fixed-size data buffers.
 pub(super) fn nova_texture_allocation_is_safe(
     input_width: u32,
@@ -937,6 +957,78 @@ mod tests {
             assert!(runnable().iter().any(|spec| spec.name.contains(expected)), "missing runnable effect: {expected}");
         }
     } 
+    #[test]
+    fn per_pass_conditional_execution_matches_source_rules() {
+        let manifest = PluginManifest {
+            api: plugin::PLUGIN_API_VERSION,
+            id: "org.example.nova-pass-conditions".to_string(),
+            name: "Nova pass conditions".to_string(),
+            category: "Stylize".to_string(),
+            version: String::new(),
+            author: String::new(),
+            description: String::new(),
+            params: vec![
+                plugin::PluginParam {
+                    id: "amount".to_string(),
+                    name: "Amount".to_string(),
+                    kind: plugin::PluginParamKind::Slider {
+                        default: 0.0, min: 0.0, max: 1.0,
+                        slider_min: None, slider_max: None, decimals: 2,
+                    },
+                },
+                plugin::PluginParam {
+                    id: "threshold".to_string(),
+                    name: "Threshold".to_string(),
+                    kind: plugin::PluginParamKind::Slider {
+                        default: 0.5, min: 0.0, max: 1.0,
+                        slider_min: None, slider_max: None, decimals: 2,
+                    },
+                },
+                plugin::PluginParam {
+                    id: "bias".to_string(),
+                    name: "Bias".to_string(),
+                    kind: plugin::PluginParamKind::Slider {
+                        default: 0.5, min: 0.0, max: 1.0,
+                        slider_min: None, slider_max: None, decimals: 2,
+                    },
+                },
+            ],
+        };
+        static TARGETS: [&str; 1] = ["blurA"];
+        static ZERO: [&str; 1] = ["amount"];
+        static EQUAL: [&str; 2] = ["threshold", "bias"];
+        static DIFFERENT: [&str; 2] = ["threshold", "bias"];
+        let zero_pass = PassSpec {
+            scale: 1.0, targets: &TARGETS,
+            skip_if_zero: &ZERO, skip_if_equal: &[], skip_if_different: &[],
+        };
+        let equal_pass = PassSpec {
+            scale: 1.0, targets: &TARGETS,
+            skip_if_zero: &[], skip_if_equal: &EQUAL, skip_if_different: &[],
+        };
+        let different_pass = PassSpec {
+            scale: 1.0, targets: &TARGETS,
+            skip_if_zero: &[], skip_if_equal: &[], skip_if_different: &DIFFERENT,
+        };
+
+        let zero_values = [0.0, 0.4, 0.4];
+        let zero_params = PluginParams { manifest: &manifest, flat: &zero_values };
+        assert!(nova_pass_should_skip(&zero_pass, &zero_params));
+        assert!(nova_pass_should_skip(&equal_pass, &zero_params));
+        assert!(!nova_pass_should_skip(&different_pass, &zero_params));
+
+        let active_values = [0.8, 0.4, 0.4];
+        let active_params = PluginParams { manifest: &manifest, flat: &active_values };
+        assert!(!nova_pass_should_skip(&zero_pass, &active_params));
+        assert!(nova_pass_should_skip(&equal_pass, &active_params));
+        assert!(!nova_pass_should_skip(&different_pass, &active_params));
+
+        let different_values = [0.8, 0.4, 0.6];
+        let different_params = PluginParams { manifest: &manifest, flat: &different_values };
+        assert!(!nova_pass_should_skip(&equal_pass, &different_params));
+        assert!(nova_pass_should_skip(&different_pass, &different_params));
+    }
+
     #[test]
     fn initial_buffer_sampler_filters_get_separate_input_texture_variants() {
         static TEXTURES: [TextureSpec; 4] = [
