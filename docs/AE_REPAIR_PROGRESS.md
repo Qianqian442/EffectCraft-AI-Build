@@ -42,3 +42,39 @@
   2. 检查主 APK 实际权限、账号 Worker API 和网络功能，建立隐私政策事实清单。
   3. 在不重复现有补丁的前提下，补齐用户协议/隐私政策独立文档和构建打包验收。
   4. 继续逐类验证 Nova multipass 运行时差距，不虚报效果数量。
+
+### Step 0002 — 独立用户协议、隐私政策与首次展示更新
+
+- 执行者：ChatGPT
+- 分支：`Qianqian442-patch-1`
+- 变更提交：
+  - `5b4a997fd51a41ff401217e4a61953002ed94c71` — 新增 `docs/AE_USER_AGREEMENT.md`
+  - `5b06e11464f8fba26e5a126e233ef2074733a248` — 新增 `docs/AE_PRIVACY_POLICY.md`
+  - `dedd195d5733239348e70a3d9d79c2f11fca6a3b` — 首次协议弹窗加入隐私摘要
+  - `ff921f2f063e56b7ec7005387f55a2065938dfd1` — 测试增加隐私摘要断言
+  - `49b1e2bfb0034e18ed3d55c0abe7b72c4ec74633` — 首次弹窗加入完整隐私政策正文滚动展示
+  - `87f216492574b0bd690a39c184dc9c2c0e34b542` — 测试增加完整隐私政策渲染断言
+- 实际修改：
+  - 新增独立中文用户协议，包含协议接受、账号与网络服务、素材权利、第三方组件、合法使用、更新稳定性及协议变更。
+  - 新增独立中文隐私政策，按当前 Worker schema/API、代理传输说明及 Android AAR 权限过滤规则描述数据处理。
+  - 修改 `.github/scripts/add_ae_user_agreement.py`：首次启动弹窗在协议文本之后继续展示完整隐私政策，仍由同一个可滚动区域承载，两个决定按钮仍位于滚动区外；同意状态 key 未变，仍为 `ae_user_agreement_v1`。
+  - 修改 `tests/test_ae_user_agreement.py`：增加隐私摘要、PBKDF2、保留期限说明及完整隐私政策展示断言。
+- 验证：
+  - GitHub 文件读取复核：新增两份文档和更新后的脚本/测试均可从目标分支读取。
+  - 本轮提交触发 Android workflow；前两次中间提交运行被后续提交触发的并发取消策略取消；最新脚本/测试提交 `87f216492574b0bd690a39c184dc9c2c0e34b542` 对应 Actions run `53332738729` 当时处于 queued，尚未得到测试/构建结论。
+  - 尚未声称单元测试、APK 构建或设备测试通过。
+- 证据：
+  - [Ae 用户协议](https://github.com/Qianqian442/EffectCraft-AI-Build/blob/Qianqian442-patch-1/docs/AE_USER_AGREEMENT.md)
+  - [Ae 隐私政策](https://github.com/Qianqian442/EffectCraft-AI-Build/blob/Qianqian442-patch-1/docs/AE_PRIVACY_POLICY.md)
+  - [首次协议与隐私展示补丁](https://github.com/Qianqian442/EffectCraft-AI-Build/blob/Qianqian442-patch-1/.github/scripts/add_ae_user_agreement.py)
+  - [协议/隐私展示测试](https://github.com/Qianqian442/EffectCraft-AI-Build/blob/Qianqian442-patch-1/tests/test_ae_user_agreement.py)
+  - [Actions run 53332738729](https://github.com/Qianqian442/EffectCraft-AI-Build/actions/runs/53332738729)
+- 未解决/发布阻塞：
+  - 隐私政策已按源码事实写明：当前仓库未定义账号/日志完整保留期限、自动清理周期、注销/删除请求流程；不得编造具体天数或宣称已有删除功能。
+  - 仓库尚未配置正式发行主体法定名称、隐私联系邮箱/应用内入口及联系地址。上述信息需发行主体提供，才能完成可对外发布的最终政策。
+  - 需要确认最终 APK 构建包含最新首次展示脚本，并在 APK 合并 Manifest 上重新验证权限；不能只依据原始上游 Manifest。
+  - 尚未在真实 Android 设备上验证协议/隐私长文本滚动、按钮可见性和首次同意状态持久化。
+- 下一步：
+  1. 等待最新 Actions run `53332738729`，查看协议测试与 Android 构建结果；如失败，按日志修复。
+  2. 核对构建后 APK 的协议显示和合并权限检查。
+  3. 请发行主体补齐法定名称、隐私联系渠道、地址、数据保留期限和删除流程；完成后再将草案标记为正式发布版本。
