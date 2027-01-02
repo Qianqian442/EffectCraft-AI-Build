@@ -740,6 +740,7 @@ def main() -> int:
             "novaSourceCategory": raw_category,
             "novaSourceStage": item.get("source_stage", ""),
             "novaImplementation": item.get("source_implementation", ""),
+            **shader_metadata,
         }))
         # Prevent duplicate source IDs within the same catalogue pass.
         seen_source_ids_exact.add(source_identity)
