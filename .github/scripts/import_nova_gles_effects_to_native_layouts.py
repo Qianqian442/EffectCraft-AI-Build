@@ -1083,7 +1083,8 @@ def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], l
             try:
                 graph, stage_files = convert_multipass_entry(entry, shader_dir, work_dir)
                 rows.append({"entry": entry, "params": graph["params"], "passes": graph["passes"],
-                             "candidate": graph["candidate"], "multi_pass": True})
+                             "candidate": graph["candidate"], "multi_pass": True,
+                             "images": graph.get("images", {}), "imageFilters": graph.get("imageFilters", {})})
                 files.extend(stage_files)
             except (ValueError, KeyError, TypeError, OSError) as error:
                 rejected.append({"source_id": str(entry.get("source_id", "")), "reason": str(error)})
