@@ -31,6 +31,34 @@ def main() -> None:
     val novaMultipass: Boolean = false,
     val inputFilter: String = "Linear",
     val images: Map<String, String> = emptyMap(),""")
+    patch(kt, 'val imageFilters: Map<String, String> = emptyMap()',
+          """    val images: Map<String, String> = emptyMap(),
+    val repeat: String? = null,""",
+          """    val images: Map<String, String> = emptyMap(),
+    val imageFilters: Map<String, String> = emptyMap(),
+    val repeat: String? = null,""")
+    patch(kt, 'imageFilters[name]?.let { put("filter", it) }',
+          """            images.map { (name, png) -> XmlNode("image", mapOf("name" to name, "png" to png)) }).toXml()""",
+          """            images.map { (name, png) ->
+                XmlNode("image", buildMap {
+                    put("name", name)
+                    put("png", png)
+                    imageFilters[name]?.let { put("filter", it) }
+                })
+            }).toXml()""")
+    patch(kt, 'filters.keys().asSequence().associateWith',
+          """                passes = stages.passes, images = stages.images, repeat = stages.repeat, condition = stages.condition,""",
+          """                passes = stages.passes, images = stages.images,
+                imageFilters = json.optJSONObject("imageFilters")?.let { filters ->
+                    filters.keys().asSequence().associateWith { name ->
+                        filters.getString(name).also {
+                            require(it == "Linear" || it == "Nearest") { "$key: image $name has unsupported filter $it" }
+                        }
+                    }
+                }.orEmpty().also { filters ->
+                    require(filters.keys.all { it in stages.images }) { "$key: image filter references an undeclared image" }
+                },
+                repeat = stages.repeat, condition = stages.condition,""")
     patch(kt, 'if (novaMultipass) "novaMultipass" to "true" else null',
           """        condition?.let { "when" to it.first }, condition?.let { "above" to it.second.toString() }).toMap(),""",
           """        condition?.let { "when" to it.first }, condition?.let { "above" to it.second.toString() },
@@ -43,6 +71,12 @@ def main() -> None:
                     require(it in setOf("Default", "Linear", "Nearest")) { "$key: unsupported input texture filter $it" }
                 },
                 images = stages.images, repeat = stages.repeat, condition = stages.condition,""")
+    patch(header, 'std::map<std::string, std::string> imageFilters;',
+          """        std::map<std::string, sk_sp<SkImage>> images;
+        std::string repeat, when;""",
+          """        std::map<std::string, sk_sp<SkImage>> images;
+        std::map<std::string, std::string> imageFilters;
+        std::string repeat, when;""")
     patch(header, "bool novaMultipass = false;",
           """        std::string repeat, when;
         float above = 0;
@@ -52,6 +86,9 @@ def main() -> None:
         bool novaMultipass = false;
         std::string inputFilter = "Linear";
         bool blurred = false;""")
+    patch(cpp, 'd.imageFilters[name] = mode',
+          '            d.images[name] = std::move(image);',
+          '            if (const char* filter = c->attr("filter")) {\n                const std::string mode(filter);\n                if (mode != "Linear" && mode != "Nearest") return "shader error: unsupported image filter";\n                d.imageFilters[name] = mode;\n            }\n            d.images[name] = std::move(image);')
     patch(cpp, 'd.novaMultipass = root->attr("novaMultipass")',
           """        if (added) {
             for (const auto& c : root->children) {
@@ -227,6 +264,12 @@ def main() -> None:
     # Sampling state belongs to the current buffer contents, not to the last
     # pass that happens to mention a target name. The map is created per round
     # and updated only after a pass actually writes that target.
+    patch(cpp, 'const SkSamplingOptions& imageSampling',
+          '                b.child(child.name) = image->makeShader(SkTileMode::kRepeat, SkTileMode::kRepeat, linear, &unit);',
+          '                const auto filter = d.imageFilters.find(name);\n                const SkSamplingOptions& imageSampling = filter != d.imageFilters.end() && filter->second == "Nearest" ? nearest : linear;\n                b.child(child.name) = image->makeShader(SkTileMode::kRepeat, SkTileMode::kRepeat, imageSampling, &unit);')
+    patch(cpp, 'novaTextureSize_',
+          '                    if (automatic && name == "size") v = {shaderArea.width() * s, shaderArea.height() * s};',
+          '                    constexpr std::string_view kImageSizePrefix = "novaTextureSize_";\n                    if (automatic && name.rfind(kImageSizePrefix.data(), 0) == 0) {\n                        const auto image = d.images.find(name.substr(kImageSizePrefix.size()));\n                        if (image != d.images.end()) v = {(float)image->second->width(), (float)image->second->height()};\n                        else v = {1.0f, 1.0f};\n                    }\n                    else if (automatic && name == "size") v = {shaderArea.width() * s, shaderArea.height() * s};')
     patch(cpp, 'textureFilters.find(name)',
           '        const auto shrink = [&](sk_sp<SkImageFilter> x) { return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), linear, std::move(x)) : x; };',
           '        const auto shrink = [&](const std::string& name, sk_sp<SkImageFilter> x) { const auto it = textureFilters.find(name); const bool nearest = (name == "image" && d.inputFilter == "Nearest") || (it != textureFilters.end() && it->second == "Nearest"); const SkSamplingOptions sampling(nearest ? SkFilterMode::kNearest : SkFilterMode::kLinear); return down > 1 || nearest ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x)) : x; };')
@@ -248,6 +291,13 @@ def main() -> None:
     checks = (
         (kt, 'val filter: String = "Linear"'),
         (kt, 'val inputFilter: String = "Linear"'),
+        (kt, 'val imageFilters: Map<String, String> = emptyMap()'),
+        (kt, 'imageFilters[name]?.let { put("filter", it) }'),
+        (kt, 'filters.keys().asSequence().associateWith'),
+        (header, 'std::map<std::string, std::string> imageFilters;'),
+        (cpp, 'd.imageFilters[name] = mode'),
+        (cpp, 'const SkSamplingOptions& imageSampling'),
+        (cpp, 'novaTextureSize_'),
         (kt, 'if (novaMultipass) "inputFilter" to inputFilter else null'),
         (kt, 'inputFilter = json.optString("inputFilter", "Linear")'),
         (header, 'std::string inputFilter = "Linear";'),
