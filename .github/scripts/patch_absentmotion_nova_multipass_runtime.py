@@ -237,6 +237,9 @@ def main() -> None:
                     }
                     declaredTargets.add(it)
                 }""")
+    patch(kt, '"filter" to p.filter',
+          'p.condition?.let { "above" to it.second.toString() }).toMap())',
+          'p.condition?.let { "above" to it.second.toString() }, "filter" to p.filter).toMap())')
     patch(kt, 'val skipIfZero: List<String> = emptyList()',
           "data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?)",
           'data class EffectPass(val target: String, val sksl: String?, val blur: String?, val downsample: Int, val condition: Pair<String, Float>?, val filter: String = "Linear", val skipIfZero: List<String> = emptyList(), val skipIfEqual: List<String> = emptyList(), val skipIfDifferent: List<String> = emptyList())')
