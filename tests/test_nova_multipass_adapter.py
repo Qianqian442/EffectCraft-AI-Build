@@ -186,22 +186,24 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
                             "default": 0.25, "min": 0, "max": 1, "decimals": 2}],
                 "textures": [{
                     "id": "patternTex", "source": "image", "filter": "Nearest",
-                    "assets": [{"staged_file": "nova-texture-assets/lut.png", "ambiguous": False}],
+                    "assets": [{"staged_file": "nova-texture-assets/lut.png", "ambiguous": False,
+                                "width": 4, "height": 4}],
                 }],
                 "passes": [{"target": "blurA", "scale": 0.5, "downsample": 2, "filter": "Linear"}],
             }
             graph, files = IMPORTER_MODULE.convert_multipass_entry(entry, shader_dir, work_dir)
             self.assertEqual(base64.b64decode(graph["images"]["patternTex"]), raw_png)
             self.assertEqual(graph["imageFilters"], {"patternTex": "Nearest"})
+            self.assertEqual(graph["imageDimensions"], {"patternTex": (4, 4)})
             root_shader = (work_dir / graph["candidate"]).read_text(encoding="utf-8")
             stage_shader = (work_dir / graph["passes"][0]["candidate"]).read_text(encoding="utf-8")
             self.assertIn("uniform shader patternTex;", root_shader)
             self.assertIn("uniform float strength;", root_shader)
             self.assertNotRegex(root_shader, r"\\bsampler2D\\b")
-            self.assertIn("uniform float2 novaTextureSize_patternTex;", root_shader)
-            self.assertIn("patternTex.eval((acScreenNorm) * novaTextureSize_patternTex)", root_shader)
-            self.assertIn("int2(novaTextureSize_patternTex)", root_shader)
-            self.assertIn("patternTex.eval((acScreenNorm) * novaTextureSize_patternTex)", stage_shader)
+            self.assertIn("patternTex.eval((acScreenNorm) * float2(4.0, 4.0))", root_shader)
+            self.assertIn("int2(4, 4)", root_shader)
+            self.assertIn("patternTex.eval((acScreenNorm) * float2(4.0, 4.0))", stage_shader)
+            self.assertNotIn("novaTextureSize_patternTex", root_shader)
             self.assertEqual(len(files), 2)
 
     def test_preserves_zero_equal_and_different_pass_conditions(self):
