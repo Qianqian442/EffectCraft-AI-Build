@@ -368,6 +368,8 @@ def main() -> None:
         (cpp, 'bufferFilters.emplace(p.target, p.filter.empty() ? "Linear" : p.filter);'),
         (cpp, 'std::map<std::string, std::string> declaredFilters;'),
         (cpp, 'const std::string textureFilter = rawFilter ? rawFilter : "Linear";'),
+        (cpp, 'filter->second == "Nearest"'),
+        (cpp, 'bufferFilters.emplace(p.target, p.filter.empty() ? "Linear" : p.filter);'),
         (cpp, 'textureFilter != "Default" && textureFilter != "Linear"'),
         (cpp, 'inconsistent pass filter for buffer'),
         (cpp, 'run(p.shader, f, buffers, p.downsample, bufferFilters)'),
