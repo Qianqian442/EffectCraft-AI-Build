@@ -1892,8 +1892,9 @@ def main() -> int:
                                 or assets[0].get("ambiguous")
                                 or not assets[0].get("staged_file")
                                 or Path(str(assets[0]["staged_file"])).suffix.lower() != ".png"
-                                or not (1 <= int(assets[0].get("width", 0)) <= 1024)
-                                or not (1 <= int(assets[0].get("height", 0)) <= 1024)
+                                or not (1 <= int(assets[0].get("width", 0)) <= 2048)
+                                or not (1 <= int(assets[0].get("height", 0)) <= 2048)
+                                or int(assets[0].get("width", 0)) * int(assets[0].get("height", 0)) > 4 * 1024 * 1024
                             ):
                                 raise ValueError(
                                     f"{effect_id}: image texture {image_node.get('id')!r} has no unique bounded PNG asset"
