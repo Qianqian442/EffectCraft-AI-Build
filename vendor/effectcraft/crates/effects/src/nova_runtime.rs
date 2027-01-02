@@ -842,11 +842,14 @@ mod tests {
 
     #[test]
     fn fixed_and_scaled_texture_allocations_are_bounded_by_actual_dimensions() {
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 65), (960, 540)], 4));
-        assert!(!nova_texture_allocation_is_safe(4096, 4096, &[(4096, 4096); 8], 16));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(0, 64)], 4));
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 16], 4));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 17], 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 65), (960, 540)], &[], 4));
+        assert!(!nova_texture_allocation_is_safe(4096, 4096, &[(4096, 4096); 8], &[], 16));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(0, 64)], &[], 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 16], &[], 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 17], &[], 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024)], 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1025, 1024)], 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024); 9], 4));
     }
 
     #[test]
