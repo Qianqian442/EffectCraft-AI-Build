@@ -78,7 +78,31 @@ jobs:
           "$SDKMANAGER_DIR/sdkmanager" --install "platform-tools" "platforms;android-35" "ndk;30.0.16248370" "cmake;3.31.6"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/30.0.16248370" >> "$GITHUB_ENV"
 
-      - name: Compile the patched Kotlin effect definitions
+      - name: Set up Python image decoder and Rust Android target
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install source image decoder
+        run: python -m pip install --upgrade pillow
+
+      - name: Set up Rust for Android ARM64
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Compile generated Nova image texture registry and GLES runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android33-clang"
+          export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android33-clang"
+          export CARGO_BUILD_JOBS=2
+          cd vendor/effectcraft
+          cargo check --locked -p effectcraft-effects --target aarch64-linux-android
+\n      - name: Compile the patched Kotlin effect definitions
         run: |
           set -euo pipefail
           cd absentmotion
