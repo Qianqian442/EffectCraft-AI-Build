@@ -601,6 +601,66 @@ def source_shader_adaptation_metadata(item: dict) -> dict:
     }
 
 
+def synchronize_source_shader_metadata(effects: Path, index: list[str], items: list[dict]) -> dict:
+    """Back-fill shader availability on every indexed source ID without enabling pending effects."""
+    by_source_id = {
+        str(item.get("source_id", "")).strip().casefold(): item
+        for item in items if str(item.get("source_id", "")).strip()
+    }
+    counts = {
+        "indexed_source_effects": 0,
+        "source_shader_present": 0,
+        "source_shader_missing": 0,
+        "native_adapter_ready": 0,
+        "source_shader_pending_adapter": 0,
+        "metadata_definitions_updated": 0,
+    }
+    generic_descriptions = {
+        "", "该效果当前暂不可用。", "等待补齐渲染实现。", "已有着色器，待完成当前布局适配。"
+    }
+    for key in index:
+        path = effects / f"{key}.json"
+        if not path.is_file():
+            continue
+        try:
+            definition = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(definition, dict):
+            continue
+        source_id = str(definition.get("novaSourceId", "")).strip().casefold()
+        item = by_source_id.get(source_id)
+        if item is None:
+            continue
+        counts["indexed_source_effects"] += 1
+        available = item.get("source_shader_available") is True
+        ready = (
+            definition.get("status", "ok") != "pending"
+            and (definition.get("native") is True or bool(definition.get("sksl")))
+        )
+        metadata = source_shader_adaptation_metadata(item)
+        state = "native-adapter-ready" if ready else metadata["novaShaderAdaptationState"]
+        changed = False
+        for field, value in (
+            ("novaSourceShaderAvailable", available),
+            ("novaShaderAdaptationState", state),
+        ):
+            if definition.get(field) != value:
+                definition[field] = value
+                changed = True
+        if not ready and str(definition.get("description") or "").strip() in generic_descriptions:
+            description = metadata["description"]
+            if definition.get("description") != description:
+                definition["description"] = description
+                changed = True
+        if changed:
+            path.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\\n", encoding="utf-8")
+            counts["metadata_definitions_updated"] += 1
+        counts["source_shader_present" if available else "source_shader_missing"] += 1
+        counts["native_adapter_ready" if ready else "source_shader_pending_adapter"] += 1
+    return counts
+
+
 def main() -> int:
     root = Path(os.environ.get("ABSENTMOTION_DIR", "")).resolve()
     shared_path = Path(os.environ.get("NOVA_CATALOG_JSON", "")).resolve()
@@ -858,6 +918,7 @@ def main() -> int:
             continue
         if isinstance(definition, dict) and definition.get("novaSourceId"):
             indexed_source_ids.append(str(definition["novaSourceId"]).strip().casefold())
+    source_shader_report = synchronize_source_shader_metadata(effects, merged, items)
     indexed_expected = [value for value in indexed_source_ids if value in expected_source_ids]
     if len(indexed_expected) != len(expected_source_ids) or set(indexed_expected) != expected_source_ids:
         raise SystemExit(
@@ -879,6 +940,7 @@ def main() -> int:
         "total_nova_entries": total_imported,
         "new_categories": len(categories),
         **native_adapter_report,
+        **source_shader_report,
         "total_am_catalog": len(merged),
         "shared_catalog_file": shared_path.name,
     }
