@@ -83,9 +83,7 @@ def main() -> None:
         bool novaMultipass = false;
         std::string inputFilter = "Linear";
         bool blurred = false;""")
-    patch(cpp, 'splitPassIds',
-          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);',
-          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\n                const auto splitPassIds = [](const char* raw) { std::vector<std::string> ids; if (!raw) return ids; std::string current; for (const char* at = raw;; ++at) { if (*at == \'|\' || *at == \'\\0\') { if (!current.empty()) ids.push_back(std::move(current)); current.clear(); if (*at == \'\\0\') break; } else if (!std::isspace(static_cast<unsigned char>(*at))) current.push_back(*at); } return ids; };\n                p.skipIfZero = splitPassIds(c->attr("skipIfZero"));\n                p.skipIfEqual = splitPassIds(c->attr("skipIfEqual"));\n                p.skipIfDifferent = splitPassIds(c->attr("skipIfDifferent"));')
+
     patch(cpp, 'd.imageFilters[name] = mode',
           '            d.images[name] = std::move(image);',
           '            if (const char* filter = c->attr("filter")) {\n                const std::string mode(filter);\n                if (mode != "Linear" && mode != "Nearest") return "shader error: unsupported image filter";\n                d.imageFilters[name] = mode;\n            }\n            d.images[name] = std::move(image);')
@@ -168,6 +166,9 @@ def main() -> None:
                 if (!d.novaMultipass) inputs.push_back(p.target);
                 d.passes.push_back(std::move(p));
             }""")
+    patch(cpp, 'splitPassIds',
+          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);',
+          '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\n                const auto splitPassIds = [](const char* raw) { std::vector<std::string> ids; if (!raw) return ids; std::string current; for (const char* at = raw;; ++at) { if (*at == \'|\' || *at == \'\\0\') { if (!current.empty()) ids.push_back(std::move(current)); current.clear(); if (*at == \'\\0\') break; } else if (!std::isspace(static_cast<unsigned char>(*at))) current.push_back(*at); } return ids; };\n                p.skipIfZero = splitPassIds(c->attr("skipIfZero"));\n                p.skipIfEqual = splitPassIds(c->attr("skipIfEqual"));\n                p.skipIfDifferent = splitPassIds(c->attr("skipIfDifferent"));')
     patch(cpp, "// Nova initializes every declared intermediate buffer to the original",
           """        std::map<std::string, sk_sp<SkImageFilter>> buffers;
         for (const Pass& p : d.passes) {
