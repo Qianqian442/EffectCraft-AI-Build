@@ -267,6 +267,9 @@ def main() -> None:
                     condition(p.optJSONObject("when")), filter,
                     conditionIds("skipIfZero", 1), conditionIds("skipIfEqual", 2),
                     conditionIds("skipIfDifferent", 2))''')
+    patch(header, 'std::string target, blur, when, filter;',
+          '        std::string target, blur, when;',
+          '        std::string target, blur, when, filter;')
     patch(header, 'std::vector<std::string> skipIfZero, skipIfEqual, skipIfDifferent;',
           '        std::string target, blur, when, filter;',
           '        std::string target, blur, when, filter;\n        std::vector<std::string> skipIfZero, skipIfEqual, skipIfDifferent;')
