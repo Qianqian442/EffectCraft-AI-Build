@@ -32,6 +32,9 @@ class AeUserAgreementPatchTests(unittest.TestCase):
         self.assertIn("Cloudflare Worker", patched)
         self.assertIn("数据保留期限", patched)
         self.assertIn("PBKDF2-SHA256", patched)
+        self.assertIn("const AE_PRIVACY_POLICY_TEXT: &str", patched)
+        self.assertIn("Ae 隐私政策", patched)
+        self.assertIn("AE_PRIVACY_POLICY_TEXT", MODULE.HELPER)
         agreement = MODULE.HELPER.split('const AE_USER_AGREEMENT_TEXT: &str = r#"', 1)[1].split('"#;', 1)[0]
         self.assertIn("\n\n", agreement)
         self.assertNotIn(r"\n\n", agreement)
