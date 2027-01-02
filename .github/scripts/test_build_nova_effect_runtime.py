@@ -30,6 +30,25 @@ class EffectDisplayLabelTests(unittest.TestCase):
         self.assertEqual(runtime.clean_effect_display_label("第三方", "其他效果"), "其他效果")
 
 
+class MultipassImageAssetMetadataTests(unittest.TestCase):
+    def test_missing_or_ambiguous_image_asset_does_not_get_a_runtime_binding(self):
+        node = ET.fromstring('<texture id="graus" src="image"/>')
+        reason = runtime.multipass_image_asset_rejection(
+            [node],
+            {"graus": {"assets": [{"ambiguous": True, "staged_file": None, "width": 0, "height": 0}]}},
+        )
+        self.assertEqual(reason, "image texture 'graus' has no unique bounded PNG asset")
+
+    def test_unique_bounded_png_asset_is_accepted(self):
+        node = ET.fromstring('<texture id="lut" src="image"/>')
+        reason = runtime.multipass_image_asset_rejection(
+            [node],
+            {"lut": {"assets": [{"ambiguous": False, "staged_file": "textures/lut.png",
+                                  "width": 256, "height": 128}]}},
+        )
+        self.assertIsNone(reason)
+
+
 class CheckboxMetadataAdapterTests(unittest.TestCase):
     def test_checkbox_tag_is_retained_in_catalog_metadata(self):
         node = ET.fromstring('<checkbox id="enabled" default="true" label="Enable"/>')
