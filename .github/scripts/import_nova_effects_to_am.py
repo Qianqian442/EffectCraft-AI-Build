@@ -586,6 +586,21 @@ def normalize_existing_effect_ui(effects_dir: Path) -> int:
     return changed
 
 
+def source_shader_adaptation_metadata(item: dict) -> dict:
+    """Keep source availability separate from the native renderer's readiness."""
+    available = item.get("source_shader_available") is True
+    return {
+        "novaSourceShaderAvailable": available,
+        "novaShaderAdaptationState": (
+            "source-present-pending-adapter" if available else "source-shader-missing"
+        ),
+        "description": (
+            "已有着色器，待完成当前布局适配。"
+            if available else "等待补齐渲染实现。"
+        ),
+    }
+
+
 def main() -> int:
     root = Path(os.environ.get("ABSENTMOTION_DIR", "")).resolve()
     shared_path = Path(os.environ.get("NOVA_CATALOG_JSON", "")).resolve()
@@ -710,7 +725,8 @@ def main() -> int:
 
         params = convert_shared_params(item.get("params", []))
         aliases = list(dict.fromkeys([source_name, source_id]))[:40]
-        description = "该效果当前暂不可用。"
+        shader_metadata = source_shader_adaptation_metadata(item)
+        description = shader_metadata["description"]
         new_defs.append((key, {
             "id": key,
             "name": display_name,
@@ -724,6 +740,7 @@ def main() -> int:
             "novaSourceCategory": raw_category,
             "novaSourceStage": item.get("source_stage", ""),
             "novaImplementation": item.get("source_implementation", ""),
+            **shader_metadata,
         }))
         # Prevent duplicate source IDs within the same catalogue pass.
         seen_source_ids_exact.add(source_identity)
