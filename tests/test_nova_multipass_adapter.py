@@ -112,7 +112,7 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
         xml = ET.fromstring("""
         <effect><params>
           <texture id="inputImg" src="content" filter="linear"/>
-          <texture id="patternTex" src="image" files="patterns/lut.png" filter="nearest"/>
+          <texture id="patternTex" src="image" files="patterns/lut" filter="nearest"/>
         </params></effect>
         """)
         with tempfile.TemporaryDirectory() as temp:
