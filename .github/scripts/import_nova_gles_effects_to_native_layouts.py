@@ -866,8 +866,9 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     raw_targets = [str(raw.get("target") or "") for raw in raw_passes]
     if any(not target for target in raw_targets):
         raise ValueError("every multipass record must declare its source target")
-    if len(set(raw_targets)) != len(raw_targets):
-        raise ValueError("multipass source targets must be unique (duplicate target)")
+    # Nova may reuse an intermediate buffer target across sequential passes
+    # (ping-pong/rewrite semantics). Keep pass records ordered and let the
+    # runtime replace the current contents of that named buffer.
     params = [param_to_am(p) for p in entry.get("params", [])]
     root_filename = str(entry.get("shader_file") or entry.get("source_shader_file") or "")
     if not root_filename or Path(root_filename).name != root_filename:
@@ -902,8 +903,8 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     used_targets: set[str] = {"image", "backdrop"}
     for index, raw in enumerate(raw_passes):
         target = raw_targets[index]
-        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", target) or target in used_targets:
-            raise ValueError(f"pass {index}: invalid or duplicate target {target!r}")
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", target) or target in {"image", "backdrop"}:
+            raise ValueError(f"pass {index}: invalid or reserved target {target!r}")
         used_targets.add(target)
         if raw.get("skip_if_equal") or raw.get("skip_if_different"):
             raise ValueError(f"pass {index}: equality-based conditions are not representable by AM stages")
@@ -1405,12 +1406,14 @@ void main() {
         assert "float(0) * 0.0" in stage_source
         assert "float(1) * 0.0" in (work_dir / pass_graph["passes"][1]["candidate"]).read_text()
         assert "float(2) * 0.0" in (work_dir / pass_graph["candidate"]).read_text()
-        duplicate = dict(entry, passes=[{"target": "same", "filter": "Linear"}, {"target": "same", "filter": "Linear"}])
-        try:
-            convert_multipass_entry(duplicate, shader_dir, work_dir)
-            raise AssertionError("duplicate multipass targets must be rejected")
-        except ValueError as error:
-            assert "targets must be unique" in str(error)
+        duplicate = dict(entry, source_id="nova.effect.test.reused-buffer",
+                         passes=[{"target": "same", "filter": "Linear"},
+                                 {"target": "same", "filter": "Nearest"}])
+        duplicate_graph, duplicate_files = convert_multipass_entry(duplicate, shader_dir, work_dir)
+        assert [p["target"] for p in duplicate_graph["passes"]] == ["same", "same"]
+        assert [p["filter"] for p in duplicate_graph["passes"]] == ["Linear", "Nearest"]
+        assert len(duplicate_files) == 3
+        assert all((work_dir / p["candidate"]).is_file() for p in duplicate_graph["passes"])
         for supported_count in (9, 15):
             expanded = dict(entry, source_id=f"nova.effect.test.multipass-{supported_count}",
                             passes=[{"target": f"stage{i}", "filter": "Linear"} for i in range(supported_count)])
