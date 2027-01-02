@@ -1410,7 +1410,7 @@ void main() {
         # Sampler filtering is bound per declared buffer, not per output stage.
         filter_shader = glsl.replace(
             "uniform sampler2D inputImg;",
-            "uniform sampler2D inputImg;\\nuniform sampler2D blurA;\\nuniform sampler2D blurB;",
+            "uniform sampler2D inputImg;\nuniform sampler2D blurA;\nuniform sampler2D blurB;",
         ).replace(
             "vec4 c = texture(inputImg, acScreenNorm);",
             "vec4 c = texture(inputImg, acScreenNorm) + texture(blurA, acScreenNorm) + texture(blurB, acScreenNorm);",
@@ -1517,7 +1517,7 @@ void main() {
         condition_graph, _ = convert_multipass_entry(supported_condition, shader_dir, work_dir)
         assert condition_graph["passes"][0]["when"] == {"param": "strength", "above": 1e-12}
         unsupported_condition = dict(entry, passes=[{
-            "target": "blurA", "skip_if_zero": ["strength", "strength"],
+            "target": "blurA", "filter": "Linear", "skip_if_zero": ["strength", "strength"],
         }])
         try:
             convert_multipass_entry(unsupported_condition, shader_dir, work_dir)
