@@ -1330,11 +1330,13 @@ void main() {
             "params": raw_params,
             "passes": [
                 {"target": "blurA", "scale": 0.5, "downsample": 2, "filter": "Linear"},
-                {"target": "blurB", "scale": 1.0, "downsample": 1, "filter": "Linear"},
+                {"target": "blurB", "scale": 1.0, "downsample": 1, "filter": "Nearest"},
             ],
         }
         graph, stage_files = convert_multipass_entry(entry, shader_dir, work_dir)
         assert len(graph["passes"]) == 2 and len(stage_files) == 3, (graph, stage_files)
+        assert graph["passes"][0]["filter"] == "Linear"
+        assert graph["passes"][1]["filter"] == "Nearest", graph["passes"]
         # Every child sampler is downsampled by the current pass factor;
         # AM's size uniform carries the same pass-local dimensions.
         texture_size_shader = glsl.replace(
