@@ -322,6 +322,34 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
             "nova.effect.test.mismatched-pass-filter", "image", "glsl", 3, bad_filter, self.shader
         ), "pass_texture_filter_mismatch")
 
+    def test_validates_conditional_pass_control_references(self):
+        valid = ET.fromstring(ET.tostring(self.xml, encoding="unicode"))
+        list(valid.find("passes"))[0].set("skipIfZero", "radius")
+        list(valid.find("passes"))[1].set("skipIfEqual", "radius|radius")
+        self.assertIsNone(MODULE.auto_gles_multipass_candidate_rejection_reason(
+            "nova.effect.test.valid-conditions", "image", "glsl", 3, valid, self.shader
+        ))
+
+        missing = ET.fromstring(ET.tostring(valid, encoding="unicode"))
+        list(missing.find("passes"))[0].set("skipIfZero", "missingControl")
+        self.assertEqual(MODULE.auto_gles_multipass_candidate_rejection_reason(
+            "nova.effect.test.missing-condition-control", "image", "glsl", 3, missing, self.shader
+        ), "invalid_pass_condition_reference")
+
+        malformed = ET.fromstring(ET.tostring(valid, encoding="unicode"))
+        list(malformed.find("passes"))[1].set("skipIfEqual", "radius")
+        self.assertEqual(MODULE.auto_gles_multipass_candidate_rejection_reason(
+            "nova.effect.test.malformed-condition-group", "image", "glsl", 3, malformed, self.shader
+        ), "pass_condition_requires_multiple_controls")
+
+        non_numeric = ET.fromstring(ET.tostring(self.xml, encoding="unicode"))
+        params = non_numeric.find("params")
+        ET.SubElement(params, "switch", id="enabled", default="true")
+        list(non_numeric.find("passes"))[0].set("skipIfZero", "enabled")
+        self.assertEqual(MODULE.auto_gles_multipass_candidate_rejection_reason(
+            "nova.effect.test.non-numeric-condition", "image", "glsl", 3, non_numeric, self.shader
+        ), "non_numeric_pass_condition_control")
+
     def test_preserves_device_default_sampling_for_input_and_buffers(self):
         self.assertEqual(MODULE.texture_runtime_filter(
             next(node for node in list(self.xml.find("params")) if node.get("id") == "inputImg")
