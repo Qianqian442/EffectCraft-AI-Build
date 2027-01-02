@@ -487,13 +487,17 @@ impl GlesState {
                 TextureSource::Buffer => None,
             }
         }).collect();
-        let bytes_per_pixel = if self.float_fbo { 16 } else { 4 };
+        // The input upload is always RGBA32F. Only intermediate FBOs fall
+        // back to RGBA8 when float color-renderable storage is unavailable.
+        let input_bytes_per_pixel = 16;
+        let output_bytes_per_pixel = if self.float_fbo { 16 } else { 4 };
         if !super::nova_texture_allocation_is_safe(
             width,
             height,
             &pass_dimensions,
             &image_dimensions,
-            bytes_per_pixel,
+            input_bytes_per_pixel,
+            output_bytes_per_pixel,
         ) {
             return Err(
                 "Nova multi-pass effect exceeds the safe Android GPU-memory budget at this resolution; lower the preview resolution."
