@@ -109,6 +109,11 @@ def main() -> None:
             }""")
     patch(cpp, "// Nova initializes every declared intermediate buffer to the original",
           """        std::map<std::string, sk_sp<SkImageFilter>> buffers;
+        if (d.novaMultipass) {
+            // Nova initializes every declared intermediate buffer to the original
+            // input before the first draw, including forward references.
+            for (const Pass& p : d.passes) buffers.emplace(p.target, f);
+        }
         for (const Pass& p : d.passes) {
             sk_sp<SkImageFilter> out = SkImageFilters::Empty();
             if (on(p.when, p.above) && p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample));
