@@ -209,7 +209,37 @@ def main() -> None:
             buffers[p.target] = std::move(out);
             bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;
         }""")
-    patch(cpp, 'const auto passSkip = [&](const Pass& p)',
+    patch(cpp, 'textureFilters.find(name)',
+          """    const auto run = [&](const sk_sp<SkRuntimeEffect>& shader, const sk_sp<SkImageFilter>& input, const std::map<std::string, sk_sp<SkImageFilter>>& buffers,
+                         int down) {
+        const float s = 1.0f / down;""",
+          """    const auto run = [&](const sk_sp<SkRuntimeEffect>& shader, const sk_sp<SkImageFilter>& input,
+                         const std::map<std::string, sk_sp<SkImageFilter>>& buffers, int down,
+                         const std::map<std::string, std::string>& textureFilters) {
+        const float s = 1.0f / down;""")
+    patch(cpp, 'const SkSamplingOptions* sampling = &linear',
+          """            const auto buffer = buffers.find(name);
+            names.push_back(child.name);
+            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));""",
+          """            const auto buffer = buffers.find(name);
+            const SkSamplingOptions* sampling = &linear;
+            if (name == "image") {
+                if (d.inputFilter == "Nearest") sampling = &nearest;
+            } else {
+                const auto filter = textureFilters.find(name);
+                if (filter != textureFilters.end() && filter->second == "Nearest") sampling = &nearest;
+            }
+            names.push_back(child.name);
+            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr,
+                                    *sampling, sampling == &nearest));""")
+    patch(cpp, 'return down > 1 || forceSampling',
+          """        const auto shrink = [&](sk_sp<SkImageFilter> x) { return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), linear, std::move(x)) : x; };""",
+          """        const auto shrink = [&](sk_sp<SkImageFilter> x, const SkSamplingOptions& sampling, bool forceSampling) {
+            return down > 1 || forceSampling
+                ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x))
+                : x;
+        };""")
+\n    patch(cpp, 'const auto passSkip = [&](const Pass& p)',
           '    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };\n    const auto run =',
           '''    const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };
     const auto passSkip = [&](const Pass& p) {
