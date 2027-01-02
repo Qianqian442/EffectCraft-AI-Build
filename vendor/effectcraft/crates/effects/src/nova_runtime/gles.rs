@@ -507,6 +507,7 @@ impl GlesState {
         for texture in definition.textures {
             let resolved = match texture.source {
                 TextureSource::Buffer => input_texture,
+                TextureSource::Image(encoded) => self.create_image_texture(encoded, texture.filter, &mut temp)?,
             };
             let _ = texture.scale;
             buffers.entry(texture.name).or_insert(resolved);
@@ -619,6 +620,47 @@ impl GlesState {
             glUseProgram(0);
         }
         Ok(())
+    }
+
+    fn create_image_texture(
+        &self,
+        encoded: &'static [u8],
+        filter: super::TextureFilter,
+        temp: &mut TempObjects,
+    ) -> Result<GLuint, String> {
+        let decoded = image::load_from_memory(encoded)
+            .map_err(|error| format!("decoding Nova image texture failed: {error}"))?;
+        let rgba = decoded.to_rgba8();
+        let width = rgba.width();
+        let height = rgba.height();
+        if width == 0 || height == 0 || width > 1024 || height > 1024
+            || u64::from(width) * u64::from(height) > 1024 * 1024
+        {
+            return Err(format!("Nova image texture dimensions are out of bounds: {width}x{height}"));
+        }
+        unsafe {
+            let mut texture = 0;
+            glGenTextures(1, &mut texture);
+            if texture == 0 {
+                return Err("glGenTextures failed for Nova image texture".to_string());
+            }
+            temp.textures.push(texture);
+            glBindTexture(GL_TEXTURE_2D, texture);
+            texture_parameters(resolve_texture_filter(filter, GL_LINEAR));
+            glTexImage2D(
+                GL_TEXTURE_2D,
+                0,
+                GL_RGBA8,
+                width as GLsizei,
+                height as GLsizei,
+                0,
+                GL_RGBA,
+                GL_UNSIGNED_BYTE,
+                rgba.as_raw().as_ptr().cast::<c_void>(),
+            );
+            check_gl("uploading Nova image texture")?;
+            Ok(texture)
+        }
     }
 
     fn create_input_texture(
@@ -741,8 +783,10 @@ impl GlesState {
                 continue;
             }
             let texture = match binding.texture_source {
-                Some(TextureSource::Buffer) => buffers.get(binding.name).copied().unwrap_or(input_texture),
-                _ => input_texture,
+                Some(TextureSource::Buffer | TextureSource::Image(_)) => {
+                    buffers.get(binding.name).copied().unwrap_or(input_texture)
+                }
+                None => input_texture,
             };
             unsafe {
                 glActiveTexture(GL_TEXTURE0 + unit);
