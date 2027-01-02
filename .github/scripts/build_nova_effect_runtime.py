@@ -483,10 +483,14 @@ def materialize_texture_assets(
     output_dir: Path,
     source_id: str,
 ) -> None:
-    """Copy only uniquely resolved source image assets into a safe, deterministic staging area."""
+    """Decode and stage uniquely resolved images as bounded, orientation-correct PNGs."""
     import hashlib
+    from io import BytesIO
+
+    from PIL import Image, ImageOps
 
     target_dir = output_dir / "nova-texture-assets"
+    target_dir.mkdir(parents=True, exist_ok=True)
     for texture in texture_specs:
         if texture.get("source") != "image":
             continue
@@ -501,22 +505,69 @@ def materialize_texture_assets(
                 continue
             try:
                 raw = archive.read(archive_path)
-            except KeyError:
-                asset["staging_error"] = "archive_member_missing"
-                continue
-            if not raw or len(raw) > 4 * 1024 * 1024:
-                asset["staging_error"] = "image_asset_size_out_of_bounds"
+                if not raw or len(raw) > 4 * 1024 * 1024:
+                    raise ValueError("image_asset_size_out_of_bounds")
+                with Image.open(BytesIO(raw)) as source:
+                    source.load()
+                    width, height = source.size
+                    if width <= 0 or height <= 0 or width > 16384 or height > 16384 or width * height > 64 * 1024 * 1024:
+                        raise ValueError("image_asset_dimensions_out_of_bounds")
+                    rgba = ImageOps.exif_transpose(source).convert("RGBA")
+                    scale = min(1.0, 1024.0 / max(rgba.width, rgba.height))
+                    if scale < 1.0:
+                        resized = (
+                            max(1, int(round(rgba.width * scale))),
+                            max(1, int(round(rgba.height * scale))),
+                        )
+                        rgba = rgba.resize(resized, Image.Resampling.LANCZOS)
+                    encoded = BytesIO()
+                    rgba.save(encoded, format="PNG", optimize=True)
+                    png = encoded.getvalue()
+            except Exception as error:
+                message = str(error)
+                asset["staging_error"] = (
+                    message if message in {
+                        "image_asset_size_out_of_bounds",
+                        "image_asset_dimensions_out_of_bounds",
+                    } else "image_decode_or_conversion_failed"
+                )
                 continue
             digest_input = "\\0".join((source_id, str(texture.get("id", "")), archive_path)).encode("utf-8")
             digest = hashlib.sha256(digest_input).hexdigest()[:20]
-            relative = f"nova-texture-assets/{digest}{suffix}"
+            relative = f"nova-texture-assets/{digest}.png"
             destination = output_dir / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             if not destination.exists():
-                destination.write_bytes(raw)
+                destination.write_bytes(png)
             asset["staged_file"] = relative
-            asset["size_bytes"] = len(raw)
-            asset["sha256"] = hashlib.sha256(raw).hexdigest()
+            asset["width"] = rgba.width
+            asset["height"] = rgba.height
+            asset["size_bytes"] = len(png)
+            asset["sha256"] = hashlib.sha256(png).hexdigest()
+
+
+def rust_texture_source_expression(texture_node: ET.Element, texture_specs: list[dict], output_dir: Path) -> str:
+    """Emit the exact Rust texture-source binding, embedding only staged PNG bytes."""
+    if texture_source_type(texture_node) != "image":
+        return "TextureSource::Buffer"
+    ident = str(texture_node.get("id") or "")
+    spec = next((item for item in texture_specs if item.get("id") == ident), None)
+    if spec is None:
+        raise ValueError(f"image texture {ident!r} is missing from the source texture manifest")
+    assets = spec.get("assets", [])
+    if len(assets) != 1 or assets[0].get("ambiguous") or not assets[0].get("staged_file"):
+        raise ValueError(f"image texture {ident!r} has no unique, decoded source asset")
+    staged = str(assets[0]["staged_file"])
+    relative = Path(staged)
+    if relative.is_absolute() or ".." in relative.parts or relative.suffix.lower() != ".png":
+        raise ValueError(f"image texture {ident!r} has an unsafe staged asset path")
+    path = output_dir / relative
+    if not path.is_file():
+        raise ValueError(f"image texture {ident!r} staged asset is missing")
+    width, height = int(assets[0].get("width", 0)), int(assets[0].get("height", 0))
+    if not (1 <= width <= 1024 and 1 <= height <= 1024):
+        raise ValueError(f"image texture {ident!r} has invalid staged dimensions")
+    return f'TextureSource::Image(include_bytes!(concat!(env!("OUT_DIR"), "/", {rust_str(staged)})))'
 
 
 def multipass_catalog_metadata(xml_root: ET.Element | None) -> list[dict]:
