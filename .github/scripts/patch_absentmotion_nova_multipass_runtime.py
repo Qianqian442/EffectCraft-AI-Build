@@ -204,10 +204,10 @@ def main() -> None:
           '            buffers[p.target] = std::move(out);',
           '            buffers[p.target] = std::move(out);\n            bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;')
     patch(cpp, 'run(p.shader, f, buffers, p.downsample, bufferFilters)',
-          '            if (p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample, textureFilters));',
+          '            if (p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample));',
           '            if (p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample, bufferFilters));')
     patch(cpp, 'run(d.shader, f, buffers, 1, bufferFilters)',
-          '        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1, textureFilters));',
+          '        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1));',
           '        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1, bufferFilters));')
     patch(cpp, 'int down, const std::map<std::string, std::string>& textureFilters)',
           '                         int down) {',
