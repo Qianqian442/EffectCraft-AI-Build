@@ -12,6 +12,7 @@ mod gles;
 #[derive(Clone, Copy)]
 enum TextureSource {
     Buffer,
+    Image(&'static [u8]),
 }
 
 /// Actual composition mapping for source effects that operate in screen space.
@@ -98,6 +99,7 @@ pub(super) fn nova_texture_allocation_is_safe(
     input_width: u32,
     input_height: u32,
     output_dimensions: &[(u32, u32)],
+    image_dimensions: &[(u32, u32)],
     bytes_per_pixel: u64,
 ) -> bool {
     const MAX_PASSES: usize = 16;
@@ -119,6 +121,25 @@ pub(super) fn nova_texture_allocation_is_safe(
         let Some(bytes) = u64::from(*width)
             .checked_mul(u64::from(*height))
             .and_then(|pixels| pixels.checked_mul(bytes_per_pixel))
+        else {
+            return false;
+        };
+        let Some(next) = total.checked_add(bytes) else {
+            return false;
+        };
+        total = next;
+        if total > MAX_GPU_BYTES {
+            return false;
+        }
+    }
+    for (width, height) in image_dimensions {
+        if *width == 0 || *height == 0 || *width > 2048 || *height > 2048
+            || u64::from(*width) * u64::from(*height) > 4 * 1024 * 1024 {
+            return false;
+        }
+        let Some(bytes) = u64::from(*width)
+            .checked_mul(u64::from(*height))
+            .and_then(|pixels| pixels.checked_mul(4))
         else {
             return false;
         };
@@ -822,11 +843,17 @@ mod tests {
 
     #[test]
     fn fixed_and_scaled_texture_allocations_are_bounded_by_actual_dimensions() {
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 65), (960, 540)], 4));
-        assert!(!nova_texture_allocation_is_safe(4096, 4096, &[(4096, 4096); 8], 16));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(0, 64)], 4));
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 16], 4));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 17], 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 65), (960, 540)], &[], 4));
+        assert!(!nova_texture_allocation_is_safe(4096, 4096, &[(4096, 4096); 8], &[], 16));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(0, 64)], &[], 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 16], &[], 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 17], &[], 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2048, 2048)], 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2048, 2048); 2], 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2049, 2048)], 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2048, 2048); 9], 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024); 9], 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024); 33], 4));
     }
 
     #[test]
