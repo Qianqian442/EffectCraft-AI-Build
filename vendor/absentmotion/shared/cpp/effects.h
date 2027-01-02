@@ -60,6 +60,7 @@ private:
         std::string repeat, when;
         float above = 0;
         bool novaMultipass = false;
+        std::string inputFilter = "Linear";
         bool blurred = false;
         bool brightPass = false;
         bool plainBlur = false;
