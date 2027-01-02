@@ -224,10 +224,12 @@ def strip_comments(source: str) -> str:
 
 def convert_gles_to_sksl(source: str, raw_params: list[dict],
                          sampler_child_names: dict[str, str] | None = None,
-                         sampler_size_scales: dict[str, float] | None = None) -> tuple[str, list[dict]]:
+                         sampler_size_scales: dict[str, float] | None = None,
+                         sampler_coordinate_scales: dict[str, float] | None = None) -> tuple[str, list[dict]]:
     """Convert the reviewed GLES fragment subset to SkSL, preserving named multipass inputs."""
     sampler_child_names = sampler_child_names or {}
     sampler_size_scales = sampler_size_scales or {}
+    sampler_coordinate_scales = sampler_coordinate_scales or {}
     source = strip_comments(source)
     if re.search(r"\b(?:textureLod|textureGrad|texelFetch|textureProj|imageStore|imageLoad)\s*\(", source):
         raise ValueError("unsupported explicit-LOD, gradient, texel-fetch or image-store operation")
@@ -321,7 +323,15 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
         if sampler_child_names and sampler != "inputImg" and sampler not in sampler_child_names:
             raise ValueError(f"multipass sampler {sampler!r} has no declared intermediate target")
         child = "image" if sampler == "inputImg" else sampler_child_names.get(sampler, "image")
-        return f"{child}.eval(({coords}) * size)"
+        # Child filters are transformed by the current pass downsample before
+        # binding. Their effective size relative to this shader's pass-local
+        # size is therefore the source buffer scale, not the textureSize ratio
+        # (which is source scale / current pass scale).
+        factor = float(sampler_coordinate_scales.get(sampler, 1.0))
+        if not math.isfinite(factor) or factor <= 0:
+            raise ValueError(f"invalid texture sampling scale for sampler {sampler!r}")
+        scale = "" if math.isclose(factor, 1.0, rel_tol=0.0, abs_tol=1e-8) else f" * {format(factor, '.8g')}"
+        return f"{child}.eval(({coords}) * size{scale})"
 
     source = balanced_call(source, "texture", convert_texture)
 
@@ -846,9 +856,14 @@ def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_in
         raise ValueError("invalid current Nova pass scale")
     sampler_children = {name: name for name in buffer_names}
     sampler_size_scales = {"inputImg": 1.0 / float(current_scale)}
+    sampler_coordinate_scales = {"inputImg": 1.0}
     for name in buffer_names:
         sampler_size_scales[name] = float(buffer_scales[name]) / float(current_scale)
-    return convert_gles_to_sksl(source_text, params, sampler_children, sampler_size_scales)[0]
+        sampler_coordinate_scales[name] = float(buffer_scales[name])
+    return convert_gles_to_sksl(
+        source_text, params, sampler_children, sampler_size_scales,
+        sampler_coordinate_scales=sampler_coordinate_scales
+    )[0]
 
 
 def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tuple[dict, list[Path]]:
@@ -1366,11 +1381,15 @@ void main() {
         texture_size_graph, _ = convert_multipass_entry(texture_size_entry, shader_dir, work_dir)
         texture_size_root = (work_dir / texture_size_graph["candidate"]).read_text(encoding="utf-8")
         assert "int2(size)" in texture_size_root and "int2(size * 0.5)" in texture_size_root, texture_size_root
+        assert "blurA.eval((acScreenNorm) * size * 0.5)" in texture_size_root, texture_size_root
         texture_size_stage = (work_dir / texture_size_graph["passes"][0]["candidate"]).read_text(encoding="utf-8")
         # Buffers are initialized from the full-size input before pass zero;
         # the first stage therefore samples both inputImg and blurA at 2x its
         # own half-resolution output dimensions.
         assert texture_size_stage.count("int2(size * 2)") >= 2, texture_size_stage
+        base_stage = (work_dir / graph["passes"][0]["candidate"]).read_text(encoding="utf-8")
+        assert "image.eval((acScreenNorm) * size)" in base_stage, base_stage
+        assert "blurA.eval((acScreenNorm) * size)" in texture_size_stage, texture_size_stage
         texture_size_root = (work_dir / texture_size_graph["candidate"]).read_text(encoding="utf-8")
         input_size_shader = glsl.replace(
             "vec4 c = texture(inputImg, acScreenNorm);",
@@ -1444,6 +1463,7 @@ void main() {
         duplicate_second = (work_dir / duplicate_graph["passes"][1]["candidate"]).read_text(encoding="utf-8")
         assert "int2(size * 2)" in duplicate_first, duplicate_first
         assert "int2(size * 0.5)" in duplicate_second, duplicate_second
+        assert "same.eval((acScreenNorm) * size * 0.5)" in duplicate_second, duplicate_second
         for supported_count in (9, 15):
             expanded = dict(entry, source_id=f"nova.effect.test.multipass-{supported_count}",
                             passes=[{"target": f"stage{i}", "filter": "Linear"} for i in range(supported_count)])
