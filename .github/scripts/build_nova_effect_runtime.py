@@ -1452,7 +1452,11 @@ def main() -> int:
     single_pass_rejection_counts: dict[str, int] = {}
     single_pass_rejection_ids: dict[str, list[str]] = {}
     multipass_gate_rejection_counts: dict[str, int] = {}
+    multipass_gate_rejection_ids: dict[str, list[str]] = {}
     multipass_input_filter_counts: dict[str, int] = {}
+    multipass_input_filter_ids: dict[str, list[str]] = {}
+    multipass_buffer_source_counts: dict[str, int] = {}
+    multipass_texture_attribute_counts: dict[str, int] = {}
     shared_entries: list[dict] = []
     excluded_controllers: list[dict] = []
     execution_plan: list[dict] = []
@@ -1593,11 +1597,29 @@ def main() -> int:
                     except (ValueError, TypeError):
                         input_filter_state = "Invalid"
                     multipass_input_filter_counts[input_filter_state] = multipass_input_filter_counts.get(input_filter_state, 0) + 1
+                    multipass_input_filter_ids.setdefault(input_filter_state, []).append(effect_id)
+                    texture_nodes = [
+                        node for node in (list(input_params) if input_params is not None else [])
+                        if node.tag.lower() == "texture"
+                    ]
+                    for texture_node in texture_nodes:
+                        if texture_node.get("id") != "inputImg":
+                            source_key = (
+                                f"id={texture_node.get('id', '')};src={texture_node.get('src', '')};"
+                                f"srcType={texture_node.get('srcType', '')}"
+                            )
+                            multipass_buffer_source_counts[source_key] = multipass_buffer_source_counts.get(source_key, 0) + 1
+                        for attr in sorted(texture_node.attrib):
+                            attr_key = f"{attr}={texture_node.get(attr, '')}"
+                            multipass_texture_attribute_counts[attr_key] = multipass_texture_attribute_counts.get(attr_key, 0) + 1
                     if not is_multipass_runtime:
                         reason = auto_gles_multipass_candidate_rejection_reason(
                             effect_id, source_stage, source_impl, pass_count, xml_root, shader_source
                         ) or "unknown_multipass_gate_rejection"
                         multipass_gate_rejection_counts[reason] = multipass_gate_rejection_counts.get(reason, 0) + 1
+                        ids_for_reason = multipass_gate_rejection_ids.setdefault(reason, [])
+                        if len(ids_for_reason) < 100:
+                            ids_for_reason.append(effect_id)
                 if (
                     execution_class == "glsl_image_single_pass_candidates"
                     and effect_id not in RUNNABLE_SOURCE_IDS
@@ -1926,7 +1948,9 @@ def main() -> int:
             f"got total={len(runnable_manifests)}, single-pass={len(runnable_manifests) - len(runnable_multipass_source_ids)}, "
             f"multipass={len(runnable_multipass_source_ids)}, "
             f"rejected={dict(sorted(multipass_gate_rejection_counts.items()))}, "
-            f"input_filters={dict(sorted(multipass_input_filter_counts.items()))}"
+            f"input_filters={dict(sorted(multipass_input_filter_counts.items()))}, "
+            f"buffer_sources={dict(sorted(multipass_buffer_source_counts.items()))}, "
+            f"texture_attrs={dict(sorted(multipass_texture_attribute_counts.items()))}"
         )
     (out / "nova-effects-catalog.json").write_text(
         json.dumps({
@@ -1970,7 +1994,11 @@ def main() -> int:
         "runnable_single_pass_effects": len(runnable_manifests) - len(runnable_multipass_source_ids),
         "runnable_multipass_effects": len(runnable_multipass_source_ids),
         "multipass_gate_rejection_counts": dict(sorted(multipass_gate_rejection_counts.items())),
+        "multipass_gate_rejection_ids": {key: value for key, value in sorted(multipass_gate_rejection_ids.items())},
         "multipass_input_filter_counts": dict(sorted(multipass_input_filter_counts.items())),
+        "multipass_input_filter_ids": {key: value[:100] for key, value in sorted(multipass_input_filter_ids.items())},
+        "multipass_buffer_source_counts": dict(sorted(multipass_buffer_source_counts.items())),
+        "multipass_texture_attribute_counts": dict(sorted(multipass_texture_attribute_counts.items())),
         "discoverable_effect_entries": len(catalog_only_manifests) + len(runnable_manifests),
         "excluded_controller_effects": len(excluded_controllers),
         "excluded_controller_ids": [item["id"] for item in excluded_controllers],
