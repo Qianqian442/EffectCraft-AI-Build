@@ -459,10 +459,29 @@ def texture_catalog_metadata(
                     candidates.append(candidate)
             exact = [value for value in candidates if value in (archive_members_by_basename or {}).get("__all__", [])]
             suffix = (archive_members_by_basename or {}).get(basename, [])
-            matches = exact if exact else [
-                value for value in suffix
-                if value == normalized or value.endswith("/" + normalized)
-            ]
+            if exact:
+                matches = exact
+            else:
+                matches = [
+                    value for value in suffix
+                    if value == normalized or value.endswith("/" + normalized)
+                ]
+                if not matches:
+                    # Nova source XML often omits the image extension in
+                    # <texture files="...">. Resolve extensionless references
+                    # only when the archive member stem matches exactly; keep
+                    # collisions ambiguous rather than guessing between assets.
+                    stem = Path(basename).stem.casefold()
+                    for indexed_name, indexed_members in (archive_members_by_basename or {}).items():
+                        if indexed_name == "__all__":
+                            continue
+                        if Path(indexed_name).stem.casefold() == stem:
+                            matches.extend(
+                                value for value in indexed_members
+                                if value == normalized or value.endswith("/" + normalized)
+                                or Path(value).stem.casefold() == stem
+                            )
+            matches = sorted(set(matches))
             assets.append({
                 "reference": ref_name,
                 "matches": sorted(set(matches))[:20],
