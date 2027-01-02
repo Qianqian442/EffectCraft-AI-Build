@@ -1406,7 +1406,7 @@ void main() {
         assert "image.eval((acScreenNorm) * size * 2)" in base_stage, base_stage
         assert "blurA.eval((acScreenNorm) * size * 2)" in texture_size_stage, texture_size_stage
         texture_size_root = (work_dir / texture_size_graph["candidate"]).read_text(encoding="utf-8")
-        assert "image.eval((acScreenNorm) * size)" in texture_size_root, texture_size_root
+        assert "blurA.eval((acScreenNorm) * size * 0.5)" in texture_size_root, texture_size_root
         # Sampler filtering is bound per declared buffer, not per output stage.
         filter_shader = glsl.replace(
             "uniform sampler2D inputImg;",
