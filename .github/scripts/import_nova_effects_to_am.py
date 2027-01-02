@@ -654,7 +654,7 @@ def synchronize_source_shader_metadata(effects: Path, index: list[str], items: l
                 definition["description"] = description
                 changed = True
         if changed:
-            path.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\\n", encoding="utf-8")
+            path.write_text(json.dumps(definition, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
             counts["metadata_definitions_updated"] += 1
         counts["source_shader_present" if available else "source_shader_missing"] += 1
         counts["native_adapter_ready" if ready else "source_shader_pending_adapter"] += 1
