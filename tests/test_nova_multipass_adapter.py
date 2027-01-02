@@ -91,6 +91,27 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
         self.assertTrue(MODULE.is_auto_gles_multipass_candidate(
             "nova.effect.unlisted.safechain", "image", "glsl", 3, self.xml, self.shader
         ))
+        self.assertIsNone(MODULE.auto_gles_multipass_candidate_rejection_reason(
+            "nova.effect.unlisted.safechain", "image", "glsl", 3, self.xml, self.shader
+        ))
+
+    def test_reports_specific_multipass_gate_rejection_reasons(self):
+        no_pass_uniform = self.shader.replace("acPass", "passIndex")
+        self.assertEqual(
+            MODULE.auto_gles_multipass_candidate_rejection_reason(
+                "nova.effect.test.no-pass", "image", "glsl", 3, self.xml, no_pass_uniform
+            ),
+            "shader_missing_acpass",
+        )
+        undeclared = self.shader.replace(
+            "fragColor = color;", "color *= texture(externalTex, uv); fragColor = color;"
+        )
+        self.assertEqual(
+            MODULE.auto_gles_multipass_candidate_rejection_reason(
+                "nova.effect.test.external-sampler", "image", "glsl", 3, self.xml, undeclared
+            ),
+            "undeclared_or_missing_sampler",
+        )
 
     def test_rejects_missing_or_extra_pass(self):
         self.assertFalse(MODULE.is_auto_gles_multipass_candidate(
