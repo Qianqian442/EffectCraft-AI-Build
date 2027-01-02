@@ -350,6 +350,27 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
             "nova.effect.test.non-numeric-condition", "image", "glsl", 3, non_numeric, self.shader
         ), "non_numeric_pass_condition_control")
 
+    def test_accepts_numeric_index_selector_for_pass_condition(self):
+        selector_graph = ET.fromstring(ET.tostring(self.xml, encoding="unicode"))
+        ET.SubElement(
+            selector_graph.find("params"), "selector",
+            id="antialias", default="0", options="Low|High"
+        )
+        list(selector_graph.find("passes"))[0].set("skipIfZero", "antialias")
+        self.assertIsNone(MODULE.auto_gles_multipass_candidate_rejection_reason(
+            "nova.effect.test.numeric-selector-condition",
+            "image", "glsl", 3, selector_graph, self.shader
+        ))
+        normalized = MODULE.parse_param(
+            next(node for node in selector_graph.find("params") if node.get("id") == "antialias")
+        )[0]
+        self.assertEqual(normalized["type"], "popup")
+        self.assertEqual(normalized["default"], 0)
+        native = IMPORTER_MODULE.param_to_am(normalized)
+        self.assertEqual(native["type"], "choice")
+        self.assertEqual(native["default"], 0)
+        self.assertEqual(native["options"], ["Low", "High"])
+
     def test_preserves_device_default_sampling_for_input_and_buffers(self):
         self.assertEqual(MODULE.texture_runtime_filter(
             next(node for node in list(self.xml.find("params")) if node.get("id") == "inputImg")
