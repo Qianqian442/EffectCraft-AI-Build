@@ -133,7 +133,8 @@ pub(super) fn nova_texture_allocation_is_safe(
         }
     }
     for (width, height) in image_dimensions {
-        if *width == 0 || *height == 0 || *width > 1024 || *height > 1024 {
+        if *width == 0 || *height == 0 || *width > 2048 || *height > 2048
+            || u64::from(*width) * u64::from(*height) > 4 * 1024 * 1024 {
             return false;
         }
         let Some(bytes) = u64::from(*width)
@@ -847,8 +848,10 @@ mod tests {
         assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(0, 64)], &[], 4));
         assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 16], &[], 4));
         assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64); 17], &[], 4));
-        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024)], 4));
-        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1025, 1024)], 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2048, 2048)], 4));
+        assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2048, 2048); 2], 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2049, 2048)], 4));
+        assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(2048, 2048); 9], 4));
         assert!(nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024); 9], 4));
         assert!(!nova_texture_allocation_is_safe(1920, 1080, &[(64, 64)], &[(1024, 1024); 33], 4));
     }
