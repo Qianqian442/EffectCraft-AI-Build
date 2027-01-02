@@ -85,11 +85,12 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import json
+          import os
           import shlex
           import subprocess
           from pathlib import Path
 
-          database = Path("$RUNNER_TEMP/am-cpp-arm64/compile_commands.json")
+          database = Path(os.environ["RUNNER_TEMP"]) / "am-cpp-arm64" / "compile_commands.json"
           commands = json.loads(database.read_text(encoding="utf-8"))
           matches = [
               item for item in commands
