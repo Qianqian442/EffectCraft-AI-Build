@@ -889,6 +889,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Install Python image dependency
+        run: python -m pip install --upgrade pillow
+
       - name: Syntax-check Android build patch scripts before APK assembly
         working-directory: build-assets
         run: |
@@ -2303,8 +2306,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Install Python image dependency
-        run: python -m pip install --upgrade pillow
 
       - name: Set up Java 21
         uses: actions/setup-java@v4

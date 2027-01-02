@@ -91,3 +91,15 @@
   - 其他运行时兼容性与 APK 相关 job 仍在执行；当前未看到失败结论。
   - 本次读取的 job 列表没有显示协议测试单独 job 已完成，因此不把协议单元测试或 APK 构建记为通过。
 - 下一步：等待该 run 完成后再记录最终结论；若出现失败，按对应 job 日志定位。此步骤未执行反编译检查。
+
+
+### Step 0004 — 隐私事实校正、独立文档、局域网权限门禁与 CI 依赖修复
+
+- 执行者：ChatGPT；日期：2027-01-03；分支：`Qianqian442-patch-1`
+- 当前分支此前的 Step 0002 声称独立协议/隐私文档已提交，但重新读取文件树发现两个文件实际不存在。本次从首次启动脚本真实正文恢复并新增独立文档。
+- 根据 Worker 源码修正密码说明：新哈希 PBKDF2-SHA256 100,000 次；兼容旧 210,000 次，成功登录后迁移旧哈希。原文将旧参数误写为当前新密码参数。
+- 补充 AM/CapCraft 的按需模型/字体下载、CapCraft 在线素材搜索词发送、模型镜像与更新接口等网络行为，不再暗示 Ae 全部离线。
+- AbsentMotion 原始 Manifest 声明 ACCESS_LOCAL_NETWORK，原 AAR 转换及 AAR/APK 验证均未阻止它。本次把它加入权限移除名单及两个验收器的禁止项；保留 INTERNET 和媒体处理必要权限。
+- Actions run 53332738729 明确因 Nova 单测导入 PIL.Image 时出现 ModuleNotFoundError: No module named 'PIL' 失败；将 Pillow 安装步骤前移到对应测试之前。
+- 新增协议/隐私合同测试及第三方许可证核对记录。当前能核对到 AbsentMotion Apache-2.0、CapCraft Forge/CapCraft/Concat AGPL-3.0-or-later，以及 FFmpeg、sherpa-onnx/espeak-ng 等依赖。
+- 限制：本次提交后需新 Actions 验证；当前尚无新的 AAR、APK 或设备验证结果。第三方许可证是否打包、完整 NOTICE、发行主体法定名称/隐私联系方式、保留期限及删除流程仍未最终确定。未执行反编译检查，未把任何效果计为新可运行。

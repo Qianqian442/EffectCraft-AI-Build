@@ -275,15 +275,16 @@ def patch_manifest(path: Path, activity_name: str, capcraft: bool) -> None:
     if not found:
         raise SystemExit(f"Could not find native editor Activity {activity_name} in {path}")
 
-    # Ae owns updates and does not request camera or microphone access.
-    # Preserve the original editor's rendering/import/export permissions, but
-    # never merge capture permissions from the standalone upstream apps.
+    # Ae owns account access through Cloudflare and has no LAN/P2P account service.
+    # Preserve media/rendering permissions, but strip local-network, camera/microphone,
+    # and package-install permissions from embedded standalone editor manifests.
     blocked_permissions = {
         "android.permission.REQUEST_INSTALL_PACKAGES",
         "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION",
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.ACCESS_LOCAL_NETWORK",
     }
     for permission in list(root.findall("uses-permission")):
         if permission.attrib.get(ANDROID + "name") in blocked_permissions:

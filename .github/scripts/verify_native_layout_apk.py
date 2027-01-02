@@ -89,11 +89,12 @@ def main() -> None:
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.ACCESS_LOCAL_NETWORK",
     )
     leaked_permissions = [permission for permission in forbidden_permissions if permission in manifest]
     if leaked_permissions:
         raise SystemExit(
-            "Final Ae APK unexpectedly requests camera/microphone permissions: "
+            "Final Ae APK unexpectedly requests camera/microphone/local-network permissions: "
             + ", ".join(leaked_permissions)
         )
 
