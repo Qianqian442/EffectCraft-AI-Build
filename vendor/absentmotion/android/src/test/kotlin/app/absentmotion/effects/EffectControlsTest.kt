@@ -46,7 +46,7 @@ class EffectControlsTest {
     @Test fun novaMultipassPreservesSamplerFiltersAndReusedTargets() {
         val shader = "uniform shader image; half4 main(float2 p) { return image.eval(p); }"
         val definition = EffectDefinition.parse(JSONObject(
-            """{"id":"multipass-test","category":"blur","sksl":"$shader","novaMultipass":true,"passes":[
+            """{"id":"multipass-test","category":"blur","sksl":"$shader","novaMultipass":true,"inputFilter":"Nearest","passes":[
                 {"target":"bufferA","sksl":"$shader","downsample":2,"filter":"Nearest"},
                 {"target":"bufferA","sksl":"$shader","downsample":1,"filter":"Nearest"}
             ]}"""
@@ -55,6 +55,7 @@ class EffectControlsTest {
         assertEquals(listOf("Nearest", "Nearest"), definition.passes.map { it.filter })
         val runtime = definition.runtimeXml()
         assertTrue(runtime.contains("filter=\"Nearest\""))
+        assertTrue(runtime.contains("inputFilter=\"Nearest\""))
         assertEquals(2, Regex("<pass ").findAll(runtime).count())
     }
 
