@@ -505,21 +505,16 @@ def materialize_texture_assets(
                 continue
             try:
                 raw = archive.read(archive_path)
-                if not raw or len(raw) > 4 * 1024 * 1024:
+                if not raw or len(raw) > 8 * 1024 * 1024:
                     raise ValueError("image_asset_size_out_of_bounds")
                 with Image.open(BytesIO(raw)) as source:
                     source.load()
                     width, height = source.size
-                    if width <= 0 or height <= 0 or width > 16384 or height > 16384 or width * height > 64 * 1024 * 1024:
+                    if width <= 0 or height <= 0 or width > 2048 or height > 2048 or width * height > 4 * 1024 * 1024:
                         raise ValueError("image_asset_dimensions_out_of_bounds")
-                    rgba = ImageOps.exif_transpose(source).convert("RGBA")
-                    scale = min(1.0, 1024.0 / max(rgba.width, rgba.height))
-                    if scale < 1.0:
-                        resized = (
-                            max(1, int(round(rgba.width * scale))),
-                            max(1, int(round(rgba.height * scale))),
-                        )
-                        rgba = rgba.resize(resized, Image.Resampling.LANCZOS)
+                    # Keep the source pixel matrix and native dimensions exactly.
+                    # Texture assets are sampled data, not EXIF-oriented photos.
+                    rgba = source.convert("RGBA")
                     encoded = BytesIO()
                     rgba.save(encoded, format="PNG", optimize=True)
                     png = encoded.getvalue()
