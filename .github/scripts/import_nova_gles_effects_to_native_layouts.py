@@ -944,6 +944,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     image_payloads: dict[str, str] = {}
     image_filters: dict[str, str] = {}
     image_dimensions: dict[str, tuple[int, int]] = {}
+    image_texture_bytes = 0
     for spec in image_specs:
         assets = spec.get("assets", [])
         if len(assets) != 1 or assets[0].get("ambiguous") or not assets[0].get("staged_file"):
@@ -955,15 +956,18 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         if not source_asset.is_file():
             raise ValueError(f"image texture {spec.get('id')!r} asset is missing: {asset_path}")
         raw_image = source_asset.read_bytes()
-        if not raw_image or len(raw_image) > 4 * 1024 * 1024:
+        if not raw_image or len(raw_image) > 8 * 1024 * 1024:
             raise ValueError(f"image texture {spec.get('id')!r} exceeds the asset size bounds")
         image_payloads[str(spec["id"])] = base64.b64encode(raw_image).decode("ascii")
         image_dimensions[str(spec["id"])] = (
             int(assets[0].get("width", 0)), int(assets[0].get("height", 0))
         )
-        if not (1 <= image_dimensions[str(spec["id"])][0] <= 1024
-                and 1 <= image_dimensions[str(spec["id"])][1] <= 1024):
+        image_width, image_height = image_dimensions[str(spec["id"])]
+        if not (1 <= image_width <= 2048 and 1 <= image_height <= 2048) or image_width * image_height > 4 * 1024 * 1024:
             raise ValueError(f"image texture {spec.get('id')!r} has invalid decoded dimensions")
+        image_texture_bytes += image_width * image_height * 4
+        if image_texture_bytes > 32 * 1024 * 1024:
+            raise ValueError("bundled Nova image textures exceed the 32 MiB mobile sampler budget")
         image_filter = str(spec.get("filter") or "Default")
         if image_filter not in ("Linear", "Nearest"):
             raise ValueError(f"image texture {spec.get('id')!r} has implicit or unsupported filtering")
