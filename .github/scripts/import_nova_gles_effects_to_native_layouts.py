@@ -926,6 +926,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
     converted: list[dict] = []
     files: list[Path] = [root_candidate]
     used_targets: set[str] = {"image", "backdrop"}
+    target_filters: dict[str, str] = {}
     for index, raw in enumerate(raw_passes):
         target = raw_targets[index]
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", target) or target in {"image", "backdrop"}:
@@ -959,6 +960,10 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         texture_filter = str(raw.get("filter", "Default"))
         if texture_filter not in ("Linear", "Nearest"):
             raise ValueError(f"pass {index}: unsupported intermediate texture filter {texture_filter!r}")
+        previous_filter = target_filters.get(target)
+        if previous_filter is not None and previous_filter != texture_filter:
+            raise ValueError(f"pass {index}: reused texture {target!r} changes its sampler filter")
+        target_filters[target] = texture_filter
         scale = raw.get("scale", 1.0)
         if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(float(scale)) or float(scale) <= 0:
             raise ValueError(f"pass {index}: invalid source texture scale")
@@ -1450,11 +1455,22 @@ void main() {
         (shader_dir / "multipass-reused-buffer.frag").write_text(duplicate_shader, encoding="utf-8")
         duplicate = dict(entry, source_id="nova.effect.test.reused-buffer",
                          shader_file="multipass-reused-buffer.frag",
-                         passes=[{"target": "same", "scale": 0.5, "downsample": 2, "filter": "Linear"},
+                         passes=[{"target": "same", "scale": 0.5, "downsample": 2, "filter": "Nearest"},
                                  {"target": "same", "scale": 1.0, "downsample": 1, "filter": "Nearest"}])
         duplicate_graph, duplicate_files = convert_multipass_entry(duplicate, shader_dir, work_dir)
         assert [p["target"] for p in duplicate_graph["passes"]] == ["same", "same"]
-        assert [p["filter"] for p in duplicate_graph["passes"]] == ["Linear", "Nearest"]
+        assert [p["filter"] for p in duplicate_graph["passes"]] == ["Nearest", "Nearest"]
+        # The filter belongs to the declared buffer texture, so rewriting the
+        # same target with a conflicting filter must fail closed.
+        conflicting = dict(duplicate, source_id="nova.effect.test.reused-buffer-filter-conflict",
+                           passes=[{"target": "same", "scale": 0.5, "downsample": 2, "filter": "Linear"},
+                                   {"target": "same", "scale": 1.0, "downsample": 1, "filter": "Nearest"}])
+        try:
+            convert_multipass_entry(conflicting, shader_dir, work_dir)
+        except ValueError as exc:
+            assert "changes its sampler filter" in str(exc), exc
+        else:
+            raise AssertionError("a reused buffer with conflicting sampler filters was accepted")
         assert len(duplicate_files) == 3
         assert all((work_dir / p["candidate"]).is_file() for p in duplicate_graph["passes"])
         # Pass 1 reads the original full-size buffer. Pass 2 must see the
