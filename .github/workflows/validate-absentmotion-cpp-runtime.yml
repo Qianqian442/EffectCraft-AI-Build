@@ -1,0 +1,209 @@
+name: Compile patched AbsentMotion C++ effect runtime
+
+on:
+  pull_request:
+    branches:
+      - main
+      - Qianqian442-patch-1
+    paths:
+      - '.github/scripts/patch_absentmotion_nova_multipass_runtime.py'
+      - '.github/scripts/build_nova_effect_runtime.py'
+      - 'vendor/absentmotion/**'
+      - 'vendor/effectcraft/crates/effects/**'
+      - 'vendor/effectcraft/Cargo.lock'
+      - 'vendor/nova-effects-source/**'
+      - '.github/workflows/validate-absentmotion-cpp-runtime.yml'
+  push:
+    branches:
+      - Qianqian442-patch-1
+    paths:
+      - '.github/scripts/patch_absentmotion_nova_multipass_runtime.py'
+      - '.github/scripts/build_nova_effect_runtime.py'
+      - 'vendor/absentmotion/**'
+      - 'vendor/effectcraft/crates/effects/**'
+      - 'vendor/effectcraft/Cargo.lock'
+      - 'vendor/nova-effects-source/**'
+      - '.github/workflows/validate-absentmotion-cpp-runtime.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nova-am-cpp-runtime-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile-effects-translation-unit:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out Ae source and patcher
+        uses: actions/checkout@v4
+
+      - name: Set up Java for upstream Kotlin runtime compilation
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Check out pinned AbsentMotion source and submodules
+        uses: actions/checkout@v4
+        with:
+          repository: Comett1225/AbsentMotion
+          ref: 5eac10104630ba40706b825e6ff6878e0e804a61
+          path: absentmotion
+          submodules: recursive
+
+      - name: Apply and verify Nova multipass runtime patch twice
+        env:
+          ABSENTMOTION_DIR: ${{ github.workspace }}/absentmotion
+        run: |
+          set -euo pipefail
+          python3 -m py_compile .github/scripts/patch_absentmotion_nova_multipass_runtime.py
+          python3 .github/scripts/patch_absentmotion_nova_multipass_runtime.py
+          python3 .github/scripts/patch_absentmotion_nova_multipass_runtime.py
+          grep -Fq 'd.novaMultipass' absentmotion/shared/cpp/effects.cpp
+          grep -Fq 'inputFilter' absentmotion/shared/cpp/effects.h
+          grep -Fq 'passFilters' absentmotion/shared/kotlin/app/absentmotion/effects/EffectDefinition.kt
+
+      - name: Install pinned Android NDK and CMake
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="/usr/local/lib/android/sdk"
+          SDKMANAGER_DIR="$(dirname "$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)")"
+          test -x "$SDKMANAGER_DIR/sdkmanager"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDKMANAGER_DIR" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$SDKMANAGER_DIR:$PATH"
+          set +o pipefail
+          yes | "$SDKMANAGER_DIR/sdkmanager" --licenses >/dev/null
+          set -o pipefail
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          "$SDKMANAGER_DIR/sdkmanager" --install "platform-tools" "platforms;android-35" "ndk;30.0.16248370" "cmake;3.31.6"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Set up Python image decoder and Rust Android target
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install source image decoder
+        run: python -m pip install --upgrade pillow
+
+      - name: Set up Rust for Android ARM64
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Compile generated Nova image texture registry and GLES runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$NDK_BIN/aarch64-linux-android33-clang"
+          export AR_aarch64_linux_android="$NDK_BIN/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android33-clang"
+          export CARGO_BUILD_JOBS=2
+          cd vendor/effectcraft
+          cargo check -p effectcraft-effects --target aarch64-linux-android
+          echo "Cargo.lock changes required by the Android target graph:"
+          git diff -- Cargo.lock
+      - name: Persist Android-resolved workspace lockfile to the PR branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin "$HEAD_BRANCH"
+          if [ "$(git rev-parse "origin/$HEAD_BRANCH")" != "$EXPECTED_HEAD_SHA" ]; then
+            echo "PR head advanced during validation; refusing to write a stale Cargo.lock."
+            exit 0
+          fi
+          cp vendor/effectcraft/Cargo.lock "$RUNNER_TEMP/Cargo.lock.android"
+          git checkout -B "$HEAD_BRANCH" "origin/$HEAD_BRANCH"
+          cp "$RUNNER_TEMP/Cargo.lock.android" vendor/effectcraft/Cargo.lock
+          git add vendor/effectcraft/Cargo.lock
+          if git diff --cached --quiet; then
+            echo "Cargo.lock already matches the Android-resolved workspace graph."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update EffectCraft workspace lockfile for Android runtime validation"
+          git push origin "HEAD:$HEAD_BRANCH"
+
+      - name: Compile the patched Kotlin effect definitions
+        run: |
+          set -euo pipefail
+          cd absentmotion
+          # The upstream project currently declares preview compileSdk 37,
+          # which is not yet published by the stable SDK repository on this
+          # runner. Kotlin API references are checked against stable API 35;
+          # the native C++ step below uses the NDK's Android 33 sysroot.
+          sed -i 's/compileSdk = 37/compileSdk = 35/; s/targetSdk = 37/targetSdk = 35/' android/build.gradle.kts
+          ./gradlew :app:compileFossDebugKotlin --no-daemon --stacktrace
+
+      - name: Fetch pinned Skia headers and source dependencies
+        run: |
+          set -euo pipefail
+          SKIA="$GITHUB_WORKSPACE/absentmotion/third_party/skia"
+          COMMIT=95ee33d7ec7791ab9c071675710a14fe6408ae4f
+          mkdir -p "$(dirname "$SKIA")"
+          git init -q "$SKIA"
+          git -C "$SKIA" remote add origin https://skia.googlesource.com/skia
+          git -C "$SKIA" fetch -q --depth 1 origin "$COMMIT"
+          git -C "$SKIA" checkout -q FETCH_HEAD
+          test "$(git -C "$SKIA" rev-parse HEAD)" = "$COMMIT"
+          python3 absentmotion/tools/skia_sync.py "$SKIA"
+          for patch in absentmotion/tools/skia-patches/*.patch; do
+            if git -C "$SKIA" apply --check "$GITHUB_WORKSPACE/$patch" 2>/dev/null; then
+              git -C "$SKIA" apply "$GITHUB_WORKSPACE/$patch"
+            elif git -C "$SKIA" apply --reverse --check "$GITHUB_WORKSPACE/$patch" 2>/dev/null; then
+              :
+            else
+              echo "Cannot apply pinned Skia patch: $patch" >&2
+              exit 1
+            fi
+          done
+
+      - name: Configure ARM64 AbsentMotion native build
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmake/3.31.6/bin/cmake" -S absentmotion/shared/cpp -B "$RUNNER_TEMP/am-cpp-arm64" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-33 \
+            -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: Compile the patched native effect runtime translation unit
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import shlex
+          import subprocess
+          from pathlib import Path
+
+          database = Path(os.environ["RUNNER_TEMP"]) / "am-cpp-arm64" / "compile_commands.json"
+          commands = json.loads(database.read_text(encoding="utf-8"))
+          matches = [
+              item for item in commands
+              if Path(item["file"]).name == "effects.cpp"
+              and "/shared/cpp/" in item["file"].replace("\\", "/")
+          ]
+          if len(matches) != 1:
+              raise SystemExit(f"expected exactly one AbsentMotion effects.cpp command, found {len(matches)}")
+          entry = matches[0]
+          argv = entry.get("arguments") or shlex.split(entry["command"])
+          print("Compiling:", entry["file"])
+          subprocess.run(argv, cwd=entry["directory"], check=True)
+          print("Patched AbsentMotion effects.cpp compiled for arm64-v8a.")
+          PY
