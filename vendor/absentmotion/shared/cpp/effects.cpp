@@ -1253,19 +1253,31 @@ std::string EffectRuntime::load(const std::string& xml) {
             // definitions retain their original sequential-input contract.
             if (d.novaMultipass) {
                 size_t declared_passes = 0;
+                std::map<std::string, std::string> declaredFilters;
                 for (const auto& c : root->children) {
                     if (c->name != "pass") continue;
                     const char* target = c->attr("target");
                     if (!target || !std::strcmp(target, "image") || !std::strcmp(target, "backdrop") || declared_passes >= 15) {
                         return "shader error: bad pass";
                     }
+                    const std::string name(target);
+                    const char* rawFilter = c->attr("filter");
+                    const std::string textureFilter = rawFilter ? rawFilter : "Linear";
+                    if (textureFilter != "Default" && textureFilter != "Linear" && textureFilter != "Nearest") {
+                        return "shader error: unsupported pass filter";
+                    }
+                    const auto previousFilter = declaredFilters.find(name);
+                    if (previousFilter != declaredFilters.end() && previousFilter->second != textureFilter) {
+                        return "shader error: inconsistent pass filter for buffer";
+                    }
+                    declaredFilters[name] = textureFilter;
                     // A Nova graph may rewrite the same named buffer in a later
                     // pass. Declare each buffer input once while preserving every
                     // ordered pass record for ping-pong/rewrite execution.
-                    const bool alreadyDeclared = std::find(inputs.begin(), inputs.end(), target) != inputs.end();
+                    const bool alreadyDeclared = std::find(inputs.begin(), inputs.end(), name) != inputs.end();
                     if (!alreadyDeclared) {
                         if (!fresh(target)) return "shader error: bad pass";
-                        inputs.push_back(target);
+                        inputs.push_back(name);
                     }
                     ++declared_passes;
                 }
