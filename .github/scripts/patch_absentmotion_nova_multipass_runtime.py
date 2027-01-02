@@ -163,7 +163,8 @@ def main() -> None:
     patch(cpp, 'd.novaMultipass || !d.images.empty()',
           """        if ((added || !d.images.empty()) && !reads(*shader)) return "shader error: unknown shader input";""",
           """        if ((added || d.novaMultipass || !d.images.empty()) && !reads(*shader)) return "shader error: unknown shader input";""")
-\n    patch(kt, "require(list.length() <= 15)",
+
+    patch(kt, "require(list.length() <= 15)",
           """            require(list.length() <= 8) { "$key: too many passes" }""",
           """            require(list.length() <= 15) { "$key: too many passes" }""")
 
