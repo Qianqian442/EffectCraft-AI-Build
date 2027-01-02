@@ -175,21 +175,40 @@ def main() -> None:
     patch(cpp, 'p.filter = c->attr("filter")',
           '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);',
           '                if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);\n                if (const char* filter = c->attr("filter")) p.filter = filter;\n                if (!p.filter.empty() && p.filter != "Linear" && p.filter != "Nearest") return "shader error: unsupported pass filter";')
-    patch(cpp, 'const std::map<std::string, std::string> textureFilters',
-          '    const SkSamplingOptions linear(SkFilterMode::kLinear);',
-          '    const SkSamplingOptions linear(SkFilterMode::kLinear);\n    const std::map<std::string, std::string> textureFilters = [&] { std::map<std::string, std::string> result; for (const Pass& p : d.passes) result[p.target] = p.filter.empty() ? "Linear" : p.filter; return result; }();')
+    # Sampling state belongs to the current buffer contents, not to the last
+    # pass that happens to mention a target name. The map is created per round
+    # and updated only after a pass actually writes that target.
     patch(cpp, 'SkFilterMode::kNearest',
           '        const auto shrink = [&](sk_sp<SkImageFilter> x) { return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), linear, std::move(x)) : x; };',
           '        const auto shrink = [&](const std::string& name, sk_sp<SkImageFilter> x) { const auto it = textureFilters.find(name); const SkSamplingOptions sampling(it != textureFilters.end() && it->second == "Nearest" ? SkFilterMode::kNearest : SkFilterMode::kLinear); return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x)) : x; };')
     patch(cpp, 'shrink(name, name == "image"',
           '            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));',
           '            inputs.push_back(shrink(name, name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));')
-    patch(cpp, 'run(p.shader, f, buffers, p.downsample, textureFilters)',
-          '            if (p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample));',
-          '            if (p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample, textureFilters));')
-    patch(cpp, 'run(d.shader, f, buffers, 1, textureFilters)',
-          '        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1));',
-          '        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1, textureFilters));')
+    patch(cpp, 'bufferFilters.emplace(p.target, "Linear")',
+          """        if (d.novaMultipass) {
+            // Nova initializes every declared intermediate buffer to the original
+            // input before the first draw, including forward references.
+            for (const Pass& p : d.passes) buffers.emplace(p.target, f);
+        }
+        for (const Pass& p : d.passes) {""",
+          """        std::map<std::string, std::string> bufferFilters;
+        if (d.novaMultipass) {
+            // Initial buffer contents are the original linear-filtered input.
+            for (const Pass& p : d.passes) {
+                buffers.emplace(p.target, f);
+                bufferFilters.emplace(p.target, "Linear");
+            }
+        }
+        for (const Pass& p : d.passes) {""")
+    patch(cpp, 'bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;',
+          '            buffers[p.target] = std::move(out);',
+          '            buffers[p.target] = std::move(out);\n            bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;')
+    patch(cpp, 'run(p.shader, f, buffers, p.downsample, bufferFilters)',
+          '            if (p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample, textureFilters));',
+          '            if (p.shader) out = SkImageFilters::Crop(bounds, run(p.shader, f, buffers, p.downsample, bufferFilters));')
+    patch(cpp, 'run(d.shader, f, buffers, 1, bufferFilters)',
+          '        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1, textureFilters));',
+          '        if (on(d.when, d.above)) f = SkImageFilters::Crop(bounds, run(d.shader, f, buffers, 1, bufferFilters));')
     patch(cpp, 'int down, const std::map<std::string, std::string>& textureFilters)',
           '                         int down) {',
           '                         int down, const std::map<std::string, std::string>& textureFilters) {')
@@ -197,6 +216,7 @@ def main() -> None:
         (kt, 'val filter: String = "Linear"'),
         (kt, '"filter" to p.filter'),
         (cpp, 'SkFilterMode::kNearest'),
+        (cpp, 'bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;'),
         (header, 'std::string target, blur, when, filter;'),
         (kt, "novaMultipass = json.optBoolean"),
         (cpp, 'd.novaMultipass = root->attr("novaMultipass")'),
