@@ -183,7 +183,7 @@ def main() -> None:
     # Sampling state belongs to the current buffer contents, not to the last
     # pass that happens to mention a target name. The map is created per round
     # and updated only after a pass actually writes that target.
-    patch(cpp, 'SkFilterMode::kNearest',
+    patch(cpp, 'textureFilters.find(name)',
           '        const auto shrink = [&](sk_sp<SkImageFilter> x) { return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), linear, std::move(x)) : x; };',
           '        const auto shrink = [&](const std::string& name, sk_sp<SkImageFilter> x) { const auto it = textureFilters.find(name); const SkSamplingOptions sampling(it != textureFilters.end() && it->second == "Nearest" ? SkFilterMode::kNearest : SkFilterMode::kLinear); return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x)) : x; };')
     patch(cpp, 'shrink(name, name == "image"',
