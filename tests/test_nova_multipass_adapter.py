@@ -166,6 +166,7 @@ class StructuralMultipassAdapterTests(unittest.TestCase):
             uniform sampler2D patternTex;
             uniform sampler2D blurA;
             uniform float strength;
+            uniform int acPass;
             void main() {
                 vec2 uv = acScreenNorm;
                 vec2 texSize = vec2(textureSize(patternTex, 0));
