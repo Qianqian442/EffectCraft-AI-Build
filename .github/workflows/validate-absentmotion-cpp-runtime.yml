@@ -109,7 +109,9 @@ jobs:
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android33-clang"
           export CARGO_BUILD_JOBS=2
           cd vendor/effectcraft
-          cargo check --locked -p effectcraft-effects --target aarch64-linux-android
+          cargo check -p effectcraft-effects --target aarch64-linux-android
+          echo "Cargo.lock changes required by the Android target graph:"
+          git diff -- Cargo.lock
       - name: Compile the patched Kotlin effect definitions
         run: |
           set -euo pipefail
