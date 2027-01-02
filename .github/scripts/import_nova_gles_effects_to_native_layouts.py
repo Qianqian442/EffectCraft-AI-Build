@@ -1238,7 +1238,7 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                     "description": "多阶段效果：所有阶段均通过 SkSL 编译检查；设备预览与导出仍需回归验证。",
                     "params": row["params"], "sksl": sksl, "passes": stages, "novaMultipass": True,
                     "images": row.get("images", {}), "imageFilters": row.get("imageFilters", {}),
-                    "inputFilter": graph.get("inputFilter", "Linear"), "status": "ok", "novaSourceId": source_id,
+                    "inputFilter": entry.get("input_filter", "Linear"), "status": "ok", "novaSourceId": source_id,
                     "novaAdapterFamily": "gles-multipass-to-am-stages",
                     "novaAmRendererOrigin": "validated-native-sksl-pass-graph",
                     "novaSkSLCompilerValidated": True,
