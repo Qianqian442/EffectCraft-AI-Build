@@ -1263,6 +1263,12 @@ std::string EffectRuntime::load(const std::string& xml) {
                     if (!reads(*p.shader)) return "shader error: pass " + p.target + " reads an unknown input";
                 } else return "shader error: pass " + p.target + " has no shader";
                 if (const char* down = c->attr("downsample")) p.downsample = std::clamp(std::atoi(down), 1, 8);
+                if (const char* filter = c->attr("filter")) {
+                    p.filter = filter;
+                    if (p.filter != "Default" && p.filter != "Linear" && p.filter != "Nearest") {
+                        return "shader error: pass " + p.target + " has an unsupported texture filter";
+                    }
+                }
                 if (const char* when = c->attr("when")) p.when = when;
                 if (const char* above = c->attr("above")) p.above = std::strtof(above, nullptr);
                 if (!d.novaMultipass) inputs.push_back(p.target);
@@ -1507,11 +1513,14 @@ bool EffectRuntime::turnCorners(const Layer& layer, double timeMs, SkPoint corne
 sk_sp<SkImageFilter> EffectRuntime::staged(const Definition& d, const LayerEffect& e, float t, sk_sp<SkImageFilter> f, float radius,
                                            const SkRect& bounds, const std::function<void(SkRuntimeShaderBuilder&, float)>& fill) const {
     const SkSamplingOptions linear(SkFilterMode::kLinear);
+    const SkSamplingOptions nearest(SkFilterMode::kNearest);
     const auto on = [&](const std::string& when, float above) { return when.empty() || Value(e, &d.defaults, when, 0, t, 0) > above; };
     const auto run = [&](const sk_sp<SkRuntimeEffect>& shader, const sk_sp<SkImageFilter>& input, const std::map<std::string, sk_sp<SkImageFilter>>& buffers,
                          int down) {
         const float s = 1.0f / down;
-        const auto shrink = [&](sk_sp<SkImageFilter> x) { return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), linear, std::move(x)) : x; };
+        const auto shrink = [&](sk_sp<SkImageFilter> x, const SkSamplingOptions& sampling) {
+            return down > 1 ? SkImageFilters::MatrixTransform(SkMatrix::Scale(s, s), sampling, std::move(x)) : x;
+        };
         SkRuntimeShaderBuilder b(shader);
         fill(b, s);
         std::vector<std::string_view> names;
@@ -1526,8 +1535,15 @@ sk_sp<SkImageFilter> EffectRuntime::staged(const Definition& d, const LayerEffec
                 continue;
             }
             const auto buffer = buffers.find(name);
+            const SkSamplingOptions* sampling = &linear;
+            if (name != "image") {
+                const auto declared = std::find_if(d.passes.begin(), d.passes.end(), [&](const Pass& pass) {
+                    return pass.target == name;
+                });
+                if (declared != d.passes.end() && declared->filter == "Nearest") sampling = &nearest;
+            }
             names.push_back(child.name);
-            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr));
+            inputs.push_back(shrink(name == "image" ? input : buffer != buffers.end() ? buffer->second : nullptr, *sampling));
         }
         sk_sp<SkImageFilter> out = inputs.empty() ? SkImageFilters::Shader(b.makeShader())
                                                   : SkImageFilters::RuntimeShader(b, radius * s, names.data(), inputs.data(), (int)inputs.size());
