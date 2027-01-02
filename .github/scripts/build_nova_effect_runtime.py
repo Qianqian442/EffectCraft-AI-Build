@@ -1362,10 +1362,14 @@ def auto_gles_multipass_candidate_rejection_reason(
     pass_nodes = list(passes_node) if passes_node is not None else []
     if len(pass_nodes) < 2 or len(pass_nodes) != pass_count:
         return "pass_count_mismatch"
-    allowed_pass_attrs = {"target", "skipIfZero", "skipIfEqual", "skipIfDifferent"}
+    allowed_pass_attrs = {
+        "target", "scale", "downsample", "filter",
+        "skipIfZero", "skipIfEqual", "skipIfDifferent",
+    }
     if any(set(node.attrib) - allowed_pass_attrs for node in pass_nodes):
         return "unsupported_pass_attributes"
     buffer_ids = {node.get("id") for node in buffer_nodes}
+    buffer_nodes_by_id = {node.get("id"): node for node in buffer_nodes}
     pass_targets = []
     for index, pass_node in enumerate(pass_nodes):
         targets = [
@@ -1383,6 +1387,49 @@ def auto_gles_multipass_candidate_rejection_reason(
         pass_targets.append(target)
     if set(pass_targets[:-1]) != buffer_ids:
         return "not_all_intermediate_buffers_written"
+    # The source SDK can repeat scale/downsample/filter metadata on a pass.
+    # These are accepted only when they agree with the declared target
+    # texture; the target texture remains the authoritative allocation contract.
+    filter_names = {
+        "default": "Default", "linear": "Linear", "bilinear": "Linear",
+        "nearest": "Nearest", "point": "Nearest",
+    }
+    for index, pass_node in enumerate(pass_nodes):
+        target = pass_targets[index]
+        if not target:
+            try:
+                if not math.isclose(number(pass_node.get("scale"), 1.0), 1.0, rel_tol=0.0, abs_tol=1e-6):
+                    return "final_pass_must_be_full_resolution"
+                if not math.isclose(number(pass_node.get("downsample"), 1.0), 1.0, rel_tol=0.0, abs_tol=1e-6):
+                    return "final_pass_must_be_full_resolution"
+            except (ValueError, TypeError):
+                return "invalid_pass_dimensions"
+            if pass_node.get("filter") is not None and filter_names.get(pass_node.get("filter", "").strip().lower()) != "Default":
+                return "final_pass_filter_not_applicable"
+            continue
+        target_node = buffer_nodes_by_id[target]
+        try:
+            target_scale = texture_runtime_scale(target_node)
+            target_dimensions = texture_runtime_dimensions(target_node)
+            if pass_node.get("scale") is not None and not math.isclose(
+                number(pass_node.get("scale"), target_scale), target_scale,
+                rel_tol=0.0, abs_tol=1e-6,
+            ):
+                return "pass_texture_scale_mismatch"
+            expected_downsample = 1 if target_dimensions != (0, 0) else int(round(1.0 / target_scale))
+            if pass_node.get("downsample") is not None and not math.isclose(
+                number(pass_node.get("downsample"), float(expected_downsample)),
+                float(expected_downsample), rel_tol=0.0, abs_tol=1e-6,
+            ):
+                return "pass_texture_downsample_mismatch"
+        except (ValueError, TypeError, ZeroDivisionError):
+            return "invalid_pass_dimensions"
+        if pass_node.get("filter") is not None:
+            pass_filter = filter_names.get(pass_node.get("filter", "").strip().lower())
+            if pass_filter is None:
+                return "unsupported_pass_filter"
+            if pass_filter != texture_runtime_filter(target_node):
+                return "pass_texture_filter_mismatch"
     if any(node.tag.lower() not in GLSL_CONTROL_UNIFORMS for node in controls):
         return "unsupported_control_type"
     control_ids = [node.get("id") for node in controls]
