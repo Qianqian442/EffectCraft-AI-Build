@@ -586,6 +586,21 @@ def normalize_existing_effect_ui(effects_dir: Path) -> int:
     return changed
 
 
+def source_shader_adaptation_metadata(item: dict) -> dict:
+    """Keep source availability separate from the native renderer's readiness."""
+    available = item.get("source_shader_available") is True
+    return {
+        "novaSourceShaderAvailable": available,
+        "novaShaderAdaptationState": (
+            "source-present-pending-adapter" if available else "source-shader-missing"
+        ),
+        "description": (
+            "已有着色器，待完成当前布局适配。"
+            if available else "等待补齐渲染实现。"
+        ),
+    }
+
+
 def main() -> int:
     root = Path(os.environ.get("ABSENTMOTION_DIR", "")).resolve()
     shared_path = Path(os.environ.get("NOVA_CATALOG_JSON", "")).resolve()
