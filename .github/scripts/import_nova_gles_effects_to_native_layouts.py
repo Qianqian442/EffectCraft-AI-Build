@@ -883,15 +883,24 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         raise ValueError("catalogue pass targets do not match the source pass count")
     root_source = root_path.read_text(encoding="utf-8")
     buffer_names = raw_targets
-    buffer_scales: dict[str, float] = {}
+    pass_scales: list[float] = []
     for index, raw in enumerate(raw_passes):
         scale = raw.get("scale", 1.0)
         if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not math.isfinite(float(scale)) or float(scale) <= 0:
             raise ValueError(f"pass {index}: invalid source texture scale")
-        buffer_scales[raw_targets[index]] = float(scale)
+        pass_scales.append(float(scale))
+    # Nova allocates every named buffer from the input before pass zero. A
+    # repeated target then changes size only after the pass that rewrites it.
+    # Keep a per-stage snapshot: a final target->scale map loses the dimensions
+    # seen by earlier passes when a buffer is reused at another scale.
+    current_buffer_scales = {name: 1.0 for name in set(buffer_names)}
+    stage_buffer_scales: list[dict[str, float]] = []
+    for index, target in enumerate(raw_targets):
+        stage_buffer_scales.append(dict(current_buffer_scales))
+        current_buffer_scales[target] = pass_scales[index]
     root_shader = convert_multipass_stage_shader(
         root_source, entry.get("params", []), source_pass_count - 1,
-        buffer_names, buffer_scales, 1.0
+        buffer_names, current_buffer_scales, 1.0
     )
     work_dir.mkdir(parents=True, exist_ok=True)
     source_key = str(entry.get("source_id", "effect"))
@@ -952,7 +961,8 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         # AM's staged renderer runs one shader-bearing pass per intermediate
         # target, then runs the effect root shader once for the final output.
         stage_shader = convert_multipass_stage_shader(
-            root_source, entry.get("params", []), index, buffer_names, buffer_scales, float(scale)
+            root_source, entry.get("params", []), index, buffer_names,
+            stage_buffer_scales[index], float(scale)
         )
         path = work_dir / (source_stem + f"-pass-{index + 1}.sksl")
         path.write_text(stage_shader, encoding="utf-8")
@@ -1407,13 +1417,19 @@ void main() {
         assert "float(1) * 0.0" in (work_dir / pass_graph["passes"][1]["candidate"]).read_text()
         assert "float(2) * 0.0" in (work_dir / pass_graph["candidate"]).read_text()
         duplicate = dict(entry, source_id="nova.effect.test.reused-buffer",
-                         passes=[{"target": "same", "filter": "Linear"},
-                                 {"target": "same", "filter": "Nearest"}])
+                         passes=[{"target": "same", "scale": 0.5, "downsample": 2, "filter": "Linear"},
+                                 {"target": "same", "scale": 1.0, "downsample": 1, "filter": "Nearest"}])
         duplicate_graph, duplicate_files = convert_multipass_entry(duplicate, shader_dir, work_dir)
         assert [p["target"] for p in duplicate_graph["passes"]] == ["same", "same"]
         assert [p["filter"] for p in duplicate_graph["passes"]] == ["Linear", "Nearest"]
         assert len(duplicate_files) == 3
         assert all((work_dir / p["candidate"]).is_file() for p in duplicate_graph["passes"])
+        # Pass 1 reads the original full-size buffer. Pass 2 must see the
+        # half-size result produced by pass 1, not the final full-size rewrite.
+        duplicate_first = (work_dir / duplicate_graph["passes"][0]["candidate"]).read_text(encoding="utf-8")
+        duplicate_second = (work_dir / duplicate_graph["passes"][1]["candidate"]).read_text(encoding="utf-8")
+        assert "int2(size * 2)" in duplicate_first, duplicate_first
+        assert "int2(size * 0.5)" in duplicate_second, duplicate_second
         for supported_count in (9, 15):
             expanded = dict(entry, source_id=f"nova.effect.test.multipass-{supported_count}",
                             passes=[{"target": f"stage{i}", "filter": "Linear"} for i in range(supported_count)])
