@@ -227,12 +227,12 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
                          sampler_child_names: dict[str, str] | None = None,
                          sampler_size_scales: dict[str, float] | None = None,
                          sampler_coordinate_scales: dict[str, float] | None = None,
-                         sampler_image_names: set[str] | None = None) -> tuple[str, list[dict]]:
+                         sampler_image_dimensions: dict[str, tuple[int, int]] | None = None) -> tuple[str, list[dict]]:
     """Convert the reviewed GLES fragment subset to SkSL, preserving named multipass inputs."""
     sampler_child_names = sampler_child_names or {}
     sampler_size_scales = sampler_size_scales or {}
     sampler_coordinate_scales = sampler_coordinate_scales or {}
-    sampler_image_names = sampler_image_names or set()
+    sampler_image_dimensions = sampler_image_dimensions or {}
     source = strip_comments(source)
     if re.search(r"\b(?:textureLod|textureGrad|texelFetch|textureProj|imageStore|imageLoad)\s*\(", source):
         raise ValueError("unsupported explicit-LOD, gradient, texel-fetch or image-store operation")
@@ -288,8 +288,6 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
                 if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", child):
                     raise ValueError(f"unsafe multipass sampler child name {child!r}")
                 declarations.append(f"uniform shader {child};")
-            if name in sampler_image_names:
-                declarations.append(f"uniform float2 novaTextureSize_{name};")
             continue
         if name in SAFE_HOST_ALIASES:
             continue
@@ -344,8 +342,9 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
         # binding. Their effective size relative to this shader's pass-local
         # size is therefore the source buffer scale, not the textureSize ratio
         # (which is source scale / current pass scale).
-        if sampler in sampler_image_names:
-            return f"{child}.eval(({coords}) * novaTextureSize_{sampler})"
+        if sampler in sampler_image_dimensions:
+            image_width, image_height = sampler_image_dimensions[sampler]
+            return f"{child}.eval(({coords}) * float2({image_width}.0, {image_height}.0))"
         factor = float(sampler_coordinate_scales.get(sampler, 1.0))
         if not math.isfinite(factor) or factor <= 0:
             raise ValueError(f"invalid texture sampling scale for sampler {sampler!r}")
@@ -361,8 +360,9 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
         # `size` is the current AM stage size. Nova textureSize reports the
         # sampler's own stored texture dimensions, which may have a different
         # pass scale; convert that ratio explicitly for each named buffer.
-        if sampler in sampler_image_names:
-            return f"int2(novaTextureSize_{sampler})"
+        if sampler in sampler_image_dimensions:
+            image_width, image_height = sampler_image_dimensions[sampler]
+            return f"int2({image_width}, {image_height})"
         factor = float(sampler_size_scales.get(sampler, 1.0))
         if not math.isfinite(factor) or factor <= 0:
             raise ValueError(f"invalid textureSize scale for sampler {sampler!r}")
@@ -860,7 +860,8 @@ def is_am_compile_gated_renderable(definition: dict) -> bool:
 
 def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_index: int,
                                     buffer_names: list[str], buffer_scales: dict[str, float],
-                                    current_scale: float, image_names: set[str] | None = None) -> str:
+                                    current_scale: float,
+                                    image_dimensions: dict[str, tuple[int, int]] | None = None) -> str:
     """Bake Nova's per-draw acPass host uniform into the AM stage shader.
 
     The Nova GLES executor sets acPass to the zero-based pass index. AM's
@@ -886,8 +887,8 @@ def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_in
         source_text = re.sub(r"\bacPass\b", literal, source_text)
     if not math.isfinite(float(current_scale)) or float(current_scale) <= 0:
         raise ValueError("invalid current Nova pass scale")
-    image_names = image_names or set()
-    sampler_children = {name: name for name in [*buffer_names, *sorted(image_names)]}
+    image_dimensions = image_dimensions or {}
+    sampler_children = {name: name for name in [*buffer_names, *sorted(image_dimensions)]}
     sampler_size_scales = {"inputImg": 1.0 / float(current_scale)}
     sampler_coordinate_scales = {"inputImg": 1.0}
     for name in buffer_names:
@@ -896,7 +897,7 @@ def convert_multipass_stage_shader(source_text: str, params: list[dict], pass_in
     return convert_gles_to_sksl(
         source_text, params, sampler_children, sampler_size_scales,
         sampler_coordinate_scales=sampler_coordinate_scales,
-        sampler_image_names=image_names,
+        sampler_image_dimensions=image_dimensions,
     )[0]
 
 
@@ -942,6 +943,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         raise ValueError("image texture sampler identifiers are duplicated")
     image_payloads: dict[str, str] = {}
     image_filters: dict[str, str] = {}
+    image_dimensions: dict[str, tuple[int, int]] = {}
     for spec in image_specs:
         assets = spec.get("assets", [])
         if len(assets) != 1 or assets[0].get("ambiguous") or not assets[0].get("staged_file"):
@@ -956,6 +958,12 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         if not raw_image or len(raw_image) > 4 * 1024 * 1024:
             raise ValueError(f"image texture {spec.get('id')!r} exceeds the asset size bounds")
         image_payloads[str(spec["id"])] = base64.b64encode(raw_image).decode("ascii")
+        image_dimensions[str(spec["id"])] = (
+            int(assets[0].get("width", 0)), int(assets[0].get("height", 0))
+        )
+        if not (1 <= image_dimensions[str(spec["id"])][0] <= 1024
+                and 1 <= image_dimensions[str(spec["id"])][1] <= 1024):
+            raise ValueError(f"image texture {spec.get('id')!r} has invalid decoded dimensions")
         image_filter = str(spec.get("filter") or "Default")
         if image_filter not in ("Linear", "Nearest"):
             raise ValueError(f"image texture {spec.get('id')!r} has implicit or unsupported filtering")
@@ -978,7 +986,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         current_buffer_scales[target] = pass_scales[index]
     root_shader = convert_multipass_stage_shader(
         root_source, entry.get("params", []), source_pass_count - 1,
-        buffer_names, current_buffer_scales, 1.0, image_names
+        buffer_names, current_buffer_scales, 1.0, image_dimensions
     )
     work_dir.mkdir(parents=True, exist_ok=True)
     source_key = str(entry.get("source_id", "effect"))
@@ -1055,7 +1063,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         # target, then runs the effect root shader once for the final output.
         stage_shader = convert_multipass_stage_shader(
             root_source, entry.get("params", []), index, buffer_names,
-            stage_buffer_scales[index], float(scale), image_names
+            stage_buffer_scales[index], float(scale), image_dimensions
         )
         path = work_dir / (source_stem + f"-pass-{index + 1}.sksl")
         path.write_text(stage_shader, encoding="utf-8")
@@ -1073,7 +1081,7 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         converted.append(stage)
     return {
         "passes": converted, "params": params, "candidate": root_candidate.name,
-        "images": image_payloads, "imageFilters": image_filters,
+        "images": image_payloads, "imageFilters": image_filters, "imageDimensions": image_dimensions,
     }, files
 
 
@@ -1124,7 +1132,8 @@ def prepare_candidates(catalog_dir: Path, work_dir: Path) -> tuple[list[dict], l
                 graph, stage_files = convert_multipass_entry(entry, shader_dir, work_dir)
                 rows.append({"entry": entry, "params": graph["params"], "passes": graph["passes"],
                              "candidate": graph["candidate"], "multi_pass": True,
-                             "images": graph.get("images", {}), "imageFilters": graph.get("imageFilters", {})})
+                             "images": graph.get("images", {}), "imageFilters": graph.get("imageFilters", {}),
+                             "imageDimensions": graph.get("imageDimensions", {})})
                 files.extend(stage_files)
             except (ValueError, KeyError, TypeError, OSError) as error:
                 rejected.append({"source_id": str(entry.get("source_id", "")), "reason": str(error)})
@@ -1220,6 +1229,7 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                     "description": "多阶段效果：所有阶段均通过 SkSL 编译检查；设备预览与导出仍需回归验证。",
                     "params": row["params"], "sksl": sksl, "passes": stages, "novaMultipass": True,
                     "images": row.get("images", {}), "imageFilters": row.get("imageFilters", {}),
+                    "imageDimensions": row.get("imageDimensions", {}),
                     "inputFilter": entry.get("input_filter", "Linear"), "status": "ok", "novaSourceId": source_id,
                     "novaAdapterFamily": "gles-multipass-to-am-stages",
                     "novaAmRendererOrigin": "validated-native-sksl-pass-graph",
@@ -1234,6 +1244,7 @@ def import_verified(catalog_dir: Path, am_root: Path, cap_root: Path, work_dir: 
                 key, definition = matches[0]
                 definition.update(params=row["params"], sksl=sksl, passes=stages, novaMultipass=True,
                                   images=row.get("images", {}), imageFilters=row.get("imageFilters", {}),
+                                  imageDimensions=row.get("imageDimensions", {}),
                                   inputFilter=entry.get("input_filter", "Linear"), status="ok",
                                   novaAdapterFamily="gles-multipass-to-am-stages",
                                   novaAmRendererOrigin="validated-native-sksl-pass-graph",
