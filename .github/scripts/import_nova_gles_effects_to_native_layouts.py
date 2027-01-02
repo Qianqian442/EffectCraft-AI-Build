@@ -245,7 +245,14 @@ def convert_gles_to_sksl(source: str, raw_params: list[dict],
     def take_uniform(match: re.Match[str]) -> str:
         uniforms.append((match.group(1), match.group(2)))
         return ""
-    source = re.sub(r"(?m)^\s*uniform\s+(\w+)\s+(\w+)\s*;\s*", take_uniform, source)
+    # Do not let the trailing whitespace matcher consume the next line's
+    # indentation: that caused alternate uniform declarations (often image
+    # samplers) to survive conversion and fail the SkSL compiler gate.
+    source = re.sub(
+        r"(?m)^[ \t]*uniform[ \t]+(\w+)[ \t]+(\w+)[ \t]*;[ \t]*",
+        take_uniform,
+        source,
+    )
     sampler_ids = {name for typ, name in uniforms if typ == "sampler2D"}
     if sampler_child_names:
         # The XML/manifest texture contract is authoritative for named
