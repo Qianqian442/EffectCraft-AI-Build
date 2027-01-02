@@ -1154,6 +1154,9 @@ jobs:
           ref: 4074a1e84d81f3b0c1b0b8d97376ad12bdcac31a
           path: kadro-source
 
+      - name: Install Nova source image decoder
+        run: python -m pip install --upgrade pillow
+
       - name: Generate shared Nova source catalogue for native layout adapters
         env:
           NOVA_SOURCE_ARCHIVE: ${{ github.workspace }}/workflow-source/vendor/nova-effects-source/Nova效果库-完整提取.zip
