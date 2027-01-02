@@ -60,6 +60,22 @@ class EffectControlsTest {
         assertEquals(2, Regex("<pass ").findAll(runtime).count())
     }
 
+    @Test fun novaMultipassRejectsConflictingFiltersOnReusedBuffers() {
+        val shader = "uniform shader image; half4 main(float2 p) { return image.eval(p); }"
+        val invalid = JSONObject(
+            """{"id":"multipass-filter-conflict","category":"blur","sksl":"$shader","novaMultipass":true,"passes":[
+                {"target":"bufferA","sksl":"$shader","filter":"Nearest"},
+                {"target":"bufferA","sksl":"$shader","filter":"Linear"}
+            ]}"""
+        )
+        try {
+            EffectDefinition.parse(invalid)
+            throw AssertionError("reused Nova buffers must keep one sampler filter")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("changes sampler filter"))
+        }
+    }
+
     @Test fun novaMultipassAcceptsFifteenOrderedIntermediateStages() {
         val shader = "uniform shader image; half4 main(float2 p) { return image.eval(p); }"
         val passes = JSONArray()
