@@ -487,6 +487,10 @@ impl GlesState {
                     .to_string(),
             );
         }
+        let input_filter = definition.textures.iter()
+            .find(|texture| texture.name == "inputImg")
+            .map(|texture| texture.filter)
+            .unwrap_or(super::TextureFilter::Default);
         let pass_dimensions: Vec<(u32, u32)> = definition.passes.iter().map(|pass| {
             let fixed_dimensions = pass.targets.first().and_then(|target| {
                 definition.textures.iter().find(|texture| texture.name == *target)
@@ -548,10 +552,6 @@ impl GlesState {
             }
         }
 
-        let input_filter = definition.textures.iter()
-            .find(|texture| texture.name == "inputImg")
-            .map(|texture| texture.filter)
-            .unwrap_or(super::TextureFilter::Default);
         let input_texture = self.create_input_texture(width, height, &straight, input_filter, &mut temp)?;
         // Before a Buffer target is first written, Nova resolves it to the current
         // input image. Reuse one RGBA32F texture object for each distinct filter.
