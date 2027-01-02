@@ -994,25 +994,35 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,31}", target) or target in {"image", "backdrop"}:
             raise ValueError(f"pass {index}: invalid or reserved target {target!r}")
         used_targets.add(target)
-        if raw.get("skip_if_equal") or raw.get("skip_if_different"):
-            raise ValueError(f"pass {index}: equality-based conditions are not representable by AM stages")
-        skip_zero = raw.get("skip_if_zero") or []
-        if not isinstance(skip_zero, list) or len(skip_zero) > 1:
-            raise ValueError(f"pass {index}: AM supports only one reviewed skip_if_zero parameter")
+        source_params = {
+            str(param.get("id")): param
+            for param in entry.get("params", [])
+            if isinstance(param, dict) and param.get("id") is not None
+        }
+
+        def condition_ids(field: str, minimum: int, maximum: int = 16) -> list[str]:
+            raw_ids = raw.get(field) or []
+            if not isinstance(raw_ids, list) or len(raw_ids) > maximum:
+                raise ValueError(f"pass {index}: {field} must be a list of at most {maximum} parameter IDs")
+            if raw_ids and len(raw_ids) < minimum:
+                raise ValueError(f"pass {index}: {field} needs at least {minimum} parameter IDs")
+            converted: list[str] = []
+            for source_id in raw_ids:
+                param = source_params.get(str(source_id))
+                if param is None:
+                    raise ValueError(f"pass {index}: {field} references unknown parameter {source_id!r}")
+                native_param = param_to_am(param)
+                if native_param.get("type") not in {"float", "switch", "choice", "angle"}:
+                    raise ValueError(f"pass {index}: {field} parameter {source_id!r} is not scalar")
+                converted.append(str(native_param["id"]))
+            if len(set(converted)) != len(converted):
+                raise ValueError(f"pass {index}: {field} contains duplicate parameter IDs")
+            return converted
+
+        skip_zero = condition_ids("skip_if_zero", 1)
+        skip_equal = condition_ids("skip_if_equal", 2)
+        skip_different = condition_ids("skip_if_different", 2)
         when = None
-        if skip_zero:
-            source_param = next((p for p in entry.get("params", []) if str(p.get("id")) == str(skip_zero[0])), None)
-            if source_param is None:
-                raise ValueError(f"pass {index}: skip_if_zero references an unknown parameter")
-            am_param = param_to_am(source_param)
-            kind = am_param.get("type")
-            if kind == "switch":
-                threshold = 0.5
-            elif kind in ("float", "angle", "choice") and float(am_param.get("min", 0.0)) >= 0.0:
-                threshold = 1e-12
-            else:
-                raise ValueError(f"pass {index}: skip_if_zero parameter cannot be represented by an AM greater-than condition")
-            when = {"param": am_param["id"], "above": threshold}
         fixed_width = int(raw.get("fixed_width", 0) or 0)
         fixed_height = int(raw.get("fixed_height", 0) or 0)
         if fixed_width or fixed_height:
@@ -1052,6 +1062,12 @@ def convert_multipass_entry(entry: dict, shader_dir: Path, work_dir: Path) -> tu
         files.append(path)
         stage = {"target": target, "candidate": path.name, "downsample": downsample,
                  "filter": texture_filter}
+        if skip_zero:
+            stage["skipIfZero"] = skip_zero
+        if skip_equal:
+            stage["skipIfEqual"] = skip_equal
+        if skip_different:
+            stage["skipIfDifferent"] = skip_different
         if when is not None:
             stage["when"] = when
         converted.append(stage)
