@@ -80,7 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           cd absentmotion
-          ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace
+          ./gradlew :app:compileFossDebugKotlin --no-daemon --stacktrace
 
       - name: Fetch pinned Skia headers and source dependencies
         run: |
