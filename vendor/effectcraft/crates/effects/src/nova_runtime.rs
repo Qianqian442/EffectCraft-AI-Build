@@ -99,6 +99,7 @@ pub(super) fn nova_texture_allocation_is_safe(
     input_width: u32,
     input_height: u32,
     output_dimensions: &[(u32, u32)],
+    image_dimensions: &[(u32, u32)],
     bytes_per_pixel: u64,
 ) -> bool {
     const MAX_PASSES: usize = 16;
@@ -120,6 +121,24 @@ pub(super) fn nova_texture_allocation_is_safe(
         let Some(bytes) = u64::from(*width)
             .checked_mul(u64::from(*height))
             .and_then(|pixels| pixels.checked_mul(bytes_per_pixel))
+        else {
+            return false;
+        };
+        let Some(next) = total.checked_add(bytes) else {
+            return false;
+        };
+        total = next;
+        if total > MAX_GPU_BYTES {
+            return false;
+        }
+    }
+    for (width, height) in image_dimensions {
+        if *width == 0 || *height == 0 || *width > 1024 || *height > 1024 {
+            return false;
+        }
+        let Some(bytes) = u64::from(*width)
+            .checked_mul(u64::from(*height))
+            .and_then(|pixels| pixels.checked_mul(4))
         else {
             return false;
         };
