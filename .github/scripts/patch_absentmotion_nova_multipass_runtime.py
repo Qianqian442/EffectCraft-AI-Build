@@ -73,12 +73,20 @@ def main() -> None:
             // definitions retain their original sequential-input contract.
             if (d.novaMultipass) {
                 size_t declared_passes = 0;
+                std::map<std::string, std::string> declaredFilters;
                 for (const auto& c : root->children) {
                     if (c->name != "pass") continue;
                     const char* target = c->attr("target");
                     if (!target || declared_passes >= 15) return "shader error: bad pass";
                     const std::string name(target);
                     if (name == "image" || name == "backdrop" || d.images.count(name)) return "shader error: bad pass";
+                    const char* rawFilter = c->attr("filter");
+                    const std::string textureFilter = rawFilter ? rawFilter : "Linear";
+                    if (textureFilter != "Linear" && textureFilter != "Nearest") return "shader error: unsupported pass filter";
+                    const auto previousFilter = declaredFilters.find(name);
+                    if (previousFilter != declaredFilters.end() && previousFilter->second != textureFilter)
+                        return "shader error: inconsistent pass filter for buffer";
+                    declaredFilters[name] = textureFilter;
                     // A declared buffer may be written by more than one ordered
                     // pass. Validate its identifier once, but keep every pass in
                     // d.passes so staged() replaces that buffer's latest value.
@@ -128,7 +136,9 @@ def main() -> None:
             // input before the first draw, including forward references.
             for (const Pass& p : d.passes) {
                 buffers.emplace(p.target, f);
-                bufferFilters.emplace(p.target, "Linear");
+                // Even before its first write, a declared Nova buffer has the
+                // sampler mode from its texture declaration.
+                bufferFilters.emplace(p.target, p.filter.empty() ? "Linear" : p.filter);
             }
         }
         for (const Pass& p : d.passes) {
@@ -206,7 +216,9 @@ def main() -> None:
         (kt, '"filter" to p.filter'),
         (cpp, 'SkFilterMode::kNearest'),
         (cpp, 'std::map<std::string, std::string> bufferFilters;'),
-        (cpp, 'bufferFilters[p.target] = p.filter.empty() ? "Linear" : p.filter;'),
+        (cpp, 'bufferFilters.emplace(p.target, p.filter.empty() ? "Linear" : p.filter);'),
+        (cpp, 'std::map<std::string, std::string> declaredFilters;'),
+        (cpp, 'inconsistent pass filter for buffer'),
         (cpp, 'run(p.shader, f, buffers, p.downsample, bufferFilters)'),
         (cpp, 'run(d.shader, f, buffers, 1, bufferFilters)'),
         (cpp, 'textureFilters.find(name)'),
